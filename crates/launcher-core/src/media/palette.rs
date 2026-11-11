@@ -1,4 +1,4 @@
-//! Paleta de três cores tirada da arte (capa ou fundo): median cut em RGB, escolha em OKLCH.
+//! Paleta de duas ou três cores tirada da arte (capa ou fundo): median cut em RGB, escolha em OKLCH.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,10 +15,10 @@ const MIN_HUE_GAP: f32 = 30.0;
 /// Pixels com alfa abaixo disto são ignorados.
 const MIN_ALPHA: u8 = 128;
 
-/// Cores em `#rrggbb` minúsculo: primária, secundária e terciária.
+/// Cores em `#rrggbb` minúsculo: primária, secundária e, se houver, terciária (2 ou 3 itens).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Palette(pub [String; 3]);
+pub struct Palette(pub Vec<String>);
 
 /// Extrai a paleta de uma imagem codificada. `None` se a imagem não abre ou não tem cor suficiente.
 pub fn extract(bytes: &[u8]) -> Option<Palette> {
@@ -58,14 +58,11 @@ pub fn extract(bytes: &[u8]) -> Option<Palette> {
             }
         }
     }
-    if picked.len() < 3 {
+    if picked.len() < 2 {
         return None;
     }
-    let hex = |i: usize| {
-        let [r, g, b] = picked[i].0;
-        format!("#{r:02x}{g:02x}{b:02x}")
-    };
-    Some(Palette([hex(0), hex(1), hex(2)]))
+    let hex = |&([r, g, b], _): &([u8; 3], f32)| format!("#{r:02x}{g:02x}{b:02x}");
+    Some(Palette(picked.iter().map(hex).collect()))
 }
 
 /// Divide repetidamente o grupo de maior amplitude num canal, na mediana, até `MAX_BOXES`.
@@ -218,16 +215,41 @@ mod tests {
     }
 
     #[test]
-    fn two_colors_is_none() {
+    fn two_strong_colors_make_a_palette() {
         let blue = [0x20, 0x40, 0xe0, 255];
-        assert_eq!(extract(&bands(&[(RED, 50), (blue, 50)])), None);
+        let gray = [0x80, 0x80, 0x80, 255];
+        let p = extract(&bands(&[(RED, 50), (blue, 30), (gray, 20)])).unwrap();
+        assert_eq!(p.0.len(), 2);
+        assert_close(&p.0[0], [0xe0, 0x40, 0x20]);
+        assert_close(&p.0[1], [0x20, 0x40, 0xe0]);
+    }
+
+    #[test]
+    fn one_color_is_not_enough() {
+        let gray = [0x80, 0x80, 0x80, 255];
+        assert_eq!(extract(&bands(&[(RED, 50), (gray, 50)])), None);
+    }
+
+    #[test]
+    fn three_colors_still_three() {
+        let p = extract(&bands(&[(RED, 50), (TEAL, 30), (GOLD, 20)])).unwrap();
+        assert_eq!(p.0.len(), 3);
+    }
+
+    #[test]
+    fn palette_json_accepts_old_rows() {
+        let three: Palette = serde_json::from_str(r##"["#a","#b","#c"]"##).unwrap();
+        assert_eq!(three.0.len(), 3);
+        let two: Palette = serde_json::from_str(r##"["#a","#b"]"##).unwrap();
+        assert_eq!(two.0, vec!["#a".to_string(), "#b".to_string()]);
     }
 
     #[test]
     fn near_hues_merge() {
         let red2 = [0xe0, 0x50, 0x30, 255];
         let blue = [0x20, 0x40, 0xe0, 255];
-        assert_eq!(extract(&bands(&[(RED, 40), (red2, 30), (blue, 30)])), None);
+        let p = extract(&bands(&[(RED, 40), (red2, 30), (blue, 30)])).unwrap();
+        assert_eq!(p.0.len(), 2, "matizes próximos viram uma só cor");
     }
 
     #[test]
@@ -248,7 +270,7 @@ mod tests {
 
     #[test]
     fn small_groups_dropped() {
-        // O terceiro matiz existe, mas com ~1% dos pixels.
+        // O terceiro matiz existe, mas com ~1% dos pixels: a paleta fica com duas cores.
         let blue = [0x20, 0x40, 0xe0, 255];
         let mut img = RgbaImage::from_pixel(64, 64, Rgba(RED));
         for y in 32..64 {
@@ -259,6 +281,6 @@ mod tests {
         for x in 0..40 {
             img.put_pixel(x, 0, Rgba(GOLD));
         }
-        assert_eq!(extract(&png(&img)), None);
+        assert_eq!(extract(&png(&img)).unwrap().0.len(), 2);
     }
 }

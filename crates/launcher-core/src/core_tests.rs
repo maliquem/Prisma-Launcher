@@ -783,7 +783,7 @@ fn game_detail_has_palette() {
     let f = fixture();
     let id = add_game(&f, "1", "C:/G/one");
     assert_eq!(f.core.game_detail(id).unwrap().palette, None);
-    let pal = media::Palette(["#e04020".into(), "#20a090".into(), "#f0c040".into()]);
+    let pal = media::Palette(vec!["#e04020".into(), "#20a090".into(), "#f0c040".into()]);
     let stored = media::StoredMedia {
         path: PathBuf::from("C:/m/1/cover-a.png"),
         thumb_path: None,

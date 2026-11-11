@@ -61,7 +61,7 @@ fn newer_db_is_refused() {
     match Db::open(&path) {
         Err(DbError::TooNew {
             found: 99,
-            supported: 2,
+            supported: 3,
         }) => {}
         other => panic!("unexpected: {:?}", other.map(|_| ())),
     }
@@ -164,7 +164,7 @@ fn v1_database_migrates_to_v2_keeping_rows() {
     assert_eq!(name, "Jogo");
     assert_eq!(palette, None);
     drop(db);
-    assert_eq!(version(&path), 2);
+    assert_eq!(version(&path), SCHEMA_VERSION);
     assert!(dir.path().join("library.db.bak").exists());
 }
 
@@ -194,4 +194,35 @@ fn v2_tables_exist() {
         })
         .unwrap();
     assert_eq!((rarity, at, url.as_str()), (12.5, 99, "http://x/y.jpg"));
+}
+
+#[test]
+fn v3_resets_empty_palettes_to_null() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "INSERT INTO games (id, source, source_id, name, install_dir, launch, added_at)
+               VALUES (1, 's', '1', 'G', 'C:/G', 'x', 0);
+             INSERT INTO media VALUES (1, 'cover', 'a', 'p', NULL, 'h', '[]');
+             INSERT INTO media VALUES (1, 'background', 'a', 'p', NULL, 'h', '[\"#a\",\"#b\"]');
+             INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
+    }
+    drop(Db::open(&path).unwrap());
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    let c = Connection::open(&path).unwrap();
+    let get = |kind: &str| -> Option<String> {
+        c.query_row("SELECT palette FROM media WHERE kind = ?1", [kind], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(get("cover"), None);
+    assert_eq!(get("background").as_deref(), Some(r##"["#a","#b"]"##));
+    assert_eq!(get("logo"), None);
 }

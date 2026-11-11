@@ -82,7 +82,8 @@ impl MediaStore {
                         hash: r.get(3)?,
                         palette: r
                             .get::<_, Option<String>>(4)?
-                            .and_then(|json| serde_json::from_str(&json).ok()),
+                            .and_then(|json| serde_json::from_str::<Palette>(&json).ok())
+                            .filter(|p| (2..=3).contains(&p.0.len())),
                     },
                 ))
             })?
@@ -298,7 +299,7 @@ mod tests {
     }
 
     fn pal(c: &str) -> Palette {
-        Palette([c.to_string(), "#00ff00".into(), "#0000ff".into()])
+        Palette(vec![c.to_string(), "#00ff00".into(), "#0000ff".into()])
     }
 
     fn stored(name: &str, palette: Option<Palette>) -> StoredMedia {
