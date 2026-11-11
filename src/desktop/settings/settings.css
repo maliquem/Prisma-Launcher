@@ -157,6 +157,12 @@
 .set-state[data-saved="true"] {
   color: var(--secondary);
 }
+.set-state[data-state="error"] {
+  color: var(--primary);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
 .set-key input[type="password"] {
   box-sizing: border-box;
   flex: 1;

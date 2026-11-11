@@ -239,6 +239,7 @@
   "settings.mode": "Modo da biblioteca",
   "settings.keysIntro": "As chaves ficam guardadas no cofre do Windows e nunca são mostradas de novo.",
   "settings.key.saved": "SALVA",
+  "settings.key.checking": "VERIFICANDO…",
   "settings.key.notSaved": "NÃO SALVA",
   "settings.key.save": "SALVAR",
   "settings.key.remove": "REMOVER",

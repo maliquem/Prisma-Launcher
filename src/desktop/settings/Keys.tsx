@@ -21,7 +21,16 @@ function KeyRow({ credKey, name, steps }: { credKey: string; name: string; steps
   const clear = useClearCredential();
   const [value, setValue] = useState("");
   const label = t(name);
-  const saved = has.data === true;
+  // Três estados: verificando, falha do cofre (a usuária não sabe se a chave existe) e o
+  // resultado. Na falha, a linha mostra o erro e mantém REMOVER à mão (spec §9).
+  const state: "checking" | "error" | "saved" | "missing" = has.isPending
+    ? "checking"
+    : has.isError
+      ? "error"
+      : has.data
+        ? "saved"
+        : "missing";
+  const saved = state === "saved";
   const busy = set.isPending || clear.isPending;
 
   function onSave() {
@@ -45,8 +54,21 @@ function KeyRow({ credKey, name, steps }: { credKey: string; name: string; steps
         <label className="set-label mono" htmlFor={`key-${credKey}`}>
           {label}
         </label>
-        <span className="set-state mono" data-saved={saved} aria-live="polite">
-          {saved ? t("settings.key.saved") : t("settings.key.notSaved")}
+        <span
+          className="set-state mono"
+          data-saved={saved}
+          data-state={state}
+          aria-live="polite"
+          aria-busy={state === "checking"}
+          role={state === "error" ? "alert" : undefined}
+        >
+          {state === "checking"
+            ? t("settings.key.checking")
+            : state === "error"
+              ? errorText(has.error)
+              : saved
+                ? t("settings.key.saved")
+                : t("settings.key.notSaved")}
         </span>
       </div>
       <div className="set-row">
@@ -68,7 +90,16 @@ function KeyRow({ credKey, name, steps }: { credKey: string; name: string; steps
         >
           {t("settings.key.save")}
         </CornerButton>
-        {saved && (
+        {state === "error" && (
+          <CornerButton
+            className="edit-btn mono"
+            aria-label={`${t("common.retry")}: ${label}`}
+            onClick={() => void has.refetch()}
+          >
+            {t("common.retry")}
+          </CornerButton>
+        )}
+        {(saved || state === "error") && (
           <CornerButton
             className="edit-btn mono"
             disabled={busy}

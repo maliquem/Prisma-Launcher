@@ -202,6 +202,41 @@ describe("Chaves de API", () => {
     await waitFor(() => expect(within(row).getByText("SALVA")).toBeInTheDocument());
   });
 
+  it("enquanto o cofre responde mostra VERIFICANDO, não NÃO SALVA", async () => {
+    const answers: ((v: boolean) => void)[] = [];
+    vi.mocked(api.hasCredential).mockImplementation(
+      () => new Promise<boolean>((r) => answers.push(r)),
+    );
+    renderPage();
+    const row = await screen.findByTestId("key-igdb.client_id");
+    expect(within(row).getByText("VERIFICANDO…")).toBeInTheDocument();
+    expect(within(row).queryByText("NÃO SALVA")).toBeNull();
+    expect(within(row).queryByRole("button", { name: /^REMOVER/ })).toBeNull();
+    vi.mocked(api.hasCredential).mockImplementation(async (key: string) => creds.has(key));
+    await act(async () => answers.forEach((a) => a(false)));
+    await waitFor(() => expect(within(row).getByText("NÃO SALVA")).toBeInTheDocument());
+  });
+
+  it("falha do cofre mostra o erro junto do item, com REMOVER e tentar de novo", async () => {
+    vi.mocked(api.hasCredential).mockImplementation(async (key: string) => {
+      if (key === "igdb.client_id") throw { code: "credentials", params: {} };
+      return creds.has(key);
+    });
+    renderPage();
+    const row = await screen.findByTestId("key-igdb.client_id");
+    const state = await within(row).findByRole("alert");
+    expect(state).toHaveAttribute("data-state", "error");
+    expect(state).toHaveTextContent("Erro ao acessar as credenciais guardadas.");
+    expect(within(row).queryByText("NÃO SALVA")).toBeNull();
+    expect(within(row).getByRole("button", { name: /^REMOVER/ })).toBeInTheDocument();
+    // As outras linhas seguem normais.
+    expect(within(screen.getByTestId("key-steamgriddb.key")).getByText("NÃO SALVA")).toBeInTheDocument();
+
+    vi.mocked(api.hasCredential).mockImplementation(async (key: string) => creds.has(key));
+    fireEvent.click(within(row).getByRole("button", { name: /^Tentar de novo/ }));
+    await waitFor(() => expect(within(row).getByText("NÃO SALVA")).toBeInTheDocument());
+  });
+
   it("remover chama clearCredential", async () => {
     creds.add("steam.web_api_key");
     renderPage();

@@ -239,6 +239,7 @@
   "settings.mode": "Library mode",
   "settings.keysIntro": "Keys are kept in the Windows vault and are never shown again.",
   "settings.key.saved": "SAVED",
+  "settings.key.checking": "CHECKING…",
   "settings.key.notSaved": "NOT SAVED",
   "settings.key.save": "SAVE",
   "settings.key.remove": "REMOVE",
