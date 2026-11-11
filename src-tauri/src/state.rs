@@ -62,6 +62,32 @@ pub fn emit_core_event(app: &AppHandle, event: CoreEvent) {
     }
 }
 
+/// Trabalho que um evento do núcleo pede além de ser repassado à interface.
+#[derive(Debug, PartialEq, Eq)]
+pub enum FollowUp {
+    /// Buscar de novo as conquistas deste jogo.
+    Achievements(i64),
+}
+
+/// Decide, sem efeito colateral, o que um evento pede em segundo plano.
+pub fn follow_up(ev: &CoreEvent) -> Option<FollowUp> {
+    match ev {
+        CoreEvent::SessionEnded { game_id, .. } => Some(FollowUp::Achievements(*game_id)),
+        _ => None,
+    }
+}
+
+/// Executa o trabalho pedido por `follow_up` fora do callback de eventos, que não pode bloquear.
+pub fn spawn_follow_up(core: Arc<Core>, work: FollowUp) {
+    tauri::async_runtime::spawn(async move {
+        match work {
+            FollowUp::Achievements(id) => {
+                core.refresh_achievements(Some(id)).await;
+            }
+        }
+    });
+}
+
 /// Marca de "atualizando"; solta a marca ao sair de escopo, mesmo se a tarefa falhar.
 pub struct RefreshGuard(Arc<AtomicBool>);
 
@@ -96,6 +122,13 @@ pub fn spawn_refresh(app: &AppHandle, core: Arc<Core>, refreshing: &Arc<AtomicBo
         match tauri::async_runtime::spawn_blocking(move || importer.import_library()).await {
             Ok(()) => {
                 core.process_metadata().await;
+                let palettes = core.clone();
+                if let Err(e) =
+                    tauri::async_runtime::spawn_blocking(move || palettes.backfill_palettes()).await
+                {
+                    tracing::error!("palette task failed: {e}");
+                }
+                core.refresh_achievements(None).await;
             }
             Err(e) => tracing::error!("import task failed: {e}"),
         }
@@ -109,6 +142,16 @@ pub fn spawn_refresh(app: &AppHandle, core: Arc<Core>, refreshing: &Arc<AtomicBo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_end_requests_achievement_refresh() {
+        let ended = CoreEvent::SessionEnded {
+            game_id: 7,
+            seconds: 60,
+        };
+        assert!(matches!(follow_up(&ended), Some(FollowUp::Achievements(7))));
+        assert!(follow_up(&CoreEvent::RefreshFinished).is_none());
+    }
 
     #[test]
     fn only_one_refresh_at_a_time() {

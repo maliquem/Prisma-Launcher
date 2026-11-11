@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use launcher_core::achievements::AchievementsView;
 use launcher_core::library::{Collection, Game};
 use launcher_core::metadata::Candidate;
 use launcher_core::prisma::PrismaStatus;
@@ -30,6 +31,22 @@ pub async fn get_game(state: State<'_, AppState>, id: i64) -> CmdResult<GameDeta
 #[tauri::command]
 pub async fn refresh_library(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     crate::state::spawn_refresh(&app, state.core.clone(), &state.refreshing);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<AchievementsView> {
+    Ok(state.core.achievements(id)?)
+}
+
+/// Devolve na hora; busca as conquistas (de um jogo ou de todos) em segundo plano e avisa
+/// pelo evento `achievementsUpdated`.
+#[tauri::command]
+pub async fn refresh_achievements(state: State<'_, AppState>, id: Option<i64>) -> CmdResult<()> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn(async move {
+        core.refresh_achievements(id).await;
+    });
     Ok(())
 }
 

@@ -3,8 +3,8 @@ mod error;
 mod state;
 mod tray;
 
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, OnceLock};
 
 use launcher_core::Core;
 use launcher_core::events::{CoreEvent, EventSink};
@@ -26,10 +26,16 @@ pub fn run() {
             let log_guard = launcher_core::init_logging(&paths.logs);
 
             let handle = app.handle().clone();
+            // O núcleo recebe o sink ao nascer, mas o sink precisa do núcleo: preenchido depois.
+            let core_cell: Arc<OnceLock<Arc<Core>>> = Arc::new(OnceLock::new());
+            let sink_core = core_cell.clone();
             let sink: EventSink = Arc::new(move |event: CoreEvent| {
                 // A janela some ao abrir o jogo; se ele não abrir, ela volta.
                 if matches!(event, CoreEvent::LaunchTimedOut { .. }) {
                     tray::show_main(&handle);
+                }
+                if let (Some(work), Some(core)) = (state::follow_up(&event), sink_core.get()) {
+                    state::spawn_follow_up(core.clone(), work);
                 }
                 state::emit_core_event(&handle, event);
             });
@@ -44,6 +50,7 @@ pub fn run() {
                 }
             };
 
+            let _ = core_cell.set(core.clone());
             tray::create(app.handle())?;
             state::spawn_tracker_loop(core.clone());
             let refreshing = Arc::new(AtomicBool::new(false));
@@ -101,6 +108,8 @@ pub fn run() {
             commands::prisma_share_invite,
             commands::prisma_save_replay,
             commands::prisma_learn_more,
+            commands::get_achievements,
+            commands::refresh_achievements,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
