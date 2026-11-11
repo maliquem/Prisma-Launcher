@@ -41,6 +41,8 @@ fn deps_with(
         processes: procs.clone(),
         epic_manifests: Some(epic),
         prisma_pipe: None,
+        thumbnailer: Arc::new(FakeThumbnailer::new()),
+        videos_dir: None,
     }
 }
 
@@ -995,4 +997,295 @@ async fn icons_downloaded_and_paths_returned() {
 fn achievements_of_unknown_game_is_not_found() {
     let f = fixture();
     assert_eq!(code(f.core.achievements(99)), "not_found");
+}
+
+// --- Capturas ---
+
+use crate::captures::{Capture, CaptureKind, CaptureOrigin};
+use crate::sys::thumbs::FakeThumbnailer;
+
+/// Conta Steam 10 (SteamID64 = base + 10).
+const LOGINUSERS: &str = r#""users" { "76561197960265738" { "MostRecent" "1" } }"#;
+
+struct CapFixture {
+    f: Fixture,
+    thumbs: Arc<FakeThumbnailer>,
+    /// Pasta do Game Bar (`{Vídeos}\Captures`).
+    gamebar: PathBuf,
+    prisma: PathBuf,
+    steam: PathBuf,
+}
+
+fn cap_fixture() -> CapFixture {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let steam = root.join("steam");
+    std::fs::create_dir_all(steam.join("config")).unwrap();
+    std::fs::write(steam.join("config").join("loginusers.vdf"), LOGINUSERS).unwrap();
+    let videos = root.join("videos");
+    let gamebar = videos.join("Captures");
+    std::fs::create_dir_all(&gamebar).unwrap();
+    let prisma = root.join("prisma");
+    std::fs::create_dir_all(&prisma).unwrap();
+
+    let clock = Arc::new(FakeClock::new(1_000_000));
+    let shell = Arc::new(RecordingShell::new());
+    let procs = Arc::new(FakeProcesses::new());
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let e = events.clone();
+    let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
+    let thumbs = Arc::new(FakeThumbnailer::new());
+    let mut deps = deps_with(&clock, shell.clone(), &procs, root.join("epic"));
+    deps.registry = Arc::new(FakeRegistry::default().with(
+        Hive::CurrentUser,
+        r"Software\Valve\Steam",
+        "SteamPath",
+        &steam.to_string_lossy(),
+    ));
+    deps.thumbnailer = thumbs.clone();
+    deps.videos_dir = Some(videos);
+    let core = Core::with_deps(paths(&root), sink, deps).unwrap();
+    let dirs = serde_json::json!({ "shots": prisma, "replays": prisma });
+    core.set_setting("prisma.capture_dirs", &dirs.to_string())
+        .unwrap();
+    CapFixture {
+        f: Fixture {
+            dir,
+            core,
+            clock,
+            shell,
+            procs,
+            events,
+        },
+        thumbs,
+        gamebar,
+        prisma,
+        steam,
+    }
+}
+
+fn put(dir: &Path, name: &str, mtime: i64, bytes: &[u8]) -> PathBuf {
+    use std::time::{Duration, SystemTime};
+    let p = dir.join(name);
+    std::fs::write(&p, bytes).unwrap();
+    let f = std::fs::File::options().write(true).open(&p).unwrap();
+    f.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(mtime as u64))
+        .unwrap();
+    p
+}
+
+fn session(f: &Fixture, game: i64, start: i64, end: i64) {
+    let s = Sessions::open(&f.core.db, game, start).unwrap();
+    Sessions::close(&f.core.db, s, end).unwrap();
+}
+
+/// mp4 mínimo: `moov` com um `mvhd` versão 0 de `secs` segundos (escala 1000).
+fn tiny_mp4(secs: u32) -> Vec<u8> {
+    let mut mvhd = vec![0, 0, 0, 28];
+    mvhd.extend_from_slice(b"mvhd");
+    mvhd.extend_from_slice(&[0; 12]); // versão/flags, criação, modificação
+    mvhd.extend_from_slice(&1000u32.to_be_bytes());
+    mvhd.extend_from_slice(&(secs * 1000).to_be_bytes());
+    let mut moov = 36u32.to_be_bytes().to_vec();
+    moov.extend_from_slice(b"moov");
+    moov.extend(mvhd);
+    moov
+}
+
+fn captures_updated(f: &Fixture) -> Vec<i64> {
+    f.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            CoreEvent::CapturesUpdated { game_id } => Some(*game_id),
+            _ => None,
+        })
+        .collect()
+}
+
+fn names(caps: &[Capture]) -> Vec<String> {
+    caps.iter()
+        .map(|c| {
+            c.path
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn captures_link_gamebar_file_inside_session() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    put(&c.gamebar, "in.png", 10_100, b"x");
+    put(&c.gamebar, "clip.mp4", 10_200, &tiny_mp4(5));
+    put(&c.prisma, "p.jpg", 10_300, b"x");
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["p.jpg", "clip.mp4", "in.png"]);
+    assert_eq!(caps[0].origin, CaptureOrigin::Prisma);
+    assert_eq!(caps[1].origin, CaptureOrigin::GameBar);
+    assert_eq!(caps[1].kind, CaptureKind::Video);
+    assert_eq!(caps[1].duration_secs, Some(5));
+    assert_eq!(caps[2].kind, CaptureKind::Image);
+    assert_eq!(caps[2].duration_secs, None);
+    assert_eq!(caps[2].taken_at, Some(10_100));
+    assert!(caps.iter().all(|c| c.thumb_path.is_none()));
+}
+
+#[test]
+fn captures_ignore_file_outside_sessions() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let other = add_game(&c.f, "2", "C:/G/two");
+    put(&c.gamebar, "late.png", 20_000, b"x");
+    put(&c.prisma, "early.png", 9_000, b"x");
+    // Sem sessão nenhuma, nada é ligado.
+    assert!(c.f.core.captures(id).unwrap().is_empty());
+    session(&c.f, id, 10_000, 10_500);
+    // Sessão de outro jogo não liga arquivo a este.
+    session(&c.f, other, 19_990, 20_010);
+    assert!(c.f.core.captures(id).unwrap().is_empty());
+    assert_eq!(names(&c.f.core.captures(other).unwrap()), ["late.png"]);
+    assert_eq!(code(c.f.core.captures(99)), "not_found");
+}
+
+#[test]
+fn steam_captures_need_no_session() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let shots = captures::scan::steam_dir(&c.steam, 10, "1");
+    std::fs::create_dir_all(&shots).unwrap();
+    put(&shots, "s.jpg", 5, b"x");
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["s.jpg"]);
+    assert_eq!(caps[0].origin, CaptureOrigin::Steam);
+}
+
+#[tokio::test]
+async fn prepare_makes_at_most_24_thumbs_newest_first() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 11_000);
+    let files: Vec<PathBuf> = (0..30)
+        .map(|i| put(&c.gamebar, &format!("s{i:02}.png"), 10_000 + i, b"x"))
+        .collect();
+    assert_eq!(c.f.core.prepare_captures(id).await, 24);
+    let newest: Vec<PathBuf> = files.iter().rev().take(24).cloned().collect();
+    assert_eq!(c.thumbs.calls(), newest);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+
+    let caps = c.f.core.captures(id).unwrap();
+    for cap in &caps[..24] {
+        let thumb = cap.thumb_path.as_ref().expect("thumb");
+        assert!(thumb.is_file());
+        let name = thumb.file_name().unwrap().to_string_lossy();
+        assert!(name.starts_with("cap-") && name.ends_with(".jpg"), "{name}");
+    }
+    assert!(caps[24..].iter().all(|c| c.thumb_path.is_none()));
+
+    // A próxima rodada faz só as 6 que faltam; depois, nada (e nenhum evento).
+    assert_eq!(c.f.core.prepare_captures(id).await, 6);
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls().len(), 30);
+    assert_eq!(captures_updated(&c.f), vec![id, id]);
+}
+
+#[tokio::test]
+async fn prepare_downloads_official_shots() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/shots/a.png"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(three_color_png()))
+        .mount(&server)
+        .await;
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls: Vec<String> = (0..13)
+        .map(|i| format!("{}/shots/a.png?n={i}", server.uri()))
+        .collect();
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+
+    assert_eq!(c.f.core.prepare_captures(id).await, 12);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(caps.len(), 13);
+    assert!(caps.iter().all(|c| c.origin == CaptureOrigin::Official));
+    for cap in &caps[..12] {
+        let shot = cap.path.as_ref().expect("shot");
+        assert!(shot.is_file());
+        let name = shot.file_name().unwrap().to_string_lossy();
+        assert!(
+            name.starts_with("shot-") && name.ends_with(".png"),
+            "{name}"
+        );
+        let thumb = cap.thumb_path.as_ref().expect("thumb");
+        assert_eq!(image::image_dimensions(thumb).unwrap().0, 320);
+    }
+    assert_eq!(caps[12].path, None);
+    // Capturas oficiais não passam pelo Thumbnailer do Windows.
+    assert!(c.thumbs.calls().is_empty());
+    // A que faltou sai na rodada seguinte.
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+}
+
+#[tokio::test]
+async fn thumbnail_failure_is_skipped() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 11_000);
+    let fail = put(&c.gamebar, "fail.png", 10_200, b"x");
+    let ok = put(&c.gamebar, "ok.png", 10_100, b"x");
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+    assert_eq!(c.thumbs.calls(), vec![fail, ok]);
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["fail.png", "ok.png"]);
+    assert_eq!(caps[0].thumb_path, None);
+    assert!(caps[1].thumb_path.is_some());
+}
+
+#[test]
+fn open_capture_rejects_unknown_path() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    put(&c.gamebar, "in.png", 10_100, b"x");
+    let outside = put(&c.gamebar, "fora.png", 30_000, b"x");
+    let exe = c.f.dir.path().join("evil.exe");
+    assert_eq!(
+        code(c.f.core.open_capture(id, &outside)),
+        "invalid_argument"
+    );
+    assert_eq!(code(c.f.core.open_capture(id, &exe)), "invalid_argument");
+    assert_eq!(
+        code(c.f.core.open_capture(99, &c.gamebar.join("in.png"))),
+        "not_found"
+    );
+    assert!(c.f.shell.calls().is_empty());
+}
+
+#[test]
+fn open_capture_opens_listed_path() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    let p = put(&c.gamebar, "in.png", 10_100, b"x");
+    c.f.core.open_capture(id, &p).unwrap();
+    let listed = p.to_string_lossy().into_owned();
+    assert_eq!(c.f.shell.calls(), vec![ShellCall::Uri(listed.clone())]);
+    // No Windows, maiúsculas e barras normais não importam; abre o caminho da lista.
+    #[cfg(windows)]
+    {
+        let variant = PathBuf::from(listed.to_uppercase().replace('\\', "/"));
+        c.f.core.open_capture(id, &variant).unwrap();
+        assert_eq!(c.f.shell.calls().len(), 2);
+        assert_eq!(c.f.shell.calls()[1], ShellCall::Uri(listed));
+    }
 }

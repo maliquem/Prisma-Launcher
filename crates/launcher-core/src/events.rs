@@ -52,6 +52,10 @@ pub enum CoreEvent {
     AchievementsUpdated {
         game_id: i64,
     },
+    /// Capturas de um jogo ganharam arquivo ou miniatura.
+    CapturesUpdated {
+        game_id: i64,
+    },
 }
 
 pub type EventSink = Arc<dyn Fn(CoreEvent) + Send + Sync>;
@@ -89,6 +93,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&CoreEvent::AchievementsUpdated { game_id: 4 }).unwrap(),
             r#"{"type":"achievementsUpdated","gameId":4}"#
+        );
+    }
+
+    #[test]
+    fn captures_updated_serializes_camel_case() {
+        assert_eq!(
+            serde_json::to_string(&CoreEvent::CapturesUpdated { game_id: 4 }).unwrap(),
+            r#"{"type":"capturesUpdated","gameId":4}"#
         );
     }
 

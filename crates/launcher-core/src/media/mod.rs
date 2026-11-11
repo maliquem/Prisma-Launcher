@@ -11,6 +11,7 @@ use crate::library::{Db, DbError, Games};
 use crate::metadata::ArtKind;
 
 pub use cache::{MediaCache, StoredMedia};
+pub(crate) use cache::{jpeg_of_width, make_thumb};
 pub use palette::{MIN_CHROMA, Palette, extract};
 
 /// Ordem padrão de preferência entre provedores de arte.
@@ -331,6 +332,22 @@ mod tests {
         assert!(background.palette.is_some());
         let logo = cache.store(1, ArtKind::Logo, &png, "png").unwrap();
         assert_eq!(logo.palette, None);
+    }
+
+    #[test]
+    fn thumbs_are_named_by_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(dir.path().to_path_buf());
+        assert_eq!(cache.thumb_for(3, "a|1|2"), None);
+        let a = cache.store_thumb(3, "a|1|2", b"jpeg").unwrap();
+        let name = a.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("cap-") && name.ends_with(".jpg") && name.len() == 24);
+        assert_eq!(a.parent().unwrap(), dir.path().join("3"));
+        assert_eq!(cache.thumb_for(3, "a|1|2"), Some(a.clone()));
+        // Mesmo conteúdo, outra chave (arquivo trocado): outra miniatura.
+        let b = cache.store_thumb(3, "a|1|3", b"jpeg").unwrap();
+        assert_ne!(a, b);
+        assert_eq!(cache.thumb_for(4, "a|1|2"), None);
     }
 
     #[test]
