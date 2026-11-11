@@ -287,3 +287,96 @@ fn second_server_on_same_name_fails() {
     let r = serve(&name, info(), |_| None);
     assert!(r.is_err());
 }
+
+/// Servidor cru que aceita, lê o Hello e nunca responde (segura o handle).
+fn silent_server(name: &str) {
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
+    use windows::Win32::System::Pipes::{
+        ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+    };
+    use windows::core::HSTRING;
+
+    let h = unsafe {
+        CreateNamedPipeW(
+            &HSTRING::from(name),
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+            1,
+            65_536,
+            65_536,
+            0,
+            None,
+        )
+    };
+    assert!(!h.is_invalid());
+    let raw = h.0 as usize;
+    thread::spawn(move || {
+        let h = windows::Win32::Foundation::HANDLE(raw as *mut _);
+        let _ = unsafe { ConnectNamedPipe(h, None) };
+        let mut f = unsafe { File::from_raw_handle(raw as *mut _) };
+        let _hello: Option<Request> = read_frame(&mut f).unwrap();
+        std::mem::forget(f);
+    });
+}
+
+#[test]
+fn connect_gives_up_when_hello_is_never_answered() {
+    let name = unique_name();
+    silent_server(&name);
+    let start = Instant::now();
+    let err = loop {
+        match Client::connect(&name, "0.1.0") {
+            Ok(_) => panic!("conectou sem Capabilities"),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                assert!(start.elapsed() < WAIT, "pipe não apareceu");
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => break e,
+        }
+    };
+    assert_eq!(err.kind(), io::ErrorKind::TimedOut, "{err:?}");
+    let took = start.elapsed();
+    assert!(
+        took >= prisma_link::CONNECT_TIMEOUT && took < prisma_link::CONNECT_TIMEOUT + WAIT,
+        "{took:?}"
+    );
+}
+
+#[test]
+fn recv_timeout_gives_up_and_still_reads_replies() {
+    let (name, _rx) = spawn_server(|req| match req {
+        Request::ShareInvite => Some(Reply::ShareInviteFailed { reason: "x".into() }),
+        _ => None,
+    });
+    let mut c = connect(&name);
+    let start = Instant::now();
+    let err = c.recv_timeout(Duration::from_millis(150)).unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    assert!(start.elapsed() >= Duration::from_millis(150));
+    assert!(start.elapsed() < WAIT);
+    c.send(&Request::ShareInvite).unwrap();
+    assert_eq!(
+        c.recv_timeout(WAIT).unwrap(),
+        Reply::ShareInviteFailed { reason: "x".into() }
+    );
+}
+
+#[test]
+fn recv_timeout_reports_dropped_server() {
+    let name = unique_name();
+    let done = fake_server(
+        &name,
+        Reply::Capabilities {
+            protocol: 1,
+            app_version: "1".into(),
+            caps: vec![],
+        },
+        true,
+    );
+    let mut c = connect(&name);
+    done.recv_timeout(WAIT).unwrap();
+    let start = Instant::now();
+    let err = c.recv_timeout(WAIT).unwrap_err();
+    assert_ne!(err.kind(), io::ErrorKind::TimedOut, "{err:?}");
+    assert!(start.elapsed() < Duration::from_secs(1));
+}

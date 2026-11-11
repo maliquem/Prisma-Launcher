@@ -54,6 +54,7 @@ enum Cmd {
 pub struct PrismaBridge {
     tx: mpsc::Sender<Cmd>,
     status: Arc<Mutex<PrismaStatus>>,
+    invite_timeout: Duration,
 }
 
 impl PrismaBridge {
@@ -64,14 +65,39 @@ impl PrismaBridge {
         retry: Duration,
         sink: EventSink,
     ) -> Arc<PrismaBridge> {
+        Self::start_with(pipe, app_version, retry, INVITE_TIMEOUT, sink)
+    }
+
+    /// Como `start`, com o prazo do convite à escolha (os testes usam um curto).
+    fn start_with(
+        pipe: String,
+        app_version: String,
+        retry: Duration,
+        invite_timeout: Duration,
+        sink: EventSink,
+    ) -> Arc<PrismaBridge> {
         let (tx, rx) = mpsc::channel();
         let status = Arc::new(Mutex::new(PrismaStatus::default()));
         let shared = status.clone();
         thread::Builder::new()
             .name("prisma-bridge".into())
-            .spawn(move || run(&pipe, &app_version, retry, &rx, &shared, &sink))
+            .spawn(move || {
+                run(
+                    &pipe,
+                    &app_version,
+                    retry,
+                    invite_timeout,
+                    &rx,
+                    &shared,
+                    &sink,
+                )
+            })
             .expect("não consegui criar a thread da ponte com o Prisma");
-        Arc::new(PrismaBridge { tx, status })
+        Arc::new(PrismaBridge {
+            tx,
+            status,
+            invite_timeout,
+        })
     }
 
     /// Estado atual; `installed` fica `false` (o `Core` completa pelo registro).
@@ -122,7 +148,8 @@ impl PrismaBridge {
         self.send(needed, Request::OpenPage { page })
     }
 
-    /// Pede um convite e espera até 30 s pelo código e o link.
+    /// Pede um convite e espera até 30 s pelo código e o link. Sem resposta no prazo,
+    /// `Failed("timeout")` (e a ponte larga a conexão para tentar de novo).
     pub fn share_invite(&self) -> Result<(String, String), PrismaError> {
         if !self.has(cap::SHARE_INVITE) {
             return Err(PrismaError::Unavailable);
@@ -131,7 +158,7 @@ impl PrismaBridge {
         self.tx
             .send(Cmd::Invite(otx))
             .map_err(|_| PrismaError::Unavailable)?;
-        match orx.recv_timeout(INVITE_TIMEOUT) {
+        match orx.recv_timeout(self.invite_timeout) {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
             Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
@@ -181,6 +208,7 @@ fn run(
     _pipe: &str,
     _app_version: &str,
     retry: Duration,
+    _invite_timeout: Duration,
     rx: &mpsc::Receiver<Cmd>,
     _shared: &Mutex<PrismaStatus>,
     _sink: &EventSink,
@@ -193,6 +221,7 @@ fn run(
     pipe: &str,
     app_version: &str,
     retry: Duration,
+    invite_timeout: Duration,
     rx: &mpsc::Receiver<Cmd>,
     shared: &Mutex<PrismaStatus>,
     sink: &EventSink,
@@ -221,7 +250,7 @@ fn run(
                 caps: caps.caps.clone(),
             },
         );
-        let keep = serve_connection(&mut client, retry, rx);
+        let keep = serve_connection(&mut client, retry, invite_timeout, rx);
         tracing::info!("conexão com o Prisma encerrada");
         publish(shared, sink, PrismaStatus::default());
         if !keep {
@@ -235,9 +264,12 @@ fn run(
 fn serve_connection(
     client: &mut prisma_link::Client,
     retry: Duration,
+    invite_timeout: Duration,
     rx: &mpsc::Receiver<Cmd>,
 ) -> bool {
     use prisma_link::Reply;
+    use std::io::ErrorKind;
+    use std::time::Instant;
 
     loop {
         match rx.recv_timeout(retry) {
@@ -251,8 +283,10 @@ fn serve_connection(
                     let _ = reply.send(Err(PrismaError::Unavailable));
                     return true;
                 }
+                let deadline = Instant::now() + invite_timeout;
                 loop {
-                    match client.recv() {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    match client.recv_timeout(left) {
                         Ok(Reply::ShareInviteCode { code, link }) => {
                             let _ = reply.send(Ok((code, link)));
                             break;
@@ -262,8 +296,14 @@ fn serve_connection(
                             break;
                         }
                         Ok(_) => continue,
-                        Err(e) => {
-                            let _ = reply.send(Err(PrismaError::Failed(e.to_string())));
+                        // Sem resposta no prazo: larga a conexão (pode chegar atrasada
+                        // e embaralhar a próxima conversa) e volta a tentar.
+                        Err(e) if e.kind() == ErrorKind::TimedOut => {
+                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            return true;
+                        }
+                        Err(_) => {
+                            let _ = reply.send(Err(PrismaError::Unavailable));
                             return true;
                         }
                     }
@@ -341,10 +381,15 @@ mod tests {
     type Events = Arc<Mutex<Vec<CoreEvent>>>;
 
     fn bridge(name: &str) -> (Arc<PrismaBridge>, Events) {
+        bridge_with(name, INVITE_TIMEOUT)
+    }
+
+    fn bridge_with(name: &str, invite_timeout: Duration) -> (Arc<PrismaBridge>, Events) {
         let events: Events = Arc::new(Mutex::new(Vec::new()));
         let e = events.clone();
         let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
-        let b = PrismaBridge::start(name.to_owned(), "0.1.0".into(), FAST, sink);
+        let b =
+            PrismaBridge::start_with(name.to_owned(), "0.1.0".into(), FAST, invite_timeout, sink);
         (b, events)
     }
 
@@ -393,7 +438,8 @@ mod tests {
         assert!(statuses(&events).is_empty());
         assert!(!b.status().connected);
         let _rx = spawn_server_at(&name, &["page.meter"], |_| None);
-        connected(&b);
+        wait_until("PrismaChanged", || !statuses(&events).is_empty());
+        thread::sleep(Duration::from_millis(100));
         let all = statuses(&events);
         assert_eq!(all.len(), 1, "{all:?}");
         assert!(all[0].connected);
@@ -401,6 +447,12 @@ mod tests {
 
     /// Servidor cru: cria o pipe, aceita um cliente, responde o Hello e fecha.
     fn hello_and_close(name: &str) {
+        raw_server(name, &[], false);
+    }
+
+    /// Servidor cru: aceita um cliente, responde o Hello com `caps`, lê mais um pedido
+    /// se `read_one` e fecha.
+    fn raw_server(name: &str, caps: &[&str], read_one: bool) {
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::Storage::FileSystem::{
             FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
@@ -424,6 +476,7 @@ mod tests {
         };
         assert!(!h.is_invalid());
         let raw = h.0 as usize;
+        let caps = strings(caps);
         thread::spawn(move || {
             let _ = unsafe { ConnectNamedPipe(HANDLE(raw as *mut _), None) };
             let mut f = unsafe { File::from_raw_handle(raw as *mut _) };
@@ -434,10 +487,13 @@ mod tests {
                 &Reply::Capabilities {
                     protocol: 1,
                     app_version: "0.14.0".into(),
-                    caps: vec![],
+                    caps,
                 },
             )
             .unwrap();
+            if read_one {
+                let _: Option<Request> = read_frame(&mut f).unwrap();
+            }
             drop(f);
         });
     }
@@ -455,9 +511,11 @@ mod tests {
         assert!(!b.status().connected);
 
         let _rx = spawn_server_at(&name, &["page.meter"], |_| None);
-        connected(&b);
+        wait_until("reconectar", || statuses(&events).len() >= 3);
+        thread::sleep(Duration::from_millis(100));
         let all = statuses(&events);
         assert_eq!(all.len(), 3, "{all:?}");
+        assert!(all[2].connected);
         assert_eq!(all[2].app_version.as_deref(), Some("0.15.0"));
     }
 
@@ -516,6 +574,36 @@ mod tests {
             b.share_invite(),
             Err(PrismaError::Failed("sem rede".into()))
         );
+    }
+
+    #[test]
+    fn unanswered_invite_times_out_and_drops_connection() {
+        let (name, rx) = spawn_server(&["share_invite", "save_replay"], |_| None);
+        let (b, events) = bridge_with(&name, Duration::from_millis(300));
+        wait_until("conectar", || !statuses(&events).is_empty());
+        let start = Instant::now();
+        assert_eq!(b.share_invite(), Err(PrismaError::Failed("timeout".into())));
+        assert!(start.elapsed() < WAIT);
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::ShareInvite);
+        // A ponte larga a conexão e volta a tentar: cai e reconecta ao mesmo servidor.
+        wait_until("cair e reconectar", || statuses(&events).len() >= 3);
+        let all = statuses(&events);
+        assert!(all[0].connected, "{all:?}");
+        assert_eq!(all[1], PrismaStatus::default());
+        assert!(all[2].connected, "{all:?}");
+        // A thread não ficou presa: comandos voltam a chegar.
+        assert_eq!(b.save_replay(), Ok(()));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::SaveReplay);
+    }
+
+    #[test]
+    fn invite_on_dropped_pipe_is_unavailable() {
+        let name = unique_name();
+        raw_server(&name, &["share_invite"], true);
+        let (b, events) = bridge(&name);
+        wait_until("conectar", || !statuses(&events).is_empty());
+        assert_eq!(b.share_invite(), Err(PrismaError::Unavailable));
+        wait_until("cair", || statuses(&events).len() >= 2);
     }
 
     #[test]

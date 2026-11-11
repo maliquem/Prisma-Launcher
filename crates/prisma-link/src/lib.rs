@@ -14,7 +14,7 @@ pub use frame::{read_frame, write_frame};
 pub use proto::{Capabilities, Page, Reply, Request};
 
 #[cfg(windows)]
-pub use client::Client;
+pub use client::{CONNECT_TIMEOUT, Client};
 #[cfg(windows)]
 pub use pipe::{current_user_sid, default_pipe_name, pipe_name};
 #[cfg(windows)]
