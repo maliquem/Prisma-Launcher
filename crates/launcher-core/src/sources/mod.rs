@@ -68,3 +68,5 @@ pub enum SourceError {
 
 pub mod steam;
 pub mod vdf;
+pub mod epic;
+pub mod gog;
