@@ -11,6 +11,22 @@ pub const START_TIMEOUT_SECS: i64 = 180;
 pub const END_GRACE_SECS: i64 = 5;
 pub const HEARTBEAT_SECS: i64 = 60;
 
+/// Aviso de início e fim de um jogo, para quem quiser acompanhar o processo (a ponte
+/// com o Prisma).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GameSignal {
+    Started {
+        pid: u32,
+        exe: PathBuf,
+        name: String,
+    },
+    Stopped {
+        pid: u32,
+    },
+}
+
+pub type GameSignalSink = Arc<dyn Fn(GameSignal) + Send + Sync>;
+
 enum State {
     Waiting {
         since: i64,
@@ -20,11 +36,13 @@ enum State {
         started_at: i64,
         last_seen: i64,
         last_touch: i64,
+        pid: u32,
     },
 }
 
 struct Watched {
     game_id: i64,
+    name: String,
     install_dir: PathBuf,
     state: State,
 }
@@ -35,6 +53,7 @@ pub struct Tracker {
     procs: Arc<dyn ProcessLister>,
     clock: Arc<dyn Clock>,
     sink: EventSink,
+    signals: GameSignalSink,
     watched: Vec<Watched>,
 }
 
@@ -62,12 +81,14 @@ impl Tracker {
         procs: Arc<dyn ProcessLister>,
         clock: Arc<dyn Clock>,
         sink: EventSink,
+        signals: GameSignalSink,
     ) -> Self {
         Self {
             db,
             procs,
             clock,
             sink,
+            signals,
             watched: Vec::new(),
         }
     }
@@ -89,6 +110,7 @@ impl Tracker {
         }
         self.watched.push(Watched {
             game_id: game.id,
+            name: game.name.clone(),
             install_dir: game.install_dir.clone(),
             state: State::Waiting {
                 since: self.clock.now(),
@@ -118,6 +140,7 @@ impl Tracker {
                 session_id,
                 started_at,
                 last_seen,
+                pid,
                 ..
             } = w.state
             {
@@ -128,6 +151,7 @@ impl Tracker {
                     game_id: w.game_id,
                     seconds: last_seen - started_at,
                 });
+                (self.signals)(GameSignal::Stopped { pid });
             }
         }
     }
@@ -137,13 +161,15 @@ impl Tracker {
         let running = self.procs.running();
         let db = self.db.clone();
         let sink = self.sink.clone();
+        let signals = self.signals.clone();
         self.watched.retain_mut(|w| {
-            let present = running
+            let matched = running
                 .iter()
-                .any(|(_, exe)| belongs_to(exe, &w.install_dir));
+                .find(|(_, exe)| belongs_to(exe, &w.install_dir));
+            let present = matched.is_some();
             match &mut w.state {
                 State::Waiting { since } => {
-                    if present {
+                    if let Some((pid, exe)) = matched {
                         match Sessions::open(&db, w.game_id, now) {
                             Ok(session_id) => {
                                 w.state = State::Running {
@@ -151,8 +177,14 @@ impl Tracker {
                                     started_at: now,
                                     last_seen: now,
                                     last_touch: now,
+                                    pid: *pid,
                                 };
                                 sink(CoreEvent::SessionStarted { game_id: w.game_id });
+                                signals(GameSignal::Started {
+                                    pid: *pid,
+                                    exe: exe.clone(),
+                                    name: w.name.clone(),
+                                });
                             }
                             Err(e) => tracing::warn!("opening session for game {}: {e}", w.game_id),
                         }
@@ -169,6 +201,7 @@ impl Tracker {
                     started_at,
                     last_seen,
                     last_touch,
+                    pid,
                 } => {
                     if present {
                         *last_seen = now;
@@ -187,6 +220,7 @@ impl Tracker {
                             game_id: w.game_id,
                             seconds: *last_seen - *started_at,
                         });
+                        signals(GameSignal::Stopped { pid: *pid });
                         false
                     } else {
                         true
@@ -212,6 +246,7 @@ mod tests {
         clock: Arc<FakeClock>,
         procs: Arc<FakeProcesses>,
         events: Arc<Mutex<Vec<CoreEvent>>>,
+        signals: Arc<Mutex<Vec<GameSignal>>>,
         tracker: Tracker,
         game: Game,
     }
@@ -225,6 +260,9 @@ mod tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let ev = events.clone();
         let sink: EventSink = Arc::new(move |e| ev.lock().unwrap().push(e));
+        let signals = Arc::new(Mutex::new(Vec::new()));
+        let sg = signals.clone();
+        let signal_sink: GameSignalSink = Arc::new(move |s| sg.lock().unwrap().push(s));
         let imported = ImportedGame {
             source: SourceId::Manual,
             source_id: "hades".into(),
@@ -236,13 +274,14 @@ mod tests {
             .unwrap()
             .added[0];
         let game = Games::get(&db, id).unwrap().unwrap();
-        let mut tracker = Tracker::new(db.clone(), procs.clone(), clock.clone(), sink);
+        let mut tracker = Tracker::new(db.clone(), procs.clone(), clock.clone(), sink, signal_sink);
         tracker.watch(&game);
         Fixture {
             db,
             clock,
             procs,
             events,
+            signals,
             tracker,
             game,
         }
@@ -291,6 +330,7 @@ mod tests {
                 f.db.clone(),
                 f.procs.clone(),
                 f.clock.clone(),
+                Arc::new(|_| {}),
                 Arc::new(|_| {}),
             );
             let mut game = f.game.clone();
@@ -427,5 +467,53 @@ mod tests {
         assert_eq!(g.playtime_secs, 300);
         assert_eq!(g.last_played, Some(300));
         assert_eq!(Sessions::recover(&f.db).unwrap(), 0);
+    }
+
+    fn started_4242() -> GameSignal {
+        GameSignal::Started {
+            pid: 4242,
+            exe: PathBuf::from(HADES_EXE),
+            name: "Hades".into(),
+        }
+    }
+
+    #[test]
+    fn start_signal_carries_pid_exe_and_name() {
+        let mut f = fixture(8);
+        f.procs.set(vec![(4242, PathBuf::from(HADES_EXE))]);
+        f.run_to(20);
+        assert_eq!(*f.signals.lock().unwrap(), vec![started_4242()]);
+    }
+
+    #[test]
+    fn stop_signal_uses_started_pid() {
+        let mut f = fixture(8);
+        f.procs.set(vec![(4242, PathBuf::from(HADES_EXE))]);
+        f.run_to(20);
+        f.procs.set(vec![]);
+        f.run_to(30);
+        assert_eq!(
+            *f.signals.lock().unwrap(),
+            vec![started_4242(), GameSignal::Stopped { pid: 4242 }]
+        );
+    }
+
+    #[test]
+    fn close_all_sends_stop() {
+        let mut f = fixture(8);
+        f.procs.set(vec![(4242, PathBuf::from(HADES_EXE))]);
+        f.run_to(20);
+        f.tracker.close_all();
+        assert_eq!(
+            f.signals.lock().unwrap().last(),
+            Some(&GameSignal::Stopped { pid: 4242 })
+        );
+    }
+
+    #[test]
+    fn timeout_sends_nothing() {
+        let mut f = fixture(0);
+        f.run_to(181);
+        assert!(f.signals.lock().unwrap().is_empty());
     }
 }

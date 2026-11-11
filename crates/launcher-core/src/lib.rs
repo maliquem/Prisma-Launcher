@@ -298,7 +298,13 @@ impl Core {
             Arc::new(epic),
             Arc::new(sources::gog::GogSource::new(registry)),
         ];
-        let tracker = Tracker::new(db.clone(), processes, clock.clone(), sink.clone());
+        let tracker = Tracker::new(
+            db.clone(),
+            processes,
+            clock.clone(),
+            sink.clone(),
+            Arc::new(|_| {}), // a Task 4 liga a ponte com o Prisma
+        );
         Ok(Core {
             db,
             clock,
