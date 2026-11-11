@@ -40,6 +40,7 @@ fn deps_with(
         shell,
         processes: procs.clone(),
         epic_manifests: Some(epic),
+        prisma_pipe: None,
     }
 }
 
@@ -646,4 +647,68 @@ fn close_sessions_on_exit_ends_the_running_game_at_last_seen() {
     assert!(!f.core.has_active_session());
     let s = &f.core.game_detail(id).unwrap().sessions[0];
     assert_eq!((s.ended_at, s.seconds), (Some(1_042), 40));
+}
+
+#[test]
+fn prisma_status_without_bridge_reads_registry() {
+    let f = fixture();
+    assert_eq!(f.core.prisma_status(), prisma::PrismaStatus::default());
+    assert_eq!(
+        code(f.core.prisma_open_page(prisma_link::Page::Meter)),
+        "prisma_unavailable"
+    );
+    assert_eq!(code(f.core.prisma_share_invite()), "prisma_unavailable");
+    assert_eq!(code(f.core.prisma_save_replay()), "prisma_unavailable");
+
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let procs = Arc::new(FakeProcesses::new());
+    let mut deps = deps_with(
+        &clock,
+        Arc::new(RecordingShell::new()),
+        &procs,
+        dir.path().join("epic"),
+    );
+    deps.registry = Arc::new(FakeRegistry::default().with(
+        Hive::CurrentUser,
+        r"Software\Classes\prisma\shell\open\command",
+        "",
+        r#""C:\Program Files\Prisma\prisma.exe" "%1""#,
+    ));
+    let core = Core::with_deps(paths(dir.path()), sink(), deps).unwrap();
+    let s = core.prisma_status();
+    assert!(s.installed);
+    assert!(!s.connected);
+    assert_eq!(s.app_version, None);
+    assert!(s.caps.is_empty());
+}
+
+#[test]
+fn prisma_learn_more_opens_releases() {
+    let f = fixture();
+    f.core.prisma_learn_more().unwrap();
+    assert_eq!(
+        f.shell.calls(),
+        vec![ShellCall::Uri(prisma::RELEASES_URL.to_string())]
+    );
+    assert_eq!(
+        prisma::RELEASES_URL,
+        "https://github.com/maliquem/Prisma/releases"
+    );
+}
+
+#[test]
+fn prisma_event_serializes() {
+    let e = CoreEvent::PrismaChanged {
+        status: prisma::PrismaStatus {
+            installed: true,
+            connected: true,
+            app_version: Some("0.15.0".into()),
+            caps: vec!["page.meter".into()],
+        },
+    };
+    assert_eq!(
+        serde_json::to_string(&e).unwrap(),
+        r#"{"type":"prismaChanged","status":{"installed":true,"connected":true,"appVersion":"0.15.0","caps":["page.meter"]}}"#
+    );
 }

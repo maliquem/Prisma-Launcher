@@ -1,0 +1,565 @@
+//! Ponte com o Prisma: uma thread dona da conexão pelo pipe nomeado, que tenta
+//! conectar a cada `retry`, acompanha as capacidades anunciadas, emite
+//! `CoreEvent::PrismaChanged` a cada mudança e repassa início e fim de jogo.
+
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use prisma_link::{Page, Request, cap};
+use serde::Serialize;
+
+use crate::events::{CoreEvent, EventSink};
+use crate::launch::GameSignal;
+
+/// Intervalo entre tentativas de conexão (e entre verificações de que o Prisma segue vivo).
+pub const RETRY: Duration = Duration::from_secs(10);
+/// Página de downloads do Prisma, para quem ainda não o tem.
+pub const RELEASES_URL: &str = "https://github.com/maliquem/Prisma/releases";
+/// Quanto quem pede um convite espera pela resposta do Prisma.
+const INVITE_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrismaStatus {
+    pub installed: bool,
+    pub connected: bool,
+    pub app_version: Option<String>,
+    pub caps: Vec<String>,
+}
+
+impl PrismaStatus {
+    fn has(&self, c: &str) -> bool {
+        self.connected && self.caps.iter().any(|x| x == c)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PrismaError {
+    /// Sem conexão, ou o Prisma não anunciou a capacidade.
+    #[error("prisma unavailable")]
+    Unavailable,
+    #[error("prisma failed: {0}")]
+    Failed(String),
+}
+
+type InviteResult = Result<(String, String), PrismaError>;
+
+enum Cmd {
+    Send(Request),
+    Invite(mpsc::Sender<InviteResult>),
+}
+
+pub struct PrismaBridge {
+    tx: mpsc::Sender<Cmd>,
+    status: Arc<Mutex<PrismaStatus>>,
+}
+
+impl PrismaBridge {
+    /// Sobe a thread da ponte. Ela termina quando a última referência à ponte cai.
+    pub fn start(
+        pipe: String,
+        app_version: String,
+        retry: Duration,
+        sink: EventSink,
+    ) -> Arc<PrismaBridge> {
+        let (tx, rx) = mpsc::channel();
+        let status = Arc::new(Mutex::new(PrismaStatus::default()));
+        let shared = status.clone();
+        thread::Builder::new()
+            .name("prisma-bridge".into())
+            .spawn(move || run(&pipe, &app_version, retry, &rx, &shared, &sink))
+            .expect("não consegui criar a thread da ponte com o Prisma");
+        Arc::new(PrismaBridge { tx, status })
+    }
+
+    /// Estado atual; `installed` fica `false` (o `Core` completa pelo registro).
+    pub fn status(&self) -> PrismaStatus {
+        self.status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn has(&self, c: &str) -> bool {
+        self.status.lock().unwrap_or_else(|e| e.into_inner()).has(c)
+    }
+
+    /// Repassa início e fim de jogo se o Prisma anunciou `game_events`; senão descarta.
+    /// Nunca bloqueia: só põe na fila da thread.
+    pub fn signal(&self, s: GameSignal) {
+        if !self.has(cap::GAME_EVENTS) {
+            return;
+        }
+        let req = match s {
+            GameSignal::Started { pid, exe, name } => Request::GameStarted {
+                pid,
+                exe: exe.to_string_lossy().into_owned(),
+                name,
+            },
+            GameSignal::Stopped { pid } => Request::GameStopped { pid },
+        };
+        let _ = self.tx.send(Cmd::Send(req));
+    }
+
+    fn send(&self, needed: &str, req: Request) -> Result<(), PrismaError> {
+        if !self.has(needed) {
+            return Err(PrismaError::Unavailable);
+        }
+        self.tx
+            .send(Cmd::Send(req))
+            .map_err(|_| PrismaError::Unavailable)
+    }
+
+    pub fn open_page(&self, page: Page) -> Result<(), PrismaError> {
+        let needed = match page {
+            Page::Meter => cap::PAGE_METER,
+            Page::Share => cap::PAGE_SHARE,
+            Page::GameProfile => cap::PAGE_GAME_PROFILE,
+            Page::Unknown => return Err(PrismaError::Unavailable),
+        };
+        self.send(needed, Request::OpenPage { page })
+    }
+
+    /// Pede um convite e espera até 30 s pelo código e o link.
+    pub fn share_invite(&self) -> Result<(String, String), PrismaError> {
+        if !self.has(cap::SHARE_INVITE) {
+            return Err(PrismaError::Unavailable);
+        }
+        let (otx, orx) = mpsc::channel();
+        self.tx
+            .send(Cmd::Invite(otx))
+            .map_err(|_| PrismaError::Unavailable)?;
+        match orx.recv_timeout(INVITE_TIMEOUT) {
+            Ok(r) => r,
+            Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
+            Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
+        }
+    }
+
+    pub fn save_replay(&self) -> Result<(), PrismaError> {
+        self.send(cap::SAVE_REPLAY, Request::SaveReplay)
+    }
+}
+
+/// Grava o status novo e emite `PrismaChanged` se ele mudou.
+fn publish(shared: &Mutex<PrismaStatus>, sink: &EventSink, new: PrismaStatus) {
+    {
+        let mut cur = shared.lock().unwrap_or_else(|e| e.into_inner());
+        if *cur == new {
+            return;
+        }
+        *cur = new.clone();
+    }
+    sink(CoreEvent::PrismaChanged { status: new });
+}
+
+/// Responde um comando quando não há conexão.
+fn refuse(cmd: Cmd) {
+    if let Cmd::Invite(reply) = cmd {
+        let _ = reply.send(Err(PrismaError::Unavailable));
+    }
+}
+
+/// Espera `retry` sem conexão, recusando os comandos que chegarem. `false` quando a
+/// ponte foi solta e a thread deve terminar.
+fn idle(retry: Duration, rx: &mpsc::Receiver<Cmd>) -> bool {
+    let deadline = std::time::Instant::now() + retry;
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(cmd) => refuse(cmd),
+            Err(RecvTimeoutError::Timeout) => return true,
+            Err(RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn run(
+    _pipe: &str,
+    _app_version: &str,
+    retry: Duration,
+    rx: &mpsc::Receiver<Cmd>,
+    _shared: &Mutex<PrismaStatus>,
+    _sink: &EventSink,
+) {
+    while idle(retry, rx) {}
+}
+
+#[cfg(windows)]
+fn run(
+    pipe: &str,
+    app_version: &str,
+    retry: Duration,
+    rx: &mpsc::Receiver<Cmd>,
+    shared: &Mutex<PrismaStatus>,
+    sink: &EventSink,
+) {
+    use prisma_link::Client;
+
+    loop {
+        let mut client = match Client::connect(pipe, app_version) {
+            Ok(c) => c,
+            Err(_) => {
+                if idle(retry, rx) {
+                    continue;
+                }
+                return;
+            }
+        };
+        let caps = client.capabilities();
+        tracing::info!(version = %caps.app_version, caps = ?caps.caps, "conectado ao Prisma");
+        publish(
+            shared,
+            sink,
+            PrismaStatus {
+                installed: false,
+                connected: true,
+                app_version: Some(caps.app_version.clone()),
+                caps: caps.caps.clone(),
+            },
+        );
+        let keep = serve_connection(&mut client, retry, rx);
+        tracing::info!("conexão com o Prisma encerrada");
+        publish(shared, sink, PrismaStatus::default());
+        if !keep {
+            return;
+        }
+    }
+}
+
+/// Atende os comandos enquanto a conexão vive. `false` quando a ponte foi solta.
+#[cfg(windows)]
+fn serve_connection(
+    client: &mut prisma_link::Client,
+    retry: Duration,
+    rx: &mpsc::Receiver<Cmd>,
+) -> bool {
+    use prisma_link::Reply;
+
+    loop {
+        match rx.recv_timeout(retry) {
+            Ok(Cmd::Send(req)) => {
+                if client.send(&req).is_err() {
+                    return true;
+                }
+            }
+            Ok(Cmd::Invite(reply)) => {
+                if client.send(&Request::ShareInvite).is_err() {
+                    let _ = reply.send(Err(PrismaError::Unavailable));
+                    return true;
+                }
+                loop {
+                    match client.recv() {
+                        Ok(Reply::ShareInviteCode { code, link }) => {
+                            let _ = reply.send(Ok((code, link)));
+                            break;
+                        }
+                        Ok(Reply::ShareInviteFailed { reason }) => {
+                            let _ = reply.send(Err(PrismaError::Failed(reason)));
+                            break;
+                        }
+                        Ok(_) => continue,
+                        Err(e) => {
+                            let _ = reply.send(Err(PrismaError::Failed(e.to_string())));
+                            return true;
+                        }
+                    }
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if !client.alive() {
+                    return true;
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use std::fs::File;
+    use std::os::windows::io::FromRawHandle;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Instant;
+
+    use prisma_link::{Reply, ServerInfo, read_frame, serve, write_frame};
+
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(3);
+    const FAST: Duration = Duration::from_millis(50);
+
+    fn unique_name() -> String {
+        static N: AtomicU32 = AtomicU32::new(0);
+        format!(
+            r"\\.\pipe\prisma-link-test-core-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    fn strings(caps: &[&str]) -> Vec<String> {
+        caps.iter().map(|c| c.to_string()).collect()
+    }
+
+    /// Sobe `serve` numa thread solta no nome dado; cada Request vai para o canal.
+    fn spawn_server_at(
+        name: &str,
+        caps: &[&str],
+        reply: impl Fn(&Request) -> Option<Reply> + Send + 'static,
+    ) -> mpsc::Receiver<Request> {
+        let (tx, rx) = mpsc::channel();
+        let n = name.to_owned();
+        let info = ServerInfo {
+            app_version: "0.15.0".into(),
+            caps: strings(caps),
+        };
+        thread::spawn(move || {
+            let _ = serve(&n, info, move |req| {
+                let r = reply(&req);
+                let _ = tx.send(req);
+                r
+            });
+        });
+        rx
+    }
+
+    fn spawn_server(
+        caps: &[&str],
+        reply: impl Fn(&Request) -> Option<Reply> + Send + 'static,
+    ) -> (String, mpsc::Receiver<Request>) {
+        let name = unique_name();
+        let rx = spawn_server_at(&name, caps, reply);
+        (name, rx)
+    }
+
+    type Events = Arc<Mutex<Vec<CoreEvent>>>;
+
+    fn bridge(name: &str) -> (Arc<PrismaBridge>, Events) {
+        let events: Events = Arc::new(Mutex::new(Vec::new()));
+        let e = events.clone();
+        let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
+        let b = PrismaBridge::start(name.to_owned(), "0.1.0".into(), FAST, sink);
+        (b, events)
+    }
+
+    fn statuses(events: &Events) -> Vec<PrismaStatus> {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| match e {
+                CoreEvent::PrismaChanged { status } => status.clone(),
+                other => panic!("evento inesperado {other:?}"),
+            })
+            .collect()
+    }
+
+    fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
+        let start = Instant::now();
+        while !f() {
+            assert!(start.elapsed() < WAIT, "esperei demais: {what}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn connected(b: &PrismaBridge) {
+        wait_until("conectar", || b.status().connected);
+    }
+
+    #[test]
+    fn connects_and_reports_caps() {
+        let (name, _rx) = spawn_server(&["page.meter", "save_replay"], |_| None);
+        let (b, events) = bridge(&name);
+        wait_until("PrismaChanged", || !statuses(&events).is_empty());
+        let s = &statuses(&events)[0];
+        assert!(s.connected);
+        assert!(!s.installed);
+        assert_eq!(s.app_version.as_deref(), Some("0.15.0"));
+        assert_eq!(s.caps, strings(&["page.meter", "save_replay"]));
+        assert_eq!(b.status(), *s);
+    }
+
+    #[test]
+    fn retries_until_server_appears() {
+        let name = unique_name();
+        let (b, events) = bridge(&name);
+        thread::sleep(Duration::from_millis(200));
+        assert!(statuses(&events).is_empty());
+        assert!(!b.status().connected);
+        let _rx = spawn_server_at(&name, &["page.meter"], |_| None);
+        connected(&b);
+        let all = statuses(&events);
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert!(all[0].connected);
+    }
+
+    /// Servidor cru: cria o pipe, aceita um cliente, responde o Hello e fecha.
+    fn hello_and_close(name: &str) {
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Storage::FileSystem::{
+            FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
+        };
+        use windows::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+        use windows::core::HSTRING;
+
+        let h = unsafe {
+            CreateNamedPipeW(
+                &HSTRING::from(name),
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                65_536,
+                65_536,
+                0,
+                None,
+            )
+        };
+        assert!(!h.is_invalid());
+        let raw = h.0 as usize;
+        thread::spawn(move || {
+            let _ = unsafe { ConnectNamedPipe(HANDLE(raw as *mut _), None) };
+            let mut f = unsafe { File::from_raw_handle(raw as *mut _) };
+            let hello: Option<Request> = read_frame(&mut f).unwrap();
+            assert!(matches!(hello, Some(Request::Hello { .. })));
+            write_frame(
+                &mut f,
+                &Reply::Capabilities {
+                    protocol: 1,
+                    app_version: "0.14.0".into(),
+                    caps: vec![],
+                },
+            )
+            .unwrap();
+            drop(f);
+        });
+    }
+
+    #[test]
+    fn notices_server_going_away() {
+        let name = unique_name();
+        hello_and_close(&name);
+        let (b, events) = bridge(&name);
+        wait_until("cair", || statuses(&events).iter().any(|s| !s.connected));
+        let all = statuses(&events);
+        assert!(all[0].connected, "{all:?}");
+        assert_eq!(all[0].app_version.as_deref(), Some("0.14.0"));
+        assert_eq!(all[1], PrismaStatus::default());
+        assert!(!b.status().connected);
+
+        let _rx = spawn_server_at(&name, &["page.meter"], |_| None);
+        connected(&b);
+        let all = statuses(&events);
+        assert_eq!(all.len(), 3, "{all:?}");
+        assert_eq!(all[2].app_version.as_deref(), Some("0.15.0"));
+    }
+
+    #[test]
+    fn missing_cap_is_unavailable() {
+        let (name, rx) = spawn_server(&[], |_| None);
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(b.save_replay(), Err(PrismaError::Unavailable));
+        assert_eq!(b.open_page(Page::Meter), Err(PrismaError::Unavailable));
+        assert_eq!(b.share_invite(), Err(PrismaError::Unavailable));
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
+    fn open_page_sends_request() {
+        let (name, rx) = spawn_server(&["page.share"], |_| None);
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(b.open_page(Page::Unknown), Err(PrismaError::Unavailable));
+        assert_eq!(b.open_page(Page::Share), Ok(()));
+        assert_eq!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::OpenPage { page: Page::Share }
+        );
+    }
+
+    #[test]
+    fn invite_round_trip() {
+        let (name, _rx) = spawn_server(&["share_invite"], |req| match req {
+            Request::ShareInvite => Some(Reply::ShareInviteCode {
+                code: "K7Q-2PX".into(),
+                link: "https://l/#K7Q-2PX".into(),
+            }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(
+            b.share_invite(),
+            Ok(("K7Q-2PX".to_string(), "https://l/#K7Q-2PX".to_string()))
+        );
+    }
+
+    #[test]
+    fn invite_failure_is_reported() {
+        let (name, _rx) = spawn_server(&["share_invite"], |req| match req {
+            Request::ShareInvite => Some(Reply::ShareInviteFailed {
+                reason: "sem rede".into(),
+            }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(
+            b.share_invite(),
+            Err(PrismaError::Failed("sem rede".into()))
+        );
+    }
+
+    #[test]
+    fn signals_need_game_events_cap() {
+        let exe = PathBuf::from(r"C:\Jogos\Hades\Hades.exe");
+        let started = GameSignal::Started {
+            pid: 4242,
+            exe: exe.clone(),
+            name: "Hades".into(),
+        };
+
+        let (name, rx) = spawn_server(&["page.meter"], |_| None);
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        b.signal(started.clone());
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+
+        let (name, rx) = spawn_server(&["game_events"], |_| None);
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        b.signal(started);
+        assert_eq!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::GameStarted {
+                pid: 4242,
+                exe: r"C:\Jogos\Hades\Hades.exe".into(),
+                name: "Hades".into(),
+            }
+        );
+        b.signal(GameSignal::Stopped { pid: 4242 });
+        assert_eq!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::GameStopped { pid: 4242 }
+        );
+    }
+
+    #[test]
+    fn disconnected_commands_fail_fast() {
+        let (b, events) = bridge(&unique_name());
+        let start = Instant::now();
+        assert_eq!(b.open_page(Page::Meter), Err(PrismaError::Unavailable));
+        assert_eq!(b.share_invite(), Err(PrismaError::Unavailable));
+        assert!(start.elapsed() < Duration::from_secs(1));
+        b.signal(GameSignal::Stopped { pid: 1 });
+        assert!(statuses(&events).is_empty());
+    }
+}

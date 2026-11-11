@@ -9,6 +9,7 @@ mod logging;
 pub mod media;
 pub mod metadata;
 pub mod paths;
+pub mod prisma;
 pub mod sources;
 pub mod sys;
 
@@ -35,13 +36,14 @@ use metadata::{
     STEAM_STORE_BASE_URL, STEAMGRIDDB_BASE_URL, SteamGridDb, SteamLocalArt, SteamStore,
 };
 use paths::Paths;
+use prisma::{PrismaBridge, PrismaError, PrismaStatus};
 use sources::import::{ImportError, import_all};
 use sources::manual::{manual_entry, scan_folder};
 use sources::steam::steam_root;
 use sources::{ImportedGame, Source, SourceError, SourceId};
 use sys::credentials::{Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAMGRIDDB};
 use sys::processes::ProcessLister;
-use sys::registry::RegistryReader;
+use sys::registry::{Hive, RegistryReader};
 use sys::shell::Shell;
 
 /// Quantas sessões recentes `get_game` devolve.
@@ -51,7 +53,8 @@ const RECENT_SESSIONS: usize = 10;
 const CREDENTIAL_KEYS: [&str; 3] = [KEY_STEAMGRIDDB, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET];
 
 /// Erro da fachada. Cada variante vira um código estável para a interface:
-/// `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`.
+/// `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`,
+/// `prisma_unavailable`, `prisma_failed`.
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
     #[error("db: {0}")]
@@ -66,6 +69,8 @@ pub enum CoreError {
     InvalidArgument(String),
     #[error("credentials: {0}")]
     Credentials(String),
+    #[error("{0}")]
+    Prisma(PrismaError),
 }
 
 impl CoreError {
@@ -77,6 +82,8 @@ impl CoreError {
             CoreError::Launch(_) => "launch_failed",
             CoreError::InvalidArgument(_) => "invalid_argument",
             CoreError::Credentials(_) => "credentials",
+            CoreError::Prisma(PrismaError::Unavailable) => "prisma_unavailable",
+            CoreError::Prisma(PrismaError::Failed(_)) => "prisma_failed",
         }
     }
 
@@ -137,6 +144,8 @@ pub struct CoreDeps {
     pub processes: Arc<dyn ProcessLister>,
     /// Pasta de manifestos da Epic; `None` usa a padrão de `%ProgramData%`.
     pub epic_manifests: Option<PathBuf>,
+    /// Pipe do Prisma; `None` deixa a ponte desligada.
+    pub prisma_pipe: Option<String>,
 }
 
 impl CoreDeps {
@@ -149,6 +158,7 @@ impl CoreDeps {
             shell: Arc::new(sys::shell::WinShell),
             processes: Arc::new(sys::processes::SysinfoProcesses::new()),
             epic_manifests: None,
+            prisma_pipe: prisma_link::default_pipe_name().ok(),
         }
     }
 }
@@ -167,7 +177,12 @@ pub struct Core {
     sources: Vec<Arc<dyn Source>>,
     queue: MetadataQueue,
     tracker: Mutex<Tracker>,
+    registry: Arc<dyn RegistryReader>,
+    prisma: Option<Arc<PrismaBridge>>,
 }
+
+/// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
+const PRISMA_PROTOCOL_KEY: &str = r"Software\Classes\prisma\shell\open\command";
 
 /// Provedores na ordem de consulta. O IGDB tem o seu próprio `Http` (4 requisições/s);
 /// os demais dividem um sem intervalo mínimo.
@@ -278,6 +293,7 @@ impl Core {
             shell,
             processes,
             epic_manifests,
+            prisma_pipe,
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
         let providers = build_providers(steam_root(registry.as_ref()), &credentials, &clock, &http);
@@ -296,15 +312,25 @@ impl Core {
         let sources: Vec<Arc<dyn Source>> = vec![
             Arc::new(sources::steam::SteamSource::new(registry.clone())),
             Arc::new(epic),
-            Arc::new(sources::gog::GogSource::new(registry)),
+            Arc::new(sources::gog::GogSource::new(registry.clone())),
         ];
-        let tracker = Tracker::new(
-            db.clone(),
-            processes,
-            clock.clone(),
-            sink.clone(),
-            Arc::new(|_| {}), // a Task 4 liga a ponte com o Prisma
-        );
+        let prisma = prisma_pipe.map(|pipe| {
+            PrismaBridge::start(
+                pipe,
+                env!("CARGO_PKG_VERSION").to_string(),
+                prisma::RETRY,
+                sink.clone(),
+            )
+        });
+        // O Tracker chama isto com o próprio Mutex preso: `signal` só enfileira.
+        let signals: launch::GameSignalSink = match &prisma {
+            Some(bridge) => {
+                let bridge = bridge.clone();
+                Arc::new(move |s| bridge.signal(s))
+            }
+            None => Arc::new(|_| {}),
+        };
+        let tracker = Tracker::new(db.clone(), processes, clock.clone(), sink.clone(), signals);
         Ok(Core {
             db,
             clock,
@@ -315,6 +341,8 @@ impl Core {
             sources,
             queue,
             tracker: Mutex::new(tracker),
+            registry,
+            prisma,
         })
     }
 
@@ -486,6 +514,45 @@ impl Core {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .is_watching()
+    }
+
+    // --- Prisma ---
+
+    /// Estado da ponte; `installed` vale se está conectado ou se a chave do Prisma existe.
+    pub fn prisma_status(&self) -> PrismaStatus {
+        let mut status = self.prisma.as_ref().map(|b| b.status()).unwrap_or_default();
+        status.installed = status.connected
+            || self
+                .registry
+                .string(Hive::CurrentUser, PRISMA_PROTOCOL_KEY, "")
+                .is_some();
+        status
+    }
+
+    fn bridge(&self) -> Result<&PrismaBridge, CoreError> {
+        self.prisma
+            .as_deref()
+            .ok_or(CoreError::Prisma(PrismaError::Unavailable))
+    }
+
+    pub fn prisma_open_page(&self, page: prisma_link::Page) -> Result<(), CoreError> {
+        self.bridge()?.open_page(page).map_err(CoreError::Prisma)
+    }
+
+    /// Código e link do convite; espera até 30 s pelo Prisma.
+    pub fn prisma_share_invite(&self) -> Result<(String, String), CoreError> {
+        self.bridge()?.share_invite().map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_save_replay(&self) -> Result<(), CoreError> {
+        self.bridge()?.save_replay().map_err(CoreError::Prisma)
+    }
+
+    /// Abre a página de downloads do Prisma.
+    pub fn prisma_learn_more(&self) -> Result<(), CoreError> {
+        self.shell
+            .open_uri(prisma::RELEASES_URL)
+            .map_err(CoreError::Io)
     }
 
     // --- Metadados ---

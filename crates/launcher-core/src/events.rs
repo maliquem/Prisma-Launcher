@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
+use crate::prisma::PrismaStatus;
 use crate::sources::SourceId;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -42,6 +43,10 @@ pub enum CoreEvent {
     },
     LaunchTimedOut {
         game_id: i64,
+    },
+    /// A conexão com o Prisma abriu, caiu ou mudou de capacidades.
+    PrismaChanged {
+        status: PrismaStatus,
     },
 }
 

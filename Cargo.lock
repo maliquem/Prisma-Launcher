@@ -2646,6 +2646,7 @@ dependencies = [
  "image",
  "keyring",
  "keyvalues-parser",
+ "prisma-link",
  "reqwest",
  "rusqlite",
  "serde",

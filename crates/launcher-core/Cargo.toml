@@ -19,6 +19,7 @@ reqwest = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 image = { workspace = true }
 sysinfo = { workspace = true }
+prisma-link = { path = "../prisma-link" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
@@ -30,3 +31,5 @@ winreg = { workspace = true }
 keyring = { workspace = true }
 windows = { workspace = true }
 
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Pipes"] }
