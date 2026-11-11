@@ -1,0 +1,467 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use rusqlite::types::Type;
+use rusqlite::{Connection, ToSql, params};
+use serde::Serialize;
+
+use super::db::{Db, DbError};
+use crate::clock::Clock;
+use crate::sources::{ImportedGame, LaunchSpec, SourceId};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MetadataState {
+    Pending,
+    Done,
+    NeedsConfirm,
+    None,
+}
+
+impl MetadataState {
+    fn as_str(self) -> &'static str {
+        match self {
+            MetadataState::Pending => "pending",
+            MetadataState::Done => "done",
+            MetadataState::NeedsConfirm => "needs_confirm",
+            MetadataState::None => "none",
+        }
+    }
+
+    fn parse(s: &str) -> Option<MetadataState> {
+        match s {
+            "pending" => Some(MetadataState::Pending),
+            "done" => Some(MetadataState::Done),
+            "needs_confirm" => Some(MetadataState::NeedsConfirm),
+            "none" => Some(MetadataState::None),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flag {
+    Hidden,
+    Favorite,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Game {
+    pub id: i64,
+    pub source: SourceId,
+    pub source_id: String,
+    pub name: String,
+    pub install_dir: PathBuf,
+    pub launch: LaunchSpec,
+    pub installed: bool,
+    pub hidden: bool,
+    pub favorite: bool,
+    pub added_at: i64,
+    pub last_played: Option<i64>,
+    pub metadata_state: MetadataState,
+    pub playtime_secs: i64,
+    /// Ordenadas por nome.
+    pub tags: Vec<String>,
+    pub collections: Vec<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReconcileReport {
+    pub added: Vec<i64>,
+    /// Linhas já existentes que receberam os dados importados.
+    pub updated: usize,
+    /// Jogos da fonte que sumiram e foram marcados como não instalados.
+    pub missing: usize,
+}
+
+pub struct Games;
+
+const SELECT: &str = "SELECT g.id, g.source, g.source_id, g.name, g.install_dir, g.launch,
+    g.installed, g.hidden, g.favorite, g.added_at, g.last_played, g.metadata_state,
+    COALESCE((SELECT SUM(s.last_seen_at - s.started_at) FROM play_sessions s WHERE s.game_id = g.id), 0)
+    FROM games g";
+
+fn bad(col: usize, msg: String) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(col, Type::Text, msg.into())
+}
+
+fn base_row(r: &rusqlite::Row) -> rusqlite::Result<Game> {
+    let source: String = r.get(1)?;
+    let launch: String = r.get(5)?;
+    let state: String = r.get(11)?;
+    let install_dir: String = r.get(4)?;
+    Ok(Game {
+        id: r.get(0)?,
+        source: SourceId::parse(&source).ok_or_else(|| bad(1, format!("unknown source {source}")))?,
+        source_id: r.get(2)?,
+        name: r.get(3)?,
+        install_dir: PathBuf::from(install_dir),
+        launch: serde_json::from_str(&launch).map_err(|e| bad(5, e.to_string()))?,
+        installed: r.get(6)?,
+        hidden: r.get(7)?,
+        favorite: r.get(8)?,
+        added_at: r.get(9)?,
+        last_played: r.get(10)?,
+        metadata_state: MetadataState::parse(&state)
+            .ok_or_else(|| bad(11, format!("unknown metadata state {state}")))?,
+        playtime_secs: r.get(12)?,
+        tags: Vec::new(),
+        collections: Vec::new(),
+    })
+}
+
+/// Carrega jogos filtrados por `filter` (usa `?1..` de `args`), com tags e coleções.
+/// Com `apply_overrides`, `name` e `launch` vêm com a edição do usuário.
+fn query_games(
+    c: &Connection,
+    filter: &str,
+    args: &[&dyn ToSql],
+    apply_overrides: bool,
+) -> rusqlite::Result<Vec<Game>> {
+    let sql = format!("{SELECT} {filter} ORDER BY g.id");
+    let mut games: Vec<Game> =
+        c.prepare(&sql)?.query_map(args, base_row)?.collect::<rusqlite::Result<_>>()?;
+    let ids = format!("SELECT g.id FROM games g {filter}");
+
+    let mut tags: HashMap<i64, Vec<String>> = HashMap::new();
+    let tag_sql = format!(
+        "SELECT gt.game_id, t.name FROM game_tags gt JOIN tags t ON t.id = gt.tag_id
+         WHERE gt.game_id IN ({ids}) ORDER BY t.name"
+    );
+    for row in c.prepare(&tag_sql)?.query_map(args, |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (id, name): (i64, String) = row?;
+        tags.entry(id).or_default().push(name);
+    }
+
+    let mut cols: HashMap<i64, Vec<i64>> = HashMap::new();
+    let col_sql = format!(
+        "SELECT game_id, collection_id FROM collection_games
+         WHERE game_id IN ({ids}) ORDER BY collection_id"
+    );
+    for row in c.prepare(&col_sql)?.query_map(args, |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (id, col): (i64, i64) = row?;
+        cols.entry(id).or_default().push(col);
+    }
+
+    let mut overrides: HashMap<i64, Vec<(String, String)>> = HashMap::new();
+    if apply_overrides {
+        let ov_sql =
+            format!("SELECT game_id, key, value FROM game_overrides WHERE game_id IN ({ids})");
+        for row in c.prepare(&ov_sql)?.query_map(args, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
+            let (id, k, v): (i64, String, String) = row?;
+            overrides.entry(id).or_default().push((k, v));
+        }
+    }
+
+    for g in &mut games {
+        g.tags = tags.remove(&g.id).unwrap_or_default();
+        g.collections = cols.remove(&g.id).unwrap_or_default();
+        for (k, v) in overrides.remove(&g.id).unwrap_or_default() {
+            match k.as_str() {
+                "name" => g.name = v,
+                // Edição ilegível não derruba a biblioteca: vale o valor importado.
+                "launch" => match serde_json::from_str(&v) {
+                    Ok(spec) => g.launch = spec,
+                    Err(e) => {
+                        tracing::warn!(game = g.id, error = %e, "ignoring invalid launch override")
+                    }
+                },
+                _ => {}
+            }
+        }
+    }
+    Ok(games)
+}
+
+impl Games {
+    /// Importa o resultado de uma fonte numa única transação. Nunca apaga linhas nem toca
+    /// `game_overrides`. Jogos existentes recebem os dados importados e voltam a
+    /// `installed = true`; `added_at`, `hidden`, `favorite` e `metadata_state` ficam como estão.
+    /// Jogos da fonte que não vieram em `found` são marcados como não instalados.
+    pub fn reconcile(
+        db: &Db,
+        clock: &dyn Clock,
+        source: SourceId,
+        found: &[ImportedGame],
+    ) -> Result<ReconcileReport, DbError> {
+        let now = clock.now();
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let mut report = ReconcileReport::default();
+            let mut seen: Vec<&str> = Vec::with_capacity(found.len());
+            for g in found.iter().filter(|g| g.source == source) {
+                seen.push(&g.source_id);
+                let launch = serde_json::to_string(&g.launch)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+                let install_dir = g.install_dir.to_string_lossy();
+                let changed = tx.execute(
+                    "UPDATE games SET name = ?3, install_dir = ?4, launch = ?5, installed = 1
+                     WHERE source = ?1 AND source_id = ?2",
+                    params![source.as_str(), g.source_id, g.name, install_dir, launch],
+                )?;
+                if changed > 0 {
+                    report.updated += 1;
+                } else {
+                    tx.execute(
+                        "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        params![source.as_str(), g.source_id, g.name, install_dir, launch, now],
+                    )?;
+                    report.added.push(tx.last_insert_rowid());
+                }
+            }
+            let present: Vec<(i64, String)> = tx
+                .prepare("SELECT id, source_id FROM games WHERE source = ?1 AND installed = 1")?
+                .query_map([source.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            for (id, sid) in present {
+                if !seen.contains(&sid.as_str()) {
+                    tx.execute("UPDATE games SET installed = 0 WHERE id = ?1", [id])?;
+                    report.missing += 1;
+                }
+            }
+            tx.commit()?;
+            Ok(report)
+        })
+    }
+
+    /// Todos os jogos, com as edições (`name`, `launch`) aplicadas.
+    pub fn list(db: &Db) -> Result<Vec<Game>, DbError> {
+        db.with(|c| query_games(c, "", &[], true))
+    }
+
+    pub fn get(db: &Db, id: i64) -> Result<Option<Game>, DbError> {
+        db.with(|c| Ok(query_games(c, "WHERE g.id = ?1", &[&id], true)?.pop()))
+    }
+
+    /// Jogos de uma fonte com os valores BASE (importados), SEM aplicar edições. Quem
+    /// reemite jogos para `reconcile` (ex.: jogos manuais) precisa disso para não gravar
+    /// a edição do usuário nas colunas importadas. Para exibir, use `list`/`get`.
+    pub fn by_source(db: &Db, source: SourceId) -> Result<Vec<Game>, DbError> {
+        let s = source.as_str();
+        db.with(|c| query_games(c, "WHERE g.source = ?1", &[&s], false))
+    }
+
+    /// `value = None` remove a edição.
+    pub fn set_override(db: &Db, id: i64, key: &str, value: Option<&str>) -> Result<(), DbError> {
+        db.with(|c| {
+            match value {
+                Some(v) => c.execute(
+                    "INSERT INTO game_overrides (game_id, key, value) VALUES (?1, ?2, ?3)
+                     ON CONFLICT(game_id, key) DO UPDATE SET value = excluded.value",
+                    params![id, key, v],
+                )?,
+                None => c.execute(
+                    "DELETE FROM game_overrides WHERE game_id = ?1 AND key = ?2",
+                    params![id, key],
+                )?,
+            };
+            Ok(())
+        })
+    }
+
+    pub fn overrides(db: &Db, id: i64) -> Result<HashMap<String, String>, DbError> {
+        db.with(|c| {
+            c.prepare("SELECT key, value FROM game_overrides WHERE game_id = ?1")?
+                .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })
+    }
+
+    pub fn set_flag(db: &Db, id: i64, flag: Flag, on: bool) -> Result<(), DbError> {
+        let sql = match flag {
+            Flag::Hidden => "UPDATE games SET hidden = ?2 WHERE id = ?1",
+            Flag::Favorite => "UPDATE games SET favorite = ?2 WHERE id = ?1",
+        };
+        db.with(|c| c.execute(sql, params![id, on]).map(|_| ()))
+    }
+
+    pub fn set_metadata_state(db: &Db, id: i64, state: MetadataState) -> Result<(), DbError> {
+        db.with(|c| {
+            c.execute(
+                "UPDATE games SET metadata_state = ?2 WHERE id = ?1",
+                params![id, state.as_str()],
+            )
+            .map(|_| ())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::FakeClock;
+    use crate::library::Organize;
+
+    fn imported(source: SourceId, sid: &str, name: &str) -> ImportedGame {
+        ImportedGame {
+            source,
+            source_id: sid.into(),
+            name: name.into(),
+            install_dir: PathBuf::from(format!("C:\\Games\\{name}")),
+            launch: LaunchSpec::Uri { uri: format!("steam://rungameid/{sid}") },
+        }
+    }
+
+    fn setup() -> (Db, FakeClock) {
+        (Db::open_in_memory().unwrap(), FakeClock::new(1_000))
+    }
+
+    fn insert_one(db: &Db, clock: &FakeClock, name: &str) -> i64 {
+        let r = Games::reconcile(db, clock, SourceId::Steam, &[imported(SourceId::Steam, "1", name)])
+            .unwrap();
+        r.added[0]
+    }
+
+    #[test]
+    fn new_game_is_inserted() {
+        let (db, clock) = setup();
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &[imported(SourceId::Steam, "1", "Halo")])
+            .unwrap();
+        assert_eq!(r.added.len(), 1);
+        let list = Games::list(&db).unwrap();
+        assert_eq!(list.len(), 1);
+        assert!(list[0].installed);
+        assert_eq!(list[0].added_at, clock.now());
+        assert_eq!(list[0].metadata_state, MetadataState::Pending);
+    }
+
+    #[test]
+    fn reimport_does_not_duplicate() {
+        let (db, clock) = setup();
+        let g = [imported(SourceId::Steam, "1", "Halo")];
+        Games::reconcile(&db, &clock, SourceId::Steam, &g).unwrap();
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &g).unwrap();
+        assert_eq!(Games::list(&db).unwrap().len(), 1);
+        assert_eq!(r.updated, 1);
+        assert!(r.added.is_empty());
+    }
+
+    #[test]
+    fn import_updates_fields_but_keeps_overrides() {
+        let (db, clock) = setup();
+        let id = insert_one(&db, &clock, "Halo");
+        Games::set_override(&db, id, "name", Some("Meu Halo")).unwrap();
+        Games::reconcile(&db, &clock, SourceId::Steam, &[imported(SourceId::Steam, "1", "Halo MCC")])
+            .unwrap();
+        assert_eq!(Games::get(&db, id).unwrap().unwrap().name, "Meu Halo");
+        assert_eq!(Games::by_source(&db, SourceId::Steam).unwrap()[0].name, "Halo MCC");
+        assert_eq!(Games::overrides(&db, id).unwrap()["name"], "Meu Halo");
+        Games::set_override(&db, id, "name", None).unwrap();
+        assert_eq!(Games::get(&db, id).unwrap().unwrap().name, "Halo MCC");
+        assert!(Games::overrides(&db, id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn missing_game_is_marked_not_installed_not_deleted() {
+        let (db, clock) = setup();
+        let a = imported(SourceId::Steam, "1", "A");
+        let b = imported(SourceId::Steam, "2", "B");
+        Games::reconcile(&db, &clock, SourceId::Steam, &[a.clone(), b]).unwrap();
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &[a.clone()]).unwrap();
+        assert_eq!(r.missing, 1);
+        let list = Games::list(&db).unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(list.iter().find(|g| g.name == "A").unwrap().installed);
+        assert!(!list.iter().find(|g| g.name == "B").unwrap().installed);
+        // Repetir a importação não conta o mesmo jogo como novo desaparecimento.
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &[a]).unwrap();
+        assert_eq!(r.missing, 0);
+    }
+
+    #[test]
+    fn reinstalled_game_keeps_id_and_data() {
+        let (db, clock) = setup();
+        let g = [imported(SourceId::Steam, "1", "Halo")];
+        let id = insert_one(&db, &clock, "Halo");
+        Games::reconcile(&db, &clock, SourceId::Steam, &[]).unwrap();
+        assert!(!Games::get(&db, id).unwrap().unwrap().installed);
+        Games::set_flag(&db, id, Flag::Favorite, true).unwrap();
+        Games::set_metadata_state(&db, id, MetadataState::Done).unwrap();
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (?1, 100, 160, 160)",
+                [id],
+            )
+        })
+        .unwrap();
+        let before = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!(before.playtime_secs, 60);
+
+        clock.advance(500);
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &g).unwrap();
+        assert!(r.added.is_empty());
+        let after = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!(after.id, id);
+        assert!(after.installed);
+        assert!(after.favorite);
+        assert_eq!(after.playtime_secs, 60);
+        assert_eq!(after.added_at, before.added_at);
+        assert_eq!(after.metadata_state, MetadataState::Done);
+    }
+
+    #[test]
+    fn other_sources_untouched() {
+        let (db, clock) = setup();
+        Games::reconcile(&db, &clock, SourceId::Epic, &[imported(SourceId::Epic, "e1", "Fortnite")])
+            .unwrap();
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &[]).unwrap();
+        assert_eq!(r.missing, 0);
+        let list = Games::list(&db).unwrap();
+        assert_eq!(list.len(), 1);
+        assert!(list[0].installed);
+    }
+
+    #[test]
+    fn launch_override_applies() {
+        let (db, clock) = setup();
+        let id = insert_one(&db, &clock, "Halo");
+        let exe = LaunchSpec::Exe {
+            path: PathBuf::from("C:\\Halo\\halo.exe"),
+            args: vec!["-windowed".into()],
+            workdir: None,
+        };
+        let json = serde_json::to_string(&exe).unwrap();
+        Games::set_override(&db, id, "launch", Some(&json)).unwrap();
+        assert_eq!(Games::get(&db, id).unwrap().unwrap().launch, exe);
+        assert!(matches!(
+            Games::by_source(&db, SourceId::Steam).unwrap()[0].launch,
+            LaunchSpec::Uri { .. }
+        ));
+    }
+
+    #[test]
+    fn tags_and_collections() {
+        let (db, clock) = setup();
+        let id = insert_one(&db, &clock, "Halo");
+        Organize::tag(&db, id, "RPG").unwrap();
+        Organize::tag(&db, id, "RPG").unwrap();
+        Organize::tag(&db, id, "Co-op").unwrap();
+        assert_eq!(Games::get(&db, id).unwrap().unwrap().tags, ["Co-op", "RPG"]);
+        Organize::untag(&db, id, "RPG").unwrap();
+        Organize::untag(&db, id, "Co-op").unwrap();
+        assert!(Organize::tags(&db).unwrap().is_empty());
+
+        let col = Organize::create_collection(&db, "Favoritos de 2026").unwrap();
+        Organize::add_to_collection(&db, col, id).unwrap();
+        assert_eq!(Games::get(&db, id).unwrap().unwrap().collections, [col]);
+        assert_eq!(Organize::collections(&db).unwrap()[0].game_count, 1);
+        Organize::rename_collection(&db, col, "Outro").unwrap();
+        assert_eq!(Organize::collections(&db).unwrap()[0].name, "Outro");
+        Organize::delete_collection(&db, col).unwrap();
+        let g = Games::get(&db, id).unwrap().unwrap();
+        assert!(g.collections.is_empty());
+        assert_eq!(Games::list(&db).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn game_serializes_camel_case() {
+        let (db, clock) = setup();
+        let id = insert_one(&db, &clock, "Halo");
+        let v = serde_json::to_value(Games::get(&db, id).unwrap().unwrap()).unwrap();
+        assert_eq!(v["sourceId"], "1");
+        assert_eq!(v["metadataState"], "pending");
+        assert_eq!(v["playtimeSecs"], 0);
+    }
+}
