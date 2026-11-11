@@ -1,0 +1,295 @@
+//! IGDB (Twitch): texto e arte. Autenticação por client credentials, com o token
+//! guardado em memória até um minuto antes de expirar.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use tokio::sync::Mutex;
+
+use super::{ArtKind, Candidate, Fetched, Field, Http, MetadataProvider, ProviderError, score};
+use crate::clock::Clock;
+use crate::library::Game;
+use crate::sources::SourceId;
+use crate::sys::credentials::{Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET};
+
+pub const DEFAULT_TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
+pub const DEFAULT_API_URL: &str = "https://api.igdb.com/v4";
+
+const IMAGE_BASE: &str = "https://images.igdb.com/igdb/image/upload";
+/// Folga antes do fim da validade do token, em segundos.
+const TOKEN_MARGIN: i64 = 60;
+
+pub struct Igdb {
+    http: Arc<Http>,
+    credentials: Arc<dyn Credentials>,
+    clock: Arc<dyn Clock>,
+    token_url: String,
+    api_url: String,
+    token: Mutex<Option<(String, i64)>>,
+}
+
+impl Igdb {
+    pub fn new(
+        http: Arc<Http>,
+        credentials: Arc<dyn Credentials>,
+        clock: Arc<dyn Clock>,
+        token_url: impl Into<String>,
+        api_url: impl Into<String>,
+    ) -> Igdb {
+        Igdb {
+            http,
+            credentials,
+            clock,
+            token_url: token_url.into(),
+            api_url: api_url.into().trim_end_matches('/').to_string(),
+            token: Mutex::new(None),
+        }
+    }
+
+    fn client_pair(&self) -> Result<(String, String), ProviderError> {
+        let get = |k: &str| self.credentials.get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        match (get(KEY_IGDB_CLIENT_ID), get(KEY_IGDB_CLIENT_SECRET)) {
+            (Some(id), Some(secret)) => Ok((id, secret)),
+            _ => Err(ProviderError::NoCredentials),
+        }
+    }
+
+    /// Devolve o token válido, pedindo outro se o atual venceu (ou vence em menos de 60 s).
+    async fn token(&self, client_id: &str, client_secret: &str) -> Result<String, ProviderError> {
+        let mut guard = self.token.lock().await;
+        if let Some((token, expires_at)) = guard.as_ref()
+            && self.clock.now() < expires_at - TOKEN_MARGIN
+        {
+            return Ok(token.clone());
+        }
+        let url = reqwest::Url::parse_with_params(
+            &self.token_url,
+            [
+                ("client_id", client_id),
+                ("client_secret", client_secret),
+                ("grant_type", "client_credentials"),
+            ],
+        )
+        .map_err(|e| ProviderError::Parse(e.to_string()))?;
+        let t: TokenResponse = self.http.post_text(url.as_str(), &[], String::new()).await?;
+        *guard = Some((t.access_token.clone(), self.clock.now() + t.expires_in));
+        Ok(t.access_token)
+    }
+
+    async fn query<T: DeserializeOwned>(&self, endpoint: &str, body: String) -> Result<T, ProviderError> {
+        let (id, secret) = self.client_pair()?;
+        let token = self.token(&id, &secret).await?;
+        let auth = format!("Bearer {token}");
+        let url = format!("{}/{endpoint}", self.api_url);
+        self.http.post_text(&url, &[("Client-ID", &id), ("Authorization", &auth)], body).await
+    }
+
+    async fn find_by_store(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError> {
+        let source = match game.source {
+            SourceId::Steam => 1,
+            SourceId::Gog => 5,
+            SourceId::Epic => 26,
+            SourceId::Manual => return Ok(Vec::new()),
+        };
+        let body = format!(
+            "fields game.name,game.first_release_date,game.cover.url; \
+             where external_game_source = {source} & uid = \"{}\"; limit 1;",
+            escape(&game.source_id)
+        );
+        let rows: Vec<ExternalGame> = self.query("external_games", body).await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| r.game)
+            .map(|g| Candidate {
+                provider: "igdb",
+                provider_id: g.id.to_string(),
+                year: g.first_release_date.map(|t| civil_from_unix(t).0),
+                cover_url: g.cover.and_then(|c| c.url).map(|u| cover_url_from_thumb(&u)),
+                name: g.name,
+                confidence: 1.0,
+            })
+            .collect())
+    }
+}
+
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    expires_in: i64,
+}
+
+#[derive(Deserialize)]
+struct ExternalGame {
+    game: Option<IgdbGame>,
+}
+
+#[derive(Deserialize)]
+struct IgdbGame {
+    id: i64,
+    #[serde(default)]
+    name: String,
+    first_release_date: Option<i64>,
+    cover: Option<Cover>,
+}
+
+#[derive(Deserialize)]
+struct Cover {
+    url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Detail {
+    summary: Option<String>,
+    first_release_date: Option<i64>,
+    #[serde(default)]
+    genres: Vec<Named>,
+    #[serde(default)]
+    involved_companies: Vec<Involved>,
+    cover: Option<ImageRef>,
+    #[serde(default)]
+    artworks: Vec<ImageRef>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Involved {
+    #[serde(default)]
+    developer: bool,
+    #[serde(default)]
+    publisher: bool,
+    company: Option<Named>,
+}
+
+#[derive(Deserialize)]
+struct ImageRef {
+    image_id: Option<String>,
+}
+
+/// Escapa `\` e `"` para uma string Apicalypse entre aspas.
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// A API devolve `//images.igdb.com/.../t_thumb/<id>.jpg`; troca por https e `t_cover_big`.
+fn cover_url_from_thumb(url: &str) -> String {
+    let url = if url.starts_with("//") { format!("https:{url}") } else { url.to_string() };
+    url.replace("/t_thumb/", "/t_cover_big/")
+}
+
+fn image_url(size: &str, image_id: &str) -> String {
+    format!("{IMAGE_BASE}/{size}/{image_id}.jpg")
+}
+
+/// (ano, mês, dia) UTC de um instante Unix em segundos.
+pub(super) fn civil_from_unix(secs: i64) -> (i32, u32, u32) {
+    // Algoritmo de Howard Hinnant (civil_from_days).
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = (yoe + era * 400 + i64::from(m <= 2)) as i32;
+    (y, m, d)
+}
+
+fn non_empty(s: Option<String>) -> Option<String> {
+    s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+#[async_trait]
+impl MetadataProvider for Igdb {
+    fn name(&self) -> &'static str {
+        "igdb"
+    }
+
+    fn fields(&self) -> &'static [Field] {
+        &[Field::Description, Field::Genres, Field::ReleaseDate, Field::Developer, Field::Publisher]
+    }
+
+    fn art(&self) -> &'static [ArtKind] {
+        &[ArtKind::Cover, ArtKind::Background]
+    }
+
+    async fn find(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError> {
+        // Valida as credenciais antes de qualquer consulta.
+        self.client_pair()?;
+        let by_store = self.find_by_store(game).await?;
+        if !by_store.is_empty() {
+            return Ok(by_store);
+        }
+        let body = format!(
+            "search \"{}\"; fields name,first_release_date,cover.url; limit 10;",
+            escape(&game.name)
+        );
+        let rows: Vec<IgdbGame> = self.query("games", body).await?;
+        Ok(rows
+            .into_iter()
+            .map(|g| Candidate {
+                provider: "igdb",
+                confidence: score(&game.name, &g.name),
+                provider_id: g.id.to_string(),
+                year: g.first_release_date.map(|t| civil_from_unix(t).0),
+                cover_url: g.cover.and_then(|c| c.url).map(|u| cover_url_from_thumb(&u)),
+                name: g.name,
+            })
+            .collect())
+    }
+
+    async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
+        let id: i64 = c
+            .provider_id
+            .parse()
+            .map_err(|_| ProviderError::Parse(format!("id do IGDB inválido: {}", c.provider_id)))?;
+        let body = format!(
+            "fields summary,genres.name,first_release_date,involved_companies.developer,\
+             involved_companies.publisher,involved_companies.company.name,\
+             cover.image_id,artworks.image_id; where id = {id};"
+        );
+        let rows: Vec<Detail> = self.query("games", body).await?;
+        let Some(d) = rows.into_iter().next() else {
+            return Ok(Fetched::default());
+        };
+        let mut text = Vec::new();
+        if let Some(v) = non_empty(d.summary) {
+            text.push((Field::Description, v));
+        }
+        let genres: Vec<&str> = d.genres.iter().map(|g| g.name.as_str()).collect();
+        if !genres.is_empty() {
+            text.push((Field::Genres, genres.join(", ")));
+        }
+        if let Some(t) = d.first_release_date {
+            let (y, m, day) = civil_from_unix(t);
+            text.push((Field::ReleaseDate, format!("{y:04}-{m:02}-{day:02}")));
+        }
+        let company = |pick: fn(&Involved) -> bool| {
+            d.involved_companies
+                .iter()
+                .find(|i| pick(i))
+                .and_then(|i| i.company.as_ref())
+                .map(|c| c.name.clone())
+        };
+        if let Some(v) = company(|i| i.developer) {
+            text.push((Field::Developer, v));
+        }
+        if let Some(v) = company(|i| i.publisher) {
+            text.push((Field::Publisher, v));
+        }
+        let mut art = Vec::new();
+        if let Some(id) = d.cover.and_then(|c| c.image_id) {
+            art.push((ArtKind::Cover, image_url("t_cover_big", &id)));
+        }
+        if let Some(id) = d.artworks.into_iter().find_map(|a| a.image_id) {
+            art.push((ArtKind::Background, image_url("t_1080p", &id)));
+        }
+        Ok(Fetched { text, art })
+    }
+}

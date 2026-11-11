@@ -26,3 +26,5 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { workspace = true }
+keyring = { workspace = true }
+
