@@ -164,6 +164,13 @@ impl PrismaBridge {
             Page::Meter => cap::PAGE_METER,
             Page::Share => cap::PAGE_SHARE,
             Page::GameProfile => cap::PAGE_GAME_PROFILE,
+            Page::Energy => cap::PAGE_ENERGY,
+            Page::Fullscreen => cap::PAGE_FULLSCREEN,
+            Page::Sound => cap::PAGE_SOUND,
+            Page::Hdr => cap::PAGE_HDR,
+            Page::Nvidia => cap::PAGE_NVIDIA,
+            Page::Capture => cap::PAGE_CAPTURE,
+            Page::Controllers => cap::PAGE_CONTROLLERS,
             Page::Unknown => return Err(PrismaError::Unavailable),
         };
         if self.has(needed) {
@@ -337,7 +344,10 @@ fn serve_connection(
                 }
             }
             Ok(Cmd::Invite(reply)) => {
-                if client.send(&Request::ShareInvite).is_err() {
+                if client
+                    .send(&Request::ShareInvite { minutes: None })
+                    .is_err()
+                {
                     let _ = reply.send(Err(PrismaError::Unavailable));
                     return true;
                 }
@@ -641,7 +651,7 @@ mod tests {
     #[test]
     fn invite_round_trip() {
         let (name, _rx) = spawn_server(&["share_invite"], |req| match req {
-            Request::ShareInvite => Some(Reply::ShareInviteCode {
+            Request::ShareInvite { .. } => Some(Reply::ShareInviteCode {
                 code: "K7Q-2PX".into(),
                 link: "https://l/#K7Q-2PX".into(),
             }),
@@ -658,7 +668,7 @@ mod tests {
     #[test]
     fn invite_failure_is_reported() {
         let (name, _rx) = spawn_server(&["share_invite"], |req| match req {
-            Request::ShareInvite => Some(Reply::ShareInviteFailed {
+            Request::ShareInvite { .. } => Some(Reply::ShareInviteFailed {
                 reason: "sem rede".into(),
             }),
             _ => None,
@@ -679,7 +689,10 @@ mod tests {
         let start = Instant::now();
         assert_eq!(b.share_invite(), Err(PrismaError::Failed("timeout".into())));
         assert!(start.elapsed() < WAIT);
-        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::ShareInvite);
+        assert_eq!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::ShareInvite { minutes: None }
+        );
         // A ponte larga a conexão e volta a tentar: cai e reconecta ao mesmo servidor.
         wait_until("cair e reconectar", || statuses(&events).len() >= 3);
         let all = statuses(&events);

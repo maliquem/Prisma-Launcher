@@ -3724,6 +3724,7 @@ dependencies = [
 [[package]]
 name = "prisma-link"
 version = "0.1.0"
+source = "git+https://github.com/maliquem/Prisma?tag=v0.16.0#5307cd817adee1bd7231dc3e5bfce9a884ed2a8b"
 dependencies = [
  "serde",
  "serde_json",
