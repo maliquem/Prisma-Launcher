@@ -69,7 +69,7 @@ pub struct Game {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReconcileReport {
     pub added: Vec<i64>,
-    /// Linhas já existentes que receberam os dados importados.
+    /// Linhas já existentes cujos dados importados (ou o estado instalado) mudaram.
     pub updated: usize,
     /// Jogos da fonte que sumiram e foram marcados como não instalados.
     pub missing: usize,
@@ -197,12 +197,20 @@ impl Games {
                 let install_dir = g.install_dir.to_string_lossy();
                 let changed = tx.execute(
                     "UPDATE games SET name = ?3, install_dir = ?4, launch = ?5, installed = 1
-                     WHERE source = ?1 AND source_id = ?2",
+                     WHERE source = ?1 AND source_id = ?2
+                       AND (name IS NOT ?3 OR install_dir IS NOT ?4 OR launch IS NOT ?5
+                            OR installed = 0)",
                     params![source.as_str(), g.source_id, g.name, install_dir, launch],
                 )?;
+                let exists = changed > 0
+                    || tx.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM games WHERE source = ?1 AND source_id = ?2)",
+                        params![source.as_str(), g.source_id],
+                        |r| r.get::<_, bool>(0),
+                    )?;
                 if changed > 0 {
                     report.updated += 1;
-                } else {
+                } else if !exists {
                     tx.execute(
                         "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -330,12 +338,25 @@ mod tests {
     #[test]
     fn reimport_does_not_duplicate() {
         let (db, clock) = setup();
-        let g = [imported(SourceId::Steam, "1", "Halo")];
-        Games::reconcile(&db, &clock, SourceId::Steam, &g).unwrap();
-        let r = Games::reconcile(&db, &clock, SourceId::Steam, &g).unwrap();
+        Games::reconcile(&db, &clock, SourceId::Steam, &[imported(SourceId::Steam, "1", "Halo")])
+            .unwrap();
+        let again = [imported(SourceId::Steam, "1", "Halo MCC")];
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &again).unwrap();
         assert_eq!(Games::list(&db).unwrap().len(), 1);
         assert_eq!(r.updated, 1);
         assert!(r.added.is_empty());
+    }
+
+    #[test]
+    fn identical_reimport_reports_no_update() {
+        let (db, clock) = setup();
+        let g = [imported(SourceId::Steam, "1", "Halo")];
+        Games::reconcile(&db, &clock, SourceId::Steam, &g).unwrap();
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, &g).unwrap();
+        assert_eq!(r, ReconcileReport::default());
+        let all = Games::list(&db).unwrap();
+        assert_eq!(all.len(), 1);
+        assert!(all[0].installed);
     }
 
     #[test]

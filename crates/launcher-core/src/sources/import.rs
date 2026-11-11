@@ -182,6 +182,24 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_reimport_emits_no_library_event() {
+        let db = Db::open_in_memory().unwrap();
+        let clock = FakeClock::new(1_000);
+        let (sink, events) = sink();
+        let run = || vec![FakeSource::new(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")]))];
+        import_all(&db, &clock, &run(), &sink);
+        events.lock().unwrap().clear();
+        import_all(&db, &clock, &run(), &sink);
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![
+                CoreEvent::ImportStarted { source: SourceId::Epic },
+                CoreEvent::ImportFinished { source: SourceId::Epic, count: 1 },
+            ]
+        );
+    }
+
+    #[test]
     fn error_codes_cover_every_variant() {
         let parse = SourceError::Parse { file: PathBuf::from("x"), msg: "m".into() };
         assert_eq!(ImportError::from(parse).code(), "parse");
