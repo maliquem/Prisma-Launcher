@@ -96,6 +96,11 @@ pub fn run() {
             commands::delete_collection,
             commands::add_to_collection,
             commands::remove_from_collection,
+            commands::prisma_status,
+            commands::prisma_open_page,
+            commands::prisma_share_invite,
+            commands::prisma_save_replay,
+            commands::prisma_learn_more,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

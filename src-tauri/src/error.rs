@@ -1,10 +1,12 @@
 use launcher_core::CoreError;
 use launcher_core::library::DbError;
+use launcher_core::prisma::PrismaError;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 /// Erro dos comandos Tauri: `{ "code": string, "params": object }`.
-/// Códigos: `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`.
+/// Códigos: `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`,
+/// `prisma_unavailable` (params `{}`), `prisma_failed` (params `{ reason }`).
 #[derive(Debug, Serialize)]
 pub struct CommandError {
     pub code: String,
@@ -15,6 +17,8 @@ impl From<CoreError> for CommandError {
     fn from(e: CoreError) -> CommandError {
         let params = match &e {
             CoreError::NotFound { id } => json!({ "id": id }),
+            CoreError::Prisma(PrismaError::Unavailable) => json!({}),
+            CoreError::Prisma(PrismaError::Failed(reason)) => json!({ "reason": reason }),
             other => json!({ "message": other.to_string() }),
         };
         CommandError {
@@ -112,6 +116,23 @@ mod tests {
         assert_eq!(
             v,
             serde_json::json!({"code": "not_found", "params": {"id": 7}})
+        );
+    }
+
+    #[test]
+    fn prisma_unavailable_code() {
+        let e = CoreError::Prisma(PrismaError::Unavailable);
+        let v = serde_json::to_value(CommandError::from(e)).unwrap();
+        assert_eq!(v, json!({"code": "prisma_unavailable", "params": {}}));
+    }
+
+    #[test]
+    fn prisma_failed_code() {
+        let e = CoreError::Prisma(PrismaError::Failed("sem rede".into()));
+        let v = serde_json::to_value(CommandError::from(e)).unwrap();
+        assert_eq!(
+            v,
+            json!({"code": "prisma_failed", "params": {"reason": "sem rede"}})
         );
     }
 }

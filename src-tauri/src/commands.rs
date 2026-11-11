@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use launcher_core::library::{Collection, Game};
 use launcher_core::metadata::Candidate;
-use launcher_core::{CoreError, GameDetail};
+use launcher_core::prisma::PrismaStatus;
+use launcher_core::{CoreError, GameDetail, Page};
+use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
@@ -179,4 +181,66 @@ pub async fn remove_from_collection(
     game_id: i64,
 ) -> CmdResult<()> {
     Ok(state.core.remove_from_collection(id, game_id)?)
+}
+
+/// Nome da página do Prisma vindo da interface.
+fn parse_page(name: &str) -> Result<Page, CoreError> {
+    match name {
+        "meter" => Ok(Page::Meter),
+        "share" => Ok(Page::Share),
+        "game_profile" => Ok(Page::GameProfile),
+        other => Err(CoreError::InvalidArgument(format!(
+            "unknown prisma page: {other}"
+        ))),
+    }
+}
+
+#[tauri::command]
+pub async fn prisma_status(state: State<'_, AppState>) -> CmdResult<PrismaStatus> {
+    Ok(state.core.prisma_status())
+}
+
+#[tauri::command]
+pub async fn prisma_open_page(state: State<'_, AppState>, page: String) -> CmdResult<()> {
+    Ok(state.core.prisma_open_page(parse_page(&page)?)?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct PrismaInvite {
+    pub code: String,
+    pub link: String,
+}
+
+/// Pode esperar até 30 s pelo Prisma, por isso roda fora do executor async.
+#[tauri::command]
+pub async fn prisma_share_invite(state: State<'_, AppState>) -> CmdResult<PrismaInvite> {
+    let core = state.core.clone();
+    let (code, link) = tauri::async_runtime::spawn_blocking(move || core.prisma_share_invite())
+        .await
+        .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))??;
+    Ok(PrismaInvite { code, link })
+}
+
+#[tauri::command]
+pub async fn prisma_save_replay(state: State<'_, AppState>) -> CmdResult<()> {
+    Ok(state.core.prisma_save_replay()?)
+}
+
+#[tauri::command]
+pub async fn prisma_learn_more(state: State<'_, AppState>) -> CmdResult<()> {
+    Ok(state.core.prisma_learn_more()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_name_parses() {
+        assert!(matches!(parse_page("meter"), Ok(Page::Meter)));
+        assert!(matches!(parse_page("share"), Ok(Page::Share)));
+        assert!(matches!(parse_page("game_profile"), Ok(Page::GameProfile)));
+        let e = parse_page("x").unwrap_err();
+        assert_eq!(e.code(), "invalid_argument");
+    }
 }

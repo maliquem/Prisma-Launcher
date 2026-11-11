@@ -14,6 +14,7 @@ pub mod sources;
 pub mod sys;
 
 pub use logging::init_logging;
+pub use prisma_link::Page;
 
 use std::collections::HashMap;
 use std::io;
