@@ -1,4 +1,108 @@
-/** Espaço da seção `05 CAPTURAS`; a Task 8 preenche. */
-export default function CapturesSection(_props: { id: number }) {
-  return null;
+import { useEffect, useRef, useState } from "react";
+import * as api from "../../data/api";
+import { assetUrl } from "../../data/assets";
+import { useT } from "../../data/i18n";
+import { useCaptures } from "../../data/queries";
+import type { Capture } from "../../data/types";
+import CaptureViewer, { formatDuration, originLabel } from "./CaptureViewer";
+import SectionTitle from "./SectionTitle";
+
+type Filter = "all" | "mine" | "official";
+
+export default function CapturesSection({ id }: { id: number }) {
+  const t = useT();
+  const q = useCaptures(id);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [open, setOpen] = useState<number | null>(null);
+  const prepared = useRef<number | null>(null);
+  const cells = useRef<Map<number, HTMLButtonElement>>(new Map());
+
+  useEffect(() => {
+    if (prepared.current === id) return;
+    prepared.current = id;
+    try {
+      Promise.resolve(api.prepareCaptures(id)).catch(() => {});
+    } catch {
+      /* a lista chega pelo evento capturesUpdated */
+    }
+  }, [id]);
+
+  const all = q.data ?? [];
+  if (all.length === 0) return null;
+  const list: Capture[] = all.filter(
+    (c) =>
+      filter === "all" || (filter === "official") === (c.origin === "official"),
+  );
+  const filters: [Filter, string][] = [
+    ["all", t("captures.all")],
+    ["mine", t("captures.mine")],
+    ["official", t("captures.official")],
+  ];
+
+  return (
+    <section className="cap-section">
+      <div className="ach-head">
+        <SectionTitle n="05">{t("section.captures")}</SectionTitle>
+        <div
+          className="ach-filters"
+          role="group"
+          aria-label={t("captures.filter")}
+        >
+          {filters.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              className="ach-filter mono"
+              aria-pressed={filter === k}
+              onClick={() => setFilter(k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="cap-grid">
+        {list.map((c, i) => {
+          const thumb = assetUrl(c.thumbPath);
+          return (
+            <button
+              key={`${c.origin}-${c.path ?? c.url ?? i}`}
+              ref={(el) => {
+                if (el) cells.current.set(i, el);
+                else cells.current.delete(i);
+              }}
+              type="button"
+              className="cap-cell chamfer-sm"
+              data-testid="capture-cell"
+              aria-label={`${originLabel(c.origin)} ${c.kind === "video" ? t("captures.video") : t("captures.image")}`}
+              onClick={() => setOpen(i)}
+            >
+              {thumb && <img src={thumb} alt="" draggable={false} />}
+              <span className="cap-badge mono" data-testid="capture-badge">
+                {originLabel(c.origin)}
+              </span>
+              {c.kind === "video" && (
+                <span className="cap-play mono" data-testid="capture-video">
+                  ▶
+                  {c.durationSecs !== null &&
+                    ` ${formatDuration(c.durationSecs)}`}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {open !== null && list[open] && (
+        <CaptureViewer
+          gameId={id}
+          captures={list}
+          start={open}
+          onClose={(index) => {
+            setOpen(null);
+            requestAnimationFrame(() => cells.current.get(index)?.focus());
+          }}
+        />
+      )}
+    </section>
+  );
 }

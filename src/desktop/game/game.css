@@ -485,3 +485,232 @@
   background: var(--surface-2);
   color: var(--text);
 }
+
+/* ---- 04 Conquistas e 05 Capturas ---- */
+
+.ach-section,
+.cap-section {
+  margin-bottom: 22px;
+}
+.ach-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.ach-count {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.ach-all {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.ach-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ach-cell {
+  position: relative;
+  outline: none;
+}
+.ach-icon {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  background: var(--surface-2);
+}
+.ach-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ach-icon.is-locked {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.ach-rare {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--tertiary);
+}
+.ach-panel {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  top: 46px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 220px;
+  padding: 10px 12px;
+  font-size: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.ach-desc {
+  color: var(--text-dim);
+}
+.ach-meta {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.ach-filters {
+  display: flex;
+  gap: 4px;
+}
+.ach-filter {
+  padding: 3px 8px;
+  font-size: 10px;
+  color: var(--text-dim);
+  background: none;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.ach-filter[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--primary);
+}
+.dialog-wide {
+  width: min(560px, calc(100vw - 32px));
+}
+.ach-list {
+  max-height: 60vh;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.ach-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ach-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.cap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.cap-cell {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 0;
+  cursor: pointer;
+}
+.cap-cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cap-badge,
+.cap-play {
+  position: absolute;
+  padding: 2px 5px;
+  font-size: 9px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+}
+.cap-badge {
+  top: 4px;
+  left: 4px;
+}
+.cap-play {
+  right: 4px;
+  bottom: 4px;
+}
+.cap-cell:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  outline: none;
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+.viewer-info {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.viewer-actions {
+  display: flex;
+  gap: 8px;
+}
+.viewer-btn,
+.viewer-nav {
+  position: relative;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.viewer-btn:disabled,
+.viewer-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.viewer-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.viewer-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 0;
+}
+.viewer-frame img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.viewer-play {
+  position: absolute;
+  padding: 8px 14px;
+  font-size: 14px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
