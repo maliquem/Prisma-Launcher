@@ -35,7 +35,7 @@ Critérios de sucesso da v1:
 2. Emuladores e ROMs, com as conquistas do RetroAchievements no modelo de conquistas da v1.
 3. Xbox / Microsoft Store.
 4. Recomps e decomps (os recomps de PS1 da autora primeiro), com integração ao Quiver Launcher e ao Recomp Launcher, depois de pesquisar como eles guardam as listas.
-5. Jogos possuídos e não instalados (exige login ou API em cada loja), junto com as conquistas da Epic, que também exigem login.
+5. Jogos possuídos e não instalados (exige login ou API em cada loja), junto com as conquistas da Epic e do GOG, que também exigem login.
 6. Ordem de preferência de metadados configurável globalmente.
 7. Proxy próprio para o IGDB.
 8. How Long to Beat, opcional e desligado por padrão: duração estimada e porcentagem da campanha. Não há API oficial, então a spec dele decide como buscar os dados e o que fazer quando a página mudar.
@@ -157,7 +157,7 @@ IGDB (Client ID e segredo de um app Twitch do próprio jogador) e SteamGridDB (c
 - Modelo comum a todas as fontes: por jogo, a lista de conquistas (id, nome, descrição, ícone bloqueado e desbloqueado, raridade quando a fonte informar) e, por conquista, se foi desbloqueada e quando. Tabelas `achievements` e `achievement_unlocks`, na migração V2.
 - `AchievementSource` é uma terceira interface de extensão, no mesmo formato de `Source` e `MetadataProvider`: um arquivo por fonte e uma linha no registro.
 - Steam: lê primeiro os arquivos locais da Steam (`appcache\stats\UserGameStatsSchema_{appid}.bin` com a lista e `UserGameStats_{conta}_{appid}.bin` com o progresso, ambos em KeyValues binário). Se os arquivos não existirem ou não forem legíveis, usa a API web da Steam com a chave e o SteamID do próprio jogador, guardados no Cofre de Credenciais como as outras chaves. O formato dos arquivos locais é confirmado numa etapa de pesquisa do plano.
-- GOG: uma etapa de pesquisa verifica se o banco local do GOG Galaxy guarda as conquistas. Se guardar, entra na v1; se não, vai junto com a Epic para a spec de login (item 5 de "Fora da v1").
+- GOG: fica fora da v1. A pesquisa (`docs/research/2026-11-11-gog-galaxy-conquistas.md`) não pôde confirmar que o banco local do GOG Galaxy guarda as conquistas, porque o Galaxy não está instalado na máquina de desenvolvimento. As conquistas do GOG vão junto com as da Epic para a spec de login (item 5 de "Fora da v1").
 - Atualização: ao abrir o app, ao fim de cada sessão do jogo e pelo botão "Atualizar". Uma conquista desbloqueada durante a sessão aparece na página do jogo quando a sessão termina.
 - Os ícones vão para o cache de mídia, com miniatura gerada no Rust como as capas.
 
