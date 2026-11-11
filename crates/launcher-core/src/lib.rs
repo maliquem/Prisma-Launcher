@@ -1,6 +1,7 @@
 pub mod clock;
 pub mod events;
 pub mod library;
+pub mod media;
 pub mod metadata;
 mod logging;
 pub mod paths;

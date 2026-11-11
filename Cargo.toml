@@ -7,8 +7,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 rusqlite = { version = "0.41", features = ["bundled", "backup"] }
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+tokio = "1"
 image = "0.25"
 blake3 = "1.8"
 strsim = "0.11"

@@ -15,9 +15,14 @@ rusqlite = { workspace = true }
 blake3 = { workspace = true }
 async-trait = { workspace = true }
 strsim = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+image = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+wiremock = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { workspace = true }

@@ -1,0 +1,97 @@
+//! Cliente HTTP comum dos provedores: User-Agent fixo, timeout, espaçamento mínimo
+//! entre requisições e mapeamento de erros para `ProviderError`.
+
+use std::time::Duration;
+
+use reqwest::StatusCode;
+use reqwest::header::RETRY_AFTER;
+use serde::de::DeserializeOwned;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
+
+use super::ProviderError;
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+pub struct Http {
+    client: reqwest::Client,
+    min_interval: Duration,
+    last: Mutex<Instant>,
+}
+
+impl Http {
+    pub fn new(min_interval: Duration) -> Http {
+        let client = reqwest::Client::builder()
+            .user_agent(concat!("PrismaLauncher/", env!("CARGO_PKG_VERSION")))
+            .timeout(TIMEOUT)
+            .build()
+            .expect("cliente HTTP com configuração fixa");
+        // A primeira requisição não espera.
+        let now = Instant::now();
+        let last = now.checked_sub(min_interval).unwrap_or(now);
+        Http { client, min_interval, last: Mutex::new(last) }
+    }
+
+    /// Espera o que faltar para completar `min_interval` desde a requisição anterior.
+    /// A trava fica presa durante a espera, então chamadas concorrentes entram em fila.
+    async fn pace(&self) {
+        let mut last = self.last.lock().await;
+        let ready = *last + self.min_interval;
+        if ready > Instant::now() {
+            tokio::time::sleep_until(ready).await;
+        }
+        *last = Instant::now();
+    }
+
+    async fn send(&self, mut req: reqwest::RequestBuilder, headers: &[(&str, &str)]) -> Result<reqwest::Response, ProviderError> {
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        self.pace().await;
+        let resp = req.send().await.map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
+        let status = resp.status();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            let retry_after = resp
+                .headers()
+                .get(RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.trim().parse::<u64>().ok());
+            return Err(ProviderError::RateLimited { retry_after });
+        }
+        if status.as_u16() >= 400 {
+            return Err(ProviderError::Http(status.as_u16()));
+        }
+        Ok(resp)
+    }
+
+    async fn decode<T: DeserializeOwned>(resp: reqwest::Response) -> Result<T, ProviderError> {
+        let bytes = resp.bytes().await.map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
+        serde_json::from_slice(&bytes).map_err(|e| ProviderError::Parse(e.to_string()))
+    }
+
+    pub async fn get_json<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<T, ProviderError> {
+        let resp = self.send(self.client.get(url), headers).await?;
+        Self::decode(resp).await
+    }
+
+    /// POST com corpo de texto (as consultas do IGDB), resposta em JSON.
+    pub async fn post_text<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: String,
+    ) -> Result<T, ProviderError> {
+        let resp = self.send(self.client.post(url).body(body), headers).await?;
+        Self::decode(resp).await
+    }
+
+    pub async fn get_bytes(&self, url: &str) -> Result<Vec<u8>, ProviderError> {
+        let resp = self.send(self.client.get(url), &[]).await?;
+        let bytes = resp.bytes().await.map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
+        Ok(bytes.to_vec())
+    }
+}

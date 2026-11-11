@@ -1,6 +1,10 @@
 //! Metadados: interface dos provedores, correspondência por nome e armazenamento.
 
+mod http;
 mod matching;
+mod steam_local;
+mod store_gog;
+mod store_steam;
 
 use std::collections::HashMap;
 
@@ -10,7 +14,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::{Db, DbError, Game, Games};
 
+pub use http::Http;
 pub use matching::{Decision, decide, normalize, score};
+pub use steam_local::SteamLocalArt;
+pub use store_gog::{DEFAULT_BASE_URL as GOG_BASE_URL, GogStore};
+pub use store_steam::{DEFAULT_BASE_URL as STEAM_STORE_BASE_URL, SteamStore};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +60,27 @@ pub enum ArtKind {
     Background,
     Logo,
     Icon,
+}
+
+impl ArtKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ArtKind::Cover => "cover",
+            ArtKind::Background => "background",
+            ArtKind::Logo => "logo",
+            ArtKind::Icon => "icon",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ArtKind> {
+        Some(match s {
+            "cover" => ArtKind::Cover,
+            "background" => ArtKind::Background,
+            "logo" => ArtKind::Logo,
+            "icon" => ArtKind::Icon,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
