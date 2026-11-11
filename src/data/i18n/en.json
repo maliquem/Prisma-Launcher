@@ -267,5 +267,16 @@
   "settings.language.pt-BR": "Português (Brasil)",
   "settings.language.en": "English",
   "settings.tray": "When a game starts, send the launcher to the tray",
-  "settings.trayHint": "The window leaves the taskbar while you play."
+  "settings.trayHint": "The window leaves the taskbar while you play.",
+  "close.title": "Close Prisma Launcher",
+  "close.text": "The launcher can stay in the tray, next to the clock, or close completely.",
+  "close.quit": "Close the launcher",
+  "close.tray": "Go to the tray",
+  "close.remember": "Remember my choice",
+  "close.rememberHint": "You can change it later in Settings → General.",
+  "settings.onClose": "When closing the window",
+  "settings.onClose.ask": "Ask",
+  "settings.onClose.tray": "Go to the tray",
+  "settings.onClose.quit": "Close the launcher",
+  "settings.onCloseHint": "During a game the window always goes to the tray, so playtime keeps counting."
 }

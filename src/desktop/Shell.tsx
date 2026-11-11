@@ -3,6 +3,8 @@ import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
 import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
+import { useCloseRequested } from "../data/window";
+import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
 import EditDialog from "./edit/EditDialog";
@@ -174,6 +176,9 @@ export default function Shell({
     add: false,
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** O X pediu a pergunta "fechar ou ir para a bandeja". */
+  const [closeAsk, setCloseAsk] = useState(false);
+  useCloseRequested(useCallback(() => setCloseAsk(true), []));
   const openSettings = useCallback(() => {
     setSettingsOpen(true);
     onOpenSettings?.();
@@ -205,6 +210,7 @@ export default function Shell({
         >
           <ShellInner settingsOpen={settingsOpen} onCloseSettings={closeSettings} />
           <Dialogs state={dialogs} setState={setDialogs} />
+          {closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}
         </LibraryProvider>
       </ToastProvider>
     </MotionConfig>

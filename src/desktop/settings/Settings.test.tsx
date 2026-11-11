@@ -330,6 +330,19 @@ describe("Prisma e geral", () => {
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("tray.on_launch", "true"));
   });
 
+  it("ao fechar a janela: padrão Perguntar, grava window.on_close e volta a perguntar", async () => {
+    renderPage();
+    const ask = await screen.findByRole("button", { name: "Perguntar" });
+    expect(ask).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Ir para a bandeja" }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("window.on_close", "tray"));
+    await waitFor(() => expect(ask).toHaveAttribute("aria-pressed", "false"));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar o launcher" }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("window.on_close", "quit"));
+    fireEvent.click(ask);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("window.on_close", "ask"));
+  });
+
   it("VOLTAR e Esc chamam onBack", async () => {
     const onBack = vi.fn();
     renderPage(onBack);

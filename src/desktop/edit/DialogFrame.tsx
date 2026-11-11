@@ -33,10 +33,13 @@ export default function DialogFrame({
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
+    // `data-autofocus` ganha de qualquer campo que venha antes dele.
     const first =
+      root.querySelector<HTMLElement>("[data-autofocus]") ??
       root.querySelector<HTMLElement>(
-        '[data-autofocus], .dialog-body input:not([type="hidden"]):not(:disabled), .dialog-body select:not(:disabled), .dialog-body textarea:not(:disabled), .dialog-body button:not(:disabled)',
-      ) ?? root.querySelector<HTMLElement>(".dialog-close");
+        '.dialog-body input:not([type="hidden"]):not(:disabled), .dialog-body select:not(:disabled), .dialog-body textarea:not(:disabled), .dialog-body button:not(:disabled)',
+      ) ??
+      root.querySelector<HTMLElement>(".dialog-close");
     first?.focus();
   }, [ready]);
 

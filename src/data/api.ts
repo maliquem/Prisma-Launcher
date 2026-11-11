@@ -52,6 +52,13 @@ export const getSetting = (key: string) =>
 export const setSetting = (key: string, value: string) =>
   invoke<void>("set_setting", { key, value });
 
+/** Diálogo do X: sai do launcher (ou vai para a bandeja, se um jogo abriu no meio-tempo). */
+export const quitLauncher = (remember: boolean) =>
+  invoke<void>("quit_launcher", { remember });
+/** Diálogo do X: esconde a janela na bandeja. */
+export const hideToTray = (remember: boolean) =>
+  invoke<void>("hide_to_tray", { remember });
+
 export const tagGame = (id: number, name: string) =>
   invoke<void>("tag_game", { id, name });
 export const untagGame = (id: number, name: string) =>

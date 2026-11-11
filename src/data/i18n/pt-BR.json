@@ -267,5 +267,16 @@
   "settings.language.pt-BR": "Português (Brasil)",
   "settings.language.en": "English",
   "settings.tray": "Ao iniciar o jogo, mandar o launcher para a bandeja",
-  "settings.trayHint": "A janela some da barra de tarefas enquanto você joga."
+  "settings.trayHint": "A janela some da barra de tarefas enquanto você joga.",
+  "close.title": "Fechar o Prisma Launcher",
+  "close.text": "O launcher pode ficar na bandeja, perto do relógio, ou fechar de vez.",
+  "close.quit": "Fechar o launcher",
+  "close.tray": "Ir para a bandeja",
+  "close.remember": "Lembrar minha escolha",
+  "close.rememberHint": "Dá para mudar depois em Configurações → Geral.",
+  "settings.onClose": "Ao fechar a janela",
+  "settings.onClose.ask": "Perguntar",
+  "settings.onClose.tray": "Ir para a bandeja",
+  "settings.onClose.quit": "Fechar o launcher",
+  "settings.onCloseHint": "Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando."
 }

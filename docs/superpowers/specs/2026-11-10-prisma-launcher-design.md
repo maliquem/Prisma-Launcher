@@ -194,6 +194,11 @@ Tempo de jogo:
 - A sessão termina quando nenhum processo do jogo resta por 5 s.
 - A sessão é gravada ao começar e atualizada a cada minuto; uma queda perde no máximo um minuto.
 - Ao abrir um jogo o launcher vai para a bandeja (configurável). Fechar a janela durante um jogo também vai para a bandeja, porque a contagem precisa do processo vivo.
+- Fechar a janela (X) fora de uma sessão de jogo segue a configuração `window.on_close`:
+  - `ask` (padrão): a interface abre um diálogo com "Fechar o launcher", "Ir para a bandeja" e a caixa "Lembrar minha escolha". Lembrar grava `tray` ou `quit`.
+  - `tray`: a janela vai para a bandeja.
+  - `quit`: o launcher sai.
+  A casca intercepta o pedido de fechar (`CloseRequested`); a decisão é uma função pura, e o diálogo chama os comandos `quit_launcher` e `hide_to_tray`. Se um jogo abrir enquanto o diálogo está na tela, "Fechar o launcher" vai para a bandeja em vez de sair.
 
 ## 7. Ponte com o Prisma (`prisma-link`)
 
@@ -236,7 +241,7 @@ O servidor do pipe e o tratamento dessas mensagens fazem parte desta spec, como 
 - Busca; grade de capas ou lista; ordenação por nome, último jogado, tempo de jogo.
 - Página do jogo: fundo, Jogar, tempo de jogo e últimas sessões, metadados, barra do Prisma (só quando conectado).
 - Janela de edição do jogo; fila de candidatos de metadados.
-- Configurações: fontes, chaves, idioma, bandeja, Prisma.
+- Configurações: fontes, chaves, idioma, bandeja (`tray.on_launch`), o que o X faz (`window.on_close`: perguntar, bandeja ou sair; em Geral, ao lado da bandeja), Prisma.
 - Grade virtualizada com `@tanstack/react-virtual`.
 
 ### Tela cheia

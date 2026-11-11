@@ -13,6 +13,7 @@ use tauri::{AppHandle, State};
 use crate::error::CommandError;
 use crate::state::AppState;
 use crate::tray;
+use crate::window::{self, CloseAction, OnClose};
 
 type CmdResult<T> = Result<T, CommandError>;
 
@@ -144,6 +145,44 @@ pub async fn launch_game(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     if on_launch.as_deref().unwrap_or("true") == "true" {
         tray::hide_main(&app);
     }
+    Ok(())
+}
+
+/// Grava `window.on_close` quando a usuária pediu para lembrar a escolha do diálogo.
+fn remember_close(state: &AppState, remember: bool, choice: OnClose) -> CmdResult<()> {
+    if remember {
+        state
+            .core
+            .set_setting(window::ON_CLOSE_KEY, choice.as_str())?;
+    }
+    Ok(())
+}
+
+/// "Fechar o launcher" no diálogo do X. Se um jogo abriu nesse meio-tempo, vai para a bandeja
+/// em vez de sair, como o X faria.
+#[tauri::command]
+pub async fn quit_launcher(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    remember: bool,
+) -> CmdResult<()> {
+    remember_close(&state, remember, OnClose::Quit)?;
+    window::apply(
+        &app,
+        window::close_action(OnClose::Quit, state.core.has_active_session()),
+    );
+    Ok(())
+}
+
+/// "Ir para a bandeja" no diálogo do X.
+#[tauri::command]
+pub async fn hide_to_tray(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    remember: bool,
+) -> CmdResult<()> {
+    remember_close(&state, remember, OnClose::Tray)?;
+    window::apply(&app, CloseAction::Hide);
     Ok(())
 }
 

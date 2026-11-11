@@ -2,6 +2,7 @@ mod commands;
 mod error;
 mod state;
 mod tray;
+mod window;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
@@ -66,18 +67,14 @@ pub fn run() {
             state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // Com um jogo em andamento, fechar a janela esconde o launcher em vez de sair,
-            // para continuar contando o tempo de jogo.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let active = window
-                    .app_handle()
-                    .try_state::<AppState>()
-                    .is_some_and(|s| s.core.has_active_session());
-                if active {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+        .on_window_event(|win, event| {
+            // O X: com um jogo em andamento vai para a bandeja (a contagem do tempo precisa do
+            // launcher vivo); fora disso vale `window.on_close` (perguntar, bandeja ou sair).
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && let Some(action) = window::decide(win.app_handle())
+            {
+                api.prevent_close();
+                window::apply(win.app_handle(), action);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -86,6 +83,8 @@ pub fn run() {
             commands::refresh_library,
             commands::library_activity,
             commands::launch_game,
+            commands::quit_launcher,
+            commands::hide_to_tray,
             commands::set_favorite,
             commands::set_hidden,
             commands::set_override,
