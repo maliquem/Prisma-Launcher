@@ -2,9 +2,13 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
+use crate::state::AppState;
+
 const MAIN_WINDOW: &str = "main";
 
+/// Mostra a janela e a traz à frente. Ela deixa de estar na bandeja por causa do lançamento.
 pub fn show_main(app: &AppHandle) {
+    clear_return_mark(app);
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         let _ = w.show();
         let _ = w.unminimize();
@@ -15,6 +19,26 @@ pub fn show_main(app: &AppHandle) {
 pub fn hide_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         let _ = w.hide();
+    }
+}
+
+/// Esconde ao abrir um jogo e marca que a janela volta quando a sessão acabar.
+pub fn hide_for_launch(app: &AppHandle) {
+    hide_main(app);
+    if let Some(state) = app.try_state::<AppState>() {
+        state.return_mark.set_by_launch();
+    }
+}
+
+/// Esconde por escolha da usuária (o X ou o diálogo): no fim do jogo a janela não volta sozinha.
+pub fn hide_by_user(app: &AppHandle) {
+    clear_return_mark(app);
+    hide_main(app);
+}
+
+fn clear_return_mark(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.return_mark.clear();
     }
 }
 

@@ -21,6 +21,8 @@ pub struct AppState {
     pub refreshing: Arc<AtomicBool>,
     /// Há uma busca de conquistas de todos os jogos em andamento?
     pub achievements_refreshing: Arc<AtomicBool>,
+    /// Foi o lançamento de um jogo que mandou a janela para a bandeja?
+    pub return_mark: Arc<ReturnMark>,
     /// Mantém o log em arquivo vivo até o fim do programa.
     pub _log_guard: Option<WorkerGuard>,
 }
@@ -63,6 +65,48 @@ pub fn emit_core_event(app: &AppHandle, event: CoreEvent) {
     if let Err(e) = app.emit("core-event", event) {
         tracing::warn!("emitting core-event failed: {e}");
     }
+}
+
+/// A janela volta ao fim do jogo? Só se foi o lançamento que a mandou para a bandeja e nenhum
+/// outro jogo segue acompanhado (esperando abrir ou em sessão). Se a usuária escondeu ou mostrou
+/// a janela por outro caminho depois disso, a marca já foi apagada e nada é forçado.
+pub fn should_return(hidden_by_launch: bool, still_watching: bool) -> bool {
+    hidden_by_launch && !still_watching
+}
+
+/// Marca "a janela está na bandeja por causa do lançamento". Liga ao esconder no lançamento;
+/// apaga quando a janela aparece ou some por qualquer outro caminho.
+#[derive(Debug, Default)]
+pub struct ReturnMark(AtomicBool);
+
+impl ReturnMark {
+    pub fn set_by_launch(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub fn clear(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    /// No fim de uma sessão: `true` se a janela deve voltar, consumindo a marca. Com outro jogo
+    /// ainda acompanhado, a marca fica para o fim dele.
+    pub fn take_on_session_end(&self, still_watching: bool) -> bool {
+        should_return(self.is_set(), still_watching) && self.0.swap(false, Ordering::SeqCst)
+    }
+}
+
+/// Decide fora do callback de eventos se a janela volta no fim de uma sessão: o callback roda
+/// com o acompanhamento travado, e saber se outro jogo segue aberto precisa dessa trava.
+pub fn spawn_return_on_session_end(app: AppHandle, core: Arc<Core>, mark: Arc<ReturnMark>) {
+    tauri::async_runtime::spawn_blocking(move || {
+        if mark.take_on_session_end(core.has_active_session()) {
+            crate::tray::show_main(&app);
+        }
+    });
 }
 
 /// Trabalho que um evento do núcleo pede além de ser repassado à interface.
@@ -211,6 +255,37 @@ mod tests {
             tauri::path::BaseDirectory::LocalData.variable()
         );
         assert_eq!(scope, &[serde_json::Value::String(expected)]);
+    }
+
+    #[test]
+    fn returns_only_when_the_launch_hid_the_window() {
+        assert!(should_return(true, false));
+        assert!(!should_return(false, false), "escondida à mão: não força");
+        assert!(!should_return(true, true), "outro jogo segue acompanhado");
+        assert!(!should_return(false, true));
+    }
+
+    #[test]
+    fn return_mark_is_consumed_once() {
+        let mark = ReturnMark::default();
+        assert!(
+            !mark.take_on_session_end(false),
+            "sem lançamento, nada volta"
+        );
+        mark.set_by_launch();
+        assert!(!mark.take_on_session_end(true), "espera o último jogo");
+        assert!(mark.is_set());
+        assert!(mark.take_on_session_end(false));
+        assert!(!mark.is_set());
+        assert!(!mark.take_on_session_end(false), "só uma vez");
+    }
+
+    #[test]
+    fn manual_show_or_hide_clears_the_mark() {
+        let mark = ReturnMark::default();
+        mark.set_by_launch();
+        mark.clear();
+        assert!(!mark.take_on_session_end(false));
     }
 
     #[test]

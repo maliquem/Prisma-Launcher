@@ -143,7 +143,7 @@ pub async fn launch_game(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
     let on_launch = state.core.get_setting("tray.on_launch").ok().flatten();
     if on_launch.as_deref().unwrap_or("true") == "true" {
-        tray::hide_main(&app);
+        tray::hide_for_launch(&app);
     }
     Ok(())
 }

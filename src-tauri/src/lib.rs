@@ -31,10 +31,23 @@ pub fn run() {
             // O núcleo recebe o sink ao nascer, mas o sink precisa do núcleo: preenchido depois.
             let core_cell: Arc<OnceLock<Arc<Core>>> = Arc::new(OnceLock::new());
             let sink_core = core_cell.clone();
+            let return_mark = Arc::new(state::ReturnMark::default());
+            let sink_mark = return_mark.clone();
             let sink: EventSink = Arc::new(move |event: CoreEvent| {
                 // A janela some ao abrir o jogo; se ele não abrir, ela volta.
                 if matches!(event, CoreEvent::LaunchTimedOut { .. }) {
                     tray::show_main(&handle);
+                }
+                // Fim do jogo: se foi o lançamento que escondeu a janela, ela volta à frente.
+                if matches!(event, CoreEvent::SessionEnded { .. })
+                    && sink_mark.is_set()
+                    && let Some(core) = sink_core.get()
+                {
+                    state::spawn_return_on_session_end(
+                        handle.clone(),
+                        core.clone(),
+                        sink_mark.clone(),
+                    );
                 }
                 if let (Some(work), Some(core)) = (state::follow_up(&event), sink_core.get()) {
                     state::spawn_follow_up(core.clone(), work);
@@ -61,6 +74,7 @@ pub fn run() {
                 core: core.clone(),
                 refreshing: refreshing.clone(),
                 achievements_refreshing: achievements_refreshing.clone(),
+                return_mark,
                 _log_guard: log_guard,
             });
             // Spec §4: a importação roda quando o app abre.
@@ -126,6 +140,8 @@ pub fn run() {
             if let RunEvent::Exit = event
                 && let Some(state) = app.try_state::<AppState>()
             {
+                // Saindo: as sessões fechadas aqui não trazem a janela de volta.
+                state.return_mark.clear();
                 state.core.close_sessions();
             }
         });

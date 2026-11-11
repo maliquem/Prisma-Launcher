@@ -194,6 +194,7 @@ Tempo de jogo:
 - A sessão termina quando nenhum processo do jogo resta por 5 s.
 - A sessão é gravada ao começar e atualizada a cada minuto; uma queda perde no máximo um minuto.
 - Ao abrir um jogo o launcher vai para a bandeja (configurável). Fechar a janela durante um jogo também vai para a bandeja, porque a contagem precisa do processo vivo.
+- Quando a sessão termina e foi o lançamento que mandou o launcher para a bandeja, a janela volta e vem à frente (com mais de um jogo acompanhado, no fim do último). Se a usuária mostrou ou escondeu a janela por outro caminho depois do lançamento (bandeja, X, diálogo), nada é forçado. A decisão é uma função pura na casca; sair do launcher não traz a janela de volta.
 - Fechar a janela (X) fora de uma sessão de jogo segue a configuração `window.on_close`:
   - `ask` (padrão): a interface abre um diálogo com "Fechar o launcher", "Ir para a bandeja" e a caixa "Lembrar minha escolha". Lembrar grava `tray` ou `quit`.
   - `tray`: a janela vai para a bandeja.

@@ -76,7 +76,7 @@ pub fn decide(app: &AppHandle) -> Option<CloseAction> {
 /// Executa a decisão. `Ask` avisa a interface, que abre o diálogo.
 pub fn apply(app: &AppHandle, action: CloseAction) {
     match action {
-        CloseAction::Hide => tray::hide_main(app),
+        CloseAction::Hide => tray::hide_by_user(app),
         CloseAction::Ask => {
             if let Err(e) = app.emit(CLOSE_REQUESTED_EVENT, ()) {
                 tracing::warn!("emitting {CLOSE_REQUESTED_EVENT} failed: {e}");
