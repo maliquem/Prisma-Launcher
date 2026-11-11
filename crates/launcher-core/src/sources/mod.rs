@@ -65,3 +65,6 @@ pub enum SourceError {
     #[error("parse {file}: {msg}")]
     Parse { file: PathBuf, msg: String },
 }
+
+pub mod steam;
+pub mod vdf;

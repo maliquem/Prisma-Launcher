@@ -1,0 +1,22 @@
+"libraryfolders"
+{
+	"0"
+	{
+		"path"		"C:\\Program Files (x86)\\Steam"
+		"label"		""
+		"apps"
+		{
+			"620"		"1000"
+			"228980"		"1000"
+		}
+	}
+	"1"
+	{
+		"path"		"PLACEHOLDER_LIB2"
+		"label"		""
+		"apps"
+		{
+			"1145360"		"1000"
+		}
+	}
+}
