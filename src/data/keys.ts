@@ -1,0 +1,14 @@
+/** Chaves das consultas. Compartilhadas por queries.ts e events.ts. */
+export const keys = {
+  games: ["games"] as const,
+  /** Prefixo de todos os detalhes de jogo. */
+  gameAll: ["game"] as const,
+  game: (id: number) => ["game", id] as const,
+  achievements: (id: number) => ["achievements", id] as const,
+  captures: (id: number) => ["captures", id] as const,
+  prisma: ["prisma"] as const,
+  tags: ["tags"] as const,
+  collections: ["collections"] as const,
+  setting: (key: string) => ["setting", key] as const,
+  candidates: (id: number) => ["candidates", id] as const,
+};

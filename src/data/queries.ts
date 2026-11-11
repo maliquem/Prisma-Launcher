@@ -1,0 +1,195 @@
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import * as api from "./api";
+import { keys } from "./keys";
+
+// ---- Consultas ----
+
+export const useGames = () =>
+  useQuery({ queryKey: keys.games, queryFn: api.listGames });
+
+export const useGame = (id: number | null) =>
+  useQuery({
+    queryKey: keys.game(id ?? -1),
+    queryFn: () => api.getGame(id as number),
+    enabled: id !== null,
+  });
+
+export const useAchievements = (id: number | null) =>
+  useQuery({
+    queryKey: keys.achievements(id ?? -1),
+    queryFn: () => api.getAchievements(id as number),
+    enabled: id !== null,
+  });
+
+export const useCaptures = (id: number | null) =>
+  useQuery({
+    queryKey: keys.captures(id ?? -1),
+    queryFn: () => api.getCaptures(id as number),
+    enabled: id !== null,
+  });
+
+export const usePrisma = () =>
+  useQuery({ queryKey: keys.prisma, queryFn: api.prismaStatus });
+
+export const useTags = () =>
+  useQuery({ queryKey: keys.tags, queryFn: api.listTags });
+
+export const useCollections = () =>
+  useQuery({ queryKey: keys.collections, queryFn: api.listCollections });
+
+export const useCandidates = (id: number | null, enabled = true) =>
+  useQuery({
+    queryKey: keys.candidates(id ?? -1),
+    queryFn: () => api.metadataCandidates(id as number),
+    enabled: enabled && id !== null,
+    staleTime: Infinity,
+  });
+
+/** Configuração do núcleo; `data` é o valor gravado ou `fallback`. */
+export function useSetting(key: string, fallback: string) {
+  const q = useQuery({
+    queryKey: keys.setting(key),
+    queryFn: async () => (await api.getSetting(key)) ?? fallback,
+    staleTime: Infinity,
+  });
+  return { ...q, value: q.data ?? fallback };
+}
+
+// ---- Mutações (cada uma invalida o que muda) ----
+
+type Invalidate = (qc: QueryClient) => void;
+
+function useCoreMutation<V>(fn: (v: V) => Promise<unknown>, inv: Invalidate) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => inv(qc) });
+}
+
+const games = (qc: QueryClient) =>
+  void qc.invalidateQueries({ queryKey: keys.games });
+const gameAndList = (qc: QueryClient, id: number) => {
+  games(qc);
+  void qc.invalidateQueries({ queryKey: keys.game(id) });
+};
+const collections = (qc: QueryClient) => {
+  games(qc);
+  void qc.invalidateQueries({ queryKey: keys.collections });
+};
+
+export function useSetFavorite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; on: boolean }) =>
+      api.setFavorite(v.id, v.on),
+    onSuccess: (_d, v) => gameAndList(qc, v.id),
+  });
+}
+
+export function useSetHidden() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; on: boolean }) => api.setHidden(v.id, v.on),
+    onSuccess: (_d, v) => gameAndList(qc, v.id),
+  });
+}
+
+export function useSetOverride() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; key: string; value: string | null }) =>
+      api.setOverride(v.id, v.key, v.value),
+    onSuccess: (_d, v) => gameAndList(qc, v.id),
+  });
+}
+
+export function useTagGame() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; name: string }) => api.tagGame(v.id, v.name),
+    onSuccess: (_d, v) => {
+      gameAndList(qc, v.id);
+      void qc.invalidateQueries({ queryKey: keys.tags });
+    },
+  });
+}
+
+export function useUntagGame() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; name: string }) =>
+      api.untagGame(v.id, v.name),
+    onSuccess: (_d, v) => {
+      gameAndList(qc, v.id);
+      void qc.invalidateQueries({ queryKey: keys.tags });
+    },
+  });
+}
+
+export function useAddManualGame() {
+  return useCoreMutation(
+    (v: { exe: string; name?: string | null }) =>
+      api.addManualGame(v.exe, v.name ?? null),
+    games,
+  );
+}
+
+export function useChooseCandidate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; provider: string; providerId: string }) =>
+      api.chooseCandidate(v.id, v.provider, v.providerId),
+    onSuccess: (_d, v) => gameAndList(qc, v.id),
+  });
+}
+
+export const useCreateCollection = () =>
+  useCoreMutation((name: string) => api.createCollection(name), collections);
+
+export const useRenameCollection = () =>
+  useCoreMutation(
+    (v: { id: number; name: string }) => api.renameCollection(v.id, v.name),
+    collections,
+  );
+
+export const useDeleteCollection = () =>
+  useCoreMutation((id: number) => api.deleteCollection(id), (qc) => {
+    collections(qc);
+    void qc.invalidateQueries({ queryKey: keys.gameAll });
+  });
+
+export const useAddToCollection = () =>
+  useCoreMutation(
+    (v: { id: number; gameId: number }) =>
+      api.addToCollection(v.id, v.gameId),
+    (qc) => {
+      collections(qc);
+      void qc.invalidateQueries({ queryKey: keys.gameAll });
+    },
+  );
+
+export const useRemoveFromCollection = () =>
+  useCoreMutation(
+    (v: { id: number; gameId: number }) =>
+      api.removeFromCollection(v.id, v.gameId),
+    (qc) => {
+      collections(qc);
+      void qc.invalidateQueries({ queryKey: keys.gameAll });
+    },
+  );
+
+export function useSetSetting() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { key: string; value: string }) =>
+      api.setSetting(v.key, v.value),
+    onSuccess: (_d, v) =>
+      void qc.invalidateQueries({ queryKey: keys.setting(v.key) }),
+  });
+}
+
+export const useRefreshLibrary = () =>
+  useMutation({ mutationFn: () => api.refreshLibrary() });

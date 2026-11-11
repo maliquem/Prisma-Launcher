@@ -1,0 +1,170 @@
+// Espelho TypeScript dos tipos serializados pelo núcleo Rust (serde).
+// Datas são epoch em segundos. Caminhos de arquivo chegam como string.
+
+export type SourceId = "steam" | "epic" | "gog" | "manual";
+
+export type LaunchSpec =
+  | { kind: "uri"; uri: string }
+  | { kind: "exe"; path: string; args: string[]; workdir: string | null };
+
+export type MetadataState = "pending" | "done" | "needs_confirm" | "none";
+
+export interface Game {
+  id: number;
+  source: SourceId;
+  sourceId: string;
+  name: string;
+  installDir: string;
+  launch: LaunchSpec;
+  installed: boolean;
+  hidden: boolean;
+  favorite: boolean;
+  addedAt: number;
+  lastPlayed: number | null;
+  metadataState: MetadataState;
+  playtimeSecs: number;
+  /** Ordenadas por nome. */
+  tags: string[];
+  collections: number[];
+}
+
+/** Item de `list_games`: o jogo mais as miniaturas da lista. */
+export interface GameSummary extends Game {
+  coverThumb: string | null;
+  iconThumb: string | null;
+}
+
+export type Field =
+  | "description"
+  | "genres"
+  | "release_date"
+  | "developer"
+  | "publisher";
+
+export type ArtKind = "cover" | "background" | "logo" | "icon";
+
+export interface ArtFile {
+  path: string;
+  thumbPath: string | null;
+}
+
+export interface SessionInfo {
+  id: number;
+  startedAt: number;
+  /** `null` enquanto a sessão está aberta. */
+  endedAt: number | null;
+  seconds: number;
+}
+
+/** 2 ou 3 cores `#rrggbb`. */
+export type Palette = string[];
+
+/** Item de `get_game`: o jogo mais texto, arte, últimas sessões e edições. */
+export interface GameDetail extends Game {
+  text: Partial<Record<Field, string>>;
+  art: Partial<Record<ArtKind, ArtFile>>;
+  palette: Palette | null;
+  sessions: SessionInfo[];
+  overrides: Record<string, string>;
+}
+
+export interface AchievementView {
+  apiName: string;
+  name: string;
+  description: string;
+  hidden: boolean;
+  iconPath: string | null;
+  iconLockedPath: string | null;
+  /** Porcentagem global (0 a 100). */
+  rarity: number | null;
+  unlockedAt: number | null;
+}
+
+export interface AchievementsView {
+  total: number;
+  unlocked: number;
+  items: AchievementView[];
+}
+
+export type CaptureOrigin = "official" | "steam" | "game_bar" | "prisma";
+export type CaptureKind = "image" | "video";
+
+export interface Capture {
+  origin: CaptureOrigin;
+  kind: CaptureKind;
+  path: string | null;
+  url: string | null;
+  thumbPath: string | null;
+  /** Data de modificação do arquivo; `null` nas oficiais. */
+  takenAt: number | null;
+  durationSecs: number | null;
+}
+
+export interface Candidate {
+  provider: string;
+  providerId: string;
+  name: string;
+  year: number | null;
+  coverUrl: string | null;
+  confidence: number;
+}
+
+export interface Collection {
+  id: number;
+  name: string;
+  gameCount: number;
+}
+
+export interface PrismaStatus {
+  installed: boolean;
+  connected: boolean;
+  appVersion: string | null;
+  caps: string[];
+}
+
+export interface PrismaInvite {
+  code: string;
+  link: string;
+}
+
+/** Páginas que o Prisma abre (`prisma_open_page`). */
+export type PrismaPage =
+  | "meter"
+  | "share"
+  | "game_profile"
+  | "energy"
+  | "fullscreen"
+  | "sound"
+  | "hdr"
+  | "nvidia"
+  | "capture";
+
+/** Evento `core-event` (serde: tag "type", camelCase). */
+export type CoreEvent =
+  | { type: "refreshStarted" }
+  | { type: "refreshFinished" }
+  | { type: "importStarted"; source: SourceId }
+  | { type: "importFinished"; source: SourceId; count: number }
+  | { type: "importFailed"; source: SourceId; code: string }
+  | { type: "libraryChanged" }
+  | { type: "metadataUpdated"; gameId: number }
+  | { type: "needsConfirmation"; gameId: number }
+  | { type: "sessionStarted"; gameId: number }
+  | { type: "sessionEnded"; gameId: number; seconds: number }
+  | { type: "launchTimedOut"; gameId: number }
+  | { type: "prismaChanged"; status: PrismaStatus }
+  | { type: "achievementsUpdated"; gameId: number }
+  | { type: "capturesUpdated"; gameId: number };
+
+/**
+ * Erro dos comandos. Códigos: `db`, `not_found` ({id}), `io`, `launch_failed`,
+ * `invalid_argument`, `credentials`, `prisma_unavailable` ({}), `prisma_failed` ({reason});
+ * os demais trazem {message}.
+ */
+export interface CommandError {
+  code: string;
+  params: Record<string, unknown>;
+}
+
+export type Lang = "pt-BR" | "en";
+export type ThemeSetting = "system" | "light" | "dark";

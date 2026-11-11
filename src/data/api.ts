@@ -1,0 +1,107 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import type {
+  AchievementsView,
+  Candidate,
+  Capture,
+  Collection,
+  GameDetail,
+  GameSummary,
+  PrismaInvite,
+  PrismaPage,
+  PrismaStatus,
+} from "./types";
+
+// Os argumentos seguem os nomes do Tauri: camelCase (game_id -> gameId).
+
+export const listGames = () => invoke<GameSummary[]>("list_games");
+export const getGame = (id: number) => invoke<GameDetail>("get_game", { id });
+export const refreshLibrary = () => invoke<void>("refresh_library");
+export const launchGame = (id: number) => invoke<void>("launch_game", { id });
+export const setFavorite = (id: number, on: boolean) =>
+  invoke<void>("set_favorite", { id, on });
+export const setHidden = (id: number, on: boolean) =>
+  invoke<void>("set_hidden", { id, on });
+export const setOverride = (id: number, key: string, value: string | null) =>
+  invoke<void>("set_override", { id, key, value });
+export const addManualGame = (exe: string, name: string | null = null) =>
+  invoke<number>("add_manual_game", { exe, name });
+export const scanFolder = (path: string) =>
+  invoke<string[]>("scan_folder", { path });
+
+export const metadataCandidates = (id: number) =>
+  invoke<Candidate[]>("metadata_candidates", { id });
+export const chooseCandidate = (
+  id: number,
+  provider: string,
+  providerId: string,
+) => invoke<void>("choose_candidate", { id, provider, providerId });
+
+export const setCredential = (key: string, value: string) =>
+  invoke<void>("set_credential", { key, value });
+export const clearCredential = (key: string) =>
+  invoke<void>("clear_credential", { key });
+export const hasCredential = (key: string) =>
+  invoke<boolean>("has_credential", { key });
+
+export const getSetting = (key: string) =>
+  invoke<string | null>("get_setting", { key });
+export const setSetting = (key: string, value: string) =>
+  invoke<void>("set_setting", { key, value });
+
+export const tagGame = (id: number, name: string) =>
+  invoke<void>("tag_game", { id, name });
+export const untagGame = (id: number, name: string) =>
+  invoke<void>("untag_game", { id, name });
+export const listTags = () => invoke<string[]>("list_tags");
+
+export const listCollections = () => invoke<Collection[]>("list_collections");
+export const createCollection = (name: string) =>
+  invoke<number>("create_collection", { name });
+export const renameCollection = (id: number, name: string) =>
+  invoke<void>("rename_collection", { id, name });
+export const deleteCollection = (id: number) =>
+  invoke<void>("delete_collection", { id });
+export const addToCollection = (id: number, gameId: number) =>
+  invoke<void>("add_to_collection", { id, gameId });
+export const removeFromCollection = (id: number, gameId: number) =>
+  invoke<void>("remove_from_collection", { id, gameId });
+
+export const prismaStatus = () => invoke<PrismaStatus>("prisma_status");
+export const prismaOpenPage = (page: PrismaPage) =>
+  invoke<void>("prisma_open_page", { page });
+export const prismaShareInvite = () =>
+  invoke<PrismaInvite>("prisma_share_invite");
+export const prismaSaveReplay = () => invoke<void>("prisma_save_replay");
+export const prismaLearnMore = () => invoke<void>("prisma_learn_more");
+
+export const getAchievements = (id: number) =>
+  invoke<AchievementsView>("get_achievements", { id });
+export const refreshAchievements = (id: number | null = null) =>
+  invoke<void>("refresh_achievements", { id });
+
+export const getCaptures = (id: number) =>
+  invoke<Capture[]>("get_captures", { id });
+export const prepareCaptures = (id: number) =>
+  invoke<void>("prepare_captures", { id });
+export const openCapture = (id: number, path: string) =>
+  invoke<void>("open_capture", { id, path });
+/** Devolve o caminho de uma imagem de até 1920 px de largura. */
+export const capturePreview = (id: number, path: string) =>
+  invoke<string>("capture_preview", { id, path });
+
+/** Diálogo de arquivo: escolhe um .exe. `null` se a usuária cancelar. */
+export async function pickExe(): Promise<string | null> {
+  const r = await open({
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Executável", extensions: ["exe"] }],
+  });
+  return typeof r === "string" ? r : null;
+}
+
+/** Diálogo de arquivo: escolhe uma pasta. `null` se a usuária cancelar. */
+export async function pickFolder(): Promise<string | null> {
+  const r = await open({ multiple: false, directory: true });
+  return typeof r === "string" ? r : null;
+}
