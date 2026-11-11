@@ -49,10 +49,10 @@ impl RegistryReader for WinRegistry {
             // O valor pode existir só em uma das vistas, mesmo com a chave nas duas.
             let root = RegKey::predef(HKEY_LOCAL_MACHINE);
             for view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
-                if let Ok(k) = root.open_subkey_with_flags(key, KEY_READ | view) {
-                    if let Ok(v) = k.get_value::<String, _>(value) {
-                        return Some(v);
-                    }
+                if let Ok(k) = root.open_subkey_with_flags(key, KEY_READ | view)
+                    && let Ok(v) = k.get_value::<String, _>(value)
+                {
+                    return Some(v);
                 }
             }
             return None;

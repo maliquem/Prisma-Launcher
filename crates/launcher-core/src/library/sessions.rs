@@ -1,8 +1,20 @@
 //! Sessões de jogo (`play_sessions`).
 
 use rusqlite::params;
+use serde::Serialize;
 
 use super::db::{Db, DbError};
+
+/// Uma sessão de jogo já gravada. `seconds` é o tempo jogado (`last_seen_at - started_at`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInfo {
+    pub id: i64,
+    pub started_at: i64,
+    /// `None` enquanto a sessão está aberta.
+    pub ended_at: Option<i64>,
+    pub seconds: i64,
+}
 
 pub struct Sessions;
 
@@ -41,6 +53,25 @@ impl Sessions {
                 params![session_id, now],
             )?;
             tx.commit()
+        })
+    }
+
+    /// As últimas `limit` sessões do jogo, da mais recente para a mais antiga.
+    pub fn recent(db: &Db, game_id: i64, limit: usize) -> Result<Vec<SessionInfo>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT id, started_at, ended_at, last_seen_at - started_at FROM play_sessions
+                 WHERE game_id = ?1 ORDER BY started_at DESC, id DESC LIMIT ?2",
+            )?
+            .query_map(params![game_id, limit as i64], |r| {
+                Ok(SessionInfo {
+                    id: r.get(0)?,
+                    started_at: r.get(1)?,
+                    ended_at: r.get(2)?,
+                    seconds: r.get(3)?,
+                })
+            })?
+            .collect()
         })
     }
 

@@ -89,10 +89,10 @@ impl Source for GogSource {
         }
         let mut games: Vec<ImportedGame> = Vec::new();
         for sub in subkeys {
-            if let Some(game) = self.read_game(&sub) {
-                if !games.iter().any(|g| g.source_id == game.source_id) {
-                    games.push(game);
-                }
+            if let Some(game) = self.read_game(&sub)
+                && !games.iter().any(|g| g.source_id == game.source_id)
+            {
+                games.push(game);
             }
         }
         games.sort_by(|a, b| a.source_id.cmp(&b.source_id));

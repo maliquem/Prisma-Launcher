@@ -1,12 +1,499 @@
+//! Núcleo do Prisma Launcher: biblioteca, fontes, metadados, mídia e sessões de jogo.
+//! Não depende do Tauri; `Core` é a fachada que `src-tauri` expõe como comandos.
+
 pub mod clock;
 pub mod events;
 pub mod launch;
 pub mod library;
+mod logging;
 pub mod media;
 pub mod metadata;
-mod logging;
 pub mod paths;
 pub mod sources;
 pub mod sys;
 
 pub use logging::init_logging;
+
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde::Serialize;
+
+use clock::Clock;
+use events::EventSink;
+use launch::Tracker;
+use library::{
+    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings,
+};
+use media::{MediaCache, MediaStore};
+use metadata::{
+    ArtKind, Candidate, Field, GOG_BASE_URL, GogStore, Http, IGDB_API_URL, IGDB_TOKEN_URL, Igdb,
+    MetadataProvider, MetadataQueue, MetadataStore, ProviderError, QueueError,
+    STEAM_STORE_BASE_URL, STEAMGRIDDB_BASE_URL, SteamGridDb, SteamLocalArt, SteamStore,
+};
+use paths::Paths;
+use sources::import::{ImportError, import_all};
+use sources::manual::{manual_entry, scan_folder};
+use sources::steam::steam_root;
+use sources::{ImportedGame, Source, SourceError, SourceId};
+use sys::credentials::{
+    Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAMGRIDDB,
+};
+use sys::processes::ProcessLister;
+use sys::registry::RegistryReader;
+use sys::shell::Shell;
+
+/// Quantas sessões recentes `get_game` devolve.
+const RECENT_SESSIONS: usize = 10;
+
+/// Chaves de credencial que o launcher aceita guardar.
+const CREDENTIAL_KEYS: [&str; 3] = [KEY_STEAMGRIDDB, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET];
+
+/// Erro da fachada. Cada variante vira um código estável para a interface:
+/// `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`.
+#[derive(Debug, thiserror::Error)]
+pub enum CoreError {
+    #[error("db: {0}")]
+    Db(#[from] DbError),
+    #[error("not found: {id}")]
+    NotFound { id: i64 },
+    #[error("io: {0}")]
+    Io(io::Error),
+    #[error("launch failed: {0}")]
+    Launch(io::Error),
+    #[error("invalid argument: {0}")]
+    InvalidArgument(String),
+    #[error("credentials: {0}")]
+    Credentials(String),
+}
+
+impl CoreError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            CoreError::Db(_) => "db",
+            CoreError::NotFound { .. } => "not_found",
+            CoreError::Io(_) => "io",
+            CoreError::Launch(_) => "launch_failed",
+            CoreError::InvalidArgument(_) => "invalid_argument",
+            CoreError::Credentials(_) => "credentials",
+        }
+    }
+
+    /// `QueueError::NotFound` não carrega o id; quem chama informa o jogo consultado.
+    /// Erros de provedor: nome de provedor desconhecido (`Parse`) é argumento inválido;
+    /// falta de chave é `credentials`; falha de rede, HTTP ou limite de uso é `io`.
+    fn from_queue(e: QueueError, id: i64) -> CoreError {
+        match e {
+            QueueError::NotFound => CoreError::NotFound { id },
+            QueueError::Db(e) => CoreError::Db(e),
+            QueueError::Provider(ProviderError::Parse(m)) => CoreError::InvalidArgument(m),
+            QueueError::Provider(ProviderError::NoCredentials) => {
+                CoreError::Credentials("no credentials".into())
+            }
+            QueueError::Provider(e) => CoreError::Io(io::Error::other(e.to_string())),
+        }
+    }
+}
+
+/// Falhas de importação: banco → `db`; arquivo → `io`; fonte ausente ou manifesto
+/// ilegível → `io` com a mensagem original.
+impl From<ImportError> for CoreError {
+    fn from(e: ImportError) -> CoreError {
+        match e {
+            ImportError::Db(e) => CoreError::Db(e),
+            ImportError::Source(SourceError::Io(e)) => CoreError::Io(e),
+            ImportError::Source(e) => CoreError::Io(io::Error::other(e.to_string())),
+        }
+    }
+}
+
+/// Arquivo de arte de um jogo e a miniatura (só capas têm).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtFile {
+    pub path: PathBuf,
+    pub thumb_path: Option<PathBuf>,
+}
+
+/// O que `get_game` devolve: o jogo mais texto, arte, últimas sessões e edições.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDetail {
+    #[serde(flatten)]
+    pub game: Game,
+    pub text: HashMap<Field, String>,
+    pub art: HashMap<ArtKind, ArtFile>,
+    pub sessions: Vec<SessionInfo>,
+    pub overrides: HashMap<String, String>,
+}
+
+/// Tudo o que toca o sistema; `CoreDeps::windows()` traz as versões reais.
+pub struct CoreDeps {
+    pub clock: Arc<dyn Clock>,
+    pub registry: Arc<dyn RegistryReader>,
+    pub credentials: Arc<dyn Credentials>,
+    pub shell: Arc<dyn Shell>,
+    pub processes: Arc<dyn ProcessLister>,
+    /// Pasta de manifestos da Epic; `None` usa a padrão de `%ProgramData%`.
+    pub epic_manifests: Option<PathBuf>,
+}
+
+impl CoreDeps {
+    #[cfg(windows)]
+    pub fn windows() -> CoreDeps {
+        CoreDeps {
+            clock: Arc::new(clock::SystemClock),
+            registry: Arc::new(sys::registry::WinRegistry),
+            credentials: Arc::new(sys::credentials::WinCredentials),
+            shell: Arc::new(sys::shell::WinShell),
+            processes: Arc::new(sys::processes::SysinfoProcesses::new()),
+            epic_manifests: None,
+        }
+    }
+}
+
+/// Fachada do núcleo: o único ponto de entrada de `src-tauri`.
+pub struct Core {
+    db: Arc<Db>,
+    clock: Arc<dyn Clock>,
+    credentials: Arc<dyn Credentials>,
+    shell: Arc<dyn Shell>,
+    sink: EventSink,
+    sources: Vec<Arc<dyn Source>>,
+    queue: MetadataQueue,
+    tracker: Mutex<Tracker>,
+}
+
+/// Provedores na ordem de consulta. O IGDB tem o seu próprio `Http` (4 requisições/s);
+/// os demais dividem um sem intervalo mínimo.
+fn build_providers(
+    steam_root: Option<PathBuf>,
+    credentials: &Arc<dyn Credentials>,
+    clock: &Arc<dyn Clock>,
+    http: &Arc<Http>,
+) -> Vec<Arc<dyn MetadataProvider>> {
+    let igdb_http = Arc::new(Http::new(Duration::from_millis(250)));
+    vec![
+        Arc::new(SteamLocalArt::new(steam_root)),
+        Arc::new(SteamGridDb::new(http.clone(), credentials.clone(), STEAMGRIDDB_BASE_URL)),
+        Arc::new(Igdb::new(
+            igdb_http,
+            credentials.clone(),
+            clock.clone(),
+            IGDB_TOKEN_URL,
+            IGDB_API_URL,
+        )),
+        Arc::new(SteamStore::new(http.clone(), STEAM_STORE_BASE_URL)),
+        Arc::new(GogStore::new(http.clone(), GOG_BASE_URL)),
+    ]
+}
+
+fn non_blank<'a>(value: &'a str, what: &str) -> Result<&'a str, CoreError> {
+    let v = value.trim();
+    if v.is_empty() {
+        return Err(CoreError::InvalidArgument(format!("{what} is empty")));
+    }
+    Ok(v)
+}
+
+fn credential_key(key: &str) -> Result<&str, CoreError> {
+    if CREDENTIAL_KEYS.contains(&key) {
+        Ok(key)
+    } else {
+        Err(CoreError::InvalidArgument(format!("unknown credential key {key}")))
+    }
+}
+
+fn name_is_free(all: &[Collection], name: &str, except: Option<i64>) -> Result<(), CoreError> {
+    if all.iter().any(|c| c.name == name && Some(c.id) != except) {
+        return Err(CoreError::InvalidArgument(format!("collection {name} already exists")));
+    }
+    Ok(())
+}
+
+impl Core {
+    /// Abre o banco (fechando sessões deixadas abertas), monta fontes e provedores.
+    #[cfg(windows)]
+    pub fn new(paths: Paths, sink: EventSink) -> Result<Core, CoreError> {
+        Core::with_deps(paths, sink, CoreDeps::windows())
+    }
+
+    pub fn with_deps(paths: Paths, sink: EventSink, deps: CoreDeps) -> Result<Core, CoreError> {
+        let db = Arc::new(Db::open(&paths.db)?);
+        let recovered = Sessions::recover(&db)?;
+        if recovered > 0 {
+            tracing::info!(recovered, "sessões abertas de uma execução anterior foram fechadas");
+        }
+        std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
+
+        let CoreDeps { clock, registry, credentials, shell, processes, epic_manifests } = deps;
+        let http = Arc::new(Http::new(Duration::ZERO));
+        let providers =
+            build_providers(steam_root(registry.as_ref()), &credentials, &clock, &http);
+        let queue = MetadataQueue::new(
+            db.clone(),
+            providers,
+            Arc::new(MediaCache::new(paths.media)),
+            http,
+            clock.clone(),
+            sink.clone(),
+        );
+        let epic = match epic_manifests {
+            Some(dir) => sources::epic::EpicSource::with_dir(dir),
+            None => sources::epic::EpicSource::new(),
+        };
+        let sources: Vec<Arc<dyn Source>> = vec![
+            Arc::new(sources::steam::SteamSource::new(registry.clone())),
+            Arc::new(epic),
+            Arc::new(sources::gog::GogSource::new(registry)),
+        ];
+        let tracker = Tracker::new(db.clone(), processes, clock.clone(), sink.clone());
+        Ok(Core {
+            db,
+            clock,
+            credentials,
+            shell,
+            sink,
+            sources,
+            queue,
+            tracker: Mutex::new(tracker),
+        })
+    }
+
+    fn game(&self, id: i64) -> Result<Game, CoreError> {
+        Games::get(&self.db, id)?.ok_or(CoreError::NotFound { id })
+    }
+
+    // --- Biblioteca ---
+
+    pub fn list_games(&self) -> Result<Vec<Game>, CoreError> {
+        Ok(Games::list(&self.db)?)
+    }
+
+    pub fn game_detail(&self, id: i64) -> Result<GameDetail, CoreError> {
+        let game = self.game(id)?;
+        let mut art = HashMap::new();
+        for kind in [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon] {
+            if let Some(m) = MediaStore::best(&self.db, id, kind)? {
+                art.insert(kind, ArtFile { path: m.path, thumb_path: m.thumb_path });
+            }
+        }
+        Ok(GameDetail {
+            game,
+            text: MetadataStore::text(&self.db, id)?,
+            art,
+            sessions: Sessions::recent(&self.db, id, RECENT_SESSIONS)?,
+            overrides: Games::overrides(&self.db, id)?,
+        })
+    }
+
+    /// Importa todas as fontes (síncrono; bloqueia em disco e registro). A falha de uma
+    /// fonte vira evento `importFailed` e não impede as outras.
+    pub fn import_library(&self) {
+        let mut sources = self.sources.clone();
+        match Games::by_source(&self.db, SourceId::Manual) {
+            Ok(existing) => sources.push(Arc::new(sources::manual::ManualSource::new(existing))),
+            Err(e) => tracing::warn!("listing manual games failed: {e}"),
+        }
+        let _ = import_all(&self.db, self.clock.as_ref(), &sources, &self.sink);
+    }
+
+    /// Consulta os provedores para os jogos pendentes. Devolve quantos receberam metadados.
+    pub async fn process_metadata(&self) -> usize {
+        self.queue.process_pending().await
+    }
+
+    pub fn set_favorite(&self, id: i64, on: bool) -> Result<(), CoreError> {
+        self.game(id)?;
+        Ok(Games::set_flag(&self.db, id, Flag::Favorite, on)?)
+    }
+
+    pub fn set_hidden(&self, id: i64, on: bool) -> Result<(), CoreError> {
+        self.game(id)?;
+        Ok(Games::set_flag(&self.db, id, Flag::Hidden, on)?)
+    }
+
+    /// `value = None` remove a edição.
+    pub fn set_override(&self, id: i64, key: &str, value: Option<&str>) -> Result<(), CoreError> {
+        let key = non_blank(key, "override key")?;
+        self.game(id)?;
+        Ok(Games::set_override(&self.db, id, key, value)?)
+    }
+
+    /// Adiciona (ou reencontra) um jogo manual e devolve o id. Os outros jogos manuais
+    /// continuam como estão: só a importação decide se o exe sumiu.
+    pub fn add_manual_game(&self, exe: &Path, name: Option<String>) -> Result<i64, CoreError> {
+        let is_exe = exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+        if !is_exe || !exe.is_file() {
+            return Err(CoreError::InvalidArgument(format!(
+                "not an executable file: {}",
+                exe.display()
+            )));
+        }
+        let name = match name.map(|n| n.trim().to_string()) {
+            Some(n) if n.is_empty() => {
+                return Err(CoreError::InvalidArgument("name is empty".into()));
+            }
+            other => other,
+        };
+        let entry = manual_entry(exe, name);
+        let source_id = entry.source_id.clone();
+        let mut found: Vec<ImportedGame> = Games::by_source(&self.db, SourceId::Manual)?
+            .into_iter()
+            .filter(|g| g.source_id != source_id)
+            .map(|g| ImportedGame {
+                source: g.source,
+                source_id: g.source_id,
+                name: g.name,
+                install_dir: g.install_dir,
+                launch: g.launch,
+            })
+            .collect();
+        found.push(entry);
+        Games::reconcile(&self.db, self.clock.as_ref(), SourceId::Manual, &found)?;
+        Games::by_source(&self.db, SourceId::Manual)?
+            .into_iter()
+            .find(|g| g.source_id == source_id)
+            .map(|g| g.id)
+            .ok_or_else(|| CoreError::Io(io::Error::other("manual game vanished after import")))
+    }
+
+    /// Executáveis candidatos dentro de uma pasta (até 3 níveis).
+    pub fn scan_folder(&self, path: &Path) -> Result<Vec<PathBuf>, CoreError> {
+        if !path.is_dir() {
+            return Err(CoreError::InvalidArgument(format!("not a folder: {}", path.display())));
+        }
+        Ok(scan_folder(path))
+    }
+
+    // --- Abrir e acompanhar ---
+
+    /// Abre o jogo e passa a acompanhar o processo.
+    pub fn launch_game(&self, id: i64) -> Result<(), CoreError> {
+        let game = self.game(id)?;
+        launch::start(self.shell.as_ref(), &game.launch).map_err(|e| {
+            tracing::warn!(game = id, error = %e, "falha ao abrir o jogo");
+            CoreError::Launch(e)
+        })?;
+        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).watch(&game);
+        Ok(())
+    }
+
+    /// Uma verificação do `Tracker`; chame a cada `launch::POLL_SECS`.
+    pub fn tick(&self) {
+        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).tick();
+    }
+
+    /// Há um jogo em andamento?
+    pub fn has_active_session(&self) -> bool {
+        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).is_active()
+    }
+
+    // --- Metadados ---
+
+    pub async fn metadata_candidates(&self, id: i64) -> Result<Vec<Candidate>, CoreError> {
+        self.queue.candidates(id).await.map_err(|e| CoreError::from_queue(e, id))
+    }
+
+    pub async fn choose_candidate(
+        &self,
+        id: i64,
+        provider: &str,
+        provider_id: &str,
+    ) -> Result<(), CoreError> {
+        let provider = non_blank(provider, "provider")?;
+        let provider_id = non_blank(provider_id, "provider id")?;
+        self.queue
+            .choose(id, provider, provider_id)
+            .await
+            .map_err(|e| CoreError::from_queue(e, id))
+    }
+
+    // --- Credenciais e configurações ---
+
+    pub fn set_credential(&self, key: &str, value: &str) -> Result<(), CoreError> {
+        let key = credential_key(key)?;
+        let value = non_blank(value, "credential value")?;
+        self.credentials.set(key, value).map_err(CoreError::Credentials)
+    }
+
+    pub fn clear_credential(&self, key: &str) -> Result<(), CoreError> {
+        self.credentials.delete(credential_key(key)?).map_err(CoreError::Credentials)
+    }
+
+    /// Só diz se existe; o valor nunca sai do cofre.
+    pub fn has_credential(&self, key: &str) -> Result<bool, CoreError> {
+        Ok(self.credentials.get(credential_key(key)?).is_some())
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>, CoreError> {
+        Ok(Settings::get(&self.db, non_blank(key, "setting key")?)?)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), CoreError> {
+        Ok(Settings::set(&self.db, non_blank(key, "setting key")?, value)?)
+    }
+
+    // --- Tags e coleções ---
+
+    pub fn tag_game(&self, id: i64, name: &str) -> Result<(), CoreError> {
+        let name = non_blank(name, "tag name")?;
+        self.game(id)?;
+        Ok(Organize::tag(&self.db, id, name)?)
+    }
+
+    pub fn untag_game(&self, id: i64, name: &str) -> Result<(), CoreError> {
+        let name = non_blank(name, "tag name")?;
+        self.game(id)?;
+        Ok(Organize::untag(&self.db, id, name)?)
+    }
+
+    pub fn list_tags(&self) -> Result<Vec<String>, CoreError> {
+        Ok(Organize::tags(&self.db)?)
+    }
+
+    pub fn list_collections(&self) -> Result<Vec<Collection>, CoreError> {
+        Ok(Organize::collections(&self.db)?)
+    }
+
+    /// Todas as coleções, se `id` existir entre elas.
+    fn collections_with(&self, id: i64) -> Result<Vec<Collection>, CoreError> {
+        let all = Organize::collections(&self.db)?;
+        if all.iter().any(|c| c.id == id) { Ok(all) } else { Err(CoreError::NotFound { id }) }
+    }
+
+    pub fn create_collection(&self, name: &str) -> Result<i64, CoreError> {
+        let name = non_blank(name, "collection name")?;
+        name_is_free(&Organize::collections(&self.db)?, name, None)?;
+        Ok(Organize::create_collection(&self.db, name)?)
+    }
+
+    pub fn rename_collection(&self, id: i64, name: &str) -> Result<(), CoreError> {
+        let name = non_blank(name, "collection name")?;
+        name_is_free(&self.collections_with(id)?, name, Some(id))?;
+        Ok(Organize::rename_collection(&self.db, id, name)?)
+    }
+
+    pub fn delete_collection(&self, id: i64) -> Result<(), CoreError> {
+        self.collections_with(id)?;
+        Ok(Organize::delete_collection(&self.db, id)?)
+    }
+
+    pub fn add_to_collection(&self, id: i64, game_id: i64) -> Result<(), CoreError> {
+        self.collections_with(id)?;
+        self.game(game_id)?;
+        Ok(Organize::add_to_collection(&self.db, id, game_id)?)
+    }
+
+    pub fn remove_from_collection(&self, id: i64, game_id: i64) -> Result<(), CoreError> {
+        self.collections_with(id)?;
+        self.game(game_id)?;
+        Ok(Organize::remove_from_collection(&self.db, id, game_id)?)
+    }
+}
+
+#[cfg(test)]
+mod core_tests;

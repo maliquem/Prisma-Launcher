@@ -83,7 +83,7 @@ mod tests {
     }
 
     impl FakeSource {
-        fn new(id: SourceId, r: Result<Vec<ImportedGame>, SourceError>) -> Arc<dyn Source> {
+        fn boxed(id: SourceId, r: Result<Vec<ImportedGame>, SourceError>) -> Arc<dyn Source> {
             Arc::new(FakeSource { id, result: Mutex::new(Some(r)) })
         }
     }
@@ -123,8 +123,8 @@ mod tests {
         let clock = FakeClock::new(1_000);
         let (sink, events) = sink();
         let sources = vec![
-            FakeSource::new(SourceId::Steam, Err(io_err())),
-            FakeSource::new(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")])),
+            FakeSource::boxed(SourceId::Steam, Err(io_err())),
+            FakeSource::boxed(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")])),
         ];
         let out = import_all(&db, &clock, &sources, &sink);
         assert_eq!(out.len(), 2);
@@ -149,11 +149,11 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let clock = FakeClock::new(1_000);
         let (sink, events) = sink();
-        let first = vec![FakeSource::new(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")]))];
+        let first = vec![FakeSource::boxed(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")]))];
         import_all(&db, &clock, &first, &sink);
         events.lock().unwrap().clear();
 
-        let second = vec![FakeSource::new(SourceId::Epic, Err(SourceError::NotInstalled))];
+        let second = vec![FakeSource::boxed(SourceId::Epic, Err(SourceError::NotInstalled))];
         let out = import_all(&db, &clock, &second, &sink);
         assert_eq!(out[0].1.as_ref().unwrap_err().code(), "not_installed");
         let games = Games::list(&db).unwrap();
@@ -174,8 +174,8 @@ mod tests {
         let clock = FakeClock::new(1_000);
         let (sink, events) = sink();
         let sources = vec![
-            FakeSource::new(SourceId::Steam, Ok(vec![])),
-            FakeSource::new(SourceId::Gog, Err(io_err())),
+            FakeSource::boxed(SourceId::Steam, Ok(vec![])),
+            FakeSource::boxed(SourceId::Gog, Err(io_err())),
         ];
         import_all(&db, &clock, &sources, &sink);
         assert!(!events.lock().unwrap().contains(&CoreEvent::LibraryChanged));
@@ -186,7 +186,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let clock = FakeClock::new(1_000);
         let (sink, events) = sink();
-        let run = || vec![FakeSource::new(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")]))];
+        let run = || vec![FakeSource::boxed(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")]))];
         import_all(&db, &clock, &run(), &sink);
         events.lock().unwrap().clear();
         import_all(&db, &clock, &run(), &sink);

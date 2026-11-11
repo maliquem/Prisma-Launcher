@@ -380,7 +380,7 @@ mod tests {
         let a = imported(SourceId::Steam, "1", "A");
         let b = imported(SourceId::Steam, "2", "B");
         Games::reconcile(&db, &clock, SourceId::Steam, &[a.clone(), b]).unwrap();
-        let r = Games::reconcile(&db, &clock, SourceId::Steam, &[a.clone()]).unwrap();
+        let r = Games::reconcile(&db, &clock, SourceId::Steam, std::slice::from_ref(&a)).unwrap();
         assert_eq!(r.missing, 1);
         let list = Games::list(&db).unwrap();
         assert_eq!(list.len(), 2);

@@ -1,0 +1,357 @@
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use super::*;
+use crate::clock::FakeClock;
+use crate::events::CoreEvent;
+use crate::sys::credentials::MemoryCredentials;
+use crate::sys::processes::FakeProcesses;
+use crate::sys::registry::FakeRegistry;
+use crate::sys::shell::{RecordingShell, ShellCall};
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    core: Core,
+    clock: Arc<FakeClock>,
+    shell: Arc<RecordingShell>,
+    procs: Arc<FakeProcesses>,
+    events: Arc<Mutex<Vec<CoreEvent>>>,
+}
+
+fn paths(dir: &Path) -> Paths {
+    Paths { db: dir.join("library.db"), media: dir.join("media"), logs: dir.join("logs") }
+}
+
+fn deps_with(
+    clock: &Arc<FakeClock>,
+    shell: Arc<dyn Shell>,
+    procs: &Arc<FakeProcesses>,
+    epic: PathBuf,
+) -> CoreDeps {
+    CoreDeps {
+        clock: clock.clone(),
+        registry: Arc::new(FakeRegistry::default()),
+        credentials: Arc::new(MemoryCredentials::default()),
+        shell,
+        processes: procs.clone(),
+        epic_manifests: Some(epic),
+    }
+}
+
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let shell = Arc::new(RecordingShell::new());
+    let procs = Arc::new(FakeProcesses::new());
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let e = events.clone();
+    let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
+    let deps = deps_with(&clock, shell.clone(), &procs, dir.path().join("epic"));
+    let core = Core::with_deps(paths(dir.path()), sink, deps).unwrap();
+    Fixture { dir, core, clock, shell, procs, events }
+}
+
+fn sink() -> EventSink {
+    Arc::new(|_| {})
+}
+
+fn add_game(f: &Fixture, sid: &str, install: &str) -> i64 {
+    let g = ImportedGame {
+        source: SourceId::Steam,
+        source_id: sid.into(),
+        name: format!("Game {sid}"),
+        install_dir: PathBuf::from(install),
+        launch: sources::LaunchSpec::Uri { uri: format!("steam://rungameid/{sid}") },
+    };
+    let report = Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Steam, &[g]).unwrap();
+    report.added[0]
+}
+
+fn code<T: std::fmt::Debug>(r: Result<T, CoreError>) -> &'static str {
+    r.unwrap_err().code()
+}
+
+#[test]
+fn unknown_ids_are_not_found() {
+    let f = fixture();
+    let c = &f.core;
+    assert!(matches!(c.game_detail(99), Err(CoreError::NotFound { id: 99 })));
+    assert_eq!(code(c.set_favorite(99, true)), "not_found");
+    assert_eq!(code(c.set_hidden(99, true)), "not_found");
+    assert_eq!(code(c.set_override(99, "name", Some("x"))), "not_found");
+    assert_eq!(code(c.launch_game(99)), "not_found");
+    assert_eq!(code(c.tag_game(99, "rpg")), "not_found");
+    assert_eq!(code(c.delete_collection(5)), "not_found");
+    assert_eq!(code(c.rename_collection(5, "x")), "not_found");
+    let id = add_game(&f, "1", "C:/G/one");
+    let col = c.create_collection("Favs").unwrap();
+    assert_eq!(code(c.add_to_collection(col, 99)), "not_found");
+    assert_eq!(code(c.add_to_collection(77, id)), "not_found");
+    assert_eq!(code(c.remove_from_collection(77, id)), "not_found");
+}
+
+#[test]
+fn blank_names_are_invalid_arguments() {
+    let f = fixture();
+    let c = &f.core;
+    let id = add_game(&f, "1", "C:/G/one");
+    assert_eq!(code(c.tag_game(id, "   ")), "invalid_argument");
+    assert_eq!(code(c.untag_game(id, "")), "invalid_argument");
+    assert_eq!(code(c.create_collection(" \t")), "invalid_argument");
+    let col = c.create_collection("A").unwrap();
+    assert_eq!(code(c.rename_collection(col, "")), "invalid_argument");
+    assert_eq!(code(c.create_collection("A")), "invalid_argument", "duplicate name");
+    assert_eq!(code(c.set_override(id, " ", Some("x"))), "invalid_argument");
+}
+
+#[test]
+fn tags_and_collections_round_trip_with_trimmed_names() {
+    let f = fixture();
+    let c = &f.core;
+    let id = add_game(&f, "1", "C:/G/one");
+    c.tag_game(id, "  rpg ").unwrap();
+    assert_eq!(c.list_tags().unwrap(), vec!["rpg"]);
+    let col = c.create_collection(" Favs ").unwrap();
+    c.add_to_collection(col, id).unwrap();
+    let cols = c.list_collections().unwrap();
+    assert_eq!((cols[0].name.as_str(), cols[0].game_count), ("Favs", 1));
+    c.untag_game(id, "rpg").unwrap();
+    assert!(c.list_tags().unwrap().is_empty());
+}
+
+#[test]
+fn only_known_credential_keys_are_accepted_and_value_never_returned() {
+    let f = fixture();
+    let c = &f.core;
+    assert_eq!(code(c.set_credential("evil.key", "v")), "invalid_argument");
+    assert_eq!(code(c.has_credential("evil.key")), "invalid_argument");
+    assert_eq!(code(c.clear_credential("evil.key")), "invalid_argument");
+    assert_eq!(code(c.set_credential(KEY_STEAMGRIDDB, "  ")), "invalid_argument");
+    assert!(!c.has_credential(KEY_STEAMGRIDDB).unwrap());
+    c.set_credential(KEY_STEAMGRIDDB, "secret").unwrap();
+    assert!(c.has_credential(KEY_STEAMGRIDDB).unwrap());
+    c.clear_credential(KEY_STEAMGRIDDB).unwrap();
+    assert!(!c.has_credential(KEY_STEAMGRIDDB).unwrap());
+}
+
+#[test]
+fn settings_round_trip() {
+    let f = fixture();
+    assert_eq!(f.core.get_setting("tray.on_launch").unwrap(), None);
+    f.core.set_setting("tray.on_launch", "false").unwrap();
+    assert_eq!(f.core.get_setting("tray.on_launch").unwrap().as_deref(), Some("false"));
+    assert_eq!(code(f.core.get_setting(" ")), "invalid_argument");
+}
+
+#[test]
+fn launch_game_starts_then_tracks_the_session() {
+    let f = fixture();
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    f.core.launch_game(id).unwrap();
+    assert_eq!(f.shell.calls(), vec![ShellCall::Uri("steam://rungameid/620".into())]);
+    assert!(!f.core.has_active_session());
+
+    f.procs.set(vec![(7, PathBuf::from("C:/Steam/common/Portal 2/portal2.exe"))]);
+    f.clock.advance(2);
+    f.core.tick();
+    assert!(f.core.has_active_session());
+    assert!(f.events.lock().unwrap().contains(&CoreEvent::SessionStarted { game_id: id }));
+
+    f.clock.advance(120);
+    f.core.tick();
+    f.procs.set(vec![]);
+    f.clock.advance(6);
+    f.core.tick();
+    assert!(!f.core.has_active_session());
+    let detail = f.core.game_detail(id).unwrap();
+    assert_eq!(detail.sessions.len(), 1);
+    assert_eq!(detail.sessions[0].seconds, 120);
+}
+
+struct FailingShell;
+
+impl Shell for FailingShell {
+    fn open_uri(&self, _: &str) -> io::Result<()> {
+        Err(io::Error::other("no handler"))
+    }
+    fn spawn(&self, _: &Path, _: &[String], _: Option<&Path>) -> io::Result<()> {
+        Err(io::Error::other("no handler"))
+    }
+}
+
+#[test]
+fn launch_failure_is_launch_failed_and_not_tracked() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let procs = Arc::new(FakeProcesses::new());
+    let deps = deps_with(&clock, Arc::new(FailingShell), &procs, dir.path().join("epic"));
+    let core = Core::with_deps(paths(dir.path()), sink(), deps).unwrap();
+    let g = ImportedGame {
+        source: SourceId::Steam,
+        source_id: "1".into(),
+        name: "One".into(),
+        install_dir: PathBuf::from("C:/G/one"),
+        launch: sources::LaunchSpec::Uri { uri: "steam://rungameid/1".into() },
+    };
+    let id = Games::reconcile(&core.db, clock.as_ref(), SourceId::Steam, &[g]).unwrap().added[0];
+    assert_eq!(code(core.launch_game(id)), "launch_failed");
+    procs.set(vec![(1, PathBuf::from("C:/G/one/one.exe"))]);
+    clock.advance(2);
+    core.tick();
+    assert!(!core.has_active_session(), "failed launch must not be watched");
+}
+
+#[test]
+fn game_detail_serializes_the_contract_shape() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    MetadataStore::save_text(
+        &f.core.db,
+        id,
+        "steam",
+        &[(Field::Description, "Um jogo".into())],
+        1_000,
+    )
+    .unwrap();
+    let stored = media::StoredMedia {
+        path: PathBuf::from("C:/m/1/cover-a.jpg"),
+        thumb_path: Some(PathBuf::from("C:/m/1/thumb-a.jpg")),
+        hash: "a".into(),
+    };
+    MediaStore::save(&f.core.db, id, ArtKind::Cover, "steam_local", &stored).unwrap();
+    f.core.set_override(id, "pref.text", Some("steam")).unwrap();
+    for i in 0..12 {
+        let sid = Sessions::open(&f.core.db, id, 100 + i * 100).unwrap();
+        Sessions::close(&f.core.db, sid, 150 + i * 100).unwrap();
+    }
+
+    let v = serde_json::to_value(f.core.game_detail(id).unwrap()).unwrap();
+    assert_eq!(v["id"], id);
+    assert_eq!(v["name"], "Game 1");
+    assert_eq!(v["text"]["description"], "Um jogo");
+    assert_eq!(v["art"]["cover"]["path"], "C:/m/1/cover-a.jpg");
+    assert_eq!(v["art"]["cover"]["thumbPath"], "C:/m/1/thumb-a.jpg");
+    assert_eq!(v["overrides"]["pref.text"], "steam");
+    let sessions = v["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 10, "only the latest 10");
+    assert_eq!(sessions[0]["startedAt"], 1_200, "most recent first");
+    assert_eq!(sessions[0]["seconds"], 50);
+}
+
+#[test]
+fn add_manual_game_is_idempotent_and_keeps_other_manual_games() {
+    let f = fixture();
+    let exe_a = f.dir.path().join("A").join("a.exe");
+    let exe_b = f.dir.path().join("B").join("b.exe");
+    for p in [&exe_a, &exe_b] {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b"MZ").unwrap();
+    }
+    let a = f.core.add_manual_game(&exe_a, Some(" Jogo A ".into())).unwrap();
+    let b = f.core.add_manual_game(&exe_b, None).unwrap();
+    assert_ne!(a, b);
+    assert_eq!(f.core.add_manual_game(&exe_a, Some("Jogo A".into())).unwrap(), a);
+    let games = f.core.list_games().unwrap();
+    assert!(games.iter().all(|g| g.installed), "adding B must not mark A missing");
+    assert_eq!(games.iter().find(|g| g.id == a).unwrap().name, "Jogo A");
+    assert_eq!(games.iter().find(|g| g.id == b).unwrap().name, "b");
+
+    assert_eq!(code(f.core.add_manual_game(&f.dir.path().join("nope.exe"), None)), "invalid_argument");
+    let txt = f.dir.path().join("x.txt");
+    std::fs::write(&txt, b"x").unwrap();
+    assert_eq!(code(f.core.add_manual_game(&txt, None)), "invalid_argument");
+    assert_eq!(code(f.core.add_manual_game(&exe_a, Some("  ".into()))), "invalid_argument");
+}
+
+#[test]
+fn scan_folder_requires_a_directory() {
+    let f = fixture();
+    let exe = f.dir.path().join("g").join("game.exe");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::write(&exe, b"MZ").unwrap();
+    assert_eq!(f.core.scan_folder(f.dir.path()).unwrap(), vec![exe]);
+    assert_eq!(code(f.core.scan_folder(&f.dir.path().join("missing"))), "invalid_argument");
+}
+
+#[test]
+fn import_library_emits_events_and_keeps_manual_games() {
+    let f = fixture();
+    let exe = f.dir.path().join("M").join("m.exe");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::write(&exe, b"MZ").unwrap();
+    let id = f.core.add_manual_game(&exe, None).unwrap();
+    f.core.import_library();
+    let started: Vec<SourceId> = f
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            CoreEvent::ImportStarted { source } => Some(*source),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(started, vec![SourceId::Steam, SourceId::Epic, SourceId::Gog, SourceId::Manual]);
+    assert!(f.core.list_games().unwrap().iter().any(|g| g.id == id && g.installed));
+}
+
+#[test]
+fn providers_are_built_in_the_documented_order() {
+    let creds: Arc<dyn Credentials> = Arc::new(MemoryCredentials::default());
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(0));
+    let http = Arc::new(Http::new(Duration::ZERO));
+    let names: Vec<&str> =
+        build_providers(None, &creds, &clock, &http).iter().map(|p| p.name()).collect();
+    assert_eq!(names, ["steam_local", "steamgriddb", "igdb", "steam", "gog"]);
+}
+
+#[test]
+fn reopening_closes_sessions_left_open_at_last_seen() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(5_000));
+    let procs = Arc::new(FakeProcesses::new());
+    let open = || {
+        let deps = deps_with(&clock, Arc::new(RecordingShell::new()), &procs, dir.path().join("epic"));
+        Core::with_deps(paths(dir.path()), sink(), deps).unwrap()
+    };
+    let core = open();
+    let g = ImportedGame {
+        source: SourceId::Steam,
+        source_id: "1".into(),
+        name: "One".into(),
+        install_dir: PathBuf::from("C:/G/one"),
+        launch: sources::LaunchSpec::Uri { uri: "x://1".into() },
+    };
+    let id = Games::reconcile(&core.db, clock.as_ref(), SourceId::Steam, &[g]).unwrap().added[0];
+    let sid = Sessions::open(&core.db, id, 5_000).unwrap();
+    Sessions::touch(&core.db, sid, 5_060).unwrap();
+    drop(core);
+    clock.advance(100_000);
+
+    let core = open();
+    let s = &core.game_detail(id).unwrap().sessions[0];
+    assert_eq!((s.ended_at, s.seconds), (Some(5_060), 60));
+}
+
+#[test]
+fn queue_and_import_errors_map_to_codes() {
+    assert_eq!(CoreError::from_queue(QueueError::NotFound, 3).code(), "not_found");
+    let parse = QueueError::Provider(ProviderError::Parse("unknown provider".into()));
+    assert_eq!(CoreError::from_queue(parse, 3).code(), "invalid_argument");
+    let key = QueueError::Provider(ProviderError::NoCredentials);
+    assert_eq!(CoreError::from_queue(key, 3).code(), "credentials");
+    let net = QueueError::Provider(ProviderError::Network("down".into()));
+    assert_eq!(CoreError::from_queue(net, 3).code(), "io");
+    let imp = ImportError::Source(SourceError::NotInstalled);
+    assert_eq!(CoreError::from(imp).code(), "io");
+}
+
+#[tokio::test]
+async fn choose_candidate_validates_ids_and_provider() {
+    let f = fixture();
+    assert_eq!(code(f.core.choose_candidate(1, " ", "x").await), "invalid_argument");
+    assert_eq!(code(f.core.choose_candidate(99, "steam", "620").await), "not_found");
+    let id = add_game(&f, "1", "C:/G/one");
+    assert_eq!(code(f.core.choose_candidate(id, "nope", "1").await), "invalid_argument");
+    assert_eq!(code(f.core.metadata_candidates(99).await), "not_found");
+}
