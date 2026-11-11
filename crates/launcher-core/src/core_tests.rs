@@ -475,3 +475,20 @@ fn set_override_accepts_only_known_keys_and_values() {
     assert!(!o.contains_key("launch") && !o.contains_key("pref.art"));
     assert_eq!(o["name"], "Outro nome");
 }
+
+#[test]
+fn close_sessions_on_exit_ends_the_running_game_at_last_seen() {
+    let f = fixture();
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    f.core.launch_game(id).unwrap();
+    f.procs.set(vec![(7, PathBuf::from("C:/Steam/common/Portal 2/portal2.exe"))]);
+    f.clock.advance(2);
+    f.core.tick();
+    f.clock.advance(40);
+    f.core.tick();
+    f.clock.advance(1);
+    f.core.close_sessions();
+    assert!(!f.core.has_active_session());
+    let s = &f.core.game_detail(id).unwrap().sessions[0];
+    assert_eq!((s.ended_at, s.seconds), (Some(1_042), 40));
+}

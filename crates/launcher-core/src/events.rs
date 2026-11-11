@@ -7,6 +7,10 @@ use crate::sources::SourceId;
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CoreEvent {
+    /// Uma atualização da biblioteca (importação e depois metadados) começou.
+    RefreshStarted,
+    /// A atualização terminou (com ou sem falhas de fonte, que têm eventos próprios).
+    RefreshFinished,
     ImportStarted { source: SourceId },
     ImportFinished { source: SourceId, count: usize },
     ImportFailed { source: SourceId, code: String },
@@ -30,6 +34,18 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&e).unwrap(),
             r#"{"type":"importFinished","source":"steam","count":3}"#
+        );
+    }
+
+    #[test]
+    fn refresh_events_serialize_as_bare_tags() {
+        assert_eq!(
+            serde_json::to_string(&CoreEvent::RefreshStarted).unwrap(),
+            r#"{"type":"refreshStarted"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&CoreEvent::RefreshFinished).unwrap(),
+            r#"{"type":"refreshFinished"}"#
         );
     }
 

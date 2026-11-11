@@ -88,6 +88,23 @@ impl Tracker {
         self.watched.iter().any(|w| matches!(w.state, State::Running { .. }))
     }
 
+    /// Para de acompanhar tudo, fechando as sessões em andamento no último instante em
+    /// que o processo foi visto (o launcher está saindo). Aberturas ainda esperando o
+    /// processo são descartadas sem evento.
+    pub fn close_all(&mut self) {
+        for w in self.watched.drain(..) {
+            if let State::Running { session_id, started_at, last_seen, .. } = w.state {
+                if let Err(e) = Sessions::close(&self.db, session_id, last_seen) {
+                    tracing::warn!("closing session {session_id} on exit: {e}");
+                }
+                (self.sink)(CoreEvent::SessionEnded {
+                    game_id: w.game_id,
+                    seconds: last_seen - started_at,
+                });
+            }
+        }
+    }
+
     pub fn tick(&mut self) {
         let now = self.clock.now();
         let running = self.procs.running();
@@ -290,6 +307,30 @@ mod tests {
         let (_, last_seen, ended) = f.session();
         assert!(last_seen >= 70, "last_seen_at was {last_seen}");
         assert_eq!(ended, None);
+    }
+
+    #[test]
+    fn close_all_ends_sessions_at_last_seen() {
+        let mut f = fixture(8);
+        f.game_running(true);
+        f.run_to(70);
+        f.clock.advance(30); // o launcher sai entre duas verificações
+        f.tracker.close_all();
+        assert!(!f.tracker.is_watching());
+        assert_eq!(f.session(), (10, 70, Some(70)));
+        assert_eq!(
+            f.events.lock().unwrap().last(),
+            Some(&CoreEvent::SessionEnded { game_id: f.game.id, seconds: 60 })
+        );
+        assert_eq!(Games::get(&f.db, f.game.id).unwrap().unwrap().last_played, Some(70));
+    }
+
+    #[test]
+    fn close_all_drops_launches_still_waiting() {
+        let mut f = fixture(8);
+        f.tracker.close_all();
+        assert!(!f.tracker.is_watching());
+        assert!(f.events.lock().unwrap().is_empty());
     }
 
     #[test]

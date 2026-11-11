@@ -428,6 +428,11 @@ impl Core {
         self.tracker.lock().unwrap_or_else(|e| e.into_inner()).tick();
     }
 
+    /// Chame ao sair do launcher: fecha as sessões em andamento no último `last_seen`.
+    pub fn close_sessions(&self) {
+        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).close_all();
+    }
+
     /// Há um jogo sendo acompanhado (esperando abrir ou em sessão)? Fechar a janela nesse
     /// estado esconde o launcher em vez de sair, para não perder a sessão.
     pub fn has_active_session(&self) -> bool {
