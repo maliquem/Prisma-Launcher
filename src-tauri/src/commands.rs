@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use launcher_core::achievements::AchievementsView;
+use launcher_core::captures::Capture;
 use launcher_core::library::{Collection, Game};
 use launcher_core::metadata::Candidate;
 use launcher_core::prisma::PrismaStatus;
@@ -48,6 +49,49 @@ pub async fn refresh_achievements(state: State<'_, AppState>, id: Option<i64>) -
         core.refresh_achievements(id).await;
     });
     Ok(())
+}
+
+/// Capturas do jogo. Pergunta ao Prisma pelas pastas (até 5 s), então roda fora da thread da
+/// interface.
+#[tauri::command]
+pub async fn get_captures(state: State<'_, AppState>, id: i64) -> CmdResult<Vec<Capture>> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.captures(id))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
+/// Devolve na hora; baixa as capturas oficiais e faz as miniaturas em segundo plano e avisa
+/// pelo evento `capturesUpdated`. O trabalho todo roda numa thread de bloqueio porque listar as
+/// capturas do jogador pode esperar até 5 s pela ponte do Prisma.
+#[tauri::command]
+pub async fn prepare_captures(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::block_on(core.prepare_captures(id));
+    });
+    Ok(())
+}
+
+/// Abre uma captura listada por `get_captures` no programa padrão.
+#[tauri::command]
+pub async fn open_capture(state: State<'_, AppState>, id: i64, path: String) -> CmdResult<()> {
+    let core = state.core.clone();
+    let path = capture_path(path);
+    tauri::async_runtime::spawn_blocking(move || core.open_capture(id, &path))
+        .await
+        .map_err(join_error)??;
+    Ok(())
+}
+
+fn capture_path(path: String) -> PathBuf {
+    PathBuf::from(path)
+}
+
+fn join_error(e: tauri::Error) -> CoreError {
+    CoreError::Io(std::io::Error::other(e.to_string()))
 }
 
 #[tauri::command]
@@ -259,5 +303,11 @@ mod tests {
         assert!(matches!(parse_page("game_profile"), Ok(Page::GameProfile)));
         let e = parse_page("x").unwrap_err();
         assert_eq!(e.code(), "invalid_argument");
+    }
+
+    #[test]
+    fn capture_path_keeps_the_string_as_is() {
+        let raw = r"C:\Videos\Prisma\clip 1.mp4".to_string();
+        assert_eq!(capture_path(raw.clone()), PathBuf::from(raw));
     }
 }

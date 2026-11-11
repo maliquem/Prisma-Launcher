@@ -110,6 +110,9 @@ pub fn run() {
             commands::prisma_learn_more,
             commands::get_achievements,
             commands::refresh_achievements,
+            commands::get_captures,
+            commands::prepare_captures,
+            commands::open_capture,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
