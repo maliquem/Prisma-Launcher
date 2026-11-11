@@ -78,6 +78,8 @@ pub fn apply(app: &AppHandle, action: CloseAction) {
     match action {
         CloseAction::Hide => tray::hide_by_user(app),
         CloseAction::Ask => {
+            // Minimizada, a janela esconderia o diálogo e o X pareceria não responder.
+            tray::show_main(app);
             if let Err(e) = app.emit(CLOSE_REQUESTED_EVENT, ()) {
                 tracing::warn!("emitting {CLOSE_REQUESTED_EVENT} failed: {e}");
             }

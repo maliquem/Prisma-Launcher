@@ -35,8 +35,11 @@ pub fn run() {
             let sink_mark = return_mark.clone();
             let sink: EventSink = Arc::new(move |event: CoreEvent| {
                 // A janela some ao abrir o jogo; se ele não abrir, ela volta.
+                // Fora do callback: ele roda com o tracker travado, e mexer na janela espera a
+                // thread principal, que pode estar esperando o mesmo tracker (X ou saída).
                 if matches!(event, CoreEvent::LaunchTimedOut { .. }) {
-                    tray::show_main(&handle);
+                    let handle = handle.clone();
+                    tauri::async_runtime::spawn_blocking(move || tray::show_main(&handle));
                 }
                 // Fim do jogo: se foi o lançamento que escondeu a janela, ela volta à frente.
                 if matches!(event, CoreEvent::SessionEnded { .. })
