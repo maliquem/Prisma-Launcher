@@ -39,7 +39,7 @@ Critérios de sucesso da v1:
 
 ### Direção visual
 
-Esta spec define estrutura, comportamento e telas. A direção visual (tipografia, cores, layout fino, movimento) será definida numa etapa separada com a skill `/ui`, antes de implementar as cascas desktop e tela cheia. O núcleo Rust, a ponte e a camada `data/` não dependem dela.
+Esta spec define estrutura, comportamento e telas. A direção visual (tipografia, cores, layout fino, movimento) foi definida numa etapa separada com a skill `/ui`: veja `2026-11-11-direcao-visual-telemetria.md`. O núcleo Rust, a ponte e a camada `data/` não dependem dela.
 
 ## 3. Arquitetura
 
