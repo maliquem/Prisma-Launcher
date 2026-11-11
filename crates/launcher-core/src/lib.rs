@@ -211,6 +211,35 @@ fn credential_key(key: &str) -> Result<&str, CoreError> {
     }
 }
 
+/// Provedores que `pref.text` e `pref.art` podem escolher.
+const TEXT_PROVIDERS: [&str; 3] = ["igdb", "steam", "gog"];
+const ART_PROVIDERS: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
+
+/// Só as chaves conhecidas, e para cada uma só valores que a biblioteca sabe usar.
+fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
+    let invalid = |msg: String| Err(CoreError::InvalidArgument(msg));
+    let allowed: Option<&[&str]> = match key {
+        "name" => None,
+        "launch" => {
+            if let Some(v) = value
+                && let Err(e) = serde_json::from_str::<sources::LaunchSpec>(v)
+            {
+                return invalid(format!("launch override is not a valid launch spec: {e}"));
+            }
+            None
+        }
+        "pref.text" => Some(&TEXT_PROVIDERS),
+        "pref.art" => Some(&ART_PROVIDERS),
+        _ => return invalid(format!("unknown override key {key}")),
+    };
+    match (allowed, value) {
+        (Some(list), Some(v)) if !list.contains(&v) => {
+            invalid(format!("{v} is not a valid value for {key}"))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn name_is_free(all: &[Collection], name: &str, except: Option<i64>) -> Result<(), CoreError> {
     if all.iter().any(|c| c.name == name && Some(c.id) != except) {
         return Err(CoreError::InvalidArgument(format!("collection {name} already exists")));
@@ -322,9 +351,12 @@ impl Core {
         Ok(Games::set_flag(&self.db, id, Flag::Hidden, on)?)
     }
 
+    /// Edições aceitas: `name`, `launch` (um `LaunchSpec` em JSON), `pref.text`
+    /// (`igdb`, `steam`, `gog`) e `pref.art` (`steam_local`, `steamgriddb`, `igdb`).
     /// `value = None` remove a edição.
     pub fn set_override(&self, id: i64, key: &str, value: Option<&str>) -> Result<(), CoreError> {
         let key = non_blank(key, "override key")?;
+        check_override(key, value)?;
         self.game(id)?;
         Ok(Games::set_override(&self.db, id, key, value)?)
     }

@@ -442,3 +442,36 @@ fn launch_with_root_install_dir_opens_without_tracking() {
     assert_eq!(f.shell.calls(), vec![ShellCall::Uri("steam://rungameid/9".into())]);
     assert!(!f.core.has_active_session());
 }
+
+#[test]
+fn set_override_accepts_only_known_keys_and_values() {
+    let f = fixture();
+    let c = &f.core;
+    let id = add_game(&f, "1", "C:/G/one");
+    let launch = r#"{"kind":"uri","uri":"steam://rungameid/2"}"#;
+
+    c.set_override(id, "name", Some("Outro nome")).unwrap();
+    c.set_override(id, "launch", Some(launch)).unwrap();
+    for p in ["igdb", "steam", "gog"] {
+        c.set_override(id, "pref.text", Some(p)).unwrap();
+    }
+    for p in ["steam_local", "steamgriddb", "igdb"] {
+        c.set_override(id, "pref.art", Some(p)).unwrap();
+    }
+    let o = c.game_detail(id).unwrap().overrides;
+    assert_eq!(o["launch"], launch);
+    assert_eq!(o["pref.art"], "igdb");
+
+    assert_eq!(code(c.set_override(id, "evil", Some("x"))), "invalid_argument");
+    assert_eq!(code(c.set_override(id, "evil", None)), "invalid_argument");
+    assert_eq!(code(c.set_override(id, "launch", Some("not json"))), "invalid_argument");
+    assert_eq!(code(c.set_override(id, "launch", Some(r#"{"kind":"nope"}"#))), "invalid_argument");
+    assert_eq!(code(c.set_override(id, "pref.text", Some("steamgriddb"))), "invalid_argument");
+    assert_eq!(code(c.set_override(id, "pref.art", Some("gog"))), "invalid_argument");
+
+    c.set_override(id, "launch", None).unwrap();
+    c.set_override(id, "pref.art", None).unwrap();
+    let o = c.game_detail(id).unwrap().overrides;
+    assert!(!o.contains_key("launch") && !o.contains_key("pref.art"));
+    assert_eq!(o["name"], "Outro nome");
+}
