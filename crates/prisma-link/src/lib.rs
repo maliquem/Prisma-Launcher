@@ -3,8 +3,22 @@
 mod frame;
 mod proto;
 
+#[cfg(windows)]
+mod client;
+#[cfg(windows)]
+mod pipe;
+#[cfg(windows)]
+mod server;
+
 pub use frame::{read_frame, write_frame};
 pub use proto::{Capabilities, Page, Reply, Request};
+
+#[cfg(windows)]
+pub use client::Client;
+#[cfg(windows)]
+pub use pipe::{current_user_sid, default_pipe_name, pipe_name};
+#[cfg(windows)]
+pub use server::{ServerInfo, serve};
 
 pub const PROTOCOL: u32 = 1;
 pub const MAX_FRAME: u32 = 65_536;
