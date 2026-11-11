@@ -683,6 +683,53 @@ fn prisma_status_without_bridge_reads_registry() {
     assert!(s.caps.is_empty());
 }
 
+/// `PrismaChanged` sai com o mesmo `installed` que `prisma_status()` devolve.
+#[cfg(windows)]
+#[test]
+fn prisma_changed_event_carries_installed() {
+    use std::time::{Duration, Instant};
+    let name = format!(r"\\.\pipe\prisma-link-test-coreev-{}", std::process::id());
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "0.15.0".into(),
+            caps: vec!["page.meter".into()],
+        };
+        let _ = prisma_link::serve(&n, info, |_| None);
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let procs = Arc::new(FakeProcesses::new());
+    let mut deps = deps_with(
+        &clock,
+        Arc::new(RecordingShell::new()),
+        &procs,
+        dir.path().join("epic"),
+    );
+    deps.prisma_pipe = Some(name);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let e = events.clone();
+    let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
+    let core = Core::with_deps(paths(dir.path()), sink, deps).unwrap();
+    let start = Instant::now();
+    let status = loop {
+        let got = events.lock().unwrap().iter().find_map(|ev| match ev {
+            CoreEvent::PrismaChanged { status } if status.connected => Some(status.clone()),
+            _ => None,
+        });
+        if let Some(s) = got {
+            break s;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "sem PrismaChanged"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(status.installed, "conectado quer dizer instalado");
+    assert_eq!(status, core.prisma_status());
+}
+
 #[test]
 fn prisma_learn_more_opens_releases() {
     let f = fixture();

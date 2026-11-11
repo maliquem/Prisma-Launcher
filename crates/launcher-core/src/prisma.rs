@@ -145,6 +145,9 @@ impl PrismaBridge {
             Page::GameProfile => cap::PAGE_GAME_PROFILE,
             Page::Unknown => return Err(PrismaError::Unavailable),
         };
+        if self.has(needed) {
+            allow_foreground();
+        }
         self.send(needed, Request::OpenPage { page })
     }
 
@@ -180,6 +183,16 @@ fn publish(shared: &Mutex<PrismaStatus>, sink: &EventSink, new: PrismaStatus) {
         *cur = new.clone();
     }
     sink(CoreEvent::PrismaChanged { status: new });
+}
+
+/// O launcher está em primeiro plano quando o usuário clica: cede a vez para o Prisma poder
+/// trazer a própria janela para frente (senão o Windows só pisca o ícone na barra).
+fn allow_foreground() {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
 }
 
 /// Responde um comando quando não há conexão.

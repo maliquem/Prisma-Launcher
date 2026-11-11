@@ -204,6 +204,20 @@ impl Tracker {
                     pid,
                 } => {
                     if present {
+                        // O processo avisado saiu mas outro da mesma pasta segue (o lançador
+                        // do jogo passou a vez ao exe de verdade): o aviso passa a seguir o vivo.
+                        let alive = running
+                            .iter()
+                            .any(|(p, exe)| *p == *pid && belongs_to(exe, &w.install_dir));
+                        if let (false, Some((new_pid, new_exe))) = (alive, matched) {
+                            signals(GameSignal::Stopped { pid: *pid });
+                            *pid = *new_pid;
+                            signals(GameSignal::Started {
+                                pid: *new_pid,
+                                exe: new_exe.clone(),
+                                name: w.name.clone(),
+                            });
+                        }
                         *last_seen = now;
                         if now - *last_touch >= HEARTBEAT_SECS {
                             match Sessions::touch(&db, *session_id, now) {
@@ -508,6 +522,49 @@ mod tests {
             f.signals.lock().unwrap().last(),
             Some(&GameSignal::Stopped { pid: 4242 })
         );
+    }
+
+    #[test]
+    fn signals_follow_the_live_process() {
+        let mut f = fixture(8);
+        // O lançador do próprio jogo abre, passa a vez ao exe de verdade e sai.
+        f.procs
+            .set(vec![(1, PathBuf::from(r"C:\Games\Hades\launcher.exe"))]);
+        f.run_to(20);
+        f.procs.set(vec![
+            (1, PathBuf::from(r"C:\Games\Hades\launcher.exe")),
+            (2, PathBuf::from(r"C:\Games\Hades\game.exe")),
+        ]);
+        f.run_to(24);
+        f.procs
+            .set(vec![(2, PathBuf::from(r"C:\Games\Hades\game.exe"))]);
+        f.run_to(40);
+        assert_eq!(
+            *f.signals.lock().unwrap(),
+            vec![
+                GameSignal::Started {
+                    pid: 1,
+                    exe: PathBuf::from(r"C:\Games\Hades\launcher.exe"),
+                    name: "Hades".into(),
+                },
+                GameSignal::Stopped { pid: 1 },
+                GameSignal::Started {
+                    pid: 2,
+                    exe: PathBuf::from(r"C:\Games\Hades\game.exe"),
+                    name: "Hades".into(),
+                },
+            ]
+        );
+        assert!(f.tracker.is_active());
+        assert_eq!(
+            *f.events.lock().unwrap(),
+            vec![CoreEvent::SessionStarted { game_id: f.game.id }],
+            "uma sessão só"
+        );
+        let n: i64 =
+            f.db.with(|c| c.query_row("SELECT COUNT(*) FROM play_sessions", [], |r| r.get(0)))
+                .unwrap();
+        assert_eq!(n, 1);
     }
 
     #[test]

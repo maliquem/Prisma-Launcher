@@ -25,7 +25,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use clock::Clock;
-use events::EventSink;
+use events::{CoreEvent, EventSink};
 use launch::Tracker;
 use library::{
     Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings,
@@ -185,6 +185,14 @@ pub struct Core {
 /// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
 const PRISMA_PROTOCOL_KEY: &str = r"Software\Classes\prisma\shell\open\command";
 
+/// O Prisma está instalado se está conectado ou se a chave dele existe.
+fn prisma_installed(registry: &dyn RegistryReader, connected: bool) -> bool {
+    connected
+        || registry
+            .string(Hive::CurrentUser, PRISMA_PROTOCOL_KEY, "")
+            .is_some()
+}
+
 /// Provedores na ordem de consulta. O IGDB tem o seu próprio `Http` (4 requisições/s);
 /// os demais dividem um sem intervalo mínimo.
 fn build_providers(
@@ -316,11 +324,20 @@ impl Core {
             Arc::new(sources::gog::GogSource::new(registry.clone())),
         ];
         let prisma = prisma_pipe.map(|pipe| {
+            // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.
+            let (reg, inner) = (registry.clone(), sink.clone());
+            let bridge_sink: EventSink = Arc::new(move |ev| match ev {
+                CoreEvent::PrismaChanged { mut status } => {
+                    status.installed = prisma_installed(reg.as_ref(), status.connected);
+                    inner(CoreEvent::PrismaChanged { status })
+                }
+                other => inner(other),
+            });
             PrismaBridge::start(
                 pipe,
                 env!("CARGO_PKG_VERSION").to_string(),
                 prisma::RETRY,
-                sink.clone(),
+                bridge_sink,
             )
         });
         // O Tracker chama isto com o próprio Mutex preso: `signal` só enfileira.
@@ -522,11 +539,7 @@ impl Core {
     /// Estado da ponte; `installed` vale se está conectado ou se a chave do Prisma existe.
     pub fn prisma_status(&self) -> PrismaStatus {
         let mut status = self.prisma.as_ref().map(|b| b.status()).unwrap_or_default();
-        status.installed = status.connected
-            || self
-                .registry
-                .string(Hive::CurrentUser, PRISMA_PROTOCOL_KEY, "")
-                .is_some();
+        status.installed = prisma_installed(self.registry.as_ref(), status.connected);
         status
     }
 
