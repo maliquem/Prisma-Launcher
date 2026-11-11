@@ -262,6 +262,16 @@ fn add_manual_game_is_idempotent_and_keeps_other_manual_games() {
     std::fs::write(&txt, b"x").unwrap();
     assert_eq!(code(f.core.add_manual_game(&txt, None)), "invalid_argument");
     assert_eq!(code(f.core.add_manual_game(&exe_a, Some("  ".into()))), "invalid_argument");
+
+    // A sumiu do disco e a importação o marcou como não instalado: adicionar outro jogo
+    // manual não pode trazê-lo de volta.
+    std::fs::remove_file(&exe_a).unwrap();
+    f.core.import_library();
+    let installed = |id| f.core.list_games().unwrap().iter().find(|g| g.id == id).unwrap().installed;
+    assert!(!installed(a));
+    assert_eq!(f.core.add_manual_game(&exe_b, None).unwrap(), b);
+    assert!(!installed(a), "a missing manual game must stay missing");
+    assert!(installed(b));
 }
 
 #[test]

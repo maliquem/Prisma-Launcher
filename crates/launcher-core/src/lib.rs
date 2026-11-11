@@ -330,7 +330,8 @@ impl Core {
     }
 
     /// Adiciona (ou reencontra) um jogo manual e devolve o id. Os outros jogos manuais
-    /// continuam como estão: só a importação decide se o exe sumiu.
+    /// continuam como estão: só a importação decide se o exe sumiu, então os que já
+    /// estão marcados como não instalados não são reemitidos.
     pub fn add_manual_game(&self, exe: &Path, name: Option<String>) -> Result<i64, CoreError> {
         let is_exe = exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
         if !is_exe || !exe.is_file() {
@@ -350,7 +351,7 @@ impl Core {
         let source_id = entry.source_id.clone();
         let mut found: Vec<ImportedGame> = Games::by_source(&self.db, SourceId::Manual)?
             .into_iter()
-            .filter(|g| g.source_id != source_id)
+            .filter(|g| g.installed && g.source_id != source_id)
             .map(|g| ImportedGame {
                 source: g.source,
                 source_id: g.source_id,
