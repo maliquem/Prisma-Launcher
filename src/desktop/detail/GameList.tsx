@@ -35,7 +35,7 @@ export default function GameList() {
   const selectedId = lib.state.selectedId;
   const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game";
   // Mesma consulta da página: o destaque da lista usa as cores do jogo selecionado.
-  const palette = useGame(selectedId).data?.palette;
+  const palette = useGame(colorMode ? selectedId : null, { keepPrevious: true }).data?.palette;
 
   const { rows, ordered } = useMemo(() => {
     const inst = lib.visible.filter((g) => g.installed);

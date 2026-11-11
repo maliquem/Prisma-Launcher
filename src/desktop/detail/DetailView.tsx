@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useRefreshLibrary } from "../../data/queries";
+import { useGame, useRefreshLibrary, useSetting } from "../../data/queries";
+import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import EmptyLibrary from "../../ui/EmptyLibrary";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
@@ -18,6 +19,10 @@ export default function DetailView() {
   const refresh = useRefreshLibrary();
   const { visible, select } = lib;
   const selectedId = lib.state.selectedId;
+  // A página remonta a cada jogo (key); este escopo guarda a cor do jogo anterior até a do
+  // novo chegar, para a cor não piscar de volta à paleta da usuária durante o skeleton.
+  const gameColor = useSetting(COLOR_MODE_KEY, "mine").value === "game";
+  const shown = useGame(gameColor ? selectedId : null, { keepPrevious: true });
 
   // Sem seleção, a primeira da lista.
   useEffect(() => {
@@ -42,13 +47,18 @@ export default function DetailView() {
   return (
     <div className="detail-view">
       <GameList />
-      <div className="detail-page">
+      <GameColorScope
+        className="detail-page"
+        palette={shown.data?.palette}
+        enabled={gameColor && selectedId !== null}
+      >
         {selectedId === null ? (
           <p className="detail-none mono">{t("detail.none")}</p>
         ) : (
-          <GamePage id={selectedId} />
+          // Estado das seções e do lançamento é de um jogo só: remonta ao trocar.
+          <GamePage key={selectedId} id={selectedId} />
         )}
-      </div>
+      </GameColorScope>
     </div>
   );
 }

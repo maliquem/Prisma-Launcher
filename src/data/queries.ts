@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -12,11 +13,16 @@ import { keys } from "./keys";
 export const useGames = () =>
   useQuery({ queryKey: keys.games, queryFn: api.listGames });
 
-export const useGame = (id: number | null) =>
+/**
+ * Detalhe do jogo. Com `keepPrevious`, enquanto o novo id carrega, `data` continua sendo o do
+ * jogo anterior: serve para a cor do jogo não piscar de volta à paleta da usuária na troca.
+ */
+export const useGame = (id: number | null, opts: { keepPrevious?: boolean } = {}) =>
   useQuery({
     queryKey: keys.game(id ?? -1),
     queryFn: () => api.getGame(id as number),
     enabled: id !== null,
+    placeholderData: opts.keepPrevious ? keepPreviousData : undefined,
   });
 
 export const useAchievements = (id: number | null) =>

@@ -1,0 +1,154 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { GameDetail, GameSummary } from "../../data/types";
+import { resetActivity } from "../../data/activity";
+import { setLang } from "../../data/i18n";
+import { resetLaunches } from "../grid/useLaunch";
+
+const store = new Map<string, string>();
+let details: Record<number, GameDetail>;
+/** Jogos cuja resposta de getGame fica pendente até `release(id)`. */
+const held = new Map<number, () => void>();
+
+vi.mock("../../data/api", () => ({
+  listGames: vi.fn(async () => Object.values(details).map(summary)),
+  getGame: vi.fn(
+    (id: number) =>
+      new Promise<GameDetail>((resolve) => {
+        const done = () => resolve(details[id]);
+        if (held.has(id)) held.set(id, done);
+        else done();
+      }),
+  ),
+  getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
+  getCaptures: vi.fn(async () => []),
+  prepareCaptures: vi.fn(async () => {}),
+  getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
+  setSetting: vi.fn(async () => {}),
+  listCollections: vi.fn(async () => []),
+  prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
+  launchGame: vi.fn(() => new Promise<void>(() => {})),
+  refreshLibrary: vi.fn(async () => {}),
+}));
+
+vi.mock("../../data/assets", () => ({
+  assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
+}));
+
+import * as api from "../../data/api";
+import { ToastProvider } from "../../ui/Toast";
+import { LibraryProvider, useLibrary } from "../LibraryContext";
+import DetailView from "./DetailView";
+
+function makeDetail(p: Partial<GameDetail>): GameDetail {
+  return {
+    id: 1,
+    source: "steam",
+    sourceId: "1",
+    name: "Hollow Tide",
+    installDir: "C:\\Jogos\\Hollow",
+    launch: { kind: "uri", uri: "x" },
+    installed: true,
+    hidden: false,
+    favorite: false,
+    addedAt: 1_700_000_000,
+    lastPlayed: null,
+    metadataState: "done",
+    playtimeSecs: 0,
+    tags: [],
+    collections: [],
+    text: {},
+    art: {},
+    palette: null,
+    sessions: [],
+    sessionCount: 0,
+    overrides: {},
+    ...p,
+  };
+}
+
+function summary(d: GameDetail): GameSummary {
+  return { ...d, coverThumb: null, iconThumb: null };
+}
+
+/** Troca a seleção como a lista faria. */
+function Pick() {
+  const lib = useLibrary();
+  return (
+    <>
+      <button type="button" onClick={() => lib.select(1)}>
+        pick-1
+      </button>
+      <button type="button" onClick={() => lib.select(2)}>
+        pick-2
+      </button>
+    </>
+  );
+}
+
+function renderDetail() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <LibraryProvider>
+          <Pick />
+          <DetailView />
+        </LibraryProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const pagePrimary = () =>
+  (document.querySelector(".detail-page") as HTMLElement).style.getPropertyValue("--primary");
+
+beforeEach(() => {
+  setLang("pt-BR");
+  store.clear();
+  held.clear();
+  resetActivity();
+  resetLaunches();
+  vi.clearAllMocks();
+  store.set("ui.library_mode", "detail");
+  details = {
+    1: makeDetail({ id: 1, name: "Aaa", palette: ["#aa3311", "#22aa88", "#ccbb22"] }),
+    2: makeDetail({ id: 2, name: "Bbb", palette: ["#3d8bff", "#e0527a", "#c9a227"] }),
+  };
+});
+
+describe("DetailView: troca de jogo", () => {
+  it("a cor do jogo anterior fica até a do novo chegar", async () => {
+    store.set("ui.color_mode", "game");
+    renderDetail();
+    fireEvent.click(await screen.findByText("pick-1"));
+    await screen.findByRole("heading", { name: "Aaa" });
+    await waitFor(() => expect(pagePrimary()).not.toBe(""));
+    const first = pagePrimary();
+
+    held.set(2, () => {});
+    fireEvent.click(screen.getByText("pick-2"));
+    await waitFor(() => expect(api.getGame).toHaveBeenCalledWith(2));
+    // Skeleton da página nova, mas a cor continua a do jogo anterior.
+    expect(screen.queryByRole("heading", { name: "Aaa" })).toBeNull();
+    expect(pagePrimary()).toBe(first);
+
+    await act(async () => held.get(2)?.());
+    await screen.findByRole("heading", { name: "Bbb" });
+    await waitFor(() => expect(pagePrimary()).not.toBe(first));
+    expect(pagePrimary()).not.toBe("");
+  });
+
+  it("o lançamento de um jogo não deixa ocupado o JOGAR do próximo", async () => {
+    renderDetail();
+    fireEvent.click(await screen.findByText("pick-1"));
+    await screen.findByRole("heading", { name: "Aaa" });
+    fireEvent.click(screen.getByTestId("play-button"));
+    await waitFor(() => expect(screen.getByTestId("play-button")).toBeDisabled());
+
+    fireEvent.click(screen.getByText("pick-2"));
+    await screen.findByRole("heading", { name: "Bbb" });
+    expect(screen.getByTestId("play-button")).not.toBeDisabled();
+  });
+});

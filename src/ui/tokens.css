@@ -18,6 +18,14 @@
   --chamfer-lg: 10px;
   --chamfer-sm: 6px;
   --transition-color: 250ms;
+  /* Lista de transição de cor. Regra de componente que declare `transition` (por exemplo de
+     transform) inclui esta lista, senão o atalho apaga a troca de cor do elemento. */
+  --tx-color:
+    color var(--transition-color) ease,
+    background-color var(--transition-color) ease,
+    border-color var(--transition-color) ease,
+    fill var(--transition-color) ease,
+    stroke var(--transition-color) ease;
 
   --font-sans: "Geist", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -48,16 +56,16 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Troca de cor (seleção, cor do jogo, tema): 250 ms. */
+/* Troca de cor (seleção, cor do jogo, tema): 250 ms em toda a interface (spec visual §6):
+   superfícies, botões, marcadores, números de seção, cantoneiras e ícones. `:where` deixa a
+   especificidade em zero, para qualquer regra de componente poder somar outra transição. */
 html,
 body,
+:where(body *),
+:where(body *)::before,
+:where(body *)::after,
 .tx-color {
-  transition:
-    color var(--transition-color) ease,
-    background-color var(--transition-color) ease,
-    border-color var(--transition-color) ease,
-    fill var(--transition-color) ease,
-    stroke var(--transition-color) ease;
+  transition: var(--tx-color);
 }
 
 /* O escopo da cor do jogo só carrega variáveis; não cria caixa. */

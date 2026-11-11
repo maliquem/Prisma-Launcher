@@ -59,7 +59,9 @@ body,
   background: none;
   border: 0;
   cursor: pointer;
-  transition: transform 80ms ease;
+  transition:
+    var(--tx-color),
+    transform 80ms ease;
 }
 .segmented button:active {
   transform: scale(0.98);

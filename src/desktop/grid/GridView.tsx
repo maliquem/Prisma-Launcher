@@ -65,7 +65,7 @@ export default function GridView() {
   const selectedId = lib.state.selectedId;
   // Spec visual §3: no modo "cor do jogo", as cantoneiras da capa selecionada usam a cor dela.
   const gameColor = useSetting(COLOR_MODE_KEY, "mine").value === "game";
-  const palette = useGame(gameColor ? selectedId : null).data?.palette;
+  const palette = useGame(gameColor ? selectedId : null, { keepPrevious: true }).data?.palette;
   const selectedStyle = useGameColorStyle(palette, gameColor);
 
   const contentWidth = useContentWidth(scrollRef);
