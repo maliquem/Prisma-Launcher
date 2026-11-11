@@ -1,0 +1,110 @@
+/* Tokens da direção "Telemetria". As cores vêm de resolveTheme (src/data/theme.ts) como
+   variáveis no :root; os valores abaixo valem só até o JS rodar (escuro por padrão). */
+
+:root {
+  --bg: #0a0c0d;
+  --surface: #11161a;
+  --surface-2: #171e22;
+  --line: #232c30;
+  --text: #e3e9eb;
+  --text-dim: #7f8c8f;
+  --primary: #ff5a1f;
+  --on-primary: #000000;
+  --secondary: #2fb8a6;
+  --on-secondary: #000000;
+  --tertiary: #f2c14e;
+  --on-tertiary: #000000;
+
+  --chamfer-lg: 10px;
+  --chamfer-sm: 6px;
+  --transition-color: 250ms;
+
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --bg: #eceff0;
+    --surface: #f6f8f8;
+    --surface-2: #e3e8e9;
+    --line: #cfd7d8;
+    --text: #101517;
+    --text-dim: #59666a;
+    color-scheme: light;
+  }
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+/* Troca de cor (seleção, cor do jogo, tema): 250 ms. */
+html,
+body,
+.tx-color {
+  transition:
+    color var(--transition-color) ease,
+    background-color var(--transition-color) ease,
+    border-color var(--transition-color) ease,
+    fill var(--transition-color) ease,
+    stroke var(--transition-color) ease;
+}
+
+/* O escopo da cor do jogo só carrega variáveis; não cria caixa. */
+.game-color-scope {
+  display: contents;
+}
+
+/* Leituras: contagens, fontes, tempos, status, rótulos e atalhos. */
+.mono {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Cantos chanfrados (cima à esquerda e baixo à direita). */
+.chamfer-lg {
+  clip-path: polygon(
+    var(--chamfer-lg) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer-lg)),
+    calc(100% - var(--chamfer-lg)) 100%,
+    0 100%,
+    0 var(--chamfer-lg)
+  );
+}
+
+.chamfer-sm {
+  clip-path: polygon(
+    var(--chamfer-sm) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer-sm)),
+    calc(100% - var(--chamfer-sm)) 100%,
+    0 100%,
+    0 var(--chamfer-sm)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-color: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

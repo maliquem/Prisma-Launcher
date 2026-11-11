@@ -1,0 +1,253 @@
+import { createElement, useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { contrast, ensureContrast, isHex, shiftNeutral, textOn, type NeutralTone } from "./color";
+import { useSetting } from "./queries";
+
+export const PALETTE_KEY = "ui.palette";
+export const PRIMARY_KEY = "ui.primary";
+export const SECONDARY_KEY = "ui.secondary";
+export const TERTIARY_KEY = "ui.tertiary";
+export const NEUTRAL_TONE_KEY = "ui.neutral_tone";
+
+/** Valor de `ui.palette` para as três cores escolhidas pela usuária. */
+export const CUSTOM_PALETTE = "custom";
+
+export interface Preset {
+  id: string;
+  primary: string;
+  secondary: string;
+  tertiary: string;
+}
+
+/**
+ * A primeira é o padrão da spec (pensado para o escuro: no claro o ajuste de contraste escurece as três).
+ * As outras três passam em 3:1 nos dois fundos sem ajuste.
+ */
+export const PRESETS: readonly Preset[] = [
+  { id: "prisma", primary: "#ff5a1f", secondary: "#2fb8a6", tertiary: "#f2c14e" },
+  { id: "violeta", primary: "#8f6bf0", secondary: "#178f82", tertiary: "#b5701f" },
+  { id: "lagoa", primary: "#4a86e8", secondary: "#d4527a", tertiary: "#a8791a" },
+  { id: "floresta", primary: "#2a9a55", secondary: "#b84f9a", tertiary: "#c46a1a" },
+];
+
+export const DEFAULT_PRESET = PRESETS[0];
+
+export const NEUTRAL_TONES: readonly NeutralTone[] = ["neutral", "warm", "cool"];
+
+interface Neutrals {
+  bg: string;
+  surface: string;
+  surface2: string;
+  line: string;
+  text: string;
+  textDim: string;
+}
+
+export const DARK_NEUTRALS: Neutrals = {
+  bg: "#0a0c0d",
+  surface: "#11161a",
+  surface2: "#171e22",
+  line: "#232c30",
+  text: "#e3e9eb",
+  textDim: "#7f8c8f",
+};
+
+export const LIGHT_NEUTRALS: Neutrals = {
+  bg: "#eceff0",
+  surface: "#f6f8f8",
+  surface2: "#e3e8e9",
+  line: "#cfd7d8",
+  text: "#101517",
+  textDim: "#59666a",
+};
+
+/** Valores brutos de `settings`, indexados pela chave (`ui.theme` etc.). */
+export type ThemeSettings = Partial<Record<string, string | null | undefined>>;
+
+export type ThemeVars = Record<string, string>;
+
+function isMode(v: unknown): v is "system" | "light" | "dark" {
+  return v === "system" || v === "light" || v === "dark";
+}
+
+function isTone(v: unknown): v is NeutralTone {
+  return v === "neutral" || v === "warm" || v === "cool";
+}
+
+function pickHex(v: unknown, fallback: string): string {
+  return isHex(v) ? normalizeHex(v) : fallback;
+}
+
+function normalizeHex(v: string): string {
+  const t = v.trim().toLowerCase();
+  return t.startsWith("#") ? t : `#${t}`;
+}
+
+interface Roles {
+  primary: string;
+  secondary: string;
+  tertiary: string;
+}
+
+function userRoles(s: ThemeSettings): Roles {
+  const id = s[PALETTE_KEY];
+  if (id === CUSTOM_PALETTE) {
+    return {
+      primary: pickHex(s[PRIMARY_KEY], DEFAULT_PRESET.primary),
+      secondary: pickHex(s[SECONDARY_KEY], DEFAULT_PRESET.secondary),
+      tertiary: pickHex(s[TERTIARY_KEY], DEFAULT_PRESET.tertiary),
+    };
+  }
+  return PRESETS.find((p) => p.id === id) ?? DEFAULT_PRESET;
+}
+
+/** As seis variáveis de papel (cor + texto sobre ela) já ajustadas ao fundo. */
+function roleVars(roles: Roles, bg: string): ThemeVars {
+  const out: ThemeVars = {};
+  for (const role of ["primary", "secondary", "tertiary"] as const) {
+    const c = ensureContrast(roles[role], bg);
+    out[`--${role}`] = c;
+    out[`--on-${role}`] = textOn(c);
+  }
+  return out;
+}
+
+export function isDarkMode(settings: ThemeSettings, systemDark: boolean): boolean {
+  const mode = settings["ui.theme"];
+  const m = isMode(mode) ? mode : "system";
+  return m === "system" ? systemDark : m === "dark";
+}
+
+/**
+ * Cores da paleta do jogo (2 ou 3 hex) por cima das do usuário: com 2 cores, a terciária continua
+ * a do usuário. Paleta inválida (menos de 2 cores ou hex ruim) é ignorada.
+ */
+function withGamePalette(base: Roles, game: readonly string[] | null | undefined): Roles {
+  if (!game || game.length < 2 || !game.every(isHex)) return base;
+  return {
+    primary: normalizeHex(game[0]),
+    secondary: normalizeHex(game[1]),
+    tertiary: game[2] ? normalizeHex(game[2]) : base.tertiary,
+  };
+}
+
+/** Variáveis só dos papéis, para o escopo da cor do jogo. */
+export function resolveGameVars(
+  settings: ThemeSettings,
+  systemDark: boolean,
+  gamePalette: readonly string[] | null | undefined,
+): ThemeVars {
+  const n = isDarkMode(settings, systemDark) ? DARK_NEUTRALS : LIGHT_NEUTRALS;
+  return roleVars(withGamePalette(userRoles(settings), gamePalette), n.bg);
+}
+
+/**
+ * Configurações → variáveis de CSS. Valor inválido ou ausente cai no padrão.
+ * `ui.theme = system` segue `systemDark`.
+ */
+export function resolveTheme(
+  settings: ThemeSettings,
+  systemDark: boolean,
+  gamePalette?: readonly string[] | null,
+): ThemeVars {
+  const dark = isDarkMode(settings, systemDark);
+  const base = dark ? DARK_NEUTRALS : LIGHT_NEUTRALS;
+  const toneRaw = settings[NEUTRAL_TONE_KEY];
+  const tone: NeutralTone = isTone(toneRaw) ? toneRaw : "neutral";
+  const n = (hex: string) => shiftNeutral(hex, tone);
+  const bg = n(base.bg);
+  return {
+    "--bg": bg,
+    "--surface": n(base.surface),
+    "--surface-2": n(base.surface2),
+    "--line": n(base.line),
+    "--text": n(base.text),
+    "--text-dim": n(base.textDim),
+    ...roleVars(withGamePalette(userRoles(settings), gamePalette), bg),
+  };
+}
+
+/** Contraste mínimo de cada papel contra o fundo, útil para testes e diagnóstico. */
+export function roleContrast(vars: ThemeVars): Record<string, number> {
+  return {
+    primary: contrast(vars["--primary"], vars["--bg"]),
+    secondary: contrast(vars["--secondary"], vars["--bg"]),
+    tertiary: contrast(vars["--tertiary"], vars["--bg"]),
+  };
+}
+
+// ---- React ----
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function subscribeDark(cb: () => void): () => void {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const mq = window.matchMedia(DARK_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function snapshotDark(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(DARK_QUERY).matches;
+}
+
+/** `prefers-color-scheme: dark`, reagindo a mudanças do sistema. */
+export function useSystemDark(): boolean {
+  return useSyncExternalStore(subscribeDark, snapshotDark, () => true);
+}
+
+/** Lê as chaves de tema do núcleo, mais o modo do sistema. */
+export function useThemeInputs(): { settings: ThemeSettings; systemDark: boolean } {
+  const theme = useSetting("ui.theme", "");
+  const palette = useSetting(PALETTE_KEY, "");
+  const primary = useSetting(PRIMARY_KEY, "");
+  const secondary = useSetting(SECONDARY_KEY, "");
+  const tertiary = useSetting(TERTIARY_KEY, "");
+  const tone = useSetting(NEUTRAL_TONE_KEY, "");
+  const systemDark = useSystemDark();
+  return {
+    settings: {
+      "ui.theme": theme.value,
+      [PALETTE_KEY]: palette.value,
+      [PRIMARY_KEY]: primary.value,
+      [SECONDARY_KEY]: secondary.value,
+      [TERTIARY_KEY]: tertiary.value,
+      [NEUTRAL_TONE_KEY]: tone.value,
+    },
+    systemDark,
+  };
+}
+
+/** Aplica as variáveis de tema no `:root`. */
+export function useThemeVars(): void {
+  const { settings, systemDark } = useThemeInputs();
+  const key = JSON.stringify(settings);
+  useEffect(() => {
+    const vars = resolveTheme(settings, systemDark);
+    const root = document.documentElement;
+    for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+    // `settings` é derivado de `key`.
+  }, [key, systemDark]);
+}
+
+/**
+ * Aplica as cores da paleta do jogo só dentro dele. Sem paleta (ou `enabled` falso) usa as do
+ * usuário, que já vêm do `:root`.
+ */
+export function GameColorScope({
+  palette,
+  enabled = true,
+  className,
+  children,
+}: {
+  palette: readonly string[] | null | undefined;
+  enabled?: boolean;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const { settings, systemDark } = useThemeInputs();
+  const style =
+    enabled && palette && palette.length >= 2
+      ? (resolveGameVars(settings, systemDark, palette) as CSSProperties)
+      : undefined;
+  return createElement("div", { className: className ?? "game-color-scope", style, "data-game-color": style ? "on" : "off" }, children);
+}

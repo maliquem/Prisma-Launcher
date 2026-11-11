@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useSetting } from "./queries";
 import { detectLang, isLang, setLang } from "./i18n";
+import { useThemeVars } from "./theme";
 import type { ThemeSetting } from "./types";
 
 export const DEFAULT_THEME: ThemeSetting = "system";
@@ -22,7 +23,7 @@ export function applyTheme(theme: ThemeSetting): void {
   else root.setAttribute("data-theme", theme);
 }
 
-/** Lê `lang` e `theme` do núcleo e os aplica. Sem `lang` gravado, segue o idioma do sistema. */
+/** Lê `lang` e as chaves de tema do núcleo e os aplica (atributo `data-theme` e variáveis de cor). Sem `lang` gravado, segue o idioma do sistema. */
 export function useAppearance(): void {
   const lang = useSetting("lang", "");
   const theme = useSetting(THEME_KEY, DEFAULT_THEME);
@@ -35,4 +36,6 @@ export function useAppearance(): void {
   useEffect(() => {
     applyTheme(parseTheme(theme.value));
   }, [theme.value]);
+
+  useThemeVars();
 }

@@ -1,0 +1,141 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { contrast } from "./color";
+import {
+  DARK_NEUTRALS,
+  GameColorScope,
+  LIGHT_NEUTRALS,
+  PRESETS,
+  resolveTheme,
+} from "./theme";
+
+vi.mock("./queries", () => ({
+  useSetting: (_key: string, fallback: string) => ({ value: fallback, isPending: false }),
+}));
+
+const ROLE_VARS = [
+  "--bg",
+  "--surface",
+  "--surface-2",
+  "--line",
+  "--text",
+  "--text-dim",
+  "--primary",
+  "--on-primary",
+  "--secondary",
+  "--on-secondary",
+  "--tertiary",
+  "--on-tertiary",
+];
+
+describe("resolveTheme", () => {
+  it("devolve todas as variáveis", () => {
+    const v = resolveTheme({}, true);
+    for (const k of ROLE_VARS) expect(v[k]).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("valores inválidos caem no padrão", () => {
+    const padrao = resolveTheme({}, true);
+    const ruim = resolveTheme(
+      {
+        "ui.theme": "roxo",
+        "ui.palette": "nada",
+        "ui.primary": "azul",
+        "ui.neutral_tone": "morno",
+      },
+      true,
+    );
+    expect(ruim).toEqual(padrao);
+    const custom = resolveTheme({ "ui.palette": "custom", "ui.primary": "x", "ui.secondary": "" }, true);
+    expect(custom["--primary"]).toBe(padrao["--primary"]);
+    expect(custom["--secondary"]).toBe(padrao["--secondary"]);
+  });
+
+  it("ui.theme = system segue systemDark; claro e escuro ignoram", () => {
+    expect(resolveTheme({ "ui.theme": "system" }, true)["--bg"]).toBe(DARK_NEUTRALS.bg);
+    expect(resolveTheme({ "ui.theme": "system" }, false)["--bg"]).toBe(LIGHT_NEUTRALS.bg);
+    expect(resolveTheme({ "ui.theme": "light" }, true)["--bg"]).toBe(LIGHT_NEUTRALS.bg);
+    expect(resolveTheme({ "ui.theme": "dark" }, false)["--bg"]).toBe(DARK_NEUTRALS.bg);
+  });
+
+  it("o padrão no escuro usa as cores da spec; no claro todas passam em 3:1", () => {
+    const d = resolveTheme({ "ui.theme": "dark" }, false);
+    expect([d["--primary"], d["--secondary"], d["--tertiary"]]).toEqual(["#ff5a1f", "#2fb8a6", "#f2c14e"]);
+    const l = resolveTheme({ "ui.theme": "light" }, true);
+    for (const r of ["--primary", "--secondary", "--tertiary"]) {
+      expect(contrast(l[r], l["--bg"])).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("paleta personalizada usa as três cores do usuário", () => {
+    const v = resolveTheme(
+      { "ui.theme": "dark", "ui.palette": "custom", "ui.primary": "#84cc16", "ui.secondary": "#38bdf8", "ui.tertiary": "#f472b6" },
+      false,
+    );
+    expect(v["--primary"]).toBe("#84cc16");
+    expect(v["--on-primary"]).toBe("#000000");
+  });
+
+  it("paleta do jogo com 2 cores usa a terciária do usuário; com 3, as três do jogo", () => {
+    const s = { "ui.theme": "dark", "ui.palette": "custom", "ui.tertiary": "#f472b6" };
+    const two = resolveTheme(s, false, ["#3d8bff", "#e0527a"]);
+    expect(two["--primary"]).toBe("#3d8bff");
+    expect(two["--secondary"]).toBe("#e0527a");
+    expect(two["--tertiary"]).toBe("#f472b6");
+    const three = resolveTheme(s, false, ["#3d8bff", "#e0527a", "#c9a227"]);
+    expect(three["--tertiary"]).toBe("#c9a227");
+  });
+
+  it("tom dos neutros muda só os neutros", () => {
+    const n = resolveTheme({ "ui.theme": "dark" }, false);
+    const w = resolveTheme({ "ui.theme": "dark", "ui.neutral_tone": "warm" }, false);
+    expect(w["--bg"]).not.toBe(n["--bg"]);
+    expect(w["--primary"]).toBe(n["--primary"]);
+  });
+});
+
+describe("PRESETS", () => {
+  it("tem 4 paletas, a primeira é a padrão da spec", () => {
+    expect(PRESETS).toHaveLength(4);
+    expect(PRESETS[0]).toMatchObject({ primary: "#ff5a1f", secondary: "#2fb8a6", tertiary: "#f2c14e" });
+  });
+
+  it("cada paleta resolve sem ajuste nos dois modos, exceto o padrão no claro (ajustado a 3:1)", () => {
+    for (const p of PRESETS) {
+      for (const theme of ["dark", "light"]) {
+        const v = resolveTheme({ "ui.theme": theme, "ui.palette": p.id }, false);
+        for (const role of ["primary", "secondary", "tertiary"] as const) {
+          const out = v[`--${role}`];
+          expect(contrast(out, v["--bg"])).toBeGreaterThanOrEqual(3);
+          if (p !== PRESETS[0] || theme === "dark") expect(out).toBe(p[role]);
+        }
+      }
+    }
+  });
+});
+
+describe("GameColorScope", () => {
+  it("aplica as variáveis só dentro do escopo", () => {
+    render(
+      <>
+        <div data-testid="fora">fora</div>
+        <GameColorScope palette={["#3d8bff", "#e0527a", "#c9a227"]}>
+          <span data-testid="dentro">dentro</span>
+        </GameColorScope>
+      </>,
+    );
+    const scope = screen.getByTestId("dentro").parentElement as HTMLElement;
+    expect(scope.style.getPropertyValue("--primary")).not.toBe("");
+    expect(scope.style.getPropertyValue("--on-primary")).not.toBe("");
+    expect(screen.getByTestId("fora").style.getPropertyValue("--primary")).toBe("");
+  });
+
+  it("sem paleta não mexe nas variáveis", () => {
+    render(
+      <GameColorScope palette={null}>
+        <span data-testid="x" />
+      </GameColorScope>,
+    );
+    expect((screen.getByTestId("x").parentElement as HTMLElement).style.getPropertyValue("--primary")).toBe("");
+  });
+});
