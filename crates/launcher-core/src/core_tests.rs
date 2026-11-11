@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use super::*;
 use crate::clock::FakeClock;
 use crate::events::CoreEvent;
+use crate::library::MetadataState;
 use crate::sys::credentials::MemoryCredentials;
 use crate::sys::processes::FakeProcesses;
 use crate::sys::registry::FakeRegistry;
@@ -400,4 +401,25 @@ fn add_manual_game_during_import_is_not_marked_missing() {
     let id = add.join().unwrap();
     let game = core.list_games().unwrap().into_iter().find(|g| g.id == id).unwrap();
     assert!(game.installed, "manual game added during an import must stay installed");
+}
+
+#[test]
+fn credential_changes_requeue_games_without_metadata() {
+    let f = fixture();
+    let none = add_game(&f, "1", "C:/G/one");
+    let done = add_game(&f, "2", "C:/G/two");
+    let state = |id| Games::get(&f.core.db, id).unwrap().unwrap().metadata_state;
+    let reset = || {
+        Games::set_metadata_state(&f.core.db, none, MetadataState::None).unwrap();
+        Games::set_metadata_state(&f.core.db, done, MetadataState::Done).unwrap();
+    };
+    reset();
+    f.core.set_credential(KEY_STEAMGRIDDB, "k").unwrap();
+    assert_eq!(state(none), MetadataState::Pending);
+    assert_eq!(state(done), MetadataState::Done);
+
+    reset();
+    f.core.clear_credential(KEY_STEAMGRIDDB).unwrap();
+    assert_eq!(state(none), MetadataState::Pending);
+    assert_eq!(state(done), MetadataState::Done);
 }

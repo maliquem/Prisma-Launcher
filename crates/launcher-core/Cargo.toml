@@ -23,7 +23,7 @@ sysinfo = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 wiremock = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { workspace = true }

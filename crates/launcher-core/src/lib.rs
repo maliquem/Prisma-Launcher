@@ -422,14 +422,20 @@ impl Core {
 
     // --- Credenciais e configurações ---
 
+    /// Guarda a chave e devolve à fila os jogos sem metadados, para que a próxima
+    /// atualização tente de novo com ela.
     pub fn set_credential(&self, key: &str, value: &str) -> Result<(), CoreError> {
         let key = credential_key(key)?;
         let value = non_blank(value, "credential value")?;
-        self.credentials.set(key, value).map_err(CoreError::Credentials)
+        self.credentials.set(key, value).map_err(CoreError::Credentials)?;
+        Games::requeue_without_metadata(&self.db)?;
+        Ok(())
     }
 
     pub fn clear_credential(&self, key: &str) -> Result<(), CoreError> {
-        self.credentials.delete(credential_key(key)?).map_err(CoreError::Credentials)
+        self.credentials.delete(credential_key(key)?).map_err(CoreError::Credentials)?;
+        Games::requeue_without_metadata(&self.db)?;
+        Ok(())
     }
 
     /// Só diz se existe; o valor nunca sai do cofre.

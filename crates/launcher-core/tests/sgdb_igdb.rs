@@ -262,6 +262,75 @@ async fn igdb_manual_game_skips_store_lookup_and_escapes_quotes() {
 }
 
 #[tokio::test]
+async fn igdb_401_clears_token_and_retries_once() {
+    let server = MockServer::start().await;
+    mount_token(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/external_games"))
+        .respond_with(ResponseTemplate::new(401))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/external_games"))
+        .respond_with(json(fixture("igdb_external_620.json")))
+        .mount(&server)
+        .await;
+    let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
+    let c = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap();
+    assert_eq!(c[0].provider_id, "72");
+    assert_eq!(token_calls(&server).await, 2, "o token recusado foi descartado");
+}
+
+#[tokio::test]
+async fn igdb_persistent_401_is_an_error_after_one_retry() {
+    let server = MockServer::start().await;
+    mount_token(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/external_games"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
+    let err = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap_err();
+    assert!(matches!(err, ProviderError::Http(401)));
+    assert_eq!(token_calls(&server).await, 2);
+}
+
+#[tokio::test]
+async fn igdb_new_client_id_gets_a_new_token() {
+    let server = MockServer::start().await;
+    mount_token(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(query_param("client_id", "cid2"))
+        .respond_with(json(fixture("twitch_token.json")))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/external_games"))
+        .respond_with(json(fixture("igdb_external_620.json")))
+        .mount(&server)
+        .await;
+    let c = igdb_creds();
+    let p = igdb(&server, c.clone(), Arc::new(FakeClock::new(1000)));
+    let g = game(SourceId::Steam, "620", "Portal 2");
+    p.find(&g).await.unwrap();
+    c.set("igdb.client_id", "cid2").unwrap();
+    p.find(&g).await.unwrap();
+    assert_eq!(token_calls(&server).await, 2);
+    let last_api = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .rfind(|r| r.url.path() == "/external_games")
+        .unwrap();
+    assert_eq!(last_api.headers.get("Client-ID").unwrap(), "cid2");
+}
+
+#[tokio::test]
 async fn igdb_reuses_token_until_expiry() {
     let server = MockServer::start().await;
     mount_token(&server).await;

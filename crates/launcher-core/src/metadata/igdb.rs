@@ -1,5 +1,6 @@
 //! IGDB (Twitch): texto e arte. Autenticação por client credentials, com o token
-//! guardado em memória até um minuto antes de expirar.
+//! guardado em memória até um minuto antes de expirar. O token vale só para o par
+//! client_id/secret que o pediu e é descartado quando a API responde 401.
 
 use std::sync::Arc;
 
@@ -27,7 +28,14 @@ pub struct Igdb {
     clock: Arc<dyn Clock>,
     token_url: String,
     api_url: String,
-    token: Mutex<Option<(String, i64)>>,
+    token: Mutex<Option<CachedToken>>,
+}
+
+struct CachedToken {
+    client_id: String,
+    client_secret: String,
+    token: String,
+    expires_at: i64,
 }
 
 impl Igdb {
@@ -56,13 +64,16 @@ impl Igdb {
         }
     }
 
-    /// Devolve o token válido, pedindo outro se o atual venceu (ou vence em menos de 60 s).
+    /// Devolve o token válido para este par de credenciais, pedindo outro se o atual
+    /// venceu (ou vence em menos de 60 s) ou foi emitido para outras credenciais.
     async fn token(&self, client_id: &str, client_secret: &str) -> Result<String, ProviderError> {
         let mut guard = self.token.lock().await;
-        if let Some((token, expires_at)) = guard.as_ref()
-            && self.clock.now() < expires_at - TOKEN_MARGIN
+        if let Some(t) = guard.as_ref()
+            && t.client_id == client_id
+            && t.client_secret == client_secret
+            && self.clock.now() < t.expires_at - TOKEN_MARGIN
         {
-            return Ok(token.clone());
+            return Ok(t.token.clone());
         }
         let url = reqwest::Url::parse_with_params(
             &self.token_url,
@@ -74,16 +85,41 @@ impl Igdb {
         )
         .map_err(|e| ProviderError::Parse(e.to_string()))?;
         let t: TokenResponse = self.http.post_text(url.as_str(), &[], String::new()).await?;
-        *guard = Some((t.access_token.clone(), self.clock.now() + t.expires_in));
+        *guard = Some(CachedToken {
+            client_id: client_id.to_string(),
+            client_secret: client_secret.to_string(),
+            token: t.access_token.clone(),
+            expires_at: self.clock.now() + t.expires_in,
+        });
         Ok(t.access_token)
     }
 
+    /// Descarta o token guardado se ainda for `rejected`.
+    async fn forget_token(&self, rejected: &str) {
+        let mut guard = self.token.lock().await;
+        if guard.as_ref().is_some_and(|t| t.token == rejected) {
+            *guard = None;
+        }
+    }
+
+    /// Consulta a API. Em 401 descarta o token e tenta uma vez com um novo.
     async fn query<T: DeserializeOwned>(&self, endpoint: &str, body: String) -> Result<T, ProviderError> {
         let (id, secret) = self.client_pair()?;
-        let token = self.token(&id, &secret).await?;
-        let auth = format!("Bearer {token}");
         let url = format!("{}/{endpoint}", self.api_url);
-        self.http.post_text(&url, &[("Client-ID", &id), ("Authorization", &auth)], body).await
+        let mut retried = false;
+        loop {
+            let token = self.token(&id, &secret).await?;
+            let auth = format!("Bearer {token}");
+            let headers = [("Client-ID", id.as_str()), ("Authorization", auth.as_str())];
+            match self.http.post_text(&url, &headers, body.clone()).await {
+                Err(ProviderError::Http(401)) if !retried => {
+                    tracing::info!("igdb: token recusado (401); pedindo outro");
+                    self.forget_token(&token).await;
+                    retried = true;
+                }
+                other => return other,
+            }
+        }
     }
 
     async fn find_by_store(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError> {

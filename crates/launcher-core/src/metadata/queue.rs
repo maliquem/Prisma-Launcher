@@ -62,6 +62,18 @@ where
     }
 }
 
+/// Falha que pode passar sozinha ou com uma chave nova: o jogo fica `Pending` para a
+/// próxima atualização em vez de desistir.
+fn is_transient(e: &ProviderError) -> bool {
+    match e {
+        ProviderError::NoCredentials
+        | ProviderError::Network(_)
+        | ProviderError::RateLimited { .. } => true,
+        ProviderError::Http(s) => *s >= 500,
+        ProviderError::Parse(_) => false,
+    }
+}
+
 /// Extensão do caminho de uma URL (sem consulta nem fragmento), em minúsculas.
 fn ext_of(s: &str) -> String {
     let path = s.split(['?', '#']).next().unwrap_or(s);
@@ -106,22 +118,31 @@ impl MetadataQueue {
         updated
     }
 
+    /// Estado final: `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
+    /// algum pediu confirmação; senão continua `Pending` se alguma falha pode passar
+    /// (rede, HTTP 5xx, limite de uso depois das tentativas, chave ausente); senão `None`.
     async fn process_game(&self, game: &Game) -> Result<bool, DbError> {
         let mut applied = false;
         let mut needs_confirm = false;
+        let mut retry_later = false;
         for provider in &self.providers {
             let cands = match with_retry(|| provider.find(game)).await {
                 Ok(c) => c,
-                Err(ProviderError::NoCredentials) => continue,
                 Err(e) => {
-                    tracing::warn!("metadata: {} find failed for game {}: {e}", provider.name(), game.id);
+                    retry_later |= is_transient(&e);
+                    if !matches!(e, ProviderError::NoCredentials) {
+                        tracing::warn!("metadata: {} find failed for game {}: {e}", provider.name(), game.id);
+                    }
                     continue;
                 }
             };
             match decide(cands) {
                 Decision::Apply(c) => match self.apply(game.id, provider.as_ref(), &c).await {
-                    Ok(()) => applied = true,
-                    Err(QueueError::Provider(ProviderError::NoCredentials)) => {}
+                    Ok(saved) => applied |= saved,
+                    Err(QueueError::Provider(e)) => {
+                        retry_later |= is_transient(&e);
+                        tracing::warn!("metadata: {} apply failed for game {}: {e}", provider.name(), game.id)
+                    }
                     Err(e) => {
                         tracing::warn!("metadata: {} apply failed for game {}: {e}", provider.name(), game.id)
                     }
@@ -134,6 +155,8 @@ impl MetadataQueue {
             MetadataState::Done
         } else if needs_confirm {
             MetadataState::NeedsConfirm
+        } else if retry_later {
+            return Ok(false);
         } else {
             MetadataState::None
         };
@@ -147,10 +170,13 @@ impl MetadataQueue {
     }
 
     /// Busca o conteúdo do candidato e grava texto e arte. Falha de arte não é fatal.
-    async fn apply(&self, game_id: i64, provider: &dyn MetadataProvider, cand: &Candidate) -> Result<(), QueueError> {
+    /// Devolve se gravou alguma coisa (texto ou ao menos uma arte).
+    async fn apply(&self, game_id: i64, provider: &dyn MetadataProvider, cand: &Candidate) -> Result<bool, QueueError> {
         let fetched: Fetched = with_retry(|| provider.fetch(cand)).await?;
+        let mut saved = false;
         if !fetched.text.is_empty() {
             MetadataStore::save_text(&self.db, game_id, provider.name(), &fetched.text, self.clock.now())?;
+            saved = true;
         }
         for (kind, src) in &fetched.art {
             let loaded = if Path::new(src).is_file() {
@@ -173,8 +199,9 @@ impl MetadataQueue {
                 }
             };
             MediaStore::save(&self.db, game_id, *kind, provider.name(), &stored)?;
+            saved = true;
         }
-        Ok(())
+        Ok(saved)
     }
 
     /// Todos os candidatos de todos os provedores, do mais para o menos confiável.
@@ -427,13 +454,72 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn gives_up_after_three_attempts() {
+    async fn rate_limited_after_retries_keeps_pending() {
         let rl = || Err(ProviderError::RateLimited { retry_after: Some(0) });
         let p = Fake::new("fake", vec![rl(), rl(), rl(), Ok(vec![cand("fake", "1", 1.0)])], vec![]);
         let e = env(vec![p.clone()]);
         e.queue.process_pending().await;
         assert_eq!(*p.find_calls.lock().unwrap(), 3);
+        assert_eq!(state(&e), MetadataState::Pending, "tenta de novo na próxima atualização");
+        assert!(e.events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn network_failure_keeps_pending() {
+        let net = || Err(ProviderError::Network("sem rede".into()));
+        let p = Fake::new("fake", vec![net(), net(), net()], vec![]);
+        let e = env(vec![p.clone()]);
+        assert_eq!(e.queue.process_pending().await, 0);
+        assert_eq!(*p.find_calls.lock().unwrap(), 3);
+        assert_eq!(state(&e), MetadataState::Pending);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn server_error_on_fetch_keeps_pending() {
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![cand("fake", "1", 1.0)])],
+            vec![Err(ProviderError::Http(503)), Err(ProviderError::Http(503)), Err(ProviderError::Http(503))],
+        );
+        let e = env(vec![p]);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Pending);
+    }
+
+    #[tokio::test]
+    async fn only_missing_credentials_keeps_pending() {
+        let a = Fake::new("a", vec![Err(ProviderError::NoCredentials)], vec![]);
+        let b = Fake::new("b", vec![Ok(vec![])], vec![]);
+        let e = env(vec![a, b]);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Pending);
+    }
+
+    #[tokio::test]
+    async fn non_retryable_error_marks_none() {
+        let a = Fake::new("a", vec![Err(ProviderError::Parse("quebrado".into()))], vec![]);
+        let b = Fake::new("b", vec![Err(ProviderError::Http(404))], vec![]);
+        let e = env(vec![a, b]);
+        e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::None);
+    }
+
+    #[tokio::test]
+    async fn empty_fetch_is_not_done() {
+        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(Fetched::default())]);
+        let e = env(vec![p]);
+        assert_eq!(e.queue.process_pending().await, 0);
+        assert_eq!(state(&e), MetadataState::None);
+        assert!(e.events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn confirmation_wins_over_retryable_failure() {
+        let a = Fake::new("a", vec![Err(ProviderError::NoCredentials)], vec![]);
+        let b = Fake::new("b", vec![Ok(vec![cand("b", "1", 0.8)])], vec![]);
+        let e = env(vec![a, b]);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::NeedsConfirm);
     }
 
     #[tokio::test]

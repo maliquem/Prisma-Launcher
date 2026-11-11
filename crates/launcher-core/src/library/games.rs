@@ -285,6 +285,17 @@ impl Games {
         db.with(|c| c.execute(sql, params![id, on]).map(|_| ()))
     }
 
+    /// Volta para `pending` os jogos que ficaram sem metadados (`none`), para que uma
+    /// chave nova seja usada na próxima atualização. Devolve quantos voltaram.
+    pub fn requeue_without_metadata(db: &Db) -> Result<usize, DbError> {
+        db.with(|c| {
+            c.execute(
+                "UPDATE games SET metadata_state = 'pending' WHERE metadata_state = 'none'",
+                [],
+            )
+        })
+    }
+
     pub fn set_metadata_state(db: &Db, id: i64, state: MetadataState) -> Result<(), DbError> {
         db.with(|c| {
             c.execute(
