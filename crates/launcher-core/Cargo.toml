@@ -16,7 +16,7 @@ blake3 = { workspace = true }
 async-trait = { workspace = true }
 strsim = { workspace = true }
 reqwest = { workspace = true }
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 image = { workspace = true }
 sysinfo = { workspace = true }
 prisma-link = { path = "../prisma-link" }

@@ -41,6 +41,8 @@ fn deps_with(
         processes: procs.clone(),
         epic_manifests: Some(epic),
         prisma_pipe: None,
+        thumbnailer: Arc::new(FakeThumbnailer::new()),
+        videos_dir: None,
     }
 }
 
@@ -271,6 +273,7 @@ fn game_detail_serializes_the_contract_shape() {
         path: PathBuf::from("C:/m/1/cover-a.jpg"),
         thumb_path: Some(PathBuf::from("C:/m/1/thumb-a.jpg")),
         hash: "a".into(),
+        palette: None,
     };
     MediaStore::save(&f.core.db, id, ArtKind::Cover, "steam_local", &stored).unwrap();
     f.core.set_override(id, "pref.text", Some("steam")).unwrap();
@@ -757,5 +760,829 @@ fn prisma_event_serializes() {
     assert_eq!(
         serde_json::to_string(&e).unwrap(),
         r#"{"type":"prismaChanged","status":{"installed":true,"connected":true,"appVersion":"0.15.0","caps":["page.meter"]}}"#
+    );
+}
+
+fn three_color_png() -> Vec<u8> {
+    let mut img = image::RgbaImage::new(64, 64);
+    for (_, y, p) in img.enumerate_pixels_mut() {
+        *p = image::Rgba(match y {
+            0..=31 => [0xe0, 0x40, 0x20, 255],
+            32..=51 => [0x20, 0xa0, 0x90, 255],
+            _ => [0xf0, 0xc0, 0x40, 255],
+        });
+    }
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+#[test]
+fn game_detail_has_palette() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    assert_eq!(f.core.game_detail(id).unwrap().palette, None);
+    let pal = media::Palette(["#e04020".into(), "#20a090".into(), "#f0c040".into()]);
+    let stored = media::StoredMedia {
+        path: PathBuf::from("C:/m/1/cover-a.png"),
+        thumb_path: None,
+        hash: "a".into(),
+        palette: Some(pal.clone()),
+    };
+    MediaStore::save(&f.core.db, id, ArtKind::Cover, "igdb", &stored).unwrap();
+    let detail = f.core.game_detail(id).unwrap();
+    assert_eq!(detail.palette, Some(pal));
+    let v = serde_json::to_value(detail).unwrap();
+    assert_eq!(v["palette"][0], "#e04020");
+}
+
+#[test]
+fn backfill_fills_old_rows() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let png_path = f.dir.path().join("cover-old.png");
+    std::fs::write(&png_path, three_color_png()).unwrap();
+    let missing = f.dir.path().join("gone.png");
+    for (kind, path) in [("cover", &png_path), ("background", &missing)] {
+        f.core
+            .db
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO media (game_id, kind, provider, path, hash)
+                     VALUES (?1, ?2, 'igdb', ?3, 'h')",
+                    rusqlite::params![id, kind, path.to_string_lossy()],
+                )
+            })
+            .unwrap();
+    }
+    assert_eq!(f.core.backfill_palettes(), 2);
+    let column = |kind: &str| -> Option<String> {
+        f.core
+            .db
+            .with(|c| {
+                c.query_row(
+                    "SELECT palette FROM media WHERE game_id = ?1 AND kind = ?2",
+                    rusqlite::params![id, kind],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap()
+    };
+    let cover: Vec<String> = serde_json::from_str(&column("cover").unwrap()).unwrap();
+    assert_eq!(cover.len(), 3);
+    assert_eq!(column("background").as_deref(), Some("[]"));
+    assert_eq!(f.core.backfill_palettes(), 0);
+}
+
+// --- Conquistas ---
+
+use crate::achievements::{AchievementDef, AchievementSet, AchievementSource};
+
+/// Fonte falsa: devolve o conjunto de cada `source_id`; `None` no mapa vira erro de rede.
+struct FakeAchievements {
+    sets: HashMap<String, Option<AchievementSet>>,
+    calls: Mutex<Vec<(String, String)>>,
+}
+
+#[async_trait::async_trait]
+impl AchievementSource for FakeAchievements {
+    fn name(&self) -> &'static str {
+        "fake"
+    }
+    fn handles(&self, game: &Game) -> bool {
+        self.sets.contains_key(&game.source_id)
+    }
+    async fn fetch(
+        &self,
+        game: &Game,
+        lang: &str,
+    ) -> Result<Option<AchievementSet>, ProviderError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((game.source_id.clone(), lang.to_string()));
+        match self.sets.get(&game.source_id) {
+            Some(Some(set)) => Ok(Some(set.clone())),
+            _ => Err(ProviderError::Network("down".into())),
+        }
+    }
+}
+
+fn ach_def(name: &str, icon: Option<String>) -> AchievementDef {
+    AchievementDef {
+        api_name: name.into(),
+        name: name.into(),
+        description: String::new(),
+        hidden: false,
+        icon_url: icon,
+        icon_locked_url: None,
+        rarity: None,
+    }
+}
+
+fn ach_set(name: &str, icon: Option<String>) -> AchievementSet {
+    AchievementSet {
+        defs: vec![ach_def(name, icon)],
+        unlocked: vec![(name.into(), 500)],
+    }
+}
+
+fn fake_source(sets: Vec<(&str, Option<AchievementSet>)>) -> Arc<FakeAchievements> {
+    Arc::new(FakeAchievements {
+        sets: sets.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        calls: Mutex::new(Vec::new()),
+    })
+}
+
+fn ach_updates(f: &Fixture) -> Vec<i64> {
+    f.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            CoreEvent::AchievementsUpdated { game_id } => Some(*game_id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn refresh_saves_and_emits_once() {
+    let mut f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let src = fake_source(vec![("1", Some(ach_set("A", None)))]);
+    f.core.set_achievement_sources(vec![src.clone()]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    assert_eq!(f.core.refresh_achievements(None).await, 0);
+    assert_eq!(ach_updates(&f), vec![id]);
+    let view = f.core.achievements(id).unwrap();
+    assert_eq!((view.total, view.unlocked), (1, 1));
+    // Sem a configuração `lang`, o idioma é `en`.
+    assert_eq!(src.calls.lock().unwrap()[0].1, "en");
+}
+
+#[tokio::test]
+async fn refresh_uses_the_lang_setting() {
+    let mut f = fixture();
+    add_game(&f, "1", "C:/G/one");
+    f.core.set_setting("lang", "pt-BR").unwrap();
+    let src = fake_source(vec![("1", Some(ach_set("A", None)))]);
+    f.core.set_achievement_sources(vec![src.clone()]);
+    f.core.refresh_achievements(None).await;
+    assert_eq!(src.calls.lock().unwrap()[0].1, "pt-BR");
+}
+
+#[tokio::test]
+async fn refresh_only_one_game() {
+    let mut f = fixture();
+    let one = add_game(&f, "1", "C:/G/one");
+    let two = add_game(&f, "2", "C:/G/two");
+    let src = fake_source(vec![
+        ("1", Some(ach_set("A", None))),
+        ("2", Some(ach_set("B", None))),
+    ]);
+    f.core.set_achievement_sources(vec![src]);
+    assert_eq!(f.core.refresh_achievements(Some(two)).await, 1);
+    assert_eq!(ach_updates(&f), vec![two]);
+    assert_eq!(f.core.achievements(one).unwrap().total, 0);
+    assert_eq!(f.core.achievements(two).unwrap().total, 1);
+}
+
+#[tokio::test]
+async fn source_error_is_skipped() {
+    let mut f = fixture();
+    let bad = add_game(&f, "1", "C:/G/one");
+    let good = add_game(&f, "2", "C:/G/two");
+    let src = fake_source(vec![("1", None), ("2", Some(ach_set("B", None)))]);
+    f.core.set_achievement_sources(vec![src]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    assert_eq!(ach_updates(&f), vec![good]);
+    assert_eq!(f.core.achievements(bad).unwrap().total, 0);
+}
+
+/// Fonte que responde bem uma vez e depois falha (ex.: arquivo do usuário corrompido).
+struct FailsAfterFirst {
+    set: AchievementSet,
+    failed: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl AchievementSource for FailsAfterFirst {
+    fn name(&self) -> &'static str {
+        "fake"
+    }
+    fn handles(&self, _game: &Game) -> bool {
+        true
+    }
+    async fn fetch(
+        &self,
+        _game: &Game,
+        _lang: &str,
+    ) -> Result<Option<AchievementSet>, ProviderError> {
+        if self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            Err(ProviderError::Parse("corrompido".into()))
+        } else {
+            Ok(Some(self.set.clone()))
+        }
+    }
+}
+
+#[tokio::test]
+async fn stored_unlocks_survive_a_fetch_error() {
+    let mut f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core
+        .set_achievement_sources(vec![Arc::new(FailsAfterFirst {
+            set: ach_set("A", None),
+            failed: std::sync::atomic::AtomicBool::new(false),
+        })]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    let before = f.core.achievements(id).unwrap();
+    assert_eq!(f.core.refresh_achievements(None).await, 0);
+    assert_eq!(f.core.achievements(id).unwrap(), before);
+    assert_eq!(before.unlocked, 1);
+    assert_eq!(ach_updates(&f), vec![id]);
+}
+
+#[tokio::test]
+async fn icons_downloaded_and_paths_returned() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/icons/a.jpg"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"icon-bytes".to_vec()))
+        .mount(&server)
+        .await;
+    let mut f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let url = format!("{}/icons/a.jpg", server.uri());
+    let src = fake_source(vec![("1", Some(ach_set("A", Some(url))))]);
+    f.core.set_achievement_sources(vec![src]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    let icon = f.core.achievements(id).unwrap().items[0]
+        .icon_path
+        .clone()
+        .expect("icon path");
+    assert!(icon.is_file());
+    assert!(
+        icon.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("ach-")
+    );
+    // O ícone já baixado não se repete, nem gera novo evento.
+    assert_eq!(f.core.refresh_achievements(None).await, 0);
+    assert_eq!(ach_updates(&f), vec![id]);
+}
+
+#[test]
+fn achievements_of_unknown_game_is_not_found() {
+    let f = fixture();
+    assert_eq!(code(f.core.achievements(99)), "not_found");
+}
+
+// --- Capturas ---
+
+use crate::captures::{Capture, CaptureKind, CaptureOrigin};
+use crate::sys::thumbs::FakeThumbnailer;
+
+/// Conta Steam 10 (SteamID64 = base + 10).
+const LOGINUSERS: &str = r#""users" { "76561197960265738" { "MostRecent" "1" } }"#;
+
+struct CapFixture {
+    f: Fixture,
+    thumbs: Arc<FakeThumbnailer>,
+    /// Pasta do Game Bar (`{Vídeos}\Captures`).
+    gamebar: PathBuf,
+    prisma: PathBuf,
+    steam: PathBuf,
+}
+
+fn cap_fixture() -> CapFixture {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let steam = root.join("steam");
+    std::fs::create_dir_all(steam.join("config")).unwrap();
+    std::fs::write(steam.join("config").join("loginusers.vdf"), LOGINUSERS).unwrap();
+    let videos = root.join("videos");
+    let gamebar = videos.join("Captures");
+    std::fs::create_dir_all(&gamebar).unwrap();
+    let prisma = root.join("prisma");
+    std::fs::create_dir_all(&prisma).unwrap();
+
+    let clock = Arc::new(FakeClock::new(1_000_000));
+    let shell = Arc::new(RecordingShell::new());
+    let procs = Arc::new(FakeProcesses::new());
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let e = events.clone();
+    let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
+    let thumbs = Arc::new(FakeThumbnailer::new());
+    let mut deps = deps_with(&clock, shell.clone(), &procs, root.join("epic"));
+    deps.registry = Arc::new(FakeRegistry::default().with(
+        Hive::CurrentUser,
+        r"Software\Valve\Steam",
+        "SteamPath",
+        &steam.to_string_lossy(),
+    ));
+    deps.thumbnailer = thumbs.clone();
+    deps.videos_dir = Some(videos);
+    let core = Core::with_deps(paths(&root), sink, deps).unwrap();
+    let dirs = serde_json::json!({ "shots": prisma, "replays": prisma });
+    core.set_setting("prisma.capture_dirs", &dirs.to_string())
+        .unwrap();
+    CapFixture {
+        f: Fixture {
+            dir,
+            core,
+            clock,
+            shell,
+            procs,
+            events,
+        },
+        thumbs,
+        gamebar,
+        prisma,
+        steam,
+    }
+}
+
+fn put(dir: &Path, name: &str, mtime: i64, bytes: &[u8]) -> PathBuf {
+    use std::time::{Duration, SystemTime};
+    let p = dir.join(name);
+    std::fs::write(&p, bytes).unwrap();
+    let f = std::fs::File::options().write(true).open(&p).unwrap();
+    f.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(mtime as u64))
+        .unwrap();
+    p
+}
+
+fn session(f: &Fixture, game: i64, start: i64, end: i64) {
+    let s = Sessions::open(&f.core.db, game, start).unwrap();
+    Sessions::close(&f.core.db, s, end).unwrap();
+}
+
+/// mp4 mínimo: `moov` com um `mvhd` versão 0 de `secs` segundos (escala 1000).
+fn tiny_mp4(secs: u32) -> Vec<u8> {
+    let mut mvhd = vec![0, 0, 0, 28];
+    mvhd.extend_from_slice(b"mvhd");
+    mvhd.extend_from_slice(&[0; 12]); // versão/flags, criação, modificação
+    mvhd.extend_from_slice(&1000u32.to_be_bytes());
+    mvhd.extend_from_slice(&(secs * 1000).to_be_bytes());
+    let mut moov = 36u32.to_be_bytes().to_vec();
+    moov.extend_from_slice(b"moov");
+    moov.extend(mvhd);
+    moov
+}
+
+fn captures_updated(f: &Fixture) -> Vec<i64> {
+    f.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            CoreEvent::CapturesUpdated { game_id } => Some(*game_id),
+            _ => None,
+        })
+        .collect()
+}
+
+fn names(caps: &[Capture]) -> Vec<String> {
+    caps.iter()
+        .map(|c| {
+            c.path
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn captures_link_gamebar_file_inside_session() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    put(&c.gamebar, "in.png", 10_100, b"x");
+    put(&c.gamebar, "clip.mp4", 10_200, &tiny_mp4(5));
+    put(&c.prisma, "p.jpg", 10_300, b"x");
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["p.jpg", "clip.mp4", "in.png"]);
+    assert_eq!(caps[0].origin, CaptureOrigin::Prisma);
+    assert_eq!(caps[1].origin, CaptureOrigin::GameBar);
+    assert_eq!(caps[1].kind, CaptureKind::Video);
+    assert_eq!(caps[1].duration_secs, Some(5));
+    assert_eq!(caps[2].kind, CaptureKind::Image);
+    assert_eq!(caps[2].duration_secs, None);
+    assert_eq!(caps[2].taken_at, Some(10_100));
+    assert!(caps.iter().all(|c| c.thumb_path.is_none()));
+}
+
+#[test]
+fn captures_ignore_file_outside_sessions() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let other = add_game(&c.f, "2", "C:/G/two");
+    put(&c.gamebar, "late.png", 20_000, b"x");
+    put(&c.prisma, "early.png", 9_000, b"x");
+    // Sem sessão nenhuma, nada é ligado.
+    assert!(c.f.core.captures(id).unwrap().is_empty());
+    session(&c.f, id, 10_000, 10_500);
+    // Sessão de outro jogo não liga arquivo a este.
+    session(&c.f, other, 19_990, 20_010);
+    assert!(c.f.core.captures(id).unwrap().is_empty());
+    assert_eq!(names(&c.f.core.captures(other).unwrap()), ["late.png"]);
+    assert_eq!(code(c.f.core.captures(99)), "not_found");
+}
+
+#[test]
+fn steam_captures_need_no_session() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let shots = captures::scan::steam_dir(&c.steam, 10, "1");
+    std::fs::create_dir_all(&shots).unwrap();
+    put(&shots, "s.jpg", 5, b"x");
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["s.jpg"]);
+    assert_eq!(caps[0].origin, CaptureOrigin::Steam);
+}
+
+#[tokio::test]
+async fn prepare_makes_at_most_24_thumbs_newest_first() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 11_000);
+    let files: Vec<PathBuf> = (0..30)
+        .map(|i| put(&c.gamebar, &format!("s{i:02}.png"), 10_000 + i, b"x"))
+        .collect();
+    assert_eq!(c.f.core.prepare_captures(id).await, 24);
+    let newest: Vec<PathBuf> = files.iter().rev().take(24).cloned().collect();
+    assert_eq!(c.thumbs.calls(), newest);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+
+    let caps = c.f.core.captures(id).unwrap();
+    for cap in &caps[..24] {
+        let thumb = cap.thumb_path.as_ref().expect("thumb");
+        assert!(thumb.is_file());
+        let name = thumb.file_name().unwrap().to_string_lossy();
+        assert!(name.starts_with("cap-") && name.ends_with(".jpg"), "{name}");
+    }
+    assert!(caps[24..].iter().all(|c| c.thumb_path.is_none()));
+
+    // A próxima rodada faz só as 6 que faltam; depois, nada (e nenhum evento).
+    assert_eq!(c.f.core.prepare_captures(id).await, 6);
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls().len(), 30);
+    assert_eq!(captures_updated(&c.f), vec![id, id]);
+}
+
+#[tokio::test]
+async fn prepare_downloads_official_shots() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/shots/a.png"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(three_color_png()))
+        .mount(&server)
+        .await;
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls: Vec<String> = (0..13)
+        .map(|i| format!("{}/shots/a.png?n={i}", server.uri()))
+        .collect();
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+
+    assert_eq!(c.f.core.prepare_captures(id).await, 12);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(caps.len(), 13);
+    assert!(caps.iter().all(|c| c.origin == CaptureOrigin::Official));
+    for cap in &caps[..12] {
+        let shot = cap.path.as_ref().expect("shot");
+        assert!(shot.is_file());
+        let name = shot.file_name().unwrap().to_string_lossy();
+        assert!(
+            name.starts_with("shot-") && name.ends_with(".png"),
+            "{name}"
+        );
+        let thumb = cap.thumb_path.as_ref().expect("thumb");
+        assert_eq!(image::image_dimensions(thumb).unwrap().0, 320);
+    }
+    assert_eq!(caps[12].path, None);
+    // Capturas oficiais não passam pelo Thumbnailer do Windows.
+    assert!(c.thumbs.calls().is_empty());
+    // A que faltou sai na rodada seguinte.
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+}
+
+#[tokio::test]
+async fn thumbnail_failure_is_skipped() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 11_000);
+    let fail = put(&c.gamebar, "fail.png", 10_200, b"x");
+    let ok = put(&c.gamebar, "ok.png", 10_100, b"x");
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+    assert_eq!(c.thumbs.calls(), vec![fail, ok]);
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["fail.png", "ok.png"]);
+    assert_eq!(caps[0].thumb_path, None);
+    assert!(caps[1].thumb_path.is_some());
+}
+
+#[test]
+fn open_capture_rejects_unknown_path() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    put(&c.gamebar, "in.png", 10_100, b"x");
+    let outside = put(&c.gamebar, "fora.png", 30_000, b"x");
+    let exe = c.f.dir.path().join("evil.exe");
+    assert_eq!(
+        code(c.f.core.open_capture(id, &outside)),
+        "invalid_argument"
+    );
+    assert_eq!(code(c.f.core.open_capture(id, &exe)), "invalid_argument");
+    assert_eq!(
+        code(c.f.core.open_capture(99, &c.gamebar.join("in.png"))),
+        "not_found"
+    );
+    assert!(c.f.shell.calls().is_empty());
+}
+
+#[test]
+fn open_capture_opens_listed_path() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    let p = put(&c.gamebar, "in.png", 10_100, b"x");
+    c.f.core.open_capture(id, &p).unwrap();
+    let listed = p.to_string_lossy().into_owned();
+    assert_eq!(c.f.shell.calls(), vec![ShellCall::Uri(listed.clone())]);
+    // No Windows, maiúsculas e barras normais não importam; abre o caminho da lista.
+    #[cfg(windows)]
+    {
+        let variant = PathBuf::from(listed.to_uppercase().replace('\\', "/"));
+        c.f.core.open_capture(id, &variant).unwrap();
+        assert_eq!(c.f.shell.calls().len(), 2);
+        assert_eq!(c.f.shell.calls()[1], ShellCall::Uri(listed));
+    }
+}
+
+#[test]
+fn url_ext_only_allows_image_extensions() {
+    assert_eq!(url_ext("https://h.com"), "jpg");
+    assert_eq!(url_ext("https://h/x.exe"), "jpg");
+    assert_eq!(url_ext("https://h/a/b.PNG?x=1"), "png");
+    assert_eq!(url_ext("https://h/a/b.webp#f"), "webp");
+    assert_eq!(url_ext("https://h/a.gif/b"), "jpg");
+    assert_eq!(url_ext("https://h/a/b.JpEg"), "jpeg");
+    assert_eq!(url_ext("não é url.png"), "jpg");
+}
+
+#[test]
+fn open_capture_refuses_listed_file_with_bad_extension() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls = vec!["http://127.0.0.1:9/a.png".to_string()];
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+    let exe = c.f.dir.path().join("shot-evil.exe");
+    std::fs::write(&exe, b"MZ").unwrap();
+    media::ScreenshotStore::set_files(&c.f.core.db, id, "igdb", 0, &exe, None).unwrap();
+    // Está na lista, mas a extensão não é de captura: recusado sem chamar o Shell.
+    assert_eq!(
+        c.f.core.captures(id).unwrap()[0].path.as_deref(),
+        Some(exe.as_path())
+    );
+    assert_eq!(code(c.f.core.open_capture(id, &exe)), "invalid_argument");
+    assert!(c.f.shell.calls().is_empty());
+}
+
+#[tokio::test]
+async fn failed_thumbnails_are_bounded_and_remembered() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 11_000);
+    let files: Vec<PathBuf> = (0..30)
+        .map(|i| put(&c.gamebar, &format!("fail{i:02}.png"), 10_000 + i, b"x"))
+        .collect();
+    let newest_first: Vec<PathBuf> = files.iter().rev().cloned().collect();
+    // No máximo 24 tentativas por chamada, mesmo sem nenhum acerto.
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls(), newest_first[..24]);
+    // As que falharam não voltam; a próxima chamada segue para as 6 restantes.
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls(), newest_first);
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls().len(), 30);
+    assert!(captures_updated(&c.f).is_empty());
+}
+
+#[tokio::test]
+async fn failed_official_download_is_not_retried() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/shots/a.png"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(three_color_png()))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/shots/bad.png"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls = vec![
+        format!("{}/shots/bad.png", server.uri()),
+        format!("{}/shots/a.png", server.uri()),
+    ];
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+    let bad_requests = || async {
+        server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path() == "/shots/bad.png")
+            .count()
+    };
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+    assert_eq!(bad_requests().await, 1);
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(bad_requests().await, 1);
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(caps[0].path, None);
+    assert!(caps[1].thumb_path.is_some());
+}
+
+#[tokio::test]
+async fn downloaded_shot_without_thumb_gets_one_later() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls = vec![
+        "http://127.0.0.1:9/a.png".to_string(),
+        "http://127.0.0.1:9/b.png".to_string(),
+    ];
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+    // Arquivos já baixados, sem miniatura: um legível, um que não é imagem.
+    let good = c.f.dir.path().join("shot-good.png");
+    std::fs::write(&good, three_color_png()).unwrap();
+    let bad = c.f.dir.path().join("shot-bad.png");
+    std::fs::write(&bad, b"not an image").unwrap();
+    let db = &c.f.core.db;
+    media::ScreenshotStore::set_files(db, id, "igdb", 0, &good, None).unwrap();
+    media::ScreenshotStore::set_files(db, id, "igdb", 1, &bad, None).unwrap();
+
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+    let caps = c.f.core.captures(id).unwrap();
+    let thumb = caps[0].thumb_path.as_ref().expect("thumb");
+    assert_eq!(image::image_dimensions(thumb).unwrap().0, 320);
+    assert_eq!(caps[1].thumb_path, None);
+    // A que não tem miniatura possível fica lembrada: nada a fazer, nenhum evento novo.
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+}
+
+// --- Pastas do Prisma ---
+
+#[test]
+fn prisma_dirs_from_cache_when_disconnected() {
+    let f = fixture();
+    let dirs = serde_json::json!({ "shots": r"C:\Shots", "replays": r"D:\Replays" });
+    f.core
+        .set_setting("prisma.capture_dirs", &dirs.to_string())
+        .unwrap();
+    assert_eq!(
+        f.core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Shots"), PathBuf::from(r"D:\Replays")]
+    );
+}
+
+#[test]
+fn prisma_dirs_cache_with_one_folder_is_distinct() {
+    let f = fixture();
+    let dirs = serde_json::json!({ "shots": r"C:\Prisma", "replays": r"C:\Prisma" });
+    f.core
+        .set_setting("prisma.capture_dirs", &dirs.to_string())
+        .unwrap();
+    assert_eq!(
+        f.core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Prisma")]
+    );
+}
+
+#[test]
+fn prisma_dirs_default_without_cache() {
+    let f = fixture();
+    let home = std::env::var_os("USERPROFILE").expect("USERPROFILE");
+    assert_eq!(
+        f.core.prisma_capture_dirs(),
+        vec![PathBuf::from(home).join("Videos").join("Prisma")]
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn prisma_dirs_from_bridge_are_cached() {
+    use std::time::{Duration, Instant};
+    let name = format!(r"\\.\pipe\prisma-link-test-corecap-{}", std::process::id());
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "0.15.0".into(),
+            caps: vec!["capture_dirs".into()],
+        };
+        let _ = prisma_link::serve(&n, info, |req| match req {
+            prisma_link::Request::CaptureDirs => Some(prisma_link::Reply::CaptureDirs {
+                shots: r"C:\Shots".into(),
+                replays: r"D:\Replays".into(),
+            }),
+            _ => None,
+        });
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let procs = Arc::new(FakeProcesses::new());
+    let mut deps = deps_with(
+        &clock,
+        Arc::new(RecordingShell::new()),
+        &procs,
+        dir.path().join("epic"),
+    );
+    deps.prisma_pipe = Some(name);
+    let core = Core::with_deps(paths(dir.path()), Arc::new(|_| {}), deps).unwrap();
+    // Um valor velho em cache: a resposta do Prisma tem de vencê-lo e substituí-lo.
+    core.set_setting(
+        "prisma.capture_dirs",
+        r#"{"shots":"C:\\Old","replays":"C:\\Old"}"#,
+    )
+    .unwrap();
+    let start = Instant::now();
+    while !core.prisma_status().connected {
+        assert!(start.elapsed() < Duration::from_secs(5), "sem conexão");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Shots"), PathBuf::from(r"D:\Replays")]
+    );
+    let saved: serde_json::Value =
+        serde_json::from_str(&core.get_setting("prisma.capture_dirs").unwrap().unwrap()).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::json!({ "shots": r"C:\Shots", "replays": r"D:\Replays" })
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn prisma_dirs_silent_bridge_falls_back_to_cache() {
+    use std::time::{Duration, Instant};
+    let name = format!(
+        r"\\.\pipe\prisma-link-test-coresilent-{}",
+        std::process::id()
+    );
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "0.15.0".into(),
+            caps: vec!["capture_dirs".into()],
+        };
+        // Anuncia `capture_dirs` e nunca responde.
+        let _ = prisma_link::serve(&n, info, |_| None);
+    });
+    let f = fixture();
+    let mut core = f.core;
+    let sink: EventSink = Arc::new(|_| {});
+    core.prisma = Some(PrismaBridge::start_with_capture_timeout(
+        name,
+        Duration::from_millis(50),
+        Duration::from_millis(300),
+        sink,
+    ));
+    let cached = serde_json::json!({ "shots": r"C:\Shots", "replays": r"D:\Replays" }).to_string();
+    core.set_setting("prisma.capture_dirs", &cached).unwrap();
+    let start = Instant::now();
+    while !core.prisma_status().connected {
+        assert!(start.elapsed() < Duration::from_secs(5), "sem conexão");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Shots"), PathBuf::from(r"D:\Replays")]
+    );
+    assert_eq!(
+        core.get_setting("prisma.capture_dirs").unwrap().as_deref(),
+        Some(cached.as_str()),
+        "falha não pode sobrescrever o cache"
     );
 }

@@ -20,6 +20,7 @@ pub enum Request {
     },
     ShareInvite,
     SaveReplay,
+    CaptureDirs,
     #[serde(other)]
     Unknown,
 }
@@ -48,6 +49,10 @@ pub enum Reply {
     },
     ShareInviteFailed {
         reason: String,
+    },
+    CaptureDirs {
+        shots: String,
+        replays: String,
     },
     #[serde(other)]
     Unknown,
@@ -95,6 +100,41 @@ mod tests {
         assert_eq!(r, Request::Unknown);
         let r: Reply = serde_json::from_str(r#"{"type":"future_thing","x":1}"#).unwrap();
         assert_eq!(r, Reply::Unknown);
+    }
+
+    #[test]
+    fn capture_dirs_round_trips() {
+        let req = serde_json::to_string(&Request::CaptureDirs).unwrap();
+        assert_eq!(req, r#"{"type":"capture_dirs"}"#);
+        assert_eq!(
+            serde_json::from_str::<Request>(&req).unwrap(),
+            Request::CaptureDirs
+        );
+        let reply = Reply::CaptureDirs {
+            shots: r"C:\V\Prisma".into(),
+            replays: r"C:\V\Prisma".into(),
+        };
+        let json = serde_json::to_string(&reply).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"capture_dirs","shots":"C:\\V\\Prisma","replays":"C:\\V\\Prisma"}"#
+        );
+        assert_eq!(serde_json::from_str::<Reply>(&json).unwrap(), reply);
+    }
+
+    #[test]
+    fn old_peer_reads_capture_dirs_as_unknown() {
+        // Um par antigo não conhece `capture_dirs`: o `#[serde(other)]` o lê como Unknown.
+        // Simulado com um tipo idêntico ao protocolo anterior.
+        #[derive(Debug, PartialEq, Deserialize)]
+        #[serde(tag = "type", rename_all = "snake_case")]
+        enum OldRequest {
+            SaveReplay,
+            #[serde(other)]
+            Unknown,
+        }
+        let r: OldRequest = serde_json::from_str(r#"{"type":"capture_dirs"}"#).unwrap();
+        assert_eq!(r, OldRequest::Unknown);
     }
 
     #[test]

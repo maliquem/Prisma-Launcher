@@ -61,7 +61,7 @@ fn newer_db_is_refused() {
     match Db::open(&path) {
         Err(DbError::TooNew {
             found: 99,
-            supported: 1,
+            supported: 2,
         }) => {}
         other => panic!("unexpected: {:?}", other.map(|_| ())),
     }
@@ -133,4 +133,65 @@ fn play_sessions_are_indexed_by_game() {
         })
         .unwrap();
     assert_eq!(n, 1);
+}
+
+#[test]
+fn v1_database_migrates_to_v2_keeping_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(super::migrations::V1).unwrap();
+        c.execute_batch(
+            "INSERT INTO games (id, source, source_id, name, install_dir, launch, added_at)
+               VALUES (1, 'steam', '10', 'Jogo', 'C:/j', 'x', 5);
+             INSERT INTO media (game_id, kind, provider, path, hash)
+               VALUES (1, 'cover', 'steam_local', 'a.jpg', 'h');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    let (name, palette): (String, Option<String>) = db
+        .with(|c| {
+            c.query_row(
+                "SELECT g.name, m.palette FROM games g JOIN media m ON m.game_id = g.id",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(name, "Jogo");
+    assert_eq!(palette, None);
+    drop(db);
+    assert_eq!(version(&path), 2);
+    assert!(dir.path().join("library.db.bak").exists());
+}
+
+#[test]
+fn v2_tables_exist() {
+    let db = Db::open_in_memory().unwrap();
+    db.with(|c| {
+        c.execute_batch(
+            "INSERT INTO games (id, source, source_id, name, install_dir, launch, added_at)
+               VALUES (1, 'steam', '10', 'Jogo', 'C:/j', 'x', 5);
+             INSERT INTO achievements (game_id, source, api_name, ord, name, description, hidden, rarity)
+               VALUES (1, 'steam', 'A1', 0, 'Nome', 'Desc', 0, 12.5);
+             INSERT INTO achievement_unlocks VALUES (1, 'steam', 'A1', 99);
+             INSERT INTO screenshots (game_id, provider, ord, url) VALUES (1, 'steam', 0, 'http://x/y.jpg');",
+        )
+    })
+    .unwrap();
+    let (rarity, at, url): (f64, i64, String) = db
+        .with(|c| {
+            c.query_row(
+                "SELECT a.rarity, u.unlocked_at, s.url FROM achievements a
+                 JOIN achievement_unlocks u ON u.api_name = a.api_name
+                 JOIN screenshots s ON s.game_id = a.game_id",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!((rarity, at, url.as_str()), (12.5, 99, "http://x/y.jpg"));
 }

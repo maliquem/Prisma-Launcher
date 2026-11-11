@@ -6,7 +6,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::Deserialize;
 
-use super::{ArtKind, Candidate, Fetched, Field, Http, MetadataProvider, ProviderError};
+use super::{
+    ArtKind, Candidate, Fetched, Field, Http, MAX_SCREENSHOTS, MetadataProvider, ProviderError,
+};
 use crate::library::Game;
 use crate::sources::SourceId;
 
@@ -43,6 +45,13 @@ struct Details {
     developers: Vec<String>,
     #[serde(default)]
     publishers: Vec<String>,
+    #[serde(default)]
+    screenshots: Vec<Screenshot>,
+}
+
+#[derive(Deserialize)]
+struct Screenshot {
+    path_full: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -123,9 +132,16 @@ impl MetadataProvider for SteamStore {
         if let Some(v) = non_empty(d.publishers.into_iter().next()) {
             text.push((Field::Publisher, v));
         }
+        let screenshots = d
+            .screenshots
+            .into_iter()
+            .filter_map(|s| non_empty(s.path_full))
+            .take(MAX_SCREENSHOTS)
+            .collect();
         Ok(Fetched {
             text,
             art: Vec::new(),
+            screenshots,
         })
     }
 }

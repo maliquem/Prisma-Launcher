@@ -12,7 +12,7 @@ use super::{
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
 use crate::library::{Db, DbError, Game, Games, MetadataState};
-use crate::media::{MediaCache, MediaStore};
+use crate::media::{MediaCache, MediaStore, ScreenshotStore};
 
 const MAX_ATTEMPTS: u32 = 3;
 const DEFAULT_EXT: &str = "jpg";
@@ -261,6 +261,10 @@ impl MetadataQueue {
             MediaStore::save(&self.db, game_id, *kind, provider.name(), &stored)?;
             saved = true;
         }
+        if !fetched.screenshots.is_empty() {
+            ScreenshotStore::replace(&self.db, game_id, provider.name(), &fetched.screenshots)?;
+            saved = true;
+        }
         Ok(saved)
     }
 
@@ -391,7 +395,7 @@ mod tests {
     fn text(s: &str) -> Fetched {
         Fetched {
             text: vec![(Field::Description, s.into())],
-            art: vec![],
+            ..Default::default()
         }
     }
 
@@ -471,8 +475,8 @@ mod tests {
         let file = dir.path().join("capa.png");
         std::fs::write(&file, b"not really a png").unwrap();
         let fetched = Fetched {
-            text: vec![],
             art: vec![(ArtKind::Background, file.to_string_lossy().into_owned())],
+            ..Default::default()
         };
         let p = Fake::new(
             "steam_local",
@@ -499,8 +503,8 @@ mod tests {
         let file = dir.path().join("capa.png");
         std::fs::write(&file, b"segredo local").unwrap();
         let fetched = Fetched {
-            text: vec![],
             art: vec![(ArtKind::Cover, file.to_string_lossy().into_owned())],
+            ..Default::default()
         };
         let p = Fake::new(
             "fake",
@@ -796,6 +800,30 @@ mod tests {
         assert_eq!(
             *e.events.lock().unwrap(),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
+        );
+    }
+
+    #[tokio::test]
+    async fn applies_official_screenshots_and_counts_as_saved() {
+        let fetched = Fetched {
+            screenshots: vec!["https://x.test/a.jpg".into(), "https://x.test/b.jpg".into()],
+            ..Default::default()
+        };
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![cand("fake", "1", 1.0)])],
+            vec![Ok(fetched)],
+        );
+        let e = env(vec![p]);
+        e.queue.process_pending().await;
+        let shots = crate::media::ScreenshotStore::list(&e.db, e.id).unwrap();
+        let urls: Vec<_> = shots.iter().map(|s| s.url.as_str()).collect();
+        assert_eq!(urls, ["https://x.test/a.jpg", "https://x.test/b.jpg"]);
+        assert_eq!(shots[0].provider, "fake");
+        assert_eq!(
+            state(&e),
+            MetadataState::Done,
+            "só capturas contam como aplicado"
         );
     }
 }

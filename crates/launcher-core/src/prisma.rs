@@ -2,6 +2,7 @@
 //! conectar a cada `retry`, acompanha as capacidades anunciadas, emite
 //! `CoreEvent::PrismaChanged` a cada mudança e repassa início e fim de jogo.
 
+use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -19,6 +20,15 @@ pub const RETRY: Duration = Duration::from_secs(10);
 pub const RELEASES_URL: &str = "https://github.com/maliquem/Prisma/releases";
 /// Quanto quem pede um convite espera pela resposta do Prisma.
 const INVITE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Quanto quem pergunta as pastas de captura espera pela resposta do Prisma.
+const CAPTURE_DIRS_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Prazos de resposta dos pedidos que esperam o Prisma (os testes usam prazos curtos).
+#[derive(Clone, Copy)]
+struct Timeouts {
+    invite: Duration,
+    capture_dirs: Duration,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,16 +55,18 @@ pub enum PrismaError {
 }
 
 type InviteResult = Result<(String, String), PrismaError>;
+type CaptureDirsResult = Result<(PathBuf, PathBuf), PrismaError>;
 
 enum Cmd {
     Send(Request),
     Invite(mpsc::Sender<InviteResult>),
+    CaptureDirs(mpsc::Sender<CaptureDirsResult>),
 }
 
 pub struct PrismaBridge {
     tx: mpsc::Sender<Cmd>,
     status: Arc<Mutex<PrismaStatus>>,
-    invite_timeout: Duration,
+    timeouts: Timeouts,
 }
 
 impl PrismaBridge {
@@ -65,15 +77,34 @@ impl PrismaBridge {
         retry: Duration,
         sink: EventSink,
     ) -> Arc<PrismaBridge> {
-        Self::start_with(pipe, app_version, retry, INVITE_TIMEOUT, sink)
+        let timeouts = Timeouts {
+            invite: INVITE_TIMEOUT,
+            capture_dirs: CAPTURE_DIRS_TIMEOUT,
+        };
+        Self::start_with(pipe, app_version, retry, timeouts, sink)
     }
 
-    /// Como `start`, com o prazo do convite à escolha (os testes usam um curto).
+    /// Só para testes de fora deste módulo: `start` com o prazo do `capture_dirs` à escolha.
+    #[cfg(test)]
+    pub(crate) fn start_with_capture_timeout(
+        pipe: String,
+        retry: Duration,
+        capture_dirs: Duration,
+        sink: EventSink,
+    ) -> Arc<PrismaBridge> {
+        let timeouts = Timeouts {
+            invite: INVITE_TIMEOUT,
+            capture_dirs,
+        };
+        Self::start_with(pipe, "0.1.0".into(), retry, timeouts, sink)
+    }
+
+    /// Como `start`, com os prazos à escolha (os testes usam prazos curtos).
     fn start_with(
         pipe: String,
         app_version: String,
         retry: Duration,
-        invite_timeout: Duration,
+        timeouts: Timeouts,
         sink: EventSink,
     ) -> Arc<PrismaBridge> {
         let (tx, rx) = mpsc::channel();
@@ -81,22 +112,12 @@ impl PrismaBridge {
         let shared = status.clone();
         thread::Builder::new()
             .name("prisma-bridge".into())
-            .spawn(move || {
-                run(
-                    &pipe,
-                    &app_version,
-                    retry,
-                    invite_timeout,
-                    &rx,
-                    &shared,
-                    &sink,
-                )
-            })
+            .spawn(move || run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink))
             .expect("não consegui criar a thread da ponte com o Prisma");
         Arc::new(PrismaBridge {
             tx,
             status,
-            invite_timeout,
+            timeouts,
         })
     }
 
@@ -161,7 +182,25 @@ impl PrismaBridge {
         self.tx
             .send(Cmd::Invite(otx))
             .map_err(|_| PrismaError::Unavailable)?;
-        match orx.recv_timeout(self.invite_timeout) {
+        match orx.recv_timeout(self.timeouts.invite) {
+            Ok(r) => r,
+            Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
+            Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
+        }
+    }
+
+    /// Pergunta ao Prisma onde guarda capturas e replays: `(capturas, replays)`. Bloqueia até
+    /// 5 s (chame fora da thread da interface); sem resposta no prazo, `Failed("timeout")` e a
+    /// ponte larga a conexão para tentar de novo, como no convite.
+    pub fn capture_dirs(&self) -> Result<(PathBuf, PathBuf), PrismaError> {
+        if !self.has(cap::CAPTURE_DIRS) {
+            return Err(PrismaError::Unavailable);
+        }
+        let (otx, orx) = mpsc::channel();
+        self.tx
+            .send(Cmd::CaptureDirs(otx))
+            .map_err(|_| PrismaError::Unavailable)?;
+        match orx.recv_timeout(self.timeouts.capture_dirs) {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
             Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
@@ -197,8 +236,14 @@ fn allow_foreground() {
 
 /// Responde um comando quando não há conexão.
 fn refuse(cmd: Cmd) {
-    if let Cmd::Invite(reply) = cmd {
-        let _ = reply.send(Err(PrismaError::Unavailable));
+    match cmd {
+        Cmd::Invite(reply) => {
+            let _ = reply.send(Err(PrismaError::Unavailable));
+        }
+        Cmd::CaptureDirs(reply) => {
+            let _ = reply.send(Err(PrismaError::Unavailable));
+        }
+        Cmd::Send(_) => {}
     }
 }
 
@@ -221,7 +266,7 @@ fn run(
     _pipe: &str,
     _app_version: &str,
     retry: Duration,
-    _invite_timeout: Duration,
+    _timeouts: Timeouts,
     rx: &mpsc::Receiver<Cmd>,
     _shared: &Mutex<PrismaStatus>,
     _sink: &EventSink,
@@ -234,7 +279,7 @@ fn run(
     pipe: &str,
     app_version: &str,
     retry: Duration,
-    invite_timeout: Duration,
+    timeouts: Timeouts,
     rx: &mpsc::Receiver<Cmd>,
     shared: &Mutex<PrismaStatus>,
     sink: &EventSink,
@@ -263,7 +308,7 @@ fn run(
                 caps: caps.caps.clone(),
             },
         );
-        let keep = serve_connection(&mut client, retry, invite_timeout, rx);
+        let keep = serve_connection(&mut client, retry, timeouts, rx);
         tracing::info!("conexão com o Prisma encerrada");
         publish(shared, sink, PrismaStatus::default());
         if !keep {
@@ -277,7 +322,7 @@ fn run(
 fn serve_connection(
     client: &mut prisma_link::Client,
     retry: Duration,
-    invite_timeout: Duration,
+    timeouts: Timeouts,
     rx: &mpsc::Receiver<Cmd>,
 ) -> bool {
     use prisma_link::Reply;
@@ -296,7 +341,7 @@ fn serve_connection(
                     let _ = reply.send(Err(PrismaError::Unavailable));
                     return true;
                 }
-                let deadline = Instant::now() + invite_timeout;
+                let deadline = Instant::now() + timeouts.invite;
                 loop {
                     let left = deadline.saturating_duration_since(Instant::now());
                     match client.recv_timeout(left) {
@@ -319,6 +364,31 @@ fn serve_connection(
                             let _ = reply.send(Err(PrismaError::Unavailable));
                             return true;
                         }
+                    }
+                }
+            }
+            Ok(Cmd::CaptureDirs(reply)) => {
+                if client.send(&Request::CaptureDirs).is_err() {
+                    let _ = reply.send(Err(PrismaError::Unavailable));
+                    return true;
+                }
+                match client.recv_timeout(timeouts.capture_dirs) {
+                    Ok(Reply::CaptureDirs { shots, replays }) => {
+                        let _ = reply.send(Ok((PathBuf::from(shots), PathBuf::from(replays))));
+                    }
+                    // O `Client` já pula `Reply::Unknown`; qualquer outra resposta é
+                    // inesperada (o Prisma responde na hora, não há o que esperar).
+                    Ok(_) => {
+                        let _ = reply.send(Err(PrismaError::Failed("unexpected reply".into())));
+                    }
+                    // Sem resposta no prazo: larga a conexão, como no convite.
+                    Err(e) if e.kind() == ErrorKind::TimedOut => {
+                        let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                        return true;
+                    }
+                    Err(_) => {
+                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        return true;
                     }
                 }
             }
@@ -394,15 +464,27 @@ mod tests {
     type Events = Arc<Mutex<Vec<CoreEvent>>>;
 
     fn bridge(name: &str) -> (Arc<PrismaBridge>, Events) {
-        bridge_with(name, INVITE_TIMEOUT)
+        bridge_with(name, INVITE_TIMEOUT, CAPTURE_DIRS_TIMEOUT)
     }
 
-    fn bridge_with(name: &str, invite_timeout: Duration) -> (Arc<PrismaBridge>, Events) {
+    fn bridge_with(
+        name: &str,
+        invite_timeout: Duration,
+        capture_timeout: Duration,
+    ) -> (Arc<PrismaBridge>, Events) {
         let events: Events = Arc::new(Mutex::new(Vec::new()));
         let e = events.clone();
         let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
-        let b =
-            PrismaBridge::start_with(name.to_owned(), "0.1.0".into(), FAST, invite_timeout, sink);
+        let b = PrismaBridge::start_with(
+            name.to_owned(),
+            "0.1.0".into(),
+            FAST,
+            Timeouts {
+                invite: invite_timeout,
+                capture_dirs: capture_timeout,
+            },
+            sink,
+        );
         (b, events)
     }
 
@@ -592,7 +674,7 @@ mod tests {
     #[test]
     fn unanswered_invite_times_out_and_drops_connection() {
         let (name, rx) = spawn_server(&["share_invite", "save_replay"], |_| None);
-        let (b, events) = bridge_with(&name, Duration::from_millis(300));
+        let (b, events) = bridge_with(&name, Duration::from_millis(300), CAPTURE_DIRS_TIMEOUT);
         wait_until("conectar", || !statuses(&events).is_empty());
         let start = Instant::now();
         assert_eq!(b.share_invite(), Err(PrismaError::Failed("timeout".into())));
@@ -605,6 +687,72 @@ mod tests {
         assert_eq!(all[1], PrismaStatus::default());
         assert!(all[2].connected, "{all:?}");
         // A thread não ficou presa: comandos voltam a chegar.
+        assert_eq!(b.save_replay(), Ok(()));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::SaveReplay);
+    }
+
+    fn dirs_reply() -> Option<Reply> {
+        Some(Reply::CaptureDirs {
+            shots: r"C:\Videos\Prisma".into(),
+            replays: r"D:\Replays".into(),
+        })
+    }
+
+    #[test]
+    fn capture_dirs_answered() {
+        let (name, rx) = spawn_server(&["capture_dirs"], |req| match req {
+            Request::CaptureDirs => dirs_reply(),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(
+            b.capture_dirs(),
+            Ok((
+                PathBuf::from(r"C:\Videos\Prisma"),
+                PathBuf::from(r"D:\Replays")
+            ))
+        );
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::CaptureDirs);
+    }
+
+    #[test]
+    fn capture_dirs_without_cap_is_unavailable() {
+        let (name, rx) = spawn_server(&["share_invite"], |_| dirs_reply());
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(b.capture_dirs(), Err(PrismaError::Unavailable));
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
+    fn capture_dirs_unexpected_reply_fails() {
+        let (name, _rx) = spawn_server(&["capture_dirs"], |req| match req {
+            Request::CaptureDirs => Some(Reply::ShareInviteFailed { reason: "x".into() }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(
+            b.capture_dirs(),
+            Err(PrismaError::Failed("unexpected reply".into()))
+        );
+    }
+
+    #[test]
+    fn capture_dirs_timeout_reconnects() {
+        let (name, rx) = spawn_server(&["capture_dirs", "save_replay"], |_| None);
+        let (b, events) = bridge_with(&name, INVITE_TIMEOUT, Duration::from_millis(300));
+        wait_until("conectar", || !statuses(&events).is_empty());
+        let start = Instant::now();
+        assert_eq!(b.capture_dirs(), Err(PrismaError::Failed("timeout".into())));
+        assert!(start.elapsed() < WAIT);
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::CaptureDirs);
+        wait_until("cair e reconectar", || statuses(&events).len() >= 3);
+        let all = statuses(&events);
+        assert!(all[0].connected, "{all:?}");
+        assert_eq!(all[1], PrismaStatus::default());
+        assert!(all[2].connected, "{all:?}");
         assert_eq!(b.save_replay(), Ok(()));
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::SaveReplay);
     }

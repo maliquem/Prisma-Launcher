@@ -18,6 +18,8 @@ pub struct AppState {
     pub core: Arc<Core>,
     /// Há uma atualização da biblioteca em andamento?
     pub refreshing: Arc<AtomicBool>,
+    /// Há uma busca de conquistas de todos os jogos em andamento?
+    pub achievements_refreshing: Arc<AtomicBool>,
     /// Mantém o log em arquivo vivo até o fim do programa.
     pub _log_guard: Option<WorkerGuard>,
 }
@@ -62,6 +64,32 @@ pub fn emit_core_event(app: &AppHandle, event: CoreEvent) {
     }
 }
 
+/// Trabalho que um evento do núcleo pede além de ser repassado à interface.
+#[derive(Debug, PartialEq, Eq)]
+pub enum FollowUp {
+    /// Buscar de novo as conquistas deste jogo.
+    Achievements(i64),
+}
+
+/// Decide, sem efeito colateral, o que um evento pede em segundo plano.
+pub fn follow_up(ev: &CoreEvent) -> Option<FollowUp> {
+    match ev {
+        CoreEvent::SessionEnded { game_id, .. } => Some(FollowUp::Achievements(*game_id)),
+        _ => None,
+    }
+}
+
+/// Executa o trabalho pedido por `follow_up` fora do callback de eventos, que não pode bloquear.
+pub fn spawn_follow_up(core: Arc<Core>, work: FollowUp) {
+    tauri::async_runtime::spawn(async move {
+        match work {
+            FollowUp::Achievements(id) => {
+                core.refresh_achievements(Some(id)).await;
+            }
+        }
+    });
+}
+
 /// Marca de "atualizando"; solta a marca ao sair de escopo, mesmo se a tarefa falhar.
 pub struct RefreshGuard(Arc<AtomicBool>);
 
@@ -82,26 +110,62 @@ impl Drop for RefreshGuard {
     }
 }
 
-/// Importa as fontes e depois busca metadados numa tarefa em segundo plano, entre os
-/// eventos `refreshStarted` e `refreshFinished`. Se já houver uma atualização em curso,
-/// não faz nada nem emite eventos e devolve `false`.
-pub fn spawn_refresh(app: &AppHandle, core: Arc<Core>, refreshing: &Arc<AtomicBool>) -> bool {
+/// Importa as fontes, busca metadados e paletas numa tarefa em segundo plano, entre os
+/// eventos `refreshStarted` e `refreshFinished`; depois dispara a busca de conquistas de todos
+/// os jogos como tarefa à parte, para ela não prender a marca de "atualizando". Se já houver
+/// uma atualização em curso, não faz nada nem emite eventos e devolve `false`.
+pub fn spawn_refresh(
+    app: &AppHandle,
+    core: Arc<Core>,
+    refreshing: &Arc<AtomicBool>,
+    achievements_refreshing: &Arc<AtomicBool>,
+) -> bool {
     let Some(guard) = RefreshGuard::try_start(refreshing) else {
         return false;
     };
     let app = app.clone();
+    let achievements_refreshing = achievements_refreshing.clone();
     tauri::async_runtime::spawn(async move {
         emit_core_event(&app, CoreEvent::RefreshStarted);
         let importer = core.clone();
-        match tauri::async_runtime::spawn_blocking(move || importer.import_library()).await {
+        let imported = match tauri::async_runtime::spawn_blocking(move || importer.import_library())
+            .await
+        {
             Ok(()) => {
                 core.process_metadata().await;
+                let palettes = core.clone();
+                if let Err(e) =
+                    tauri::async_runtime::spawn_blocking(move || palettes.backfill_palettes()).await
+                {
+                    tracing::error!("palette task failed: {e}");
+                }
+                true
             }
-            Err(e) => tracing::error!("import task failed: {e}"),
-        }
+            Err(e) => {
+                tracing::error!("import task failed: {e}");
+                false
+            }
+        };
         // Solta a marca antes do aviso, para que a interface possa pedir outra logo em seguida.
         drop(guard);
         emit_core_event(&app, CoreEvent::RefreshFinished);
+        if imported {
+            spawn_all_achievements(core, &achievements_refreshing);
+        }
+    });
+    true
+}
+
+/// Busca as conquistas de todos os jogos numa tarefa própria. Duas buscas completas nunca se
+/// sobrepõem: com uma em andamento, o pedido é ignorado e devolve `false`.
+pub fn spawn_all_achievements(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>) -> bool {
+    let Some(guard) = RefreshGuard::try_start(achievements_refreshing) else {
+        tracing::debug!("achievements refresh already running; request skipped");
+        return false;
+    };
+    tauri::async_runtime::spawn(async move {
+        core.refresh_achievements(None).await;
+        drop(guard);
     });
     true
 }
@@ -109,6 +173,28 @@ pub fn spawn_refresh(app: &AppHandle, core: Arc<Core>, refreshing: &Arc<AtomicBo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_end_requests_achievement_refresh() {
+        let ended = CoreEvent::SessionEnded {
+            game_id: 7,
+            seconds: 60,
+        };
+        assert!(matches!(follow_up(&ended), Some(FollowUp::Achievements(7))));
+        assert!(follow_up(&CoreEvent::RefreshFinished).is_none());
+    }
+
+    #[test]
+    fn achievements_pass_has_its_own_mark() {
+        let library = Arc::new(AtomicBool::new(false));
+        let achievements = Arc::new(AtomicBool::new(false));
+        let _lib = RefreshGuard::try_start(&library).expect("library refresh starts");
+        let first =
+            RefreshGuard::try_start(&achievements).expect("achievements run beside the library");
+        assert!(RefreshGuard::try_start(&achievements).is_none());
+        drop(first);
+        assert!(RefreshGuard::try_start(&achievements).is_some());
+    }
 
     #[test]
     fn only_one_refresh_at_a_time() {

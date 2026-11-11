@@ -84,6 +84,7 @@ impl MetadataProvider for GogStore {
         Ok(Fetched {
             text,
             art: Vec::new(),
+            ..Default::default()
         })
     }
 }

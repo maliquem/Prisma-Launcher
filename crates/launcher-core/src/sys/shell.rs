@@ -20,6 +20,9 @@ impl Shell for WinShell {
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
         use windows::core::{HSTRING, w};
         let uri = HSTRING::from(uri);
+        // Pode rodar numa thread do pool de bloqueio, sem COM: a documentação do
+        // `ShellExecuteW` pede COM iniciado (apartamento único) antes da chamada.
+        let _com = crate::sys::thumbs::Com::init();
         // SAFETY: os argumentos são strings terminadas em nulo, válidas durante a chamada.
         let result = unsafe { ShellExecuteW(None, w!("open"), &uri, None, None, SW_SHOWNORMAL) };
         // Valores até 32 indicam erro, e o código vem no próprio retorno (não em GetLastError).

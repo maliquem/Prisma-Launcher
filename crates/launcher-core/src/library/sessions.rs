@@ -75,6 +75,18 @@ impl Sessions {
         })
     }
 
+    /// Janelas `(início, fim)` de todas as sessões do jogo; a aberta termina em `now`.
+    pub fn windows(db: &Db, game_id: i64, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT started_at, COALESCE(ended_at, ?2) FROM play_sessions
+                 WHERE game_id = ?1 ORDER BY started_at",
+            )?
+            .query_map(params![game_id, now], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+        })
+    }
+
     /// Fecha sessões que ficaram abertas (launcher morto) em `last_seen_at`,
     /// sem somar o tempo em que o launcher esteve fechado.
     pub fn recover(db: &Db) -> Result<usize, DbError> {

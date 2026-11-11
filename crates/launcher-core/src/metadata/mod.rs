@@ -105,7 +105,12 @@ pub struct Fetched {
     pub text: Vec<(Field, String)>,
     /// URL ou caminho local.
     pub art: Vec<(ArtKind, String)>,
+    /// URLs de capturas oficiais, em ordem de exibição (no máximo [`MAX_SCREENSHOTS`]).
+    pub screenshots: Vec<String>,
 }
+
+/// Quantas capturas oficiais cada provedor entrega no máximo.
+pub const MAX_SCREENSHOTS: usize = 12;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {

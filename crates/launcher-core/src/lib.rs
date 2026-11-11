@@ -1,6 +1,8 @@
 //! Núcleo do Prisma Launcher: biblioteca, fontes, metadados, mídia e sessões de jogo.
 //! Não depende do Tauri; `Core` é a fachada que `src-tauri` expõe como comandos.
 
+pub mod achievements;
+pub mod captures;
 pub mod clock;
 pub mod events;
 pub mod launch;
@@ -16,7 +18,7 @@ pub mod sys;
 pub use logging::init_logging;
 pub use prisma_link::Page;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -24,13 +26,17 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use achievements::steam::{STEAM_API_BASE_URL, SteamAchievements};
+use achievements::{AchievementSource, AchievementStore, AchievementsView};
+use captures::scan::{self, FileEntry};
+use captures::{Capture, CaptureKind, CaptureOrigin, mp4};
 use clock::Clock;
 use events::{CoreEvent, EventSink};
 use launch::Tracker;
 use library::{
     Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings,
 };
-use media::{MediaCache, MediaStore};
+use media::{MediaCache, MediaStore, ScreenshotStore};
 use metadata::{
     ArtKind, Candidate, Field, GOG_BASE_URL, GogStore, Http, IGDB_API_URL, IGDB_TOKEN_URL, Igdb,
     MetadataProvider, MetadataQueue, MetadataStore, ProviderError, QueueError,
@@ -40,18 +46,35 @@ use paths::Paths;
 use prisma::{PrismaBridge, PrismaError, PrismaStatus};
 use sources::import::{ImportError, import_all};
 use sources::manual::{manual_entry, scan_folder};
-use sources::steam::steam_root;
+use sources::steam::{active_account, steam_root};
 use sources::{ImportedGame, Source, SourceError, SourceId};
-use sys::credentials::{Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAMGRIDDB};
+use sys::credentials::{
+    Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAM_WEB_API, KEY_STEAMGRIDDB,
+};
 use sys::processes::ProcessLister;
 use sys::registry::{Hive, RegistryReader};
 use sys::shell::Shell;
+use sys::thumbs::Thumbnailer;
 
 /// Quantas sessões recentes `get_game` devolve.
 const RECENT_SESSIONS: usize = 10;
 
+/// Miniaturas de capturas do jogador feitas por chamada de `prepare_captures`.
+const MAX_CAPTURE_THUMBS: usize = 24;
+/// Capturas oficiais baixadas por chamada de `prepare_captures`.
+const MAX_OFFICIAL_DOWNLOADS: usize = 12;
+/// Largura das miniaturas de captura.
+const CAPTURE_THUMB_WIDTH: u32 = 320;
+/// Última resposta `CaptureDirs` do Prisma, em JSON (`{"shots": …, "replays": …}`).
+const PRISMA_CAPTURE_DIRS_KEY: &str = "prisma.capture_dirs";
+
 /// Chaves de credencial que o launcher aceita guardar.
-const CREDENTIAL_KEYS: [&str; 3] = [KEY_STEAMGRIDDB, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET];
+const CREDENTIAL_KEYS: [&str; 4] = [
+    KEY_STEAMGRIDDB,
+    KEY_IGDB_CLIENT_ID,
+    KEY_IGDB_CLIENT_SECRET,
+    KEY_STEAM_WEB_API,
+];
 
 /// Erro da fachada. Cada variante vira um código estável para a interface:
 /// `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`,
@@ -132,6 +155,8 @@ pub struct GameDetail {
     pub game: Game,
     pub text: HashMap<Field, String>,
     pub art: HashMap<ArtKind, ArtFile>,
+    /// Três cores da arte (fundo, senão capa); `None` se não há arte colorida.
+    pub palette: Option<media::Palette>,
     pub sessions: Vec<SessionInfo>,
     pub overrides: HashMap<String, String>,
 }
@@ -147,6 +172,10 @@ pub struct CoreDeps {
     pub epic_manifests: Option<PathBuf>,
     /// Pipe do Prisma; `None` deixa a ponte desligada.
     pub prisma_pipe: Option<String>,
+    /// Miniaturas das capturas do jogador.
+    pub thumbnailer: Arc<dyn Thumbnailer>,
+    /// Pasta Vídeos do usuário (o Game Bar grava em `Captures` dentro dela).
+    pub videos_dir: Option<PathBuf>,
 }
 
 impl CoreDeps {
@@ -160,6 +189,8 @@ impl CoreDeps {
             processes: Arc::new(sys::processes::SysinfoProcesses::new()),
             epic_manifests: None,
             prisma_pipe: prisma_link::default_pipe_name().ok(),
+            thumbnailer: Arc::new(sys::thumbs::ShellThumbnailer),
+            videos_dir: sys::thumbs::videos_folder(),
         }
     }
 }
@@ -180,6 +211,17 @@ pub struct Core {
     tracker: Mutex<Tracker>,
     registry: Arc<dyn RegistryReader>,
     prisma: Option<Arc<PrismaBridge>>,
+    achievement_sources: Vec<Arc<dyn AchievementSource>>,
+    /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
+    /// miniaturas de captura (`cap-…`).
+    media: MediaCache,
+    thumbnailer: Arc<dyn Thumbnailer>,
+    videos_dir: Option<PathBuf>,
+    /// Miniaturas e downloads de captura que falharam nesta execução; não são tentados de novo
+    /// até o launcher reabrir.
+    capture_failures: Mutex<HashSet<String>>,
+    /// O `Http` sem intervalo que os provedores de metadados também usam.
+    http: Arc<Http>,
 }
 
 /// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
@@ -219,6 +261,55 @@ fn build_providers(
         Arc::new(SteamStore::new(http.clone(), STEAM_STORE_BASE_URL)),
         Arc::new(GogStore::new(http.clone(), GOG_BASE_URL)),
     ]
+}
+
+/// Extensões de imagem aceitas para arquivos baixados.
+const DOWNLOAD_EXTS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
+
+/// Extensão do arquivo pelo último segmento do caminho da URL, em minúsculas, só se for de
+/// imagem; `jpg` em todos os outros casos. A URL vem de fora: a extensão nunca pode virar a de
+/// um executável que a interface abriria depois.
+fn url_ext(url: &str) -> &'static str {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return "jpg";
+    };
+    let name = parsed
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .unwrap_or("");
+    let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    DOWNLOAD_EXTS
+        .into_iter()
+        .find(|e| ext.eq_ignore_ascii_case(e))
+        .unwrap_or("jpg")
+}
+
+/// Chave da miniatura de uma captura do jogador: muda quando o arquivo é trocado.
+fn thumb_key(f: &FileEntry) -> String {
+    format!("{}|{}|{}", f.path.display(), f.modified, f.size)
+}
+
+/// Chaves das falhas lembradas; o prefixo separa os três tipos.
+fn player_failure_key(thumb_key: &str) -> String {
+    format!("cap|{thumb_key}")
+}
+
+fn download_failure_key(url: &str) -> String {
+    format!("url|{url}")
+}
+
+fn shot_thumb_key(path: &Path) -> String {
+    format!("shot|{}", path.display())
+}
+
+/// Caminho comparável: no Windows, sem diferença de maiúsculas nem de tipo de barra.
+fn path_key(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    if cfg!(windows) {
+        s.replace('/', "\\").to_lowercase()
+    } else {
+        s.into_owned()
+    }
 }
 
 fn non_blank<'a>(value: &'a str, what: &str) -> Result<&'a str, CoreError> {
@@ -303,9 +394,21 @@ impl Core {
             processes,
             epic_manifests,
             prisma_pipe,
+            thumbnailer,
+            videos_dir,
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
-        let providers = build_providers(steam_root(registry.as_ref()), &credentials, &clock, &http);
+        let steam_dir = steam_root(registry.as_ref());
+        let providers = build_providers(steam_dir.clone(), &credentials, &clock, &http);
+        let achievement_sources: Vec<Arc<dyn AchievementSource>> =
+            vec![Arc::new(SteamAchievements::new(
+                steam_dir,
+                Arc::new(Http::new(Duration::from_millis(250))),
+                credentials.clone(),
+                STEAM_API_BASE_URL,
+            ))];
+        let media = MediaCache::new(paths.media.clone());
+        let shared_http = http.clone();
         let queue = MetadataQueue::new(
             db.clone(),
             providers,
@@ -361,7 +464,421 @@ impl Core {
             tracker: Mutex::new(tracker),
             registry,
             prisma,
+            achievement_sources,
+            media,
+            thumbnailer,
+            videos_dir,
+            capture_failures: Mutex::new(HashSet::new()),
+            http: shared_http,
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_achievement_sources(&mut self, s: Vec<Arc<dyn AchievementSource>>) {
+        self.achievement_sources = s;
+    }
+
+    // --- Conquistas ---
+
+    pub fn achievements(&self, id: i64) -> Result<AchievementsView, CoreError> {
+        self.game(id)?;
+        Ok(AchievementStore::view(&self.db, id)?)
+    }
+
+    /// Atualiza as conquistas de todos os jogos (ou só de `only`) que alguma fonte atende, um
+    /// jogo por vez, e baixa os ícones que faltam. Erro de fonte é registrado e a fonte é pulada.
+    /// Emite `AchievementsUpdated` por jogo que mudou. Devolve quantos jogos mudaram.
+    pub async fn refresh_achievements(&self, only: Option<i64>) -> usize {
+        let games = match only {
+            Some(id) => Games::get(&self.db, id)
+                .ok()
+                .flatten()
+                .into_iter()
+                .collect(),
+            None => Games::list(&self.db).unwrap_or_default(),
+        };
+        let lang = Settings::get(&self.db, "lang")
+            .ok()
+            .flatten()
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or_else(|| "en".to_string());
+        let mut updated = 0;
+        for game in games {
+            let mut changed = false;
+            let mut handled = false;
+            for source in self.achievement_sources.iter().filter(|s| s.handles(&game)) {
+                handled = true;
+                let set = match source.fetch(&game, &lang).await {
+                    Ok(Some(set)) => set,
+                    Ok(None) => continue,
+                    Err(e) => {
+                        tracing::warn!(game = game.id, source = source.name(), error = %e,
+                            "falha ao buscar conquistas");
+                        continue;
+                    }
+                };
+                match AchievementStore::save(&self.db, game.id, source.name(), &set) {
+                    Ok(c) => changed |= c,
+                    Err(e) => {
+                        tracing::warn!(game = game.id, error = %e, "falha ao gravar conquistas");
+                    }
+                }
+            }
+            if !handled {
+                continue;
+            }
+            changed |= self.download_achievement_icons(game.id).await;
+            if changed {
+                updated += 1;
+                (self.sink)(CoreEvent::AchievementsUpdated { game_id: game.id });
+            }
+        }
+        updated
+    }
+
+    /// Baixa os ícones sem arquivo; devolve se algum foi gravado.
+    async fn download_achievement_icons(&self, game_id: i64) -> bool {
+        let missing = match AchievementStore::missing_icons(&self.db, game_id) {
+            Ok(m) => m,
+            Err(e) => {
+                tracing::warn!(game = game_id, error = %e, "falha ao listar ícones");
+                return false;
+            }
+        };
+        let mut stored = false;
+        for (source, api_name, url, locked) in missing {
+            let bytes = match self.http.get_bytes(&url).await {
+                Ok(b) => b,
+                Err(e) => {
+                    tracing::warn!(game = game_id, api_name, error = %e,
+                        "falha ao baixar ícone de conquista");
+                    continue;
+                }
+            };
+            let path = match self.media.store_file(game_id, "ach", &bytes, url_ext(&url)) {
+                Ok(p) => p,
+                Err(e) => {
+                    tracing::warn!(game = game_id, api_name, error = %e,
+                        "falha ao gravar ícone de conquista");
+                    continue;
+                }
+            };
+            match AchievementStore::set_icon(&self.db, game_id, &source, &api_name, locked, &path) {
+                Ok(()) => stored = true,
+                Err(e) => tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone"),
+            }
+        }
+        stored
+    }
+
+    // --- Capturas ---
+
+    /// Capturas do jogo: as do jogador (pasta da Steam do jogo; Game Bar e Prisma ligados pelas
+    /// sessões), da mais recente para a mais antiga, e depois as oficiais. `thumb_path` só vem
+    /// quando a miniatura já existe (`prepare_captures` as cria); vídeos trazem a duração.
+    pub fn captures(&self, id: i64) -> Result<Vec<Capture>, CoreError> {
+        let game = self.game(id)?;
+        let player = self.player_captures(&game)?;
+        let thumbs: HashMap<PathBuf, PathBuf> = player
+            .iter()
+            .filter_map(|(_, f)| Some((f.path.clone(), self.media.thumb_for(id, &thumb_key(f))?)))
+            .collect();
+        let mut list = captures::merge(player, ScreenshotStore::list(&self.db, id)?);
+        for c in list
+            .iter_mut()
+            .filter(|c| c.origin != CaptureOrigin::Official)
+        {
+            let Some(path) = c.path.as_ref() else {
+                continue;
+            };
+            c.thumb_path = thumbs.get(path).cloned();
+            if c.kind == CaptureKind::Video {
+                c.duration_secs = mp4::duration_secs(path);
+            }
+        }
+        Ok(list)
+    }
+
+    /// Baixa até 12 capturas oficiais ainda sem arquivo (com miniatura de 320 px) e cria até 24
+    /// miniaturas de capturas do jogador que faltam, das mais recentes para as mais antigas.
+    /// Emite `CapturesUpdated` se fez alguma coisa e devolve quantos itens fez.
+    ///
+    /// Bloqueia até 5 s perguntando ao Prisma pelas pastas de captura (Ruling R19): chame de uma
+    /// thread de bloqueio (`block_on` dentro de `spawn_blocking`), nunca da thread da interface
+    /// nem direto num executor assíncrono.
+    pub async fn prepare_captures(&self, id: i64) -> usize {
+        let game = match self.game(id) {
+            Ok(g) => g,
+            Err(e) => {
+                tracing::warn!(game = id, error = %e, "capturas: jogo indisponível");
+                return 0;
+            }
+        };
+        let done = self.download_official_shots(id).await + self.make_capture_thumbs(&game).await;
+        if done > 0 {
+            (self.sink)(CoreEvent::CapturesUpdated { game_id: id });
+        }
+        done
+    }
+
+    /// Abre uma captura no programa padrão. Só aceita um caminho que `captures(id)` lista, para
+    /// que a interface não abra um arquivo qualquer.
+    pub fn open_capture(&self, id: i64, path: &Path) -> Result<(), CoreError> {
+        let wanted = path_key(path);
+        let listed = self
+            .captures(id)?
+            .into_iter()
+            .filter_map(|c| c.path)
+            .find(|p| path_key(p) == wanted)
+            .ok_or_else(|| {
+                CoreError::InvalidArgument(format!(
+                    "not a capture of game {id}: {}",
+                    path.display()
+                ))
+            })?;
+        // Segunda barreira: só abre arquivo com extensão de captura, venha de onde vier.
+        if !scan::is_accepted(&listed) {
+            return Err(CoreError::InvalidArgument(format!(
+                "not a capture file: {}",
+                listed.display()
+            )));
+        }
+        self.shell
+            .open_uri(&listed.to_string_lossy())
+            .map_err(CoreError::Io)
+    }
+
+    /// Pastas de captura do Prisma, sem repetição. Com a ponte conectada e a capacidade
+    /// `capture_dirs`, pergunta ao Prisma e guarda a resposta em `prisma.capture_dirs`; sem ela,
+    /// ou se falhar, usa a última resposta guardada; sem nada guardado,
+    /// `%USERPROFILE%\Videos\Prisma`. Bloqueia até 5 s: chame fora da thread da interface.
+    fn prisma_capture_dirs(&self) -> Vec<PathBuf> {
+        #[derive(serde::Serialize, serde::Deserialize)]
+        struct Dirs {
+            shots: Option<PathBuf>,
+            replays: Option<PathBuf>,
+        }
+        let asked = self
+            .prisma
+            .as_ref()
+            .and_then(|bridge| bridge.capture_dirs().ok())
+            .map(|(shots, replays)| Dirs {
+                shots: Some(shots),
+                replays: Some(replays),
+            });
+        if let Some(dirs) = &asked
+            && let Ok(json) = serde_json::to_string(dirs)
+        {
+            // Só cache: se não gravar, a resposta de agora ainda vale.
+            let _ = Settings::set(&self.db, PRISMA_CAPTURE_DIRS_KEY, &json);
+        }
+        let dirs = asked.or_else(|| {
+            Settings::get(&self.db, PRISMA_CAPTURE_DIRS_KEY)
+                .ok()
+                .flatten()
+                .and_then(|json| serde_json::from_str::<Dirs>(&json).ok())
+        });
+        let mut seen = HashSet::new();
+        let found: Vec<PathBuf> = dirs
+            .into_iter()
+            .flat_map(|d| [d.shots, d.replays])
+            .flatten()
+            .filter(|p| !p.as_os_str().is_empty() && seen.insert(path_key(p)))
+            .collect();
+        if !found.is_empty() {
+            return found;
+        }
+        std::env::var_os("USERPROFILE")
+            .map(|home| PathBuf::from(home).join("Videos").join("Prisma"))
+            .into_iter()
+            .collect()
+    }
+
+    /// Arquivos do jogador ligados ao jogo: a pasta da Steam do jogo inteira (só jogos da Steam)
+    /// e, filtrados pelas sessões, os do Game Bar e do Prisma. Pasta repetida entra uma vez só.
+    fn player_captures(&self, game: &Game) -> Result<Vec<(CaptureOrigin, FileEntry)>, CoreError> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        if game.source == SourceId::Steam
+            && let Some(root) = steam_root(self.registry.as_ref())
+            && let Some(account) = active_account(&root)
+        {
+            let dir = scan::steam_dir(&root, account, &game.source_id);
+            seen.insert(path_key(&dir));
+            out.extend(
+                scan::list_dir(&dir)
+                    .into_iter()
+                    .map(|f| (CaptureOrigin::Steam, f)),
+            );
+        }
+        let windows = Sessions::windows(&self.db, game.id, self.clock.now())?;
+        if windows.is_empty() {
+            return Ok(out);
+        }
+        let game_bar = scan::game_bar_dir(self.registry.as_ref(), self.videos_dir.as_deref());
+        let dirs = game_bar
+            .into_iter()
+            .map(|d| (CaptureOrigin::GameBar, d))
+            .chain(
+                self.prisma_capture_dirs()
+                    .into_iter()
+                    .map(|d| (CaptureOrigin::Prisma, d)),
+            );
+        for (origin, dir) in dirs {
+            if !seen.insert(path_key(&dir)) {
+                continue;
+            }
+            let files = scan::within_sessions(scan::list_dir(&dir), &windows);
+            out.extend(files.into_iter().map(|f| (origin, f)));
+        }
+        Ok(out)
+    }
+
+    /// Esta chave já falhou nesta execução?
+    fn capture_failed(&self, key: &str) -> bool {
+        self.capture_failures
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(key)
+    }
+
+    fn remember_capture_failure(&self, key: String) {
+        self.capture_failures
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key);
+    }
+
+    /// Capturas oficiais: baixa as que não têm arquivo (como `shot-…`) e faz a miniatura de
+    /// 320 px das que ainda não têm; no máximo 12 tentativas por chamada. URL que não baixa e
+    /// arquivo sem miniatura possível ficam lembrados até o launcher reabrir.
+    async fn download_official_shots(&self, game_id: i64) -> usize {
+        let shots = match ScreenshotStore::list(&self.db, game_id) {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(game = game_id, error = %e, "falha ao listar capturas oficiais");
+                return 0;
+            }
+        };
+        let pending = shots.into_iter().filter(|s| match &s.path {
+            None => !self.capture_failed(&download_failure_key(&s.url)),
+            Some(p) => s.thumb_path.is_none() && !self.capture_failed(&shot_thumb_key(p)),
+        });
+        let mut done = 0;
+        for shot in pending.take(MAX_OFFICIAL_DOWNLOADS) {
+            let downloaded = shot.path.is_none();
+            let (path, bytes) = match shot.path {
+                Some(p) => match std::fs::read(&p) {
+                    Ok(b) => (p, b),
+                    Err(e) => {
+                        tracing::warn!(game = game_id, error = %e,
+                            "captura oficial baixada ilegível");
+                        self.remember_capture_failure(shot_thumb_key(&p));
+                        continue;
+                    }
+                },
+                None => {
+                    let bytes = match self.http.get_bytes(&shot.url).await {
+                        Ok(b) => b,
+                        Err(e) => {
+                            tracing::warn!(game = game_id, url = shot.url, error = %e,
+                                "falha ao baixar captura oficial");
+                            self.remember_capture_failure(download_failure_key(&shot.url));
+                            continue;
+                        }
+                    };
+                    match self
+                        .media
+                        .store_file(game_id, "shot", &bytes, url_ext(&shot.url))
+                    {
+                        Ok(p) => (p, bytes),
+                        Err(e) => {
+                            tracing::warn!(game = game_id, error = %e,
+                                "falha ao gravar captura oficial");
+                            continue;
+                        }
+                    }
+                }
+            };
+            let jpeg =
+                tokio::task::spawn_blocking(move || media::make_thumb(&bytes, CAPTURE_THUMB_WIDTH))
+                    .await
+                    .ok()
+                    .flatten();
+            if jpeg.is_none() {
+                self.remember_capture_failure(shot_thumb_key(&path));
+            }
+            // A chave é o arquivo baixado, que já tem nome pelo conteúdo.
+            let thumb = jpeg.and_then(|jpeg| {
+                self.media
+                    .store_thumb(game_id, &path.to_string_lossy(), &jpeg)
+                    .inspect_err(|e| {
+                        tracing::warn!(game = game_id, error = %e,
+                            "falha ao gravar miniatura de captura oficial");
+                    })
+                    .ok()
+            });
+            if !downloaded && thumb.is_none() {
+                continue;
+            }
+            match ScreenshotStore::set_files(
+                &self.db,
+                game_id,
+                &shot.provider,
+                shot.ord,
+                &path,
+                thumb.as_deref(),
+            ) {
+                Ok(()) => done += 1,
+                Err(e) => tracing::warn!(game = game_id, error = %e,
+                    "falha ao registrar captura oficial"),
+            }
+        }
+        done
+    }
+
+    /// Faz as miniaturas que faltam, das capturas mais recentes para as mais antigas, com no
+    /// máximo 24 tentativas por chamada. Arquivo que o `Thumbnailer` não lê fica lembrado e não é
+    /// tentado de novo até o launcher reabrir.
+    async fn make_capture_thumbs(&self, game: &Game) -> usize {
+        let mut files: Vec<FileEntry> = match self.player_captures(game) {
+            Ok(p) => p.into_iter().map(|(_, f)| f).collect(),
+            Err(e) => {
+                tracing::warn!(game = game.id, error = %e, "falha ao listar capturas");
+                return 0;
+            }
+        };
+        files.sort_by(|a, b| {
+            b.modified
+                .cmp(&a.modified)
+                .then_with(|| a.path.cmp(&b.path))
+        });
+        let pending = files.into_iter().filter_map(|f| {
+            let key = thumb_key(&f);
+            let skip = self.media.thumb_for(game.id, &key).is_some()
+                || self.capture_failed(&player_failure_key(&key));
+            (!skip).then_some((f, key))
+        });
+        let mut made = 0;
+        for (f, key) in pending.take(MAX_CAPTURE_THUMBS) {
+            let thumbnailer = self.thumbnailer.clone();
+            let path = f.path.clone();
+            let jpeg = tokio::task::spawn_blocking(move || {
+                thumbnailer.thumbnail(&path, CAPTURE_THUMB_WIDTH)
+            })
+            .await;
+            let Ok(Some(jpeg)) = jpeg else {
+                tracing::debug!(game = game.id, path = %f.path.display(), "captura sem miniatura");
+                self.remember_capture_failure(player_failure_key(&key));
+                continue;
+            };
+            match self.media.store_thumb(game.id, &key, &jpeg) {
+                Ok(_) => made += 1,
+                Err(e) => tracing::warn!(game = game.id, error = %e,
+                    "falha ao gravar miniatura de captura"),
+            }
+        }
+        made
     }
 
     fn game(&self, id: i64) -> Result<Game, CoreError> {
@@ -397,9 +914,48 @@ impl Core {
             game,
             text: MetadataStore::text(&self.db, id)?,
             art,
+            palette: MediaStore::palette_of(&self.db, id)?,
             sessions: Sessions::recent(&self.db, id, RECENT_SESSIONS)?,
             overrides: Games::overrides(&self.db, id)?,
         })
+    }
+
+    /// Calcula a paleta da mídia antiga (capa e fundo sem paleta), em lotes de 50, e devolve
+    /// quantas linhas tratou. Arquivo ausente ou sem cor vira `'[]'`. Síncrono: chamar em
+    /// `spawn_blocking`.
+    pub fn backfill_palettes(&self) -> usize {
+        const BATCH: usize = 50;
+        let mut done = 0;
+        loop {
+            let pending = match MediaStore::pending_palettes(&self.db, BATCH) {
+                Ok(p) => p,
+                Err(e) => {
+                    tracing::warn!("palette backfill: listing failed: {e}");
+                    return done;
+                }
+            };
+            if pending.is_empty() {
+                return done;
+            }
+            let mut stored = 0;
+            for (game_id, kind, provider, path) in pending {
+                let Some(kind) = ArtKind::parse(&kind) else {
+                    continue;
+                };
+                let palette = std::fs::read(&path)
+                    .ok()
+                    .and_then(|bytes| media::extract(&bytes));
+                match MediaStore::set_palette(&self.db, game_id, kind, &provider, palette.as_ref())
+                {
+                    Ok(()) => stored += 1,
+                    Err(e) => tracing::warn!("palette backfill: game {game_id} failed: {e}"),
+                }
+            }
+            if stored == 0 {
+                return done;
+            }
+            done += stored;
+        }
     }
 
     /// Importa todas as fontes (síncrono; bloqueia em disco e registro). A falha de uma
