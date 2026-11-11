@@ -24,6 +24,8 @@ const initial: ActivityState = {
 
 let state: ActivityState = initial;
 const listeners = new Set<() => void>();
+/** Conta os eventos de início e fim de atualização; protege o retrato lido na abertura. */
+let refreshSeq = 0;
 
 export function getActivity(): ActivityState {
   return state;
@@ -36,6 +38,7 @@ export function updateActivity(f: (s: ActivityState) => ActivityState): void {
 
 export function resetActivity(): void {
   state = initial;
+  refreshSeq = 0;
   listeners.forEach((l) => l());
 }
 
@@ -53,4 +56,29 @@ export function dismissLaunchTimeout(gameId: number): void {
     ...s,
     launchTimedOut: s.launchTimedOut.filter((g) => g !== gameId),
   }));
+}
+
+/** Aplica um evento de início ou fim de atualização. */
+export function setRefreshing(on: boolean): void {
+  refreshSeq += 1;
+  updateActivity((s) =>
+    on
+      ? { ...s, refreshing: true, importFailures: {} }
+      : { ...s, refreshing: false, importing: [] },
+  );
+}
+
+/** Marca para `seedRefreshing`: tire antes de pedir o retrato ao núcleo. */
+export function refreshMark(): number {
+  return refreshSeq;
+}
+
+/**
+ * Semeia "atualizando" com o retrato lido do núcleo na abertura. Se algum evento de início ou
+ * fim chegou depois de `mark`, ele é mais novo que o retrato e vale no lugar dele: assim um
+ * `refreshFinished` que chegue antes da resposta nunca deixa o estado preso em "ocupado".
+ */
+export function seedRefreshing(on: boolean, mark: number): void {
+  if (mark !== refreshSeq || state.refreshing === on) return;
+  updateActivity((s) => ({ ...s, refreshing: on }));
 }

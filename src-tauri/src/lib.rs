@@ -84,6 +84,7 @@ pub fn run() {
             commands::list_games,
             commands::get_game,
             commands::refresh_library,
+            commands::library_activity,
             commands::launch_game,
             commands::set_favorite,
             commands::set_hidden,

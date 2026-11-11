@@ -7,6 +7,7 @@ use launcher_core::Core;
 use launcher_core::events::CoreEvent;
 use launcher_core::launch::POLL_SECS;
 use launcher_core::paths::Paths;
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing_appender::non_blocking::WorkerGuard;
 
@@ -88,6 +89,28 @@ pub fn spawn_follow_up(core: Arc<Core>, work: FollowUp) {
             }
         }
     });
+}
+
+/// Trabalho em segundo plano em curso, lido pela interface ao abrir. Os eventos da
+/// atualização de abertura saem antes de a janela ouvir; este retrato cobre esse intervalo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryActivity {
+    /// Atualização da biblioteca (importação, metadados e paletas) em andamento.
+    pub refreshing: bool,
+    /// Busca de conquistas de todos os jogos em andamento.
+    pub achievements_refreshing: bool,
+}
+
+/// Lê as marcas de atividade sem mexer nelas.
+pub fn library_activity(
+    refreshing: &AtomicBool,
+    achievements_refreshing: &AtomicBool,
+) -> LibraryActivity {
+    LibraryActivity {
+        refreshing: refreshing.load(Ordering::SeqCst),
+        achievements_refreshing: achievements_refreshing.load(Ordering::SeqCst),
+    }
 }
 
 /// Marca de "atualizando"; solta a marca ao sair de escopo, mesmo se a tarefa falhar.
@@ -194,6 +217,42 @@ mod tests {
         assert!(RefreshGuard::try_start(&achievements).is_none());
         drop(first);
         assert!(RefreshGuard::try_start(&achievements).is_some());
+    }
+
+    #[test]
+    fn activity_reflects_running_marks() {
+        let library = Arc::new(AtomicBool::new(false));
+        let achievements = Arc::new(AtomicBool::new(false));
+        assert_eq!(
+            library_activity(&library, &achievements),
+            LibraryActivity {
+                refreshing: false,
+                achievements_refreshing: false
+            }
+        );
+        let guard = RefreshGuard::try_start(&library).expect("refresh starts");
+        let snapshot = library_activity(&library, &achievements);
+        assert!(snapshot.refreshing);
+        assert!(!snapshot.achievements_refreshing);
+        // Ler não toma a marca: outra atualização continua recusada.
+        assert!(RefreshGuard::try_start(&library).is_none());
+        drop(guard);
+        assert!(!library_activity(&library, &achievements).refreshing);
+        let _ach = RefreshGuard::try_start(&achievements).expect("achievements start");
+        assert!(library_activity(&library, &achievements).achievements_refreshing);
+    }
+
+    #[test]
+    fn activity_serializes_in_camel_case() {
+        let json = serde_json::to_value(LibraryActivity {
+            refreshing: true,
+            achievements_refreshing: false,
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "refreshing": true, "achievementsRefreshing": false })
+        );
     }
 
     #[test]

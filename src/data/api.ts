@@ -7,6 +7,7 @@ import type {
   Collection,
   GameDetail,
   GameSummary,
+  LibraryActivity,
   PrismaInvite,
   PrismaPage,
   PrismaStatus,
@@ -17,6 +18,8 @@ import type {
 export const listGames = () => invoke<GameSummary[]>("list_games");
 export const getGame = (id: number) => invoke<GameDetail>("get_game", { id });
 export const refreshLibrary = () => invoke<void>("refresh_library");
+export const getLibraryActivity = () =>
+  invoke<LibraryActivity>("library_activity");
 export const launchGame = (id: number) => invoke<void>("launch_game", { id });
 export const setFavorite = (id: number, on: boolean) =>
   invoke<void>("set_favorite", { id, on });

@@ -171,3 +171,9 @@ export interface CommandError {
 
 export type Lang = "pt-BR" | "en";
 export type ThemeSetting = "system" | "light" | "dark";
+
+/** Retrato do trabalho em segundo plano (`library_activity`). */
+export interface LibraryActivity {
+  refreshing: boolean;
+  achievementsRefreshing: boolean;
+}

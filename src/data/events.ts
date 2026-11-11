@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
-import { updateActivity } from "./activity";
+import { getLibraryActivity } from "./api";
+import { refreshMark, seedRefreshing, setRefreshing, updateActivity } from "./activity";
 import { keys } from "./keys";
 import type { CoreEvent } from "./types";
 
@@ -15,9 +16,7 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       // Sem id: a lista e todos os detalhes abertos.
       inv(keys.games);
       inv(keys.gameAll);
-      if (e.type === "refreshFinished") {
-        updateActivity((s) => ({ ...s, refreshing: false, importing: [] }));
-      }
+      if (e.type === "refreshFinished") setRefreshing(false);
       break;
     case "metadataUpdated":
     case "needsConfirmation":
@@ -37,7 +36,7 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       inv(keys.prisma);
       break;
     case "refreshStarted":
-      updateActivity((s) => ({ ...s, refreshing: true, importFailures: {} }));
+      setRefreshing(true);
       break;
     case "importStarted":
       updateActivity((s) => ({
@@ -71,9 +70,27 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
   }
 }
 
-/** Começa a ouvir `core-event`. Devolve a função que para de ouvir. */
+/**
+ * Lê uma vez o que já roda no núcleo e semeia a atividade. Chame depois de começar a ouvir:
+ * a atualização de abertura emite `refreshStarted` antes de a janela ouvir.
+ */
+export async function seedActivity(
+  read: () => Promise<{ refreshing: boolean }> = getLibraryActivity,
+): Promise<void> {
+  const mark = refreshMark();
+  try {
+    const now = await read();
+    seedRefreshing(now.refreshing, mark);
+  } catch {
+    // Sem o retrato, os eventos seguintes ainda corrigem o estado.
+  }
+}
+
+/** Começa a ouvir `core-event` e semeia a atividade. Devolve a função que para de ouvir. */
 export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
-  return listen<CoreEvent>("core-event", (ev) =>
+  const stop = await listen<CoreEvent>("core-event", (ev) =>
     handleCoreEvent(qc, ev.payload),
   );
+  void seedActivity();
+  return stop;
 }

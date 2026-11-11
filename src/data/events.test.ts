@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getActivity, resetActivity } from "./activity";
-import { handleCoreEvent } from "./events";
+import { handleCoreEvent, seedActivity } from "./events";
 import type { CoreEvent, PrismaStatus } from "./types";
 
 const status: PrismaStatus = {
@@ -69,5 +69,55 @@ describe("handleCoreEvent: atividade", () => {
     handleCoreEvent(qc, { type: "launchTimedOut", gameId: 4 });
     handleCoreEvent(qc, { type: "launchTimedOut", gameId: 4 });
     expect(getActivity().launchTimedOut).toEqual([4]);
+  });
+});
+
+describe("seedActivity: atualização que começou antes de a janela ouvir", () => {
+  beforeEach(resetActivity);
+
+  function deferred() {
+    let resolve!: (v: { refreshing: boolean }) => void;
+    const promise = new Promise<{ refreshing: boolean }>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  it("semeia 'atualizando' com o retrato do núcleo", async () => {
+    await seedActivity(() => Promise.resolve({ refreshing: true }));
+    expect(getActivity().refreshing).toBe(true);
+    handleCoreEvent(new QueryClient(), { type: "refreshFinished" });
+    expect(getActivity().refreshing).toBe(false);
+  });
+
+  it("fim que chega antes da resposta vence o retrato antigo", async () => {
+    const d = deferred();
+    const seeding = seedActivity(() => d.promise);
+    handleCoreEvent(new QueryClient(), { type: "refreshFinished" });
+    d.resolve({ refreshing: true });
+    await seeding;
+    expect(getActivity().refreshing).toBe(false);
+  });
+
+  it("fim que chega depois da resposta solta o estado", async () => {
+    const d = deferred();
+    const seeding = seedActivity(() => d.promise);
+    d.resolve({ refreshing: true });
+    await seeding;
+    expect(getActivity().refreshing).toBe(true);
+    handleCoreEvent(new QueryClient(), { type: "refreshFinished" });
+    expect(getActivity().refreshing).toBe(false);
+  });
+
+  it("início que chega antes da resposta vence um retrato parado", async () => {
+    const d = deferred();
+    const seeding = seedActivity(() => d.promise);
+    handleCoreEvent(new QueryClient(), { type: "refreshStarted" });
+    d.resolve({ refreshing: false });
+    await seeding;
+    expect(getActivity().refreshing).toBe(true);
+  });
+
+  it("falha na leitura não muda nada", async () => {
+    await seedActivity(() => Promise.reject(new Error("fora do Tauri")));
+    expect(getActivity().refreshing).toBe(false);
   });
 });

@@ -41,6 +41,18 @@ pub async fn refresh_library(app: AppHandle, state: State<'_, AppState>) -> CmdR
     Ok(())
 }
 
+/// O que está rodando em segundo plano agora. A interface lê uma vez ao abrir, depois de
+/// começar a ouvir `core-event`, porque a atualização de abertura começa antes da janela.
+#[tauri::command]
+pub async fn library_activity(
+    state: State<'_, AppState>,
+) -> CmdResult<crate::state::LibraryActivity> {
+    Ok(crate::state::library_activity(
+        &state.refreshing,
+        &state.achievements_refreshing,
+    ))
+}
+
 #[tauri::command]
 pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<AchievementsView> {
     Ok(state.core.achievements(id)?)
