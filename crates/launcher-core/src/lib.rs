@@ -2,6 +2,7 @@
 //! Não depende do Tauri; `Core` é a fachada que `src-tauri` expõe como comandos.
 
 pub mod achievements;
+pub mod captures;
 pub mod clock;
 pub mod events;
 pub mod launch;
