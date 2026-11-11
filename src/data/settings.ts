@@ -5,6 +5,12 @@ import type { ThemeSetting } from "./types";
 
 export const DEFAULT_THEME: ThemeSetting = "system";
 
+export const THEME_KEY = "ui.theme";
+
+export function parseTheme(v: unknown): ThemeSetting {
+  return isTheme(v) ? v : DEFAULT_THEME;
+}
+
 export function isTheme(v: unknown): v is ThemeSetting {
   return v === "system" || v === "light" || v === "dark";
 }
@@ -19,7 +25,7 @@ export function applyTheme(theme: ThemeSetting): void {
 /** Lê `lang` e `theme` do núcleo e os aplica. Sem `lang` gravado, segue o idioma do sistema. */
 export function useAppearance(): void {
   const lang = useSetting("lang", "");
-  const theme = useSetting("theme", DEFAULT_THEME);
+  const theme = useSetting(THEME_KEY, DEFAULT_THEME);
 
   useEffect(() => {
     if (lang.isPending) return;
@@ -27,6 +33,6 @@ export function useAppearance(): void {
   }, [lang.isPending, lang.value]);
 
   useEffect(() => {
-    applyTheme(isTheme(theme.value) ? theme.value : DEFAULT_THEME);
+    applyTheme(parseTheme(theme.value));
   }, [theme.value]);
 }

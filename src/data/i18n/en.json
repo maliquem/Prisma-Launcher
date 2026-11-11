@@ -11,6 +11,7 @@
   "format.daysAgo": "{n} days ago",
   "format.never": "never",
   "error.generic": "Something went wrong.",
+  "error.unknown": "Unexpected error.",
   "error.db": "Library database error.",
   "error.not_found": "Game not found.",
   "error.io": "Error reading or writing a file.",

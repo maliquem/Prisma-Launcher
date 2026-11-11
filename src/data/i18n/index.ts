@@ -70,3 +70,7 @@ export function useLang(): Lang {
 }
 
 export const dictionaries = dicts;
+
+export function hasKey(key: string): boolean {
+  return key in dicts[current];
+}
