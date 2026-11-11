@@ -1,0 +1,217 @@
+//! Metadados: interface dos provedores, correspondência por nome e armazenamento.
+
+mod matching;
+
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+
+use crate::library::{Db, DbError, Game, Games};
+
+pub use matching::{Decision, decide, normalize, score};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Field {
+    Description,
+    Genres,
+    ReleaseDate,
+    Developer,
+    Publisher,
+}
+
+impl Field {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Field::Description => "description",
+            Field::Genres => "genres",
+            Field::ReleaseDate => "release_date",
+            Field::Developer => "developer",
+            Field::Publisher => "publisher",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Field> {
+        Some(match s {
+            "description" => Field::Description,
+            "genres" => Field::Genres,
+            "release_date" => Field::ReleaseDate,
+            "developer" => Field::Developer,
+            "publisher" => Field::Publisher,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtKind {
+    Cover,
+    Background,
+    Logo,
+    Icon,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    pub provider: &'static str,
+    pub provider_id: String,
+    pub name: String,
+    pub year: Option<i32>,
+    pub cover_url: Option<String>,
+    pub confidence: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fetched {
+    pub text: Vec<(Field, String)>,
+    /// URL ou caminho local.
+    pub art: Vec<(ArtKind, String)>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProviderError {
+    #[error("no credentials")]
+    NoCredentials,
+    #[error("rate limited")]
+    RateLimited { retry_after: Option<u64> },
+    #[error("http status {0}")]
+    Http(u16),
+    #[error("network: {0}")]
+    Network(String),
+    #[error("parse: {0}")]
+    Parse(String),
+}
+
+#[async_trait]
+pub trait MetadataProvider: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn fields(&self) -> &'static [Field];
+    fn art(&self) -> &'static [ArtKind];
+    async fn find(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError>;
+    async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError>;
+}
+
+/// Ordem padrão de preferência entre provedores de texto.
+const DEFAULT_TEXT_ORDER: [&str; 3] = ["igdb", "steam", "gog"];
+
+pub struct MetadataStore;
+
+impl MetadataStore {
+    pub fn save_text(
+        db: &Db,
+        game_id: i64,
+        provider: &str,
+        fields: &[(Field, String)],
+        now: i64,
+    ) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            for (field, value) in fields {
+                tx.execute(
+                    "INSERT INTO metadata (game_id, field, provider, value, fetched_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(game_id, field, provider)
+                     DO UPDATE SET value = excluded.value, fetched_at = excluded.fetched_at",
+                    params![game_id, field.as_str(), provider, value, now],
+                )?;
+            }
+            tx.commit()
+        })
+    }
+
+    /// Um valor por campo, do provedor preferido: o do override `pref.text`, depois
+    /// `igdb`, `steam`, `gog` e por fim os demais em ordem alfabética.
+    pub fn text(db: &Db, game_id: i64) -> Result<HashMap<Field, String>, DbError> {
+        let preferred = Games::overrides(db, game_id)?.remove("pref.text");
+        let rows: Vec<(String, String, String)> = db.with(|c| {
+            c.prepare("SELECT field, provider, value FROM metadata WHERE game_id = ?1")?
+                .query_map([game_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })?;
+        let rank = |provider: &str| -> usize {
+            if preferred.as_deref() == Some(provider) {
+                0
+            } else {
+                match DEFAULT_TEXT_ORDER.iter().position(|p| *p == provider) {
+                    Some(i) => i + 1,
+                    None => DEFAULT_TEXT_ORDER.len() + 1,
+                }
+            }
+        };
+        let mut best: HashMap<Field, (usize, String, String)> = HashMap::new();
+        for (field, provider, value) in rows {
+            let Some(field) = Field::parse(&field) else { continue };
+            let key = (rank(&provider), provider);
+            let better = best
+                .get(&field)
+                .is_none_or(|(r, p, _)| key < (*r, p.clone()));
+            if better {
+                best.insert(field, (key.0, key.1, value));
+            }
+        }
+        Ok(best.into_iter().map(|(f, (_, _, v))| (f, v)).collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::FakeClock;
+    use crate::library::{Db, Games};
+    use crate::sources::{ImportedGame, LaunchSpec, SourceId};
+
+    fn db_with_game() -> (Db, i64) {
+        let db = Db::open_in_memory().unwrap();
+        let g = ImportedGame {
+            source: SourceId::Steam,
+            source_id: "1".into(),
+            name: "Halo".into(),
+            install_dir: "C:/Halo".into(),
+            launch: LaunchSpec::Uri { uri: "steam://run/1".into() },
+        };
+        Games::reconcile(&db, &FakeClock::new(1), SourceId::Steam, &[g]).unwrap();
+        let id = Games::list(&db).unwrap()[0].id;
+        (db, id)
+    }
+
+    fn desc(s: &str) -> Vec<(Field, String)> {
+        vec![(Field::Description, s.to_string())]
+    }
+
+    #[test]
+    fn text_prefers_igdb_then_store() {
+        let (db, id) = db_with_game();
+        MetadataStore::save_text(&db, id, "steam", &desc("da steam"), 10).unwrap();
+        MetadataStore::save_text(&db, id, "igdb", &desc("do igdb"), 10).unwrap();
+        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "do igdb");
+
+        Games::set_override(&db, id, "pref.text", Some("steam")).unwrap();
+        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "da steam");
+    }
+
+    #[test]
+    fn text_falls_back_to_any_provider() {
+        let (db, id) = db_with_game();
+        MetadataStore::save_text(&db, id, "gog", &desc("da gog"), 10).unwrap();
+        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "da gog");
+    }
+
+    #[test]
+    fn save_text_upserts() {
+        let (db, id) = db_with_game();
+        MetadataStore::save_text(&db, id, "igdb", &desc("velha"), 10).unwrap();
+        MetadataStore::save_text(&db, id, "igdb", &desc("nova"), 20).unwrap();
+        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "nova");
+    }
+
+    #[test]
+    fn field_strings_are_snake_case() {
+        assert_eq!(Field::ReleaseDate.as_str(), "release_date");
+        assert_eq!(Field::parse("release_date"), Some(Field::ReleaseDate));
+        assert_eq!(serde_json::to_string(&Field::ReleaseDate).unwrap(), "\"release_date\"");
+    }
+}
