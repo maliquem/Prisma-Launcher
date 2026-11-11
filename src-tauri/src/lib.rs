@@ -17,7 +17,9 @@ pub fn run() {
     tauri::Builder::default()
         // Precisa ser o primeiro plugin: uma segunda instância só traz a janela da primeira
         // para a frente e sai, sem abrir o banco.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main(app)
+        }))
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let paths = state::resolve_paths(app.handle())?;

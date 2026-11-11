@@ -7,8 +7,10 @@ pub struct Settings;
 impl Settings {
     pub fn get(db: &Db, key: &str) -> Result<Option<String>, DbError> {
         db.with(|c| {
-            c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
-                .optional()
+            c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()
         })
     }
 

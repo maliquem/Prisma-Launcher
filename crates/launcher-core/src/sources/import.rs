@@ -39,15 +39,12 @@ pub fn import_all(
     for source in sources {
         let id = source.id();
         sink(CoreEvent::ImportStarted { source: id });
-        let outcome = source
-            .scan()
-            .map_err(ImportError::from)
-            .and_then(|found| {
-                let count = found.len();
-                Games::reconcile(db, clock, id, &found)
-                    .map(|report| (count, report))
-                    .map_err(ImportError::from)
-            });
+        let outcome = source.scan().map_err(ImportError::from).and_then(|found| {
+            let count = found.len();
+            Games::reconcile(db, clock, id, &found)
+                .map(|report| (count, report))
+                .map_err(ImportError::from)
+        });
         match outcome {
             Ok((count, report)) => {
                 changed |= !report.added.is_empty() || report.updated > 0 || report.missing > 0;
@@ -56,7 +53,10 @@ pub fn import_all(
             }
             Err(e) => {
                 tracing::warn!(source = id.as_str(), error = %e, "falha ao importar fonte");
-                sink(CoreEvent::ImportFailed { source: id, code: e.code().to_string() });
+                sink(CoreEvent::ImportFailed {
+                    source: id,
+                    code: e.code().to_string(),
+                });
                 results.push((id, Err(e)));
             }
         }
@@ -84,7 +84,10 @@ mod tests {
 
     impl FakeSource {
         fn boxed(id: SourceId, r: Result<Vec<ImportedGame>, SourceError>) -> Arc<dyn Source> {
-            Arc::new(FakeSource { id, result: Mutex::new(Some(r)) })
+            Arc::new(FakeSource {
+                id,
+                result: Mutex::new(Some(r)),
+            })
         }
     }
 
@@ -93,7 +96,11 @@ mod tests {
             self.id
         }
         fn scan(&self) -> Result<Vec<ImportedGame>, SourceError> {
-            self.result.lock().unwrap().take().expect("scan chamado uma vez")
+            self.result
+                .lock()
+                .unwrap()
+                .take()
+                .expect("scan chamado uma vez")
         }
     }
 
@@ -103,7 +110,9 @@ mod tests {
             source_id: sid.into(),
             name: sid.into(),
             install_dir: PathBuf::from("C:/Games").join(sid),
-            launch: LaunchSpec::Uri { uri: format!("x://{sid}") },
+            launch: LaunchSpec::Uri {
+                uri: format!("x://{sid}"),
+            },
         }
     }
 
@@ -135,10 +144,20 @@ mod tests {
         assert_eq!(
             *events.lock().unwrap(),
             vec![
-                CoreEvent::ImportStarted { source: SourceId::Steam },
-                CoreEvent::ImportFailed { source: SourceId::Steam, code: "io".into() },
-                CoreEvent::ImportStarted { source: SourceId::Epic },
-                CoreEvent::ImportFinished { source: SourceId::Epic, count: 1 },
+                CoreEvent::ImportStarted {
+                    source: SourceId::Steam
+                },
+                CoreEvent::ImportFailed {
+                    source: SourceId::Steam,
+                    code: "io".into()
+                },
+                CoreEvent::ImportStarted {
+                    source: SourceId::Epic
+                },
+                CoreEvent::ImportFinished {
+                    source: SourceId::Epic,
+                    count: 1
+                },
                 CoreEvent::LibraryChanged,
             ]
         );
@@ -149,11 +168,17 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let clock = FakeClock::new(1_000);
         let (sink, events) = sink();
-        let first = vec![FakeSource::boxed(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")]))];
+        let first = vec![FakeSource::boxed(
+            SourceId::Epic,
+            Ok(vec![game(SourceId::Epic, "a")]),
+        )];
         import_all(&db, &clock, &first, &sink);
         events.lock().unwrap().clear();
 
-        let second = vec![FakeSource::boxed(SourceId::Epic, Err(SourceError::NotInstalled))];
+        let second = vec![FakeSource::boxed(
+            SourceId::Epic,
+            Err(SourceError::NotInstalled),
+        )];
         let out = import_all(&db, &clock, &second, &sink);
         assert_eq!(out[0].1.as_ref().unwrap_err().code(), "not_installed");
         let games = Games::list(&db).unwrap();
@@ -162,8 +187,13 @@ mod tests {
         assert_eq!(
             *events.lock().unwrap(),
             vec![
-                CoreEvent::ImportStarted { source: SourceId::Epic },
-                CoreEvent::ImportFailed { source: SourceId::Epic, code: "not_installed".into() },
+                CoreEvent::ImportStarted {
+                    source: SourceId::Epic
+                },
+                CoreEvent::ImportFailed {
+                    source: SourceId::Epic,
+                    code: "not_installed".into()
+                },
             ]
         );
     }
@@ -186,25 +216,41 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let clock = FakeClock::new(1_000);
         let (sink, events) = sink();
-        let run = || vec![FakeSource::boxed(SourceId::Epic, Ok(vec![game(SourceId::Epic, "a")]))];
+        let run = || {
+            vec![FakeSource::boxed(
+                SourceId::Epic,
+                Ok(vec![game(SourceId::Epic, "a")]),
+            )]
+        };
         import_all(&db, &clock, &run(), &sink);
         events.lock().unwrap().clear();
         import_all(&db, &clock, &run(), &sink);
         assert_eq!(
             *events.lock().unwrap(),
             vec![
-                CoreEvent::ImportStarted { source: SourceId::Epic },
-                CoreEvent::ImportFinished { source: SourceId::Epic, count: 1 },
+                CoreEvent::ImportStarted {
+                    source: SourceId::Epic
+                },
+                CoreEvent::ImportFinished {
+                    source: SourceId::Epic,
+                    count: 1
+                },
             ]
         );
     }
 
     #[test]
     fn error_codes_cover_every_variant() {
-        let parse = SourceError::Parse { file: PathBuf::from("x"), msg: "m".into() };
+        let parse = SourceError::Parse {
+            file: PathBuf::from("x"),
+            msg: "m".into(),
+        };
         assert_eq!(ImportError::from(parse).code(), "parse");
         assert_eq!(ImportError::from(io_err()).code(), "io");
-        let db = DbError::TooNew { found: 2, supported: 1 };
+        let db = DbError::TooNew {
+            found: 2,
+            supported: 1,
+        };
         assert_eq!(ImportError::from(db).code(), "db");
     }
 }

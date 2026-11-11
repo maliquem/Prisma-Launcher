@@ -35,21 +35,28 @@ impl Db {
             return Err(DbError::InvalidVersion { found: version });
         }
         if version > SCHEMA_VERSION {
-            return Err(DbError::TooNew { found: version, supported: SCHEMA_VERSION });
+            return Err(DbError::TooNew {
+                found: version,
+                supported: SCHEMA_VERSION,
+            });
         }
         if version < SCHEMA_VERSION && migrations::has_user_tables(&conn)? {
             backup(&conn, &backup_path(path))?;
         }
         configure(&conn)?;
         migrations::migrate(&mut conn)?;
-        Ok(Db { conn: Mutex::new(conn) })
+        Ok(Db {
+            conn: Mutex::new(conn),
+        })
     }
 
     pub fn open_in_memory() -> Result<Db, DbError> {
         let mut conn = Connection::open_in_memory()?;
         configure(&conn)?;
         migrations::migrate(&mut conn)?;
-        Ok(Db { conn: Mutex::new(conn) })
+        Ok(Db {
+            conn: Mutex::new(conn),
+        })
     }
 
     pub fn with<T>(

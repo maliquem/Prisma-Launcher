@@ -179,7 +179,9 @@ impl MetadataStore {
         };
         let mut best: HashMap<Field, (usize, String, String)> = HashMap::new();
         for (field, provider, value) in rows {
-            let Some(field) = Field::parse(&field) else { continue };
+            let Some(field) = Field::parse(&field) else {
+                continue;
+            };
             let key = (rank(&provider), provider);
             let better = best
                 .get(&field)
@@ -206,7 +208,9 @@ mod tests {
             source_id: "1".into(),
             name: "Halo".into(),
             install_dir: "C:/Halo".into(),
-            launch: LaunchSpec::Uri { uri: "steam://run/1".into() },
+            launch: LaunchSpec::Uri {
+                uri: "steam://run/1".into(),
+            },
         };
         Games::reconcile(&db, &FakeClock::new(1), SourceId::Steam, &[g]).unwrap();
         let id = Games::list(&db).unwrap()[0].id;
@@ -222,17 +226,26 @@ mod tests {
         let (db, id) = db_with_game();
         MetadataStore::save_text(&db, id, "steam", &desc("da steam"), 10).unwrap();
         MetadataStore::save_text(&db, id, "igdb", &desc("do igdb"), 10).unwrap();
-        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "do igdb");
+        assert_eq!(
+            MetadataStore::text(&db, id).unwrap()[&Field::Description],
+            "do igdb"
+        );
 
         Games::set_override(&db, id, "pref.text", Some("steam")).unwrap();
-        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "da steam");
+        assert_eq!(
+            MetadataStore::text(&db, id).unwrap()[&Field::Description],
+            "da steam"
+        );
     }
 
     #[test]
     fn text_falls_back_to_any_provider() {
         let (db, id) = db_with_game();
         MetadataStore::save_text(&db, id, "gog", &desc("da gog"), 10).unwrap();
-        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "da gog");
+        assert_eq!(
+            MetadataStore::text(&db, id).unwrap()[&Field::Description],
+            "da gog"
+        );
     }
 
     #[test]
@@ -240,13 +253,19 @@ mod tests {
         let (db, id) = db_with_game();
         MetadataStore::save_text(&db, id, "igdb", &desc("velha"), 10).unwrap();
         MetadataStore::save_text(&db, id, "igdb", &desc("nova"), 20).unwrap();
-        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "nova");
+        assert_eq!(
+            MetadataStore::text(&db, id).unwrap()[&Field::Description],
+            "nova"
+        );
     }
 
     #[test]
     fn field_strings_are_snake_case() {
         assert_eq!(Field::ReleaseDate.as_str(), "release_date");
         assert_eq!(Field::parse("release_date"), Some(Field::ReleaseDate));
-        assert_eq!(serde_json::to_string(&Field::ReleaseDate).unwrap(), "\"release_date\"");
+        assert_eq!(
+            serde_json::to_string(&Field::ReleaseDate).unwrap(),
+            "\"release_date\""
+        );
     }
 }

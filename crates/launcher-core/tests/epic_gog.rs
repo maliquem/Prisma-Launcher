@@ -40,8 +40,7 @@ fn epic_reads_manifests() {
 
 #[test]
 fn epic_skips_incomplete_and_broken() {
-    let (_tmp, dir) =
-        manifests(&["a.item", "broken.item", "incomplete.item", "nofields.item"]);
+    let (_tmp, dir) = manifests(&["a.item", "broken.item", "incomplete.item", "nofields.item"]);
     let games = EpicSource::with_dir(dir).scan().unwrap();
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].source_id, "Sugar");
@@ -50,7 +49,9 @@ fn epic_skips_incomplete_and_broken() {
 #[test]
 fn epic_missing_dir_is_not_installed() {
     let tmp = tempfile::tempdir().unwrap();
-    let err = EpicSource::with_dir(tmp.path().join("nada")).scan().unwrap_err();
+    let err = EpicSource::with_dir(tmp.path().join("nada"))
+        .scan()
+        .unwrap_err();
     assert!(matches!(err, SourceError::NotInstalled));
 }
 
@@ -64,8 +65,18 @@ fn gog_reads_registry() {
         .with(Hive::LocalMachine, &k, "gameName", "Witcher")
         .with(Hive::LocalMachine, &k, "path", "C:\\GOG\\Witcher")
         .with(Hive::LocalMachine, &k, "exe", "C:\\GOG\\Witcher\\w.exe")
-        .with(Hive::LocalMachine, &k, "launchParam", "-skipintro \"C:\\x y\"")
-        .with(Hive::LocalMachine, &k, "workingDir", "C:\\GOG\\Witcher\\bin");
+        .with(
+            Hive::LocalMachine,
+            &k,
+            "launchParam",
+            "-skipintro \"C:\\x y\"",
+        )
+        .with(
+            Hive::LocalMachine,
+            &k,
+            "workingDir",
+            "C:\\GOG\\Witcher\\bin",
+        );
     let games = GogSource::new(Arc::new(reg)).scan().unwrap();
     assert_eq!(games.len(), 1);
     let g = &games[0];
@@ -100,12 +111,18 @@ fn gog_empty_workdir_is_none_and_missing_exe_is_skipped() {
     assert_eq!(games.len(), 1);
     assert_eq!(
         games[0].launch,
-        LaunchSpec::Exe { path: PathBuf::from("C:\\A\\a.exe"), args: vec![], workdir: None }
+        LaunchSpec::Exe {
+            path: PathBuf::from("C:\\A\\a.exe"),
+            args: vec![],
+            workdir: None
+        }
     );
 }
 
 #[test]
 fn gog_without_games_is_not_installed() {
-    let err = GogSource::new(Arc::new(FakeRegistry::default())).scan().unwrap_err();
+    let err = GogSource::new(Arc::new(FakeRegistry::default()))
+        .scan()
+        .unwrap_err();
     assert!(matches!(err, SourceError::NotInstalled));
 }

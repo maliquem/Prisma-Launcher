@@ -38,8 +38,14 @@ impl SourceId {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum LaunchSpec {
-    Uri { uri: String },
-    Exe { path: PathBuf, args: Vec<String>, workdir: Option<PathBuf> },
+    Uri {
+        uri: String,
+    },
+    Exe {
+        path: PathBuf,
+        args: Vec<String>,
+        workdir: Option<PathBuf>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,9 +72,9 @@ pub enum SourceError {
     Parse { file: PathBuf, msg: String },
 }
 
-pub mod steam;
-pub mod vdf;
 pub mod epic;
 pub mod gog;
-pub mod manual;
 pub mod import;
+pub mod manual;
+pub mod steam;
+pub mod vdf;

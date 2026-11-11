@@ -20,8 +20,16 @@ pub struct SteamGridDb {
 }
 
 impl SteamGridDb {
-    pub fn new(http: Arc<Http>, credentials: Arc<dyn Credentials>, base_url: impl Into<String>) -> SteamGridDb {
-        SteamGridDb { http, credentials, base_url: base_url.into().trim_end_matches('/').to_string() }
+    pub fn new(
+        http: Arc<Http>,
+        credentials: Arc<dyn Credentials>,
+        base_url: impl Into<String>,
+    ) -> SteamGridDb {
+        SteamGridDb {
+            http,
+            credentials,
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+        }
     }
 
     /// GET com a chave lida na hora, para que uma chave nova valha sem reiniciar.
@@ -75,7 +83,12 @@ impl MetadataProvider for SteamGridDb {
     }
 
     fn art(&self) -> &'static [ArtKind] {
-        &[ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon]
+        &[
+            ArtKind::Cover,
+            ArtKind::Background,
+            ArtKind::Logo,
+            ArtKind::Icon,
+        ]
     }
 
     async fn find(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError> {
@@ -119,8 +132,14 @@ impl MetadataProvider for SteamGridDb {
     async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
         let id = &c.provider_id;
         let endpoints = [
-            (ArtKind::Cover, format!("{}/grids/game/{id}?dimensions=600x900", self.base_url)),
-            (ArtKind::Background, format!("{}/heroes/game/{id}", self.base_url)),
+            (
+                ArtKind::Cover,
+                format!("{}/grids/game/{id}?dimensions=600x900", self.base_url),
+            ),
+            (
+                ArtKind::Background,
+                format!("{}/heroes/game/{id}", self.base_url),
+            ),
             (ArtKind::Logo, format!("{}/logos/game/{id}", self.base_url)),
             (ArtKind::Icon, format!("{}/icons/game/{id}", self.base_url)),
         ];
@@ -135,7 +154,10 @@ impl MetadataProvider for SteamGridDb {
                 art.push((kind, first.url));
             }
         }
-        Ok(Fetched { text: Vec::new(), art })
+        Ok(Fetched {
+            text: Vec::new(),
+            art,
+        })
     }
 }
 

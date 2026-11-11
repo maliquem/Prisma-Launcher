@@ -62,7 +62,11 @@ fn shell_execute_error(code: isize) -> io::Error {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShellCall {
     Uri(String),
-    Spawn { exe: PathBuf, args: Vec<String>, workdir: Option<PathBuf> },
+    Spawn {
+        exe: PathBuf,
+        args: Vec<String>,
+        workdir: Option<PathBuf>,
+    },
 }
 
 /// Grava as chamadas em vez de executá-las.

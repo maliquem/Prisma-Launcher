@@ -18,7 +18,10 @@ pub struct GogStore {
 
 impl GogStore {
     pub fn new(http: Arc<Http>, base_url: impl Into<String>) -> GogStore {
-        GogStore { http, base_url: base_url.into().trim_end_matches('/').to_string() }
+        GogStore {
+            http,
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+        }
     }
 }
 
@@ -66,7 +69,10 @@ impl MetadataProvider for GogStore {
     }
 
     async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
-        let url = format!("{}/products/{}?expand=description", self.base_url, c.provider_id);
+        let url = format!(
+            "{}/products/{}?expand=description",
+            self.base_url, c.provider_id
+        );
         let p: Product = self.http.get_json(&url, &[]).await?;
         let mut text = Vec::new();
         if let Some(v) = non_empty(p.description.and_then(|d| d.full)) {
@@ -75,6 +81,9 @@ impl MetadataProvider for GogStore {
         if let Some(v) = non_empty(p.release_date) {
             text.push((Field::ReleaseDate, v));
         }
-        Ok(Fetched { text, art: Vec::new() })
+        Ok(Fetched {
+            text,
+            art: Vec::new(),
+        })
     }
 }

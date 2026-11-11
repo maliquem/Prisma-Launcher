@@ -17,7 +17,10 @@ impl From<CoreError> for CommandError {
             CoreError::NotFound { id } => json!({ "id": id }),
             other => json!({ "message": other.to_string() }),
         };
-        CommandError { code: e.code().to_string(), params }
+        CommandError {
+            code: e.code().to_string(),
+            params,
+        }
     }
 }
 
@@ -68,9 +71,15 @@ mod tests {
 
     #[test]
     fn startup_error_for_newer_database_is_specific() {
-        let e = CoreError::Db(DbError::TooNew { found: 9, supported: 1 });
+        let e = CoreError::Db(DbError::TooNew {
+            found: 9,
+            supported: 1,
+        });
         let text = startup_error_text(&e);
-        assert!(text.contains("banco criado por uma versão mais nova do Prisma Launcher"), "{text}");
+        assert!(
+            text.contains("banco criado por uma versão mais nova do Prisma Launcher"),
+            "{text}"
+        );
         assert!(text.contains("newer version of Prisma Launcher"), "{text}");
     }
 
@@ -80,12 +89,18 @@ mod tests {
         assert!(startup_error_text(&e).contains("inválido"));
         let e = CoreError::Io(std::io::Error::other("disco cheio"));
         let text = startup_error_text(&e);
-        assert!(text.contains("não conseguiu abrir") && text.contains("disco cheio"), "{text}");
+        assert!(
+            text.contains("não conseguiu abrir") && text.contains("disco cheio"),
+            "{text}"
+        );
     }
 
     #[test]
     fn db_error_maps_to_code() {
-        let e = CoreError::Db(DbError::TooNew { found: 9, supported: 1 });
+        let e = CoreError::Db(DbError::TooNew {
+            found: 9,
+            supported: 1,
+        });
         let v = serde_json::to_value(CommandError::from(e)).unwrap();
         assert_eq!(v["code"], "db");
         assert!(v["params"]["message"].is_string());
@@ -94,6 +109,9 @@ mod tests {
     #[test]
     fn not_found_has_id_param() {
         let v = serde_json::to_value(CommandError::from(CoreError::NotFound { id: 7 })).unwrap();
-        assert_eq!(v, serde_json::json!({"code": "not_found", "params": {"id": 7}}));
+        assert_eq!(
+            v,
+            serde_json::json!({"code": "not_found", "params": {"id": 7}})
+        );
     }
 }

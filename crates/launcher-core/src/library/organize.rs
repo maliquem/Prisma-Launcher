@@ -61,15 +61,21 @@ impl Organize {
 
     pub fn rename_collection(db: &Db, id: i64, name: &str) -> Result<(), DbError> {
         db.with(|c| {
-            c.execute("UPDATE collections SET name = ?2 WHERE id = ?1", rusqlite::params![id, name])
-                .map(|_| ())
+            c.execute(
+                "UPDATE collections SET name = ?2 WHERE id = ?1",
+                rusqlite::params![id, name],
+            )
+            .map(|_| ())
         })
     }
 
     pub fn delete_collection(db: &Db, id: i64) -> Result<(), DbError> {
         db.with(|c| {
             let tx = c.unchecked_transaction()?;
-            tx.execute("DELETE FROM collection_games WHERE collection_id = ?1", [id])?;
+            tx.execute(
+                "DELETE FROM collection_games WHERE collection_id = ?1",
+                [id],
+            )?;
             tx.execute("DELETE FROM collections WHERE id = ?1", [id])?;
             tx.commit()
         })
@@ -103,7 +109,11 @@ impl Organize {
                  GROUP BY c.id ORDER BY c.name",
             )?
             .query_map([], |r| {
-                Ok(Collection { id: r.get(0)?, name: r.get(1)?, game_count: r.get(2)? })
+                Ok(Collection {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    game_count: r.get(2)?,
+                })
             })?
             .collect()
         })

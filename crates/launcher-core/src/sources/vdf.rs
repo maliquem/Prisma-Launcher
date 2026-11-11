@@ -42,7 +42,8 @@ mod tests {
 
     #[test]
     fn reads_values_case_insensitively_and_unescapes() {
-        let obj = parse_root("\"A\"\n{\n\"Path\" \"C:\\\\x\\\\y\"\n\"sub\"\n{\n\"k\" \"v\"\n}\n}").unwrap();
+        let obj = parse_root("\"A\"\n{\n\"Path\" \"C:\\\\x\\\\y\"\n\"sub\"\n{\n\"k\" \"v\"\n}\n}")
+            .unwrap();
         assert_eq!(str_value(&obj, "path"), Some("C:\\x\\y"));
         assert_eq!(str_value(&obj, "missing"), None);
         assert_eq!(child_objs(&obj).count(), 1);

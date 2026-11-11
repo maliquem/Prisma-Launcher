@@ -30,20 +30,26 @@ pub fn resolve_paths(app: &AppHandle) -> Result<Paths, Box<dyn std::error::Error
     let logs = local.join("logs");
     std::fs::create_dir_all(&roaming)?;
     std::fs::create_dir_all(&logs)?;
-    Ok(Paths { db: roaming.join("library.db"), media: local.join("media"), logs })
+    Ok(Paths {
+        db: roaming.join("library.db"),
+        media: local.join("media"),
+        logs,
+    })
 }
 
 /// Verifica os jogos abertos a cada `POLL_SECS` numa thread própria.
 pub fn spawn_tracker_loop(core: Arc<Core>) {
-    let spawned = std::thread::Builder::new().name("tracker".into()).spawn(move || {
-        loop {
-            std::thread::sleep(Duration::from_secs(POLL_SECS));
-            // Um pânico numa verificação não pode parar a contagem do tempo de jogo.
-            if catch_unwind(AssertUnwindSafe(|| core.tick())).is_err() {
-                tracing::error!("tracker tick panicked");
+    let spawned = std::thread::Builder::new()
+        .name("tracker".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(POLL_SECS));
+                // Um pânico numa verificação não pode parar a contagem do tempo de jogo.
+                if catch_unwind(AssertUnwindSafe(|| core.tick())).is_err() {
+                    tracing::error!("tracker tick panicked");
+                }
             }
-        }
-    });
+        });
     if let Err(e) = spawned {
         tracing::error!("could not start tracker thread: {e}");
     }
@@ -108,8 +114,14 @@ mod tests {
     fn only_one_refresh_at_a_time() {
         let flag = Arc::new(AtomicBool::new(false));
         let first = RefreshGuard::try_start(&flag).expect("first refresh starts");
-        assert!(RefreshGuard::try_start(&flag).is_none(), "second is ignored while running");
+        assert!(
+            RefreshGuard::try_start(&flag).is_none(),
+            "second is ignored while running"
+        );
         drop(first);
-        assert!(RefreshGuard::try_start(&flag).is_some(), "free again after the first ends");
+        assert!(
+            RefreshGuard::try_start(&flag).is_some(),
+            "free again after the first ends"
+        );
     }
 }

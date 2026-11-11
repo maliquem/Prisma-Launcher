@@ -57,7 +57,12 @@ impl Igdb {
     }
 
     fn client_pair(&self) -> Result<(String, String), ProviderError> {
-        let get = |k: &str| self.credentials.get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let get = |k: &str| {
+            self.credentials
+                .get(k)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
         match (get(KEY_IGDB_CLIENT_ID), get(KEY_IGDB_CLIENT_SECRET)) {
             (Some(id), Some(secret)) => Ok((id, secret)),
             _ => Err(ProviderError::NoCredentials),
@@ -84,7 +89,10 @@ impl Igdb {
             ],
         )
         .map_err(|e| ProviderError::Parse(e.to_string()))?;
-        let t: TokenResponse = self.http.post_text(url.as_str(), &[], String::new()).await?;
+        let t: TokenResponse = self
+            .http
+            .post_text(url.as_str(), &[], String::new())
+            .await?;
         *guard = Some(CachedToken {
             client_id: client_id.to_string(),
             client_secret: client_secret.to_string(),
@@ -103,7 +111,11 @@ impl Igdb {
     }
 
     /// Consulta a API. Em 401 descarta o token e tenta uma vez com um novo.
-    async fn query<T: DeserializeOwned>(&self, endpoint: &str, body: String) -> Result<T, ProviderError> {
+    async fn query<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        body: String,
+    ) -> Result<T, ProviderError> {
         let (id, secret) = self.client_pair()?;
         let url = format!("{}/{endpoint}", self.api_url);
         let mut retried = false;
@@ -142,7 +154,10 @@ impl Igdb {
                 provider: "igdb",
                 provider_id: g.id.to_string(),
                 year: g.first_release_date.map(|t| civil_from_unix(t).0),
-                cover_url: g.cover.and_then(|c| c.url).map(|u| cover_url_from_thumb(&u)),
+                cover_url: g
+                    .cover
+                    .and_then(|c| c.url)
+                    .map(|u| cover_url_from_thumb(&u)),
                 name: g.name,
                 confidence: 1.0,
             })
@@ -214,7 +229,11 @@ fn escape(s: &str) -> String {
 
 /// A API devolve `//images.igdb.com/.../t_thumb/<id>.jpg`; troca por https e `t_cover_big`.
 fn cover_url_from_thumb(url: &str) -> String {
-    let url = if url.starts_with("//") { format!("https:{url}") } else { url.to_string() };
+    let url = if url.starts_with("//") {
+        format!("https:{url}")
+    } else {
+        url.to_string()
+    };
     url.replace("/t_thumb/", "/t_cover_big/")
 }
 
@@ -248,7 +267,13 @@ impl MetadataProvider for Igdb {
     }
 
     fn fields(&self) -> &'static [Field] {
-        &[Field::Description, Field::Genres, Field::ReleaseDate, Field::Developer, Field::Publisher]
+        &[
+            Field::Description,
+            Field::Genres,
+            Field::ReleaseDate,
+            Field::Developer,
+            Field::Publisher,
+        ]
     }
 
     fn art(&self) -> &'static [ArtKind] {
@@ -274,7 +299,10 @@ impl MetadataProvider for Igdb {
                 confidence: score(&game.name, &g.name),
                 provider_id: g.id.to_string(),
                 year: g.first_release_date.map(|t| civil_from_unix(t).0),
-                cover_url: g.cover.and_then(|c| c.url).map(|u| cover_url_from_thumb(&u)),
+                cover_url: g
+                    .cover
+                    .and_then(|c| c.url)
+                    .map(|u| cover_url_from_thumb(&u)),
                 name: g.name,
             })
             .collect())

@@ -29,7 +29,11 @@ impl Http {
         // A primeira requisição não espera.
         let now = Instant::now();
         let last = now.checked_sub(min_interval).unwrap_or(now);
-        Http { client, min_interval, last: Mutex::new(last) }
+        Http {
+            client,
+            min_interval,
+            last: Mutex::new(last),
+        }
     }
 
     /// Espera o que faltar para completar `min_interval` desde a requisição anterior.
@@ -43,12 +47,19 @@ impl Http {
         *last = Instant::now();
     }
 
-    async fn send(&self, mut req: reqwest::RequestBuilder, headers: &[(&str, &str)]) -> Result<reqwest::Response, ProviderError> {
+    async fn send(
+        &self,
+        mut req: reqwest::RequestBuilder,
+        headers: &[(&str, &str)],
+    ) -> Result<reqwest::Response, ProviderError> {
         for (k, v) in headers {
             req = req.header(*k, *v);
         }
         self.pace().await;
-        let resp = req.send().await.map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
         let status = resp.status();
         if status == StatusCode::TOO_MANY_REQUESTS {
             let retry_after = resp
@@ -65,7 +76,10 @@ impl Http {
     }
 
     async fn decode<T: DeserializeOwned>(resp: reqwest::Response) -> Result<T, ProviderError> {
-        let bytes = resp.bytes().await.map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
         serde_json::from_slice(&bytes).map_err(|e| ProviderError::Parse(e.to_string()))
     }
 
@@ -91,7 +105,10 @@ impl Http {
 
     pub async fn get_bytes(&self, url: &str) -> Result<Vec<u8>, ProviderError> {
         let resp = self.send(self.client.get(url), &[]).await?;
-        let bytes = resp.bytes().await.map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
         Ok(bytes.to_vec())
     }
 }

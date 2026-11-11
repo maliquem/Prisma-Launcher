@@ -32,7 +32,9 @@ impl GogSource {
         let source_id = get("gameID").unwrap_or_else(|| subkey.to_string());
         let name = get("gameName")?;
         let install_dir = PathBuf::from(get("path")?);
-        let args = get("launchParam").map(|p| split_args(&p)).unwrap_or_default();
+        let args = get("launchParam")
+            .map(|p| split_args(&p))
+            .unwrap_or_default();
         Some(ImportedGame {
             source: SourceId::Gog,
             source_id,
@@ -109,7 +111,10 @@ mod tests {
         assert_eq!(split_args(""), Vec::<String>::new());
         assert_eq!(split_args("   "), Vec::<String>::new());
         assert_eq!(split_args("-a  -b"), vec!["-a", "-b"]);
-        assert_eq!(split_args("-skipintro \"C:\\x y\""), vec!["-skipintro", "C:\\x y"]);
+        assert_eq!(
+            split_args("-skipintro \"C:\\x y\""),
+            vec!["-skipintro", "C:\\x y"]
+        );
         assert_eq!(split_args("\"\" x"), vec!["", "x"]);
         assert_eq!(split_args("a\"b c\"d"), vec!["ab cd"]);
         assert_eq!(split_args("\"aberta sem fim"), vec!["aberta sem fim"]);

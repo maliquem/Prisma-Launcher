@@ -20,8 +20,16 @@ impl SteamLocalArt {
 
 /// (tipo, nome na forma antiga `<appid>_<sufixo>`, nome na forma nova `<appid>/<arquivo>`).
 const FILES: [(ArtKind, &str, Option<&str>); 4] = [
-    (ArtKind::Cover, "library_600x900.jpg", Some("library_600x900.jpg")),
-    (ArtKind::Background, "library_hero.jpg", Some("library_hero.jpg")),
+    (
+        ArtKind::Cover,
+        "library_600x900.jpg",
+        Some("library_600x900.jpg"),
+    ),
+    (
+        ArtKind::Background,
+        "library_hero.jpg",
+        Some("library_hero.jpg"),
+    ),
     (ArtKind::Logo, "logo.png", Some("logo.png")),
     (ArtKind::Icon, "icon.jpg", None),
 ];
@@ -37,7 +45,12 @@ impl MetadataProvider for SteamLocalArt {
     }
 
     fn art(&self) -> &'static [ArtKind] {
-        &[ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon]
+        &[
+            ArtKind::Cover,
+            ArtKind::Background,
+            ArtKind::Logo,
+            ArtKind::Icon,
+        ]
     }
 
     async fn find(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError> {
@@ -67,11 +80,16 @@ impl MetadataProvider for SteamLocalArt {
         for (kind, old, new) in FILES {
             let old_path = dir.join(format!("{}_{}", c.provider_id, old));
             let new_path = new.map(|n| dir.join(&c.provider_id).join(n));
-            let found = std::iter::once(old_path).chain(new_path).find(|p| p.is_file());
+            let found = std::iter::once(old_path)
+                .chain(new_path)
+                .find(|p| p.is_file());
             if let Some(p) = found {
                 art.push((kind, p.to_string_lossy().into_owned()));
             }
         }
-        Ok(Fetched { text: Vec::new(), art })
+        Ok(Fetched {
+            text: Vec::new(),
+            art,
+        })
     }
 }

@@ -4,7 +4,8 @@ use super::*;
 
 fn version(path: &std::path::Path) -> i64 {
     let c = Connection::open(path).unwrap();
-    c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap()
+    c.pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap()
 }
 
 #[test]
@@ -22,13 +23,18 @@ fn existing_db_is_backed_up_before_migrating() {
     let path = dir.path().join("library.db");
     {
         let c = Connection::open(&path).unwrap();
-        c.execute_batch("CREATE TABLE legacy (x INTEGER); INSERT INTO legacy VALUES (7);").unwrap();
+        c.execute_batch("CREATE TABLE legacy (x INTEGER); INSERT INTO legacy VALUES (7);")
+            .unwrap();
     }
     drop(Db::open(&path).unwrap());
     let bak = Connection::open(dir.path().join("library.db.bak")).unwrap();
-    let x: i64 = bak.query_row("SELECT x FROM legacy", [], |r| r.get(0)).unwrap();
+    let x: i64 = bak
+        .query_row("SELECT x FROM legacy", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(x, 7);
-    let v: i64 = bak.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    let v: i64 = bak
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
     assert_eq!(v, 0, "backup keeps the pre-migration version");
     assert_eq!(version(&path), SCHEMA_VERSION);
 }
@@ -49,10 +55,14 @@ fn newer_db_is_refused() {
     let path = dir.path().join("library.db");
     {
         let c = Connection::open(&path).unwrap();
-        c.execute_batch("CREATE TABLE t (x INTEGER); PRAGMA user_version = 99;").unwrap();
+        c.execute_batch("CREATE TABLE t (x INTEGER); PRAGMA user_version = 99;")
+            .unwrap();
     }
     match Db::open(&path) {
-        Err(DbError::TooNew { found: 99, supported: 1 }) => {}
+        Err(DbError::TooNew {
+            found: 99,
+            supported: 1,
+        }) => {}
         other => panic!("unexpected: {:?}", other.map(|_| ())),
     }
     assert_eq!(version(&path), 99);
@@ -64,9 +74,15 @@ fn settings_roundtrip() {
     let db = Db::open_in_memory().unwrap();
     assert_eq!(Settings::get(&db, "tray.on_launch").unwrap(), None);
     Settings::set(&db, "tray.on_launch", "true").unwrap();
-    assert_eq!(Settings::get(&db, "tray.on_launch").unwrap().as_deref(), Some("true"));
+    assert_eq!(
+        Settings::get(&db, "tray.on_launch").unwrap().as_deref(),
+        Some("true")
+    );
     Settings::set(&db, "tray.on_launch", "false").unwrap();
-    assert_eq!(Settings::get(&db, "tray.on_launch").unwrap().as_deref(), Some("false"));
+    assert_eq!(
+        Settings::get(&db, "tray.on_launch").unwrap().as_deref(),
+        Some("false")
+    );
 }
 
 #[test]
@@ -82,7 +98,8 @@ fn negative_user_version_is_refused_without_touching_the_file() {
     let path = dir.path().join("library.db");
     {
         let c = Connection::open(&path).unwrap();
-        c.execute_batch("CREATE TABLE t (x INTEGER); PRAGMA user_version = -3;").unwrap();
+        c.execute_batch("CREATE TABLE t (x INTEGER); PRAGMA user_version = -3;")
+            .unwrap();
     }
     match Db::open(&path) {
         Err(DbError::InvalidVersion { found: -3 }) => {}
@@ -96,7 +113,9 @@ fn negative_user_version_is_refused_without_touching_the_file() {
 fn busy_timeout_is_five_seconds() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(&dir.path().join("library.db")).unwrap();
-    let ms: i64 = db.with(|c| c.pragma_query_value(None, "busy_timeout", |r| r.get(0))).unwrap();
+    let ms: i64 = db
+        .with(|c| c.pragma_query_value(None, "busy_timeout", |r| r.get(0)))
+        .unwrap();
     assert_eq!(ms, 5_000);
 }
 

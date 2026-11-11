@@ -7,21 +7,33 @@ use super::{ImportedGame, LaunchSpec, Source, SourceError, SourceId};
 use crate::library::Game;
 
 const MAX_DEPTH: usize = 3;
-const IGNORED_PREFIXES: [&str; 5] = ["unins", "vc_redist", "dxsetup", "unitycrashhandler", "crashreport"];
+const IGNORED_PREFIXES: [&str; 5] = [
+    "unins",
+    "vc_redist",
+    "dxsetup",
+    "unitycrashhandler",
+    "crashreport",
+];
 
 /// Entrada para um exe escolhido pelo usuário. Não verifica se o arquivo existe.
 pub fn manual_entry(exe: &Path, name: Option<String>) -> ImportedGame {
     let hash = blake3::hash(exe.to_string_lossy().to_lowercase().as_bytes()).to_hex();
     let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
     let name = name.unwrap_or_else(|| {
-        exe.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+        exe.file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
     });
     ImportedGame {
         source: SourceId::Manual,
         source_id: hash[..16].to_string(),
         name,
         install_dir: dir.clone(),
-        launch: LaunchSpec::Exe { path: exe.to_path_buf(), args: vec![], workdir: Some(dir) },
+        launch: LaunchSpec::Exe {
+            path: exe.to_path_buf(),
+            args: vec![],
+            workdir: Some(dir),
+        },
     }
 }
 
@@ -39,17 +51,25 @@ pub fn scan_folder(root: &Path) -> Vec<PathBuf> {
 }
 
 fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         if kind.is_dir() {
             if depth < MAX_DEPTH {
                 walk(&path, depth + 1, out);
             }
         } else if kind.is_file() {
-            let is_exe = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
-            let ignored = path.file_name().is_some_and(|n| is_ignored(&n.to_string_lossy()));
+            let is_exe = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+            let ignored = path
+                .file_name()
+                .is_some_and(|n| is_ignored(&n.to_string_lossy()));
             if is_exe && !ignored {
                 out.push(path);
             }
@@ -139,11 +159,27 @@ mod tests {
     fn scan_folder_filters_installers() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
-        for f in ["game.exe", "bin/game2.exe", "unins000.exe", "Setup.exe", "a/b/c/d/deep.exe", "a/b/c/x.exe", "a/b/ok.exe", "notes.txt"] {
+        for f in [
+            "game.exe",
+            "bin/game2.exe",
+            "unins000.exe",
+            "Setup.exe",
+            "a/b/c/d/deep.exe",
+            "a/b/c/x.exe",
+            "a/b/ok.exe",
+            "notes.txt",
+        ] {
             touch(&r.join(f));
         }
         let got = scan_folder(r);
-        assert_eq!(got, vec![r.join("a/b/ok.exe"), r.join("bin/game2.exe"), r.join("game.exe")]);
+        assert_eq!(
+            got,
+            vec![
+                r.join("a/b/ok.exe"),
+                r.join("bin/game2.exe"),
+                r.join("game.exe")
+            ]
+        );
     }
 
     #[test]
@@ -157,7 +193,9 @@ mod tests {
             source_id: "u".into(),
             name: "U".into(),
             install_dir: d.path().into(),
-            launch: LaunchSpec::Uri { uri: "x://y".into() },
+            launch: LaunchSpec::Uri {
+                uri: "x://y".into(),
+            },
         };
         let games = vec![
             game(manual_entry(&ok, None)),

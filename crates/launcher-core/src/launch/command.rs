@@ -6,7 +6,11 @@ use crate::sys::shell::Shell;
 pub fn start(shell: &dyn Shell, launch: &LaunchSpec) -> io::Result<()> {
     match launch {
         LaunchSpec::Uri { uri } => shell.open_uri(uri),
-        LaunchSpec::Exe { path, args, workdir } => shell.spawn(path, args, workdir.as_deref()),
+        LaunchSpec::Exe {
+            path,
+            args,
+            workdir,
+        } => shell.spawn(path, args, workdir.as_deref()),
     }
 }
 
@@ -20,7 +24,13 @@ mod tests {
     #[test]
     fn start_opens_uri_or_spawns_exe() {
         let shell = RecordingShell::new();
-        start(&shell, &LaunchSpec::Uri { uri: "steam://rungameid/1145360".into() }).unwrap();
+        start(
+            &shell,
+            &LaunchSpec::Uri {
+                uri: "steam://rungameid/1145360".into(),
+            },
+        )
+        .unwrap();
         start(
             &shell,
             &LaunchSpec::Exe {

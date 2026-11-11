@@ -93,7 +93,8 @@ fn base_row(r: &rusqlite::Row) -> rusqlite::Result<Game> {
     let install_dir: String = r.get(4)?;
     Ok(Game {
         id: r.get(0)?,
-        source: SourceId::parse(&source).ok_or_else(|| bad(1, format!("unknown source {source}")))?,
+        source: SourceId::parse(&source)
+            .ok_or_else(|| bad(1, format!("unknown source {source}")))?,
         source_id: r.get(2)?,
         name: r.get(3)?,
         install_dir: PathBuf::from(install_dir),
@@ -120,8 +121,10 @@ fn query_games(
     apply_overrides: bool,
 ) -> rusqlite::Result<Vec<Game>> {
     let sql = format!("{SELECT} {filter} ORDER BY g.id");
-    let mut games: Vec<Game> =
-        c.prepare(&sql)?.query_map(args, base_row)?.collect::<rusqlite::Result<_>>()?;
+    let mut games: Vec<Game> = c
+        .prepare(&sql)?
+        .query_map(args, base_row)?
+        .collect::<rusqlite::Result<_>>()?;
     let ids = format!("SELECT g.id FROM games g {filter}");
 
     let mut tags: HashMap<i64, Vec<String>> = HashMap::new();
@@ -129,7 +132,10 @@ fn query_games(
         "SELECT gt.game_id, t.name FROM game_tags gt JOIN tags t ON t.id = gt.tag_id
          WHERE gt.game_id IN ({ids}) ORDER BY t.name"
     );
-    for row in c.prepare(&tag_sql)?.query_map(args, |r| Ok((r.get(0)?, r.get(1)?)))? {
+    for row in c
+        .prepare(&tag_sql)?
+        .query_map(args, |r| Ok((r.get(0)?, r.get(1)?)))?
+    {
         let (id, name): (i64, String) = row?;
         tags.entry(id).or_default().push(name);
     }
@@ -139,7 +145,10 @@ fn query_games(
         "SELECT game_id, collection_id FROM collection_games
          WHERE game_id IN ({ids}) ORDER BY collection_id"
     );
-    for row in c.prepare(&col_sql)?.query_map(args, |r| Ok((r.get(0)?, r.get(1)?)))? {
+    for row in c
+        .prepare(&col_sql)?
+        .query_map(args, |r| Ok((r.get(0)?, r.get(1)?)))?
+    {
         let (id, col): (i64, i64) = row?;
         cols.entry(id).or_default().push(col);
     }
@@ -148,7 +157,10 @@ fn query_games(
     if apply_overrides {
         let ov_sql =
             format!("SELECT game_id, key, value FROM game_overrides WHERE game_id IN ({ids})");
-        for row in c.prepare(&ov_sql)?.query_map(args, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
+        for row in c
+            .prepare(&ov_sql)?
+            .query_map(args, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        {
             let (id, k, v): (i64, String, String) = row?;
             overrides.entry(id).or_default().push((k, v));
         }
@@ -214,7 +226,14 @@ impl Games {
                     tx.execute(
                         "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                        params![source.as_str(), g.source_id, g.name, install_dir, launch, now],
+                        params![
+                            source.as_str(),
+                            g.source_id,
+                            g.name,
+                            install_dir,
+                            launch,
+                            now
+                        ],
                     )?;
                     report.added.push(tx.last_insert_rowid());
                 }
@@ -335,7 +354,9 @@ mod tests {
             source_id: sid.into(),
             name: name.into(),
             install_dir: PathBuf::from(format!("C:\\Games\\{name}")),
-            launch: LaunchSpec::Uri { uri: format!("steam://rungameid/{sid}") },
+            launch: LaunchSpec::Uri {
+                uri: format!("steam://rungameid/{sid}"),
+            },
         }
     }
 
@@ -344,16 +365,26 @@ mod tests {
     }
 
     fn insert_one(db: &Db, clock: &FakeClock, name: &str) -> i64 {
-        let r = Games::reconcile(db, clock, SourceId::Steam, &[imported(SourceId::Steam, "1", name)])
-            .unwrap();
+        let r = Games::reconcile(
+            db,
+            clock,
+            SourceId::Steam,
+            &[imported(SourceId::Steam, "1", name)],
+        )
+        .unwrap();
         r.added[0]
     }
 
     #[test]
     fn new_game_is_inserted() {
         let (db, clock) = setup();
-        let r = Games::reconcile(&db, &clock, SourceId::Steam, &[imported(SourceId::Steam, "1", "Halo")])
-            .unwrap();
+        let r = Games::reconcile(
+            &db,
+            &clock,
+            SourceId::Steam,
+            &[imported(SourceId::Steam, "1", "Halo")],
+        )
+        .unwrap();
         assert_eq!(r.added.len(), 1);
         let list = Games::list(&db).unwrap();
         assert_eq!(list.len(), 1);
@@ -365,8 +396,13 @@ mod tests {
     #[test]
     fn reimport_does_not_duplicate() {
         let (db, clock) = setup();
-        Games::reconcile(&db, &clock, SourceId::Steam, &[imported(SourceId::Steam, "1", "Halo")])
-            .unwrap();
+        Games::reconcile(
+            &db,
+            &clock,
+            SourceId::Steam,
+            &[imported(SourceId::Steam, "1", "Halo")],
+        )
+        .unwrap();
         let again = [imported(SourceId::Steam, "1", "Halo MCC")];
         let r = Games::reconcile(&db, &clock, SourceId::Steam, &again).unwrap();
         assert_eq!(Games::list(&db).unwrap().len(), 1);
@@ -391,10 +427,18 @@ mod tests {
         let (db, clock) = setup();
         let id = insert_one(&db, &clock, "Halo");
         Games::set_override(&db, id, "name", Some("Meu Halo")).unwrap();
-        Games::reconcile(&db, &clock, SourceId::Steam, &[imported(SourceId::Steam, "1", "Halo MCC")])
-            .unwrap();
+        Games::reconcile(
+            &db,
+            &clock,
+            SourceId::Steam,
+            &[imported(SourceId::Steam, "1", "Halo MCC")],
+        )
+        .unwrap();
         assert_eq!(Games::get(&db, id).unwrap().unwrap().name, "Meu Halo");
-        assert_eq!(Games::by_source(&db, SourceId::Steam).unwrap()[0].name, "Halo MCC");
+        assert_eq!(
+            Games::by_source(&db, SourceId::Steam).unwrap()[0].name,
+            "Halo MCC"
+        );
         assert_eq!(Games::overrides(&db, id).unwrap()["name"], "Meu Halo");
         Games::set_override(&db, id, "name", None).unwrap();
         assert_eq!(Games::get(&db, id).unwrap().unwrap().name, "Halo MCC");
@@ -452,8 +496,13 @@ mod tests {
     #[test]
     fn other_sources_untouched() {
         let (db, clock) = setup();
-        Games::reconcile(&db, &clock, SourceId::Epic, &[imported(SourceId::Epic, "e1", "Fortnite")])
-            .unwrap();
+        Games::reconcile(
+            &db,
+            &clock,
+            SourceId::Epic,
+            &[imported(SourceId::Epic, "e1", "Fortnite")],
+        )
+        .unwrap();
         let r = Games::reconcile(&db, &clock, SourceId::Steam, &[]).unwrap();
         assert_eq!(r.missing, 0);
         let list = Games::list(&db).unwrap();

@@ -6,7 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError, decide};
+use super::{
+    Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError, decide,
+};
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
 use crate::library::{Db, DbError, Game, Games, MetadataState};
@@ -56,7 +58,9 @@ where
         attempt += 1;
         let backoff = Duration::from_secs(1 << (attempt - 1));
         let wait = match &err {
-            ProviderError::RateLimited { retry_after } => retry_after.map_or(backoff, Duration::from_secs),
+            ProviderError::RateLimited { retry_after } => {
+                retry_after.map_or(backoff, Duration::from_secs)
+            }
             ProviderError::Http(s) if *s >= 500 => backoff,
             ProviderError::Network(_) => backoff,
             _ => return Err(err),
@@ -100,7 +104,14 @@ impl MetadataQueue {
         clock: Arc<dyn Clock>,
         sink: EventSink,
     ) -> MetadataQueue {
-        MetadataQueue { db, providers, media, http, clock, sink }
+        MetadataQueue {
+            db,
+            providers,
+            media,
+            http,
+            clock,
+            sink,
+        }
     }
 
     /// Processa os jogos `Pending`, um de cada vez. Devolve quantos receberam
@@ -114,7 +125,10 @@ impl MetadataQueue {
             }
         };
         let mut updated = 0;
-        for game in games.iter().filter(|g| g.metadata_state == MetadataState::Pending) {
+        for game in games
+            .iter()
+            .filter(|g| g.metadata_state == MetadataState::Pending)
+        {
             match self.process_game(game).await {
                 Ok(true) => updated += 1,
                 Ok(false) => {}
@@ -137,7 +151,11 @@ impl MetadataQueue {
                 Err(e) => {
                     retry_later |= is_transient(&e);
                     if !matches!(e, ProviderError::NoCredentials) {
-                        tracing::warn!("metadata: {} find failed for game {}: {e}", provider.name(), game.id);
+                        tracing::warn!(
+                            "metadata: {} find failed for game {}: {e}",
+                            provider.name(),
+                            game.id
+                        );
                     }
                     continue;
                 }
@@ -147,10 +165,18 @@ impl MetadataQueue {
                     Ok(saved) => applied |= saved,
                     Err(QueueError::Provider(e)) => {
                         retry_later |= is_transient(&e);
-                        tracing::warn!("metadata: {} apply failed for game {}: {e}", provider.name(), game.id)
+                        tracing::warn!(
+                            "metadata: {} apply failed for game {}: {e}",
+                            provider.name(),
+                            game.id
+                        )
                     }
                     Err(e) => {
-                        tracing::warn!("metadata: {} apply failed for game {}: {e}", provider.name(), game.id)
+                        tracing::warn!(
+                            "metadata: {} apply failed for game {}: {e}",
+                            provider.name(),
+                            game.id
+                        )
                     }
                 },
                 Decision::Confirm(_) => needs_confirm = true,
@@ -173,7 +199,9 @@ impl MetadataQueue {
         }
         match state {
             MetadataState::Done => (self.sink)(CoreEvent::MetadataUpdated { game_id: game.id }),
-            MetadataState::NeedsConfirm => (self.sink)(CoreEvent::NeedsConfirmation { game_id: game.id }),
+            MetadataState::NeedsConfirm => {
+                (self.sink)(CoreEvent::NeedsConfirmation { game_id: game.id })
+            }
             _ => {}
         }
         Ok(applied)
@@ -181,11 +209,22 @@ impl MetadataQueue {
 
     /// Busca o conteúdo do candidato e grava texto e arte. Falha de arte não é fatal.
     /// Devolve se gravou alguma coisa (texto ou ao menos uma arte).
-    async fn apply(&self, game_id: i64, provider: &dyn MetadataProvider, cand: &Candidate) -> Result<bool, QueueError> {
+    async fn apply(
+        &self,
+        game_id: i64,
+        provider: &dyn MetadataProvider,
+        cand: &Candidate,
+    ) -> Result<bool, QueueError> {
         let fetched: Fetched = with_retry(|| provider.fetch(cand)).await?;
         let mut saved = false;
         if !fetched.text.is_empty() {
-            MetadataStore::save_text(&self.db, game_id, provider.name(), &fetched.text, self.clock.now())?;
+            MetadataStore::save_text(
+                &self.db,
+                game_id,
+                provider.name(),
+                &fetched.text,
+                self.clock.now(),
+            )?;
             saved = true;
         }
         for (kind, src) in &fetched.art {
@@ -195,19 +234,27 @@ impl MetadataQueue {
             } else if !is_web_url(src) {
                 Err(format!("not an http(s) url: {src}"))
             } else {
-                with_retry(|| self.http.get_bytes(src)).await.map_err(|e| e.to_string())
+                with_retry(|| self.http.get_bytes(src))
+                    .await
+                    .map_err(|e| e.to_string())
             };
             let bytes = match loaded {
                 Ok(b) => b,
                 Err(e) => {
-                    tracing::warn!("metadata: art {} of game {game_id} skipped: {e}", kind.as_str());
+                    tracing::warn!(
+                        "metadata: art {} of game {game_id} skipped: {e}",
+                        kind.as_str()
+                    );
                     continue;
                 }
             };
             let stored = match self.media.store(game_id, *kind, &bytes, &ext_of(src)) {
                 Ok(s) => s,
                 Err(e) => {
-                    tracing::warn!("metadata: storing art {} of game {game_id} failed: {e}", kind.as_str());
+                    tracing::warn!(
+                        "metadata: storing art {} of game {game_id} failed: {e}",
+                        kind.as_str()
+                    );
                     continue;
                 }
             };
@@ -225,7 +272,10 @@ impl MetadataQueue {
             match with_retry(|| provider.find(&game)).await {
                 Ok(c) => all.extend(c),
                 Err(ProviderError::NoCredentials) => {}
-                Err(e) => tracing::warn!("metadata: {} find failed for game {game_id}: {e}", provider.name()),
+                Err(e) => tracing::warn!(
+                    "metadata: {} find failed for game {game_id}: {e}",
+                    provider.name()
+                ),
             }
         }
         all.sort_by(|a, b| b.confidence.total_cmp(&a.confidence));
@@ -233,7 +283,12 @@ impl MetadataQueue {
     }
 
     /// Aplica o candidato escolhido pelo usuário e marca o jogo como `Done`.
-    pub async fn choose(&self, game_id: i64, provider: &str, provider_id: &str) -> Result<(), QueueError> {
+    pub async fn choose(
+        &self,
+        game_id: i64,
+        provider: &str,
+        provider_id: &str,
+    ) -> Result<(), QueueError> {
         let game = Games::get(&self.db, game_id)?.ok_or(QueueError::NotFound)?;
         let p = self
             .providers
@@ -314,7 +369,11 @@ mod tests {
         }
         async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
             self.fetched_ids.lock().unwrap().push(c.provider_id.clone());
-            self.fetch.lock().unwrap().pop_front().unwrap_or(Ok(Fetched::default()))
+            self.fetch
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Ok(Fetched::default()))
         }
     }
 
@@ -330,7 +389,10 @@ mod tests {
     }
 
     fn text(s: &str) -> Fetched {
-        Fetched { text: vec![(Field::Description, s.into())], art: vec![] }
+        Fetched {
+            text: vec![(Field::Description, s.into())],
+            art: vec![],
+        }
     }
 
     struct Env {
@@ -348,7 +410,9 @@ mod tests {
             source_id: "1".into(),
             name: "Halo".into(),
             install_dir: "C:/Halo".into(),
-            launch: LaunchSpec::Uri { uri: "steam://run/1".into() },
+            launch: LaunchSpec::Uri {
+                uri: "steam://run/1".into(),
+            },
         };
         Games::reconcile(&db, &FakeClock::new(1), SourceId::Steam, &[g]).unwrap();
         let id = Games::list(&db).unwrap()[0].id;
@@ -356,8 +420,10 @@ mod tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let ev = events.clone();
         let sink: EventSink = Arc::new(move |e| ev.lock().unwrap().push(e));
-        let providers: Vec<Arc<dyn MetadataProvider>> =
-            providers.into_iter().map(|p| p as Arc<dyn MetadataProvider>).collect();
+        let providers: Vec<Arc<dyn MetadataProvider>> = providers
+            .into_iter()
+            .map(|p| p as Arc<dyn MetadataProvider>)
+            .collect();
         let queue = MetadataQueue::new(
             db.clone(),
             providers,
@@ -366,7 +432,13 @@ mod tests {
             Arc::new(FakeClock::new(1000)),
             sink,
         );
-        Env { db, id, events, queue, _dir: dir }
+        Env {
+            db,
+            id,
+            events,
+            queue,
+            _dir: dir,
+        }
     }
 
     fn state(e: &Env) -> MetadataState {
@@ -375,12 +447,22 @@ mod tests {
 
     #[tokio::test]
     async fn applies_clear_match_and_marks_done() {
-        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(text("oi"))]);
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![cand("fake", "1", 1.0)])],
+            vec![Ok(text("oi"))],
+        );
         let e = env(vec![p]);
         assert_eq!(e.queue.process_pending().await, 1);
         assert_eq!(state(&e), MetadataState::Done);
-        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "oi");
-        assert_eq!(*e.events.lock().unwrap(), vec![CoreEvent::MetadataUpdated { game_id: e.id }]);
+        assert_eq!(
+            MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description],
+            "oi"
+        );
+        assert_eq!(
+            *e.events.lock().unwrap(),
+            vec![CoreEvent::MetadataUpdated { game_id: e.id }]
+        );
     }
 
     #[tokio::test]
@@ -392,13 +474,23 @@ mod tests {
             text: vec![],
             art: vec![(ArtKind::Background, file.to_string_lossy().into_owned())],
         };
-        let p = Fake::new("steam_local", vec![Ok(vec![cand("steam_local", "1", 1.0)])], vec![Ok(fetched)]);
+        let p = Fake::new(
+            "steam_local",
+            vec![Ok(vec![cand("steam_local", "1", 1.0)])],
+            vec![Ok(fetched)],
+        );
         let e = env(vec![p]);
         e.queue.process_pending().await;
-        let m = crate::media::MediaStore::best(&e.db, e.id, ArtKind::Background).unwrap().unwrap();
+        let m = crate::media::MediaStore::best(&e.db, e.id, ArtKind::Background)
+            .unwrap()
+            .unwrap();
         assert!(m.path.is_file());
         assert_eq!(m.path.extension().unwrap(), "png");
-        assert_eq!(state(&e), MetadataState::Done, "arte sem texto conta como aplicada");
+        assert_eq!(
+            state(&e),
+            MetadataState::Done,
+            "arte sem texto conta como aplicada"
+        );
     }
 
     #[tokio::test]
@@ -410,10 +502,18 @@ mod tests {
             text: vec![],
             art: vec![(ArtKind::Cover, file.to_string_lossy().into_owned())],
         };
-        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(fetched)]);
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![cand("fake", "1", 1.0)])],
+            vec![Ok(fetched)],
+        );
         let e = env(vec![p]);
         e.queue.process_pending().await;
-        assert!(crate::media::MediaStore::best(&e.db, e.id, ArtKind::Cover).unwrap().is_none());
+        assert!(
+            crate::media::MediaStore::best(&e.db, e.id, ArtKind::Cover)
+                .unwrap()
+                .is_none()
+        );
         assert_eq!(state(&e), MetadataState::None);
     }
 
@@ -447,7 +547,9 @@ mod tests {
 
     #[tokio::test]
     async fn queue_does_not_overwrite_a_users_choice() {
-        let p = Arc::new(UserChoosesMeanwhile { target: Mutex::new(None) });
+        let p = Arc::new(UserChoosesMeanwhile {
+            target: Mutex::new(None),
+        });
         let mut e = env(vec![]);
         e.queue.providers = vec![p.clone()];
         *p.target.lock().unwrap() = Some((e.db.clone(), e.id));
@@ -468,7 +570,10 @@ mod tests {
         assert_eq!(state(&e), MetadataState::NeedsConfirm);
         assert!(MetadataStore::text(&e.db, e.id).unwrap().is_empty());
         assert!(p.fetched_ids.lock().unwrap().is_empty());
-        assert_eq!(*e.events.lock().unwrap(), vec![CoreEvent::NeedsConfirmation { game_id: e.id }]);
+        assert_eq!(
+            *e.events.lock().unwrap(),
+            vec![CoreEvent::NeedsConfirmation { game_id: e.id }]
+        );
     }
 
     #[tokio::test]
@@ -490,8 +595,14 @@ mod tests {
         e.queue.choose(e.id, "fake", "2").await.unwrap();
         assert_eq!(*p.fetched_ids.lock().unwrap(), vec!["2".to_string()]);
         assert_eq!(state(&e), MetadataState::Done);
-        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "escolhido");
-        assert_eq!(*e.events.lock().unwrap(), vec![CoreEvent::MetadataUpdated { game_id: e.id }]);
+        assert_eq!(
+            MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description],
+            "escolhido"
+        );
+        assert_eq!(
+            *e.events.lock().unwrap(),
+            vec![CoreEvent::MetadataUpdated { game_id: e.id }]
+        );
     }
 
     #[tokio::test]
@@ -504,18 +615,39 @@ mod tests {
     #[tokio::test]
     async fn candidates_merges_providers_by_confidence() {
         let a = Fake::new("a", vec![Ok(vec![cand("a", "1", 0.5)])], vec![]);
-        let b = Fake::new("b", vec![Ok(vec![cand("b", "2", 0.9), cand("b", "3", 0.1)])], vec![]);
+        let b = Fake::new(
+            "b",
+            vec![Ok(vec![cand("b", "2", 0.9), cand("b", "3", 0.1)])],
+            vec![],
+        );
         let e = env(vec![a, b]);
-        let ids: Vec<String> =
-            e.queue.candidates(e.id).await.unwrap().into_iter().map(|c| c.provider_id).collect();
+        let ids: Vec<String> = e
+            .queue
+            .candidates(e.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|c| c.provider_id)
+            .collect();
         assert_eq!(ids, vec!["2", "1", "3"]);
-        assert!(matches!(e.queue.candidates(9999).await, Err(QueueError::NotFound)));
+        assert!(matches!(
+            e.queue.candidates(9999).await,
+            Err(QueueError::NotFound)
+        ));
     }
 
     #[tokio::test]
     async fn retries_rate_limited_then_succeeds() {
-        let rl = || Err(ProviderError::RateLimited { retry_after: Some(0) });
-        let p = Fake::new("fake", vec![rl(), rl(), Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(text("ok"))]);
+        let rl = || {
+            Err(ProviderError::RateLimited {
+                retry_after: Some(0),
+            })
+        };
+        let p = Fake::new(
+            "fake",
+            vec![rl(), rl(), Ok(vec![cand("fake", "1", 1.0)])],
+            vec![Ok(text("ok"))],
+        );
         let e = env(vec![p.clone()]);
         e.queue.process_pending().await;
         assert_eq!(*p.find_calls.lock().unwrap(), 3);
@@ -524,12 +656,24 @@ mod tests {
 
     #[tokio::test]
     async fn rate_limited_after_retries_keeps_pending() {
-        let rl = || Err(ProviderError::RateLimited { retry_after: Some(0) });
-        let p = Fake::new("fake", vec![rl(), rl(), rl(), Ok(vec![cand("fake", "1", 1.0)])], vec![]);
+        let rl = || {
+            Err(ProviderError::RateLimited {
+                retry_after: Some(0),
+            })
+        };
+        let p = Fake::new(
+            "fake",
+            vec![rl(), rl(), rl(), Ok(vec![cand("fake", "1", 1.0)])],
+            vec![],
+        );
         let e = env(vec![p.clone()]);
         e.queue.process_pending().await;
         assert_eq!(*p.find_calls.lock().unwrap(), 3);
-        assert_eq!(state(&e), MetadataState::Pending, "tenta de novo na próxima atualização");
+        assert_eq!(
+            state(&e),
+            MetadataState::Pending,
+            "tenta de novo na próxima atualização"
+        );
         assert!(e.events.lock().unwrap().is_empty());
     }
 
@@ -548,7 +692,11 @@ mod tests {
         let p = Fake::new(
             "fake",
             vec![Ok(vec![cand("fake", "1", 1.0)])],
-            vec![Err(ProviderError::Http(503)), Err(ProviderError::Http(503)), Err(ProviderError::Http(503))],
+            vec![
+                Err(ProviderError::Http(503)),
+                Err(ProviderError::Http(503)),
+                Err(ProviderError::Http(503)),
+            ],
         );
         let e = env(vec![p]);
         e.queue.process_pending().await;
@@ -566,7 +714,11 @@ mod tests {
 
     #[tokio::test]
     async fn non_retryable_error_marks_none() {
-        let a = Fake::new("a", vec![Err(ProviderError::Parse("quebrado".into()))], vec![]);
+        let a = Fake::new(
+            "a",
+            vec![Err(ProviderError::Parse("quebrado".into()))],
+            vec![],
+        );
         let b = Fake::new("b", vec![Err(ProviderError::Http(404))], vec![]);
         let e = env(vec![a, b]);
         e.queue.process_pending().await;
@@ -575,7 +727,11 @@ mod tests {
 
     #[tokio::test]
     async fn empty_fetch_is_not_done() {
-        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(Fetched::default())]);
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![cand("fake", "1", 1.0)])],
+            vec![Ok(Fetched::default())],
+        );
         let e = env(vec![p]);
         assert_eq!(e.queue.process_pending().await, 0);
         assert_eq!(state(&e), MetadataState::None);
@@ -594,7 +750,11 @@ mod tests {
     #[tokio::test]
     async fn missing_credentials_is_skipped() {
         let a = Fake::new("a", vec![Err(ProviderError::NoCredentials)], vec![]);
-        let b = Fake::new("b", vec![Ok(vec![cand("b", "1", 1.0)])], vec![Ok(text("b"))]);
+        let b = Fake::new(
+            "b",
+            vec![Ok(vec![cand("b", "1", 1.0)])],
+            vec![Ok(text("b"))],
+        );
         let e = env(vec![a.clone(), b]);
         e.queue.process_pending().await;
         assert_eq!(*a.find_calls.lock().unwrap(), 1);
@@ -603,21 +763,39 @@ mod tests {
 
     #[tokio::test]
     async fn failing_provider_does_not_block_others() {
-        let a = Fake::new("a", vec![Err(ProviderError::Parse("quebrado".into()))], vec![]);
-        let b = Fake::new("b", vec![Ok(vec![cand("b", "1", 1.0)])], vec![Ok(text("b"))]);
+        let a = Fake::new(
+            "a",
+            vec![Err(ProviderError::Parse("quebrado".into()))],
+            vec![],
+        );
+        let b = Fake::new(
+            "b",
+            vec![Ok(vec![cand("b", "1", 1.0)])],
+            vec![Ok(text("b"))],
+        );
         let e = env(vec![a, b]);
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::Done);
-        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "b");
+        assert_eq!(
+            MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description],
+            "b"
+        );
     }
 
     #[tokio::test]
     async fn applied_provider_wins_over_confirmation() {
         let a = Fake::new("a", vec![Ok(vec![cand("a", "1", 0.8)])], vec![]);
-        let b = Fake::new("b", vec![Ok(vec![cand("b", "1", 1.0)])], vec![Ok(text("b"))]);
+        let b = Fake::new(
+            "b",
+            vec![Ok(vec![cand("b", "1", 1.0)])],
+            vec![Ok(text("b"))],
+        );
         let e = env(vec![a, b]);
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::Done);
-        assert_eq!(*e.events.lock().unwrap(), vec![CoreEvent::MetadataUpdated { game_id: e.id }]);
+        assert_eq!(
+            *e.events.lock().unwrap(),
+            vec![CoreEvent::MetadataUpdated { game_id: e.id }]
+        );
     }
 }

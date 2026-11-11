@@ -27,7 +27,10 @@ impl Credentials for MemoryCredentials {
     }
 
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
-        self.0.lock().map_err(|e| e.to_string())?.insert(key.to_string(), value.to_string());
+        self.0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(key.to_string(), value.to_string());
         Ok(())
     }
 
@@ -67,7 +70,9 @@ impl Credentials for WinCredentials {
     }
 
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
-        Self::entry(key)?.set_password(value).map_err(|e| e.to_string())
+        Self::entry(key)?
+            .set_password(value)
+            .map_err(|e| e.to_string())
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {

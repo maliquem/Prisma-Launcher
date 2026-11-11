@@ -15,8 +15,12 @@ use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn fixture(name: &str) -> String {
-    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/http").join(name))
-        .unwrap()
+    fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/http")
+            .join(name),
+    )
+    .unwrap()
 }
 
 fn game(source: SourceId, source_id: &str, name: &str) -> (Db, Game) {
@@ -26,7 +30,9 @@ fn game(source: SourceId, source_id: &str, name: &str) -> (Db, Game) {
         source_id: source_id.into(),
         name: name.into(),
         install_dir: "C:/Jogo".into(),
-        launch: LaunchSpec::Uri { uri: "x://run".into() },
+        launch: LaunchSpec::Uri {
+            uri: "x://run".into(),
+        },
     };
     Games::reconcile(&db, &FakeClock::new(1), source, &[g]).unwrap();
     let game = Games::list(&db).unwrap().remove(0);
@@ -50,14 +56,22 @@ fn same_bytes_same_file() {
     assert_eq!(a, b);
     let covers = fs::read_dir(tmp.path().join("7"))
         .unwrap()
-        .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("cover-"))
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("cover-")
+        })
         .count();
     assert_eq!(covers, 1);
     let thumb = a.thumb_path.expect("miniatura");
     assert!(thumb.exists());
     assert_eq!(image::image_dimensions(&thumb).unwrap(), (300, 450));
     // Só capas ganham miniatura.
-    let bg = cache.store(7, ArtKind::Background, &png(40, 20), "png").unwrap();
+    let bg = cache
+        .store(7, ArtKind::Background, &png(40, 20), "png")
+        .unwrap();
     assert!(bg.thumb_path.is_none());
 }
 
@@ -65,7 +79,9 @@ fn same_bytes_same_file() {
 fn undecodable_cover_is_stored_without_thumb() {
     let tmp = tempfile::tempdir().unwrap();
     let cache = MediaCache::new(tmp.path().to_path_buf());
-    let m = cache.store(1, ArtKind::Cover, b"nao e imagem", "jpg").unwrap();
+    let m = cache
+        .store(1, ArtKind::Cover, b"nao e imagem", "jpg")
+        .unwrap();
     assert!(m.path.exists());
     assert!(m.thumb_path.is_none());
 }
@@ -77,7 +93,9 @@ async fn steam_store_parses_appdetails() {
         .and(path("/api/appdetails"))
         .and(query_param("appids", "620"))
         .and(query_param("l", "english"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(fixture("steam_appdetails_620.json")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(fixture("steam_appdetails_620.json")),
+        )
         .mount(&server)
         .await;
     let store = SteamStore::new(Arc::new(Http::new(Duration::ZERO)), server.uri());
@@ -88,12 +106,21 @@ async fn steam_store_parses_appdetails() {
     assert_eq!(cands[0].provider_id, "620");
     assert_eq!(cands[0].confidence, 1.0);
     let f = store.fetch(&cands[0]).await.unwrap();
-    let get = |field| f.text.iter().find(|(k, _)| *k == field).map(|(_, v)| v.as_str());
+    let get = |field| {
+        f.text
+            .iter()
+            .find(|(k, _)| *k == field)
+            .map(|(_, v)| v.as_str())
+    };
     assert_eq!(get(Field::Genres), Some("Action, Adventure"));
     assert_eq!(get(Field::Developer), Some("Valve"));
     assert_eq!(get(Field::Publisher), Some("Valve"));
     assert_eq!(get(Field::ReleaseDate), Some("18 Apr, 2011"));
-    assert!(get(Field::Description).unwrap().starts_with("The \"Perpetual Testing"));
+    assert!(
+        get(Field::Description)
+            .unwrap()
+            .starts_with("The \"Perpetual Testing")
+    );
     assert!(f.art.is_empty());
 }
 
@@ -119,7 +146,9 @@ async fn gog_store_parses_product() {
     Mock::given(method("GET"))
         .and(path("/products/1207658924"))
         .and(query_param("expand", "description"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(fixture("gog_product_1207658924.json")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(fixture("gog_product_1207658924.json")),
+        )
         .mount(&server)
         .await;
     let store = GogStore::new(Arc::new(Http::new(Duration::ZERO)), server.uri());
@@ -127,8 +156,16 @@ async fn gog_store_parses_product() {
     let c = store.find(&g).await.unwrap().remove(0);
     assert_eq!(c.provider, "gog");
     let f = store.fetch(&c).await.unwrap();
-    assert!(f.text.iter().any(|(k, v)| *k == Field::Description && v.starts_with("Become The Witcher, a monster")));
-    assert!(f.text.iter().any(|(k, v)| *k == Field::ReleaseDate && v == "2008-09-16T00:00:00+0300"));
+    assert!(
+        f.text.iter().any(
+            |(k, v)| *k == Field::Description && v.starts_with("Become The Witcher, a monster")
+        )
+    );
+    assert!(
+        f.text
+            .iter()
+            .any(|(k, v)| *k == Field::ReleaseDate && v == "2008-09-16T00:00:00+0300")
+    );
     let (_db2, steam) = game(SourceId::Steam, "1", "X");
     assert!(store.find(&steam).await.unwrap().is_empty());
 }
@@ -147,15 +184,32 @@ async fn http_maps_429_with_retry_after() {
         .mount(&server)
         .await;
     let http = Http::new(Duration::ZERO);
-    let err = http.get_json::<Pong>(&format!("{}/x", server.uri()), &[]).await.unwrap_err();
-    assert!(matches!(err, ProviderError::RateLimited { retry_after: Some(7) }), "{err:?}");
+    let err = http
+        .get_json::<Pong>(&format!("{}/x", server.uri()), &[])
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            ProviderError::RateLimited {
+                retry_after: Some(7)
+            }
+        ),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]
 async fn http_maps_status_and_parse_errors() {
     let server = MockServer::start().await;
-    Mock::given(path("/404")).respond_with(ResponseTemplate::new(404)).mount(&server).await;
-    Mock::given(path("/bad")).respond_with(ResponseTemplate::new(200).set_body_string("nope")).mount(&server).await;
+    Mock::given(path("/404"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    Mock::given(path("/bad"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("nope"))
+        .mount(&server)
+        .await;
     Mock::given(method("POST"))
         .and(path("/post"))
         .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
@@ -163,22 +217,40 @@ async fn http_maps_status_and_parse_errors() {
         .await;
     let http = Http::new(Duration::ZERO);
     let u = |p: &str| format!("{}{}", server.uri(), p);
-    assert!(matches!(http.get_json::<Pong>(&u("/404"), &[]).await, Err(ProviderError::Http(404))));
-    assert!(matches!(http.get_json::<Pong>(&u("/bad"), &[]).await, Err(ProviderError::Parse(_))));
-    let p: Pong = http.post_text(&u("/post"), &[("Client-ID", "x")], "fields name;".into()).await.unwrap();
+    assert!(matches!(
+        http.get_json::<Pong>(&u("/404"), &[]).await,
+        Err(ProviderError::Http(404))
+    ));
+    assert!(matches!(
+        http.get_json::<Pong>(&u("/bad"), &[]).await,
+        Err(ProviderError::Parse(_))
+    ));
+    let p: Pong = http
+        .post_text(&u("/post"), &[("Client-ID", "x")], "fields name;".into())
+        .await
+        .unwrap();
     assert!(p.ok);
 }
 
 #[tokio::test]
 async fn http_spaces_requests() {
     let server = MockServer::start().await;
-    Mock::given(path("/x")).respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#)).mount(&server).await;
+    Mock::given(path("/x"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
+        .mount(&server)
+        .await;
     let http = Http::new(Duration::from_millis(250));
     let start = Instant::now();
     for _ in 0..3 {
-        http.get_json::<Pong>(&format!("{}/x", server.uri()), &[]).await.unwrap();
+        http.get_json::<Pong>(&format!("{}/x", server.uri()), &[])
+            .await
+            .unwrap();
     }
-    assert!(start.elapsed() >= Duration::from_millis(500), "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() >= Duration::from_millis(500),
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 #[tokio::test]
@@ -198,13 +270,28 @@ async fn steam_local_finds_both_layouts() {
     let c = p.find(&old).await.unwrap().remove(0);
     let f = p.fetch(&c).await.unwrap();
     assert_eq!(f.art.len(), 2);
-    assert!(f.art.contains(&(ArtKind::Cover, lib.join("620_library_600x900.jpg").to_string_lossy().into_owned())));
+    assert!(
+        f.art.contains(&(
+            ArtKind::Cover,
+            lib.join("620_library_600x900.jpg")
+                .to_string_lossy()
+                .into_owned()
+        ))
+    );
     assert!(f.art.iter().any(|(k, _)| *k == ArtKind::Logo));
 
     let (_d, new) = game(SourceId::Steam, "1145360", "Hades");
     let c = p.find(&new).await.unwrap().remove(0);
     let f = p.fetch(&c).await.unwrap();
-    assert!(f.art.contains(&(ArtKind::Cover, lib.join("1145360").join("library_600x900.jpg").to_string_lossy().into_owned())));
+    assert!(
+        f.art.contains(&(
+            ArtKind::Cover,
+            lib.join("1145360")
+                .join("library_600x900.jpg")
+                .to_string_lossy()
+                .into_owned()
+        ))
+    );
     assert!(f.art.iter().any(|(k, _)| *k == ArtKind::Background));
 
     let (_d, gog) = game(SourceId::Gog, "620", "X");
@@ -214,15 +301,47 @@ async fn steam_local_finds_both_layouts() {
 #[test]
 fn best_art_prefers_steam_local() {
     let (db, g) = game(SourceId::Steam, "620", "Portal 2");
-    let m = |name: &str| StoredMedia { path: name.into(), thumb_path: None, hash: name.into() };
+    let m = |name: &str| StoredMedia {
+        path: name.into(),
+        thumb_path: None,
+        hash: name.into(),
+    };
     MediaStore::save(&db, g.id, ArtKind::Cover, "igdb", &m("igdb")).unwrap();
     MediaStore::save(&db, g.id, ArtKind::Cover, "aaa", &m("aaa")).unwrap();
-    assert_eq!(MediaStore::best(&db, g.id, ArtKind::Cover).unwrap().unwrap().hash, "igdb");
+    assert_eq!(
+        MediaStore::best(&db, g.id, ArtKind::Cover)
+            .unwrap()
+            .unwrap()
+            .hash,
+        "igdb"
+    );
     MediaStore::save(&db, g.id, ArtKind::Cover, "steamgriddb", &m("sgdb")).unwrap();
-    assert_eq!(MediaStore::best(&db, g.id, ArtKind::Cover).unwrap().unwrap().hash, "sgdb");
+    assert_eq!(
+        MediaStore::best(&db, g.id, ArtKind::Cover)
+            .unwrap()
+            .unwrap()
+            .hash,
+        "sgdb"
+    );
     MediaStore::save(&db, g.id, ArtKind::Cover, "steam_local", &m("local")).unwrap();
-    assert_eq!(MediaStore::best(&db, g.id, ArtKind::Cover).unwrap().unwrap().hash, "local");
+    assert_eq!(
+        MediaStore::best(&db, g.id, ArtKind::Cover)
+            .unwrap()
+            .unwrap()
+            .hash,
+        "local"
+    );
     Games::set_override(&db, g.id, "pref.art", Some("igdb")).unwrap();
-    assert_eq!(MediaStore::best(&db, g.id, ArtKind::Cover).unwrap().unwrap().hash, "igdb");
-    assert!(MediaStore::best(&db, g.id, ArtKind::Logo).unwrap().is_none());
+    assert_eq!(
+        MediaStore::best(&db, g.id, ArtKind::Cover)
+            .unwrap()
+            .unwrap()
+            .hash,
+        "igdb"
+    );
+    assert!(
+        MediaStore::best(&db, g.id, ArtKind::Logo)
+            .unwrap()
+            .is_none()
+    );
 }

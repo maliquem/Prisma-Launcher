@@ -72,14 +72,18 @@ fn steam_launch_is_rungameid() {
     let portal = games.iter().find(|g| g.source_id == "620").unwrap();
     assert_eq!(
         portal.launch,
-        LaunchSpec::Uri { uri: "steam://rungameid/620".to_string() }
+        LaunchSpec::Uri {
+            uri: "steam://rungameid/620".to_string()
+        }
     );
 }
 
 #[test]
 fn steam_missing_root_is_not_installed() {
     let tmp = tempfile::tempdir().unwrap();
-    let err = SteamSource::with_root(tmp.path().join("nao_existe")).scan().unwrap_err();
+    let err = SteamSource::with_root(tmp.path().join("nao_existe"))
+        .scan()
+        .unwrap_err();
     assert!(matches!(err, SourceError::NotInstalled));
 
     let reg = FakeRegistry::default();
@@ -90,7 +94,11 @@ fn steam_missing_root_is_not_installed() {
 #[test]
 fn steam_skips_broken_manifest() {
     let (_tmp, root, _) = setup();
-    fs::write(root.join("steamapps/appmanifest_9.acf"), "\"AppState\" { lixo ]]] \"").unwrap();
+    fs::write(
+        root.join("steamapps/appmanifest_9.acf"),
+        "\"AppState\" { lixo ]]] \"",
+    )
+    .unwrap();
     let games = SteamSource::with_root(root).scan().unwrap();
     assert_eq!(ids(&games), vec!["1145360", "620"]);
 }

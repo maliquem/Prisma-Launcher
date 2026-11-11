@@ -15,8 +15,12 @@ use wiremock::matchers::{body_string_contains, header, method, path, query_param
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn fixture(name: &str) -> String {
-    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/http").join(name))
-        .unwrap()
+    fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/http")
+            .join(name),
+    )
+    .unwrap()
 }
 
 fn json(body: String) -> ResponseTemplate {
@@ -30,7 +34,9 @@ fn game(source: SourceId, source_id: &str, name: &str) -> Game {
         source_id: source_id.into(),
         name: name.into(),
         install_dir: "C:/Jogo".into(),
-        launch: LaunchSpec::Uri { uri: "x://run".into() },
+        launch: LaunchSpec::Uri {
+            uri: "x://run".into(),
+        },
     };
     Games::reconcile(&db, &FakeClock::new(1), source, &[g]).unwrap();
     Games::list(&db).unwrap().remove(0)
@@ -67,7 +73,10 @@ fn cand(provider: &'static str, id: &str) -> Candidate {
 async fn sgdb_without_key_is_no_credentials() {
     let server = MockServer::start().await;
     let p = sgdb(&server, creds(&[]));
-    let err = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap_err();
+    let err = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap_err();
     assert!(matches!(err, ProviderError::NoCredentials));
     assert!(server.received_requests().await.unwrap().is_empty());
 }
@@ -78,11 +87,16 @@ async fn sgdb_finds_by_steam_id_with_full_confidence() {
     Mock::given(method("GET"))
         .and(path("/games/steam/620"))
         .and(header("Authorization", "Bearer k123"))
-        .respond_with(json(r#"{"success":true,"data":{"id":5258,"name":"Portal 2"}}"#.into()))
+        .respond_with(json(
+            r#"{"success":true,"data":{"id":5258,"name":"Portal 2"}}"#.into(),
+        ))
         .mount(&server)
         .await;
     let p = sgdb(&server, creds(&[("steamgriddb.key", "k123")]));
-    let c = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap();
+    let c = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap();
     assert_eq!(c.len(), 1);
     assert_eq!(c[0].provider, "steamgriddb");
     assert_eq!(c[0].provider_id, "5258");
@@ -98,12 +112,19 @@ async fn sgdb_name_search_scores_candidates() {
         .mount(&server)
         .await;
     let p = sgdb(&server, creds(&[("steamgriddb.key", "k")]));
-    let c = p.find(&game(SourceId::Manual, "m1", "Hades")).await.unwrap();
+    let c = p
+        .find(&game(SourceId::Manual, "m1", "Hades"))
+        .await
+        .unwrap();
     assert_eq!(c.len(), 2);
     assert_eq!(c[0].provider_id, "5254");
     assert_eq!(c[0].confidence, 1.0);
     assert_eq!(c[0].year, Some(2020));
-    assert!(c[1].confidence > 0.90 && c[1].confidence < 1.0, "{}", c[1].confidence);
+    assert!(
+        c[1].confidence > 0.90 && c[1].confidence < 1.0,
+        "{}",
+        c[1].confidence
+    );
     // Os dois ficam acima de 0.90: não aplica sozinho, pede confirmação.
     assert!(matches!(decide(c), Decision::Confirm(_)));
 }
@@ -118,7 +139,10 @@ async fn sgdb_name_search_percent_encodes_the_name() {
         .mount(&server)
         .await;
     let p = sgdb(&server, creds(&[("steamgriddb.key", "k")]));
-    let c = p.find(&game(SourceId::Epic, "e1", "Half Life/Alyx")).await.unwrap();
+    let c = p
+        .find(&game(SourceId::Epic, "e1", "Half Life/Alyx"))
+        .await
+        .unwrap();
     assert!(c.is_empty());
 }
 
@@ -134,7 +158,8 @@ async fn sgdb_fetch_takes_first_url_and_skips_empty_endpoints() {
     Mock::given(method("GET"))
         .and(path("/heroes/game/5258"))
         .respond_with(json(
-            r#"{"success":true,"data":[{"id":1,"url":"https://cdn2.steamgriddb.com/hero/h.png"}]}"#.into(),
+            r#"{"success":true,"data":[{"id":1,"url":"https://cdn2.steamgriddb.com/hero/h.png"}]}"#
+                .into(),
         ))
         .mount(&server)
         .await;
@@ -146,7 +171,8 @@ async fn sgdb_fetch_takes_first_url_and_skips_empty_endpoints() {
     Mock::given(method("GET"))
         .and(path("/icons/game/5258"))
         .respond_with(json(
-            r#"{"success":true,"data":[{"id":2,"url":"https://cdn2.steamgriddb.com/icon/i.png"}]}"#.into(),
+            r#"{"success":true,"data":[{"id":2,"url":"https://cdn2.steamgriddb.com/icon/i.png"}]}"#
+                .into(),
         ))
         .mount(&server)
         .await;
@@ -156,15 +182,30 @@ async fn sgdb_fetch_takes_first_url_and_skips_empty_endpoints() {
     assert_eq!(
         f.art,
         vec![
-            (ArtKind::Cover, "https://cdn2.steamgriddb.com/grid/portal2-600x900.png".to_string()),
-            (ArtKind::Background, "https://cdn2.steamgriddb.com/hero/h.png".to_string()),
-            (ArtKind::Icon, "https://cdn2.steamgriddb.com/icon/i.png".to_string()),
+            (
+                ArtKind::Cover,
+                "https://cdn2.steamgriddb.com/grid/portal2-600x900.png".to_string()
+            ),
+            (
+                ArtKind::Background,
+                "https://cdn2.steamgriddb.com/hero/h.png".to_string()
+            ),
+            (
+                ArtKind::Icon,
+                "https://cdn2.steamgriddb.com/icon/i.png".to_string()
+            ),
         ]
     );
 }
 
 fn igdb(server: &MockServer, c: Arc<MemoryCredentials>, clock: Arc<FakeClock>) -> Igdb {
-    Igdb::new(http(), c, clock, format!("{}/token", server.uri()), server.uri())
+    Igdb::new(
+        http(),
+        c,
+        clock,
+        format!("{}/token", server.uri()),
+        server.uri(),
+    )
 }
 
 fn igdb_creds() -> Arc<MemoryCredentials> {
@@ -183,14 +224,27 @@ async fn mount_token(server: &MockServer) {
 }
 
 async fn token_calls(server: &MockServer) -> usize {
-    server.received_requests().await.unwrap().iter().filter(|r| r.url.path() == "/token").count()
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path() == "/token")
+        .count()
 }
 
 #[tokio::test]
 async fn igdb_without_credentials_is_no_credentials() {
     let server = MockServer::start().await;
-    let p = igdb(&server, creds(&[("igdb.client_id", "cid")]), Arc::new(FakeClock::new(1000)));
-    let err = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap_err();
+    let p = igdb(
+        &server,
+        creds(&[("igdb.client_id", "cid")]),
+        Arc::new(FakeClock::new(1000)),
+    );
+    let err = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap_err();
     assert!(matches!(err, ProviderError::NoCredentials));
 }
 
@@ -208,7 +262,10 @@ async fn igdb_finds_by_store_id() {
         .mount(&server)
         .await;
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
-    let c = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap();
+    let c = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap();
     assert_eq!(c.len(), 1);
     assert_eq!(c[0].provider, "igdb");
     assert_eq!(c[0].provider_id, "72");
@@ -240,7 +297,10 @@ async fn igdb_falls_back_to_name_search_with_scores() {
         .mount(&server)
         .await;
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
-    let c = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap();
+    let c = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap();
     assert_eq!(c.len(), 2);
     assert_eq!(c[0].confidence, 1.0);
     assert!(c[1].confidence < c[0].confidence);
@@ -251,9 +311,15 @@ async fn igdb_falls_back_to_name_search_with_scores() {
 async fn igdb_manual_game_skips_store_lookup_and_escapes_quotes() {
     let server = MockServer::start().await;
     mount_token(&server).await;
-    Mock::given(method("POST")).and(path("/games")).respond_with(json("[]".into())).mount(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/games"))
+        .respond_with(json("[]".into()))
+        .mount(&server)
+        .await;
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
-    p.find(&game(SourceId::Manual, "m", "Say \"Hi\"")).await.unwrap();
+    p.find(&game(SourceId::Manual, "m", "Say \"Hi\""))
+        .await
+        .unwrap();
     let reqs = server.received_requests().await.unwrap();
     assert!(reqs.iter().all(|r| r.url.path() != "/external_games"));
     let req = reqs.iter().find(|r| r.url.path() == "/games").unwrap();
@@ -278,9 +344,16 @@ async fn igdb_401_clears_token_and_retries_once() {
         .mount(&server)
         .await;
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
-    let c = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap();
+    let c = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap();
     assert_eq!(c[0].provider_id, "72");
-    assert_eq!(token_calls(&server).await, 2, "o token recusado foi descartado");
+    assert_eq!(
+        token_calls(&server).await,
+        2,
+        "o token recusado foi descartado"
+    );
 }
 
 #[tokio::test]
@@ -293,7 +366,10 @@ async fn igdb_persistent_401_is_an_error_after_one_retry() {
         .mount(&server)
         .await;
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
-    let err = p.find(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap_err();
+    let err = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap_err();
     assert!(matches!(err, ProviderError::Http(401)));
     assert_eq!(token_calls(&server).await, 2);
 }
@@ -368,8 +444,16 @@ async fn igdb_builds_image_urls() {
         .await;
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
     let f = p.fetch(&cand("igdb", "72")).await.unwrap();
-    let text = |field: Field| f.text.iter().find(|(k, _)| *k == field).map(|(_, v)| v.as_str());
-    assert_eq!(text(Field::Description), Some("Sequel to the acclaimed Portal, with new puzzle mechanics."));
+    let text = |field: Field| {
+        f.text
+            .iter()
+            .find(|(k, _)| *k == field)
+            .map(|(_, v)| v.as_str())
+    };
+    assert_eq!(
+        text(Field::Description),
+        Some("Sequel to the acclaimed Portal, with new puzzle mechanics.")
+    );
     assert_eq!(text(Field::Genres), Some("Puzzle, Adventure"));
     assert_eq!(text(Field::ReleaseDate), Some("2011-04-19"));
     assert_eq!(text(Field::Developer), Some("Valve"));
@@ -377,8 +461,14 @@ async fn igdb_builds_image_urls() {
     assert_eq!(
         f.art,
         vec![
-            (ArtKind::Cover, "https://images.igdb.com/igdb/image/upload/t_cover_big/co1rs4.jpg".to_string()),
-            (ArtKind::Background, "https://images.igdb.com/igdb/image/upload/t_1080p/ar2abc.jpg".to_string()),
+            (
+                ArtKind::Cover,
+                "https://images.igdb.com/igdb/image/upload/t_cover_big/co1rs4.jpg".to_string()
+            ),
+            (
+                ArtKind::Background,
+                "https://images.igdb.com/igdb/image/upload/t_1080p/ar2abc.jpg".to_string()
+            ),
         ]
     );
 }
@@ -389,12 +479,32 @@ fn provider_capabilities() {
     let s = SteamGridDb::new(http(), creds(&[]), uri.clone());
     assert_eq!(s.name(), "steamgriddb");
     assert!(s.fields().is_empty());
-    assert_eq!(s.art(), &[ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon]);
-    let i = Igdb::new(http(), creds(&[]), Arc::new(FakeClock::new(0)), uri.clone(), uri);
+    assert_eq!(
+        s.art(),
+        &[
+            ArtKind::Cover,
+            ArtKind::Background,
+            ArtKind::Logo,
+            ArtKind::Icon
+        ]
+    );
+    let i = Igdb::new(
+        http(),
+        creds(&[]),
+        Arc::new(FakeClock::new(0)),
+        uri.clone(),
+        uri,
+    );
     assert_eq!(i.name(), "igdb");
     assert_eq!(
         i.fields(),
-        &[Field::Description, Field::Genres, Field::ReleaseDate, Field::Developer, Field::Publisher]
+        &[
+            Field::Description,
+            Field::Genres,
+            Field::ReleaseDate,
+            Field::Developer,
+            Field::Publisher
+        ]
     );
     assert_eq!(i.art(), &[ArtKind::Cover, ArtKind::Background]);
 }

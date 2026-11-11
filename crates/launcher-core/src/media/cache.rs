@@ -31,11 +31,22 @@ impl MediaCache {
     /// Grava os bytes (nome pelo conteúdo: o mesmo conteúdo reaproveita o arquivo) e,
     /// para capas, uma miniatura JPEG de 300 px de largura. Imagem ilegível para o
     /// `image` fica guardada como veio, sem miniatura.
-    pub fn store(&self, game_id: i64, kind: ArtKind, bytes: &[u8], ext: &str) -> io::Result<StoredMedia> {
+    pub fn store(
+        &self,
+        game_id: i64,
+        kind: ArtKind,
+        bytes: &[u8],
+        ext: &str,
+    ) -> io::Result<StoredMedia> {
         let hash: String = blake3::hash(bytes).to_hex().chars().take(16).collect();
         let dir = self.root.join(game_id.to_string());
         fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{}-{}.{}", kind.as_str(), hash, ext.trim_start_matches('.')));
+        let path = dir.join(format!(
+            "{}-{}.{}",
+            kind.as_str(),
+            hash,
+            ext.trim_start_matches('.')
+        ));
         write_if_missing(&path, bytes)?;
 
         let thumb_path = if kind == ArtKind::Cover {
@@ -54,7 +65,11 @@ impl MediaCache {
         } else {
             None
         };
-        Ok(StoredMedia { path, thumb_path, hash })
+        Ok(StoredMedia {
+            path,
+            thumb_path,
+            hash,
+        })
     }
 }
 
@@ -74,9 +89,14 @@ fn make_thumb(bytes: &[u8]) -> Option<Vec<u8>> {
     if w == 0 || h == 0 {
         return None;
     }
-    let height = ((u64::from(h) * u64::from(THUMB_WIDTH) + u64::from(w) / 2) / u64::from(w)).max(1) as u32;
-    let small = img.resize_exact(THUMB_WIDTH, height, FilterType::Lanczos3).to_rgb8();
+    let height =
+        ((u64::from(h) * u64::from(THUMB_WIDTH) + u64::from(w) / 2) / u64::from(w)).max(1) as u32;
+    let small = img
+        .resize_exact(THUMB_WIDTH, height, FilterType::Lanczos3)
+        .to_rgb8();
     let mut out = Vec::new();
-    JpegEncoder::new_with_quality(&mut out, THUMB_QUALITY).encode_image(&small).ok()?;
+    JpegEncoder::new_with_quality(&mut out, THUMB_QUALITY)
+        .encode_image(&small)
+        .ok()?;
     Some(out)
 }

@@ -19,7 +19,10 @@ pub struct SteamStore {
 
 impl SteamStore {
     pub fn new(http: Arc<Http>, base_url: impl Into<String>) -> SteamStore {
-        SteamStore { http, base_url: base_url.into().trim_end_matches('/').to_string() }
+        SteamStore {
+            http,
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+        }
     }
 }
 
@@ -63,7 +66,13 @@ impl MetadataProvider for SteamStore {
     }
 
     fn fields(&self) -> &'static [Field] {
-        &[Field::Description, Field::Genres, Field::ReleaseDate, Field::Developer, Field::Publisher]
+        &[
+            Field::Description,
+            Field::Genres,
+            Field::ReleaseDate,
+            Field::Developer,
+            Field::Publisher,
+        ]
     }
 
     fn art(&self) -> &'static [ArtKind] {
@@ -85,9 +94,16 @@ impl MetadataProvider for SteamStore {
     }
 
     async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
-        let url = format!("{}/api/appdetails?appids={}&l=english", self.base_url, c.provider_id);
+        let url = format!(
+            "{}/api/appdetails?appids={}&l=english",
+            self.base_url, c.provider_id
+        );
         let mut body: HashMap<String, Entry> = self.http.get_json(&url, &[]).await?;
-        let Some(Entry { success: true, data: Some(d) }) = body.remove(&c.provider_id) else {
+        let Some(Entry {
+            success: true,
+            data: Some(d),
+        }) = body.remove(&c.provider_id)
+        else {
             return Ok(Fetched::default());
         };
         let mut text = Vec::new();
@@ -107,6 +123,9 @@ impl MetadataProvider for SteamStore {
         if let Some(v) = non_empty(d.publishers.into_iter().next()) {
             text.push((Field::Publisher, v));
         }
-        Ok(Fetched { text, art: Vec::new() })
+        Ok(Fetched {
+            text,
+            art: Vec::new(),
+        })
     }
 }

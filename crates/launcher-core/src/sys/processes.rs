@@ -15,7 +15,9 @@ pub struct SysinfoProcesses {
 
 impl SysinfoProcesses {
     pub fn new() -> Self {
-        Self { system: Mutex::new(sysinfo::System::new().ok()) }
+        Self {
+            system: Mutex::new(sysinfo::System::new().ok()),
+        }
     }
 }
 

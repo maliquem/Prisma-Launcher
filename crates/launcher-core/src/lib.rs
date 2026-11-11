@@ -39,9 +39,7 @@ use sources::import::{ImportError, import_all};
 use sources::manual::{manual_entry, scan_folder};
 use sources::steam::steam_root;
 use sources::{ImportedGame, Source, SourceError, SourceId};
-use sys::credentials::{
-    Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAMGRIDDB,
-};
+use sys::credentials::{Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAMGRIDDB};
 use sys::processes::ProcessLister;
 use sys::registry::RegistryReader;
 use sys::shell::Shell;
@@ -182,7 +180,11 @@ fn build_providers(
     let igdb_http = Arc::new(Http::new(Duration::from_millis(250)));
     vec![
         Arc::new(SteamLocalArt::new(steam_root)),
-        Arc::new(SteamGridDb::new(http.clone(), credentials.clone(), STEAMGRIDDB_BASE_URL)),
+        Arc::new(SteamGridDb::new(
+            http.clone(),
+            credentials.clone(),
+            STEAMGRIDDB_BASE_URL,
+        )),
         Arc::new(Igdb::new(
             igdb_http,
             credentials.clone(),
@@ -207,7 +209,9 @@ fn credential_key(key: &str) -> Result<&str, CoreError> {
     if CREDENTIAL_KEYS.contains(&key) {
         Ok(key)
     } else {
-        Err(CoreError::InvalidArgument(format!("unknown credential key {key}")))
+        Err(CoreError::InvalidArgument(format!(
+            "unknown credential key {key}"
+        )))
     }
 }
 
@@ -242,7 +246,9 @@ fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
 
 fn name_is_free(all: &[Collection], name: &str, except: Option<i64>) -> Result<(), CoreError> {
     if all.iter().any(|c| c.name == name && Some(c.id) != except) {
-        return Err(CoreError::InvalidArgument(format!("collection {name} already exists")));
+        return Err(CoreError::InvalidArgument(format!(
+            "collection {name} already exists"
+        )));
     }
     Ok(())
 }
@@ -258,14 +264,23 @@ impl Core {
         let db = Arc::new(Db::open(&paths.db)?);
         let recovered = Sessions::recover(&db)?;
         if recovered > 0 {
-            tracing::info!(recovered, "sessões abertas de uma execução anterior foram fechadas");
+            tracing::info!(
+                recovered,
+                "sessões abertas de uma execução anterior foram fechadas"
+            );
         }
         std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
 
-        let CoreDeps { clock, registry, credentials, shell, processes, epic_manifests } = deps;
+        let CoreDeps {
+            clock,
+            registry,
+            credentials,
+            shell,
+            processes,
+            epic_manifests,
+        } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
-        let providers =
-            build_providers(steam_root(registry.as_ref()), &credentials, &clock, &http);
+        let providers = build_providers(steam_root(registry.as_ref()), &credentials, &clock, &http);
         let queue = MetadataQueue::new(
             db.clone(),
             providers,
@@ -310,9 +325,20 @@ impl Core {
     pub fn game_detail(&self, id: i64) -> Result<GameDetail, CoreError> {
         let game = self.game(id)?;
         let mut art = HashMap::new();
-        for kind in [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon] {
+        for kind in [
+            ArtKind::Cover,
+            ArtKind::Background,
+            ArtKind::Logo,
+            ArtKind::Icon,
+        ] {
             if let Some(m) = MediaStore::best(&self.db, id, kind)? {
-                art.insert(kind, ArtFile { path: m.path, thumb_path: m.thumb_path });
+                art.insert(
+                    kind,
+                    ArtFile {
+                        path: m.path,
+                        thumb_path: m.thumb_path,
+                    },
+                );
             }
         }
         Ok(GameDetail {
@@ -365,7 +391,9 @@ impl Core {
     /// continuam como estão: só a importação decide se o exe sumiu, então os que já
     /// estão marcados como não instalados não são reemitidos.
     pub fn add_manual_game(&self, exe: &Path, name: Option<String>) -> Result<i64, CoreError> {
-        let is_exe = exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+        let is_exe = exe
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
         if !is_exe || !exe.is_file() {
             return Err(CoreError::InvalidArgument(format!(
                 "not an executable file: {}",
@@ -404,7 +432,10 @@ impl Core {
     /// Executáveis candidatos dentro de uma pasta (até 3 níveis).
     pub fn scan_folder(&self, path: &Path) -> Result<Vec<PathBuf>, CoreError> {
         if !path.is_dir() {
-            return Err(CoreError::InvalidArgument(format!("not a folder: {}", path.display())));
+            return Err(CoreError::InvalidArgument(format!(
+                "not a folder: {}",
+                path.display()
+            )));
         }
         Ok(scan_folder(path))
     }
@@ -419,30 +450,45 @@ impl Core {
             CoreError::Launch(e)
         })?;
         // Se a pasta for ampla demais, o jogo abre sem contar o tempo (o Tracker avisa no log).
-        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).watch(&game);
+        self.tracker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .watch(&game);
         Ok(())
     }
 
     /// Uma verificação do `Tracker`; chame a cada `launch::POLL_SECS`.
     pub fn tick(&self) {
-        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).tick();
+        self.tracker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .tick();
     }
 
     /// Chame ao sair do launcher: fecha as sessões em andamento no último `last_seen`.
     pub fn close_sessions(&self) {
-        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).close_all();
+        self.tracker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .close_all();
     }
 
     /// Há um jogo sendo acompanhado (esperando abrir ou em sessão)? Fechar a janela nesse
     /// estado esconde o launcher em vez de sair, para não perder a sessão.
     pub fn has_active_session(&self) -> bool {
-        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).is_watching()
+        self.tracker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_watching()
     }
 
     // --- Metadados ---
 
     pub async fn metadata_candidates(&self, id: i64) -> Result<Vec<Candidate>, CoreError> {
-        self.queue.candidates(id).await.map_err(|e| CoreError::from_queue(e, id))
+        self.queue
+            .candidates(id)
+            .await
+            .map_err(|e| CoreError::from_queue(e, id))
     }
 
     pub async fn choose_candidate(
@@ -466,13 +512,17 @@ impl Core {
     pub fn set_credential(&self, key: &str, value: &str) -> Result<(), CoreError> {
         let key = credential_key(key)?;
         let value = non_blank(value, "credential value")?;
-        self.credentials.set(key, value).map_err(CoreError::Credentials)?;
+        self.credentials
+            .set(key, value)
+            .map_err(CoreError::Credentials)?;
         Games::requeue_without_metadata(&self.db)?;
         Ok(())
     }
 
     pub fn clear_credential(&self, key: &str) -> Result<(), CoreError> {
-        self.credentials.delete(credential_key(key)?).map_err(CoreError::Credentials)?;
+        self.credentials
+            .delete(credential_key(key)?)
+            .map_err(CoreError::Credentials)?;
         Games::requeue_without_metadata(&self.db)?;
         Ok(())
     }
@@ -487,7 +537,11 @@ impl Core {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), CoreError> {
-        Ok(Settings::set(&self.db, non_blank(key, "setting key")?, value)?)
+        Ok(Settings::set(
+            &self.db,
+            non_blank(key, "setting key")?,
+            value,
+        )?)
     }
 
     // --- Tags e coleções ---
@@ -515,7 +569,11 @@ impl Core {
     /// Todas as coleções, se `id` existir entre elas.
     fn collections_with(&self, id: i64) -> Result<Vec<Collection>, CoreError> {
         let all = Organize::collections(&self.db)?;
-        if all.iter().any(|c| c.id == id) { Ok(all) } else { Err(CoreError::NotFound { id }) }
+        if all.iter().any(|c| c.id == id) {
+            Ok(all)
+        } else {
+            Err(CoreError::NotFound { id })
+        }
     }
 
     pub fn create_collection(&self, name: &str) -> Result<i64, CoreError> {

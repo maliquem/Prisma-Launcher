@@ -12,8 +12,15 @@ pub const END_GRACE_SECS: i64 = 5;
 pub const HEARTBEAT_SECS: i64 = 60;
 
 enum State {
-    Waiting { since: i64 },
-    Running { session_id: i64, started_at: i64, last_seen: i64, last_touch: i64 },
+    Waiting {
+        since: i64,
+    },
+    Running {
+        session_id: i64,
+        started_at: i64,
+        last_seen: i64,
+        last_touch: i64,
+    },
 }
 
 struct Watched {
@@ -42,7 +49,11 @@ pub fn belongs_to(exe: &Path, install_dir: &Path) -> bool {
 /// acompanhadas: `C:\` ou um caminho vazio casariam com qualquer processo.
 pub fn trackable(install_dir: &Path) -> bool {
     install_dir.is_absolute()
-        && install_dir.components().filter(|c| matches!(c, Component::Normal(_))).count() >= 2
+        && install_dir
+            .components()
+            .filter(|c| matches!(c, Component::Normal(_)))
+            .count()
+            >= 2
 }
 
 impl Tracker {
@@ -52,7 +63,13 @@ impl Tracker {
         clock: Arc<dyn Clock>,
         sink: EventSink,
     ) -> Self {
-        Self { db, procs, clock, sink, watched: Vec::new() }
+        Self {
+            db,
+            procs,
+            clock,
+            sink,
+            watched: Vec::new(),
+        }
     }
 
     /// Passa a acompanhar o jogo. Devolve `false` (e não acompanha) se a pasta de
@@ -73,7 +90,9 @@ impl Tracker {
         self.watched.push(Watched {
             game_id: game.id,
             install_dir: game.install_dir.clone(),
-            state: State::Waiting { since: self.clock.now() },
+            state: State::Waiting {
+                since: self.clock.now(),
+            },
         });
         true
     }
@@ -85,7 +104,9 @@ impl Tracker {
 
     /// Há algum jogo com sessão em andamento?
     pub fn is_active(&self) -> bool {
-        self.watched.iter().any(|w| matches!(w.state, State::Running { .. }))
+        self.watched
+            .iter()
+            .any(|w| matches!(w.state, State::Running { .. }))
     }
 
     /// Para de acompanhar tudo, fechando as sessões em andamento no último instante em
@@ -93,7 +114,13 @@ impl Tracker {
     /// processo são descartadas sem evento.
     pub fn close_all(&mut self) {
         for w in self.watched.drain(..) {
-            if let State::Running { session_id, started_at, last_seen, .. } = w.state {
+            if let State::Running {
+                session_id,
+                started_at,
+                last_seen,
+                ..
+            } = w.state
+            {
                 if let Err(e) = Sessions::close(&self.db, session_id, last_seen) {
                     tracing::warn!("closing session {session_id} on exit: {e}");
                 }
@@ -111,7 +138,9 @@ impl Tracker {
         let db = self.db.clone();
         let sink = self.sink.clone();
         self.watched.retain_mut(|w| {
-            let present = running.iter().any(|(_, exe)| belongs_to(exe, &w.install_dir));
+            let present = running
+                .iter()
+                .any(|(_, exe)| belongs_to(exe, &w.install_dir));
             match &mut w.state {
                 State::Waiting { since } => {
                     if present {
@@ -135,7 +164,12 @@ impl Tracker {
                         true
                     }
                 }
-                State::Running { session_id, started_at, last_seen, last_touch } => {
+                State::Running {
+                    session_id,
+                    started_at,
+                    last_seen,
+                    last_touch,
+                } => {
                     if present {
                         *last_seen = now;
                         if now - *last_touch >= HEARTBEAT_SECS {
@@ -204,7 +238,14 @@ mod tests {
         let game = Games::get(&db, id).unwrap().unwrap();
         let mut tracker = Tracker::new(db.clone(), procs.clone(), clock.clone(), sink);
         tracker.watch(&game);
-        Fixture { db, clock, procs, events, tracker, game }
+        Fixture {
+            db,
+            clock,
+            procs,
+            events,
+            tracker,
+            game,
+        }
     }
 
     impl Fixture {
@@ -216,7 +257,11 @@ mod tests {
             }
         }
         fn game_running(&self, on: bool) {
-            self.procs.set(if on { vec![(1, PathBuf::from(HADES_EXE))] } else { vec![] });
+            self.procs.set(if on {
+                vec![(1, PathBuf::from(HADES_EXE))]
+            } else {
+                vec![]
+            });
         }
         fn session(&self) -> (i64, i64, Option<i64>) {
             self.db
@@ -242,15 +287,21 @@ mod tests {
     fn broad_or_empty_install_dirs_are_not_tracked() {
         let f = fixture(8);
         for dir in [r"C:\", "", r"C:\Games", r"Games\Hades", r"\\?\C:\"] {
-            let mut tracker =
-                Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}));
+            let mut tracker = Tracker::new(
+                f.db.clone(),
+                f.procs.clone(),
+                f.clock.clone(),
+                Arc::new(|_| {}),
+            );
             let mut game = f.game.clone();
             game.install_dir = PathBuf::from(dir);
             assert!(!tracker.watch(&game), "{dir:?} must not be tracked");
             assert!(!tracker.is_watching(), "{dir:?}");
         }
         assert!(trackable(Path::new(r"C:\Games\Hades")));
-        assert!(trackable(Path::new(r"D:\SteamLibrary\steamapps\common\Hades")));
+        assert!(trackable(Path::new(
+            r"D:\SteamLibrary\steamapps\common\Hades"
+        )));
     }
 
     #[test]
@@ -280,10 +331,16 @@ mod tests {
             *f.events.lock().unwrap(),
             vec![
                 CoreEvent::SessionStarted { game_id: f.game.id },
-                CoreEvent::SessionEnded { game_id: f.game.id, seconds: 120 },
+                CoreEvent::SessionEnded {
+                    game_id: f.game.id,
+                    seconds: 120
+                },
             ]
         );
-        assert_eq!(Games::get(&f.db, f.game.id).unwrap().unwrap().last_played, Some(130));
+        assert_eq!(
+            Games::get(&f.db, f.game.id).unwrap().unwrap().last_played,
+            Some(130)
+        );
     }
 
     #[test]
@@ -320,9 +377,15 @@ mod tests {
         assert_eq!(f.session(), (10, 70, Some(70)));
         assert_eq!(
             f.events.lock().unwrap().last(),
-            Some(&CoreEvent::SessionEnded { game_id: f.game.id, seconds: 60 })
+            Some(&CoreEvent::SessionEnded {
+                game_id: f.game.id,
+                seconds: 60
+            })
         );
-        assert_eq!(Games::get(&f.db, f.game.id).unwrap().unwrap().last_played, Some(70));
+        assert_eq!(
+            Games::get(&f.db, f.game.id).unwrap().unwrap().last_played,
+            Some(70)
+        );
     }
 
     #[test]
@@ -337,11 +400,13 @@ mod tests {
     fn start_timeout() {
         let mut f = fixture(0);
         f.run_to(181);
-        assert_eq!(*f.events.lock().unwrap(), vec![CoreEvent::LaunchTimedOut { game_id: f.game.id }]);
-        let n: i64 = f
-            .db
-            .with(|c| c.query_row("SELECT COUNT(*) FROM play_sessions", [], |r| r.get(0)))
-            .unwrap();
+        assert_eq!(
+            *f.events.lock().unwrap(),
+            vec![CoreEvent::LaunchTimedOut { game_id: f.game.id }]
+        );
+        let n: i64 =
+            f.db.with(|c| c.query_row("SELECT COUNT(*) FROM play_sessions", [], |r| r.get(0)))
+                .unwrap();
         assert_eq!(n, 0);
         assert!(!f.tracker.is_active());
     }
@@ -349,14 +414,13 @@ mod tests {
     #[test]
     fn recover_closes_dangling_session() {
         let f = fixture(10000);
-        f.db
-            .with(|c| {
-                c.execute(
-                    "INSERT INTO play_sessions (game_id, started_at, last_seen_at) VALUES (?1, 0, 300)",
-                    [f.game.id],
-                )
-            })
-            .unwrap();
+        f.db.with(|c| {
+            c.execute(
+                "INSERT INTO play_sessions (game_id, started_at, last_seen_at) VALUES (?1, 0, 300)",
+                [f.game.id],
+            )
+        })
+        .unwrap();
         assert_eq!(Sessions::recover(&f.db).unwrap(), 1);
         assert_eq!(f.session(), (0, 300, Some(300)));
         let g = Games::get(&f.db, f.game.id).unwrap().unwrap();

@@ -78,14 +78,14 @@ pub async fn scan_folder(state: State<'_, AppState>, path: String) -> CmdResult<
         tauri::async_runtime::spawn_blocking(move || core.scan_folder(&PathBuf::from(path)))
             .await
             .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))??;
-    Ok(found.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
+    Ok(found
+        .into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect())
 }
 
 #[tauri::command]
-pub async fn metadata_candidates(
-    state: State<'_, AppState>,
-    id: i64,
-) -> CmdResult<Vec<Candidate>> {
+pub async fn metadata_candidates(state: State<'_, AppState>, id: i64) -> CmdResult<Vec<Candidate>> {
     Ok(state.core.metadata_candidates(id).await?)
 }
 
@@ -96,7 +96,10 @@ pub async fn choose_candidate(
     provider: String,
     provider_id: String,
 ) -> CmdResult<()> {
-    Ok(state.core.choose_candidate(id, &provider, &provider_id).await?)
+    Ok(state
+        .core
+        .choose_candidate(id, &provider, &provider_id)
+        .await?)
 }
 
 #[tauri::command]
@@ -155,11 +158,7 @@ pub async fn create_collection(state: State<'_, AppState>, name: String) -> CmdR
 }
 
 #[tauri::command]
-pub async fn rename_collection(
-    state: State<'_, AppState>,
-    id: i64,
-    name: String,
-) -> CmdResult<()> {
+pub async fn rename_collection(state: State<'_, AppState>, id: i64, name: String) -> CmdResult<()> {
     Ok(state.core.rename_collection(id, &name)?)
 }
 

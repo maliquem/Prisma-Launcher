@@ -9,7 +9,11 @@ pub fn normalize(name: &str) -> String {
         .filter(|c| !matches!(c, '™' | '®' | '©'))
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect();
-    cleaned.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+    cleaned
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn score(a: &str, b: &str) -> f32 {
@@ -35,14 +39,20 @@ pub enum Decision {
 
 pub fn decide(mut cands: Vec<Candidate>) -> Decision {
     cands.sort_by(|a, b| b.confidence.total_cmp(&a.confidence));
-    let Some(best) = cands.first() else { return Decision::Nothing };
+    let Some(best) = cands.first() else {
+        return Decision::Nothing;
+    };
     let runner_up = cands.get(1).map(|c| c.confidence);
     if best.confidence >= APPLY_MIN && runner_up.is_none_or(|s| s < RUNNER_UP_MAX) {
         return Decision::Apply(cands.swap_remove(0));
     }
     cands.retain(|c| c.confidence >= CONFIRM_MIN);
     cands.truncate(CONFIRM_MAX);
-    if cands.is_empty() { Decision::Nothing } else { Decision::Confirm(cands) }
+    if cands.is_empty() {
+        Decision::Nothing
+    } else {
+        Decision::Confirm(cands)
+    }
 }
 
 #[cfg(test)]
@@ -71,14 +81,19 @@ mod tests {
 
     #[test]
     fn decide_applies_clear_winner() {
-        assert!(matches!(decide(vec![cand(0.70), cand(0.97)]), Decision::Apply(c) if c.confidence == 0.97));
+        assert!(
+            matches!(decide(vec![cand(0.70), cand(0.97)]), Decision::Apply(c) if c.confidence == 0.97)
+        );
     }
 
     #[test]
     fn decide_asks_when_two_are_close() {
         match decide(vec![cand(0.93), cand(0.97)]) {
             Decision::Confirm(v) => {
-                assert_eq!(v.iter().map(|c| c.confidence).collect::<Vec<_>>(), vec![0.97, 0.93]);
+                assert_eq!(
+                    v.iter().map(|c| c.confidence).collect::<Vec<_>>(),
+                    vec![0.97, 0.93]
+                );
             }
             other => panic!("{other:?}"),
         }

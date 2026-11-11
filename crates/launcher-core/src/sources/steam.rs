@@ -35,12 +35,16 @@ pub struct SteamSource {
 
 impl SteamSource {
     pub fn new(registry: Arc<dyn RegistryReader>) -> Self {
-        Self { root: Root::Registry(registry) }
+        Self {
+            root: Root::Registry(registry),
+        }
     }
 
     /// Raiz fixa, para testes.
     pub fn with_root(root: PathBuf) -> Self {
-        Self { root: Root::Fixed(root) }
+        Self {
+            root: Root::Fixed(root),
+        }
     }
 
     fn resolve_root(&self) -> Option<PathBuf> {
@@ -78,9 +82,13 @@ fn libraries(root: &Path) -> Vec<PathBuf> {
                     }
                 }
             }
-            Err(msg) => tracing::warn!(file = %vdf_path.display(), %msg, "libraryfolders.vdf ilegível"),
+            Err(msg) => {
+                tracing::warn!(file = %vdf_path.display(), %msg, "libraryfolders.vdf ilegível")
+            }
         },
-        Err(e) => tracing::warn!(file = %vdf_path.display(), error = %e, "libraryfolders.vdf não lido"),
+        Err(e) => {
+            tracing::warn!(file = %vdf_path.display(), error = %e, "libraryfolders.vdf não lido")
+        }
     }
     libs
 }
@@ -99,10 +107,17 @@ fn same_path(a: &Path, b: &Path) -> bool {
 fn read_manifest(path: &Path, library: &Path) -> Result<Option<ImportedGame>, String> {
     let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let obj = parse_root(&text)?;
-    let appid = str_value(&obj, "appid").ok_or("sem appid")?.trim().to_string();
-    let appid_num: u32 = appid.parse().map_err(|_| format!("appid inválido: {appid}"))?;
+    let appid = str_value(&obj, "appid")
+        .ok_or("sem appid")?
+        .trim()
+        .to_string();
+    let appid_num: u32 = appid
+        .parse()
+        .map_err(|_| format!("appid inválido: {appid}"))?;
     let name = str_value(&obj, "name").ok_or("sem name")?.to_string();
-    let installdir = str_value(&obj, "installdir").ok_or("sem installdir")?.trim();
+    let installdir = str_value(&obj, "installdir")
+        .ok_or("sem installdir")?
+        .trim();
     if installdir.is_empty() {
         // A pasta seria `steamapps\common` inteira e casaria com outros jogos.
         return Err("installdir vazio".into());
@@ -115,7 +130,9 @@ fn read_manifest(path: &Path, library: &Path) -> Result<Option<ImportedGame>, St
     }
     Ok(Some(ImportedGame {
         source: SourceId::Steam,
-        launch: LaunchSpec::Uri { uri: format!("steam://rungameid/{appid}") },
+        launch: LaunchSpec::Uri {
+            uri: format!("steam://rungameid/{appid}"),
+        },
         source_id: appid,
         name,
         install_dir: library.join("steamapps").join("common").join(installdir),
@@ -128,7 +145,10 @@ impl Source for SteamSource {
     }
 
     fn scan(&self) -> Result<Vec<ImportedGame>, SourceError> {
-        let root = self.resolve_root().filter(|r| r.is_dir()).ok_or(SourceError::NotInstalled)?;
+        let root = self
+            .resolve_root()
+            .filter(|r| r.is_dir())
+            .ok_or(SourceError::NotInstalled)?;
         let mut games: Vec<ImportedGame> = Vec::new();
         for lib in libraries(&root) {
             let steamapps = lib.join("steamapps");
@@ -140,9 +160,9 @@ impl Source for SteamSource {
                 .filter_map(Result::ok)
                 .map(|e| e.path())
                 .filter(|p| {
-                    p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                        n.starts_with("appmanifest_") && n.ends_with(".acf")
-                    })
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("appmanifest_") && n.ends_with(".acf"))
                 })
                 .collect();
             files.sort();

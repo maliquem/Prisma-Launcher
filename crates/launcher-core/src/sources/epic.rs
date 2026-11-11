@@ -15,7 +15,13 @@ impl EpicSource {
         let program_data = std::env::var_os("ProgramData")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("C:\\ProgramData"));
-        Self::with_dir(program_data.join("Epic").join("EpicGamesLauncher").join("Data").join("Manifests"))
+        Self::with_dir(
+            program_data
+                .join("Epic")
+                .join("EpicGamesLauncher")
+                .join("Data")
+                .join("Manifests"),
+        )
     }
 
     /// Pasta de manifestos fixa, para testes.
@@ -71,7 +77,11 @@ impl Source for EpicSource {
         let mut files: Vec<PathBuf> = fs::read_dir(&self.dir)?
             .filter_map(Result::ok)
             .map(|e| e.path())
-            .filter(|p| p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("item")))
+            .filter(|p| {
+                p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("item"))
+            })
             .collect();
         files.sort();
         let mut games: Vec<ImportedGame> = Vec::new();
@@ -83,7 +93,9 @@ impl Source for EpicSource {
                     }
                 }
                 Ok(None) => {}
-                Err(msg) => tracing::warn!(file = %file.display(), %msg, "manifesto da Epic ignorado"),
+                Err(msg) => {
+                    tracing::warn!(file = %file.display(), %msg, "manifesto da Epic ignorado")
+                }
             }
         }
         games.sort_by(|a, b| a.source_id.cmp(&b.source_id));
