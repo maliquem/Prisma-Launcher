@@ -1334,6 +1334,35 @@ fn open_capture_opens_listed_path() {
     }
 }
 
+#[test]
+fn url_ext_only_allows_image_extensions() {
+    assert_eq!(url_ext("https://h.com"), "jpg");
+    assert_eq!(url_ext("https://h/x.exe"), "jpg");
+    assert_eq!(url_ext("https://h/a/b.PNG?x=1"), "png");
+    assert_eq!(url_ext("https://h/a/b.webp#f"), "webp");
+    assert_eq!(url_ext("https://h/a.gif/b"), "jpg");
+    assert_eq!(url_ext("https://h/a/b.JpEg"), "jpeg");
+    assert_eq!(url_ext("não é url.png"), "jpg");
+}
+
+#[test]
+fn open_capture_refuses_listed_file_with_bad_extension() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls = vec!["http://127.0.0.1:9/a.png".to_string()];
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+    let exe = c.f.dir.path().join("shot-evil.exe");
+    std::fs::write(&exe, b"MZ").unwrap();
+    media::ScreenshotStore::set_files(&c.f.core.db, id, "igdb", 0, &exe, None).unwrap();
+    // Está na lista, mas a extensão não é de captura: recusado sem chamar o Shell.
+    assert_eq!(
+        c.f.core.captures(id).unwrap()[0].path.as_deref(),
+        Some(exe.as_path())
+    );
+    assert_eq!(code(c.f.core.open_capture(id, &exe)), "invalid_argument");
+    assert!(c.f.shell.calls().is_empty());
+}
+
 #[tokio::test]
 async fn failed_thumbnails_are_bounded_and_remembered() {
     let c = cap_fixture();

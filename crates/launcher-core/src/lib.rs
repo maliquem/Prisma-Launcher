@@ -263,18 +263,25 @@ fn build_providers(
     ]
 }
 
-/// Extensão do arquivo pela URL (sem query); `jpg` quando não há uma plausível.
-fn url_ext(url: &str) -> &str {
-    let path = url.split(['?', '#']).next().unwrap_or(url);
-    let name = path.rsplit('/').next().unwrap_or(path);
-    match name.rsplit_once('.') {
-        Some((_, ext))
-            if (1..=4).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric()) =>
-        {
-            ext
-        }
-        _ => "jpg",
-    }
+/// Extensões de imagem aceitas para arquivos baixados.
+const DOWNLOAD_EXTS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
+
+/// Extensão do arquivo pelo último segmento do caminho da URL, em minúsculas, só se for de
+/// imagem; `jpg` em todos os outros casos. A URL vem de fora: a extensão nunca pode virar a de
+/// um executável que a interface abriria depois.
+fn url_ext(url: &str) -> &'static str {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return "jpg";
+    };
+    let name = parsed
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .unwrap_or("");
+    let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    DOWNLOAD_EXTS
+        .into_iter()
+        .find(|e| ext.eq_ignore_ascii_case(e))
+        .unwrap_or("jpg")
 }
 
 /// Chave da miniatura de uma captura do jogador: muda quando o arquivo é trocado.
@@ -625,6 +632,13 @@ impl Core {
                     path.display()
                 ))
             })?;
+        // Segunda barreira: só abre arquivo com extensão de captura, venha de onde vier.
+        if !scan::is_accepted(&listed) {
+            return Err(CoreError::InvalidArgument(format!(
+                "not a capture file: {}",
+                listed.display()
+            )));
+        }
         self.shell
             .open_uri(&listed.to_string_lossy())
             .map_err(CoreError::Io)

@@ -20,7 +20,8 @@ pub struct FileEntry {
     pub size: u64,
 }
 
-fn is_accepted(path: &Path) -> bool {
+/// A extensão é de captura (imagem ou vídeo aceitos)?
+pub(crate) fn is_accepted(path: &Path) -> bool {
     let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
         return false;
     };
@@ -94,7 +95,10 @@ pub(crate) fn expand_vars(s: &str, lookup: &dyn Fn(&str) -> Option<String>) -> S
     while let Some(i) = rest.find('%') {
         out.push_str(&rest[..i]);
         let after = &rest[i + 1..];
-        match after.find('%').and_then(|j| Some((j, lookup(&after[..j])?))) {
+        match after
+            .find('%')
+            .and_then(|j| Some((j, lookup(&after[..j])?)))
+        {
             Some((j, v)) => {
                 out.push_str(&v);
                 rest = &after[j + 1..];
