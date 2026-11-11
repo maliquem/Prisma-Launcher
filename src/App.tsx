@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startCoreEvents } from "./data/events";
 import { useAppearance } from "./data/settings";
 import Shell from "./desktop/Shell";
+import ErrorBoundary from "./ui/ErrorBoundary";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -35,10 +36,12 @@ export default function App() {
   }, [client]);
 
   return (
-    <QueryClientProvider client={client}>
-      <Appearance>
-        <Shell />
-      </Appearance>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={client}>
+        <Appearance>
+          <Shell />
+        </Appearance>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

@@ -6,6 +6,7 @@
   "common.save": "Salvar",
   "common.loading": "Carregando",
   "common.retry": "Tentar de novo",
+  "common.reload": "Recarregar",
   "format.today": "hoje",
   "format.yesterday": "ontem",
   "format.daysAgo": "há {n} dias",
