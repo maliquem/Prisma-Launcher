@@ -168,9 +168,10 @@ describe("EditDialog", () => {
   });
 
   it("usar o comando original remove o override uma única vez, sem regravar o antigo", async () => {
-    const edited = JSON.stringify({ kind: "exe", path: "C:\Jogos\velho.exe", args: [], workdir: null });
+    const old = "C:\\Jogos\\velho.exe";
+    const edited = JSON.stringify({ kind: "exe", path: old, args: [], workdir: null });
     detail = makeDetail({
-      launch: { kind: "exe", path: "C:\Jogos\velho.exe", args: [], workdir: null },
+      launch: { kind: "exe", path: old, args: [], workdir: null },
       overrides: { launch: edited },
     });
     const onClose = vi.fn();
