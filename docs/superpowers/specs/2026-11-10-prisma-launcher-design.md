@@ -167,12 +167,13 @@ Quatro origens, mostradas juntas na página do jogo, cada uma com um selo:
 
 | Origem | Onde | Como liga ao jogo |
 |---|---|---|
-| Oficiais | IGDB e loja da Steam (`appdetails`), junto com os outros metadados | Pelo id do jogo no provedor |
+| Oficiais | IGDB e loja da Steam (`appdetails`): os links vêm com os outros metadados; as imagens são baixadas na primeira vez que a página do jogo abre | Pelo id do jogo no provedor |
 | Steam | `userdata\{conta}\760\remote\{appid}\screenshots` | Pela pasta do appid |
-| Xbox Game Bar | Pasta de capturas do Windows (`Vídeos\Capturas` por padrão, lida do registro) | Pela data do arquivo, dentro de uma sessão do jogo; o nome da janela no nome do arquivo desempata |
-| Prisma | Pastas de capturas e replays do Prisma, informadas pela ponte | Pela data no nome do arquivo (`Prisma_AAAA-MM-DD_hh-mm-ss`), dentro de uma sessão do jogo |
+| Xbox Game Bar | Pasta de capturas do Windows (`Vídeos\Capturas` por padrão, lida do registro) | Pela data de modificação do arquivo, dentro de uma sessão do jogo (com folga de 60 s em cada ponta) |
+| Prisma | Pasta de capturas do Prisma (a mesma para imagens e replays), informada pela ponte | Pela data de modificação do arquivo, como no Game Bar |
 
-- As capturas do jogador não são copiadas: o launcher guarda só o caminho e gera a miniatura. Abrir uma captura usa o visualizador do Windows; os replays (mp4) abrem no player padrão.
+- As capturas do jogador não são copiadas: o launcher guarda só o caminho e gera a miniatura (pela miniatura do próprio Windows, que também cobre vídeo e JPEG XR). Abrir uma captura usa o visualizador do Windows; os replays (mp4) abrem no player padrão.
+- Se dois jogos estavam abertos ao mesmo tempo, a captura aparece nos dois.
 - Uma captura do Game Bar ou do Prisma tirada fora de uma sessão aberta pelo launcher não é ligada a nenhum jogo. Só a origem Steam, que tem pasta por appid, independe das sessões.
 
 ## 6. Abrir jogos e tempo de jogo
