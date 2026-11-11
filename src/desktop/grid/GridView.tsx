@@ -12,7 +12,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useActivity } from "../../data/activity";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useRefreshLibrary } from "../../data/queries";
+import { useGame, useRefreshLibrary, useSetting } from "../../data/queries";
+import { COLOR_MODE_KEY, useGameColorStyle } from "../../data/theme";
 import EmptyLibrary from "../../ui/EmptyLibrary";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
@@ -62,6 +63,10 @@ export default function GridView() {
 
   const { visible, select, openPage } = lib;
   const selectedId = lib.state.selectedId;
+  // Spec visual §3: no modo "cor do jogo", as cantoneiras da capa selecionada usam a cor dela.
+  const gameColor = useSetting(COLOR_MODE_KEY, "mine").value === "game";
+  const palette = useGame(gameColor ? selectedId : null).data?.palette;
+  const selectedStyle = useGameColorStyle(palette, gameColor);
 
   const contentWidth = useContentWidth(scrollRef);
   const layout = useMemo(() => gridLayout(contentWidth), [contentWidth]);
@@ -196,6 +201,7 @@ export default function GridView() {
                 height={layout.coverH}
                 onSelect={select}
                 onOpen={openPage}
+                colorStyle={g.id === selectedId ? selectedStyle : undefined}
               />
             ))}
           </div>

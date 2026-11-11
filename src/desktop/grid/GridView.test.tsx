@@ -14,6 +14,7 @@ vi.mock("../../data/api", () => ({
   setSetting: vi.fn(async () => {}),
   listCollections: vi.fn(async () => []),
   launchGame: vi.fn(async () => {}),
+  getGame: vi.fn(async (id: number) => ({ id, palette: ["#3d8bff", "#e0527a", "#c9a227"] })),
   refreshLibrary: vi.fn(async () => {}),
 }));
 
@@ -257,5 +258,31 @@ describe("GridView", () => {
     fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
     expect(api.launchGame).toHaveBeenCalledTimes(1);
     await act(async () => finish());
+  });
+
+  it("cor do jogo: a capa selecionada recebe as variáveis da paleta", async () => {
+    store.set("ui.color_mode", "game");
+    games = [game({ id: 1, name: "Aaa" }), game({ id: 2, name: "Bbb" })];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Home" });
+    await waitFor(() => {
+      const on = screen
+        .getAllByTestId("cover-card")
+        .filter((c) => c.getAttribute("data-game-color") === "on");
+      expect(on).toHaveLength(1);
+      expect(on[0]).toHaveTextContent("Aaa");
+      expect(on[0].style.getPropertyValue("--primary")).not.toBe("");
+    });
+  });
+
+  it("minha cor: nenhuma capa recebe a paleta do jogo", async () => {
+    games = [game({ id: 1, name: "Aaa" })];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "Home" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId("cover-card")).toHaveAttribute("data-game-color", "off");
+    expect(api.getGame).not.toHaveBeenCalled();
   });
 });

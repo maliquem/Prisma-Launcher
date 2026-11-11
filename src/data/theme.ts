@@ -235,6 +235,20 @@ export function useThemeVars(): void {
  * Aplica as cores da paleta do jogo só dentro dele. Sem paleta (ou `enabled` falso) usa as do
  * usuário, que já vêm do `:root`.
  */
+/**
+ * Variáveis de papel da cor do jogo, para aplicar num elemento só (por exemplo a capa
+ * selecionada na Grade). `undefined` quando desligado ou sem paleta de pelo menos 2 cores.
+ */
+export function useGameColorStyle(
+  palette: readonly string[] | null | undefined,
+  enabled = true,
+): CSSProperties | undefined {
+  const { settings, systemDark } = useThemeInputs();
+  return enabled && palette && palette.length >= 2
+    ? (resolveGameVars(settings, systemDark, palette) as CSSProperties)
+    : undefined;
+}
+
 export function GameColorScope({
   palette,
   enabled = true,
@@ -246,10 +260,6 @@ export function GameColorScope({
   className?: string;
   children?: ReactNode;
 }) {
-  const { settings, systemDark } = useThemeInputs();
-  const style =
-    enabled && palette && palette.length >= 2
-      ? (resolveGameVars(settings, systemDark, palette) as CSSProperties)
-      : undefined;
+  const style = useGameColorStyle(palette, enabled);
   return createElement("div", { className: className ?? "game-color-scope", style, "data-game-color": style ? "on" : "off" }, children);
 }

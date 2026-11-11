@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useState, type CSSProperties } from "react";
 import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
@@ -14,9 +14,11 @@ interface Props {
   height: number;
   onSelect: (id: number) => void;
   onOpen: (id: number) => void;
+  /** Variáveis da cor do jogo (só na capa selecionada, no modo "cor do jogo"). */
+  colorStyle?: CSSProperties;
 }
 
-function CoverCardBase({ game, selected, width, height, onSelect, onOpen }: Props) {
+function CoverCardBase({ game, selected, width, height, onSelect, onOpen, colorStyle }: Props) {
   const t = useT();
   // Miniatura que não carrega (arquivo sumiu, corrompido): cai na capa gerada.
   const [broken, setBroken] = useState(false);
@@ -27,7 +29,8 @@ function CoverCardBase({ game, selected, width, height, onSelect, onOpen }: Prop
       data-testid="cover-card"
       data-selected={selected}
       data-installed={game.installed}
-      style={{ width }}
+      data-game-color={colorStyle ? "on" : "off"}
+      style={{ ...colorStyle, width }}
       role="gridcell"
       aria-selected={selected}
       onClick={() => onSelect(game.id)}
