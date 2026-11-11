@@ -71,3 +71,4 @@ pub mod vdf;
 pub mod epic;
 pub mod gog;
 pub mod manual;
+pub mod import;
