@@ -1,6 +1,7 @@
 //! Núcleo do Prisma Launcher: biblioteca, fontes, metadados, mídia e sessões de jogo.
 //! Não depende do Tauri; `Core` é a fachada que `src-tauri` expõe como comandos.
 
+pub mod achievements;
 pub mod clock;
 pub mod events;
 pub mod launch;
