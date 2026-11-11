@@ -1,6 +1,4 @@
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use launcher_core::library::{Collection, Game};
 use launcher_core::metadata::Candidate;
@@ -13,15 +11,6 @@ use crate::tray;
 
 type CmdResult<T> = Result<T, CommandError>;
 
-/// Solta a marca de "atualizando" mesmo se a tarefa falhar no meio.
-struct RefreshGuard(Arc<AtomicBool>);
-
-impl Drop for RefreshGuard {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
-}
-
 #[tauri::command]
 pub async fn list_games(state: State<'_, AppState>) -> CmdResult<Vec<Game>> {
     Ok(state.core.list_games()?)
@@ -33,25 +22,12 @@ pub async fn get_game(state: State<'_, AppState>, id: i64) -> CmdResult<GameDeta
 }
 
 /// Devolve na hora; importa as fontes e depois busca metadados em segundo plano,
-/// avisando pelo evento `core-event`. Chamadas durante uma atualização em curso não fazem nada.
+/// avisando pelo evento `core-event` (`refreshStarted` ... `refreshFinished`).
+/// Se já houver uma atualização em curso, devolve `Ok` sem fazer nada nem emitir eventos
+/// novos: a interface acompanha a atualização que já está rodando.
 #[tauri::command]
-pub async fn refresh_library(state: State<'_, AppState>) -> CmdResult<()> {
-    if state.refreshing.swap(true, Ordering::SeqCst) {
-        return Ok(());
-    }
-    let guard = RefreshGuard(state.refreshing.clone());
-    let core = state.core.clone();
-    tauri::async_runtime::spawn(async move {
-        let _guard = guard;
-        let importer = core.clone();
-        if let Err(e) =
-            tauri::async_runtime::spawn_blocking(move || importer.import_library()).await
-        {
-            tracing::error!("import task failed: {e}");
-            return;
-        }
-        core.process_metadata().await;
-    });
+pub async fn refresh_library(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    crate::state::spawn_refresh(&app, state.core.clone(), &state.refreshing);
     Ok(())
 }
 

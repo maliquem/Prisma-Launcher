@@ -8,13 +8,16 @@ use std::sync::atomic::AtomicBool;
 
 use launcher_core::Core;
 use launcher_core::events::{CoreEvent, EventSink};
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Precisa ser o primeiro plugin: uma segunda instância só traz a janela da primeira
+        // para a frente e sai, sem abrir o banco.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let paths = state::resolve_paths(app.handle())?;
@@ -26,21 +29,29 @@ pub fn run() {
                 if matches!(event, CoreEvent::LaunchTimedOut { .. }) {
                     tray::show_main(&handle);
                 }
-                if let Err(e) = handle.emit("core-event", event) {
-                    tracing::warn!("emitting core-event failed: {e}");
-                }
+                state::emit_core_event(&handle, event);
             });
-            let core = Arc::new(Core::new(paths, sink).inspect_err(|e| {
-                tracing::error!("launcher core failed to start: {e}");
-            })?);
+            let core = match Core::new(paths, sink) {
+                Ok(core) => Arc::new(core),
+                Err(e) => {
+                    // Sem o núcleo não há o que mostrar: avisa numa caixa nativa e sai.
+                    tracing::error!("launcher core failed to start: {e}");
+                    error::show_startup_error(&error::startup_error_text(&e));
+                    drop(log_guard);
+                    std::process::exit(1);
+                }
+            };
 
             tray::create(app.handle())?;
             state::spawn_tracker_loop(core.clone());
+            let refreshing = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
-                core,
-                refreshing: Arc::new(AtomicBool::new(false)),
+                core: core.clone(),
+                refreshing: refreshing.clone(),
                 _log_guard: log_guard,
             });
+            // Spec §4: a importação roda quando o app abre.
+            state::spawn_refresh(app.handle(), core, &refreshing);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -84,6 +95,15 @@ pub fn run() {
             commands::add_to_collection,
             commands::remove_from_collection,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // "Sair" na bandeja ou o fim do app: fecha as sessões abertas no último instante
+            // em que o jogo foi visto.
+            if let RunEvent::Exit = event
+                && let Some(state) = app.try_state::<AppState>()
+            {
+                state.core.close_sessions();
+            }
+        });
 }
