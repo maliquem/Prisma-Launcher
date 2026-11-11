@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { isGamePalette } from "../../data/color";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useGame, useSetting } from "../../data/queries";
@@ -93,7 +94,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
     body = <p className="page-error mono">{errorText(game.error)}</p>;
   } else {
     const hasChart = last30Days(detail.sessions, Math.floor(Date.now() / 1000)).some((x) => x > 0);
-    const noPalette = colorMode === "game" && !(detail.palette && detail.palette.length >= 2);
+    const noPalette = colorMode === "game" && !isGamePalette(detail.palette);
     body = (
       <>
         <Hero game={detail} coverThumb={coverThumb} onBack={onBack} />

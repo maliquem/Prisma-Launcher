@@ -95,14 +95,19 @@ preta no escuro e cinza puro.
   A barra de cima, os filtros e o resto da interface continuam com a paleta do usuário.
 - **Extração:** o Rust tira as cores quando gera a miniatura, uma vez por arquivo de mídia:
   - Usa a arte de fundo do jogo; se ela não existir, usa a capa.
-  - Reduz a imagem, agrupa as cores (median cut) e escolhe as três mais frequentes com croma OKLCH acima de 0,08.
-  - A mais frequente vira primária, e as outras, secundária e terciária.
+  - Reduz a imagem, agrupa as cores (median cut) e escolhe até três das mais frequentes com croma OKLCH acima de
+    0,08, com matizes separados por pelo menos 30°.
+  - A paleta tem de uma a três cores. A mais frequente vira primária, e as outras, secundária e terciária.
+  - O que a arte não tiver vem da paleta do usuário: com uma cor (por exemplo dourado sobre preto), secundária e
+    terciária são as do usuário; com duas, a terciária.
 - **Arte sem cor:**
-  - Se a arte não tiver três cores acima do limite, a paleta extraída fica vazia.
+  - Se a arte não tiver nenhuma cor acima do limite, a paleta extraída fica vazia.
   - A página usa a paleta do usuário e mostra a leitura `ARTE SEM COR SUFICIENTE · USANDO SUA PALETA` na linha da
     última sessão.
-- **Banco:** a migração V2 acrescenta a coluna `palette TEXT` (JSON com três cores em hex, ou nulo) na tabela `media`.
-  Uma mídia nova ou trocada recalcula a paleta junto da miniatura.
+- **Banco:** a migração V2 acrescenta a coluna `palette TEXT` (JSON com uma a três cores em hex, `[]` para "sem cor",
+  ou nulo enquanto não calculada) na tabela `media`. Uma mídia nova ou trocada recalcula a paleta junto da miniatura.
+  As migrações V3 (regra de duas cores) e V4 (regra de uma cor) voltam as marcas `[]` a nulo para recalcular pela
+  regra nova.
 - **Transição:** 250 ms nas cores ao trocar de jogo.
 
 ## 4. Desktop

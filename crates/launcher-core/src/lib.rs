@@ -178,7 +178,7 @@ pub struct GameDetail {
     pub game: Game,
     pub text: HashMap<Field, String>,
     pub art: HashMap<ArtKind, ArtFile>,
-    /// Três cores da arte (fundo, senão capa); `None` se não há arte colorida.
+    /// Uma a três cores da arte (fundo, senão capa); `None` se não há arte colorida.
     pub palette: Option<media::Palette>,
     pub sessions: Vec<SessionInfo>,
     /// Total de sessões do jogo (`sessions` traz só as recentes).

@@ -86,6 +86,20 @@ describe("resolveTheme", () => {
     expect(three["--tertiary"]).toBe("#c9a227");
   });
 
+  it("paleta do jogo com 1 cor: ela é a primária, secundária e terciária vêm do usuário", () => {
+    const s = { "ui.theme": "dark", "ui.palette": "custom", "ui.secondary": "#38bdf8", "ui.tertiary": "#f472b6" };
+    const one = resolveTheme(s, false, ["#d4a640"]);
+    expect(one["--primary"]).toBe("#d4a640");
+    expect(one["--secondary"]).toBe("#38bdf8");
+    expect(one["--tertiary"]).toBe("#f472b6");
+  });
+
+  it("paleta do jogo vazia ou com mais de 3 cores é ignorada", () => {
+    const s = { "ui.theme": "dark", "ui.palette": "custom", "ui.primary": "#84cc16" };
+    expect(resolveTheme(s, false, [])["--primary"]).toBe("#84cc16");
+    expect(resolveTheme(s, false, ["#111111", "#222222", "#333333", "#444444"])["--primary"]).toBe("#84cc16");
+  });
+
   it("tom dos neutros muda só os neutros", () => {
     const n = resolveTheme({ "ui.theme": "dark" }, false);
     const w = resolveTheme({ "ui.theme": "dark", "ui.neutral_tone": "warm" }, false);
@@ -128,6 +142,17 @@ describe("GameColorScope", () => {
     expect(scope.style.getPropertyValue("--primary")).not.toBe("");
     expect(scope.style.getPropertyValue("--on-primary")).not.toBe("");
     expect(screen.getByTestId("fora").style.getPropertyValue("--primary")).toBe("");
+  });
+
+  it("com uma cor só, também aplica", () => {
+    render(
+      <GameColorScope palette={["#d4a640"]}>
+        <span data-testid="um" />
+      </GameColorScope>,
+    );
+    const scope = screen.getByTestId("um").parentElement as HTMLElement;
+    expect(scope.dataset.gameColor).toBe("on");
+    expect(scope.style.getPropertyValue("--primary")).not.toBe("");
   });
 
   it("sem paleta não mexe nas variáveis", () => {

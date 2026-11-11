@@ -56,7 +56,7 @@ export interface SessionInfo {
   seconds: number;
 }
 
-/** 2 ou 3 cores `#rrggbb`. */
+/** 1 a 3 cores `#rrggbb`; as que faltam vêm da paleta da usuária. */
 export type Palette = string[];
 
 /** Item de `get_game`: o jogo mais texto, arte, últimas sessões e edições. */

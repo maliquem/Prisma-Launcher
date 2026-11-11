@@ -1,4 +1,4 @@
-//! Paleta de duas ou três cores tirada da arte (capa ou fundo): median cut em RGB, escolha em OKLCH.
+//! Paleta de uma a três cores tirada da arte (capa ou fundo): median cut em RGB, escolha em OKLCH.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,12 +15,13 @@ const MIN_HUE_GAP: f32 = 30.0;
 /// Pixels com alfa abaixo disto são ignorados.
 const MIN_ALPHA: u8 = 128;
 
-/// Cores em `#rrggbb` minúsculo: primária, secundária e, se houver, terciária (2 ou 3 itens).
+/// Cores em `#rrggbb` minúsculo: primária e, se houver, secundária e terciária (1 a 3 itens).
+/// As que faltam vêm da paleta da usuária, no frontend.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Palette(pub Vec<String>);
 
-/// Extrai a paleta de uma imagem codificada. `None` se a imagem não abre ou não tem cor suficiente.
+/// Extrai a paleta de uma imagem codificada. `None` se a imagem não abre ou não tem nenhuma cor.
 pub fn extract(bytes: &[u8]) -> Option<Palette> {
     let img = image::load_from_memory(bytes).ok()?;
     let rgba = img.thumbnail(SAMPLE_SIZE, SAMPLE_SIZE).to_rgba8();
@@ -58,7 +59,7 @@ pub fn extract(bytes: &[u8]) -> Option<Palette> {
             }
         }
     }
-    if picked.len() < 2 {
+    if picked.is_empty() {
         return None;
     }
     let hex = |&([r, g, b], _): &([u8; 3], f32)| format!("#{r:02x}{g:02x}{b:02x}");
@@ -225,9 +226,20 @@ mod tests {
     }
 
     #[test]
-    fn one_color_is_not_enough() {
+    fn one_color_makes_a_palette() {
         let gray = [0x80, 0x80, 0x80, 255];
-        assert_eq!(extract(&bands(&[(RED, 50), (gray, 50)])), None);
+        let p = extract(&bands(&[(RED, 50), (gray, 50)])).unwrap();
+        assert_eq!(p.0.len(), 1);
+        assert_close(&p.0[0], [0xe0, 0x40, 0x20]);
+    }
+
+    #[test]
+    fn gold_on_black_keeps_the_gold() {
+        // Capa escura com um só matiz (dourado sobre preto, como a do Elden Ring).
+        let black = [0x08, 0x08, 0x0a, 255];
+        let p = extract(&bands(&[(black, 80), (GOLD, 20)])).unwrap();
+        assert_eq!(p.0.len(), 1);
+        assert_close(&p.0[0], [0xf0, 0xc0, 0x40]);
     }
 
     #[test]
@@ -242,6 +254,8 @@ mod tests {
         assert_eq!(three.0.len(), 3);
         let two: Palette = serde_json::from_str(r##"["#a","#b"]"##).unwrap();
         assert_eq!(two.0, vec!["#a".to_string(), "#b".to_string()]);
+        let one: Palette = serde_json::from_str(r##"["#a"]"##).unwrap();
+        assert_eq!(one.0, vec!["#a".to_string()]);
     }
 
     #[test]
@@ -264,7 +278,7 @@ mod tests {
     #[test]
     fn tiny_and_garbage() {
         let one = RgbaImage::from_pixel(1, 1, Rgba(RED));
-        assert_eq!(extract(&png(&one)), None);
+        assert_eq!(extract(&png(&one)).unwrap().0.len(), 1);
         assert_eq!(extract(b"not an image"), None);
     }
 

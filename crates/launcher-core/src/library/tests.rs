@@ -61,7 +61,7 @@ fn newer_db_is_refused() {
     match Db::open(&path) {
         Err(DbError::TooNew {
             found: 99,
-            supported: 3,
+            supported: SCHEMA_VERSION,
         }) => {}
         other => panic!("unexpected: {:?}", other.map(|_| ())),
     }
@@ -225,4 +225,87 @@ fn v3_resets_empty_palettes_to_null() {
     assert_eq!(get("cover"), None);
     assert_eq!(get("background").as_deref(), Some(r##"["#a","#b"]"##));
     assert_eq!(get("logo"), None);
+}
+
+/// Banco na V3 com uma capa marcada "sem cor", uma de duas cores e um logo.
+fn v3_db_with_palettes(path: &std::path::Path) {
+    drop(Db::open(path).unwrap());
+    let c = Connection::open(path).unwrap();
+    c.execute_batch(
+        "INSERT INTO games (id, source, source_id, name, install_dir, launch, added_at)
+           VALUES (1, 's', '1', 'G', 'C:/G', 'x', 0);
+         INSERT INTO media VALUES (1, 'cover', 'a', 'p', NULL, 'h', '[]');
+         INSERT INTO media VALUES (1, 'background', 'a', 'p', NULL, 'h', '[\"#a\",\"#b\"]');
+         INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
+         PRAGMA user_version = 3;",
+    )
+    .unwrap();
+}
+
+fn palette_of_kind(path: &std::path::Path, kind: &str) -> Option<String> {
+    let c = Connection::open(path).unwrap();
+    c.query_row("SELECT palette FROM media WHERE kind = ?1", [kind], |r| {
+        r.get(0)
+    })
+    .unwrap()
+}
+
+#[test]
+fn v4_resets_empty_palettes_to_null() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    v3_db_with_palettes(&path);
+    drop(Db::open(&path).unwrap());
+    assert_eq!(version(&path), 4);
+    assert_eq!(palette_of_kind(&path, "cover"), None);
+    assert_eq!(
+        palette_of_kind(&path, "background").as_deref(),
+        Some(r##"["#a","#b"]"##)
+    );
+    assert_eq!(palette_of_kind(&path, "logo"), None);
+}
+
+#[test]
+fn v4_backs_up_before_migrating() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    v3_db_with_palettes(&path);
+    drop(Db::open(&path).unwrap());
+    let bak = dir.path().join("library.db.bak");
+    assert!(bak.exists());
+    assert_eq!(version(&bak), 3, "o backup guarda a versão de antes");
+    assert_eq!(
+        palette_of_kind(&bak, "cover").as_deref(),
+        Some("[]"),
+        "o backup guarda a marca antiga"
+    );
+}
+
+#[test]
+fn v4_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    v3_db_with_palettes(&path);
+    drop(Db::open(&path).unwrap());
+    // O backfill recalcula; uma arte que continua sem cor volta a '[]' e não é zerada de novo.
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE media SET palette = '[]' WHERE kind = 'cover'", [])
+        .unwrap();
+    std::fs::remove_file(dir.path().join("library.db.bak")).unwrap();
+    drop(Db::open(&path).unwrap());
+    assert_eq!(version(&path), 4);
+    assert_eq!(palette_of_kind(&path, "cover").as_deref(), Some("[]"));
+    assert!(!dir.path().join("library.db.bak").exists());
+    // Aplicar o SQL da V4 duas vezes dá o mesmo resultado.
+    let c = Connection::open(&path).unwrap();
+    for _ in 0..2 {
+        c.execute_batch(super::migrations::V4).unwrap();
+    }
+    drop(c);
+    assert_eq!(palette_of_kind(&path, "cover"), None);
+    assert_eq!(
+        palette_of_kind(&path, "background").as_deref(),
+        Some(r##"["#a","#b"]"##)
+    );
 }

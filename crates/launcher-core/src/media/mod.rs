@@ -96,7 +96,7 @@ impl MediaStore {
                         palette: r
                             .get::<_, Option<String>>(4)?
                             .and_then(|json| serde_json::from_str::<Palette>(&json).ok())
-                            .filter(|p| (2..=3).contains(&p.0.len())),
+                            .filter(|p| (1..=3).contains(&p.0.len())),
                     },
                 ))
             })?
@@ -430,6 +430,23 @@ mod tests {
         let bg = stored("bg", None);
         MediaStore::save(&db, id, ArtKind::Background, "igdb", &bg).unwrap();
         assert_eq!(MediaStore::palette_of(&db, id).unwrap(), Some(b));
+    }
+
+    #[test]
+    fn one_color_palette_is_read_back() {
+        let (db, id) = game();
+        let one = Palette(vec!["#d4a640".into()]);
+        let cover = stored("c", Some(one.clone()));
+        MediaStore::save(&db, id, ArtKind::Cover, "igdb", &cover).unwrap();
+        assert_eq!(MediaStore::palette_of(&db, id).unwrap(), Some(one));
+        let four = Palette(vec!["#1".into(), "#2".into(), "#3".into(), "#4".into()]);
+        let cover = stored("c", Some(four));
+        MediaStore::save(&db, id, ArtKind::Cover, "igdb", &cover).unwrap();
+        assert_eq!(
+            MediaStore::palette_of(&db, id).unwrap(),
+            None,
+            "mais de 3 é inválido"
+        );
     }
 
     #[test]

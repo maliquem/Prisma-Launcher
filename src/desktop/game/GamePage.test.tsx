@@ -340,6 +340,15 @@ describe("GamePage: cor do jogo", () => {
     expect(screen.queryByText(/ARTE SEM COR SUFICIENTE/)).toBeNull();
   });
 
+  it("com uma cor só, a página usa a cor do jogo e não mostra a leitura", async () => {
+    store.set("ui.color_mode", "game");
+    detail = makeDetail({ palette: ["#d4a640"] });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(document.querySelector('[data-game-color="on"]')).not.toBeNull();
+    expect(screen.queryByText(/ARTE SEM COR SUFICIENTE/)).toBeNull();
+  });
+
   it("sem paleta mostra a leitura ARTE SEM COR SUFICIENTE", async () => {
     store.set("ui.color_mode", "game");
     renderPage();

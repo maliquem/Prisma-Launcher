@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrast, ensureContrast, fromOklch, shiftNeutral, textOn, toOklch } from "./color";
+import { contrast, ensureContrast, fromOklch, isGamePalette, shiftNeutral, textOn, toOklch } from "./color";
 
 const DARK_BG = "#0a0c0d";
 const LIGHT_BG = "#eceff0";
@@ -87,5 +87,21 @@ describe("shiftNeutral", () => {
     expect(toOklch(warm).l).toBeCloseTo(toOklch(base).l, 1);
     expect(toOklch(cool).l).toBeCloseTo(toOklch(base).l, 1);
     expect(warm).not.toBe(cool);
+  });
+});
+
+describe("isGamePalette", () => {
+  it("aceita de 1 a 3 cores em hex", () => {
+    expect(isGamePalette(["#d4a640"])).toBe(true);
+    expect(isGamePalette(["#d4a640", "#3d8bff"])).toBe(true);
+    expect(isGamePalette(["#d4a640", "#3d8bff", "#e0527a"])).toBe(true);
+  });
+
+  it("recusa vazia, nula, com mais de 3 ou com hex ruim", () => {
+    expect(isGamePalette([])).toBe(false);
+    expect(isGamePalette(null)).toBe(false);
+    expect(isGamePalette(undefined)).toBe(false);
+    expect(isGamePalette(["#111111", "#222222", "#333333", "#444444"])).toBe(false);
+    expect(isGamePalette(["dourado"])).toBe(false);
   });
 });

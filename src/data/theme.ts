@@ -1,5 +1,5 @@
 import { createElement, useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { contrast, ensureContrast, isHex, shiftNeutral, textOn, type NeutralTone } from "./color";
+import { contrast, ensureContrast, isGamePalette, isHex, shiftNeutral, textOn, type NeutralTone } from "./color";
 import { useSetting } from "./queries";
 
 export const PALETTE_KEY = "ui.palette";
@@ -120,14 +120,15 @@ export function isDarkMode(settings: ThemeSettings, systemDark: boolean): boolea
 }
 
 /**
- * Cores da paleta do jogo (2 ou 3 hex) por cima das do usuário: com 2 cores, a terciária continua
- * a do usuário. Paleta inválida (menos de 2 cores ou hex ruim) é ignorada.
+ * Cores da paleta do jogo (1 a 3 hex) por cima das do usuário: o que a arte não tem continua do
+ * usuário (com 1 cor, secundária e terciária; com 2, a terciária). Paleta inválida (vazia, mais de
+ * 3 cores ou hex ruim) é ignorada.
  */
 function withGamePalette(base: Roles, game: readonly string[] | null | undefined): Roles {
-  if (!game || game.length < 2 || !game.every(isHex)) return base;
+  if (!isGamePalette(game)) return base;
   return {
     primary: normalizeHex(game[0]),
-    secondary: normalizeHex(game[1]),
+    secondary: game[1] ? normalizeHex(game[1]) : base.secondary,
     tertiary: game[2] ? normalizeHex(game[2]) : base.tertiary,
   };
 }
@@ -232,23 +233,23 @@ export function useThemeVars(): void {
 }
 
 /**
- * Aplica as cores da paleta do jogo só dentro dele. Sem paleta (ou `enabled` falso) usa as do
- * usuário, que já vêm do `:root`.
- */
-/**
  * Variáveis de papel da cor do jogo, para aplicar num elemento só (por exemplo a capa
- * selecionada na Grade). `undefined` quando desligado ou sem paleta de pelo menos 2 cores.
+ * selecionada na Grade). `undefined` quando desligado ou sem paleta válida (1 a 3 cores).
  */
 export function useGameColorStyle(
   palette: readonly string[] | null | undefined,
   enabled = true,
 ): CSSProperties | undefined {
   const { settings, systemDark } = useThemeInputs();
-  return enabled && palette && palette.length >= 2
+  return enabled && isGamePalette(palette)
     ? (resolveGameVars(settings, systemDark, palette) as CSSProperties)
     : undefined;
 }
 
+/**
+ * Aplica as cores da paleta do jogo só dentro dele. Sem paleta (ou `enabled` falso) usa as do
+ * usuário, que já vêm do `:root`.
+ */
 export function GameColorScope({
   palette,
   enabled = true,

@@ -14,6 +14,11 @@ export function isHex(v: unknown): v is string {
   return typeof v === "string" && HEX_RE.test(v.trim());
 }
 
+/** Paleta tirada da arte: de 1 a 3 cores, todas em hex. As que faltam vêm da paleta da usuária. */
+export function isGamePalette(v: readonly unknown[] | null | undefined): v is readonly string[] {
+  return !!v && v.length >= 1 && v.length <= 3 && v.every(isHex);
+}
+
 function parseHex(hex: string): [number, number, number] {
   const m = HEX_RE.exec(hex.trim());
   if (!m) throw new Error(`cor inválida: ${hex}`);
