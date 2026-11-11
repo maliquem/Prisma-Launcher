@@ -18,7 +18,7 @@ pub fn str_value<'a>(obj: &'a Obj<'_>, key: &str) -> Option<&'a str> {
         .and_then(|(_, values)| values.iter().find_map(Value::get_str))
 }
 
-/// Filhos da chave `key` que são objetos (vazio se a chave não existir).
+/// Filhos diretos que são objetos, como pares (chave, objeto).
 pub fn child_objs<'a>(obj: &'a Obj<'_>) -> impl Iterator<Item = (&'a str, &'a Obj<'a>)> {
     obj.iter().flat_map(|(k, values)| {
         values

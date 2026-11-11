@@ -31,6 +31,11 @@ fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let vdf_path = root.join("steamapps/libraryfolders.vdf");
     let vdf = fs::read_to_string(&vdf_path).unwrap();
     let escaped = lib2.to_string_lossy().replace('\\', "\\\\");
+    // A primeira biblioteca aponta para um caminho inexistente dentro do tempdir, nunca
+    // para uma pasta real da máquina.
+    let lib0 = tmp.path().join("biblioteca_inexistente");
+    let escaped0 = lib0.to_string_lossy().replace('\\', "\\\\");
+    let vdf = vdf.replace("PLACEHOLDER_LIB0", &escaped0);
     fs::write(&vdf_path, vdf.replace("PLACEHOLDER_LIB2", &escaped)).unwrap();
     (tmp, root, lib2)
 }
