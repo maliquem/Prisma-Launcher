@@ -346,3 +346,30 @@ fn best_art_prefers_steam_local() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn steam_store_reads_screenshot_urls_capped_at_twelve() {
+    let server = MockServer::start().await;
+    let shots: Vec<_> = (0..14)
+        .map(|i| {
+            serde_json::json!({
+                "id": i,
+                "path_thumbnail": format!("https://cdn.test/{i}.600x338.jpg"),
+                "path_full": format!("https://cdn.test/{i}.1920x1080.jpg"),
+            })
+        })
+        .collect();
+    let body = serde_json::json!({"620": {"success": true, "data": {"screenshots": shots}}});
+    Mock::given(method("GET"))
+        .and(path("/api/appdetails"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body.to_string()))
+        .mount(&server)
+        .await;
+    let store = SteamStore::new(Arc::new(Http::new(Duration::ZERO)), server.uri());
+    let (_db, g) = game(SourceId::Steam, "620", "Portal 2");
+    let cands = store.find(&g).await.unwrap();
+    let f = store.fetch(&cands[0]).await.unwrap();
+    assert_eq!(f.screenshots.len(), 12);
+    assert_eq!(f.screenshots[0], "https://cdn.test/0.1920x1080.jpg");
+    assert_eq!(f.screenshots[11], "https://cdn.test/11.1920x1080.jpg");
+}

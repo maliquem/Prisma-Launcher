@@ -3,7 +3,7 @@
 mod cache;
 mod palette;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rusqlite::params;
 
@@ -159,6 +159,103 @@ impl MediaStore {
     }
 }
 
+/// Uma captura oficial de um provedor: o link e, depois de baixada, os arquivos locais.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OfficialShot {
+    pub provider: String,
+    pub ord: i64,
+    pub url: String,
+    pub path: Option<PathBuf>,
+    pub thumb_path: Option<PathBuf>,
+}
+
+pub struct ScreenshotStore;
+
+impl ScreenshotStore {
+    /// Troca as linhas do provedor pelas `urls`, em ordem. Mantém `path`/`thumb_path` das
+    /// linhas cujo `ord` e `url` não mudaram.
+    pub fn replace(db: &Db, game_id: i64, provider: &str, urls: &[String]) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let old: Vec<(i64, String, Option<String>, Option<String>)> = tx
+                .prepare(
+                    "SELECT ord, url, path, thumb_path FROM screenshots
+                     WHERE game_id = ?1 AND provider = ?2",
+                )?
+                .query_map(params![game_id, provider], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })?
+                .collect::<Result<_, _>>()?;
+            tx.execute(
+                "DELETE FROM screenshots WHERE game_id = ?1 AND provider = ?2",
+                params![game_id, provider],
+            )?;
+            for (i, url) in urls.iter().enumerate() {
+                let ord = i64::try_from(i).unwrap_or(i64::MAX);
+                let kept = old.iter().find(|(o, u, _, _)| *o == ord && u == url);
+                tx.execute(
+                    "INSERT INTO screenshots (game_id, provider, ord, url, path, thumb_path)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        game_id,
+                        provider,
+                        ord,
+                        url,
+                        kept.and_then(|k| k.2.as_deref()),
+                        kept.and_then(|k| k.3.as_deref()),
+                    ],
+                )?;
+            }
+            tx.commit()
+        })
+    }
+
+    /// Todas as capturas oficiais do jogo, por provedor e ordem.
+    pub fn list(db: &Db, game_id: i64) -> Result<Vec<OfficialShot>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT provider, ord, url, path, thumb_path FROM screenshots
+                 WHERE game_id = ?1 ORDER BY provider, ord",
+            )?
+            .query_map([game_id], |r| {
+                Ok(OfficialShot {
+                    provider: r.get(0)?,
+                    ord: r.get(1)?,
+                    url: r.get(2)?,
+                    path: r.get::<_, Option<String>>(3)?.map(PathBuf::from),
+                    thumb_path: r.get::<_, Option<String>>(4)?.map(PathBuf::from),
+                })
+            })?
+            .collect()
+        })
+    }
+
+    /// Registra os arquivos baixados de uma captura.
+    pub fn set_files(
+        db: &Db,
+        game_id: i64,
+        provider: &str,
+        ord: i64,
+        path: &Path,
+        thumb: Option<&Path>,
+    ) -> Result<(), DbError> {
+        db.with(|c| {
+            c.execute(
+                "UPDATE screenshots SET path = ?4, thumb_path = ?5
+                 WHERE game_id = ?1 AND provider = ?2 AND ord = ?3",
+                params![
+                    game_id,
+                    provider,
+                    ord,
+                    path.to_string_lossy(),
+                    thumb.map(|p| p.to_string_lossy().into_owned()),
+                ],
+            )
+            .map(|_| ())
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,5 +387,38 @@ mod tests {
         MediaStore::set_palette(&db, id, ArtKind::Cover, "igdb", None).unwrap();
         assert!(MediaStore::pending_palettes(&db, 10).unwrap().is_empty());
         assert_eq!(column(&db, id, ArtKind::Cover).as_deref(), Some("[]"));
+    }
+
+    #[test]
+    fn replace_keeps_downloaded_files_when_unchanged() {
+        let (db, id) = game();
+        let urls = |v: &[&str]| v.iter().map(|u| u.to_string()).collect::<Vec<_>>();
+        ScreenshotStore::replace(&db, id, "igdb", &urls(&["u0", "u1", "u2"])).unwrap();
+        ScreenshotStore::set_files(
+            &db,
+            id,
+            "igdb",
+            0,
+            Path::new("s0.jpg"),
+            Some(Path::new("t0.jpg")),
+        )
+        .unwrap();
+        ScreenshotStore::set_files(&db, id, "igdb", 1, Path::new("s1.jpg"), None).unwrap();
+        // Outro provedor não é tocado.
+        ScreenshotStore::replace(&db, id, "steam", &urls(&["x0"])).unwrap();
+
+        // ord 0 igual, ord 1 com url nova, ord 2 some.
+        ScreenshotStore::replace(&db, id, "igdb", &urls(&["u0", "novo"])).unwrap();
+        let all = ScreenshotStore::list(&db, id).unwrap();
+        let igdb: Vec<_> = all.iter().filter(|s| s.provider == "igdb").collect();
+        assert_eq!(igdb.len(), 2);
+        assert_eq!(igdb[0].url, "u0");
+        assert_eq!(igdb[0].path.as_deref(), Some(Path::new("s0.jpg")));
+        assert_eq!(igdb[0].thumb_path.as_deref(), Some(Path::new("t0.jpg")));
+        assert_eq!(igdb[1].url, "novo");
+        assert_eq!(igdb[1].path, None);
+        assert_eq!(igdb[1].thumb_path, None);
+        let steam: Vec<_> = all.iter().filter(|s| s.provider == "steam").collect();
+        assert_eq!(steam.len(), 1);
     }
 }

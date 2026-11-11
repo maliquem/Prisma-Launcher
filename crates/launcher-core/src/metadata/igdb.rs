@@ -9,7 +9,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 
-use super::{ArtKind, Candidate, Fetched, Field, Http, MetadataProvider, ProviderError, score};
+use super::{
+    ArtKind, Candidate, Fetched, Field, Http, MAX_SCREENSHOTS, MetadataProvider, ProviderError,
+    score,
+};
 use crate::clock::Clock;
 use crate::library::Game;
 use crate::sources::SourceId;
@@ -201,6 +204,8 @@ struct Detail {
     cover: Option<ImageRef>,
     #[serde(default)]
     artworks: Vec<ImageRef>,
+    #[serde(default)]
+    screenshots: Vec<ImageRef>,
 }
 
 #[derive(Deserialize)]
@@ -316,7 +321,7 @@ impl MetadataProvider for Igdb {
         let body = format!(
             "fields summary,genres.name,first_release_date,involved_companies.developer,\
              involved_companies.publisher,involved_companies.company.name,\
-             cover.image_id,artworks.image_id; where id = {id};"
+             cover.image_id,artworks.image_id,screenshots.image_id; where id = {id};"
         );
         let rows: Vec<Detail> = self.query("games", body).await?;
         let Some(d) = rows.into_iter().next() else {
@@ -354,6 +359,17 @@ impl MetadataProvider for Igdb {
         if let Some(id) = d.artworks.into_iter().find_map(|a| a.image_id) {
             art.push((ArtKind::Background, image_url("t_1080p", &id)));
         }
-        Ok(Fetched { text, art })
+        let screenshots = d
+            .screenshots
+            .into_iter()
+            .filter_map(|s| s.image_id)
+            .take(MAX_SCREENSHOTS)
+            .map(|id| image_url("t_1080p", &id))
+            .collect();
+        Ok(Fetched {
+            text,
+            art,
+            screenshots,
+        })
     }
 }

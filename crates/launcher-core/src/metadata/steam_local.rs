@@ -90,6 +90,7 @@ impl MetadataProvider for SteamLocalArt {
         Ok(Fetched {
             text: Vec::new(),
             art,
+            ..Default::default()
         })
     }
 }

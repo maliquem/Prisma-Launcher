@@ -522,3 +522,30 @@ fn memory_credentials_roundtrip() {
     // Apagar o que não existe não é erro.
     c.delete("igdb.client_id").unwrap();
 }
+
+#[tokio::test]
+async fn igdb_fetch_maps_screenshots_capped_at_twelve() {
+    let server = MockServer::start().await;
+    mount_token(&server).await;
+    let shots: Vec<_> = (0..14)
+        .map(|i| serde_json::json!({"id": i, "image_id": format!("sc{i:02}")}))
+        .collect();
+    let body = serde_json::json!([{"id": 72, "screenshots": shots}]).to_string();
+    Mock::given(method("POST"))
+        .and(path("/games"))
+        .and(body_string_contains("screenshots.image_id"))
+        .respond_with(json(body))
+        .mount(&server)
+        .await;
+    let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
+    let f = p.fetch(&cand("igdb", "72")).await.unwrap();
+    assert_eq!(f.screenshots.len(), 12);
+    assert_eq!(
+        f.screenshots[0],
+        "https://images.igdb.com/igdb/image/upload/t_1080p/sc00.jpg"
+    );
+    assert_eq!(
+        f.screenshots[11],
+        "https://images.igdb.com/igdb/image/upload/t_1080p/sc11.jpg"
+    );
+}

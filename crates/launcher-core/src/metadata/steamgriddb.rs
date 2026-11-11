@@ -157,6 +157,7 @@ impl MetadataProvider for SteamGridDb {
         Ok(Fetched {
             text: Vec::new(),
             art,
+            ..Default::default()
         })
     }
 }
