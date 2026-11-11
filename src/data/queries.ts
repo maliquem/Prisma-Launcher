@@ -211,13 +211,18 @@ export function useSetSetting() {
 export const useRefreshLibrary = () =>
   useMutation({ mutationFn: () => api.refreshLibrary() });
 
+/** Chave nova ou removida muda o que os provedores devolvem: a lista de candidatos é refeita. */
+function credentialChanged(qc: QueryClient, key: string) {
+  void qc.invalidateQueries({ queryKey: keys.credential(key) });
+  void qc.invalidateQueries({ queryKey: keys.candidatesAll });
+}
+
 export function useSetCredential() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { key: string; value: string }) =>
       api.setCredential(v.key, v.value),
-    onSuccess: (_d, v) =>
-      void qc.invalidateQueries({ queryKey: keys.credential(v.key) }),
+    onSuccess: (_d, v) => credentialChanged(qc, v.key),
   });
 }
 
@@ -225,7 +230,6 @@ export function useClearCredential() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (key: string) => api.clearCredential(key),
-    onSuccess: (_d, key) =>
-      void qc.invalidateQueries({ queryKey: keys.credential(key) }),
+    onSuccess: (_d, key) => credentialChanged(qc, key),
   });
 }

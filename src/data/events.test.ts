@@ -24,8 +24,8 @@ describe("handleCoreEvent: invalidações", () => {
   it.each<[CoreEvent, unknown[][]]>([
     [{ type: "libraryChanged" }, [["games"], ["game"]]],
     [{ type: "refreshFinished" }, [["games"], ["game"]]],
-    [{ type: "metadataUpdated", gameId: 4 }, [["games"], ["game", 4]]],
-    [{ type: "needsConfirmation", gameId: 4 }, [["games"], ["game", 4]]],
+    [{ type: "metadataUpdated", gameId: 4 }, [["games"], ["game", 4], ["candidates", 4]]],
+    [{ type: "needsConfirmation", gameId: 4 }, [["games"], ["game", 4], ["candidates", 4]]],
     [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game", 4]]],
     [{ type: "sessionEnded", gameId: 4, seconds: 60 }, [["games"], ["game", 4]]],
     [{ type: "achievementsUpdated", gameId: 4 }, [["achievements", 4], ["games"]]],

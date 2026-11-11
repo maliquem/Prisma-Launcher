@@ -11,5 +11,7 @@ export const keys = {
   collections: ["collections"] as const,
   setting: (key: string) => ["setting", key] as const,
   credential: (key: string) => ["credential", key] as const,
+  /** Prefixo de todas as listas de candidatos. */
+  candidatesAll: ["candidates"] as const,
   candidates: (id: number) => ["candidates", id] as const,
 };
