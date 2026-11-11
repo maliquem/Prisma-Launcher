@@ -70,15 +70,32 @@ impl SteamAchievements {
         }
     }
 
-    /// `None`: não há schema local legível. `Some(None)`: o schema não tem conquistas.
-    fn local(&self, appid: u32, language: &str) -> Option<Option<AchievementSet>> {
-        let dir = self.stats_dir()?;
-        let schema = read_kv(&dir.join(format!("UserGameStatsSchema_{appid}.bin")))?;
+    /// `Ok(None)`: não há schema local legível. `Ok(Some(None))`: o schema não tem conquistas.
+    /// Arquivo do usuário ausente = nada desbloqueado; ilegível ou corrompido = `Err`, para o
+    /// Core manter os desbloqueios já salvos (Ruling R10).
+    fn local(
+        &self,
+        appid: u32,
+        language: &str,
+    ) -> Result<Option<Option<AchievementSet>>, ProviderError> {
+        let Some(dir) = self.stats_dir() else {
+            return Ok(None);
+        };
+        // Schema ruim vale como ausente: cai na Web API (com chave) ou em "sem conquistas".
+        let schema = match read_kv(&dir.join(format!("UserGameStatsSchema_{appid}.bin"))) {
+            Ok(Some(kv)) => kv,
+            Ok(None) => return Ok(None),
+            // `read_kv` já avisou.
+            Err(_) => return Ok(None),
+        };
         let bits = schema_bits(&schema);
         if bits.is_empty() {
-            return Some(None);
+            return Ok(Some(None));
         }
-        let user = self.user_file(&dir, appid).and_then(|p| read_kv(&p));
+        let user = match self.user_file(&dir, appid) {
+            Some(p) => read_kv(&p)?,
+            None => None,
+        };
         let mut set = AchievementSet::default();
         for b in &bits {
             set.defs.push(local_def(appid, b, language));
@@ -86,7 +103,7 @@ impl SteamAchievements {
                 set.unlocked.push((b.api_name.clone(), at));
             }
         }
-        Some(Some(set))
+        Ok(Some(Some(set)))
     }
 
     async fn web_api(
@@ -191,7 +208,7 @@ impl AchievementSource for SteamAchievements {
             return Ok(None);
         };
         let language = steam_language(lang);
-        let set = match self.local(appid, language) {
+        let set = match self.local(appid, language)? {
             Some(set) => set,
             None => match self.credentials.get(KEY_STEAM_WEB_API) {
                 Some(key) if !key.trim().is_empty() => {
@@ -210,21 +227,22 @@ impl AchievementSource for SteamAchievements {
 
 // --- Arquivos locais ---
 
-/// Lê e interpreta um arquivo binário. Ausente: `None` em silêncio; ilegível: `None` com aviso.
-fn read_kv(path: &Path) -> Option<Kv> {
+/// Lê e interpreta um arquivo binário. Ausente: `Ok(None)`; não lido: `Network`; corrompido:
+/// `Parse`.
+fn read_kv(path: &Path) -> Result<Option<Kv>, ProviderError> {
     let bytes = match fs::read(path) {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
             tracing::warn!(file = %path.display(), error = %e, "arquivo de conquistas não lido");
-            return None;
+            return Err(ProviderError::Network(format!("{}: {e}", path.display())));
         }
     };
     match kv_bin::parse(&bytes) {
-        Ok(kv) => Some(kv),
+        Ok(kv) => Ok(Some(kv)),
         Err(e) => {
             tracing::warn!(file = %path.display(), error = %e, "arquivo de conquistas ilegível");
-            None
+            Err(ProviderError::Parse(format!("{}: {e}", path.display())))
         }
     }
 }

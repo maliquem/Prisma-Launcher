@@ -492,17 +492,34 @@ async fn schema_without_bits_is_none() {
     assert_eq!(fetch(&s, "en").await, None);
 }
 
+/// Ruling R10/R20: arquivo do usuário corrompido é erro (o Core guarda os desbloqueios salvos),
+/// nunca "nada desbloqueado".
 #[tokio::test]
-async fn corrupt_user_file_is_not_fatal() {
+async fn corrupt_user_file_is_an_error() {
     let steam = Steam::new();
     steam.me();
     steam.schema(&three_bits());
     let full = user(0b101, vec![("0", V::Int(1)), ("2", V::Int(2))]);
     steam.user(ACCOUNT, &full[..full.len() - 6]);
     let (_server, s) = local(&steam).await;
-    let set = fetch(&s, "en").await.unwrap();
-    assert_eq!(set.defs.len(), 3);
-    assert!(set.unlocked.is_empty());
+    assert!(s.fetch(&steam_game(), "en").await.is_err());
+}
+
+/// Arquivo do usuário que existe mas não abre (aqui, uma pasta no lugar dele) também é erro.
+#[tokio::test]
+async fn unreadable_user_file_is_an_error() {
+    let steam = Steam::new();
+    steam.me();
+    steam.schema(&three_bits());
+    fs::create_dir(
+        steam
+            .root
+            .join("appcache/stats")
+            .join(format!("UserGameStats_{ACCOUNT}_{APPID}.bin")),
+    )
+    .unwrap();
+    let (_server, s) = local(&steam).await;
+    assert!(s.fetch(&steam_game(), "en").await.is_err());
 }
 
 #[tokio::test]
@@ -649,6 +666,25 @@ async fn web_api_fallback_without_local_files() {
     assert_eq!(b.icon_url, None);
     assert_eq!(b.rarity, Some(7.5));
     assert_eq!(set.unlocked, vec![("W_B".to_string(), 1_650_000_000)]);
+}
+
+#[tokio::test]
+async fn web_api_500_is_an_error() {
+    let steam = Steam::new();
+    steam.me();
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ISteamUserStats/GetSchemaForGame/v2/"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let s = source(
+        Some(&steam.root),
+        &server.uri(),
+        creds(&[(KEY_STEAM_WEB_API, "chave")]),
+    );
+    assert!(s.fetch(&steam_game(), "en").await.is_err());
 }
 
 #[tokio::test]

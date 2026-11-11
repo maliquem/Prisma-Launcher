@@ -961,6 +961,50 @@ async fn source_error_is_skipped() {
     assert_eq!(f.core.achievements(bad).unwrap().total, 0);
 }
 
+/// Fonte que responde bem uma vez e depois falha (ex.: arquivo do usuário corrompido).
+struct FailsAfterFirst {
+    set: AchievementSet,
+    failed: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl AchievementSource for FailsAfterFirst {
+    fn name(&self) -> &'static str {
+        "fake"
+    }
+    fn handles(&self, _game: &Game) -> bool {
+        true
+    }
+    async fn fetch(
+        &self,
+        _game: &Game,
+        _lang: &str,
+    ) -> Result<Option<AchievementSet>, ProviderError> {
+        if self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            Err(ProviderError::Parse("corrompido".into()))
+        } else {
+            Ok(Some(self.set.clone()))
+        }
+    }
+}
+
+#[tokio::test]
+async fn stored_unlocks_survive_a_fetch_error() {
+    let mut f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core
+        .set_achievement_sources(vec![Arc::new(FailsAfterFirst {
+            set: ach_set("A", None),
+            failed: std::sync::atomic::AtomicBool::new(false),
+        })]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    let before = f.core.achievements(id).unwrap();
+    assert_eq!(f.core.refresh_achievements(None).await, 0);
+    assert_eq!(f.core.achievements(id).unwrap(), before);
+    assert_eq!(before.unlocked, 1);
+    assert_eq!(ach_updates(&f), vec![id]);
+}
+
 #[tokio::test]
 async fn icons_downloaded_and_paths_returned() {
     use wiremock::matchers::{method, path};
