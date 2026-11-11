@@ -102,7 +102,11 @@ fn read_manifest(path: &Path, library: &Path) -> Result<Option<ImportedGame>, St
     let appid = str_value(&obj, "appid").ok_or("sem appid")?.trim().to_string();
     let appid_num: u32 = appid.parse().map_err(|_| format!("appid inválido: {appid}"))?;
     let name = str_value(&obj, "name").ok_or("sem name")?.to_string();
-    let installdir = str_value(&obj, "installdir").ok_or("sem installdir")?;
+    let installdir = str_value(&obj, "installdir").ok_or("sem installdir")?.trim();
+    if installdir.is_empty() {
+        // A pasta seria `steamapps\common` inteira e casaria com outros jogos.
+        return Err("installdir vazio".into());
+    }
     let flags: u32 = str_value(&obj, "StateFlags")
         .and_then(|s| s.trim().parse().ok())
         .ok_or("StateFlags ausente ou inválido")?;

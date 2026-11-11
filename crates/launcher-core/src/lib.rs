@@ -385,6 +385,7 @@ impl Core {
             tracing::warn!(game = id, error = %e, "falha ao abrir o jogo");
             CoreError::Launch(e)
         })?;
+        // Se a pasta for ampla demais, o jogo abre sem contar o tempo (o Tracker avisa no log).
         self.tracker.lock().unwrap_or_else(|e| e.into_inner()).watch(&game);
         Ok(())
     }

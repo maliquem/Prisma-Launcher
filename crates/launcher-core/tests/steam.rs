@@ -135,3 +135,15 @@ fn steam_includes_root_even_if_vdf_omits_it() {
     let games = SteamSource::with_root(root).scan().unwrap();
     assert_eq!(ids(&games), vec!["1145360", "620"]);
 }
+
+#[test]
+fn steam_skips_manifest_with_empty_installdir() {
+    let (_tmp, root, _) = setup();
+    fs::write(
+        root.join("steamapps/appmanifest_8.acf"),
+        "\"AppState\"\n{\n\"appid\" \"8\"\n\"name\" \"Sem pasta\"\n\"StateFlags\" \"4\"\n\"installdir\" \"  \"\n}\n",
+    )
+    .unwrap();
+    let games = SteamSource::with_root(root).scan().unwrap();
+    assert_eq!(ids(&games), vec!["1145360", "620"]);
+}

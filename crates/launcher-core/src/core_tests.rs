@@ -423,3 +423,12 @@ fn credential_changes_requeue_games_without_metadata() {
     assert_eq!(state(none), MetadataState::Pending);
     assert_eq!(state(done), MetadataState::Done);
 }
+
+#[test]
+fn launch_with_root_install_dir_opens_without_tracking() {
+    let f = fixture();
+    let id = add_game(&f, "9", "C:\\");
+    f.core.launch_game(id).unwrap();
+    assert_eq!(f.shell.calls(), vec![ShellCall::Uri("steam://rungameid/9".into())]);
+    assert!(!f.core.has_active_session());
+}

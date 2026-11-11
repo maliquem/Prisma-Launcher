@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use crate::clock::Clock;
@@ -38,6 +38,13 @@ pub fn belongs_to(exe: &Path, install_dir: &Path) -> bool {
     lower(exe).starts_with(lower(install_dir))
 }
 
+/// Só pastas absolutas com ao menos dois níveis depois da raiz (`C:\Jogos\Hades`) são
+/// acompanhadas: `C:\` ou um caminho vazio casariam com qualquer processo.
+pub fn trackable(install_dir: &Path) -> bool {
+    install_dir.is_absolute()
+        && install_dir.components().filter(|c| matches!(c, Component::Normal(_))).count() >= 2
+}
+
 impl Tracker {
     pub fn new(
         db: Arc<Db>,
@@ -48,15 +55,27 @@ impl Tracker {
         Self { db, procs, clock, sink, watched: Vec::new() }
     }
 
-    pub fn watch(&mut self, game: &Game) {
+    /// Passa a acompanhar o jogo. Devolve `false` (e não acompanha) se a pasta de
+    /// instalação for ampla demais para identificar o processo; `true` se o jogo está
+    /// sendo acompanhado (inclusive se já estava).
+    pub fn watch(&mut self, game: &Game) -> bool {
+        if !trackable(&game.install_dir) {
+            tracing::warn!(
+                game = game.id,
+                dir = %game.install_dir.display(),
+                "pasta de instalação ampla demais; o tempo de jogo não será contado"
+            );
+            return false;
+        }
         if self.watched.iter().any(|w| w.game_id == game.id) {
-            return;
+            return true;
         }
         self.watched.push(Watched {
             game_id: game.id,
             install_dir: game.install_dir.clone(),
             state: State::Waiting { since: self.clock.now() },
         });
+        true
     }
 
     /// Há algum jogo sendo acompanhado, esperando abrir ou já em sessão?
@@ -200,6 +219,21 @@ mod tests {
         let dir = Path::new(r"C:\Games\Hades");
         assert!(!belongs_to(Path::new(r"C:\Games\Hades II\Hades2.exe"), dir));
         assert!(belongs_to(Path::new(r"c:\games\HADES\x64\Hades.exe"), dir));
+    }
+
+    #[test]
+    fn broad_or_empty_install_dirs_are_not_tracked() {
+        let f = fixture(8);
+        for dir in [r"C:\", "", r"C:\Games", r"Games\Hades", r"\\?\C:\"] {
+            let mut tracker =
+                Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}));
+            let mut game = f.game.clone();
+            game.install_dir = PathBuf::from(dir);
+            assert!(!tracker.watch(&game), "{dir:?} must not be tracked");
+            assert!(!tracker.is_watching(), "{dir:?}");
+        }
+        assert!(trackable(Path::new(r"C:\Games\Hades")));
+        assert!(trackable(Path::new(r"D:\SteamLibrary\steamapps\common\Hades")));
     }
 
     #[test]
