@@ -107,6 +107,27 @@ impl MediaCache {
         Some(self.thumb_path(game_id, key)).filter(|p| p.is_file())
     }
 
+    /// Grava a prévia grande de uma captura como
+    /// `<raiz>/<game_id>/previews/<hash16 da chave>.jpg`.
+    pub fn store_preview(&self, game_id: i64, key: &str, jpeg: &[u8]) -> io::Result<PathBuf> {
+        let path = self.preview_path(game_id, key);
+        fs::create_dir_all(self.root.join(game_id.to_string()).join("previews"))?;
+        write_if_missing(&path, jpeg)?;
+        Ok(path)
+    }
+
+    /// O caminho da prévia de `key`, se ela já existe.
+    pub fn preview_for(&self, game_id: i64, key: &str) -> Option<PathBuf> {
+        Some(self.preview_path(game_id, key)).filter(|p| p.is_file())
+    }
+
+    fn preview_path(&self, game_id: i64, key: &str) -> PathBuf {
+        self.root
+            .join(game_id.to_string())
+            .join("previews")
+            .join(format!("{}.jpg", hash16(key.as_bytes())))
+    }
+
     fn thumb_path(&self, game_id: i64, key: &str) -> PathBuf {
         self.root
             .join(game_id.to_string())

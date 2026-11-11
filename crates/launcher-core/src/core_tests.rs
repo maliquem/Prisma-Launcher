@@ -1586,3 +1586,97 @@ fn prisma_dirs_silent_bridge_falls_back_to_cache() {
         "falha não pode sobrescrever o cache"
     );
 }
+
+// --- Miniaturas da lista e prévia de captura ---
+
+fn save_art(f: &Fixture, id: i64, kind: ArtKind, provider: &str, name: &str, thumb: bool) {
+    let stored = media::StoredMedia {
+        path: PathBuf::from(format!("C:/m/{id}/{name}.png")),
+        thumb_path: thumb.then(|| PathBuf::from(format!("C:/m/{id}/thumb-{name}.jpg"))),
+        hash: name.into(),
+        palette: None,
+    };
+    MediaStore::save(&f.core.db, id, kind, provider, &stored).unwrap();
+}
+
+#[test]
+fn list_games_carries_thumbs() {
+    let f = fixture();
+    let a = add_game(&f, "1", "C:/G/one");
+    let b = add_game(&f, "2", "C:/G/two");
+    let c = add_game(&f, "3", "C:/G/three");
+    save_art(&f, a, ArtKind::Cover, "steam_local", "ca", true);
+    save_art(&f, a, ArtKind::Icon, "steam_local", "ia", false);
+    // Dois provedores de capa e de ícone no jogo b; o override escolhe o igdb.
+    save_art(&f, b, ArtKind::Cover, "steam_local", "cb1", true);
+    save_art(&f, b, ArtKind::Cover, "igdb", "cb2", true);
+    save_art(&f, b, ArtKind::Icon, "steam_local", "ib1", true);
+    save_art(&f, b, ArtKind::Icon, "igdb", "ib2", true);
+    f.core.set_override(b, "pref.art", Some("igdb")).unwrap();
+
+    let games = f.core.list_games().unwrap();
+    let of = |id: i64| games.iter().find(|g| g.game.id == id).unwrap();
+    assert_eq!(
+        of(a).cover_thumb,
+        Some(PathBuf::from(format!("C:/m/{a}/thumb-ca.jpg")))
+    );
+    // Ícone sem miniatura: o próprio arquivo.
+    assert_eq!(
+        of(a).icon_thumb,
+        Some(PathBuf::from(format!("C:/m/{a}/ia.png")))
+    );
+    assert_eq!(
+        of(b).cover_thumb,
+        Some(PathBuf::from(format!("C:/m/{b}/thumb-cb2.jpg")))
+    );
+    assert_eq!(
+        of(b).icon_thumb,
+        Some(PathBuf::from(format!("C:/m/{b}/thumb-ib2.jpg")))
+    );
+    assert_eq!(of(c).cover_thumb, None);
+    assert_eq!(of(c).icon_thumb, None);
+
+    let v = serde_json::to_value(of(a)).unwrap();
+    assert_eq!(v["name"], "Game 1");
+    assert_eq!(v["coverThumb"], format!("C:/m/{a}/thumb-ca.jpg"));
+    assert!(serde_json::to_value(of(c)).unwrap()["coverThumb"].is_null());
+}
+
+#[test]
+fn capture_preview_rejects_unlisted_path() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    put(&c.gamebar, "in.png", 10_100, b"x");
+    let outside = put(&c.gamebar, "fora.png", 30_000, b"x");
+    let exe = c.f.dir.path().join("evil.exe");
+    assert_eq!(
+        code(c.f.core.capture_preview(id, &outside)),
+        "invalid_argument"
+    );
+    assert_eq!(code(c.f.core.capture_preview(id, &exe)), "invalid_argument");
+    assert_eq!(
+        code(c.f.core.capture_preview(99, &c.gamebar.join("in.png"))),
+        "not_found"
+    );
+    assert!(c.thumbs.calls().is_empty());
+}
+
+#[test]
+fn capture_preview_is_cached() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    let p = put(&c.gamebar, "in.png", 10_100, b"x");
+    let first = c.f.core.capture_preview(id, &p).unwrap();
+    assert!(first.is_file());
+    assert_eq!(
+        first.parent().unwrap().file_name().unwrap(),
+        "previews",
+        "{}",
+        first.display()
+    );
+    let second = c.f.core.capture_preview(id, &p).unwrap();
+    assert_eq!(first, second);
+    assert_eq!(c.thumbs.calls(), vec![p]);
+}

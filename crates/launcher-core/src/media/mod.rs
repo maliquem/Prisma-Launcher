@@ -3,6 +3,7 @@
 mod cache;
 mod palette;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::params;
@@ -18,6 +19,18 @@ pub use palette::{MIN_CHROMA, Palette, extract};
 const DEFAULT_ART_ORDER: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
 
 pub struct MediaStore;
+
+/// Posição do provedor na ordem de preferência (0 = o do override `pref.art`).
+fn art_rank(preferred: Option<&str>, provider: &str) -> usize {
+    if preferred == Some(provider) {
+        0
+    } else {
+        match DEFAULT_ART_ORDER.iter().position(|p| *p == provider) {
+            Some(i) => i + 1,
+            None => DEFAULT_ART_ORDER.len() + 1,
+        }
+    }
+}
 
 /// Só capa e fundo têm paleta.
 fn has_palette(kind: ArtKind) -> bool {
@@ -89,20 +102,58 @@ impl MediaStore {
             })?
             .collect()
         })?;
-        let rank = |provider: &str| -> usize {
-            if preferred.as_deref() == Some(provider) {
-                0
-            } else {
-                match DEFAULT_ART_ORDER.iter().position(|p| *p == provider) {
-                    Some(i) => i + 1,
-                    None => DEFAULT_ART_ORDER.len() + 1,
-                }
-            }
-        };
         Ok(rows
             .into_iter()
-            .min_by_key(|(provider, _)| (rank(provider), provider.clone()))
+            .min_by_key(|(provider, _)| {
+                (art_rank(preferred.as_deref(), provider), provider.clone())
+            })
             .map(|(_, m)| m))
+    }
+
+    /// Miniaturas de capa e ícone de todos os jogos, `(capa, ícone)` por jogo, com a mesma regra
+    /// de `best` (override `pref.art`) e em duas consultas no total. A capa usa a miniatura dela;
+    /// o ícone usa a miniatura ou, sem ela, o próprio arquivo. Jogo sem mídia não aparece.
+    #[allow(clippy::type_complexity)]
+    pub fn list_thumbs(
+        db: &Db,
+    ) -> Result<HashMap<i64, (Option<PathBuf>, Option<PathBuf>)>, DbError> {
+        let preferred: HashMap<i64, String> = db.with(|c| {
+            c.prepare("SELECT game_id, value FROM game_overrides WHERE key = 'pref.art'")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })?;
+        let rows: Vec<(i64, String, String, String, Option<String>)> = db.with(|c| {
+            c.prepare(
+                "SELECT game_id, kind, provider, path, thumb_path FROM media
+                 WHERE kind IN ('cover', 'icon')",
+            )?
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect()
+        })?;
+        // Melhor linha por (jogo, tipo): menor (posição, provedor).
+        let mut best: HashMap<(i64, String), (usize, String, String, Option<String>)> =
+            HashMap::new();
+        for (game, kind, provider, path, thumb) in rows {
+            let rank = art_rank(preferred.get(&game).map(String::as_str), &provider);
+            let better = best
+                .get(&(game, kind.clone()))
+                .is_none_or(|(r, p, _, _)| (rank, &provider) < (*r, p));
+            if better {
+                best.insert((game, kind), (rank, provider, path, thumb));
+            }
+        }
+        let mut out: HashMap<i64, (Option<PathBuf>, Option<PathBuf>)> = HashMap::new();
+        for ((game, kind), (_, _, path, thumb)) in best {
+            let entry = out.entry(game).or_default();
+            if kind == ArtKind::Cover.as_str() {
+                entry.0 = thumb.map(PathBuf::from);
+            } else {
+                entry.1 = Some(PathBuf::from(thumb.unwrap_or(path)));
+            }
+        }
+        Ok(out)
     }
 
     /// Paleta do jogo: a do melhor fundo; se ele não tem, a da melhor capa.

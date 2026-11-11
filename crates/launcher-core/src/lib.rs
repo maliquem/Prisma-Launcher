@@ -65,6 +65,8 @@ const MAX_CAPTURE_THUMBS: usize = 24;
 const MAX_OFFICIAL_DOWNLOADS: usize = 12;
 /// Largura das miniaturas de captura.
 const CAPTURE_THUMB_WIDTH: u32 = 320;
+/// Largura máxima da prévia grande de uma captura.
+const CAPTURE_PREVIEW_WIDTH: u32 = 1920;
 /// Última resposta `CaptureDirs` do Prisma, em JSON (`{"shots": …, "replays": …}`).
 const PRISMA_CAPTURE_DIRS_KEY: &str = "prisma.capture_dirs";
 
@@ -145,6 +147,26 @@ impl From<ImportError> for CoreError {
 pub struct ArtFile {
     pub path: PathBuf,
     pub thumb_path: Option<PathBuf>,
+}
+
+/// Um item de `list_games`: o jogo mais as miniaturas da lista (caminhos no cache de mídia).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameSummary {
+    #[serde(flatten)]
+    pub game: Game,
+    /// Miniatura da capa preferida.
+    pub cover_thumb: Option<PathBuf>,
+    /// Miniatura do ícone preferido; sem miniatura, o próprio arquivo do ícone.
+    pub icon_thumb: Option<PathBuf>,
+}
+
+impl std::ops::Deref for GameSummary {
+    type Target = Game;
+
+    fn deref(&self) -> &Game {
+        &self.game
+    }
 }
 
 /// O que `get_game` devolve: o jogo mais texto, arte, últimas sessões e edições.
@@ -296,6 +318,22 @@ fn player_failure_key(thumb_key: &str) -> String {
 
 fn download_failure_key(url: &str) -> String {
     format!("url|{url}")
+}
+
+/// Chave da prévia de uma captura: muda quando o arquivo é trocado.
+fn preview_key(path: &Path) -> String {
+    let (modified, size) = std::fs::metadata(path)
+        .ok()
+        .map(|m| {
+            let secs = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs());
+            (secs, m.len())
+        })
+        .unwrap_or_default();
+    format!("preview|{}|{modified}|{size}", path_key(path))
 }
 
 fn shot_thumb_key(path: &Path) -> String {
@@ -624,6 +662,39 @@ impl Core {
     /// Abre uma captura no programa padrão. Só aceita um caminho que `captures(id)` lista, para
     /// que a interface não abra um arquivo qualquer.
     pub fn open_capture(&self, id: i64, path: &Path) -> Result<(), CoreError> {
+        let listed = self.listed_capture(id, path)?;
+        self.shell
+            .open_uri(&listed.to_string_lossy())
+            .map_err(CoreError::Io)
+    }
+
+    /// Imagem de até 1920 px de largura para ver a captura em tamanho grande, em
+    /// `media/{id}/previews/`. Feita pelo `Thumbnailer` na primeira vez (vídeo dá o quadro do
+    /// Windows) e reaproveitada depois, enquanto o arquivo não mudar. Mesma validação de
+    /// `open_capture`. Síncrono: chame de uma thread de bloqueio.
+    pub fn capture_preview(&self, id: i64, path: &Path) -> Result<PathBuf, CoreError> {
+        let listed = self.listed_capture(id, path)?;
+        let key = preview_key(&listed);
+        if let Some(done) = self.media.preview_for(id, &key) {
+            return Ok(done);
+        }
+        let jpeg = self
+            .thumbnailer
+            .thumbnail(&listed, CAPTURE_PREVIEW_WIDTH)
+            .ok_or_else(|| {
+                CoreError::Io(io::Error::other(format!(
+                    "no preview for {}",
+                    listed.display()
+                )))
+            })?;
+        self.media
+            .store_preview(id, &key, &jpeg)
+            .map_err(CoreError::Io)
+    }
+
+    /// O caminho como `captures(id)` o lista, se for mesmo uma captura do jogo com extensão
+    /// aceita; senão `InvalidArgument`.
+    fn listed_capture(&self, id: i64, path: &Path) -> Result<PathBuf, CoreError> {
         let wanted = path_key(path);
         let listed = self
             .captures(id)?
@@ -636,16 +707,14 @@ impl Core {
                     path.display()
                 ))
             })?;
-        // Segunda barreira: só abre arquivo com extensão de captura, venha de onde vier.
+        // Segunda barreira: só aceita arquivo com extensão de captura, venha de onde vier.
         if !scan::is_accepted(&listed) {
             return Err(CoreError::InvalidArgument(format!(
                 "not a capture file: {}",
                 listed.display()
             )));
         }
-        self.shell
-            .open_uri(&listed.to_string_lossy())
-            .map_err(CoreError::Io)
+        Ok(listed)
     }
 
     /// Pastas de captura do Prisma, sem repetição. Com a ponte conectada e a capacidade
@@ -887,8 +956,22 @@ impl Core {
 
     // --- Biblioteca ---
 
-    pub fn list_games(&self) -> Result<Vec<Game>, CoreError> {
-        Ok(Games::list(&self.db)?)
+    /// Todos os jogos, cada um com as miniaturas de capa e ícone (preferência de arte
+    /// aplicada), sem uma consulta por jogo.
+    pub fn list_games(&self) -> Result<Vec<GameSummary>, CoreError> {
+        let games = Games::list(&self.db)?;
+        let mut thumbs = MediaStore::list_thumbs(&self.db)?;
+        Ok(games
+            .into_iter()
+            .map(|game| {
+                let (cover_thumb, icon_thumb) = thumbs.remove(&game.id).unwrap_or_default();
+                GameSummary {
+                    game,
+                    cover_thumb,
+                    icon_thumb,
+                }
+            })
+            .collect())
     }
 
     pub fn game_detail(&self, id: i64) -> Result<GameDetail, CoreError> {

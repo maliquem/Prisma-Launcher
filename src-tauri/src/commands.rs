@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
+use launcher_core::GameSummary;
 use launcher_core::achievements::AchievementsView;
 use launcher_core::captures::Capture;
-use launcher_core::library::{Collection, Game};
+use launcher_core::library::Collection;
 use launcher_core::metadata::Candidate;
 use launcher_core::prisma::PrismaStatus;
 use launcher_core::{CoreError, GameDetail, Page};
@@ -16,7 +17,7 @@ use crate::tray;
 type CmdResult<T> = Result<T, CommandError>;
 
 #[tauri::command]
-pub async fn list_games(state: State<'_, AppState>) -> CmdResult<Vec<Game>> {
+pub async fn list_games(state: State<'_, AppState>) -> CmdResult<Vec<GameSummary>> {
     Ok(state.core.list_games()?)
 }
 
@@ -97,6 +98,22 @@ pub async fn open_capture(state: State<'_, AppState>, id: i64, path: String) -> 
         .await
         .map_err(join_error)??;
     Ok(())
+}
+
+/// Imagem de até 1920 px de largura de uma captura listada por `get_captures` (cache de mídia).
+/// Roda fora da thread da interface: o `Thumbnailer` do Windows pode demorar com vídeos.
+#[tauri::command]
+pub async fn capture_preview(
+    state: State<'_, AppState>,
+    id: i64,
+    path: String,
+) -> CmdResult<String> {
+    let core = state.core.clone();
+    let path = capture_path(path);
+    let made = tauri::async_runtime::spawn_blocking(move || core.capture_preview(id, &path))
+        .await
+        .map_err(join_error)??;
+    Ok(made.to_string_lossy().into_owned())
 }
 
 fn capture_path(path: String) -> PathBuf {
@@ -263,6 +280,12 @@ fn parse_page(name: &str) -> Result<Page, CoreError> {
         "meter" => Ok(Page::Meter),
         "share" => Ok(Page::Share),
         "game_profile" => Ok(Page::GameProfile),
+        "energy" => Ok(Page::Energy),
+        "fullscreen" => Ok(Page::Fullscreen),
+        "sound" => Ok(Page::Sound),
+        "hdr" => Ok(Page::Hdr),
+        "nvidia" => Ok(Page::Nvidia),
+        "capture" => Ok(Page::Capture),
         other => Err(CoreError::InvalidArgument(format!(
             "unknown prisma page: {other}"
         ))),
@@ -314,6 +337,13 @@ mod tests {
         assert!(matches!(parse_page("meter"), Ok(Page::Meter)));
         assert!(matches!(parse_page("share"), Ok(Page::Share)));
         assert!(matches!(parse_page("game_profile"), Ok(Page::GameProfile)));
+        assert!(matches!(parse_page("energy"), Ok(Page::Energy)));
+        assert!(matches!(parse_page("fullscreen"), Ok(Page::Fullscreen)));
+        assert!(matches!(parse_page("sound"), Ok(Page::Sound)));
+        assert!(matches!(parse_page("hdr"), Ok(Page::Hdr)));
+        assert!(matches!(parse_page("nvidia"), Ok(Page::Nvidia)));
+        assert!(matches!(parse_page("capture"), Ok(Page::Capture)));
+        assert!(parse_page("controllers").is_err());
         let e = parse_page("x").unwrap_err();
         assert_eq!(e.code(), "invalid_argument");
     }

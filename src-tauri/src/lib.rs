@@ -21,6 +21,7 @@ pub fn run() {
             tray::show_main(app)
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let paths = state::resolve_paths(app.handle())?;
             let log_guard = launcher_core::init_logging(&paths.logs);
@@ -115,6 +116,7 @@ pub fn run() {
             commands::get_captures,
             commands::prepare_captures,
             commands::open_capture,
+            commands::capture_preview,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
