@@ -1,0 +1,181 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { GameSummary, PrismaStatus } from "../data/types";
+import { resetActivity, updateActivity } from "../data/activity";
+import { setLang } from "../data/i18n";
+
+const store = new Map<string, string>();
+let games: GameSummary[] = [];
+let prisma: PrismaStatus = { installed: true, connected: true, appVersion: "0.14", caps: [] };
+
+vi.mock("../data/api", () => ({
+  listGames: vi.fn(async () => games),
+  getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
+  setSetting: vi.fn(async (key: string, value: string) => {
+    store.set(key, value);
+  }),
+  listCollections: vi.fn(async () => []),
+  prismaStatus: vi.fn(async () => prisma),
+  prismaLearnMore: vi.fn(async () => {}),
+}));
+
+import * as api from "../data/api";
+import Shell from "./Shell";
+
+function game(p: Partial<GameSummary>): GameSummary {
+  return {
+    id: 1,
+    source: "steam",
+    sourceId: "1",
+    name: "Hollow Tide",
+    installDir: "",
+    launch: { kind: "uri", uri: "x" },
+    installed: true,
+    hidden: false,
+    favorite: false,
+    addedAt: 0,
+    lastPlayed: null,
+    metadataState: "done",
+    playtimeSecs: 0,
+    tags: [],
+    collections: [],
+    coverThumb: null,
+    iconThumb: null,
+    ...p,
+  };
+}
+
+function renderShell(props: Parameters<typeof Shell>[0] = {}) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <Shell {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  setLang("pt-BR");
+  store.clear();
+  resetActivity();
+  vi.mocked(api.setSetting).mockClear();
+  prisma = { installed: true, connected: true, appVersion: "0.14", caps: [] };
+  games = [
+    game({ id: 1, name: "Hollow Tide", metadataState: "pending" }),
+    game({ id: 2, name: "Celeste", installed: false }),
+  ];
+});
+
+describe("Shell", () => {
+  it("a tecla / foca a busca", async () => {
+    renderShell();
+    const input = await screen.findByLabelText("Buscar jogos");
+    expect(input).not.toHaveFocus();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(input).toHaveFocus();
+  });
+
+  it("a tecla / dentro de um campo não rouba o foco", async () => {
+    renderShell();
+    const input = await screen.findByLabelText("Buscar jogos");
+    input.focus();
+    const select = document.querySelector("select") as HTMLSelectElement;
+    select.focus();
+    fireEvent.keyDown(select, { key: "/" });
+    expect(input).not.toHaveFocus();
+  });
+
+  it("GRADE | DETALHE grava ui.library_mode", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhe" }));
+    await waitFor(() =>
+      expect(api.setSetting).toHaveBeenCalledWith("ui.library_mode", "detail"),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Detalhe" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Grade" }));
+    await waitFor(() =>
+      expect(api.setSetting).toHaveBeenCalledWith("ui.library_mode", "grid"),
+    );
+  });
+
+  it("FILTROS alterna ui.filters_visible", async () => {
+    renderShell();
+    const btn = await screen.findByRole("button", { name: /Filtros/ });
+    await waitFor(() => expect(btn).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByLabelText("Filtros", { selector: "aside" })).toBeInTheDocument();
+    fireEvent.click(btn);
+    await waitFor(() =>
+      expect(api.setSetting).toHaveBeenCalledWith("ui.filters_visible", "false"),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
+    await waitFor(() =>
+      expect(api.setSetting).toHaveBeenCalledWith("ui.filters_visible", "true"),
+    );
+  });
+
+  it("filtro marcado entra na contagem do botão", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: /^Instalados/ }));
+    expect(screen.getByRole("button", { name: /^Filtros 1$/ })).toBeInTheDocument();
+  });
+
+  it("Ctrl+, e Adicionar jogo chamam os pontos de entrada", async () => {
+    const onOpenSettings = vi.fn();
+    const onAddGame = vi.fn();
+    renderShell({ onOpenSettings, onAddGame });
+    fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Adicionar jogo" }));
+    expect(onAddGame).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Configurações" }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it("a barra de status mostra Prisma e metadados prontos", async () => {
+    renderShell();
+    expect(await screen.findByText(/CONECTADO|conectado/i)).toHaveTextContent(
+      /conectado v0\.14/i,
+    );
+    expect(await screen.findByText("1/2")).toBeInTheDocument();
+  });
+
+  it("sem o Prisma instalado mostra o botão Conhecer o Prisma", async () => {
+    prisma = { installed: false, connected: false, appVersion: null, caps: [] };
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Conhecer o Prisma" }));
+    await waitFor(() => expect(api.prismaLearnMore).toHaveBeenCalled());
+  });
+
+  it("mostra a importação em curso e a falha de uma fonte", async () => {
+    renderShell();
+    await screen.findByText("1/2");
+    act(() =>
+      updateActivity((s) => ({
+        ...s,
+        importing: ["gog"],
+        importFailures: { epic: "io" },
+      })),
+    );
+    expect(screen.getByText(/Importando de GOG/i)).toBeInTheDocument();
+    expect(screen.getByText(/Epic Games ✕/)).toBeInTheDocument();
+  });
+
+  it("launchTimedOut vira um aviso e é dispensado", async () => {
+    renderShell();
+    await screen.findByText("1/2");
+    act(() => updateActivity((s) => ({ ...s, launchTimedOut: [1] })));
+    expect(await screen.findByText("Hollow Tide demorou para abrir.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
+  });
+});

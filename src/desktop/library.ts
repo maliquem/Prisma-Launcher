@@ -1,0 +1,175 @@
+import type { GameSummary, SourceId } from "../data/types";
+
+export type LibraryMode = "grid" | "detail";
+export type SortKey = "name" | "last_played" | "playtime";
+export type SortDir = "asc" | "desc";
+
+export interface Sort {
+  key: SortKey;
+  dir: SortDir;
+}
+
+export interface Filters {
+  /** Fontes marcadas (qualquer uma serve). Vazio = todas. */
+  sources: SourceId[];
+  installed: boolean;
+  favorites: boolean;
+  /** Mostra só os jogos ocultos. */
+  hidden: boolean;
+  /** O jogo precisa ter todas as tags marcadas. */
+  tags: string[];
+  /** O jogo precisa estar em alguma das coleções marcadas. */
+  collections: number[];
+  needsConfirm: boolean;
+}
+
+/** Estado da biblioteca (o modo e a visibilidade dos filtros ficam nas configurações). */
+export interface LibraryState {
+  search: string;
+  sort: Sort;
+  filters: Filters;
+  selectedId: number | null;
+  /** A página do jogo está aberta (na Grade, no lugar da grade). */
+  pageOpen: boolean;
+}
+
+export const SOURCES: readonly SourceId[] = ["steam", "epic", "gog", "manual"];
+
+export const DEFAULT_SORT: Sort = { key: "last_played", dir: "desc" };
+
+export function emptyFilters(): Filters {
+  return {
+    sources: [],
+    installed: false,
+    favorites: false,
+    hidden: false,
+    tags: [],
+    collections: [],
+    needsConfirm: false,
+  };
+}
+
+export function initialLibraryState(): LibraryState {
+  return {
+    search: "",
+    sort: { ...DEFAULT_SORT },
+    filters: emptyFilters(),
+    selectedId: null,
+    pageOpen: false,
+  };
+}
+
+export function activeFilterCount(f: Filters): number {
+  return (
+    f.sources.length +
+    f.tags.length +
+    f.collections.length +
+    [f.installed, f.favorites, f.hidden, f.needsConfirm].filter(Boolean).length
+  );
+}
+
+/** Minúsculas e sem acento, para a busca. */
+export function normalize(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+}
+
+function compare(a: GameSummary, b: GameSummary, sort: Sort): number {
+  const sign = sort.dir === "asc" ? 1 : -1;
+  switch (sort.key) {
+    case "name":
+      return sign * normalize(a.name).localeCompare(normalize(b.name));
+    case "playtime":
+      return sign * (a.playtimeSecs - b.playtimeSecs);
+    case "last_played": {
+      // Nunca jogado vai sempre para o fim, em qualquer direção.
+      if (a.lastPlayed === null && b.lastPlayed === null) return 0;
+      if (a.lastPlayed === null) return 1;
+      if (b.lastPlayed === null) return -1;
+      return sign * (a.lastPlayed - b.lastPlayed);
+    }
+  }
+}
+
+function matches(g: GameSummary, q: string, f: Filters): boolean {
+  if (f.hidden ? !g.hidden : g.hidden) return false;
+  if (q && !normalize(g.name).includes(q)) return false;
+  if (f.sources.length > 0 && !f.sources.includes(g.source)) return false;
+  if (f.installed && !g.installed) return false;
+  if (f.favorites && !g.favorite) return false;
+  if (f.needsConfirm && g.metadataState !== "needs_confirm") return false;
+  if (f.tags.length > 0 && !f.tags.every((t) => g.tags.includes(t))) {
+    return false;
+  }
+  if (
+    f.collections.length > 0 &&
+    !f.collections.some((c) => g.collections.includes(c))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** Aplica busca, filtros e ordem. Esconde `hidden`, a não ser com o filtro "ocultos". */
+export function visibleGames(
+  games: readonly GameSummary[],
+  state: Pick<LibraryState, "search" | "sort" | "filters">,
+): GameSummary[] {
+  const q = normalize(state.search.trim());
+  const out = games.filter((g) => matches(g, q, state.filters));
+  // Empate: nome, para a ordem ficar estável entre atualizações.
+  return out.sort(
+    (a, b) =>
+      compare(a, b, state.sort) ||
+      normalize(a.name).localeCompare(normalize(b.name)),
+  );
+}
+
+export interface FilterCounts {
+  sources: Record<SourceId, number>;
+  installed: number;
+  favorites: number;
+  hidden: number;
+  needsConfirm: number;
+  tags: Record<string, number>;
+  collections: Record<number, number>;
+}
+
+/** Contagem de cada linha do painel de filtros. Os jogos ocultos só entram em `hidden`. */
+export function filterCounts(games: readonly GameSummary[]): FilterCounts {
+  const c: FilterCounts = {
+    sources: { steam: 0, epic: 0, gog: 0, manual: 0 },
+    installed: 0,
+    favorites: 0,
+    hidden: 0,
+    needsConfirm: 0,
+    tags: {},
+    collections: {},
+  };
+  for (const g of games) {
+    if (g.hidden) {
+      c.hidden += 1;
+      continue;
+    }
+    c.sources[g.source] += 1;
+    if (g.installed) c.installed += 1;
+    if (g.favorite) c.favorites += 1;
+    if (g.metadataState === "needs_confirm") c.needsConfirm += 1;
+    for (const t of g.tags) c.tags[t] = (c.tags[t] ?? 0) + 1;
+    for (const id of g.collections) {
+      c.collections[id] = (c.collections[id] ?? 0) + 1;
+    }
+  }
+  return c;
+}
+
+/** O jogo instalado com o `lastPlayed` mais recente, ou `null`. */
+export function continueGame(
+  games: readonly GameSummary[],
+): GameSummary | null {
+  let best: GameSummary | null = null;
+  for (const g of games) {
+    if (!g.installed || g.lastPlayed === null) continue;
+    if (best === null || g.lastPlayed > (best.lastPlayed ?? 0)) best = g;
+  }
+  return best;
+}

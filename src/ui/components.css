@@ -1,0 +1,142 @@
+/* Peças visuais comuns da direção "Telemetria". */
+
+.corners {
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  color: var(--primary);
+  z-index: 2;
+}
+
+.corners > i {
+  position: absolute;
+  width: var(--corner-size, 10px);
+  height: var(--corner-size, 10px);
+  border: 0 solid currentColor;
+}
+.corners > i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+.corners > i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+.corners > i:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+.corners > i:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+
+/* Botão com cantoneiras no foco do teclado; nunca outline. */
+.corner-button {
+  position: relative;
+  outline: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  transition: transform 80ms ease;
+}
+.corner-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.corner-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--text) 8%, transparent),
+    transparent
+  );
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+    transform: none;
+    background: none;
+  }
+}
+
+.readout {
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+.readout b {
+  font-weight: 500;
+  color: var(--text);
+}
+.readout[data-tone="secondary"] b {
+  color: var(--secondary);
+}
+.readout[data-tone="primary"] b {
+  color: var(--primary);
+}
+.readout[data-tone="tertiary"] b {
+  color: var(--tertiary);
+}
+
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+}
+.toast {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--tertiary);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.toast[data-tone="error"] {
+  border-left-color: var(--primary);
+}
+.toast button {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 11px;
+}

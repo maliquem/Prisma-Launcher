@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import type { GameSummary } from "../data/types";
+import {
+  continueGame,
+  filterCounts,
+  initialLibraryState,
+  visibleGames,
+  type LibraryState,
+} from "./library";
+
+let nextId = 1;
+function game(p: Partial<GameSummary>): GameSummary {
+  return {
+    id: nextId++,
+    source: "steam",
+    sourceId: String(nextId),
+    name: "Jogo",
+    installDir: "",
+    launch: { kind: "uri", uri: "x" },
+    installed: true,
+    hidden: false,
+    favorite: false,
+    addedAt: 0,
+    lastPlayed: null,
+    metadataState: "done",
+    playtimeSecs: 0,
+    tags: [],
+    collections: [],
+    coverThumb: null,
+    iconThumb: null,
+    ...p,
+  };
+}
+
+function state(p: Partial<LibraryState> = {}): LibraryState {
+  const base = initialLibraryState();
+  return { ...base, ...p, filters: { ...base.filters, ...(p.filters ?? {}) } };
+}
+
+const names = (gs: GameSummary[]) => gs.map((g) => g.name);
+
+describe("visibleGames", () => {
+  it("a busca ignora acento e caixa", () => {
+    const gs = [game({ name: "Pokémon Red" }), game({ name: "Celeste" })];
+    expect(names(visibleGames(gs, state({ search: "pokemon" })))).toEqual([
+      "Pokémon Red",
+    ]);
+    expect(names(visibleGames(gs, state({ search: "CELÊS" })))).toEqual([
+      "Celeste",
+    ]);
+  });
+
+  it("fonte e instalados combinam", () => {
+    const gs = [
+      game({ name: "A", source: "steam", installed: true }),
+      game({ name: "B", source: "steam", installed: false }),
+      game({ name: "C", source: "gog", installed: true }),
+      game({ name: "D", source: "epic", installed: true }),
+    ];
+    const s = state({
+      sort: { key: "name", dir: "asc" },
+      filters: {
+        ...initialLibraryState().filters,
+        sources: ["steam", "gog"],
+        installed: true,
+      },
+    });
+    expect(names(visibleGames(gs, s))).toEqual(["A", "C"]);
+  });
+
+  it("favoritos, tags, coleções e precisa confirmar", () => {
+    const gs = [
+      game({ name: "A", favorite: true, tags: ["rpg"], collections: [1] }),
+      game({
+        name: "B",
+        tags: ["rpg", "indie"],
+        metadataState: "needs_confirm",
+      }),
+      game({ name: "C" }),
+    ];
+    const f = initialLibraryState().filters;
+    const sort = { key: "name", dir: "asc" } as const;
+    const run = (over: Partial<typeof f>) =>
+      names(visibleGames(gs, state({ sort, filters: { ...f, ...over } })));
+    expect(run({ favorites: true })).toEqual(["A"]);
+    expect(run({ tags: ["rpg"] })).toEqual(["A", "B"]);
+    expect(run({ tags: ["rpg", "indie"] })).toEqual(["B"]);
+    expect(run({ collections: [1] })).toEqual(["A"]);
+    expect(run({ needsConfirm: true })).toEqual(["B"]);
+  });
+
+  it("ordena com lastPlayed nulo no fim, nas duas direções", () => {
+    const gs = [
+      game({ name: "Nunca", lastPlayed: null }),
+      game({ name: "Velho", lastPlayed: 100 }),
+      game({ name: "Novo", lastPlayed: 200 }),
+    ];
+    expect(
+      names(visibleGames(gs, state({ sort: { key: "last_played", dir: "desc" } }))),
+    ).toEqual(["Novo", "Velho", "Nunca"]);
+    expect(
+      names(visibleGames(gs, state({ sort: { key: "last_played", dir: "asc" } }))),
+    ).toEqual(["Velho", "Novo", "Nunca"]);
+  });
+
+  it("ordena por nome (sem acento) e por tempo jogado", () => {
+    const gs = [
+      game({ name: "b", playtimeSecs: 10 }),
+      game({ name: "Á", playtimeSecs: 50 }),
+      game({ name: "c", playtimeSecs: 0 }),
+    ];
+    const run = (key: "name" | "playtime", dir: "asc" | "desc") =>
+      names(visibleGames(gs, state({ sort: { key, dir } })));
+    expect(run("name", "asc")).toEqual(["Á", "b", "c"]);
+    expect(run("name", "desc")).toEqual(["c", "b", "Á"]);
+    expect(run("playtime", "desc")).toEqual(["Á", "b", "c"]);
+    expect(run("playtime", "asc")).toEqual(["c", "b", "Á"]);
+  });
+
+  it("jogo oculto fica fora, salvo com o filtro ocultos", () => {
+    const gs = [game({ name: "A" }), game({ name: "B", hidden: true })];
+    expect(names(visibleGames(gs, state({})))).toEqual(["A"]);
+    const f = { ...initialLibraryState().filters, hidden: true };
+    expect(names(visibleGames(gs, state({ filters: f })))).toEqual(["B"]);
+  });
+
+  it("a ordem padrão é último jogado, do mais novo", () => {
+    expect(initialLibraryState().sort).toEqual({
+      key: "last_played",
+      dir: "desc",
+    });
+  });
+});
+
+describe("continueGame", () => {
+  it("devolve o instalado jogado mais recentemente", () => {
+    const gs = [
+      game({ name: "A", lastPlayed: 10 }),
+      game({ name: "B", lastPlayed: 50, installed: false }),
+      game({ name: "C", lastPlayed: 30 }),
+    ];
+    expect(continueGame(gs)?.name).toBe("C");
+  });
+
+  it("devolve null quando nada foi jogado ou nada está instalado", () => {
+    expect(
+      continueGame([game({}), game({ lastPlayed: 5, installed: false })]),
+    ).toBeNull();
+    expect(continueGame([])).toBeNull();
+  });
+});
+
+describe("filterCounts", () => {
+  it("conta cada linha do painel; ocultos só entram em hidden", () => {
+    const gs = [
+      game({
+        source: "steam",
+        favorite: true,
+        tags: ["rpg"],
+        collections: [1],
+      }),
+      game({
+        source: "steam",
+        installed: false,
+        metadataState: "needs_confirm",
+        tags: ["rpg"],
+      }),
+      game({ source: "gog", hidden: true }),
+    ];
+    const c = filterCounts(gs);
+    expect(c.sources).toEqual({ steam: 2, epic: 0, gog: 0, manual: 0 });
+    expect(c.installed).toBe(1);
+    expect(c.favorites).toBe(1);
+    expect(c.hidden).toBe(1);
+    expect(c.needsConfirm).toBe(1);
+    expect(c.tags).toEqual({ rpg: 2 });
+    expect(c.collections).toEqual({ 1: 1 });
+  });
+});

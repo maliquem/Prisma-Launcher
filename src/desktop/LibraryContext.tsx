@@ -1,0 +1,194 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { useGames, useSetSetting, useSetting } from "../data/queries";
+import type { GameSummary, SourceId } from "../data/types";
+import {
+  continueGame,
+  emptyFilters,
+  filterCounts,
+  initialLibraryState,
+  visibleGames,
+  type FilterCounts,
+  type Filters,
+  type LibraryMode,
+  type LibraryState,
+  type Sort,
+} from "./library";
+
+export const MODE_KEY = "ui.library_mode";
+export const FILTERS_VISIBLE_KEY = "ui.filters_visible";
+
+/** Filtros que são só uma chave ligada ou desligada. */
+export type FlagFilter = "installed" | "favorites" | "hidden" | "needsConfirm";
+
+export interface LibraryApi {
+  games: GameSummary[];
+  isLoading: boolean;
+  /** Jogos depois da busca, dos filtros e da ordem. */
+  visible: GameSummary[];
+  counts: FilterCounts;
+  continueGame: GameSummary | null;
+  selectedGame: GameSummary | null;
+  state: LibraryState;
+
+  mode: LibraryMode;
+  setMode: (m: LibraryMode) => void;
+  /** Na Grade, a coluna de filtros (gravada); no Detalhe, o painel suspenso (só na sessão). */
+  filtersOpen: boolean;
+  toggleFilters: () => void;
+  closeFilters: () => void;
+
+  setSearch: (s: string) => void;
+  setSort: (s: Sort) => void;
+  toggleSource: (s: SourceId) => void;
+  toggleFlag: (f: FlagFilter) => void;
+  toggleTag: (tag: string) => void;
+  toggleCollection: (id: number) => void;
+  clearFilters: () => void;
+
+  select: (id: number | null) => void;
+  openPage: (id: number) => void;
+  closePage: () => void;
+
+  /** A busca da barra superior; a tecla `/` a foca. */
+  searchRef: RefObject<HTMLInputElement | null>;
+  /** Pontos de entrada das Tasks 9 e 10. Sem tela por enquanto. */
+  openSettings: () => void;
+  addGame: () => void;
+}
+
+const LibraryContext = createContext<LibraryApi | null>(null);
+
+export function useLibrary(): LibraryApi {
+  const ctx = useContext(LibraryContext);
+  if (!ctx) throw new Error("useLibrary fora do LibraryProvider");
+  return ctx;
+}
+
+function toggle<T>(xs: readonly T[], x: T): T[] {
+  return xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x];
+}
+
+const noop = () => {};
+
+export function LibraryProvider({
+  children,
+  onOpenSettings = noop,
+  onAddGame = noop,
+}: {
+  children: ReactNode;
+  onOpenSettings?: () => void;
+  onAddGame?: () => void;
+}) {
+  const gamesQuery = useGames();
+  const modeSetting = useSetting(MODE_KEY, "grid");
+  const filtersSetting = useSetting(FILTERS_VISIBLE_KEY, "true");
+  const setSetting = useSetSetting();
+
+  const [state, setState] = useState<LibraryState>(initialLibraryState);
+  const [popover, setPopover] = useState(false);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
+  const games = useMemo(() => gamesQuery.data ?? [], [gamesQuery.data]);
+  const mode: LibraryMode = modeSetting.value === "detail" ? "detail" : "grid";
+  const gridFiltersVisible = filtersSetting.value !== "false";
+
+  const visible = useMemo(() => visibleGames(games, state), [games, state]);
+  const counts = useMemo(() => filterCounts(games), [games]);
+  const cont = useMemo(() => continueGame(games), [games]);
+  const selectedGame = useMemo(
+    () => games.find((g) => g.id === state.selectedId) ?? null,
+    [games, state.selectedId],
+  );
+
+  const patchFilters = useCallback(
+    (f: (x: Filters) => Filters) =>
+      setState((s) => ({ ...s, filters: f(s.filters) })),
+    [],
+  );
+
+  const setMode = useCallback(
+    (m: LibraryMode) => {
+      setPopover(false);
+      setSetting.mutate({ key: MODE_KEY, value: m });
+    },
+    [setSetting],
+  );
+
+  const toggleFilters = useCallback(() => {
+    if (mode === "grid") {
+      setSetting.mutate({
+        key: FILTERS_VISIBLE_KEY,
+        value: gridFiltersVisible ? "false" : "true",
+      });
+    } else {
+      setPopover((p) => !p);
+    }
+  }, [mode, gridFiltersVisible, setSetting]);
+
+  const closeFilters = useCallback(() => setPopover(false), []);
+
+  const api = useMemo<LibraryApi>(
+    () => ({
+      games,
+      isLoading: gamesQuery.isPending,
+      visible,
+      counts,
+      continueGame: cont,
+      selectedGame,
+      state,
+      mode,
+      setMode,
+      filtersOpen: mode === "grid" ? gridFiltersVisible : popover,
+      toggleFilters,
+      closeFilters,
+      setSearch: (search) => setState((s) => ({ ...s, search })),
+      setSort: (sort) => setState((s) => ({ ...s, sort })),
+      toggleSource: (src) =>
+        patchFilters((f) => ({ ...f, sources: toggle(f.sources, src) })),
+      toggleFlag: (flag) => patchFilters((f) => ({ ...f, [flag]: !f[flag] })),
+      toggleTag: (tag) =>
+        patchFilters((f) => ({ ...f, tags: toggle(f.tags, tag) })),
+      toggleCollection: (id) =>
+        patchFilters((f) => ({ ...f, collections: toggle(f.collections, id) })),
+      clearFilters: () => patchFilters(emptyFilters),
+      select: (selectedId) => setState((s) => ({ ...s, selectedId })),
+      openPage: (id) =>
+        setState((s) => ({ ...s, selectedId: id, pageOpen: true })),
+      closePage: () => setState((s) => ({ ...s, pageOpen: false })),
+      searchRef,
+      openSettings: onOpenSettings,
+      addGame: onAddGame,
+    }),
+    [
+      games,
+      gamesQuery.isPending,
+      visible,
+      counts,
+      cont,
+      selectedGame,
+      state,
+      mode,
+      setMode,
+      gridFiltersVisible,
+      popover,
+      toggleFilters,
+      closeFilters,
+      patchFilters,
+      onOpenSettings,
+      onAddGame,
+    ],
+  );
+
+  return (
+    <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>
+  );
+}
