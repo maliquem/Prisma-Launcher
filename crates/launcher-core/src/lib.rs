@@ -217,6 +217,9 @@ pub struct Core {
     media: MediaCache,
     thumbnailer: Arc<dyn Thumbnailer>,
     videos_dir: Option<PathBuf>,
+    /// Miniaturas e downloads de captura que falharam nesta execução; não são tentados de novo
+    /// até o launcher reabrir.
+    capture_failures: Mutex<HashSet<String>>,
     /// O `Http` sem intervalo que os provedores de metadados também usam.
     http: Arc<Http>,
 }
@@ -277,6 +280,19 @@ fn url_ext(url: &str) -> &str {
 /// Chave da miniatura de uma captura do jogador: muda quando o arquivo é trocado.
 fn thumb_key(f: &FileEntry) -> String {
     format!("{}|{}|{}", f.path.display(), f.modified, f.size)
+}
+
+/// Chaves das falhas lembradas; o prefixo separa os três tipos.
+fn player_failure_key(thumb_key: &str) -> String {
+    format!("cap|{thumb_key}")
+}
+
+fn download_failure_key(url: &str) -> String {
+    format!("url|{url}")
+}
+
+fn shot_thumb_key(path: &Path) -> String {
+    format!("shot|{}", path.display())
 }
 
 /// Caminho comparável: no Windows, sem diferença de maiúsculas nem de tipo de barra.
@@ -445,6 +461,7 @@ impl Core {
             media,
             thumbnailer,
             videos_dir,
+            capture_failures: Mutex::new(HashSet::new()),
             http: shared_http,
         })
     }
@@ -682,7 +699,24 @@ impl Core {
         Ok(out)
     }
 
-    /// Baixa as capturas oficiais sem arquivo (até 12) como `shot-…`, cada uma com miniatura.
+    /// Esta chave já falhou nesta execução?
+    fn capture_failed(&self, key: &str) -> bool {
+        self.capture_failures
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(key)
+    }
+
+    fn remember_capture_failure(&self, key: String) {
+        self.capture_failures
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key);
+    }
+
+    /// Capturas oficiais: baixa as que não têm arquivo (como `shot-…`) e faz a miniatura de
+    /// 320 px das que ainda não têm; no máximo 12 tentativas por chamada. URL que não baixa e
+    /// arquivo sem miniatura possível ficam lembrados até o launcher reabrir.
     async fn download_official_shots(&self, game_id: i64) -> usize {
         let shots = match ScreenshotStore::list(&self.db, game_id) {
             Ok(s) => s,
@@ -691,25 +725,44 @@ impl Core {
                 return 0;
             }
         };
+        let pending = shots.into_iter().filter(|s| match &s.path {
+            None => !self.capture_failed(&download_failure_key(&s.url)),
+            Some(p) => s.thumb_path.is_none() && !self.capture_failed(&shot_thumb_key(p)),
+        });
         let mut done = 0;
-        let missing = shots.into_iter().filter(|s| s.path.is_none());
-        for shot in missing.take(MAX_OFFICIAL_DOWNLOADS) {
-            let bytes = match self.http.get_bytes(&shot.url).await {
-                Ok(b) => b,
-                Err(e) => {
-                    tracing::warn!(game = game_id, url = shot.url, error = %e,
-                        "falha ao baixar captura oficial");
-                    continue;
-                }
-            };
-            let path = match self
-                .media
-                .store_file(game_id, "shot", &bytes, url_ext(&shot.url))
-            {
-                Ok(p) => p,
-                Err(e) => {
-                    tracing::warn!(game = game_id, error = %e, "falha ao gravar captura oficial");
-                    continue;
+        for shot in pending.take(MAX_OFFICIAL_DOWNLOADS) {
+            let downloaded = shot.path.is_none();
+            let (path, bytes) = match shot.path {
+                Some(p) => match std::fs::read(&p) {
+                    Ok(b) => (p, b),
+                    Err(e) => {
+                        tracing::warn!(game = game_id, error = %e,
+                            "captura oficial baixada ilegível");
+                        self.remember_capture_failure(shot_thumb_key(&p));
+                        continue;
+                    }
+                },
+                None => {
+                    let bytes = match self.http.get_bytes(&shot.url).await {
+                        Ok(b) => b,
+                        Err(e) => {
+                            tracing::warn!(game = game_id, url = shot.url, error = %e,
+                                "falha ao baixar captura oficial");
+                            self.remember_capture_failure(download_failure_key(&shot.url));
+                            continue;
+                        }
+                    };
+                    match self
+                        .media
+                        .store_file(game_id, "shot", &bytes, url_ext(&shot.url))
+                    {
+                        Ok(p) => (p, bytes),
+                        Err(e) => {
+                            tracing::warn!(game = game_id, error = %e,
+                                "falha ao gravar captura oficial");
+                            continue;
+                        }
+                    }
                 }
             };
             let jpeg =
@@ -717,6 +770,9 @@ impl Core {
                     .await
                     .ok()
                     .flatten();
+            if jpeg.is_none() {
+                self.remember_capture_failure(shot_thumb_key(&path));
+            }
             // A chave é o arquivo baixado, que já tem nome pelo conteúdo.
             let thumb = jpeg.and_then(|jpeg| {
                 self.media
@@ -727,6 +783,9 @@ impl Core {
                     })
                     .ok()
             });
+            if !downloaded && thumb.is_none() {
+                continue;
+            }
             match ScreenshotStore::set_files(
                 &self.db,
                 game_id,
@@ -743,8 +802,9 @@ impl Core {
         done
     }
 
-    /// Cria até 24 miniaturas que faltam, das capturas mais recentes para as mais antigas.
-    /// Arquivo que o `Thumbnailer` não consegue ler é pulado e não conta.
+    /// Faz as miniaturas que faltam, das capturas mais recentes para as mais antigas, com no
+    /// máximo 24 tentativas por chamada. Arquivo que o `Thumbnailer` não lê fica lembrado e não é
+    /// tentado de novo até o launcher reabrir.
     async fn make_capture_thumbs(&self, game: &Game) -> usize {
         let mut files: Vec<FileEntry> = match self.player_captures(game) {
             Ok(p) => p.into_iter().map(|(_, f)| f).collect(),
@@ -758,15 +818,14 @@ impl Core {
                 .cmp(&a.modified)
                 .then_with(|| a.path.cmp(&b.path))
         });
-        let mut made = 0;
-        for f in files {
-            if made == MAX_CAPTURE_THUMBS {
-                break;
-            }
+        let pending = files.into_iter().filter_map(|f| {
             let key = thumb_key(&f);
-            if self.media.thumb_for(game.id, &key).is_some() {
-                continue;
-            }
+            let skip = self.media.thumb_for(game.id, &key).is_some()
+                || self.capture_failed(&player_failure_key(&key));
+            (!skip).then_some((f, key))
+        });
+        let mut made = 0;
+        for (f, key) in pending.take(MAX_CAPTURE_THUMBS) {
             let thumbnailer = self.thumbnailer.clone();
             let path = f.path.clone();
             let jpeg = tokio::task::spawn_blocking(move || {
@@ -775,6 +834,7 @@ impl Core {
             .await;
             let Ok(Some(jpeg)) = jpeg else {
                 tracing::debug!(game = game.id, path = %f.path.display(), "captura sem miniatura");
+                self.remember_capture_failure(player_failure_key(&key));
                 continue;
             };
             match self.media.store_thumb(game.id, &key, &jpeg) {

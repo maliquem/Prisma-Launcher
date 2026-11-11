@@ -1289,3 +1289,92 @@ fn open_capture_opens_listed_path() {
         assert_eq!(c.f.shell.calls()[1], ShellCall::Uri(listed));
     }
 }
+
+#[tokio::test]
+async fn failed_thumbnails_are_bounded_and_remembered() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 11_000);
+    let files: Vec<PathBuf> = (0..30)
+        .map(|i| put(&c.gamebar, &format!("fail{i:02}.png"), 10_000 + i, b"x"))
+        .collect();
+    let newest_first: Vec<PathBuf> = files.iter().rev().cloned().collect();
+    // No máximo 24 tentativas por chamada, mesmo sem nenhum acerto.
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls(), newest_first[..24]);
+    // As que falharam não voltam; a próxima chamada segue para as 6 restantes.
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls(), newest_first);
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(c.thumbs.calls().len(), 30);
+    assert!(captures_updated(&c.f).is_empty());
+}
+
+#[tokio::test]
+async fn failed_official_download_is_not_retried() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/shots/a.png"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(three_color_png()))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/shots/bad.png"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls = vec![
+        format!("{}/shots/bad.png", server.uri()),
+        format!("{}/shots/a.png", server.uri()),
+    ];
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+    let bad_requests = || async {
+        server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path() == "/shots/bad.png")
+            .count()
+    };
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+    assert_eq!(bad_requests().await, 1);
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(bad_requests().await, 1);
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(caps[0].path, None);
+    assert!(caps[1].thumb_path.is_some());
+}
+
+#[tokio::test]
+async fn downloaded_shot_without_thumb_gets_one_later() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let urls = vec![
+        "http://127.0.0.1:9/a.png".to_string(),
+        "http://127.0.0.1:9/b.png".to_string(),
+    ];
+    media::ScreenshotStore::replace(&c.f.core.db, id, "igdb", &urls).unwrap();
+    // Arquivos já baixados, sem miniatura: um legível, um que não é imagem.
+    let good = c.f.dir.path().join("shot-good.png");
+    std::fs::write(&good, three_color_png()).unwrap();
+    let bad = c.f.dir.path().join("shot-bad.png");
+    std::fs::write(&bad, b"not an image").unwrap();
+    let db = &c.f.core.db;
+    media::ScreenshotStore::set_files(db, id, "igdb", 0, &good, None).unwrap();
+    media::ScreenshotStore::set_files(db, id, "igdb", 1, &bad, None).unwrap();
+
+    assert_eq!(c.f.core.prepare_captures(id).await, 1);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+    let caps = c.f.core.captures(id).unwrap();
+    let thumb = caps[0].thumb_path.as_ref().expect("thumb");
+    assert_eq!(image::image_dimensions(thumb).unwrap().0, 320);
+    assert_eq!(caps[1].thumb_path, None);
+    // A que não tem miniatura possível fica lembrada: nada a fazer, nenhum evento novo.
+    assert_eq!(c.f.core.prepare_captures(id).await, 0);
+    assert_eq!(captures_updated(&c.f), vec![id]);
+}
