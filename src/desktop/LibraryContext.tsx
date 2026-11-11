@@ -69,6 +69,8 @@ export interface LibraryApi {
   addGame: () => void;
   /** Ponto de entrada da Task 9 (diálogo de edição do jogo). */
   editGame: (id: number) => void;
+  /** Abre a escolha de metadados (candidatos) do jogo. */
+  chooseMetadata: (id: number) => void;
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null);
@@ -90,11 +92,13 @@ export function LibraryProvider({
   onOpenSettings = noop,
   onAddGame = noop,
   onEditGame = noop,
+  onChooseMetadata = noop,
 }: {
   children: ReactNode;
   onOpenSettings?: () => void;
   onAddGame?: () => void;
   onEditGame?: (id: number) => void;
+  onChooseMetadata?: (id: number) => void;
 }) {
   const gamesQuery = useGames();
   const modeSetting = useSetting(MODE_KEY, "grid");
@@ -198,6 +202,7 @@ export function LibraryProvider({
       openSettings: onOpenSettings,
       addGame: onAddGame,
       editGame: onEditGame,
+      chooseMetadata: onChooseMetadata,
     }),
     [
       games,
@@ -218,6 +223,7 @@ export function LibraryProvider({
       onOpenSettings,
       onAddGame,
       onEditGame,
+      onChooseMetadata,
     ],
   );
 

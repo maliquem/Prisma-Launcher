@@ -1,7 +1,10 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
 import { ToastProvider, useToast } from "../ui/Toast";
+import AddGameDialog from "./edit/AddGameDialog";
+import CandidatesDialog from "./edit/CandidatesDialog";
+import EditDialog from "./edit/EditDialog";
 import Filters from "./Filters";
 import DetailView from "./detail/DetailView";
 import GamePage from "./game/GamePage";
@@ -46,6 +49,46 @@ function isTyping(el: EventTarget | null): boolean {
     el.tagName === "INPUT" ||
     el.tagName === "TEXTAREA" ||
     el.tagName === "SELECT"
+  );
+}
+
+interface DialogState {
+  edit: number | null;
+  candidates: number | null;
+  add: boolean;
+}
+
+/** Os diálogos da Task 9; ficam por cima de tudo e se empilham (candidatos sobre a edição). */
+function Dialogs({
+  state,
+  setState,
+}: {
+  state: DialogState;
+  setState: (f: (s: DialogState) => DialogState) => void;
+}) {
+  const { select } = useLibrary();
+  return (
+    <>
+      {state.edit !== null && (
+        <EditDialog
+          id={state.edit}
+          onClose={() => setState((s) => ({ ...s, edit: null }))}
+          onChooseMetadata={(id) => setState((s) => ({ ...s, candidates: id }))}
+        />
+      )}
+      {state.candidates !== null && (
+        <CandidatesDialog
+          id={state.candidates}
+          onClose={() => setState((s) => ({ ...s, candidates: null }))}
+        />
+      )}
+      {state.add && (
+        <AddGameDialog
+          onClose={() => setState((s) => ({ ...s, add: false }))}
+          onAdded={select}
+        />
+      )}
+    </>
   );
 }
 
@@ -108,15 +151,37 @@ export default function Shell({
   onAddGame?: () => void;
   onEditGame?: (id: number) => void;
 }) {
+  const [dialogs, setDialogs] = useState<DialogState>({
+    edit: null,
+    candidates: null,
+    add: false,
+  });
+  const editGame = useCallback(
+    (id: number) => {
+      setDialogs((s) => ({ ...s, edit: id }));
+      onEditGame?.(id);
+    },
+    [onEditGame],
+  );
+  const addGame = useCallback(() => {
+    setDialogs((s) => ({ ...s, add: true }));
+    onAddGame?.();
+  }, [onAddGame]);
+  const chooseMetadata = useCallback(
+    (id: number) => setDialogs((s) => ({ ...s, candidates: id })),
+    [],
+  );
   return (
     <MotionConfig reducedMotion="user">
       <ToastProvider>
         <LibraryProvider
           onOpenSettings={onOpenSettings}
-          onAddGame={onAddGame}
-          onEditGame={onEditGame}
+          onAddGame={addGame}
+          onEditGame={editGame}
+          onChooseMetadata={chooseMetadata}
         >
           <ShellInner />
+          <Dialogs state={dialogs} setState={setDialogs} />
         </LibraryProvider>
       </ToastProvider>
     </MotionConfig>

@@ -64,7 +64,10 @@ export function useSetting(key: string, fallback: string) {
 
 type Invalidate = (qc: QueryClient) => void;
 
-function useCoreMutation<V>(fn: (v: V) => Promise<unknown>, inv: Invalidate) {
+function useCoreMutation<V, R = unknown>(
+  fn: (v: V) => Promise<R>,
+  inv: Invalidate,
+) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: () => inv(qc) });
 }

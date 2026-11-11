@@ -56,6 +56,15 @@ export default function ActionRow({
         </Readout>
         {noPalette && <Readout tone="dim">{t("page.noPalette")}</Readout>}
       </div>
+      {game.metadataState === "needs_confirm" && (
+        <CornerButton
+          className="confirm-meta chamfer-sm mono"
+          data-testid="choose-metadata"
+          onClick={() => lib.chooseMetadata(game.id)}
+        >
+          {t("page.chooseMetadata")}
+        </CornerButton>
+      )}
       <div className="action-icons">
         <CornerButton
           className="icon-action chamfer-sm tx-color"
