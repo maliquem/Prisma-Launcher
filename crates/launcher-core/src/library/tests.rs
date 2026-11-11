@@ -1,0 +1,77 @@
+use rusqlite::Connection;
+
+use super::*;
+
+fn version(path: &std::path::Path) -> i64 {
+    let c = Connection::open(path).unwrap();
+    c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn fresh_db_gets_current_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    assert!(!dir.path().join("library.db.bak").exists());
+}
+
+#[test]
+fn existing_db_is_backed_up_before_migrating() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch("CREATE TABLE legacy (x INTEGER); INSERT INTO legacy VALUES (7);").unwrap();
+    }
+    drop(Db::open(&path).unwrap());
+    let bak = Connection::open(dir.path().join("library.db.bak")).unwrap();
+    let x: i64 = bak.query_row("SELECT x FROM legacy", [], |r| r.get(0)).unwrap();
+    assert_eq!(x, 7);
+    let v: i64 = bak.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(v, 0, "backup keeps the pre-migration version");
+    assert_eq!(version(&path), SCHEMA_VERSION);
+}
+
+#[test]
+fn reopening_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    drop(Db::open(&path).unwrap());
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    assert!(!dir.path().join("library.db.bak").exists());
+}
+
+#[test]
+fn newer_db_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch("CREATE TABLE t (x INTEGER); PRAGMA user_version = 99;").unwrap();
+    }
+    match Db::open(&path) {
+        Err(DbError::TooNew { found: 99, supported: 1 }) => {}
+        other => panic!("unexpected: {:?}", other.map(|_| ())),
+    }
+    assert_eq!(version(&path), 99);
+    assert!(!dir.path().join("library.db.bak").exists());
+}
+
+#[test]
+fn settings_roundtrip() {
+    let db = Db::open_in_memory().unwrap();
+    assert_eq!(Settings::get(&db, "tray.on_launch").unwrap(), None);
+    Settings::set(&db, "tray.on_launch", "true").unwrap();
+    assert_eq!(Settings::get(&db, "tray.on_launch").unwrap().as_deref(), Some("true"));
+    Settings::set(&db, "tray.on_launch", "false").unwrap();
+    assert_eq!(Settings::get(&db, "tray.on_launch").unwrap().as_deref(), Some("false"));
+}
+
+#[test]
+fn foreign_keys_are_enforced() {
+    let db = Db::open_in_memory().unwrap();
+    let r = db.with(|c| c.execute("INSERT INTO game_overrides VALUES (1, 'k', 'v')", []));
+    assert!(r.is_err());
+}
