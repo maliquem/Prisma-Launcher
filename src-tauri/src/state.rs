@@ -18,6 +18,8 @@ pub struct AppState {
     pub core: Arc<Core>,
     /// Há uma atualização da biblioteca em andamento?
     pub refreshing: Arc<AtomicBool>,
+    /// Há uma busca de conquistas de todos os jogos em andamento?
+    pub achievements_refreshing: Arc<AtomicBool>,
     /// Mantém o log em arquivo vivo até o fim do programa.
     pub _log_guard: Option<WorkerGuard>,
 }
@@ -108,18 +110,27 @@ impl Drop for RefreshGuard {
     }
 }
 
-/// Importa as fontes e depois busca metadados numa tarefa em segundo plano, entre os
-/// eventos `refreshStarted` e `refreshFinished`. Se já houver uma atualização em curso,
-/// não faz nada nem emite eventos e devolve `false`.
-pub fn spawn_refresh(app: &AppHandle, core: Arc<Core>, refreshing: &Arc<AtomicBool>) -> bool {
+/// Importa as fontes, busca metadados e paletas numa tarefa em segundo plano, entre os
+/// eventos `refreshStarted` e `refreshFinished`; depois dispara a busca de conquistas de todos
+/// os jogos como tarefa à parte, para ela não prender a marca de "atualizando". Se já houver
+/// uma atualização em curso, não faz nada nem emite eventos e devolve `false`.
+pub fn spawn_refresh(
+    app: &AppHandle,
+    core: Arc<Core>,
+    refreshing: &Arc<AtomicBool>,
+    achievements_refreshing: &Arc<AtomicBool>,
+) -> bool {
     let Some(guard) = RefreshGuard::try_start(refreshing) else {
         return false;
     };
     let app = app.clone();
+    let achievements_refreshing = achievements_refreshing.clone();
     tauri::async_runtime::spawn(async move {
         emit_core_event(&app, CoreEvent::RefreshStarted);
         let importer = core.clone();
-        match tauri::async_runtime::spawn_blocking(move || importer.import_library()).await {
+        let imported = match tauri::async_runtime::spawn_blocking(move || importer.import_library())
+            .await
+        {
             Ok(()) => {
                 core.process_metadata().await;
                 let palettes = core.clone();
@@ -128,13 +139,33 @@ pub fn spawn_refresh(app: &AppHandle, core: Arc<Core>, refreshing: &Arc<AtomicBo
                 {
                     tracing::error!("palette task failed: {e}");
                 }
-                core.refresh_achievements(None).await;
+                true
             }
-            Err(e) => tracing::error!("import task failed: {e}"),
-        }
+            Err(e) => {
+                tracing::error!("import task failed: {e}");
+                false
+            }
+        };
         // Solta a marca antes do aviso, para que a interface possa pedir outra logo em seguida.
         drop(guard);
         emit_core_event(&app, CoreEvent::RefreshFinished);
+        if imported {
+            spawn_all_achievements(core, &achievements_refreshing);
+        }
+    });
+    true
+}
+
+/// Busca as conquistas de todos os jogos numa tarefa própria. Duas buscas completas nunca se
+/// sobrepõem: com uma em andamento, o pedido é ignorado e devolve `false`.
+pub fn spawn_all_achievements(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>) -> bool {
+    let Some(guard) = RefreshGuard::try_start(achievements_refreshing) else {
+        tracing::debug!("achievements refresh already running; request skipped");
+        return false;
+    };
+    tauri::async_runtime::spawn(async move {
+        core.refresh_achievements(None).await;
+        drop(guard);
     });
     true
 }
@@ -151,6 +182,18 @@ mod tests {
         };
         assert!(matches!(follow_up(&ended), Some(FollowUp::Achievements(7))));
         assert!(follow_up(&CoreEvent::RefreshFinished).is_none());
+    }
+
+    #[test]
+    fn achievements_pass_has_its_own_mark() {
+        let library = Arc::new(AtomicBool::new(false));
+        let achievements = Arc::new(AtomicBool::new(false));
+        let _lib = RefreshGuard::try_start(&library).expect("library refresh starts");
+        let first =
+            RefreshGuard::try_start(&achievements).expect("achievements run beside the library");
+        assert!(RefreshGuard::try_start(&achievements).is_none());
+        drop(first);
+        assert!(RefreshGuard::try_start(&achievements).is_some());
     }
 
     #[test]

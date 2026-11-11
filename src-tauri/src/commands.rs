@@ -31,7 +31,12 @@ pub async fn get_game(state: State<'_, AppState>, id: i64) -> CmdResult<GameDeta
 /// novos: a interface acompanha a atualização que já está rodando.
 #[tauri::command]
 pub async fn refresh_library(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
-    crate::state::spawn_refresh(&app, state.core.clone(), &state.refreshing);
+    crate::state::spawn_refresh(
+        &app,
+        state.core.clone(),
+        &state.refreshing,
+        &state.achievements_refreshing,
+    );
     Ok(())
 }
 
@@ -41,13 +46,21 @@ pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<
 }
 
 /// Devolve na hora; busca as conquistas (de um jogo ou de todos) em segundo plano e avisa
-/// pelo evento `achievementsUpdated`.
+/// pelo evento `achievementsUpdated`. Pedido de todos com uma busca completa em curso é
+/// ignorado: a que já roda dá a resposta.
 #[tauri::command]
 pub async fn refresh_achievements(state: State<'_, AppState>, id: Option<i64>) -> CmdResult<()> {
     let core = state.core.clone();
-    tauri::async_runtime::spawn(async move {
-        core.refresh_achievements(id).await;
-    });
+    match id {
+        Some(id) => {
+            tauri::async_runtime::spawn(async move {
+                core.refresh_achievements(Some(id)).await;
+            });
+        }
+        None => {
+            crate::state::spawn_all_achievements(core, &state.achievements_refreshing);
+        }
+    }
     Ok(())
 }
 

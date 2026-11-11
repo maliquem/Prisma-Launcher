@@ -54,13 +54,15 @@ pub fn run() {
             tray::create(app.handle())?;
             state::spawn_tracker_loop(core.clone());
             let refreshing = Arc::new(AtomicBool::new(false));
+            let achievements_refreshing = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
                 core: core.clone(),
                 refreshing: refreshing.clone(),
+                achievements_refreshing: achievements_refreshing.clone(),
                 _log_guard: log_guard,
             });
             // Spec §4: a importação roda quando o app abre.
-            state::spawn_refresh(app.handle(), core, &refreshing);
+            state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
             Ok(())
         })
         .on_window_event(|window, event| {
