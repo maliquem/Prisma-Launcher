@@ -56,8 +56,9 @@ use sys::registry::{Hive, RegistryReader};
 use sys::shell::Shell;
 use sys::thumbs::Thumbnailer;
 
-/// Quantas sessões recentes `get_game` devolve.
+/// `get_game` devolve as sessões dos últimos 31 dias; se forem menos que isto, completa com as mais recentes.
 const RECENT_SESSIONS: usize = 10;
+const SESSION_WINDOW_SECS: i64 = 31 * 24 * 3600;
 
 /// Miniaturas de capturas do jogador feitas por chamada de `prepare_captures`.
 const MAX_CAPTURE_THUMBS: usize = 24;
@@ -180,6 +181,8 @@ pub struct GameDetail {
     /// Três cores da arte (fundo, senão capa); `None` se não há arte colorida.
     pub palette: Option<media::Palette>,
     pub sessions: Vec<SessionInfo>,
+    /// Total de sessões do jogo (`sessions` traz só as recentes).
+    pub session_count: i64,
     pub overrides: HashMap<String, String>,
 }
 
@@ -998,7 +1001,13 @@ impl Core {
             text: MetadataStore::text(&self.db, id)?,
             art,
             palette: MediaStore::palette_of(&self.db, id)?,
-            sessions: Sessions::recent(&self.db, id, RECENT_SESSIONS)?,
+            sessions: Sessions::window(
+                &self.db,
+                id,
+                self.clock.now() - SESSION_WINDOW_SECS,
+                RECENT_SESSIONS,
+            )?,
+            session_count: Sessions::count(&self.db, id)?,
             overrides: Games::overrides(&self.db, id)?,
         })
     }

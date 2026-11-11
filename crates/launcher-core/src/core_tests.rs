@@ -290,9 +290,37 @@ fn game_detail_serializes_the_contract_shape() {
     assert_eq!(v["art"]["cover"]["thumbPath"], "C:/m/1/thumb-a.jpg");
     assert_eq!(v["overrides"]["pref.text"], "steam");
     let sessions = v["sessions"].as_array().unwrap();
-    assert_eq!(sessions.len(), 10, "only the latest 10");
+    assert_eq!(sessions.len(), 12, "all sessions of the last 31 days");
+    assert_eq!(v["sessionCount"], 12);
     assert_eq!(sessions[0]["startedAt"], 1_200, "most recent first");
     assert_eq!(sessions[0]["seconds"], 50);
+}
+
+#[test]
+fn game_detail_sessions_cover_the_month_or_the_latest_ten() {
+    let f = fixture();
+    let id = add_game(&f, "a", "C:/G/a");
+    let day = 24 * 3600;
+    // Relógio em 1_000: 15 sessões nos últimos dias.
+    f.clock.set(100 * day);
+    for i in 0..15 {
+        let sid = Sessions::open(&f.core.db, id, 100 * day - i * 1_000 - 5_000).unwrap();
+        Sessions::close(&f.core.db, sid, 100 * day - i * 1_000 - 4_000).unwrap();
+    }
+    let d = f.core.game_detail(id).unwrap();
+    assert_eq!(d.sessions.len(), 15, "more than 10 in the month");
+    assert_eq!(d.session_count, 15);
+
+    // Outro jogo, só com sessões antigas: completa com as 10 mais recentes.
+    let old = add_game(&f, "b", "C:/G/b");
+    for i in 0..14 {
+        let sid = Sessions::open(&f.core.db, old, i * 1_000).unwrap();
+        Sessions::close(&f.core.db, sid, i * 1_000 + 500).unwrap();
+    }
+    let d = f.core.game_detail(old).unwrap();
+    assert_eq!(d.sessions.len(), 10);
+    assert_eq!(d.sessions[0].started_at, 13_000);
+    assert_eq!(d.session_count, 14);
 }
 
 #[test]

@@ -36,6 +36,7 @@ import Shell from "../Shell";
 import { ToastProvider } from "../../ui/Toast";
 import { LibraryProvider } from "../LibraryContext";
 import GamePage from "./GamePage";
+import { useLibrary, type LibraryApi } from "../LibraryContext";
 
 function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
   return {
@@ -58,6 +59,7 @@ function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
     art: {},
     palette: null,
     sessions: [],
+    sessionCount: 0,
     overrides: {},
     ...p,
   };
@@ -124,6 +126,48 @@ describe("GamePage: jogar", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onBack).toHaveBeenCalled();
     expect(screen.getByText("← VOLTAR")).toBeInTheDocument();
+  });
+
+  it("segurar Enter (repeat) e Enter durante o lançamento não lançam de novo", async () => {
+    let done!: () => void;
+    launchImpl = () => new Promise<void>((r) => (done = r));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Enter", repeat: true });
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() => expect(playButton()).toBeDisabled());
+    expect(api.launchGame).toHaveBeenCalledTimes(1);
+    await act(async () => done());
+    await waitFor(() => expect(playButton()).not.toBeDisabled());
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledTimes(2));
+  });
+
+  it("re-render do contexto não rouba o foco da página aberta", async () => {
+    let lib!: LibraryApi;
+    function Probe() {
+      lib = useLibrary();
+      return null;
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <LibraryProvider>
+            <Probe />
+            <input aria-label="busca" />
+            <GamePage id={1} onBack={() => {}} />
+          </LibraryProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    const input = screen.getByLabelText("busca");
+    input.focus();
+    act(() => lib.setSearch("abc"));
+    act(() => lib.setSearch("abcd"));
+    expect(document.activeElement).toBe(input);
   });
 
   it("sem onBack não mostra VOLTAR", async () => {
@@ -301,6 +345,42 @@ describe("GamePage: favorito e dados", () => {
     expect(screen.getByText("C:\\Jogos\\Hollow")).toBeInTheDocument();
     expect(screen.getAllByTestId("stat-block")).toHaveLength(4);
     expect(screen.getByText("ADICIONADO EM")).toBeInTheDocument();
+    expect(screen.queryByText("Sem descrição.")).toBeNull();
+  });
+
+  it("o gráfico mostra 30 barras quando há sessão no mês e a média usa sessionCount", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    detail = makeDetail({
+      playtimeSecs: 36000,
+      sessionCount: 4,
+      sessions: [{ id: 1, startedAt: now - 7200, endedAt: now - 3600, seconds: 3600 }],
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
     expect(screen.getByTestId("sessions-chart").children).toHaveLength(30);
+    expect(screen.getByText("2H 30M")).toBeInTheDocument();
+  });
+
+  it("seções sem itens somem: sobre, sessões e linhas sem valor de dados", async () => {
+    detail = makeDetail({ text: {}, tags: [], installDir: "", sessionCount: 0 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.queryByText("SOBRE")).toBeNull();
+    expect(screen.queryByTestId("sessions-chart")).toBeNull();
+    expect(screen.queryByText(/SESSÕES · 30 DIAS/)).toBeNull();
+    expect(screen.getByText("DADOS")).toBeInTheDocument();
+    for (const label of ["Estúdio", "Lançamento", "Tags", "Pasta"]) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+    expect(screen.queryByText("—", { selector: "dd" })).toBeNull();
+    expect(screen.getByText("Fonte")).toBeInTheDocument();
+  });
+
+  it("última sessão não diz NUNCA quando lastPlayed existe", async () => {
+    detail = makeDetail({ lastPlayed: Math.floor(Date.now() / 1000) - 60 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.getByText("ÚLTIMA SESSÃO · hoje")).toBeInTheDocument();
+    expect(screen.queryByText(/NUNCA/)).toBeNull();
   });
 });

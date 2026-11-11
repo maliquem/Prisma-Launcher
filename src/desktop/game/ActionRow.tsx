@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
 import { useSetFavorite } from "../../data/queries";
@@ -6,7 +5,6 @@ import type { GameDetail } from "../../data/types";
 import { CornerButton } from "../../ui/Corners";
 import { PencilIcon, StarIcon } from "../../ui/icons";
 import Readout from "../../ui/Readout";
-import { useLaunch } from "../grid/useLaunch";
 import { useLibrary } from "../LibraryContext";
 import { latestSession, sessionSeconds } from "./sessions";
 
@@ -15,27 +13,23 @@ import { latestSession, sessionSeconds } from "./sessions";
 export default function ActionRow({
   game,
   noPalette,
+  busy,
+  onPlay,
 }: {
   game: GameDetail;
+  busy: boolean;
+  onPlay: () => void;
   /** No modo "cor do jogo" sem paleta extraída. */
   noPalette: boolean;
 }) {
   const t = useT();
   const lib = useLibrary();
-  const launch = useLaunch();
   const favorite = useSetFavorite();
-  const [busy, setBusy] = useState(false);
 
   const fav = favorite.isPending && favorite.variables ? favorite.variables.on : game.favorite;
   const now = Math.floor(Date.now() / 1000);
   const last = latestSession(game.sessions);
   const when = game.lastPlayed ?? last?.startedAt ?? null;
-
-  function play() {
-    if (busy || !game.installed) return;
-    setBusy(true);
-    void launch(game.id).finally(() => setBusy(false));
-  }
 
   return (
     <div className="action-row">
@@ -45,18 +39,20 @@ export default function ActionRow({
         disabled={busy || !game.installed}
         aria-busy={busy}
         title={game.installed ? undefined : t("page.notInstalled")}
-        onClick={play}
+        onClick={onPlay}
       >
         {busy ? t("page.busy") : t("grid.play")}
       </CornerButton>
       <div className="action-readouts">
         <Readout tone="dim">
-          {when === null || !last
+          {when === null
             ? t("page.lastSessionNever")
-            : t("page.lastSession", {
-                when: formatRelativeDay(when, now),
-                time: formatPlaytime(sessionSeconds(last, now)),
-              })}
+            : last
+              ? t("page.lastSession", {
+                  when: formatRelativeDay(when, now),
+                  time: formatPlaytime(sessionSeconds(last, now)),
+                })
+              : t("page.lastSessionDay", { when: formatRelativeDay(when, now) })}
         </Readout>
         {noPalette && <Readout tone="dim">{t("page.noPalette")}</Readout>}
       </div>

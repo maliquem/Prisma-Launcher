@@ -64,7 +64,10 @@ export interface GameDetail extends Game {
   text: Partial<Record<Field, string>>;
   art: Partial<Record<ArtKind, ArtFile>>;
   palette: Palette | null;
+  /** As do último mês (ou as 10 mais recentes, se forem menos); para o gráfico. */
   sessions: SessionInfo[];
+  /** Total de sessões do jogo. */
+  sessionCount: number;
   overrides: Record<string, string>;
 }
 

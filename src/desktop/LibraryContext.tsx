@@ -163,6 +163,8 @@ export function LibraryProvider({
   }, [mode, gridFiltersVisible, save]);
 
   const closeFilters = useCallback(() => setPopover(false), []);
+  /** Identidade estável: a página do jogo a usa em efeitos. */
+  const closePage = useCallback(() => setState((s) => ({ ...s, pageOpen: false })), []);
 
   const api = useMemo<LibraryApi>(
     () => ({
@@ -191,7 +193,7 @@ export function LibraryProvider({
       select: (selectedId) => setState((s) => ({ ...s, selectedId })),
       openPage: (id) =>
         setState((s) => ({ ...s, selectedId: id, pageOpen: true })),
-      closePage: () => setState((s) => ({ ...s, pageOpen: false })),
+      closePage,
       searchRef,
       openSettings: onOpenSettings,
       addGame: onAddGame,
@@ -211,6 +213,7 @@ export function LibraryProvider({
       popover,
       toggleFilters,
       closeFilters,
+      closePage,
       patchFilters,
       onOpenSettings,
       onAddGame,

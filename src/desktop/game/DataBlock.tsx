@@ -25,45 +25,55 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  */
 export default function DataBlock({ game }: { game: GameDetail }) {
   const t = useT();
-  const dash = "—";
   const tone =
     game.metadataState === "done"
       ? "secondary"
       : game.metadataState === "needs_confirm"
         ? "tertiary"
         : "dim";
+  const rows: { key: string; label: string; value: ReactNode }[] = [];
+  const add = (key: string, label: string, value: ReactNode) => rows.push({ key, label, value });
+  if (game.text.developer) add("dev", t("data.studio"), game.text.developer);
+  if (game.text.release_date) add("rel", t("data.release"), game.text.release_date);
+  add("src", t("data.source"), <span className="mono">{t(`source.${game.source}`)}</span>);
+  add(
+    "meta",
+    t("data.metadata"),
+    <span className="mono data-meta" data-tone={tone}>
+      {t(META_KEY[game.metadataState])}
+    </span>,
+  );
+  if (game.tags.length > 0) {
+    add(
+      "tags",
+      t("data.tags"),
+      <span className="data-tags">
+        {game.tags.map((tag) => (
+          <span key={tag} className="data-tag mono">
+            {tag}
+          </span>
+        ))}
+      </span>,
+    );
+  }
+  if (game.installDir) {
+    add(
+      "dir",
+      t("data.folder"),
+      <span className="data-folder" title={game.installDir}>
+        {game.installDir}
+      </span>,
+    );
+  }
   return (
     <section>
       <SectionTitle n="03">{t("section.data")}</SectionTitle>
       <dl className="data-list">
-        <Row label={t("data.studio")}>{game.text.developer || dash}</Row>
-        <Row label={t("data.release")}>{game.text.release_date || dash}</Row>
-        <Row label={t("data.source")}>
-          <span className="mono">{t(`source.${game.source}`)}</span>
-        </Row>
-        <Row label={t("data.metadata")}>
-          <span className="mono data-meta" data-tone={tone}>
-            {t(META_KEY[game.metadataState])}
-          </span>
-        </Row>
-        <Row label={t("data.tags")}>
-          {game.tags.length === 0 ? (
-            dash
-          ) : (
-            <span className="data-tags">
-              {game.tags.map((tag) => (
-                <span key={tag} className="data-tag mono">
-                  {tag}
-                </span>
-              ))}
-            </span>
-          )}
-        </Row>
-        <Row label={t("data.folder")}>
-          <span className="data-folder" title={game.installDir}>
-            {game.installDir || dash}
-          </span>
-        </Row>
+        {rows.map((r) => (
+          <Row key={r.key} label={r.label}>
+            {r.value}
+          </Row>
+        ))}
       </dl>
     </section>
   );

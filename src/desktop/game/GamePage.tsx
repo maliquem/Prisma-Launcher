@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
@@ -16,6 +16,7 @@ import Hero from "./Hero";
 import PrismaBar from "./PrismaBar";
 import SectionTitle from "./SectionTitle";
 import SessionsChart from "./SessionsChart";
+import { last30Days } from "./sessions";
 import StatBlocks from "./StatBlocks";
 import "./game.css";
 
@@ -46,6 +47,19 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
 
   const detail = game.data;
   const installed = detail?.installed ?? false;
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
+  /** Um lançamento por vez: vale para o botão e para o Enter. */
+  const play = useCallback(() => {
+    if (busyRef.current || !installed) return;
+    busyRef.current = true;
+    setBusy(true);
+    void launch(id).finally(() => {
+      busyRef.current = false;
+      setBusy(false);
+    });
+  }, [id, installed, launch]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -55,9 +69,10 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
       if (e.key === "Enter" && !e.ctrlKey) {
         // Enter num botão ou link aciona o próprio controle.
         if (target?.closest("button, a, summary")) return;
-        if (!installed) return;
         e.preventDefault();
-        void launch(id);
+        // Segurar Enter não lança de novo.
+        if (e.repeat) return;
+        play();
       } else if ((e.key === "Escape" || e.key === "Backspace") && onBack) {
         e.preventDefault();
         onBack();
@@ -65,12 +80,14 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [id, installed, launch, onBack]);
+  }, [play, onBack]);
 
   // Aberta da Grade: leva o foco para a página, para o teclado seguir valendo.
+  const hasBack = useRef(false);
+  hasBack.current = onBack !== undefined;
   useEffect(() => {
-    if (onBack) rootRef.current?.focus({ preventScroll: true });
-  }, [onBack, id]);
+    if (hasBack.current) rootRef.current?.focus({ preventScroll: true });
+  }, [id]);
 
   const fade = reduce ? { duration: 0 } : { duration: 0.15 };
   const coverThumb = lib.games.find((g) => g.id === id)?.coverThumb ?? null;
@@ -81,20 +98,23 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
   } else if (!detail) {
     body = <p className="page-error mono">{errorText(game.error)}</p>;
   } else {
+    const hasChart = last30Days(detail.sessions, Math.floor(Date.now() / 1000)).some((x) => x > 0);
     const noPalette = colorMode === "game" && !(detail.palette && detail.palette.length >= 2);
     body = (
       <>
         <Hero game={detail} coverThumb={coverThumb} onBack={onBack} />
         <div className="page-body">
-          <ActionRow game={detail} noPalette={noPalette} />
+          <ActionRow game={detail} noPalette={noPalette} busy={busy} onPlay={play} />
           <PrismaBar />
           <StatBlocks game={detail} />
           <div className="page-columns">
             <div className="page-col">
-              <section>
-                <SectionTitle n="01">{t("section.sessions")}</SectionTitle>
-                <SessionsChart sessions={detail.sessions} />
-              </section>
+              {hasChart && (
+                <section>
+                  <SectionTitle n="01">{t("section.sessions")}</SectionTitle>
+                  <SessionsChart sessions={detail.sessions} />
+                </section>
+              )}
               <About game={detail} />
             </div>
             <div className="page-col">

@@ -75,6 +75,45 @@ impl Sessions {
         })
     }
 
+    /// Sessões iniciadas a partir de `since` e, se forem menos de `min`, completa com as
+    /// `min` mais recentes. Da mais recente para a mais antiga.
+    pub fn window(
+        db: &Db,
+        game_id: i64,
+        since: i64,
+        min: usize,
+    ) -> Result<Vec<SessionInfo>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT id, started_at, ended_at, last_seen_at - started_at FROM play_sessions
+                 WHERE game_id = ?1 AND (started_at >= ?2 OR id IN (
+                     SELECT id FROM play_sessions WHERE game_id = ?1
+                     ORDER BY started_at DESC, id DESC LIMIT ?3))
+                 ORDER BY started_at DESC, id DESC",
+            )?
+            .query_map(params![game_id, since, min as i64], |r| {
+                Ok(SessionInfo {
+                    id: r.get(0)?,
+                    started_at: r.get(1)?,
+                    ended_at: r.get(2)?,
+                    seconds: r.get(3)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    /// Total de sessões do jogo.
+    pub fn count(db: &Db, game_id: i64) -> Result<i64, DbError> {
+        db.with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM play_sessions WHERE game_id = ?1",
+                params![game_id],
+                |r| r.get(0),
+            )
+        })
+    }
+
     /// Janelas `(início, fim)` de todas as sessões do jogo; a aberta termina em `now`.
     pub fn windows(db: &Db, game_id: i64, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
         db.with(|c| {

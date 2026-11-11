@@ -4,7 +4,6 @@ import { getLang, useT } from "../../data/i18n";
 import { useAchievements } from "../../data/queries";
 import type { GameDetail } from "../../data/types";
 import Chamfer from "../../ui/Chamfer";
-import { sessionSeconds } from "./sessions";
 
 function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -20,10 +19,8 @@ function Block({ label, children }: { label: string; children: ReactNode }) {
 export default function StatBlocks({ game }: { game: GameDetail }) {
   const t = useT();
   const ach = useAchievements(game.id).data;
-  const now = Math.floor(Date.now() / 1000);
-  const n = game.sessions.length;
-  const avg =
-    n === 0 ? null : game.sessions.reduce((sum, s) => sum + sessionSeconds(s, now), 0) / n;
+  const n = game.sessionCount;
+  const avg = n === 0 ? null : game.playtimeSecs / n;
 
   return (
     <div className="stat-blocks">
