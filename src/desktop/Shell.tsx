@@ -3,31 +3,38 @@ import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
 import { ToastProvider, useToast } from "../ui/Toast";
 import Filters from "./Filters";
+import DetailView from "./detail/DetailView";
+import GamePage from "./game/GamePage";
 import GridView from "./grid/GridView";
-import Skeleton from "../ui/Skeleton";
+import { MotionConfig } from "motion/react";
 import { LibraryProvider, useLibrary } from "./LibraryContext";
 import StatusBar from "./StatusBar";
 import TopBar from "./TopBar";
 import "./shell.css";
 
 /**
- * Área central: a Grade (Task 6); o Detalhe e a página do jogo vêm na Task 7.
- * No Detalhe, por enquanto só mostra o carregamento.
+ * Área central: o Detalhe (lista e página), a página aberta da Grade (com VOLTAR) ou a Grade.
  */
 function LibraryArea() {
   const t = useT();
   const lib = useLibrary();
+  const { closePage } = lib;
+  const selectedId = lib.state.selectedId;
+  let body;
+  if (lib.mode === "detail") {
+    body = <DetailView />;
+  } else if (lib.state.pageOpen && selectedId !== null) {
+    body = <GamePage id={selectedId} onBack={closePage} />;
+  } else {
+    body = <GridView />;
+  }
   return (
     <main
       className="library-area"
       data-mode={lib.mode}
       aria-label={t("library.area")}
     >
-      {lib.mode === "grid" ? (
-        <GridView />
-      ) : (
-        lib.isLoading && <Skeleton height={120} />
-      )}
+      {body}
     </main>
   );
 }
@@ -95,15 +102,23 @@ function ShellInner() {
 export default function Shell({
   onOpenSettings,
   onAddGame,
+  onEditGame,
 }: {
   onOpenSettings?: () => void;
   onAddGame?: () => void;
+  onEditGame?: (id: number) => void;
 }) {
   return (
-    <ToastProvider>
-      <LibraryProvider onOpenSettings={onOpenSettings} onAddGame={onAddGame}>
-        <ShellInner />
-      </LibraryProvider>
-    </ToastProvider>
+    <MotionConfig reducedMotion="user">
+      <ToastProvider>
+        <LibraryProvider
+          onOpenSettings={onOpenSettings}
+          onAddGame={onAddGame}
+          onEditGame={onEditGame}
+        >
+          <ShellInner />
+        </LibraryProvider>
+      </ToastProvider>
+    </MotionConfig>
   );
 }

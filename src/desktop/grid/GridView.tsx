@@ -95,6 +95,16 @@ export default function GridView() {
     [visible, select, virtualizer, cols],
   );
 
+  // Voltando da página do jogo, o foco volta para a grade, na capa selecionada.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || contentWidth === 0) return;
+    restored.current = true;
+    if (selectedId === null || selectedIndex < 0) return;
+    scrollRef.current?.focus({ preventScroll: true });
+    virtualizer.scrollToIndex(Math.floor(selectedIndex / cols), { align: "center" });
+  }, [contentWidth, selectedId, selectedIndex, cols, virtualizer]);
+
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (visible.length === 0) return;
     const cur = selectedIndex;

@@ -67,6 +67,8 @@ export interface LibraryApi {
   /** Pontos de entrada das Tasks 9 e 10. Sem tela por enquanto. */
   openSettings: () => void;
   addGame: () => void;
+  /** Ponto de entrada da Task 9 (diálogo de edição do jogo). */
+  editGame: (id: number) => void;
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null);
@@ -87,10 +89,12 @@ export function LibraryProvider({
   children,
   onOpenSettings = noop,
   onAddGame = noop,
+  onEditGame = noop,
 }: {
   children: ReactNode;
   onOpenSettings?: () => void;
   onAddGame?: () => void;
+  onEditGame?: (id: number) => void;
 }) {
   const gamesQuery = useGames();
   const modeSetting = useSetting(MODE_KEY, "grid");
@@ -191,6 +195,7 @@ export function LibraryProvider({
       searchRef,
       openSettings: onOpenSettings,
       addGame: onAddGame,
+      editGame: onEditGame,
     }),
     [
       games,
@@ -209,6 +214,7 @@ export function LibraryProvider({
       patchFilters,
       onOpenSettings,
       onAddGame,
+      onEditGame,
     ],
   );
 

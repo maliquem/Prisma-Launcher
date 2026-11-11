@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
@@ -18,6 +18,9 @@ interface Props {
 
 function CoverCardBase({ game, selected, width, height, onSelect, onOpen }: Props) {
   const t = useT();
+  // Miniatura que não carrega (arquivo sumiu, corrompido): cai na capa gerada.
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [game.coverThumb]);
   return (
     <div
       className="cover-card"
@@ -35,8 +38,14 @@ function CoverCardBase({ game, selected, width, height, onSelect, onOpen }: Prop
         className="cover-art chamfer-sm"
         style={{ width, height }}
       >
-        {game.coverThumb ? (
-          <img src={assetUrl(game.coverThumb)} alt="" loading="lazy" draggable={false} />
+        {game.coverThumb && !broken ? (
+          <img
+            src={assetUrl(game.coverThumb)}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            onError={() => setBroken(true)}
+          />
         ) : (
           <GeneratedCover name={game.name} />
         )}

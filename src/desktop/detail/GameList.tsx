@@ -1,0 +1,128 @@
+import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { assetUrl } from "../../data/assets";
+import { formatPlaytime } from "../../data/format";
+import { useT } from "../../data/i18n";
+import { useGame, useSetting } from "../../data/queries";
+import { GameColorScope } from "../../data/theme";
+import type { GameSummary } from "../../data/types";
+import { initials } from "../../ui/GeneratedCover";
+import { COLOR_MODE_KEY } from "../game/GamePage";
+import { useLibrary } from "../LibraryContext";
+
+type Row =
+  | { kind: "header"; key: string; label: string; count: number }
+  | { kind: "game"; key: string; game: GameSummary };
+
+const ROW_H = 30;
+const HEADER_H = 28;
+
+function Icon({ game }: { game: GameSummary }) {
+  const src = assetUrl(game.iconThumb);
+  return src ? (
+    <img className="list-icon" src={src} alt="" width={18} height={18} draggable={false} />
+  ) : (
+    <span className="list-icon list-initials mono" aria-hidden>
+      {initials(game.name)}
+    </span>
+  );
+}
+
+/** Lista de 180 px do modo Detalhe: INSTALADOS e NÃO INSTALADOS, virtualizada. */
+export default function GameList() {
+  const t = useT();
+  const lib = useLibrary();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedId = lib.state.selectedId;
+  const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game";
+  // Mesma consulta da página: o destaque da lista usa as cores do jogo selecionado.
+  const palette = useGame(selectedId).data?.palette;
+
+  const { rows, ordered } = useMemo(() => {
+    const inst = lib.visible.filter((g) => g.installed);
+    const not = lib.visible.filter((g) => !g.installed);
+    const rows: Row[] = [];
+    if (inst.length > 0) {
+      rows.push({ kind: "header", key: "h-inst", label: t("list.installed"), count: inst.length });
+      for (const g of inst) rows.push({ kind: "game", key: `g-${g.id}`, game: g });
+    }
+    if (not.length > 0) {
+      rows.push({ kind: "header", key: "h-not", label: t("list.notInstalled"), count: not.length });
+      for (const g of not) rows.push({ kind: "game", key: `g-${g.id}`, game: g });
+    }
+    return { rows, ordered: [...inst, ...not] };
+  }, [lib.visible, t]);
+
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (i) => (rows[i].kind === "header" ? HEADER_H : ROW_H),
+    overscan: 8,
+  });
+
+  function move(delta: number) {
+    if (ordered.length === 0) return;
+    const cur = ordered.findIndex((g) => g.id === selectedId);
+    const next = Math.max(0, Math.min(ordered.length - 1, cur < 0 ? 0 : cur + delta));
+    const g = ordered[next];
+    lib.select(g.id);
+    const rowIndex = rows.findIndex((r) => r.kind === "game" && r.game.id === g.id);
+    if (rowIndex >= 0) virtualizer.scrollToIndex(rowIndex, { align: "auto" });
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "ArrowDown") move(1);
+    else if (e.key === "ArrowUp") move(-1);
+    else if (e.key === "Home") move(-ordered.length);
+    else if (e.key === "End") move(ordered.length);
+    else return;
+    e.preventDefault();
+  }
+
+  return (
+    <GameColorScope palette={palette} enabled={colorMode}>
+      <div
+        ref={scrollRef}
+        className="game-list"
+        role="listbox"
+        tabIndex={0}
+        aria-label={t("list.label")}
+        onKeyDown={onKeyDown}
+      >
+        <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          {virtualizer.getVirtualItems().map((v) => {
+            const row = rows[v.index];
+            const style = { height: v.size, transform: `translateY(${v.start}px)` };
+            if (row.kind === "header") {
+              return (
+                <div key={row.key} className="list-header mono" style={style}>
+                  <span>{row.label}</span>
+                  <span>{row.count}</span>
+                </div>
+              );
+            }
+            const g = row.game;
+            const selected = g.id === selectedId;
+            return (
+              <div
+                key={row.key}
+                className="list-row tx-color"
+                role="option"
+                aria-selected={selected}
+                data-selected={selected}
+                data-installed={g.installed}
+                style={style}
+                title={g.name}
+                onClick={() => lib.select(g.id)}
+              >
+                <Icon game={g} />
+                <span className="list-name">{g.name}</span>
+                <span className="list-hours mono">{formatPlaytime(g.playtimeSecs)}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </GameColorScope>
+  );
+}

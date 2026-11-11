@@ -21,6 +21,8 @@ export default function StatusBar() {
   const ready = lib.games.filter((g) => g.metadataState !== "pending").length;
   const failed = Object.keys(activity.importFailures) as SourceId[];
   const sel = lib.selectedGame;
+  // No Detalhe e na página aberta da Grade, Enter joga; na Grade, abre a página.
+  const onPage = lib.mode === "detail" || lib.state.pageOpen;
 
   return (
     <footer className="statusbar">
@@ -84,9 +86,11 @@ export default function StatusBar() {
       <div className="topbar-spacer" />
       {sel && (
         <Readout>
-          {sel.installed
-            ? t("status.selectedPlay", { name: sel.name })
-            : t("status.selected", { name: sel.name })}
+          {onPage
+            ? t(sel.installed ? "status.selectedPlay" : "status.selected", { name: sel.name })
+            : t(sel.installed ? "status.selectedOpen" : "status.selectedOpenOnly", {
+                name: sel.name,
+              })}
         </Readout>
       )}
     </footer>

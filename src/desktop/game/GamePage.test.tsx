@@ -1,0 +1,306 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { GameDetail, GameSummary, PrismaInvite, PrismaStatus } from "../../data/types";
+import { resetActivity, updateActivity } from "../../data/activity";
+import { setLang } from "../../data/i18n";
+
+const store = new Map<string, string>();
+let detail: GameDetail;
+let prisma: PrismaStatus;
+let launchImpl: () => Promise<void>;
+let inviteImpl: () => Promise<PrismaInvite>;
+
+vi.mock("../../data/api", () => ({
+  listGames: vi.fn(async () => [summary(detail)]),
+  getGame: vi.fn(async () => detail),
+  getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
+  getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
+  setSetting: vi.fn(async () => {}),
+  listCollections: vi.fn(async () => []),
+  prismaStatus: vi.fn(async () => prisma),
+  prismaLearnMore: vi.fn(async () => {}),
+  launchGame: vi.fn(() => launchImpl()),
+  setFavorite: vi.fn(async () => {}),
+  prismaOpenPage: vi.fn(async () => {}),
+  prismaSaveReplay: vi.fn(async () => {}),
+  prismaShareInvite: vi.fn(() => inviteImpl()),
+}));
+
+vi.mock("../../data/assets", () => ({
+  assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
+}));
+
+import * as api from "../../data/api";
+import Shell from "../Shell";
+import { ToastProvider } from "../../ui/Toast";
+import { LibraryProvider } from "../LibraryContext";
+import GamePage from "./GamePage";
+
+function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
+  return {
+    id: 1,
+    source: "steam",
+    sourceId: "1",
+    name: "Hollow Tide",
+    installDir: "C:\\Jogos\\Hollow",
+    launch: { kind: "uri", uri: "x" },
+    installed: true,
+    hidden: false,
+    favorite: false,
+    addedAt: 1_700_000_000,
+    lastPlayed: null,
+    metadataState: "done",
+    playtimeSecs: 7200,
+    tags: ["rpg"],
+    collections: [],
+    text: { description: "Um mar escuro.", developer: "Estúdio X", release_date: "2021-05-04" },
+    art: {},
+    palette: null,
+    sessions: [],
+    overrides: {},
+    ...p,
+  };
+}
+
+function summary(d: GameDetail): GameSummary {
+  return { ...d, coverThumb: null, iconThumb: null };
+}
+
+function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => void } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <LibraryProvider onEditGame={props.onEditGame}>
+          <GamePage id={1} onBack={props.onBack} />
+        </LibraryProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  setLang("pt-BR");
+  store.clear();
+  resetActivity();
+  vi.clearAllMocks();
+  detail = makeDetail();
+  prisma = { installed: true, connected: true, appVersion: "0.16", caps: [] };
+  launchImpl = async () => {};
+  inviteImpl = async () => ({ code: "ABC-123", link: "https://prisma.example/i/abc" });
+});
+
+const playButton = () => screen.getByTestId("play-button");
+
+describe("GamePage: jogar", () => {
+  it("fica ocupado até a resposta do launchGame", async () => {
+    let done!: () => void;
+    launchImpl = () => new Promise<void>((r) => (done = r));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    await waitFor(() => expect(playButton()).toBeDisabled());
+    expect(api.launchGame).toHaveBeenCalledWith(1);
+    await act(async () => done());
+    await waitFor(() => expect(playButton()).not.toBeDisabled());
+  });
+
+  it("falha mostra error.launch_failed traduzido e reabilita o botão", async () => {
+    launchImpl = () => Promise.reject({ code: "launch_failed", params: { message: "x" } });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    expect(await screen.findByText("Não foi possível abrir o jogo.")).toBeInTheDocument();
+    await waitFor(() => expect(playButton()).not.toBeDisabled());
+  });
+
+  it("Enter joga e Esc volta quando há onBack", async () => {
+    const onBack = vi.fn();
+    renderPage({ onBack });
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onBack).toHaveBeenCalled();
+    expect(screen.getByText("← VOLTAR")).toBeInTheDocument();
+  });
+
+  it("sem onBack não mostra VOLTAR", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.queryByText("← VOLTAR")).toBeNull();
+  });
+});
+
+describe("GamePage: launchTimedOut", () => {
+  it("o evento do jogo mostra um aviso (Detalhe dentro da casca)", async () => {
+    store.set("ui.library_mode", "detail");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Shell />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    act(() => updateActivity((s) => ({ ...s, launchTimedOut: [1] })));
+    expect(await screen.findByText("Hollow Tide demorou para abrir.")).toBeInTheDocument();
+  });
+});
+
+describe("GamePage: atalho na barra de status", () => {
+  it("no Detalhe, Enter joga", async () => {
+    store.set("ui.library_mode", "detail");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Shell />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Hollow Tide · Enter joga")).toBeInTheDocument();
+  });
+});
+
+describe("GamePage: barra do Prisma", () => {
+  it("não aparece sem conexão", async () => {
+    prisma = { installed: true, connected: false, appVersion: null, caps: ["page.meter"] };
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    await waitFor(() => expect(api.prismaStatus).toHaveBeenCalled());
+    expect(screen.queryByTestId("prisma-bar")).toBeNull();
+  });
+
+  it("mostra só os botões das capacidades anunciadas", async () => {
+    prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["page.meter", "save_replay"] };
+    renderPage();
+    expect(await screen.findByRole("button", { name: /MEDIDOR/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /REPLAY/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /COMPARTILHAR/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /PERFIL/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /MEDIDOR/ }));
+    expect(api.prismaOpenPage).toHaveBeenCalledWith("meter");
+    fireEvent.click(screen.getByRole("button", { name: /REPLAY/ }));
+    expect(api.prismaSaveReplay).toHaveBeenCalled();
+  });
+
+  it("perfil abre game_profile", async () => {
+    prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["page.game_profile"] };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /PERFIL/ }));
+    expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile");
+  });
+});
+
+describe("GamePage: convite", () => {
+  beforeEach(() => {
+    prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["share_invite"] };
+  });
+
+  it("mostra o código e o link, com botão de copiar", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    expect(await screen.findByText("ABC-123")).toBeInTheDocument();
+    expect(screen.getByText("https://prisma.example/i/abc")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "COPIAR Link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://prisma.example/i/abc"));
+    expect(await screen.findByText("COPIADO")).toBeInTheDocument();
+  });
+
+  it("falha ao copiar mostra um aviso", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn(async () => Promise.reject(new Error("no"))) },
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "COPIAR Código" }));
+    expect(await screen.findByText("Não foi possível copiar.")).toBeInTheDocument();
+  });
+
+  it("prisma_failed mostra o motivo traduzido", async () => {
+    inviteImpl = () => Promise.reject({ code: "prisma_failed", params: { reason: "timeout" } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    expect(await screen.findByText("O Prisma falhou: timeout")).toBeInTheDocument();
+  });
+
+  it("pode ser fechado durante a espera", async () => {
+    inviteImpl = () => new Promise<PrismaInvite>(() => {});
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText(/Gerando o convite/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("GamePage: cor do jogo", () => {
+  it("com paleta, as variáveis valem só dentro da página", async () => {
+    store.set("ui.color_mode", "game");
+    detail = makeDetail({ palette: ["#aa3311", "#22aa88", "#ccbb22"] });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    const scope = document.querySelector('[data-game-color="on"]') as HTMLElement;
+    expect(scope).not.toBeNull();
+    expect(scope.style.getPropertyValue("--primary")).not.toBe("");
+    expect(document.documentElement.style.getPropertyValue("--primary")).toBe("");
+    expect(screen.queryByText(/ARTE SEM COR SUFICIENTE/)).toBeNull();
+  });
+
+  it("sem paleta mostra a leitura ARTE SEM COR SUFICIENTE", async () => {
+    store.set("ui.color_mode", "game");
+    renderPage();
+    expect(
+      await screen.findByText("ARTE SEM COR SUFICIENTE · USANDO SUA PALETA"),
+    ).toBeInTheDocument();
+    expect(document.querySelector('[data-game-color="on"]')).toBeNull();
+  });
+
+  it("no modo Minha paleta nada muda, mesmo com paleta", async () => {
+    detail = makeDetail({ palette: ["#aa3311", "#22aa88", "#ccbb22"] });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(document.querySelector('[data-game-color="on"]')).toBeNull();
+    expect(screen.queryByText(/ARTE SEM COR SUFICIENTE/)).toBeNull();
+  });
+});
+
+describe("GamePage: favorito e dados", () => {
+  it("alterna com setFavorite e atualiza a lista sem recarregar a página", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    await waitFor(() => expect(api.listGames).toHaveBeenCalled());
+    const before = vi.mocked(api.listGames).mock.calls.length;
+    detail = makeDetail({ favorite: true });
+    const fav = screen.getByRole("button", { name: "Favorito" });
+    expect(fav).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(fav);
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledWith(1, true));
+    expect(screen.getByRole("button", { name: "Favorito" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(vi.mocked(api.listGames).mock.calls.length).toBeGreaterThan(before));
+    // A página não voltou ao carregamento.
+    expect(screen.getByRole("heading", { name: "Hollow Tide" })).toBeInTheDocument();
+  });
+
+  it("Editar chama o callback do contexto", async () => {
+    const onEditGame = vi.fn();
+    renderPage({ onEditGame });
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    expect(onEditGame).toHaveBeenCalledWith(1);
+  });
+
+  it("mostra dados, sobre e os quatro blocos", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.getByText("Estúdio X")).toBeInTheDocument();
+    expect(screen.getByText("Um mar escuro.")).toBeInTheDocument();
+    expect(screen.getByText("C:\\Jogos\\Hollow")).toBeInTheDocument();
+    expect(screen.getAllByTestId("stat-block")).toHaveLength(4);
+    expect(screen.getByText("ADICIONADO EM")).toBeInTheDocument();
+    expect(screen.getByTestId("sessions-chart").children).toHaveLength(30);
+  });
+});

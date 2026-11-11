@@ -1,0 +1,43 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { GameSummary } from "../../data/types";
+
+vi.mock("../../data/assets", () => ({
+  assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
+}));
+
+import CoverCard from "./CoverCard";
+
+const game: GameSummary = {
+  id: 1,
+  source: "steam",
+  sourceId: "1",
+  name: "Hollow Tide",
+  installDir: "",
+  launch: { kind: "uri", uri: "x" },
+  installed: true,
+  hidden: false,
+  favorite: false,
+  addedAt: 0,
+  lastPlayed: null,
+  metadataState: "done",
+  playtimeSecs: 0,
+  tags: [],
+  collections: [],
+  coverThumb: "C:\\thumbs\\a.jpg",
+  iconThumb: null,
+};
+
+describe("CoverCard", () => {
+  it("cai na capa gerada quando a miniatura falha ao carregar", () => {
+    const { container } = render(
+      <CoverCard game={game} selected={false} width={120} height={180} onSelect={() => {}} onOpen={() => {}} />,
+    );
+    const img = container.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(screen.queryByTestId("generated-cover")).toBeNull();
+    fireEvent.error(img as HTMLImageElement);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByTestId("generated-cover")).toBeInTheDocument();
+  });
+});
