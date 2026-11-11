@@ -26,6 +26,7 @@ import { ToastProvider } from "../../ui/Toast";
 import { LibraryProvider } from "../LibraryContext";
 import GridView from "./GridView";
 import { gridLayout } from "./layout";
+import { resetLaunches } from "./useLaunch";
 
 function game(p: Partial<GameSummary>): GameSummary {
   return {
@@ -90,6 +91,7 @@ beforeEach(() => {
   store.clear();
   games = [];
   resetActivity();
+  resetLaunches();
   vi.clearAllMocks();
   size(1280, 800);
   vi.stubGlobal(
@@ -218,5 +220,42 @@ describe("GridView", () => {
     expect(selected()[0]).toContain("Aaa");
     fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
     expect(api.launchGame).toHaveBeenCalledWith(1);
+  });
+
+  it("duplo clique no JOGAR da faixa lança uma vez só e mostra ocupado", async () => {
+    let finish!: () => void;
+    vi.mocked(api.launchGame).mockImplementationOnce(
+      () => new Promise<void>((r) => (finish = r)),
+    );
+    games = [game({ id: 7, name: "Zeta", lastPlayed: 1000 })];
+    renderGrid();
+    await screen.findByTestId("continue-strip");
+    const button = screen.getByRole("button", { name: "▶ JOGAR" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(api.launchGame).toHaveBeenCalledTimes(1);
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveTextContent("ABRINDO…");
+    await act(async () => finish());
+    await waitFor(() => expect(button).toHaveTextContent("▶ JOGAR"));
+    fireEvent.click(button);
+    expect(api.launchGame).toHaveBeenCalledTimes(2);
+  });
+
+  it("Ctrl+Enter repetido ou segurado lança uma vez só", async () => {
+    let finish!: () => void;
+    vi.mocked(api.launchGame).mockImplementationOnce(
+      () => new Promise<void>((r) => (finish = r)),
+    );
+    games = [game({ id: 1, name: "Aaa" })];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    const grid = screen.getByRole("grid");
+    fireEvent.keyDown(grid, { key: "Home" });
+    fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true, repeat: true });
+    fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
+    expect(api.launchGame).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
   });
 });

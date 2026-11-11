@@ -1,16 +1,58 @@
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useToast } from "../../ui/Toast";
 
-/** Abre o jogo; se falhar, mostra o erro num aviso. A promessa termina com a resposta (nunca rejeita). */
+// Lançamentos em voo, por jogo. Compartilhado por todos os pontos de lançamento (página, faixa
+// "continuar jogando", Ctrl+Enter na Grade): um segundo pedido do mesmo jogo antes da resposta
+// recebe a mesma promessa e não chama o núcleo de novo.
+const inFlight = new Map<number, Promise<void>>();
+const listeners = new Set<() => void>();
+
+function notify() {
+  listeners.forEach((l) => l());
+}
+
+function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** Se há um lançamento deste jogo esperando resposta do núcleo. */
+export function useLaunching(id: number | null): boolean {
+  const get = () => id !== null && inFlight.has(id);
+  return useSyncExternalStore(subscribe, get, get);
+}
+
+/** Só para testes: esquece os lançamentos em voo. */
+export function resetLaunches(): void {
+  inFlight.clear();
+  notify();
+}
+
+/**
+ * Abre o jogo; se falhar, mostra o erro num aviso. A promessa termina com a resposta (nunca
+ * rejeita). Um lançamento por jogo de cada vez: repetir antes da resposta não abre de novo.
+ */
 export function useLaunch(): (id: number) => Promise<void> {
   const toast = useToast();
   return useCallback(
-    (id: number) =>
-      api.launchGame(id).catch((e: unknown) => {
-        toast.show(errorText(e), { tone: "error" });
-      }),
+    (id: number) => {
+      const running = inFlight.get(id);
+      if (running) return running;
+      const p = api
+        .launchGame(id)
+        .catch((e: unknown) => {
+          toast.show(errorText(e), { tone: "error" });
+        })
+        .finally(() => {
+          inFlight.delete(id);
+          notify();
+        });
+      inFlight.set(id, p);
+      notify();
+      return p;
+    },
     [toast],
   );
 }

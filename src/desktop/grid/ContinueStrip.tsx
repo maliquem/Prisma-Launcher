@@ -4,6 +4,7 @@ import { useT } from "../../data/i18n";
 import type { GameSummary } from "../../data/types";
 import Chamfer from "../../ui/Chamfer";
 import { CornerButton } from "../../ui/Corners";
+import { useLaunching } from "./useLaunch";
 
 /** Faixa "continuar jogando": o jogo instalado jogado mais recentemente. */
 export default function ContinueStrip({
@@ -14,6 +15,7 @@ export default function ContinueStrip({
   onPlay: (id: number) => void;
 }) {
   const t = useT();
+  const busy = useLaunching(game.id);
   const art = assetUrl(game.coverThumb);
   const when =
     game.lastPlayed === null
@@ -43,9 +45,11 @@ export default function ContinueStrip({
       </div>
       <CornerButton
         className="continue-play chamfer-lg mono"
+        aria-busy={busy}
+        aria-disabled={busy}
         onClick={() => onPlay(game.id)}
       >
-        {t("grid.play")}
+        {busy ? t("page.busy") : t("grid.play")}
       </CornerButton>
     </Chamfer>
   );

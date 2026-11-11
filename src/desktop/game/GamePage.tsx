@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useGame, useSetting } from "../../data/queries";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import Skeleton from "../../ui/Skeleton";
-import { useLaunch } from "../grid/useLaunch";
+import { useLaunch, useLaunching } from "../grid/useLaunch";
 import { useLibrary } from "../LibraryContext";
 import AchievementsSection from "./AchievementsSection";
 import About from "./About";
@@ -45,18 +45,12 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
 
   const detail = game.data;
   const installed = detail?.installed ?? false;
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
+  const busy = useLaunching(id);
 
-  /** Um lançamento por vez: vale para o botão e para o Enter. */
+  /** Um lançamento por vez (a guarda fica em `useLaunch`): vale para o botão e para o Enter. */
   const play = useCallback(() => {
-    if (busyRef.current || !installed) return;
-    busyRef.current = true;
-    setBusy(true);
-    void launch(id).finally(() => {
-      busyRef.current = false;
-      setBusy(false);
-    });
+    if (!installed) return;
+    void launch(id);
   }, [id, installed, launch]);
 
   useEffect(() => {

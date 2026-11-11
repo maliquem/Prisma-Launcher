@@ -136,7 +136,9 @@ export default function GridView() {
         const g = visible[cur];
         if (!g) return;
         e.preventDefault();
-        if (e.ctrlKey || e.metaKey) launch(g.id);
+        // Segurar a tecla não lança nem abre de novo.
+        if (e.repeat) return;
+        if (e.ctrlKey || e.metaKey) void launch(g.id);
         else openPage(g.id);
         return;
       }

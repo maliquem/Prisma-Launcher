@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameDetail, GameSummary, PrismaInvite, PrismaStatus } from "../../data/types";
 import { resetActivity, updateActivity } from "../../data/activity";
 import { setLang } from "../../data/i18n";
+import { resetLaunches } from "../grid/useLaunch";
 
 const store = new Map<string, string>();
 let detail: GameDetail;
@@ -88,6 +89,7 @@ beforeEach(() => {
   setLang("pt-BR");
   store.clear();
   resetActivity();
+  resetLaunches();
   vi.clearAllMocks();
   detail = makeDetail();
   prisma = { installed: true, connected: true, appVersion: "0.16", caps: [] };
