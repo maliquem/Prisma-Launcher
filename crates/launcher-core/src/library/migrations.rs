@@ -1,11 +1,11 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2];
 
-const V1: &str = "
+pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
   name TEXT NOT NULL, install_dir TEXT NOT NULL, launch TEXT NOT NULL,
   installed INTEGER NOT NULL DEFAULT 1, hidden INTEGER NOT NULL DEFAULT 0, favorite INTEGER NOT NULL DEFAULT 0,
@@ -26,6 +26,18 @@ CREATE TABLE game_tags (game_id INTEGER NOT NULL REFERENCES games(id), tag_id IN
 CREATE TABLE collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
 CREATE TABLE collection_games (collection_id INTEGER NOT NULL REFERENCES collections(id), game_id INTEGER NOT NULL REFERENCES games(id), PRIMARY KEY(collection_id, game_id));
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+";
+
+const V2: &str = "
+ALTER TABLE media ADD COLUMN palette TEXT;
+CREATE TABLE achievements (game_id INTEGER NOT NULL REFERENCES games(id), source TEXT NOT NULL,
+  api_name TEXT NOT NULL, ord INTEGER NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL,
+  hidden INTEGER NOT NULL, icon_url TEXT, icon_locked_url TEXT, icon_path TEXT, icon_locked_path TEXT,
+  rarity REAL, PRIMARY KEY(game_id, source, api_name));
+CREATE TABLE achievement_unlocks (game_id INTEGER NOT NULL REFERENCES games(id), source TEXT NOT NULL,
+  api_name TEXT NOT NULL, unlocked_at INTEGER NOT NULL, PRIMARY KEY(game_id, source, api_name));
+CREATE TABLE screenshots (game_id INTEGER NOT NULL REFERENCES games(id), provider TEXT NOT NULL,
+  ord INTEGER NOT NULL, url TEXT NOT NULL, path TEXT, thumb_path TEXT, PRIMARY KEY(game_id, provider, ord));
 ";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
