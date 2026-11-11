@@ -197,6 +197,22 @@ pub fn spawn_all_achievements(core: Arc<Core>, achievements_refreshing: &Arc<Ato
 mod tests {
     use super::*;
 
+    /// O escopo do protocolo `asset:` tem de usar uma variável que o Tauri conhece e apontar
+    /// para a mesma pasta de mídia de `resolve_paths`; senão toda imagem do cache é bloqueada.
+    #[test]
+    fn asset_scope_covers_media_dir() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let scope = conf["app"]["security"]["assetProtocol"]["scope"]
+            .as_array()
+            .unwrap();
+        let expected = format!(
+            "{}/{APP_DIR}/media/**",
+            tauri::path::BaseDirectory::LocalData.variable()
+        );
+        assert_eq!(scope, &[serde_json::Value::String(expected)]);
+    }
+
     #[test]
     fn session_end_requests_achievement_refresh() {
         let ended = CoreEvent::SessionEnded {

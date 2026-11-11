@@ -24,7 +24,7 @@
       "devCsp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https://images.igdb.com; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420",
       "assetProtocol": {
         "enable": true,
-        "scope": ["$LOCALAPPDATA/Prisma Launcher/media/**"]
+        "scope": ["$LOCALDATA/Prisma Launcher/media/**"]
       }
     }
   },
