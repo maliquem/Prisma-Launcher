@@ -1,5 +1,8 @@
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ensureContrast, isHex } from "../../data/color";
 import { useT } from "../../data/i18n";
+import { keys } from "../../data/keys";
 import { useSetting } from "../../data/queries";
 import {
   COLOR_MODE_KEY,
@@ -31,9 +34,66 @@ function hexOr(v: string | null | undefined, fallback: string): string {
   return s.startsWith("#") ? s : `#${s}`;
 }
 
+/**
+ * Seletor de cor. O arrasto só pré-visualiza (`input`); a gravação vem uma vez, quando o seletor
+ * solta o valor (`change`) ou perde o foco. Assim nenhuma cor do meio do caminho chega ao núcleo,
+ * e gravações fora de ordem não deixam uma cor diferente da escolhida.
+ */
+function ColorInput({
+  id,
+  value,
+  onPreview,
+  onCommit,
+}: {
+  id: string;
+  value: string;
+  onPreview: (v: string) => void;
+  onCommit: (v: string, previous: string) => void;
+}) {
+  const ref = useRef<HTMLInputElement | null>(null);
+  /** Valor gravado quando o arrasto começou; `null` fora de um arrasto. */
+  const start = useRef<string | null>(null);
+  const latest = useRef({ value, onPreview, onCommit });
+  latest.current = { value, onPreview, onCommit };
+
+  // Fora de um arrasto, o campo segue o valor gravado (outra paleta, rollback de erro).
+  useEffect(() => {
+    const el = ref.current;
+    if (el && start.current === null && el.value !== value) el.value = value;
+  }, [value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onInput = () => {
+      if (start.current === null) start.current = latest.current.value;
+      latest.current.onPreview(el.value);
+    };
+    const finish = (from: string) => {
+      start.current = null;
+      if (el.value !== from) latest.current.onCommit(el.value, from);
+    };
+    const onChange = () => finish(start.current ?? latest.current.value);
+    const onBlur = () => {
+      if (start.current !== null) finish(start.current);
+    };
+    el.addEventListener("input", onInput);
+    el.addEventListener("change", onChange);
+    el.addEventListener("blur", onBlur);
+    return () => {
+      el.removeEventListener("input", onInput);
+      el.removeEventListener("change", onChange);
+      el.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  return <input ref={ref} id={id} type="color" defaultValue={value} />;
+}
+
 export default function Appearance() {
   const t = useT();
   const save = useSave();
+  const qc = useQueryClient();
   const { settings, systemDark } = useThemeInputs();
   const theme = parseTheme(useSetting(THEME_KEY, "system").value);
   const toneRaw = useSetting(NEUTRAL_TONE_KEY, "neutral").value;
@@ -115,11 +175,11 @@ export default function Appearance() {
                 <label className="set-label mono" htmlFor={`color-${role}`}>
                   {t(`settings.color.${role}`)}
                 </label>
-                <input
+                <ColorInput
                   id={`color-${role}`}
-                  type="color"
                   value={value}
-                  onChange={(e) => save(key, e.target.value, value)}
+                  onPreview={(v) => qc.setQueryData(keys.setting(key), v)}
+                  onCommit={(v, previous) => save(key, v, previous)}
                 />
                 <span className="set-hex mono">{value}</span>
                 {adjusted !== value && (

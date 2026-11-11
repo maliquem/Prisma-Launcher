@@ -101,6 +101,44 @@ describe("Aparência", () => {
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.primary", "#123456"));
   });
 
+  it("arrastar o seletor de cor pré-visualiza ao vivo e grava uma vez só, ao soltar", async () => {
+    store.set("ui.theme", "dark");
+    store.set("ui.palette", "custom");
+    store.set("ui.primary", "#ff5a1f");
+    store.set("ui.secondary", "#2fb8a6");
+    store.set("ui.tertiary", "#f2c14e");
+    renderPage();
+    const input = (await screen.findByLabelText("Cor primária")) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("#ff5a1f"));
+    for (const v of ["#aa0000", "#bb1111", "#cc2222"]) {
+      fireEvent.input(input, { target: { value: v } });
+    }
+    expect(api.setSetting).not.toHaveBeenCalled();
+    // Prévia ao vivo: a última cor do arrasto já vale na interface.
+    await waitFor(() => expect(screen.getByText("#cc2222")).toBeInTheDocument());
+    await waitFor(() => expect(root().style.getPropertyValue("--primary")).not.toBe(""));
+    const during = root().style.getPropertyValue("--primary");
+
+    fireEvent.change(input, { target: { value: "#cc2222" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledTimes(1));
+    expect(api.setSetting).toHaveBeenCalledWith("ui.primary", "#cc2222");
+    expect(root().style.getPropertyValue("--primary")).toBe(during);
+  });
+
+  it("seletor que perde o foco no meio do arrasto grava a última cor", async () => {
+    store.set("ui.palette", "custom");
+    store.set("ui.primary", "#ff5a1f");
+    renderPage();
+    const input = (await screen.findByLabelText("Cor primária")) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("#ff5a1f"));
+    fireEvent.input(input, { target: { value: "#00aa00" } });
+    fireEvent.input(input, { target: { value: "#00bb00" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledTimes(1));
+    expect(api.setSetting).toHaveBeenCalledWith("ui.primary", "#00bb00");
+  });
+
   it("cor personalizada sem contraste mostra a versão ajustada; com contraste, não", async () => {
     store.set("ui.theme", "dark");
     store.set("ui.palette", "custom");
