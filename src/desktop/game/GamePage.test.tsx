@@ -181,6 +181,23 @@ describe("GamePage: jogar", () => {
   });
 });
 
+describe("GamePage: diálogo aberto por cima", () => {
+  it("Enter e Esc com o foco caído fora do diálogo não jogam nem voltam", async () => {
+    const onBack = vi.fn();
+    renderPage({ onBack });
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.appendChild(dialog);
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(api.launchGame).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+    dialog.remove();
+  });
+});
+
 describe("GamePage: launchTimedOut", () => {
   it("o evento do jogo mostra um aviso (Detalhe dentro da casca)", async () => {
     store.set("ui.library_mode", "detail");

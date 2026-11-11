@@ -430,6 +430,7 @@
 }
 .dialog {
   box-sizing: border-box;
+  outline: none;
   width: min(460px, calc(100vw - 32px));
   padding: 16px 18px 18px;
   background: var(--surface);
@@ -686,7 +687,8 @@
   cursor: pointer;
 }
 .viewer-btn:disabled,
-.viewer-nav:disabled {
+.viewer-nav:disabled,
+.viewer-nav[aria-disabled="true"] {
   opacity: 0.3;
   cursor: default;
 }

@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../data/i18n";
+import { useFocusTrap } from "../../ui/focusTrap";
 import "./edit.css";
-
-const FOCUSABLE =
-  'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), [href]';
 
 /**
  * Moldura dos diálogos de edição: foco inicial no primeiro campo, Esc fecha, Tab fica dentro
@@ -27,6 +25,7 @@ export default function DialogFrame({
 }) {
   const t = useT();
   const ref = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(ref);
   const [opener] = useState<Element | null>(() =>
     typeof document === "undefined" ? null : document.activeElement,
   );
@@ -53,19 +52,6 @@ export default function DialogFrame({
       e.stopPropagation();
       e.preventDefault();
       onClose();
-    } else if (e.key === "Tab" && ref.current) {
-      const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && active === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
     }
   }
 
@@ -78,6 +64,7 @@ export default function DialogFrame({
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
+        tabIndex={-1}
         onKeyDown={onKeyDown}
       >
         <div className="dialog-head">

@@ -91,6 +91,28 @@ describe("Shell", () => {
     expect(input).not.toHaveFocus();
   });
 
+  it("a tecla / com um diálogo aberto não tira o foco dele", async () => {
+    renderShell();
+    const input = await screen.findByLabelText("Buscar jogos");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    const button = document.createElement("button");
+    dialog.appendChild(button);
+    document.body.appendChild(dialog);
+    button.focus();
+    fireEvent.keyDown(button, { key: "/" });
+    expect(input).not.toHaveFocus();
+    expect(button).toHaveFocus();
+    // Mesmo com o foco fora do diálogo, enquanto ele estiver aberto.
+    button.blur();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(input).not.toHaveFocus();
+    dialog.remove();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(input).toHaveFocus();
+  });
+
   it("GRADE | DETALHE grava ui.library_mode", async () => {
     renderShell();
     fireEvent.click(await screen.findByRole("button", { name: "Detalhe" }));

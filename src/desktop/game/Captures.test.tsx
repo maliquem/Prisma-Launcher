@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AchievementView, Capture } from "../../data/types";
@@ -246,5 +246,121 @@ describe("CapturesSection", () => {
       await screen.findByRole("button", { name: "ABRIR NO WINDOWS" }),
     );
     expect(await screen.findByText(t("error.unknown"))).toBeTruthy();
+  });
+});
+
+describe("CaptureViewer: foco e teclado", () => {
+  beforeEach(() => {
+    captures = [
+      cap({ origin: "steam", path: "C:/a.png", thumbPath: "t/a.jpg" }),
+      cap({ origin: "steam", path: "C:/b.png", thumbPath: "t/b.jpg" }),
+    ];
+  });
+
+  /** Ouve a janela como a página do jogo: Enter jogaria e Esc voltaria. */
+  function spyWindowKeys() {
+    const seen: string[] = [];
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.defaultPrevented) seen.push(e.key);
+    };
+    window.addEventListener("keydown", onKey);
+    return { seen, stop: () => window.removeEventListener("keydown", onKey) };
+  }
+
+  it("ir até a última com o mouse não tira o foco; Enter não vaza e Esc fecha só o visualizador", async () => {
+    const keys = spyWindowKeys();
+    wrap(<CapturesSection id={1} />);
+    fireEvent.click((await screen.findAllByTestId("capture-cell"))[0]);
+    const dialog = screen.getByRole("dialog");
+    const next = screen.getByRole("button", { name: "Próxima" });
+    next.focus();
+    fireEvent.click(next);
+    expect(screen.getByTestId("viewer-info").textContent).toContain("2/2");
+    expect(next).toHaveAttribute("aria-disabled", "true");
+    expect(next).not.toBeDisabled();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    // Clicar de novo no fim não faz nada.
+    fireEvent.click(next);
+    expect(screen.getByTestId("viewer-info").textContent).toContain("2/2");
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "ArrowLeft" });
+    expect(screen.getByTestId("viewer-info").textContent).toContain("1/2");
+    fireEvent.keyDown(dialog, { key: "Enter" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(keys.seen).toEqual([]);
+    keys.stop();
+  });
+
+  it("foco que cai no nada volta para o visualizador", async () => {
+    wrap(<CapturesSection id={1} />);
+    fireEvent.click((await screen.findAllByTestId("capture-cell"))[0]);
+    const dialog = screen.getByRole("dialog");
+    const close = screen.getByRole("button", { name: "Fechar" });
+    close.focus();
+    close.blur();
+    expect(document.activeElement).toBe(document.body);
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+  });
+
+  it("Tab e Shift+Tab giram dentro do visualizador", async () => {
+    wrap(<CapturesSection id={1} />);
+    fireEvent.click((await screen.findAllByTestId("capture-cell"))[0]);
+    const dialog = screen.getByRole("dialog");
+    const buttons = Array.from(dialog.querySelectorAll("button"));
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    last.focus();
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+});
+
+describe("CaptureViewer: lista que muda com ele aberto", () => {
+  beforeEach(() => {
+    captures = [
+      cap({ origin: "steam", path: "C:/a.png", thumbPath: "t/a.jpg" }),
+      cap({ origin: "steam", path: "C:/b.png", thumbPath: "t/b.jpg" }),
+      cap({ origin: "steam", path: "C:/c.png", thumbPath: "t/c.jpg" }),
+    ];
+  });
+
+  it("lista encolhe: o índice fica no último que existe", async () => {
+    const { client } = wrap(<CapturesSection id={1} />);
+    fireEvent.click((await screen.findAllByTestId("capture-cell"))[2]);
+    expect(screen.getByTestId("viewer-info").textContent).toContain("3/3");
+    act(() => client.setQueryData(["captures", 1], captures.slice(0, 1)));
+    await waitFor(() =>
+      expect(screen.getByTestId("viewer-info").textContent).toContain("1/1"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("viewer-img").getAttribute("src")).toBe(
+        "asset://cache/C:/a.png.jpg",
+      ),
+    );
+  });
+
+  it("lista vazia fecha o visualizador sem derrubar a página", async () => {
+    const { client } = wrap(<CapturesSection id={1} />);
+    fireEvent.click((await screen.findAllByTestId("capture-cell"))[1]);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    act(() => client.setQueryData(["captures", 1], []));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Voltar a ter capturas não reabre o visualizador sozinho.
+    act(() => client.setQueryData(["captures", 1], captures));
+    expect(await screen.findAllByTestId("capture-cell")).toHaveLength(3);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("falha da prévia cai na miniatura", async () => {
+    vi.mocked(api.capturePreview).mockRejectedValueOnce({ code: "x", params: {} });
+    wrap(<CapturesSection id={1} />);
+    fireEvent.click((await screen.findAllByTestId("capture-cell"))[0]);
+    await waitFor(() =>
+      expect(screen.getByTestId("viewer-img").getAttribute("src")).toBe("asset://t/a.jpg"),
+    );
   });
 });

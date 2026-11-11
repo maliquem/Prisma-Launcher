@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../data/i18n";
+import { useFocusTrap } from "../../ui/focusTrap";
 import type { AchievementView } from "../../data/types";
 import {
   AchievementIcon,
@@ -20,6 +21,8 @@ export default function AchievementsList({
   const t = useT();
   const [filter, setFilter] = useState<Filter>("all");
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef);
   useEffect(() => closeRef.current?.focus(), []);
   const shown = items.filter(
     (a) =>
@@ -37,8 +40,10 @@ export default function AchievementsList({
     >
       <div
         className="dialog dialog-wide chamfer-lg"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-label={t("section.achievements")}
         onKeyDown={(e) => {
           if (e.key === "Escape") {

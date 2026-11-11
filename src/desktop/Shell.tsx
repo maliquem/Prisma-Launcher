@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
+import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
@@ -110,6 +111,9 @@ function ShellInner({
     function onKey(e: KeyboardEvent) {
       if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (isTyping(e.target)) return;
+        // Com um diálogo aberto, o foco não sai dele para a busca atrás.
+        const target = e.target instanceof HTMLElement ? e.target : null;
+        if (target?.closest('[role="dialog"]') || modalOpen()) return;
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();

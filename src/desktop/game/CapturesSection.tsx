@@ -28,11 +28,17 @@ export default function CapturesSection({ id }: { id: number }) {
   }, [id]);
 
   const all = q.data ?? [];
-  if (all.length === 0) return null;
   const list: Capture[] = all.filter(
     (c) =>
       filter === "all" || (filter === "official") === (c.origin === "official"),
   );
+  // A lista esvaziou (capturas apagadas, filtro): o visualizador não reabre sozinho depois.
+  const nothing = list.length === 0;
+  useEffect(() => {
+    if (nothing) setOpen(null);
+  }, [nothing]);
+
+  if (all.length === 0) return null;
   const filters: [Filter, string][] = [
     ["all", t("captures.all")],
     ["mine", t("captures.mine")],
@@ -92,14 +98,17 @@ export default function CapturesSection({ id }: { id: number }) {
           );
         })}
       </div>
-      {open !== null && list[open] && (
+      {open !== null && list.length > 0 && (
         <CaptureViewer
           gameId={id}
           captures={list}
-          start={open}
+          start={Math.min(open, list.length - 1)}
           onClose={(index) => {
             setOpen(null);
-            requestAnimationFrame(() => cells.current.get(index)?.focus());
+            requestAnimationFrame(() => {
+              const cell = cells.current.get(index) ?? cells.current.get(0);
+              cell?.focus();
+            });
           }}
         />
       )}

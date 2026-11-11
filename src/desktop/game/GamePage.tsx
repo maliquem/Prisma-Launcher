@@ -4,6 +4,7 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useGame, useSetting } from "../../data/queries";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
+import { modalOpen } from "../../ui/focusTrap";
 import Skeleton from "../../ui/Skeleton";
 import { useLaunch, useLaunching } from "../grid/useLaunch";
 import { useLibrary } from "../LibraryContext";
@@ -57,7 +58,8 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
     function onKey(e: KeyboardEvent) {
       if (e.defaultPrevented || e.altKey || e.metaKey || isTyping(e.target)) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
-      if (target?.closest('[role="dialog"]')) return;
+      // Diálogo aberto (mesmo se o foco tiver caído fora dele): as teclas são dele.
+      if (target?.closest('[role="dialog"]') || modalOpen()) return;
       if (e.key === "Enter" && !e.ctrlKey) {
         // Enter num botão ou link aciona o próprio controle.
         if (target?.closest("button, a, summary")) return;

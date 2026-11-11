@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
+import { useFocusTrap } from "../../ui/focusTrap";
 import type { PrismaInvite } from "../../data/types";
 import { CornerButton } from "../../ui/Corners";
 import { useToast } from "../../ui/Toast";
@@ -45,6 +46,8 @@ export default function InviteDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [state, setState] = useState<State>({ kind: "waiting" });
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef);
 
   useEffect(() => {
     let alive = true;
@@ -62,8 +65,10 @@ export default function InviteDialog({ onClose }: { onClose: () => void }) {
     <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className="dialog chamfer-lg"
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-label={t("invite.title")}
         onKeyDown={(e) => {
           if (e.key === "Escape") {

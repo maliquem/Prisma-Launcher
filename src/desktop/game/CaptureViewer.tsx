@@ -6,6 +6,7 @@ import { formatRelativeDay } from "../../data/format";
 import { t as tr, useT } from "../../data/i18n";
 import type { Capture, CaptureOrigin } from "../../data/types";
 import { CornerButton } from "../../ui/Corners";
+import { useFocusTrap } from "../../ui/focusTrap";
 import { useToast } from "../../ui/Toast";
 
 const LABELS: Record<Exclude<CaptureOrigin, "official">, string> = {
@@ -23,7 +24,11 @@ export function formatDuration(secs: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Tela inteira dentro do app. Setas navegam, Esc fecha; o foco volta à miniatura pelo pai. */
+/**
+ * Tela inteira dentro do app. Setas navegam, Esc fecha só o visualizador; o foco fica preso
+ * dentro dele e volta à miniatura pelo pai. A lista pode encolher com ele aberto (capturas
+ * apagadas): o índice é limitado ao tamanho dela, e lista vazia fecha o visualizador.
+ */
 export default function CaptureViewer({
   gameId,
   captures,
@@ -37,25 +42,41 @@ export default function CaptureViewer({
 }) {
   const t = useT();
   const toast = useToast();
-  const [index, setIndex] = useState(start);
+  const [rawIndex, setIndex] = useState(start);
   const [src, setSrc] = useState<string | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const cap = captures[index];
+  const count = captures.length;
+  const index = Math.max(0, Math.min(rawIndex, count - 1));
+  const cap: Capture | undefined = captures[index];
+  const empty = cap === undefined;
 
+  useFocusTrap(rootRef);
   useEffect(() => rootRef.current?.focus(), []);
 
+  // Lista esvaziou com o visualizador aberto: fecha.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
+    if (empty) closeRef.current(0);
+  }, [empty]);
+
+  useEffect(() => {
+    if (!cap) return;
     let alive = true;
+    const thumb = assetUrl(cap.thumbPath);
     setSrc(undefined);
     if (cap.kind === "image" && cap.origin !== "official" && cap.path) {
       api
         .capturePreview(gameId, cap.path)
         .then((p) => alive && setSrc(assetUrl(p)))
-        .catch(
-          (e: unknown) => alive && toast.show(errorText(e), { tone: "error" }),
-        );
+        .catch((e: unknown) => {
+          if (!alive) return;
+          // Sem a prévia, a miniatura no lugar: o visualizador nunca fica em branco.
+          setSrc(thumb);
+          toast.show(errorText(e), { tone: "error" });
+        });
     } else {
-      setSrc(assetUrl(cap.thumbPath));
+      setSrc(thumb);
     }
     return () => {
       alive = false;
@@ -63,12 +84,14 @@ export default function CaptureViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, cap]);
 
+  if (!cap) return null;
+
   function step(d: number) {
-    setIndex((i) => Math.min(captures.length - 1, Math.max(0, i + d)));
+    setIndex(Math.min(count - 1, Math.max(0, index + d)));
   }
 
   async function openExternal() {
-    if (!cap.path) return;
+    if (!cap?.path) return;
     try {
       await api.openCapture(gameId, cap.path);
     } catch (e) {
@@ -86,8 +109,10 @@ export default function CaptureViewer({
       aria-label={t("captures.viewer")}
       tabIndex={-1}
       onKeyDown={(e) => {
+        // Nenhuma tecla daqui chega aos atalhos da página atrás (Enter jogaria, Esc voltaria).
+        e.stopPropagation();
         if (e.key === "Escape") {
-          e.stopPropagation();
+          e.preventDefault();
           onClose(index);
         } else if (e.key === "ArrowLeft") {
           e.preventDefault();
@@ -95,6 +120,10 @@ export default function CaptureViewer({
         } else if (e.key === "ArrowRight") {
           e.preventDefault();
           step(1);
+        } else if (e.key === "Enter") {
+          // Enter num botão aciona o botão; fora deles não faz nada.
+          const target = e.target instanceof HTMLElement ? e.target : null;
+          if (!target?.closest("button, a")) e.preventDefault();
         }
       }}
     >
@@ -102,7 +131,7 @@ export default function CaptureViewer({
         <span className="viewer-info mono" data-testid="viewer-info">
           {originLabel(cap.origin)}
           {cap.takenAt !== null && ` · ${formatRelativeDay(cap.takenAt, now)}`}
-          {` · ${index + 1}/${captures.length}`}
+          {` · ${index + 1}/${count}`}
         </span>
         <span className="viewer-actions">
           {cap.path && cap.origin !== "official" && (
@@ -123,7 +152,7 @@ export default function CaptureViewer({
         <CornerButton
           className="viewer-nav mono"
           aria-label={t("captures.prev")}
-          disabled={index === 0}
+          aria-disabled={index === 0}
           onClick={() => step(-1)}
         >
           ←
@@ -141,7 +170,7 @@ export default function CaptureViewer({
         <CornerButton
           className="viewer-nav mono"
           aria-label={t("captures.next")}
-          disabled={index === captures.length - 1}
+          aria-disabled={index === count - 1}
           onClick={() => step(1)}
         >
           →
