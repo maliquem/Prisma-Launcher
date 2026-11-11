@@ -1,8 +1,7 @@
 //! Conquistas: modelo comum, interface de fonte e armazenamento no banco.
 
-// Nada usa o leitor até a Task 7; este allow sai junto com o primeiro uso.
-#[allow(dead_code)]
 mod kv_bin;
+pub mod steam;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};

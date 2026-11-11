@@ -43,7 +43,9 @@ use sources::import::{ImportError, import_all};
 use sources::manual::{manual_entry, scan_folder};
 use sources::steam::steam_root;
 use sources::{ImportedGame, Source, SourceError, SourceId};
-use sys::credentials::{Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAMGRIDDB};
+use sys::credentials::{
+    Credentials, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET, KEY_STEAM_WEB_API, KEY_STEAMGRIDDB,
+};
 use sys::processes::ProcessLister;
 use sys::registry::{Hive, RegistryReader};
 use sys::shell::Shell;
@@ -52,7 +54,12 @@ use sys::shell::Shell;
 const RECENT_SESSIONS: usize = 10;
 
 /// Chaves de credencial que o launcher aceita guardar.
-const CREDENTIAL_KEYS: [&str; 3] = [KEY_STEAMGRIDDB, KEY_IGDB_CLIENT_ID, KEY_IGDB_CLIENT_SECRET];
+const CREDENTIAL_KEYS: [&str; 4] = [
+    KEY_STEAMGRIDDB,
+    KEY_IGDB_CLIENT_ID,
+    KEY_IGDB_CLIENT_SECRET,
+    KEY_STEAM_WEB_API,
+];
 
 /// Erro da fachada. Cada variante vira um código estável para a interface:
 /// `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`,

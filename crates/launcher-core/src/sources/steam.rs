@@ -1,4 +1,5 @@
 //! Importação da Steam: lê `libraryfolders.vdf` e os `appmanifest_*.acf` de cada biblioteca.
+//! Também acha a conta ativa em `loginusers.vdf`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,41 @@ pub fn steam_root(reg: &dyn RegistryReader) -> Option<PathBuf> {
         return None;
     }
     Some(PathBuf::from(raw.replace('/', "\\")))
+}
+
+/// SteamID64 da conta de id 0; o id de 32 bits é a diferença.
+pub const STEAMID64_BASE: u64 = 76_561_197_960_265_728;
+
+/// Conta ativa (id de 32 bits) segundo `config\loginusers.vdf`: a marcada com `MostRecent "1"`;
+/// sem ela, a de maior `Timestamp`. `None` se o arquivo falta, é ilegível ou não tem contas.
+pub fn active_account(root: &Path) -> Option<u32> {
+    let file = root.join("config").join("loginusers.vdf");
+    let text = fs::read_to_string(&file).ok()?;
+    let obj = match parse_root(&text) {
+        Ok(obj) => obj,
+        Err(msg) => {
+            tracing::warn!(file = %file.display(), %msg, "loginusers.vdf ilegível");
+            return None;
+        }
+    };
+    // (id de 32 bits, MostRecent, Timestamp)
+    let users: Vec<(u32, bool, i64)> = child_objs(&obj)
+        .filter_map(|(key, user)| {
+            let id64: u64 = key.trim().parse().ok()?;
+            let account = u32::try_from(id64.checked_sub(STEAMID64_BASE)?).ok()?;
+            let most_recent = str_value(user, "MostRecent").is_some_and(|v| v.trim() == "1");
+            let timestamp = str_value(user, "Timestamp")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(i64::MIN);
+            Some((account, most_recent, timestamp))
+        })
+        .collect();
+    users
+        .iter()
+        .find(|u| u.1)
+        // `max_by_key` devolve o último dos empates; `rev` faz valer o primeiro do arquivo.
+        .or_else(|| users.iter().rev().max_by_key(|u| u.2))
+        .map(|u| u.0)
 }
 
 enum Root {

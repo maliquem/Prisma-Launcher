@@ -1,6 +1,6 @@
 //! Cofre de credenciais (chaves de API) atrás de uma trait.
 //!
-//! Chaves usadas: `steamgriddb.key`, `igdb.client_id`, `igdb.client_secret`.
+//! Chaves usadas: `steamgriddb.key`, `igdb.client_id`, `igdb.client_secret`, `steam.web_api_key`.
 //! Nenhuma implementação registra valores de segredos.
 
 use std::collections::HashMap;
@@ -9,6 +9,8 @@ use std::sync::Mutex;
 pub const KEY_STEAMGRIDDB: &str = "steamgriddb.key";
 pub const KEY_IGDB_CLIENT_ID: &str = "igdb.client_id";
 pub const KEY_IGDB_CLIENT_SECRET: &str = "igdb.client_secret";
+/// Chave opcional da Steam Web API (plano B das conquistas sem arquivos locais).
+pub const KEY_STEAM_WEB_API: &str = "steam.web_api_key";
 
 pub trait Credentials: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
