@@ -227,7 +227,7 @@ O servidor do pipe e o tratamento dessas mensagens fazem parte desta spec, como 
 - Cada módulo do núcleo tem seu tipo de erro (`thiserror`).
 - Comandos Tauri devolvem `{ code, params }`; o React traduz.
 - Falha de uma fonte ou provedor não interrompe os outros; a mensagem aparece junto do item.
-- Log com `tracing` em `%LOCALAPPDATA%\Prisma Launcher\logs`, com rotação por tamanho.
+- Log com `tracing` em `%LOCALAPPDATA%\Prisma Launcher\logs`, com rotação diária e os 7 arquivos mais recentes (o `tracing-appender` não rota por tamanho).
 
 ## 10. Testes
 
