@@ -36,7 +36,7 @@ pub fn duration_secs(path: &Path) -> Option<u32> {
         } else if size == 0 {
             size = end - pos;
         }
-        if size < header || pos + size > end || read > MAX_READ {
+        if size < header || size > end - pos || read > MAX_READ {
             return None;
         }
         match &h[4..8] {

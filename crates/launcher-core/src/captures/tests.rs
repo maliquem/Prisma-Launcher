@@ -235,3 +235,53 @@ fn expand_vars_replaces_known_and_keeps_unknown() {
     assert_eq!(expand_vars("%NOPE%\\x", &look), "%NOPE%\\x");
     assert_eq!(expand_vars("100%", &look), "100%");
 }
+
+fn boxed(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut b = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+    b.extend(kind);
+    b.extend(body);
+    b
+}
+
+#[test]
+fn huge_largesize_box_is_none_without_panic() {
+    let d = tempfile::tempdir().unwrap();
+    let mut bytes = boxed(b"ftyp", b"isom\0\0\0\0isom");
+    bytes.extend(1u32.to_be_bytes());
+    bytes.extend(b"free");
+    bytes.extend(u64::MAX.to_be_bytes());
+    let p = d.path().join("huge.mp4");
+    std::fs::write(&p, bytes).unwrap();
+    assert_eq!(duration_secs(&p), None);
+}
+
+#[test]
+fn moov_after_large_skipped_box() {
+    use std::io::{Seek, SeekFrom, Write};
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("big.mp4");
+    let full = mp4_with_mvhd(0, 1000, 90_500);
+    let moov_at = full.len() - (8 + 8 + 4 + 8 + 4 + 4 + 80);
+    let mut f = File::create(&p).unwrap();
+    f.write_all(&boxed(b"ftyp", b"isom\0\0\0\0isom")).unwrap();
+    let mdat_size: u64 = 300 * 1024 * 1024;
+    f.write_all(&1u32.to_be_bytes()).unwrap();
+    f.write_all(b"mdat").unwrap();
+    f.write_all(&(mdat_size + 16).to_be_bytes()).unwrap();
+    f.seek(SeekFrom::Current(mdat_size as i64)).unwrap();
+    f.write_all(&full[moov_at..]).unwrap();
+    drop(f);
+    assert_eq!(duration_secs(&p), Some(90));
+}
+
+#[test]
+fn size_zero_box_runs_to_end_of_file() {
+    let d = tempfile::tempdir().unwrap();
+    let mut bytes = boxed(b"ftyp", b"isom\0\0\0\0isom");
+    bytes.extend(0u32.to_be_bytes());
+    bytes.extend(b"mdat");
+    bytes.extend([0u8; 50]);
+    let p = d.path().join("zero.mp4");
+    std::fs::write(&p, bytes).unwrap();
+    assert_eq!(duration_secs(&p), None);
+}
