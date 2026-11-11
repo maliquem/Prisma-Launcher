@@ -296,6 +296,22 @@ impl Games {
         })
     }
 
+    /// Como `set_metadata_state`, mas só se o jogo ainda estiver `pending`
+    /// (compare-and-set). Devolve se gravou.
+    pub fn set_metadata_state_if_pending(
+        db: &Db,
+        id: i64,
+        state: MetadataState,
+    ) -> Result<bool, DbError> {
+        db.with(|c| {
+            c.execute(
+                "UPDATE games SET metadata_state = ?2 WHERE id = ?1 AND metadata_state = 'pending'",
+                params![id, state.as_str()],
+            )
+            .map(|n| n > 0)
+        })
+    }
+
     pub fn set_metadata_state(db: &Db, id: i64, state: MetadataState) -> Result<(), DbError> {
         db.with(|c| {
             c.execute(

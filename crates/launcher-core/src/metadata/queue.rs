@@ -14,6 +14,12 @@ use crate::media::{MediaCache, MediaStore};
 
 const MAX_ATTEMPTS: u32 = 3;
 const DEFAULT_EXT: &str = "jpg";
+/// O único provedor cuja arte é um caminho de arquivo local.
+const LOCAL_ART_PROVIDER: &str = "steam_local";
+
+fn is_web_url(s: &str) -> bool {
+    reqwest::Url::parse(s).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum QueueError {
@@ -160,7 +166,11 @@ impl MetadataQueue {
         } else {
             MetadataState::None
         };
-        Games::set_metadata_state(&self.db, game.id, state)?;
+        // Só grava se o jogo ainda estiver pendente: uma escolha do usuário feita
+        // enquanto a fila consultava os provedores prevalece.
+        if !Games::set_metadata_state_if_pending(&self.db, game.id, state)? {
+            return Ok(false);
+        }
         match state {
             MetadataState::Done => (self.sink)(CoreEvent::MetadataUpdated { game_id: game.id }),
             MetadataState::NeedsConfirm => (self.sink)(CoreEvent::NeedsConfirmation { game_id: game.id }),
@@ -179,8 +189,11 @@ impl MetadataQueue {
             saved = true;
         }
         for (kind, src) in &fetched.art {
-            let loaded = if Path::new(src).is_file() {
+            // Só a arte local da Steam é um caminho no disco; o resto é sempre URL.
+            let loaded = if provider.name() == LOCAL_ART_PROVIDER {
                 std::fs::read(src).map_err(|e| e.to_string())
+            } else if !is_web_url(src) {
+                Err(format!("not an http(s) url: {src}"))
             } else {
                 with_retry(|| self.http.get_bytes(src)).await.map_err(|e| e.to_string())
             };
@@ -379,12 +392,68 @@ mod tests {
             text: vec![],
             art: vec![(ArtKind::Background, file.to_string_lossy().into_owned())],
         };
-        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(fetched)]);
+        let p = Fake::new("steam_local", vec![Ok(vec![cand("steam_local", "1", 1.0)])], vec![Ok(fetched)]);
         let e = env(vec![p]);
         e.queue.process_pending().await;
         let m = crate::media::MediaStore::best(&e.db, e.id, ArtKind::Background).unwrap().unwrap();
         assert!(m.path.is_file());
         assert_eq!(m.path.extension().unwrap(), "png");
+        assert_eq!(state(&e), MetadataState::Done, "arte sem texto conta como aplicada");
+    }
+
+    #[tokio::test]
+    async fn other_providers_never_read_local_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("capa.png");
+        std::fs::write(&file, b"segredo local").unwrap();
+        let fetched = Fetched {
+            text: vec![],
+            art: vec![(ArtKind::Cover, file.to_string_lossy().into_owned())],
+        };
+        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(fetched)]);
+        let e = env(vec![p]);
+        e.queue.process_pending().await;
+        assert!(crate::media::MediaStore::best(&e.db, e.id, ArtKind::Cover).unwrap().is_none());
+        assert_eq!(state(&e), MetadataState::None);
+    }
+
+    /// Provedor que, durante a busca, faz o que o usuário faria em paralelo:
+    /// escolhe um candidato (estado `Done`).
+    struct UserChoosesMeanwhile {
+        target: Mutex<Option<(Arc<Db>, i64)>>,
+    }
+
+    #[async_trait]
+    impl MetadataProvider for UserChoosesMeanwhile {
+        fn name(&self) -> &'static str {
+            "fake"
+        }
+        fn fields(&self) -> &'static [Field] {
+            &[Field::Description]
+        }
+        fn art(&self) -> &'static [ArtKind] {
+            &[]
+        }
+        async fn find(&self, _game: &Game) -> Result<Vec<Candidate>, ProviderError> {
+            if let Some((db, id)) = self.target.lock().unwrap().as_ref() {
+                Games::set_metadata_state(db, *id, MetadataState::Done).unwrap();
+            }
+            Ok(vec![cand("fake", "1", 0.8), cand("fake", "2", 0.7)])
+        }
+        async fn fetch(&self, _c: &Candidate) -> Result<Fetched, ProviderError> {
+            Ok(Fetched::default())
+        }
+    }
+
+    #[tokio::test]
+    async fn queue_does_not_overwrite_a_users_choice() {
+        let p = Arc::new(UserChoosesMeanwhile { target: Mutex::new(None) });
+        let mut e = env(vec![]);
+        e.queue.providers = vec![p.clone()];
+        *p.target.lock().unwrap() = Some((e.db.clone(), e.id));
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Done, "a escolha do usuário fica");
+        assert!(e.events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
