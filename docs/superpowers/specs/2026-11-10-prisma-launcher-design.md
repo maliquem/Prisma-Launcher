@@ -23,6 +23,8 @@ Critérios de sucesso da v1:
 - Esqueleto do workspace, banco, importação, metadados, abrir jogos, tempo de jogo.
 - Fontes: Steam, Epic, GOG, manual. Só jogos **instalados**.
 - Metadados: loja de origem, SteamGridDB, IGDB.
+- Conquistas: modelo e tela comuns; fonte Steam, e GOG se a pesquisa achar os dados locais (seção 5, "Conquistas").
+- Capturas de tela: oficiais (metadados), do próprio jogador (Steam e Xbox Game Bar) e do Prisma (seção 5, "Capturas").
 - Ponte com o Prisma (`prisma-link`), incluindo o lado servidor no repositório do Prisma.
 - Interfaces desktop e tela cheia.
 - Instalador, atualização assinada, guia do usuário em inglês e português.
@@ -30,12 +32,13 @@ Critérios de sucesso da v1:
 ### Fora da v1 (cada item terá spec própria)
 
 1. Camada social: amigos, presença, convites (provavelmente sobre o pareamento iroh que o Prisma já usa, sem servidor de contas; a decidir na spec dela).
-2. Emuladores e ROMs.
+2. Emuladores e ROMs, com as conquistas do RetroAchievements no modelo de conquistas da v1.
 3. Xbox / Microsoft Store.
 4. Recomps e decomps (os recomps de PS1 da autora primeiro), com integração ao Quiver Launcher e ao Recomp Launcher, depois de pesquisar como eles guardam as listas.
-5. Jogos possuídos e não instalados (exige login ou API em cada loja).
+5. Jogos possuídos e não instalados (exige login ou API em cada loja), junto com as conquistas da Epic, que também exigem login.
 6. Ordem de preferência de metadados configurável globalmente.
 7. Proxy próprio para o IGDB.
+8. How Long to Beat, opcional e desligado por padrão: duração estimada e porcentagem da campanha. Não há API oficial, então a spec dele decide como buscar os dados e o que fazer quando a página mudar.
 
 ### Direção visual
 
@@ -149,6 +152,29 @@ IGDB (Client ID e segredo de um app Twitch do próprio jogador) e SteamGridDB (c
 - Na primeira vez o Rust gera a miniatura do tamanho da grade (crate `image`); a grade só carrega miniaturas.
 - O React lê as imagens pelo protocolo de assets do Tauri, com escopo restrito a essa pasta.
 
+### Conquistas
+
+- Modelo comum a todas as fontes: por jogo, a lista de conquistas (id, nome, descrição, ícone bloqueado e desbloqueado, raridade quando a fonte informar) e, por conquista, se foi desbloqueada e quando. Tabelas `achievements` e `achievement_unlocks`, na migração V2.
+- `AchievementSource` é uma terceira interface de extensão, no mesmo formato de `Source` e `MetadataProvider`: um arquivo por fonte e uma linha no registro.
+- Steam: lê primeiro os arquivos locais da Steam (`appcache\stats\UserGameStatsSchema_{appid}.bin` com a lista e `UserGameStats_{conta}_{appid}.bin` com o progresso, ambos em KeyValues binário). Se os arquivos não existirem ou não forem legíveis, usa a API web da Steam com a chave e o SteamID do próprio jogador, guardados no Cofre de Credenciais como as outras chaves. O formato dos arquivos locais é confirmado numa etapa de pesquisa do plano.
+- GOG: uma etapa de pesquisa verifica se o banco local do GOG Galaxy guarda as conquistas. Se guardar, entra na v1; se não, vai junto com a Epic para a spec de login (item 5 de "Fora da v1").
+- Atualização: ao abrir o app, ao fim de cada sessão do jogo e pelo botão "Atualizar". Uma conquista desbloqueada durante a sessão aparece na página do jogo quando a sessão termina.
+- Os ícones vão para o cache de mídia, com miniatura gerada no Rust como as capas.
+
+### Capturas
+
+Quatro origens, mostradas juntas na página do jogo, cada uma com um selo:
+
+| Origem | Onde | Como liga ao jogo |
+|---|---|---|
+| Oficiais | IGDB e loja da Steam (`appdetails`), junto com os outros metadados | Pelo id do jogo no provedor |
+| Steam | `userdata\{conta}\760\remote\{appid}\screenshots` | Pela pasta do appid |
+| Xbox Game Bar | Pasta de capturas do Windows (`Vídeos\Capturas` por padrão, lida do registro) | Pela data do arquivo, dentro de uma sessão do jogo; o nome da janela no nome do arquivo desempata |
+| Prisma | Pastas de capturas e replays do Prisma, informadas pela ponte | Pela data no nome do arquivo (`Prisma_AAAA-MM-DD_hh-mm-ss`), dentro de uma sessão do jogo |
+
+- As capturas do jogador não são copiadas: o launcher guarda só o caminho e gera a miniatura. Abrir uma captura usa o visualizador do Windows; os replays (mp4) abrem no player padrão.
+- Uma captura do Game Bar ou do Prisma tirada fora de uma sessão aberta pelo launcher não é ligada a nenhum jogo. Só a origem Steam, que tem pasta por appid, independe das sessões.
+
 ## 6. Abrir jogos e tempo de jogo
 
 | Fonte | Como abre |
@@ -191,6 +217,7 @@ Mensagens da v1:
 | `OpenPage { meter \| share \| game_profile }` | launcher → Prisma | Traz o Prisma à frente na página |
 | `ShareInvite` → `ShareInviteCode { code, link }` | ida e volta | O Prisma gera o convite do Compartilhar tela; o launcher mostra com botão de copiar |
 | `SaveReplay` | launcher → Prisma | Salva os últimos segundos do replay |
+| `CaptureDirs` → `CaptureDirs { shots, replays }` | ida e volta | O Prisma informa as pastas onde salva capturas e replays (capacidade `capture_dirs`); entra com o Plano 3, depois da ponte do Plano 2 |
 
 ### Conexão
 

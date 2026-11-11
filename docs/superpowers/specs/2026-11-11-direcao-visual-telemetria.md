@@ -160,11 +160,27 @@ O modo escolhido fica salvo nas configurações.
      - à direita, os botões de ícone Favorito (na terciária quando ativo) e Editar.
   3. **Barra do Prisma:** só quando conectado. Mostra `PRISMA ●` na secundária e um botão para cada capacidade
      anunciada (medidor, compartilhar, replay, perfil), com ícone e rótulo em mono.
-  4. **Quatro blocos de números:** tempo total, sessões, média por sessão e adicionado em.
+  4. **Quatro blocos de números:** tempo total, sessões, média por sessão e conquistas (`23/40`, com uma barra fina
+     de progresso na secundária). Jogo sem conquistas mostra "adicionado em" no quarto bloco.
   5. **Duas colunas:**
      - à esquerda, `01 SESSÕES · 30 DIAS` (30 barras, uma por dia, na secundária; o dia de hoje na primária; dia
        sem jogo vira um traço na cor da linha) e `02 SOBRE` (descrição);
      - à direita, `03 DADOS`: estúdio, lançamento, fonte, metadados (provedor e confirmação), tags e pasta.
+  6. **`04 CONQUISTAS`:**
+     - Uma faixa de ícones quadrados de 40 px com chanfro de 6 px. As desbloqueadas vêm primeiro, da mais recente
+       para a mais antiga; as bloqueadas ficam em cinza com 40% de opacidade.
+     - As raras (abaixo de 10% dos jogadores, quando a fonte informa) ganham a marquinha na terciária.
+     - Passar o mouse ou focar mostra nome, descrição, data e raridade num painel em mono.
+     - `VER TODAS` abre a lista completa, filtrável por desbloqueadas e bloqueadas.
+  7. **`05 CAPTURAS`:**
+     - Uma fileira de miniaturas 16:9 com chanfro de 6 px. Cada uma tem um selo na base: `OFICIAL`, `STEAM`,
+       `GAME BAR` ou `PRISMA`. O replay tem ainda um `▶` no canto e a duração em mono.
+     - Ordem: as do jogador primeiro, da mais recente para a mais antiga; depois as oficiais.
+     - Um filtro em mono no cabeçalho da seção separa `TODAS | MINHAS | OFICIAIS`.
+     - Clicar abre um visualizador em tela inteira dentro do app, com setas e a leitura de origem e data. Ele
+       também oferece `ABRIR NO WINDOWS`.
+  
+  A seção sem itens some, sem deixar um espaço vazio.
 - **Mesmo componente:** a página do jogo é a mesma no modo Detalhe e quando aberta a partir da Grade. Na Grade, ela
   abre no lugar da grade, com um botão `← VOLTAR`.
 
@@ -210,7 +226,8 @@ Tudo isso fica na tabela `settings`:
 
 ## 8. Fora desta spec
 
-- Porcentagem da campanha (precisaria de uma fonte como o HowLongToBeat). A faixa "continuar jogando" mostra só horas e
-  última sessão.
+- Porcentagem da campanha: vem com a integração opcional com o How Long to Beat (spec principal, item 8 de "Fora da
+  v1"). Até lá, a faixa "continuar jogando" mostra só horas e última sessão. Quando a integração existir, a faixa
+  ganha a leitura `64% DA CAMPANHA ESTIMADA` com barra na primária, e a página do jogo ganha um bloco de duração.
 - Tamanho do jogo no disco: o núcleo não guarda esse dado, e medir pastas grandes é caro.
-- Conquistas, capturas de tela e notícias.
+- Notícias.
