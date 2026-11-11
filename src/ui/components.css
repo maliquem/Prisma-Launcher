@@ -143,3 +143,29 @@
   color: var(--text-dim);
   font-size: 11px;
 }
+
+/* Capa gerada (jogo sem arte): grade, lista e topo da página. */
+.generated-cover {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  --tone: var(--primary);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--tone) 38%, var(--surface-2)),
+    var(--surface-2)
+  );
+}
+.generated-cover[data-tone="secondary"] {
+  --tone: var(--secondary);
+}
+.generated-cover[data-tone="tertiary"] {
+  --tone: var(--tertiary);
+}
+.generated-cover span {
+  font-weight: 700;
+  font-size: 32px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}

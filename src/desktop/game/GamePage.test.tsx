@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameDetail, GameSummary, PrismaInvite, PrismaStatus } from "../../data/types";
@@ -283,6 +283,30 @@ describe("GamePage: convite", () => {
     expect(screen.getByText(/Gerando o convite/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("GamePage: topo sem arte", () => {
+  it("sem arte nenhuma, o topo mostra a capa gerada com as iniciais", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    const art = screen.getByTestId("hero-art");
+    expect(art.querySelector("img")).toBeNull();
+    expect(within(art).getByTestId("generated-cover")).toHaveTextContent("HT");
+  });
+
+  it("com arte, usa a imagem; se ela falhar, cai na capa gerada", async () => {
+    detail = makeDetail({
+      art: { background: { path: "C:/m/bg.jpg", thumbPath: null } },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    const art = screen.getByTestId("hero-art");
+    const img = art.querySelector("img") as HTMLImageElement;
+    expect(img).not.toBeNull();
+    expect(within(art).queryByTestId("generated-cover")).toBeNull();
+    fireEvent.error(img);
+    expect(within(art).getByTestId("generated-cover")).toBeInTheDocument();
   });
 });
 

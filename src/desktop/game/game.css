@@ -125,6 +125,10 @@
   overflow: hidden;
   background: var(--surface-2);
 }
+.hero-art .generated-cover span {
+  font-size: 72px;
+  opacity: 0.85;
+}
 .hero-art img {
   display: block;
   width: 100%;
