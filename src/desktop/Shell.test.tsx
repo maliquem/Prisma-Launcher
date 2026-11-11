@@ -150,6 +150,54 @@ describe("Shell", () => {
     expect(await screen.findByText("1/2")).toBeInTheDocument();
   });
 
+  it("desconectado sai inteiro em texto apagado", async () => {
+    prisma = { installed: true, connected: false, appVersion: null, caps: [] };
+    renderShell();
+    const readout = (await screen.findByText(/desconectado/i)).closest(".readout");
+    expect(readout).toHaveAttribute("data-tone", "dim");
+  });
+
+  it("o clique muda o modo na hora, antes de gravar", async () => {
+    let release: () => void = () => {};
+    vi.mocked(api.setSetting).mockImplementationOnce(
+      (key: string, value: string) =>
+        new Promise<void>((res) => {
+          release = () => {
+            store.set(key, value);
+            res();
+          };
+        }),
+    );
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhe" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Detalhe" })).toHaveAttribute("aria-pressed", "true"),
+    );
+    release();
+  });
+
+  it("falha ao gravar o modo mostra aviso e volta ao valor anterior", async () => {
+    vi.mocked(api.setSetting).mockRejectedValueOnce({ code: "db", params: {} });
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Detalhe" }));
+    expect(await screen.findByText("Erro no banco de dados da biblioteca.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Grade" })).toHaveAttribute("aria-pressed", "true"),
+    );
+  });
+
+  it("falha ao gravar filtros visíveis mostra aviso e restaura a coluna", async () => {
+    vi.mocked(api.setSetting).mockRejectedValueOnce({ code: "db", params: {} });
+    renderShell();
+    const btn = await screen.findByRole("button", { name: /Filtros/ });
+    await waitFor(() => expect(btn).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.click(btn);
+    expect(await screen.findByText("Erro no banco de dados da biblioteca.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Filtros", { selector: "aside" })).toBeInTheDocument(),
+    );
+  });
+
   it("sem o Prisma instalado mostra o botão Conhecer o Prisma", async () => {
     prisma = { installed: false, connected: false, appVersion: null, caps: [] };
     renderShell();

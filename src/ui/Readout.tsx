@@ -10,7 +10,7 @@ export default function Readout({
 }: {
   label?: ReactNode;
   children?: ReactNode;
-  tone?: "primary" | "secondary" | "tertiary";
+  tone?: "primary" | "secondary" | "tertiary" | "dim";
   title?: string;
 }) {
   return (

@@ -8,7 +8,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { errorText } from "../data/errors";
+import { keys } from "../data/keys";
 import { useGames, useSetSetting, useSetting } from "../data/queries";
+import { useToast } from "../ui/Toast";
 import type { GameSummary, SourceId } from "../data/types";
 import {
   continueGame,
@@ -91,7 +95,9 @@ export function LibraryProvider({
   const gamesQuery = useGames();
   const modeSetting = useSetting(MODE_KEY, "grid");
   const filtersSetting = useSetting(FILTERS_VISIBLE_KEY, "true");
-  const setSetting = useSetSetting();
+  const { mutate: saveSetting } = useSetSetting();
+  const qc = useQueryClient();
+  const toast = useToast();
 
   const [state, setState] = useState<LibraryState>(initialLibraryState);
   const [popover, setPopover] = useState(false);
@@ -115,24 +121,42 @@ export function LibraryProvider({
     [],
   );
 
+  /** Grava na hora na cache (atualização otimista); se falhar, volta o valor e avisa. */
+  const save = useCallback(
+    (key: string, value: string, previous: string) => {
+      qc.setQueryData(keys.setting(key), value);
+      saveSetting(
+        { key, value },
+        {
+          onError: (e) => {
+            qc.setQueryData(keys.setting(key), previous);
+            toast.show(errorText(e), { tone: "error" });
+          },
+        },
+      );
+    },
+    [qc, saveSetting, toast],
+  );
+
   const setMode = useCallback(
     (m: LibraryMode) => {
       setPopover(false);
-      setSetting.mutate({ key: MODE_KEY, value: m });
+      save(MODE_KEY, m, mode);
     },
-    [setSetting],
+    [save, mode],
   );
 
   const toggleFilters = useCallback(() => {
     if (mode === "grid") {
-      setSetting.mutate({
-        key: FILTERS_VISIBLE_KEY,
-        value: gridFiltersVisible ? "false" : "true",
-      });
+      save(
+        FILTERS_VISIBLE_KEY,
+        gridFiltersVisible ? "false" : "true",
+        gridFiltersVisible ? "true" : "false",
+      );
     } else {
       setPopover((p) => !p);
     }
-  }, [mode, gridFiltersVisible, setSetting]);
+  }, [mode, gridFiltersVisible, save]);
 
   const closeFilters = useCallback(() => setPopover(false), []);
 

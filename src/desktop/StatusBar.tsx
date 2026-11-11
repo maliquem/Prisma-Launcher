@@ -50,6 +50,7 @@ export default function StatusBar() {
         </Readout>
       ) : (
         <Readout
+          tone="dim"
           label={
             <>
               {t("status.prisma")} <span>○</span>

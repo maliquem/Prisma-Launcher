@@ -194,9 +194,10 @@ body,
   z-index: 10;
   flex: none;
   width: 220px;
-  border: 1px solid var(--line);
-  border-left: 0;
-  box-shadow: 8px 0 24px color-mix(in srgb, var(--bg) 60%, transparent);
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
 
 .filter-group {
