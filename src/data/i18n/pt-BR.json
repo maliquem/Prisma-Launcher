@@ -278,5 +278,8 @@
   "settings.onClose.ask": "Perguntar",
   "settings.onClose.tray": "Ir para a bandeja",
   "settings.onClose.quit": "Fechar o launcher",
-  "settings.onCloseHint": "Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando."
+  "settings.onCloseHint": "Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando.",
+  "edit.nameRestore": "USAR O NOME ORIGINAL",
+  "edit.nameKeep": "MANTER O NOME EDITADO",
+  "edit.nameRestoreNote": "O nome original, {name}, será usado ao salvar."
 }

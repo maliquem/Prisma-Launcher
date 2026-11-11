@@ -258,6 +258,8 @@ function EditForm({
   const [launchError, setLaunchError] = useState<string | null>(null);
   /** Marcado: o Salvar remove o override de comando (o original não é conhecido pela interface). */
   const [restore, setRestore] = useState(false);
+  /** Marcado: o Salvar remove o override de nome e volta o nome importado. */
+  const [restoreName, setRestoreName] = useState(false);
   const [prefText, setPrefText] = useState(game.overrides["pref.text"] ?? "");
   const [prefArt, setPrefArt] = useState(game.overrides["pref.art"] ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -288,7 +290,9 @@ function EditForm({
     setSaving(true);
     try {
       const trimmed = name.trim();
-      if (trimmed !== game.name) {
+      if (restoreName) {
+        await setOverride.mutateAsync({ id: game.id, key: "name", value: null });
+      } else if (trimmed !== game.name) {
         await setOverride.mutateAsync({ id: game.id, key: "name", value: trimmed === "" ? null : trimmed });
       }
       if (restore) {
@@ -322,13 +326,32 @@ function EditForm({
         <label className="mono" htmlFor="edit-name">
           {t("edit.name")}
         </label>
-        <input
-          id="edit-name"
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <p className="dialog-note">{t("edit.nameHint")}</p>
+        <div className="edit-inline">
+          <input
+            id="edit-name"
+            type="text"
+            value={name}
+            disabled={restoreName}
+            onChange={(e) => setName(e.target.value)}
+          />
+          {game.overrides.name !== undefined && (
+            <button
+              type="button"
+              className="edit-link mono"
+              aria-pressed={restoreName}
+              onClick={() => setRestoreName((r) => !r)}
+            >
+              {restoreName ? t("edit.nameKeep") : t("edit.nameRestore")}
+            </button>
+          )}
+        </div>
+        {restoreName ? (
+          <p className="dialog-note" role="status" data-testid="name-restore-note">
+            {t("edit.nameRestoreNote", { name: game.importedName })}
+          </p>
+        ) : (
+          <p className="dialog-note">{t("edit.nameHint")}</p>
+        )}
       </div>
 
       <fieldset className="edit-field">

@@ -80,6 +80,7 @@ function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
     sessions: [],
     sessionCount: 0,
     overrides: {},
+    importedName: "Hollow Tide",
     ...p,
   };
 }
@@ -184,6 +185,39 @@ describe("EditDialog", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.setOverride).toHaveBeenCalledTimes(1);
     expect(api.setOverride).toHaveBeenCalledWith(1, "launch", null);
+  });
+
+  it("usar o nome original remove o override de nome uma única vez e mostra o importado", async () => {
+    detail = makeDetail({ name: "Meu Halo", importedName: "Halo: MCC", overrides: { name: "Meu Halo" } });
+    const onClose = vi.fn();
+    wrap(<EditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "USAR O NOME ORIGINAL" }));
+    expect(screen.getByTestId("name-restore-note")).toHaveTextContent("Halo: MCC");
+    expect(screen.getByLabelText("Nome")).toBeDisabled();
+    expect(api.setOverride).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.setOverride).toHaveBeenCalledTimes(1);
+    expect(api.setOverride).toHaveBeenCalledWith(1, "name", null);
+  });
+
+  it("desfazer o nome original volta a editar o nome", async () => {
+    detail = makeDetail({ name: "Meu Halo", importedName: "Halo: MCC", overrides: { name: "Meu Halo" } });
+    const onClose = vi.fn();
+    wrap(<EditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "USAR O NOME ORIGINAL" }));
+    fireEvent.click(screen.getByRole("button", { name: "MANTER O NOME EDITADO" }));
+    expect(screen.queryByTestId("name-restore-note")).toBeNull();
+    expect(screen.getByLabelText("Nome")).not.toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.setOverride).not.toHaveBeenCalled();
+  });
+
+  it("sem override de nome, o botão de nome original não aparece", async () => {
+    wrap(<EditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    await screen.findByLabelText("Nome");
+    expect(screen.queryByRole("button", { name: "USAR O NOME ORIGINAL" })).toBeNull();
   });
 
   it("sem override de comando, o botão não aparece", async () => {

@@ -64,6 +64,7 @@ function makeDetail(p: Partial<GameDetail>): GameDetail {
     sessions: [],
     sessionCount: 0,
     overrides: {},
+    importedName: "Hollow Tide",
     ...p,
   };
 }

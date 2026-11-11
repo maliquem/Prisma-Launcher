@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use rusqlite::types::Type;
-use rusqlite::{Connection, ToSql, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde::Serialize;
 
 use super::db::{Db, DbError};
@@ -268,6 +268,14 @@ impl Games {
     pub fn by_source(db: &Db, source: SourceId) -> Result<Vec<Game>, DbError> {
         let s = source.as_str();
         db.with(|c| query_games(c, "WHERE g.source = ?1", &[&s], false))
+    }
+
+    /// Nome importado (coluna `name`), sem aplicar a edição do usuário.
+    pub fn imported_name(db: &Db, id: i64) -> Result<Option<String>, DbError> {
+        db.with(|c| {
+            c.query_row("SELECT name FROM games WHERE id = ?1", [id], |r| r.get(0))
+                .optional()
+        })
     }
 
     /// `value = None` remove a edição.

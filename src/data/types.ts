@@ -69,6 +69,8 @@ export interface GameDetail extends Game {
   /** Total de sessões do jogo. */
   sessionCount: number;
   overrides: Record<string, string>;
+  /** Nome vindo da fonte, sem a edição `name`. */
+  importedName: string;
 }
 
 export interface AchievementView {

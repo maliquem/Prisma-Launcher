@@ -278,5 +278,8 @@
   "settings.onClose.ask": "Ask",
   "settings.onClose.tray": "Go to the tray",
   "settings.onClose.quit": "Close the launcher",
-  "settings.onCloseHint": "During a game the window always goes to the tray, so playtime keeps counting."
+  "settings.onCloseHint": "During a game the window always goes to the tray, so playtime keeps counting.",
+  "edit.nameRestore": "USE THE ORIGINAL NAME",
+  "edit.nameKeep": "KEEP THE EDITED NAME",
+  "edit.nameRestoreNote": "The original name, {name}, will be used when you save."
 }

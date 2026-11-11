@@ -184,6 +184,8 @@ pub struct GameDetail {
     /// Total de sessões do jogo (`sessions` traz só as recentes).
     pub session_count: i64,
     pub overrides: HashMap<String, String>,
+    /// Nome importado da fonte, sem a edição `name`: o que volta ao remover o override.
+    pub imported_name: String,
 }
 
 /// Tudo o que toca o sistema; `CoreDeps::windows()` traz as versões reais.
@@ -1009,6 +1011,7 @@ impl Core {
             )?,
             session_count: Sessions::count(&self.db, id)?,
             overrides: Games::overrides(&self.db, id)?,
+            imported_name: Games::imported_name(&self.db, id)?.unwrap_or_default(),
         })
     }
 

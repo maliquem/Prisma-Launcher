@@ -289,6 +289,7 @@ fn game_detail_serializes_the_contract_shape() {
     assert_eq!(v["art"]["cover"]["path"], "C:/m/1/cover-a.jpg");
     assert_eq!(v["art"]["cover"]["thumbPath"], "C:/m/1/thumb-a.jpg");
     assert_eq!(v["overrides"]["pref.text"], "steam");
+    assert_eq!(v["importedName"], "Game 1");
     let sessions = v["sessions"].as_array().unwrap();
     assert_eq!(sessions.len(), 12, "all sessions of the last 31 days");
     assert_eq!(v["sessionCount"], 12);
@@ -627,7 +628,13 @@ fn set_override_accepts_only_known_keys_and_values() {
     for p in ["steam_local", "steamgriddb", "igdb"] {
         c.set_override(id, "pref.art", Some(p)).unwrap();
     }
-    let o = c.game_detail(id).unwrap().overrides;
+    let d = c.game_detail(id).unwrap();
+    assert_eq!(d.game.name, "Outro nome");
+    assert_eq!(
+        d.imported_name, "Game 1",
+        "o nome importado ignora a edição"
+    );
+    let o = d.overrides;
     assert_eq!(o["launch"], launch);
     assert_eq!(o["pref.art"], "igdb");
 
