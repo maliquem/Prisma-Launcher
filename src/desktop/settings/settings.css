@@ -1,0 +1,190 @@
+/* Configurações (usa .segmented do shell e .edit-btn / .edit-check de edit.css). */
+.settings {
+  max-width: 760px;
+  margin: 0 auto;
+  outline: none;
+}
+.settings-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.settings-head h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.settings-back {
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 0;
+  cursor: pointer;
+}
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.set-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.set-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.set-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.set-label {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.set-hint {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+.set-value {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.set-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.set-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.set-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.set-swatch[aria-checked="true"] {
+  color: var(--text);
+  border-color: var(--primary);
+}
+.set-swatch:focus-visible {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.set-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+.set-dots i {
+  width: 10px;
+  height: 10px;
+}
+.set-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.set-color {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.set-color .set-label {
+  width: 120px;
+}
+.set-color input[type="color"] {
+  width: 36px;
+  height: 26px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.set-hex {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.set-adjusted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.set-adjusted i {
+  width: 12px;
+  height: 12px;
+}
+.set-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-key-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.set-state {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.set-state[data-saved="true"] {
+  color: var(--secondary);
+}
+.set-key input[type="password"] {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 200px;
+  max-width: 340px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+.set-key input[type="password"]:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+}
+.set-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.set-caps li {
+  padding: 3px 7px;
+  font-size: 10px;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+}

@@ -10,5 +10,6 @@ export const keys = {
   tags: ["tags"] as const,
   collections: ["collections"] as const,
   setting: (key: string) => ["setting", key] as const,
+  credential: (key: string) => ["credential", key] as const,
   candidates: (id: number) => ["candidates", id] as const,
 };

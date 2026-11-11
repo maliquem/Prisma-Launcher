@@ -18,6 +18,9 @@ vi.mock("../data/api", () => ({
   listCollections: vi.fn(async () => []),
   prismaStatus: vi.fn(async () => prisma),
   prismaLearnMore: vi.fn(async () => {}),
+  hasCredential: vi.fn(async () => false),
+  refreshLibrary: vi.fn(async () => {}),
+  refreshAchievements: vi.fn(async () => {}),
 }));
 
 import * as api from "../data/api";
@@ -140,6 +143,19 @@ describe("Shell", () => {
     expect(onAddGame).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Configurações" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it("a engrenagem abre as configurações no lugar da biblioteca; VOLTAR e Esc fecham", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));
+    expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "← VOLTAR" }));
+    expect(screen.queryByTestId("settings-page")).toBeNull();
+    fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+    expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("settings-page")).toBeNull();
   });
 
   it("a barra de status mostra Prisma e metadados prontos", async () => {

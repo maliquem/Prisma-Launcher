@@ -4,10 +4,9 @@ import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
 import { useGame, useSetting } from "../../data/queries";
-import { GameColorScope } from "../../data/theme";
+import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import type { GameSummary } from "../../data/types";
 import { initials } from "../../ui/GeneratedCover";
-import { COLOR_MODE_KEY } from "../game/GamePage";
 import { useLibrary } from "../LibraryContext";
 
 type Row =

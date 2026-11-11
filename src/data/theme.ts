@@ -7,6 +7,8 @@ export const PRIMARY_KEY = "ui.primary";
 export const SECONDARY_KEY = "ui.secondary";
 export const TERTIARY_KEY = "ui.tertiary";
 export const NEUTRAL_TONE_KEY = "ui.neutral_tone";
+/** `mine` (as cores da usuária) ou `game` (a paleta do jogo dentro da página). */
+export const COLOR_MODE_KEY = "ui.color_mode";
 
 /** Valor de `ui.palette` para as três cores escolhidas pela usuária. */
 export const CUSTOM_PALETTE = "custom";

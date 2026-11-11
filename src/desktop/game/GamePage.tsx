@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useGame, useSetting } from "../../data/queries";
-import { GameColorScope } from "../../data/theme";
+import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import Skeleton from "../../ui/Skeleton";
 import { useLaunch } from "../grid/useLaunch";
 import { useLibrary } from "../LibraryContext";
@@ -19,8 +19,6 @@ import SessionsChart from "./SessionsChart";
 import { last30Days } from "./sessions";
 import StatBlocks from "./StatBlocks";
 import "./game.css";
-
-export const COLOR_MODE_KEY = "ui.color_mode";
 
 function isTyping(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;

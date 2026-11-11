@@ -60,6 +60,14 @@ export function useSetting(key: string, fallback: string) {
   return { ...q, value: q.data ?? fallback };
 }
 
+/** Se há credencial guardada para a chave. Nunca lê o valor. */
+export const useHasCredential = (key: string) =>
+  useQuery({
+    queryKey: keys.credential(key),
+    queryFn: () => api.hasCredential(key),
+    staleTime: Infinity,
+  });
+
 // ---- Mutações (cada uma invalida o que muda) ----
 
 type Invalidate = (qc: QueryClient) => void;
@@ -196,3 +204,22 @@ export function useSetSetting() {
 
 export const useRefreshLibrary = () =>
   useMutation({ mutationFn: () => api.refreshLibrary() });
+
+export function useSetCredential() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { key: string; value: string }) =>
+      api.setCredential(v.key, v.value),
+    onSuccess: (_d, v) =>
+      void qc.invalidateQueries({ queryKey: keys.credential(v.key) }),
+  });
+}
+
+export function useClearCredential() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => api.clearCredential(key),
+    onSuccess: (_d, key) =>
+      void qc.invalidateQueries({ queryKey: keys.credential(key) }),
+  });
+}

@@ -11,6 +11,7 @@ import GamePage from "./game/GamePage";
 import GridView from "./grid/GridView";
 import { MotionConfig } from "motion/react";
 import { LibraryProvider, useLibrary } from "./LibraryContext";
+import SettingsPage from "./settings/SettingsPage";
 import StatusBar from "./StatusBar";
 import TopBar from "./TopBar";
 import "./shell.css";
@@ -92,7 +93,13 @@ function Dialogs({
   );
 }
 
-function ShellInner() {
+function ShellInner({
+  settingsOpen,
+  onCloseSettings,
+}: {
+  settingsOpen: boolean;
+  onCloseSettings: () => void;
+}) {
   const t = useT();
   const lib = useLibrary();
   const toast = useToast();
@@ -132,10 +139,16 @@ function ShellInner() {
     <div className="shell" data-mode={lib.mode}>
       <TopBar />
       <div className="shell-body">
-        {lib.filtersOpen && (
+        {!settingsOpen && lib.filtersOpen && (
           <Filters variant={lib.mode === "grid" ? "column" : "popover"} />
         )}
-        <LibraryArea />
+        {settingsOpen ? (
+          <main className="library-area" aria-label={t("settings.title")}>
+            <SettingsPage onBack={onCloseSettings} />
+          </main>
+        ) : (
+          <LibraryArea />
+        )}
       </div>
       <StatusBar />
     </div>
@@ -156,6 +169,12 @@ export default function Shell({
     candidates: null,
     add: false,
   });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettings = useCallback(() => {
+    setSettingsOpen(true);
+    onOpenSettings?.();
+  }, [onOpenSettings]);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const editGame = useCallback(
     (id: number) => {
       setDialogs((s) => ({ ...s, edit: id }));
@@ -175,12 +194,12 @@ export default function Shell({
     <MotionConfig reducedMotion="user">
       <ToastProvider>
         <LibraryProvider
-          onOpenSettings={onOpenSettings}
+          onOpenSettings={openSettings}
           onAddGame={addGame}
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
         >
-          <ShellInner />
+          <ShellInner settingsOpen={settingsOpen} onCloseSettings={closeSettings} />
           <Dialogs state={dialogs} setState={setDialogs} />
         </LibraryProvider>
       </ToastProvider>
