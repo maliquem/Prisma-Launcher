@@ -167,6 +167,30 @@ describe("EditDialog", () => {
     });
   });
 
+  it("usar o comando original remove o override uma única vez, sem regravar o antigo", async () => {
+    const edited = JSON.stringify({ kind: "exe", path: "C:\Jogos\velho.exe", args: [], workdir: null });
+    detail = makeDetail({
+      launch: { kind: "exe", path: "C:\Jogos\velho.exe", args: [], workdir: null },
+      overrides: { launch: edited },
+    });
+    const onClose = vi.fn();
+    wrap(<EditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "USAR O COMANDO ORIGINAL" }));
+    expect(screen.getByTestId("launch-restore-note")).toBeInTheDocument();
+    expect(screen.getByLabelText("Caminho do .exe")).toBeDisabled();
+    expect(api.setOverride).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.setOverride).toHaveBeenCalledTimes(1);
+    expect(api.setOverride).toHaveBeenCalledWith(1, "launch", null);
+  });
+
+  it("sem override de comando, o botão não aparece", async () => {
+    wrap(<EditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    await screen.findByLabelText("Nome");
+    expect(screen.queryByRole("button", { name: "USAR O COMANDO ORIGINAL" })).toBeNull();
+  });
+
   it("a preferência oferece só os provedores que o núcleo aceita", async () => {
     wrap(<EditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
     const text = await screen.findByLabelText("Fonte do texto");

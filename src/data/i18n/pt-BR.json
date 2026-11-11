@@ -195,5 +195,7 @@
   "add.scanEmpty": "Nenhum executável encontrado nessa pasta.",
   "add.scanResults": "{count} executáveis encontrados",
   "add.scanResultsLabel": "Executáveis encontrados",
-  "add.addSelected": "ADICIONAR {count}"
+  "add.addSelected": "ADICIONAR {count}",
+  "edit.launchRestoreNote": "O comando original será usado ao salvar.",
+  "edit.launchKeep": "MANTER O COMANDO EDITADO"
 }

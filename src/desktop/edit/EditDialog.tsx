@@ -256,6 +256,8 @@ function EditForm({
   const [name, setName] = useState(game.name);
   const [launch, setLaunch] = useState<LaunchForm>(() => initialLaunch(game));
   const [launchError, setLaunchError] = useState<string | null>(null);
+  /** Marcado: o Salvar remove o override de comando (o original não é conhecido pela interface). */
+  const [restore, setRestore] = useState(false);
   const [prefText, setPrefText] = useState(game.overrides["pref.text"] ?? "");
   const [prefArt, setPrefArt] = useState(game.overrides["pref.art"] ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -273,7 +275,7 @@ function EditForm({
     setError(null);
     setLaunchError(null);
     const start = initialLaunch(game);
-    const launchChanged = JSON.stringify(launch) !== JSON.stringify(start);
+    const launchChanged = !restore && JSON.stringify(launch) !== JSON.stringify(start);
     let launchJson: string | null = null;
     if (launchChanged) {
       const r = parseLaunchInput(launch);
@@ -289,7 +291,9 @@ function EditForm({
       if (trimmed !== game.name) {
         await setOverride.mutateAsync({ id: game.id, key: "name", value: trimmed === "" ? null : trimmed });
       }
-      if (launchJson !== null) {
+      if (restore) {
+        await setOverride.mutateAsync({ id: game.id, key: "launch", value: null });
+      } else if (launchJson !== null) {
         await setOverride.mutateAsync({ id: game.id, key: "launch", value: launchJson });
       }
       if (prefText !== (game.overrides["pref.text"] ?? "")) {
@@ -304,17 +308,6 @@ function EditForm({
     } finally {
       setSaving(false);
     }
-  }
-
-  function restoreLaunch() {
-    setError(null);
-    setOverride.mutate(
-      { id: game.id, key: "launch", value: null },
-      {
-        onSuccess: () => setLaunch(launchToForm(game.launch)),
-        onError,
-      },
-    );
   }
 
   return (
@@ -360,6 +353,7 @@ function EditForm({
             aria-invalid={launchError !== null}
             aria-describedby={launchError ? "edit-launch-error" : undefined}
             value={launch.uri}
+            disabled={restore}
             onChange={(e) => setL({ uri: e.target.value })}
           />
         ) : (
@@ -371,6 +365,7 @@ function EditForm({
               aria-describedby={launchError ? "edit-launch-error" : undefined}
               placeholder={t("edit.exePath")}
               value={launch.path}
+              disabled={restore}
               onChange={(e) => setL({ path: e.target.value })}
             />
             <input
@@ -378,6 +373,7 @@ function EditForm({
               aria-label={t("edit.args")}
               placeholder={t("edit.args")}
               value={launch.args}
+              disabled={restore}
               onChange={(e) => setL({ args: e.target.value })}
             />
             <input
@@ -385,6 +381,7 @@ function EditForm({
               aria-label={t("edit.workdir")}
               placeholder={t("edit.workdir")}
               value={launch.workdir}
+              disabled={restore}
               onChange={(e) => setL({ workdir: e.target.value })}
             />
           </>
@@ -394,9 +391,22 @@ function EditForm({
             {launchError}
           </p>
         )}
+        {restore && (
+          <p className="dialog-note" role="status" data-testid="launch-restore-note">
+            {t("edit.launchRestoreNote")}
+          </p>
+        )}
         {game.overrides.launch && (
-          <button type="button" className="edit-link mono" onClick={restoreLaunch}>
-            {t("edit.launchRestore")}
+          <button
+            type="button"
+            className="edit-link mono"
+            aria-pressed={restore}
+            onClick={() => {
+              setLaunchError(null);
+              setRestore((r) => !r);
+            }}
+          >
+            {restore ? t("edit.launchKeep") : t("edit.launchRestore")}
           </button>
         )}
       </fieldset>

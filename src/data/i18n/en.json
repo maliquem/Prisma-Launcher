@@ -195,5 +195,7 @@
   "add.scanEmpty": "No executables found in that folder.",
   "add.scanResults": "{count} executables found",
   "add.scanResultsLabel": "Executables found",
-  "add.addSelected": "ADD {count}"
+  "add.addSelected": "ADD {count}",
+  "edit.launchRestoreNote": "The original command will be used when you save.",
+  "edit.launchKeep": "KEEP THE EDITED COMMAND"
 }
