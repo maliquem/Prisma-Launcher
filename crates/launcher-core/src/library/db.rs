@@ -15,6 +15,8 @@ pub enum DbError {
     Io(#[from] io::Error),
     #[error("database schema {found} is newer than supported {supported}")]
     TooNew { found: i64, supported: i64 },
+    #[error("database schema version {found} is invalid")]
+    InvalidVersion { found: i64 },
 }
 
 pub struct Db {
@@ -29,6 +31,9 @@ impl Db {
         }
         let mut conn = Connection::open(path)?;
         let version = migrations::current_version(&conn)?;
+        if version < 0 {
+            return Err(DbError::InvalidVersion { found: version });
+        }
         if version > SCHEMA_VERSION {
             return Err(DbError::TooNew { found: version, supported: SCHEMA_VERSION });
         }
@@ -57,7 +62,11 @@ impl Db {
     }
 }
 
+/// Quanto uma escrita espera se outra conexão (outra instância) estiver com o banco travado.
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn configure(conn: &Connection) -> rusqlite::Result<()> {
+    conn.busy_timeout(BUSY_TIMEOUT)?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     // O pragma devolve uma linha com o modo resultante (em memória fica "memory").
     conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;

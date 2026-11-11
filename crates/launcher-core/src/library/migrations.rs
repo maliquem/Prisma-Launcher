@@ -20,6 +20,7 @@ CREATE TABLE media (game_id INTEGER NOT NULL REFERENCES games(id), kind TEXT NOT
   path TEXT NOT NULL, thumb_path TEXT, hash TEXT NOT NULL, PRIMARY KEY(game_id, kind, provider));
 CREATE TABLE play_sessions (id INTEGER PRIMARY KEY, game_id INTEGER NOT NULL REFERENCES games(id),
   started_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, ended_at INTEGER);
+CREATE INDEX play_sessions_game ON play_sessions(game_id);
 CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
 CREATE TABLE game_tags (game_id INTEGER NOT NULL REFERENCES games(id), tag_id INTEGER NOT NULL REFERENCES tags(id), PRIMARY KEY(game_id, tag_id));
 CREATE TABLE collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
@@ -42,7 +43,8 @@ pub(super) fn has_user_tables(conn: &Connection) -> rusqlite::Result<bool> {
 /// Aplica as migrações pendentes numa única transação.
 pub(super) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     let from = current_version(conn)?;
-    if from >= SCHEMA_VERSION {
+    // Versão negativa é recusada em `Db::open`; aqui só não indexa fora da lista.
+    if !(0..SCHEMA_VERSION).contains(&from) {
         return Ok(());
     }
     let tx = conn.transaction()?;

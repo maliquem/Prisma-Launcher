@@ -75,3 +75,43 @@ fn foreign_keys_are_enforced() {
     let r = db.with(|c| c.execute("INSERT INTO game_overrides VALUES (1, 'k', 'v')", []));
     assert!(r.is_err());
 }
+
+#[test]
+fn negative_user_version_is_refused_without_touching_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch("CREATE TABLE t (x INTEGER); PRAGMA user_version = -3;").unwrap();
+    }
+    match Db::open(&path) {
+        Err(DbError::InvalidVersion { found: -3 }) => {}
+        other => panic!("unexpected: {:?}", other.map(|_| ())),
+    }
+    assert_eq!(version(&path), -3);
+    assert!(!dir.path().join("library.db.bak").exists());
+}
+
+#[test]
+fn busy_timeout_is_five_seconds() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("library.db")).unwrap();
+    let ms: i64 = db.with(|c| c.pragma_query_value(None, "busy_timeout", |r| r.get(0))).unwrap();
+    assert_eq!(ms, 5_000);
+}
+
+#[test]
+fn play_sessions_are_indexed_by_game() {
+    let db = Db::open_in_memory().unwrap();
+    let n: i64 = db
+        .with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type = 'index' AND name = 'play_sessions_game' AND tbl_name = 'play_sessions'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(n, 1);
+}
