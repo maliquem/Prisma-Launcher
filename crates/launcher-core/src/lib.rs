@@ -162,6 +162,10 @@ pub struct Core {
     credentials: Arc<dyn Credentials>,
     shell: Arc<dyn Shell>,
     sink: EventSink,
+    /// Serializa quem lê e reescreve o conjunto de jogos manuais (importação e
+    /// `add_manual_game`): `reconcile` trata a lista recebida como o conjunto completo.
+    /// Nunca fica preso durante um `await`.
+    library_lock: Mutex<()>,
     sources: Vec<Arc<dyn Source>>,
     queue: MetadataQueue,
     tracker: Mutex<Tracker>,
@@ -257,6 +261,7 @@ impl Core {
             credentials,
             shell,
             sink,
+            library_lock: Mutex::new(()),
             sources,
             queue,
             tracker: Mutex::new(tracker),
@@ -293,6 +298,7 @@ impl Core {
     /// Importa todas as fontes (síncrono; bloqueia em disco e registro). A falha de uma
     /// fonte vira evento `importFailed` e não impede as outras.
     pub fn import_library(&self) {
+        let _lock = self.library_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut sources = self.sources.clone();
         match Games::by_source(&self.db, SourceId::Manual) {
             Ok(existing) => sources.push(Arc::new(sources::manual::ManualSource::new(existing))),
@@ -339,6 +345,7 @@ impl Core {
             }
             other => other,
         };
+        let _lock = self.library_lock.lock().unwrap_or_else(|e| e.into_inner());
         let entry = manual_entry(exe, name);
         let source_id = entry.source_id.clone();
         let mut found: Vec<ImportedGame> = Games::by_source(&self.db, SourceId::Manual)?
@@ -387,9 +394,10 @@ impl Core {
         self.tracker.lock().unwrap_or_else(|e| e.into_inner()).tick();
     }
 
-    /// Há um jogo em andamento?
+    /// Há um jogo sendo acompanhado (esperando abrir ou em sessão)? Fechar a janela nesse
+    /// estado esconde o launcher em vez de sair, para não perder a sessão.
     pub fn has_active_session(&self) -> bool {
-        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).is_active()
+        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).is_watching()
     }
 
     // --- Metadados ---

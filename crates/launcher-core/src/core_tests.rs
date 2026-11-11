@@ -149,7 +149,7 @@ fn launch_game_starts_then_tracks_the_session() {
     let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
     f.core.launch_game(id).unwrap();
     assert_eq!(f.shell.calls(), vec![ShellCall::Uri("steam://rungameid/620".into())]);
-    assert!(!f.core.has_active_session());
+    assert!(f.core.has_active_session(), "a launch still waiting for the process counts");
 
     f.procs.set(vec![(7, PathBuf::from("C:/Steam/common/Portal 2/portal2.exe"))]);
     f.clock.advance(2);
@@ -354,4 +354,50 @@ async fn choose_candidate_validates_ids_and_provider() {
     let id = add_game(&f, "1", "C:/G/one");
     assert_eq!(code(f.core.choose_candidate(id, "nope", "1").await), "invalid_argument");
     assert_eq!(code(f.core.metadata_candidates(99).await), "not_found");
+}
+
+/// Fonte que avisa que começou e só termina quando liberada.
+struct BlockingSource {
+    started: Mutex<std::sync::mpsc::Sender<()>>,
+    release: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Source for BlockingSource {
+    fn id(&self) -> SourceId {
+        SourceId::Steam
+    }
+    fn scan(&self) -> Result<Vec<ImportedGame>, SourceError> {
+        self.started.lock().unwrap().send(()).unwrap();
+        let _ = self.release.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn add_manual_game_during_import_is_not_marked_missing() {
+    let mut f = fixture();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    f.core.sources = vec![Arc::new(BlockingSource {
+        started: Mutex::new(started_tx),
+        release: Mutex::new(release_rx),
+    })];
+    let exe = f.dir.path().join("M").join("m.exe");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::write(&exe, b"MZ").unwrap();
+    let core = Arc::new(f.core);
+
+    let importer = core.clone();
+    let import = std::thread::spawn(move || importer.import_library());
+    started_rx.recv_timeout(Duration::from_secs(10)).expect("import started");
+    let adder = core.clone();
+    let add = std::thread::spawn(move || adder.add_manual_game(&exe, None).unwrap());
+    // Sem a trava, o jogo seria gravado agora e a importação (que leu a lista antes)
+    // o marcaria como não instalado ao terminar.
+    std::thread::sleep(Duration::from_millis(200));
+    release_tx.send(()).unwrap();
+    import.join().unwrap();
+    let id = add.join().unwrap();
+    let game = core.list_games().unwrap().into_iter().find(|g| g.id == id).unwrap();
+    assert!(game.installed, "manual game added during an import must stay installed");
 }

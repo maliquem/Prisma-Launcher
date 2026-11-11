@@ -59,6 +59,11 @@ impl Tracker {
         });
     }
 
+    /// Há algum jogo sendo acompanhado, esperando abrir ou já em sessão?
+    pub fn is_watching(&self) -> bool {
+        !self.watched.is_empty()
+    }
+
     /// Há algum jogo com sessão em andamento?
     pub fn is_active(&self) -> bool {
         self.watched.iter().any(|w| matches!(w.state, State::Running { .. }))
@@ -195,6 +200,19 @@ mod tests {
         let dir = Path::new(r"C:\Games\Hades");
         assert!(!belongs_to(Path::new(r"C:\Games\Hades II\Hades2.exe"), dir));
         assert!(belongs_to(Path::new(r"c:\games\HADES\x64\Hades.exe"), dir));
+    }
+
+    #[test]
+    fn is_watching_covers_waiting_and_running() {
+        let mut f = fixture(8);
+        assert!(f.tracker.is_watching());
+        assert!(!f.tracker.is_active(), "waiting is not active");
+        f.run_to(8 + START_TIMEOUT_SECS + 2);
+        assert!(!f.tracker.is_watching(), "gave up waiting");
+        let mut f = fixture(8);
+        f.game_running(true);
+        f.run_to(20);
+        assert!(f.tracker.is_watching() && f.tracker.is_active());
     }
 
     #[test]
