@@ -1,6 +1,7 @@
 //! Mídia dos jogos: arquivos em disco (`MediaCache`) e o registro por provedor no banco.
 
 mod cache;
+mod palette;
 
 use std::path::PathBuf;
 
@@ -10,6 +11,7 @@ use crate::library::{Db, DbError, Games};
 use crate::metadata::ArtKind;
 
 pub use cache::{MediaCache, StoredMedia};
+pub use palette::{MIN_CHROMA, Palette, extract};
 
 /// Ordem padrão de preferência entre provedores de arte.
 const DEFAULT_ART_ORDER: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
