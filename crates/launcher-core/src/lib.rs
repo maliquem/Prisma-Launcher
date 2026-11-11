@@ -25,6 +25,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use achievements::steam::{STEAM_API_BASE_URL, SteamAchievements};
+use achievements::{AchievementSource, AchievementStore, AchievementsView};
 use clock::Clock;
 use events::{CoreEvent, EventSink};
 use launch::Tracker;
@@ -190,6 +192,11 @@ pub struct Core {
     tracker: Mutex<Tracker>,
     registry: Arc<dyn RegistryReader>,
     prisma: Option<Arc<PrismaBridge>>,
+    achievement_sources: Vec<Arc<dyn AchievementSource>>,
+    /// Ícones de conquistas: mesma raiz da mídia, arquivos `ach-…`.
+    achievement_cache: MediaCache,
+    /// O `Http` sem intervalo que os provedores de metadados também usam.
+    http: Arc<Http>,
 }
 
 /// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
@@ -229,6 +236,20 @@ fn build_providers(
         Arc::new(SteamStore::new(http.clone(), STEAM_STORE_BASE_URL)),
         Arc::new(GogStore::new(http.clone(), GOG_BASE_URL)),
     ]
+}
+
+/// Extensão do ícone pela URL (sem query); `jpg` quando não há uma plausível.
+fn icon_ext(url: &str) -> &str {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit('/').next().unwrap_or(path);
+    match name.rsplit_once('.') {
+        Some((_, ext))
+            if (1..=4).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            ext
+        }
+        _ => "jpg",
+    }
 }
 
 fn non_blank<'a>(value: &'a str, what: &str) -> Result<&'a str, CoreError> {
@@ -315,7 +336,17 @@ impl Core {
             prisma_pipe,
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
-        let providers = build_providers(steam_root(registry.as_ref()), &credentials, &clock, &http);
+        let steam_dir = steam_root(registry.as_ref());
+        let providers = build_providers(steam_dir.clone(), &credentials, &clock, &http);
+        let achievement_sources: Vec<Arc<dyn AchievementSource>> =
+            vec![Arc::new(SteamAchievements::new(
+                steam_dir,
+                Arc::new(Http::new(Duration::from_millis(250))),
+                credentials.clone(),
+                STEAM_API_BASE_URL,
+            ))];
+        let achievement_cache = MediaCache::new(paths.media.clone());
+        let shared_http = http.clone();
         let queue = MetadataQueue::new(
             db.clone(),
             providers,
@@ -371,7 +402,112 @@ impl Core {
             tracker: Mutex::new(tracker),
             registry,
             prisma,
+            achievement_sources,
+            achievement_cache,
+            http: shared_http,
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_achievement_sources(&mut self, s: Vec<Arc<dyn AchievementSource>>) {
+        self.achievement_sources = s;
+    }
+
+    // --- Conquistas ---
+
+    pub fn achievements(&self, id: i64) -> Result<AchievementsView, CoreError> {
+        self.game(id)?;
+        Ok(AchievementStore::view(&self.db, id)?)
+    }
+
+    /// Atualiza as conquistas de todos os jogos (ou só de `only`) que alguma fonte atende, um
+    /// jogo por vez, e baixa os ícones que faltam. Erro de fonte é registrado e a fonte é pulada.
+    /// Emite `AchievementsUpdated` por jogo que mudou. Devolve quantos jogos mudaram.
+    pub async fn refresh_achievements(&self, only: Option<i64>) -> usize {
+        let games = match only {
+            Some(id) => Games::get(&self.db, id)
+                .ok()
+                .flatten()
+                .into_iter()
+                .collect(),
+            None => Games::list(&self.db).unwrap_or_default(),
+        };
+        let lang = Settings::get(&self.db, "lang")
+            .ok()
+            .flatten()
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or_else(|| "en".to_string());
+        let mut updated = 0;
+        for game in games {
+            let mut changed = false;
+            let mut handled = false;
+            for source in self.achievement_sources.iter().filter(|s| s.handles(&game)) {
+                handled = true;
+                let set = match source.fetch(&game, &lang).await {
+                    Ok(Some(set)) => set,
+                    Ok(None) => continue,
+                    Err(e) => {
+                        tracing::warn!(game = game.id, source = source.name(), error = %e,
+                            "falha ao buscar conquistas");
+                        continue;
+                    }
+                };
+                match AchievementStore::save(&self.db, game.id, source.name(), &set) {
+                    Ok(c) => changed |= c,
+                    Err(e) => {
+                        tracing::warn!(game = game.id, error = %e, "falha ao gravar conquistas");
+                    }
+                }
+            }
+            if !handled {
+                continue;
+            }
+            changed |= self.download_achievement_icons(game.id).await;
+            if changed {
+                updated += 1;
+                (self.sink)(CoreEvent::AchievementsUpdated { game_id: game.id });
+            }
+        }
+        updated
+    }
+
+    /// Baixa os ícones sem arquivo; devolve se algum foi gravado.
+    async fn download_achievement_icons(&self, game_id: i64) -> bool {
+        let missing = match AchievementStore::missing_icons(&self.db, game_id) {
+            Ok(m) => m,
+            Err(e) => {
+                tracing::warn!(game = game_id, error = %e, "falha ao listar ícones");
+                return false;
+            }
+        };
+        let mut stored = false;
+        for (source, api_name, url, locked) in missing {
+            let bytes = match self.http.get_bytes(&url).await {
+                Ok(b) => b,
+                Err(e) => {
+                    tracing::warn!(game = game_id, api_name, error = %e,
+                        "falha ao baixar ícone de conquista");
+                    continue;
+                }
+            };
+            let path =
+                match self
+                    .achievement_cache
+                    .store_file(game_id, "ach", &bytes, icon_ext(&url))
+                {
+                    Ok(p) => p,
+                    Err(e) => {
+                        tracing::warn!(game = game_id, api_name, error = %e,
+                        "falha ao gravar ícone de conquista");
+                        continue;
+                    }
+                };
+            match AchievementStore::set_icon(&self.db, game_id, &source, &api_name, locked, &path) {
+                Ok(()) => stored = true,
+                Err(e) => tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone"),
+            }
+        }
+        stored
     }
 
     fn game(&self, id: i64) -> Result<Game, CoreError> {

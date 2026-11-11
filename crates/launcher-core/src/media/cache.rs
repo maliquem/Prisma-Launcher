@@ -41,16 +41,9 @@ impl MediaCache {
         bytes: &[u8],
         ext: &str,
     ) -> io::Result<StoredMedia> {
-        let hash: String = blake3::hash(bytes).to_hex().chars().take(16).collect();
+        let hash = hash16(bytes);
+        let path = self.store_file(game_id, kind.as_str(), bytes, ext)?;
         let dir = self.root.join(game_id.to_string());
-        fs::create_dir_all(&dir)?;
-        let path = dir.join(format!(
-            "{}-{}.{}",
-            kind.as_str(),
-            hash,
-            ext.trim_start_matches('.')
-        ));
-        write_if_missing(&path, bytes)?;
 
         let thumb_path = if kind == ArtKind::Cover {
             let thumb = dir.join(format!("thumb-{hash}.jpg"));
@@ -78,6 +71,30 @@ impl MediaCache {
             palette,
         })
     }
+
+    /// Grava um arquivo qualquer como `<raiz>/<game_id>/<prefixo>-<hash16>.<ext>`, com a mesma
+    /// gravação atômica de `store` (o mesmo conteúdo reaproveita o arquivo).
+    pub fn store_file(
+        &self,
+        game_id: i64,
+        prefix: &str,
+        bytes: &[u8],
+        ext: &str,
+    ) -> io::Result<PathBuf> {
+        let dir = self.root.join(game_id.to_string());
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!(
+            "{prefix}-{}.{}",
+            hash16(bytes),
+            ext.trim_start_matches('.')
+        ));
+        write_if_missing(&path, bytes)?;
+        Ok(path)
+    }
+}
+
+fn hash16(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().chars().take(16).collect()
 }
 
 fn write_if_missing(path: &Path, bytes: &[u8]) -> io::Result<()> {

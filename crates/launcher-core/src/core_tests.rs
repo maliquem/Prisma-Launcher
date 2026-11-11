@@ -832,3 +832,167 @@ fn backfill_fills_old_rows() {
     assert_eq!(column("background").as_deref(), Some("[]"));
     assert_eq!(f.core.backfill_palettes(), 0);
 }
+
+// --- Conquistas ---
+
+use crate::achievements::{AchievementDef, AchievementSet, AchievementSource};
+
+/// Fonte falsa: devolve o conjunto de cada `source_id`; `None` no mapa vira erro de rede.
+struct FakeAchievements {
+    sets: HashMap<String, Option<AchievementSet>>,
+    calls: Mutex<Vec<(String, String)>>,
+}
+
+#[async_trait::async_trait]
+impl AchievementSource for FakeAchievements {
+    fn name(&self) -> &'static str {
+        "fake"
+    }
+    fn handles(&self, game: &Game) -> bool {
+        self.sets.contains_key(&game.source_id)
+    }
+    async fn fetch(
+        &self,
+        game: &Game,
+        lang: &str,
+    ) -> Result<Option<AchievementSet>, ProviderError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((game.source_id.clone(), lang.to_string()));
+        match self.sets.get(&game.source_id) {
+            Some(Some(set)) => Ok(Some(set.clone())),
+            _ => Err(ProviderError::Network("down".into())),
+        }
+    }
+}
+
+fn ach_def(name: &str, icon: Option<String>) -> AchievementDef {
+    AchievementDef {
+        api_name: name.into(),
+        name: name.into(),
+        description: String::new(),
+        hidden: false,
+        icon_url: icon,
+        icon_locked_url: None,
+        rarity: None,
+    }
+}
+
+fn ach_set(name: &str, icon: Option<String>) -> AchievementSet {
+    AchievementSet {
+        defs: vec![ach_def(name, icon)],
+        unlocked: vec![(name.into(), 500)],
+    }
+}
+
+fn fake_source(sets: Vec<(&str, Option<AchievementSet>)>) -> Arc<FakeAchievements> {
+    Arc::new(FakeAchievements {
+        sets: sets.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        calls: Mutex::new(Vec::new()),
+    })
+}
+
+fn ach_updates(f: &Fixture) -> Vec<i64> {
+    f.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            CoreEvent::AchievementsUpdated { game_id } => Some(*game_id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn refresh_saves_and_emits_once() {
+    let mut f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let src = fake_source(vec![("1", Some(ach_set("A", None)))]);
+    f.core.set_achievement_sources(vec![src.clone()]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    assert_eq!(f.core.refresh_achievements(None).await, 0);
+    assert_eq!(ach_updates(&f), vec![id]);
+    let view = f.core.achievements(id).unwrap();
+    assert_eq!((view.total, view.unlocked), (1, 1));
+    // Sem a configuração `lang`, o idioma é `en`.
+    assert_eq!(src.calls.lock().unwrap()[0].1, "en");
+}
+
+#[tokio::test]
+async fn refresh_uses_the_lang_setting() {
+    let mut f = fixture();
+    add_game(&f, "1", "C:/G/one");
+    f.core.set_setting("lang", "pt-BR").unwrap();
+    let src = fake_source(vec![("1", Some(ach_set("A", None)))]);
+    f.core.set_achievement_sources(vec![src.clone()]);
+    f.core.refresh_achievements(None).await;
+    assert_eq!(src.calls.lock().unwrap()[0].1, "pt-BR");
+}
+
+#[tokio::test]
+async fn refresh_only_one_game() {
+    let mut f = fixture();
+    let one = add_game(&f, "1", "C:/G/one");
+    let two = add_game(&f, "2", "C:/G/two");
+    let src = fake_source(vec![
+        ("1", Some(ach_set("A", None))),
+        ("2", Some(ach_set("B", None))),
+    ]);
+    f.core.set_achievement_sources(vec![src]);
+    assert_eq!(f.core.refresh_achievements(Some(two)).await, 1);
+    assert_eq!(ach_updates(&f), vec![two]);
+    assert_eq!(f.core.achievements(one).unwrap().total, 0);
+    assert_eq!(f.core.achievements(two).unwrap().total, 1);
+}
+
+#[tokio::test]
+async fn source_error_is_skipped() {
+    let mut f = fixture();
+    let bad = add_game(&f, "1", "C:/G/one");
+    let good = add_game(&f, "2", "C:/G/two");
+    let src = fake_source(vec![("1", None), ("2", Some(ach_set("B", None)))]);
+    f.core.set_achievement_sources(vec![src]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    assert_eq!(ach_updates(&f), vec![good]);
+    assert_eq!(f.core.achievements(bad).unwrap().total, 0);
+}
+
+#[tokio::test]
+async fn icons_downloaded_and_paths_returned() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/icons/a.jpg"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"icon-bytes".to_vec()))
+        .mount(&server)
+        .await;
+    let mut f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let url = format!("{}/icons/a.jpg", server.uri());
+    let src = fake_source(vec![("1", Some(ach_set("A", Some(url))))]);
+    f.core.set_achievement_sources(vec![src]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    let icon = f.core.achievements(id).unwrap().items[0]
+        .icon_path
+        .clone()
+        .expect("icon path");
+    assert!(icon.is_file());
+    assert!(
+        icon.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("ach-")
+    );
+    // O ícone já baixado não se repete, nem gera novo evento.
+    assert_eq!(f.core.refresh_achievements(None).await, 0);
+    assert_eq!(ach_updates(&f), vec![id]);
+}
+
+#[test]
+fn achievements_of_unknown_game_is_not_found() {
+    let f = fixture();
+    assert_eq!(code(f.core.achievements(99)), "not_found");
+}
