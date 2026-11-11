@@ -30,4 +30,5 @@ pub mod cap {
     pub const PAGE_GAME_PROFILE: &str = "page.game_profile";
     pub const SHARE_INVITE: &str = "share_invite";
     pub const SAVE_REPLAY: &str = "save_replay";
+    pub const CAPTURE_DIRS: &str = "capture_dirs";
 }

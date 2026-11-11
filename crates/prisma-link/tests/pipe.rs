@@ -380,3 +380,24 @@ fn recv_timeout_reports_dropped_server() {
     assert_ne!(err.kind(), io::ErrorKind::TimedOut, "{err:?}");
     assert!(start.elapsed() < Duration::from_secs(1));
 }
+
+#[test]
+fn capture_dirs_reply_comes_back() {
+    let (name, rx) = spawn_server(|req| match req {
+        Request::CaptureDirs => Some(Reply::CaptureDirs {
+            shots: r"C:\V\Prisma".into(),
+            replays: r"C:\V\Prisma".into(),
+        }),
+        _ => None,
+    });
+    let mut c = connect(&name);
+    c.send(&Request::CaptureDirs).unwrap();
+    assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::CaptureDirs);
+    assert_eq!(
+        c.recv_timeout(WAIT).unwrap(),
+        Reply::CaptureDirs {
+            shots: r"C:\V\Prisma".into(),
+            replays: r"C:\V\Prisma".into(),
+        }
+    );
+}
