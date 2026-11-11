@@ -1,0 +1,274 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::clock::Clock;
+use crate::events::{CoreEvent, EventSink};
+use crate::library::{Db, Game, Sessions};
+use crate::sys::processes::ProcessLister;
+
+pub const POLL_SECS: u64 = 2;
+pub const START_TIMEOUT_SECS: i64 = 180;
+pub const END_GRACE_SECS: i64 = 5;
+pub const HEARTBEAT_SECS: i64 = 60;
+
+enum State {
+    Waiting { since: i64 },
+    Running { session_id: i64, started_at: i64, last_seen: i64, last_touch: i64 },
+}
+
+struct Watched {
+    game_id: i64,
+    install_dir: PathBuf,
+    state: State,
+}
+
+/// Acompanha jogos abertos e grava as sessões. `tick` faz uma verificação.
+pub struct Tracker {
+    db: Arc<Db>,
+    procs: Arc<dyn ProcessLister>,
+    clock: Arc<dyn Clock>,
+    sink: EventSink,
+    watched: Vec<Watched>,
+}
+
+/// O exe pertence à pasta se estiver dentro dela, comparando por componentes
+/// de caminho e sem diferenciar maiúsculas (`Hades II` não pertence a `Hades`).
+pub fn belongs_to(exe: &Path, install_dir: &Path) -> bool {
+    let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+    lower(exe).starts_with(lower(install_dir))
+}
+
+impl Tracker {
+    pub fn new(
+        db: Arc<Db>,
+        procs: Arc<dyn ProcessLister>,
+        clock: Arc<dyn Clock>,
+        sink: EventSink,
+    ) -> Self {
+        Self { db, procs, clock, sink, watched: Vec::new() }
+    }
+
+    pub fn watch(&mut self, game: &Game) {
+        if self.watched.iter().any(|w| w.game_id == game.id) {
+            return;
+        }
+        self.watched.push(Watched {
+            game_id: game.id,
+            install_dir: game.install_dir.clone(),
+            state: State::Waiting { since: self.clock.now() },
+        });
+    }
+
+    /// Há algum jogo com sessão em andamento?
+    pub fn is_active(&self) -> bool {
+        self.watched.iter().any(|w| matches!(w.state, State::Running { .. }))
+    }
+
+    pub fn tick(&mut self) {
+        let now = self.clock.now();
+        let running = self.procs.running();
+        let db = self.db.clone();
+        let sink = self.sink.clone();
+        self.watched.retain_mut(|w| {
+            let present = running.iter().any(|(_, exe)| belongs_to(exe, &w.install_dir));
+            match &mut w.state {
+                State::Waiting { since } => {
+                    if present {
+                        match Sessions::open(&db, w.game_id, now) {
+                            Ok(session_id) => {
+                                w.state = State::Running {
+                                    session_id,
+                                    started_at: now,
+                                    last_seen: now,
+                                    last_touch: now,
+                                };
+                                sink(CoreEvent::SessionStarted { game_id: w.game_id });
+                            }
+                            Err(e) => tracing::warn!("opening session for game {}: {e}", w.game_id),
+                        }
+                        true
+                    } else if now - *since >= START_TIMEOUT_SECS {
+                        sink(CoreEvent::LaunchTimedOut { game_id: w.game_id });
+                        false
+                    } else {
+                        true
+                    }
+                }
+                State::Running { session_id, started_at, last_seen, last_touch } => {
+                    if present {
+                        *last_seen = now;
+                        if now - *last_touch >= HEARTBEAT_SECS {
+                            match Sessions::touch(&db, *session_id, now) {
+                                Ok(()) => *last_touch = now,
+                                Err(e) => tracing::warn!("touching session {session_id}: {e}"),
+                            }
+                        }
+                        true
+                    } else if now - *last_seen >= END_GRACE_SECS {
+                        if let Err(e) = Sessions::close(&db, *session_id, *last_seen) {
+                            tracing::warn!("closing session {session_id}: {e}");
+                        }
+                        sink(CoreEvent::SessionEnded {
+                            game_id: w.game_id,
+                            seconds: *last_seen - *started_at,
+                        });
+                        false
+                    } else {
+                        true
+                    }
+                }
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::clock::FakeClock;
+    use crate::library::Games;
+    use crate::sources::{ImportedGame, LaunchSpec, SourceId};
+    use crate::sys::processes::FakeProcesses;
+
+    struct Fixture {
+        db: Arc<Db>,
+        clock: Arc<FakeClock>,
+        procs: Arc<FakeProcesses>,
+        events: Arc<Mutex<Vec<CoreEvent>>>,
+        tracker: Tracker,
+        game: Game,
+    }
+
+    const HADES_EXE: &str = r"C:\Games\Hades\x64\Hades.exe";
+
+    fn fixture(start: i64) -> Fixture {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let clock = Arc::new(FakeClock::new(start));
+        let procs = Arc::new(FakeProcesses::new());
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let ev = events.clone();
+        let sink: EventSink = Arc::new(move |e| ev.lock().unwrap().push(e));
+        let imported = ImportedGame {
+            source: SourceId::Manual,
+            source_id: "hades".into(),
+            name: "Hades".into(),
+            install_dir: PathBuf::from(r"C:\Games\Hades"),
+            launch: LaunchSpec::Uri { uri: "x://".into() },
+        };
+        let id = Games::reconcile(&db, clock.as_ref(), SourceId::Manual, &[imported])
+            .unwrap()
+            .added[0];
+        let game = Games::get(&db, id).unwrap().unwrap();
+        let mut tracker = Tracker::new(db.clone(), procs.clone(), clock.clone(), sink);
+        tracker.watch(&game);
+        Fixture { db, clock, procs, events, tracker, game }
+    }
+
+    impl Fixture {
+        /// Avança o relógio de 2 em 2 s até `t`, chamando `tick` a cada passo.
+        fn run_to(&mut self, t: i64) {
+            while self.clock.now() < t {
+                self.clock.advance(2);
+                self.tracker.tick();
+            }
+        }
+        fn game_running(&self, on: bool) {
+            self.procs.set(if on { vec![(1, PathBuf::from(HADES_EXE))] } else { vec![] });
+        }
+        fn session(&self) -> (i64, i64, Option<i64>) {
+            self.db
+                .with(|c| {
+                    c.query_row(
+                        "SELECT started_at, last_seen_at, ended_at FROM play_sessions",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                })
+                .unwrap()
+        }
+    }
+
+    #[test]
+    fn belongs_to_uses_path_components() {
+        let dir = Path::new(r"C:\Games\Hades");
+        assert!(!belongs_to(Path::new(r"C:\Games\Hades II\Hades2.exe"), dir));
+        assert!(belongs_to(Path::new(r"c:\games\HADES\x64\Hades.exe"), dir));
+    }
+
+    #[test]
+    fn session_starts_and_ends() {
+        let mut f = fixture(8);
+        f.game_running(true);
+        f.run_to(130);
+        assert!(f.tracker.is_active());
+        f.game_running(false);
+        f.run_to(136);
+        assert!(!f.tracker.is_active());
+        assert_eq!(f.session(), (10, 130, Some(130)));
+        assert_eq!(
+            *f.events.lock().unwrap(),
+            vec![
+                CoreEvent::SessionStarted { game_id: f.game.id },
+                CoreEvent::SessionEnded { game_id: f.game.id, seconds: 120 },
+            ]
+        );
+        assert_eq!(Games::get(&f.db, f.game.id).unwrap().unwrap().last_played, Some(130));
+    }
+
+    #[test]
+    fn process_returning_within_grace_continues_session() {
+        let mut f = fixture(8);
+        f.game_running(true);
+        f.run_to(20);
+        f.game_running(false);
+        f.run_to(24);
+        f.game_running(true);
+        f.run_to(40);
+        assert!(f.tracker.is_active());
+        assert_eq!(f.events.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn heartbeat_every_minute() {
+        let mut f = fixture(8);
+        f.game_running(true);
+        f.run_to(10 + 61);
+        let (_, last_seen, ended) = f.session();
+        assert!(last_seen >= 70, "last_seen_at was {last_seen}");
+        assert_eq!(ended, None);
+    }
+
+    #[test]
+    fn start_timeout() {
+        let mut f = fixture(0);
+        f.run_to(181);
+        assert_eq!(*f.events.lock().unwrap(), vec![CoreEvent::LaunchTimedOut { game_id: f.game.id }]);
+        let n: i64 = f
+            .db
+            .with(|c| c.query_row("SELECT COUNT(*) FROM play_sessions", [], |r| r.get(0)))
+            .unwrap();
+        assert_eq!(n, 0);
+        assert!(!f.tracker.is_active());
+    }
+
+    #[test]
+    fn recover_closes_dangling_session() {
+        let f = fixture(10000);
+        f.db
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO play_sessions (game_id, started_at, last_seen_at) VALUES (?1, 0, 300)",
+                    [f.game.id],
+                )
+            })
+            .unwrap();
+        assert_eq!(Sessions::recover(&f.db).unwrap(), 1);
+        assert_eq!(f.session(), (0, 300, Some(300)));
+        let g = Games::get(&f.db, f.game.id).unwrap().unwrap();
+        assert_eq!(g.playtime_secs, 300);
+        assert_eq!(g.last_played, Some(300));
+        assert_eq!(Sessions::recover(&f.db).unwrap(), 0);
+    }
+}
