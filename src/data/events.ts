@@ -96,6 +96,8 @@ export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
   const stop = await listen<CoreEvent>("core-event", (ev) =>
     handleCoreEvent(qc, ev.payload),
   );
-  void seedActivity();
+  // Um fim de atualização entre a primeira leitura da lista e o `listen` se perderia:
+  // relê a lista quando o retrato chegar.
+  void seedActivity().then(() => qc.invalidateQueries({ queryKey: keys.games }));
   return stop;
 }

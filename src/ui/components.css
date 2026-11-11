@@ -53,7 +53,7 @@
     var(--tx-color),
     transform 80ms ease;
 }
-.corner-button:active:not(:disabled) {
+.corner-button:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.98);
 }
 .corner-button:disabled {
