@@ -630,28 +630,45 @@ impl Core {
             .map_err(CoreError::Io)
     }
 
-    /// Pastas de captura do Prisma: a última resposta guardada em `prisma.capture_dirs`; sem ela,
-    /// `%USERPROFILE%\Videos\Prisma`. Provisório: a Task 16 troca por `prisma_capture_dirs()`.
-    fn prisma_dirs(&self) -> Vec<PathBuf> {
-        #[derive(serde::Deserialize)]
+    /// Pastas de captura do Prisma, sem repetição. Com a ponte conectada e a capacidade
+    /// `capture_dirs`, pergunta ao Prisma e guarda a resposta em `prisma.capture_dirs`; sem ela,
+    /// ou se falhar, usa a última resposta guardada; sem nada guardado,
+    /// `%USERPROFILE%\Videos\Prisma`. Bloqueia até 5 s: chame fora da thread da interface.
+    fn prisma_capture_dirs(&self) -> Vec<PathBuf> {
+        #[derive(serde::Serialize, serde::Deserialize)]
         struct Dirs {
             shots: Option<PathBuf>,
             replays: Option<PathBuf>,
         }
-        let saved: Vec<PathBuf> = Settings::get(&self.db, PRISMA_CAPTURE_DIRS_KEY)
-            .ok()
+        let asked = self
+            .prisma
+            .as_ref()
+            .and_then(|bridge| bridge.capture_dirs().ok())
+            .map(|(shots, replays)| Dirs {
+                shots: Some(shots),
+                replays: Some(replays),
+            });
+        if let Some(dirs) = &asked
+            && let Ok(json) = serde_json::to_string(dirs)
+        {
+            // Só cache: se não gravar, a resposta de agora ainda vale.
+            let _ = Settings::set(&self.db, PRISMA_CAPTURE_DIRS_KEY, &json);
+        }
+        let dirs = asked.or_else(|| {
+            Settings::get(&self.db, PRISMA_CAPTURE_DIRS_KEY)
+                .ok()
+                .flatten()
+                .and_then(|json| serde_json::from_str::<Dirs>(&json).ok())
+        });
+        let mut seen = HashSet::new();
+        let found: Vec<PathBuf> = dirs
+            .into_iter()
+            .flat_map(|d| [d.shots, d.replays])
             .flatten()
-            .and_then(|json| serde_json::from_str::<Dirs>(&json).ok())
-            .map(|d| {
-                [d.shots, d.replays]
-                    .into_iter()
-                    .flatten()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .collect()
-            })
-            .unwrap_or_default();
-        if !saved.is_empty() {
-            return saved;
+            .filter(|p| !p.as_os_str().is_empty() && seen.insert(path_key(p)))
+            .collect();
+        if !found.is_empty() {
+            return found;
         }
         std::env::var_os("USERPROFILE")
             .map(|home| PathBuf::from(home).join("Videos").join("Prisma"))
@@ -685,7 +702,7 @@ impl Core {
             .into_iter()
             .map(|d| (CaptureOrigin::GameBar, d))
             .chain(
-                self.prisma_dirs()
+                self.prisma_capture_dirs()
                     .into_iter()
                     .map(|d| (CaptureOrigin::Prisma, d)),
             );

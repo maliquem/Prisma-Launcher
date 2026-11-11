@@ -1378,3 +1378,94 @@ async fn downloaded_shot_without_thumb_gets_one_later() {
     assert_eq!(c.f.core.prepare_captures(id).await, 0);
     assert_eq!(captures_updated(&c.f), vec![id]);
 }
+
+// --- Pastas do Prisma ---
+
+#[test]
+fn prisma_dirs_from_cache_when_disconnected() {
+    let f = fixture();
+    let dirs = serde_json::json!({ "shots": r"C:\Shots", "replays": r"D:\Replays" });
+    f.core
+        .set_setting("prisma.capture_dirs", &dirs.to_string())
+        .unwrap();
+    assert_eq!(
+        f.core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Shots"), PathBuf::from(r"D:\Replays")]
+    );
+}
+
+#[test]
+fn prisma_dirs_cache_with_one_folder_is_distinct() {
+    let f = fixture();
+    let dirs = serde_json::json!({ "shots": r"C:\Prisma", "replays": r"C:\Prisma" });
+    f.core
+        .set_setting("prisma.capture_dirs", &dirs.to_string())
+        .unwrap();
+    assert_eq!(
+        f.core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Prisma")]
+    );
+}
+
+#[test]
+fn prisma_dirs_default_without_cache() {
+    let f = fixture();
+    let home = std::env::var_os("USERPROFILE").expect("USERPROFILE");
+    assert_eq!(
+        f.core.prisma_capture_dirs(),
+        vec![PathBuf::from(home).join("Videos").join("Prisma")]
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn prisma_dirs_from_bridge_are_cached() {
+    use std::time::{Duration, Instant};
+    let name = format!(r"\\.\pipe\prisma-link-test-corecap-{}", std::process::id());
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "0.15.0".into(),
+            caps: vec!["capture_dirs".into()],
+        };
+        let _ = prisma_link::serve(&n, info, |req| match req {
+            prisma_link::Request::CaptureDirs => Some(prisma_link::Reply::CaptureDirs {
+                shots: r"C:\Shots".into(),
+                replays: r"D:\Replays".into(),
+            }),
+            _ => None,
+        });
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let procs = Arc::new(FakeProcesses::new());
+    let mut deps = deps_with(
+        &clock,
+        Arc::new(RecordingShell::new()),
+        &procs,
+        dir.path().join("epic"),
+    );
+    deps.prisma_pipe = Some(name);
+    let core = Core::with_deps(paths(dir.path()), Arc::new(|_| {}), deps).unwrap();
+    // Um valor velho em cache: a resposta do Prisma tem de vencê-lo e substituí-lo.
+    core.set_setting(
+        "prisma.capture_dirs",
+        r#"{"shots":"C:\\Old","replays":"C:\\Old"}"#,
+    )
+    .unwrap();
+    let start = Instant::now();
+    while !core.prisma_status().connected {
+        assert!(start.elapsed() < Duration::from_secs(5), "sem conexão");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Shots"), PathBuf::from(r"D:\Replays")]
+    );
+    let saved: serde_json::Value =
+        serde_json::from_str(&core.get_setting("prisma.capture_dirs").unwrap().unwrap()).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::json!({ "shots": r"C:\Shots", "replays": r"D:\Replays" })
+    );
+}
