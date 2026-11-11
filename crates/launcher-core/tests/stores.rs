@@ -305,6 +305,7 @@ fn best_art_prefers_steam_local() {
         path: name.into(),
         thumb_path: None,
         hash: name.into(),
+        palette: None,
     };
     MediaStore::save(&db, g.id, ArtKind::Cover, "igdb", &m("igdb")).unwrap();
     MediaStore::save(&db, g.id, ArtKind::Cover, "aaa", &m("aaa")).unwrap();

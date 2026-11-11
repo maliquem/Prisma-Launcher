@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 
+use crate::media::palette::{self, Palette};
 use crate::metadata::ArtKind;
 
 const THUMB_WIDTH: u32 = 300;
@@ -17,6 +18,8 @@ pub struct StoredMedia {
     pub path: PathBuf,
     pub thumb_path: Option<PathBuf>,
     pub hash: String,
+    /// Só capa e fundo; `None` também quando a arte não tem cor suficiente.
+    pub palette: Option<Palette>,
 }
 
 pub struct MediaCache {
@@ -65,10 +68,14 @@ impl MediaCache {
         } else {
             None
         };
+        let palette = matches!(kind, ArtKind::Cover | ArtKind::Background)
+            .then(|| palette::extract(bytes))
+            .flatten();
         Ok(StoredMedia {
             path,
             thumb_path,
             hash,
+            palette,
         })
     }
 }

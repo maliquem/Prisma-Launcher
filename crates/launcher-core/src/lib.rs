@@ -133,6 +133,8 @@ pub struct GameDetail {
     pub game: Game,
     pub text: HashMap<Field, String>,
     pub art: HashMap<ArtKind, ArtFile>,
+    /// Três cores da arte (fundo, senão capa); `None` se não há arte colorida.
+    pub palette: Option<media::Palette>,
     pub sessions: Vec<SessionInfo>,
     pub overrides: HashMap<String, String>,
 }
@@ -398,9 +400,48 @@ impl Core {
             game,
             text: MetadataStore::text(&self.db, id)?,
             art,
+            palette: MediaStore::palette_of(&self.db, id)?,
             sessions: Sessions::recent(&self.db, id, RECENT_SESSIONS)?,
             overrides: Games::overrides(&self.db, id)?,
         })
+    }
+
+    /// Calcula a paleta da mídia antiga (capa e fundo sem paleta), em lotes de 50, e devolve
+    /// quantas linhas tratou. Arquivo ausente ou sem cor vira `'[]'`. Síncrono: chamar em
+    /// `spawn_blocking`.
+    pub fn backfill_palettes(&self) -> usize {
+        const BATCH: usize = 50;
+        let mut done = 0;
+        loop {
+            let pending = match MediaStore::pending_palettes(&self.db, BATCH) {
+                Ok(p) => p,
+                Err(e) => {
+                    tracing::warn!("palette backfill: listing failed: {e}");
+                    return done;
+                }
+            };
+            if pending.is_empty() {
+                return done;
+            }
+            let mut stored = 0;
+            for (game_id, kind, provider, path) in pending {
+                let Some(kind) = ArtKind::parse(&kind) else {
+                    continue;
+                };
+                let palette = std::fs::read(&path)
+                    .ok()
+                    .and_then(|bytes| media::extract(&bytes));
+                match MediaStore::set_palette(&self.db, game_id, kind, &provider, palette.as_ref())
+                {
+                    Ok(()) => stored += 1,
+                    Err(e) => tracing::warn!("palette backfill: game {game_id} failed: {e}"),
+                }
+            }
+            if stored == 0 {
+                return done;
+            }
+            done += stored;
+        }
     }
 
     /// Importa todas as fontes (síncrono; bloqueia em disco e registro). A falha de uma

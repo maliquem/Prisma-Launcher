@@ -271,6 +271,7 @@ fn game_detail_serializes_the_contract_shape() {
         path: PathBuf::from("C:/m/1/cover-a.jpg"),
         thumb_path: Some(PathBuf::from("C:/m/1/thumb-a.jpg")),
         hash: "a".into(),
+        palette: None,
     };
     MediaStore::save(&f.core.db, id, ArtKind::Cover, "steam_local", &stored).unwrap();
     f.core.set_override(id, "pref.text", Some("steam")).unwrap();
@@ -758,4 +759,76 @@ fn prisma_event_serializes() {
         serde_json::to_string(&e).unwrap(),
         r#"{"type":"prismaChanged","status":{"installed":true,"connected":true,"appVersion":"0.15.0","caps":["page.meter"]}}"#
     );
+}
+
+fn three_color_png() -> Vec<u8> {
+    let mut img = image::RgbaImage::new(64, 64);
+    for (_, y, p) in img.enumerate_pixels_mut() {
+        *p = image::Rgba(match y {
+            0..=31 => [0xe0, 0x40, 0x20, 255],
+            32..=51 => [0x20, 0xa0, 0x90, 255],
+            _ => [0xf0, 0xc0, 0x40, 255],
+        });
+    }
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+#[test]
+fn game_detail_has_palette() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    assert_eq!(f.core.game_detail(id).unwrap().palette, None);
+    let pal = media::Palette(["#e04020".into(), "#20a090".into(), "#f0c040".into()]);
+    let stored = media::StoredMedia {
+        path: PathBuf::from("C:/m/1/cover-a.png"),
+        thumb_path: None,
+        hash: "a".into(),
+        palette: Some(pal.clone()),
+    };
+    MediaStore::save(&f.core.db, id, ArtKind::Cover, "igdb", &stored).unwrap();
+    let detail = f.core.game_detail(id).unwrap();
+    assert_eq!(detail.palette, Some(pal));
+    let v = serde_json::to_value(detail).unwrap();
+    assert_eq!(v["palette"][0], "#e04020");
+}
+
+#[test]
+fn backfill_fills_old_rows() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let png_path = f.dir.path().join("cover-old.png");
+    std::fs::write(&png_path, three_color_png()).unwrap();
+    let missing = f.dir.path().join("gone.png");
+    for (kind, path) in [("cover", &png_path), ("background", &missing)] {
+        f.core
+            .db
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO media (game_id, kind, provider, path, hash)
+                     VALUES (?1, ?2, 'igdb', ?3, 'h')",
+                    rusqlite::params![id, kind, path.to_string_lossy()],
+                )
+            })
+            .unwrap();
+    }
+    assert_eq!(f.core.backfill_palettes(), 2);
+    let column = |kind: &str| -> Option<String> {
+        f.core
+            .db
+            .with(|c| {
+                c.query_row(
+                    "SELECT palette FROM media WHERE game_id = ?1 AND kind = ?2",
+                    rusqlite::params![id, kind],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap()
+    };
+    let cover: Vec<String> = serde_json::from_str(&column("cover").unwrap()).unwrap();
+    assert_eq!(cover.len(), 3);
+    assert_eq!(column("background").as_deref(), Some("[]"));
+    assert_eq!(f.core.backfill_palettes(), 0);
 }
