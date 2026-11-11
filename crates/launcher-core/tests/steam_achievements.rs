@@ -268,6 +268,20 @@ fn active_account_falls_back_to_newest_timestamp() {
     assert_eq!(active_account(&steam.root), Some(30));
 }
 
+/// Ruling R6: sem `MostRecent` e sem `Timestamp`, não há conta ativa conhecida.
+#[test]
+fn active_account_none_without_most_recent_or_timestamp() {
+    let steam = Steam::new();
+    steam.login_users(&[
+        (STEAMID_BASE + 10, &[("AccountName", "a")]),
+        (
+            STEAMID_BASE + 20,
+            &[("MostRecent", "0"), ("Timestamp", "x")],
+        ),
+    ]);
+    assert_eq!(active_account(&steam.root), None);
+}
+
 #[test]
 fn active_account_none_without_file() {
     let steam = Steam::new();

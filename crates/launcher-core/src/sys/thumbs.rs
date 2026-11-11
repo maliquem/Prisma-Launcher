@@ -50,6 +50,10 @@ pub fn videos_folder() -> Option<PathBuf> {
     win::videos_folder()
 }
 
+/// Guarda de COM por thread, usada também por `ShellExecuteW`.
+#[cfg(windows)]
+pub(crate) use win::Com;
+
 #[cfg(windows)]
 mod win {
     use std::ffi::c_void;
@@ -72,10 +76,10 @@ mod win {
 
     /// COM iniciado nesta thread (apartamento único); `CoUninitialize` ao sair, só se o
     /// `CoInitializeEx` deu certo (thread já em outro modo continua como está).
-    pub(super) struct Com(bool);
+    pub(crate) struct Com(bool);
 
     impl Com {
-        pub(super) fn init() -> Com {
+        pub(crate) fn init() -> Com {
             // SAFETY: sem ponteiros; o par init/uninit fica na mesma thread pelo `Drop`.
             let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             Com(hr.is_ok())

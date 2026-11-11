@@ -29,7 +29,8 @@ pub fn steam_root(reg: &dyn RegistryReader) -> Option<PathBuf> {
 pub const STEAMID64_BASE: u64 = 76_561_197_960_265_728;
 
 /// Conta ativa (id de 32 bits) segundo `config\loginusers.vdf`: a marcada com `MostRecent "1"`;
-/// sem ela, a de maior `Timestamp`. `None` se o arquivo falta, é ilegível ou não tem contas.
+/// sem ela, a de maior `Timestamp`. `None` se o arquivo falta, é ilegível ou não tem conta
+/// marcada nem com `Timestamp`.
 pub fn active_account(root: &Path) -> Option<u32> {
     let file = root.join("config").join("loginusers.vdf");
     let text = fs::read_to_string(&file).ok()?;
@@ -41,23 +42,29 @@ pub fn active_account(root: &Path) -> Option<u32> {
         }
     };
     // (id de 32 bits, MostRecent, Timestamp)
-    let users: Vec<(u32, bool, i64)> = child_objs(&obj)
+    let users: Vec<(u32, bool, Option<i64>)> = child_objs(&obj)
         .filter_map(|(key, user)| {
             let id64: u64 = key.trim().parse().ok()?;
             let account = u32::try_from(id64.checked_sub(STEAMID64_BASE)?).ok()?;
             let most_recent = str_value(user, "MostRecent").is_some_and(|v| v.trim() == "1");
-            let timestamp = str_value(user, "Timestamp")
-                .and_then(|v| v.trim().parse().ok())
-                .unwrap_or(i64::MIN);
+            let timestamp = str_value(user, "Timestamp").and_then(|v| v.trim().parse().ok());
             Some((account, most_recent, timestamp))
         })
         .collect();
     users
         .iter()
         .find(|u| u.1)
-        // `max_by_key` devolve o último dos empates; `rev` faz valer o primeiro do arquivo.
-        .or_else(|| users.iter().rev().max_by_key(|u| u.2))
+        // Sem `Timestamp` a conta não conta (R6). `max_by_key` devolve o último dos empates;
+        // `rev` faz valer o primeiro do arquivo.
         .map(|u| u.0)
+        .or_else(|| {
+            users
+                .iter()
+                .rev()
+                .filter_map(|u| Some((u.0, u.2?)))
+                .max_by_key(|u| u.1)
+                .map(|u| u.0)
+        })
 }
 
 enum Root {

@@ -602,6 +602,10 @@ impl Core {
     /// Baixa até 12 capturas oficiais ainda sem arquivo (com miniatura de 320 px) e cria até 24
     /// miniaturas de capturas do jogador que faltam, das mais recentes para as mais antigas.
     /// Emite `CapturesUpdated` se fez alguma coisa e devolve quantos itens fez.
+    ///
+    /// Bloqueia até 5 s perguntando ao Prisma pelas pastas de captura (Ruling R19): chame de uma
+    /// thread de bloqueio (`block_on` dentro de `spawn_blocking`), nunca da thread da interface
+    /// nem direto num executor assíncrono.
     pub async fn prepare_captures(&self, id: i64) -> usize {
         let game = match self.game(id) {
             Ok(g) => g,

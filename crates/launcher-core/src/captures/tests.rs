@@ -43,7 +43,10 @@ fn list_dir_filters_extensions_and_skips_subdirs() {
         .iter()
         .map(|e| e.path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names, ["a.png", "B.JPG", "c.jpeg", "d.jxr", "e.webp", "f.mp4"]);
+    assert_eq!(
+        names,
+        ["a.png", "B.JPG", "c.jpeg", "d.jxr", "e.webp", "f.mp4"]
+    );
     assert_eq!(got[0].modified, 10);
 }
 
@@ -113,7 +116,14 @@ fn merge_orders_player_newest_first_then_official() {
         .collect();
     assert_eq!(
         order,
-        ["nova.mp4", "meio.jpg", "velha.png", "igdb5.jpg", "steam1.jpg", "steam2.jpg"]
+        [
+            "nova.mp4",
+            "meio.jpg",
+            "velha.png",
+            "igdb5.jpg",
+            "steam1.jpg",
+            "steam2.jpg"
+        ]
     );
     assert_eq!(got[0].kind, CaptureKind::Video);
     assert_eq!(got[0].origin, CaptureOrigin::GameBar);
@@ -230,7 +240,10 @@ fn game_bar_dir_from_registry_then_videos() {
 #[test]
 fn expand_vars_replaces_known_and_keeps_unknown() {
     use super::scan::expand_vars;
-    let look = |n: &str| n.eq_ignore_ascii_case("USERPROFILE").then(|| "C:\\U".to_string());
+    let look = |n: &str| {
+        n.eq_ignore_ascii_case("USERPROFILE")
+            .then(|| "C:\\U".to_string())
+    };
     assert_eq!(expand_vars("%userprofile%\\Videos", &look), "C:\\U\\Videos");
     assert_eq!(expand_vars("%NOPE%\\x", &look), "%NOPE%\\x");
     assert_eq!(expand_vars("100%", &look), "100%");
@@ -264,7 +277,8 @@ fn moov_after_large_skipped_box() {
     let moov_at = full.len() - (8 + 8 + 4 + 8 + 4 + 4 + 80);
     let mut f = File::create(&p).unwrap();
     f.write_all(&boxed(b"ftyp", b"isom\0\0\0\0isom")).unwrap();
-    let mdat_size: u64 = 300 * 1024 * 1024;
+    // Maior que MAX_READ (4 MiB): o leitor precisa pular a caixa, não lê-la.
+    let mdat_size: u64 = 5 * 1024 * 1024;
     f.write_all(&1u32.to_be_bytes()).unwrap();
     f.write_all(b"mdat").unwrap();
     f.write_all(&(mdat_size + 16).to_be_bytes()).unwrap();
