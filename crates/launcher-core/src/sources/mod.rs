@@ -70,3 +70,4 @@ pub mod steam;
 pub mod vdf;
 pub mod epic;
 pub mod gog;
+pub mod manual;
