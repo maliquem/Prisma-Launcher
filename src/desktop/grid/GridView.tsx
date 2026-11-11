@@ -1,0 +1,214 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useActivity } from "../../data/activity";
+import { errorText } from "../../data/errors";
+import { useT } from "../../data/i18n";
+import { useRefreshLibrary } from "../../data/queries";
+import EmptyLibrary from "../../ui/EmptyLibrary";
+import Skeleton from "../../ui/Skeleton";
+import { useToast } from "../../ui/Toast";
+import { useLibrary } from "../LibraryContext";
+import ContinueStrip from "./ContinueStrip";
+import CoverCard from "./CoverCard";
+import { GAP, gridLayout, PAD } from "./layout";
+import { useLaunch } from "./useLaunch";
+import "./grid.css";
+
+function useContentWidth(ref: RefObject<HTMLDivElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () =>
+      setWidth(
+        Math.max(0, (el.clientWidth || el.getBoundingClientRect().width) - PAD * 2),
+      );
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return width;
+}
+
+function SkeletonGrid() {
+  return (
+    <div className="grid-skeleton" aria-hidden data-testid="grid-skeleton">
+      {Array.from({ length: 12 }, (_, i) => (
+        <Skeleton key={i} height={200} />
+      ))}
+    </div>
+  );
+}
+
+export default function GridView() {
+  const t = useT();
+  const lib = useLibrary();
+  const toast = useToast();
+  const activity = useActivity();
+  const launch = useLaunch();
+  const refresh = useRefreshLibrary();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const { visible, select, openPage } = lib;
+  const selectedId = lib.state.selectedId;
+
+  const contentWidth = useContentWidth(scrollRef);
+  const layout = useMemo(() => gridLayout(contentWidth), [contentWidth]);
+  const { cols } = layout;
+  const rows = Math.ceil(visible.length / cols);
+
+  const virtualizer = useVirtualizer({
+    count: rows,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => layout.rowH,
+    overscan: 3,
+  });
+  // O tamanho da linha muda com a largura.
+  useEffect(() => {
+    virtualizer.measure();
+  }, [layout.rowH, virtualizer]);
+
+  const selectedIndex = useMemo(
+    () => (selectedId === null ? -1 : visible.findIndex((g) => g.id === selectedId)),
+    [visible, selectedId],
+  );
+
+  const moveTo = useCallback(
+    (index: number) => {
+      const i = Math.max(0, Math.min(visible.length - 1, index));
+      const g = visible[i];
+      if (!g) return;
+      select(g.id);
+      virtualizer.scrollToIndex(Math.floor(i / cols), { align: "auto" });
+    },
+    [visible, select, virtualizer, cols],
+  );
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (visible.length === 0) return;
+    const cur = selectedIndex;
+    let next: number;
+    switch (e.key) {
+      case "ArrowRight":
+        next = cur < 0 ? 0 : cur + 1;
+        break;
+      case "ArrowLeft":
+        next = cur < 0 ? 0 : cur - 1;
+        break;
+      case "ArrowDown":
+        next = cur < 0 ? 0 : cur + cols;
+        // Na última linha, parcial, vai para o último jogo em vez de pular.
+        if (cur >= 0 && next >= visible.length) {
+          next = Math.floor(cur / cols) < rows - 1 ? visible.length - 1 : cur;
+        }
+        break;
+      case "ArrowUp":
+        next = cur < 0 ? 0 : cur - cols;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = visible.length - 1;
+        break;
+      case "Enter": {
+        const g = visible[cur];
+        if (!g) return;
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) launch(g.id);
+        else openPage(g.id);
+        return;
+      }
+      default:
+        return;
+    }
+    e.preventDefault();
+    moveTo(next);
+  }
+
+  function onRefresh() {
+    refresh.mutate(undefined, {
+      onError: (e) => toast.show(errorText(e), { tone: "error" }),
+    });
+  }
+
+  const empty = lib.games.length === 0;
+  let body;
+  if (lib.isLoading || (empty && activity.refreshing)) {
+    body = <SkeletonGrid />;
+  } else if (empty) {
+    body = (
+      <EmptyLibrary
+        onAdd={lib.addGame}
+        onRefresh={onRefresh}
+        refreshDisabled={refresh.isPending}
+      />
+    );
+  } else if (visible.length === 0) {
+    body = <p className="grid-none mono">{t("grid.noMatches")}</p>;
+  } else {
+    body = (
+      <div
+        className="grid-rows"
+        role="rowgroup"
+        style={{ height: virtualizer.getTotalSize() }}
+      >
+        {virtualizer.getVirtualItems().map((row) => (
+          <div
+            key={row.key}
+            className="grid-row"
+            role="row"
+            style={{
+              height: layout.rowH - GAP,
+              transform: `translateY(${row.start}px)`,
+              gap: GAP,
+            }}
+          >
+            {visible.slice(row.index * cols, row.index * cols + cols).map((g) => (
+              <CoverCard
+                key={g.id}
+                game={g}
+                selected={g.id === selectedId}
+                width={layout.cardW}
+                height={layout.coverH}
+                onSelect={select}
+                onOpen={openPage}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid-view">
+      {lib.continueGame && (
+        <div className="grid-strip">
+          <ContinueStrip game={lib.continueGame} onPlay={launch} />
+        </div>
+      )}
+      <div
+        ref={scrollRef}
+        className="grid-scroll"
+        tabIndex={0}
+        role="grid"
+        aria-label={t("grid.label")}
+        onKeyDown={onKeyDown}
+      >
+        {body}
+      </div>
+    </div>
+  );
+}

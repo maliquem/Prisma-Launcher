@@ -1,0 +1,222 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { GameSummary } from "../../data/types";
+import { resetActivity, updateActivity } from "../../data/activity";
+import { setLang } from "../../data/i18n";
+
+const store = new Map<string, string>();
+let games: GameSummary[] = [];
+
+vi.mock("../../data/api", () => ({
+  listGames: vi.fn(async () => games),
+  getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
+  setSetting: vi.fn(async () => {}),
+  listCollections: vi.fn(async () => []),
+  launchGame: vi.fn(async () => {}),
+  refreshLibrary: vi.fn(async () => {}),
+}));
+
+vi.mock("../../data/assets", () => ({
+  assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
+}));
+
+import * as api from "../../data/api";
+import { ToastProvider } from "../../ui/Toast";
+import { LibraryProvider } from "../LibraryContext";
+import GridView from "./GridView";
+import { gridLayout } from "./layout";
+
+function game(p: Partial<GameSummary>): GameSummary {
+  return {
+    id: 1,
+    source: "steam",
+    sourceId: "1",
+    name: "Hollow Tide",
+    installDir: "",
+    launch: { kind: "uri", uri: "x" },
+    installed: true,
+    hidden: false,
+    favorite: false,
+    addedAt: 0,
+    lastPlayed: null,
+    metadataState: "done",
+    playtimeSecs: 0,
+    tags: [],
+    collections: [],
+    coverThumb: null,
+    iconThumb: null,
+    ...p,
+  };
+}
+
+function size(width: number, height: number) {
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get: () => width,
+  });
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get: () => height,
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => width,
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get: () => height,
+  });
+  Element.prototype.getBoundingClientRect = () =>
+    ({ width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0 }) as DOMRect;
+}
+
+function renderGrid(onAddGame = vi.fn()) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <LibraryProvider onAddGame={onAddGame}>
+          <GridView />
+        </LibraryProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return { onAddGame };
+}
+
+beforeEach(() => {
+  setLang("pt-BR");
+  store.clear();
+  games = [];
+  resetActivity();
+  vi.clearAllMocks();
+  size(1280, 800);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+describe("layout", () => {
+  it("colunas acompanham a largura com capa de pelo menos 120 px", () => {
+    let prev = 0;
+    for (const w of [300, 600, 900, 1248, 1900]) {
+      const l = gridLayout(w);
+      expect(l.cardW).toBeGreaterThanOrEqual(120);
+      expect(l.cols).toBeGreaterThanOrEqual(prev);
+      expect(l.cols * l.cardW + (l.cols - 1) * 14).toBeLessThanOrEqual(w);
+      prev = l.cols;
+    }
+    expect(gridLayout(50).cols).toBe(1);
+  });
+});
+
+describe("GridView", () => {
+  it("virtualiza: 1500 jogos montam menos de 120 capas", async () => {
+    games = Array.from({ length: 1500 }, (_, i) =>
+      game({ id: i + 1, name: `Jogo ${i + 1}`, sourceId: String(i) }),
+    );
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    const n = screen.getAllByTestId("cover-card").length;
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(120);
+  });
+
+  it("mostra skeleton durante a importação e EmptyLibrary depois", async () => {
+    updateActivity((s) => ({ ...s, refreshing: true }));
+    const onAddGame = vi.fn();
+    renderGrid(onAddGame);
+    expect(await screen.findByTestId("grid-skeleton")).toBeInTheDocument();
+    expect(screen.queryByTestId("empty-library")).toBeNull();
+
+    act(() => updateActivity((s) => ({ ...s, refreshing: false })));
+    expect(await screen.findByTestId("empty-library")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar jogo" }));
+    expect(onAddGame).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar biblioteca" }));
+    await waitFor(() => expect(api.refreshLibrary).toHaveBeenCalled());
+  });
+
+  it("jogo sem coverThumb mostra as iniciais", async () => {
+    games = [game({ name: "Hollow Tide" })];
+    renderGrid();
+    const gc = await screen.findByTestId("generated-cover");
+    expect(gc).toHaveTextContent("HT");
+  });
+
+  it("jogo com coverThumb usa a miniatura", async () => {
+    games = [game({ coverThumb: "C:/c/thumb.jpg" })];
+    renderGrid();
+    const card = await screen.findByTestId("cover-card");
+    expect(card.querySelector("img")).not.toBeNull();
+    expect(screen.queryByTestId("generated-cover")).toBeNull();
+  });
+
+  it("jogo não instalado tem véu e selo", async () => {
+    games = [
+      game({ id: 1, name: "Aaa", installed: true }),
+      game({ id: 2, name: "Bbb", installed: false }),
+    ];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    expect(screen.getAllByTestId("cover-veil")).toHaveLength(1);
+    expect(screen.getByText("NÃO INSTALADO")).toBeInTheDocument();
+    expect(screen.getByText("INSTALADO")).toBeInTheDocument();
+  });
+
+  it("a faixa some sem jogo jogado e o JOGAR chama launchGame", async () => {
+    games = [game({ id: 1, installed: true, lastPlayed: null })];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    expect(screen.queryByTestId("continue-strip")).toBeNull();
+  });
+
+  it("JOGAR da faixa chama launchGame", async () => {
+    games = [game({ id: 7, name: "Zeta", lastPlayed: 1000, playtimeSecs: 3600 })];
+    renderGrid();
+    await screen.findByTestId("continue-strip");
+    fireEvent.click(screen.getByRole("button", { name: "▶ JOGAR" }));
+    expect(api.launchGame).toHaveBeenCalledWith(7);
+  });
+
+  it("erro de launchGame vira aviso", async () => {
+    vi.mocked(api.launchGame).mockRejectedValueOnce({ code: "launch_failed", params: {} });
+    games = [game({ id: 7, lastPlayed: 1000 })];
+    renderGrid();
+    await screen.findByTestId("continue-strip");
+    fireEvent.click(screen.getByRole("button", { name: "▶ JOGAR" }));
+    expect(await screen.findByText("Não foi possível abrir o jogo.")).toBeInTheDocument();
+  });
+
+  it("teclado: setas, End, Home, Enter abre e Ctrl+Enter joga", async () => {
+    games = [
+      game({ id: 1, name: "Aaa" }),
+      game({ id: 2, name: "Bbb" }),
+      game({ id: 3, name: "Ccc" }),
+    ];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    const grid = screen.getByRole("grid");
+    const selected = () =>
+      screen
+        .getAllByTestId("cover-card")
+        .filter((c) => c.getAttribute("data-selected") === "true")
+        .map((c) => c.textContent);
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(selected()[0]).toContain("Aaa");
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(selected()[0]).toContain("Bbb");
+    fireEvent.keyDown(grid, { key: "End" });
+    expect(selected()[0]).toContain("Ccc");
+    fireEvent.keyDown(grid, { key: "Home" });
+    expect(selected()[0]).toContain("Aaa");
+    fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
+    expect(api.launchGame).toHaveBeenCalledWith(1);
+  });
+});

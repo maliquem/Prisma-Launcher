@@ -64,5 +64,16 @@
   "status.metadata": "Metadados",
   "status.refreshing": "Atualizando",
   "status.selectedPlay": "{name} · Enter joga",
-  "status.selected": "{name}"
+  "status.selected": "{name}",
+  "grid.label": "Grade de jogos",
+  "grid.installed": "INSTALADO",
+  "grid.notInstalled": "NÃO INSTALADO",
+  "grid.noMatches": "Nenhum jogo encontrado.",
+  "grid.continue": "▌CONTINUAR JOGANDO",
+  "grid.continueReadout": "{time} JOGADAS · ÚLTIMA SESSÃO {when}",
+  "grid.play": "▶ JOGAR",
+  "empty.title": "Sua biblioteca está vazia",
+  "empty.body": "Não encontramos jogos nas lojas conectadas. Adicione um jogo manualmente ou atualize a biblioteca.",
+  "empty.add": "Adicionar jogo",
+  "empty.refresh": "Atualizar biblioteca"
 }

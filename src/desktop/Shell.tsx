@@ -1,24 +1,33 @@
 import { useEffect } from "react";
 import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
-import Skeleton from "../ui/Skeleton";
 import { ToastProvider, useToast } from "../ui/Toast";
 import Filters from "./Filters";
+import GridView from "./grid/GridView";
+import Skeleton from "../ui/Skeleton";
 import { LibraryProvider, useLibrary } from "./LibraryContext";
 import StatusBar from "./StatusBar";
 import TopBar from "./TopBar";
 import "./shell.css";
 
 /**
- * Área central. A Task 6 monta a Grade aqui; a Task 7, o Detalhe e a página do jogo.
- * Por enquanto só mostra o carregamento.
+ * Área central: a Grade (Task 6); o Detalhe e a página do jogo vêm na Task 7.
+ * No Detalhe, por enquanto só mostra o carregamento.
  */
 function LibraryArea() {
   const t = useT();
   const lib = useLibrary();
   return (
-    <main className="library-area" aria-label={t("library.area")}>
-      {lib.isLoading && <Skeleton height={120} />}
+    <main
+      className="library-area"
+      data-mode={lib.mode}
+      aria-label={t("library.area")}
+    >
+      {lib.mode === "grid" ? (
+        <GridView />
+      ) : (
+        lib.isLoading && <Skeleton height={120} />
+      )}
     </main>
   );
 }
