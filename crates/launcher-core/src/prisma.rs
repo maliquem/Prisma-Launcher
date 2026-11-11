@@ -84,6 +84,21 @@ impl PrismaBridge {
         Self::start_with(pipe, app_version, retry, timeouts, sink)
     }
 
+    /// Só para testes de fora deste módulo: `start` com o prazo do `capture_dirs` à escolha.
+    #[cfg(test)]
+    pub(crate) fn start_with_capture_timeout(
+        pipe: String,
+        retry: Duration,
+        capture_dirs: Duration,
+        sink: EventSink,
+    ) -> Arc<PrismaBridge> {
+        let timeouts = Timeouts {
+            invite: INVITE_TIMEOUT,
+            capture_dirs,
+        };
+        Self::start_with(pipe, "0.1.0".into(), retry, timeouts, sink)
+    }
+
     /// Como `start`, com os prazos à escolha (os testes usam prazos curtos).
     fn start_with(
         pipe: String,

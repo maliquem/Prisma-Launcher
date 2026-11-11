@@ -1469,3 +1469,47 @@ fn prisma_dirs_from_bridge_are_cached() {
         serde_json::json!({ "shots": r"C:\Shots", "replays": r"D:\Replays" })
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn prisma_dirs_silent_bridge_falls_back_to_cache() {
+    use std::time::{Duration, Instant};
+    let name = format!(
+        r"\\.\pipe\prisma-link-test-coresilent-{}",
+        std::process::id()
+    );
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "0.15.0".into(),
+            caps: vec!["capture_dirs".into()],
+        };
+        // Anuncia `capture_dirs` e nunca responde.
+        let _ = prisma_link::serve(&n, info, |_| None);
+    });
+    let f = fixture();
+    let mut core = f.core;
+    let sink: EventSink = Arc::new(|_| {});
+    core.prisma = Some(PrismaBridge::start_with_capture_timeout(
+        name,
+        Duration::from_millis(50),
+        Duration::from_millis(300),
+        sink,
+    ));
+    let cached = serde_json::json!({ "shots": r"C:\Shots", "replays": r"D:\Replays" }).to_string();
+    core.set_setting("prisma.capture_dirs", &cached).unwrap();
+    let start = Instant::now();
+    while !core.prisma_status().connected {
+        assert!(start.elapsed() < Duration::from_secs(5), "sem conexão");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        core.prisma_capture_dirs(),
+        vec![PathBuf::from(r"C:\Shots"), PathBuf::from(r"D:\Replays")]
+    );
+    assert_eq!(
+        core.get_setting("prisma.capture_dirs").unwrap().as_deref(),
+        Some(cached.as_str()),
+        "falha não pode sobrescrever o cache"
+    );
+}
