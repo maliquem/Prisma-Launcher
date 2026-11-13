@@ -1,4 +1,5 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -28,16 +29,25 @@ pub struct AppState {
 }
 
 /// `%APPDATA%\Prisma Launcher\library.db`; mídia e logs em `%LOCALAPPDATA%\Prisma Launcher`.
-/// Cria a pasta de logs (o núcleo exige que ela exista antes de `init_logging`).
 pub fn resolve_paths(app: &AppHandle) -> Result<Paths, Box<dyn std::error::Error>> {
     let roaming = app.path().data_dir()?.join(APP_DIR);
     let local = app.path().local_data_dir()?.join(APP_DIR);
+    Ok(prepare_paths(roaming, local)?)
+}
+
+/// Cria as três pastas e devolve os caminhos. A de logs porque o núcleo exige que ela exista
+/// antes de `init_logging`; a de mídia porque o escopo do protocolo `asset:` só vale para pasta
+/// que já está no disco: o Tauri compara o caminho canônico (`\\?\C:\...`) e só chega a essa
+/// forma canonicalizando a pasta de verdade.
+fn prepare_paths(roaming: PathBuf, local: PathBuf) -> std::io::Result<Paths> {
     let logs = local.join("logs");
+    let media = local.join("media");
     std::fs::create_dir_all(&roaming)?;
     std::fs::create_dir_all(&logs)?;
+    std::fs::create_dir_all(&media)?;
     Ok(Paths {
         db: roaming.join("library.db"),
-        media: local.join("media"),
+        media,
         logs,
     })
 }
@@ -255,6 +265,20 @@ mod tests {
             tauri::path::BaseDirectory::LocalData.variable()
         );
         assert_eq!(scope, &[serde_json::Value::String(expected)]);
+    }
+
+    /// A pasta de mídia tem de existir já na subida: o escopo do protocolo `asset:` compara
+    /// o caminho canônico, e o Tauri só monta esse padrão se a pasta estiver no disco quando
+    /// o app sobe. Criada depois (na primeira imagem baixada), a sessão inteira fica sem arte.
+    #[test]
+    fn prepare_paths_creates_media_dir() {
+        let base = std::env::temp_dir().join(format!("prisma-paths-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let paths = prepare_paths(base.join("roaming"), base.join("local")).unwrap();
+        assert!(paths.media.is_dir(), "pasta de mídia não foi criada");
+        assert!(paths.logs.is_dir(), "pasta de logs não foi criada");
+        assert!(paths.db.parent().unwrap().is_dir());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
