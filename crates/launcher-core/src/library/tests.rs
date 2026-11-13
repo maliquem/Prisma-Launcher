@@ -17,6 +17,45 @@ fn fresh_db_gets_current_version() {
     assert!(!dir.path().join("library.db.bak").exists());
 }
 
+/// Banco estragado não pode travar o launcher nem ser usado meio quebrado: ele sai da
+/// frente, com `-wal` e `-shm` junto, e a biblioteca nasce de novo.
+#[test]
+fn corrupt_db_is_set_aside_and_recreated() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch("CREATE TABLE games (id INTEGER); INSERT INTO games VALUES (1);")
+            .unwrap();
+    }
+    // Zera o miolo do arquivo, deixando o cabeçalho: o pragma acusa página inválida.
+    let mut bytes = std::fs::read(&path).unwrap();
+    for b in bytes.iter_mut().skip(100) {
+        *b = 0;
+    }
+    std::fs::write(&path, &bytes).unwrap();
+    std::fs::write(dir.path().join("library.db-wal"), b"lixo").unwrap();
+
+    drop(Db::open(&path).unwrap());
+
+    assert_eq!(version(&path), SCHEMA_VERSION, "banco novo e migrado");
+    let guardados: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".corrompido-"))
+        .collect();
+    assert!(
+        guardados.iter().any(|n| n == "library.db.corrompido-"
+            || n.starts_with("library.db.corrompido-") && !n.ends_with("-wal")),
+        "o banco estragado tem de sair da frente: {guardados:?}"
+    );
+    assert!(
+        !dir.path().join("library.db-wal").exists(),
+        "nenhum -wal órfão pode sobrar ao lado do banco novo"
+    );
+}
+
 #[test]
 fn existing_db_is_backed_up_before_migrating() {
     let dir = tempfile::tempdir().unwrap();

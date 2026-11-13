@@ -30,6 +30,16 @@ impl Db {
             std::fs::create_dir_all(parent)?;
         }
         let mut conn = Connection::open(path)?;
+        if !quick_check_ok(&conn) {
+            drop(conn);
+            let kept = set_aside(path)?;
+            tracing::error!(
+                banco = %path.display(),
+                guardado = %kept.display(),
+                "banco corrompido; guardado de lado e recriado do zero"
+            );
+            conn = Connection::open(path)?;
+        }
         let version = migrations::current_version(&conn)?;
         if version < 0 {
             return Err(DbError::InvalidVersion { found: version });
@@ -80,6 +90,45 @@ fn configure(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// `PRAGMA quick_check`: barato e suficiente para pegar página solta ou árvore quebrada.
+/// Banco novo ou vazio passa; só um arquivo estragado reprova.
+fn quick_check_ok(conn: &Connection) -> bool {
+    match conn.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0)) {
+        Ok(s) => s == "ok",
+        // Arquivo ilegível a ponto de nem responder ao pragma também é banco perdido.
+        Err(_) => false,
+    }
+}
+
+/// Guarda o banco corrompido com um sufixo único e devolve para onde ele foi. Leva junto
+/// o `-wal` e o `-shm`: deixá-los para trás faz o SQLite aplicar páginas velhas no banco
+/// novo, que foi justamente o que corrompeu o anterior.
+fn set_aside(path: &Path) -> Result<PathBuf, DbError> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let suffix = format!(".corrompido-{stamp}");
+    let with = |p: &Path, extra: &str| -> PathBuf {
+        let mut name = p.as_os_str().to_owned();
+        name.push(extra);
+        PathBuf::from(name)
+    };
+    let kept = with(path, &suffix);
+    std::fs::rename(path, &kept)?;
+    for side in ["-wal", "-shm"] {
+        let from = with(path, side);
+        if from.exists() {
+            // Um `-wal` órfão que não sai daqui volta a estragar o banco novo: se o
+            // rename falhar, apagar é melhor do que deixar.
+            if std::fs::rename(&from, with(&kept, side)).is_err() {
+                let _ = std::fs::remove_file(&from);
+            }
+        }
+    }
+    Ok(kept)
+}
+
 fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".bak");
@@ -91,4 +140,40 @@ fn backup(src: &Connection, dest: &Path) -> Result<(), DbError> {
     let b = Backup::new(src, &mut dst)?;
     b.run_to_completion(64, std::time::Duration::ZERO, None)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod set_aside_tests {
+    use super::*;
+
+    /// O `-wal` e o `-shm` saem junto com o banco: um `-wal` órfão ao lado de um banco
+    /// novo faz o SQLite aplicar páginas velhas nele, que foi o que corrompeu o anterior.
+    #[test]
+    fn set_aside_takes_wal_and_shm_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        std::fs::write(&path, b"banco").unwrap();
+        std::fs::write(dir.path().join("library.db-wal"), b"wal").unwrap();
+        std::fs::write(dir.path().join("library.db-shm"), b"shm").unwrap();
+
+        let kept = set_aside(&path).unwrap();
+
+        assert!(kept.is_file(), "o banco foi guardado");
+        assert!(!path.exists(), "o caminho do banco ficou livre");
+        for side in ["-wal", "-shm"] {
+            let orfao = dir.path().join(format!("library.db{side}"));
+            assert!(!orfao.exists(), "sobrou {side} órfão");
+            let mut nome = kept.as_os_str().to_owned();
+            nome.push(side);
+            assert!(PathBuf::from(nome).is_file(), "{side} não foi guardado");
+        }
+    }
+
+    #[test]
+    fn set_aside_without_wal_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        std::fs::write(&path, b"banco").unwrap();
+        assert!(set_aside(&path).unwrap().is_file());
+    }
 }
