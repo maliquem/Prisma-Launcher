@@ -210,11 +210,10 @@ pub fn spawn_refresh(
         {
             Ok(()) => {
                 core.process_metadata().await;
-                // Só disco: completa o ícone de quem foi importado antes de o launcher
-                // aprender o nome novo do arquivo na Steam.
-                let icones = core.backfill_icons().await;
-                if icones > 0 {
-                    tracing::info!("ícones completados: {icones}");
+                // Completa a arte que faltou, perguntando cada provedor uma vez por tipo.
+                let artes = core.backfill_art().await;
+                if artes > 0 {
+                    tracing::info!("artes completadas: {artes}");
                 }
                 let palettes = core.clone();
                 if let Err(e) =

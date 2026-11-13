@@ -23,7 +23,7 @@ proporções.
 
 - Base: branch `plano-4-interface`. Não fazer push nem merge. Commits em português, sem linha de atribuição.
 - Nenhuma mudança em `crates/`, `src-tauri/`, comandos Tauri ou tipos de `src/data/types.ts`. A exceção é a Task 13
-  (paleta e migração V5).
+  (paleta e migração V6).
 - Dependência nova permitida: só `@fontsource/sora`. Nenhuma biblioteca de UI.
 - Toda duração e toda curva em CSS vêm de token: `--duration-stagger 40ms`, `--duration-micro 80ms`,
   `--duration-quick 150ms`, `--duration-fast 250ms`, `--duration-medium 350ms`, `--duration-slow 400ms`,
@@ -305,8 +305,8 @@ estilos de campo que a parte B reaproveita e aplica nos outros diálogos.
 
 **Files:**
 - Modify: `crates/launcher-core/src/media/palette.rs` (`extract` com segunda passada), 
-  `crates/launcher-core/src/library/migrations.rs` (V5: `UPDATE media SET palette = NULL WHERE palette = '[]';`,
-  `SCHEMA_VERSION = 5`)
+  `crates/launcher-core/src/library/migrations.rs` (V6: `UPDATE media SET palette = NULL WHERE palette = '[]';`,
+  `SCHEMA_VERSION = 6`)
 - Test: os testes de `palette.rs` e `media/mod.rs`
 
 **Interfaces:**
@@ -317,7 +317,7 @@ estilos de campo que a parte B reaproveita e aplica nos outros diálogos.
     (croma ~0.05) → `Some`, com a cor próxima de `#5a6f86`.
   - `"cinza puro continua sem paleta"`: o `grayscale_is_none` de hoje continua passando.
   - `"primeira passada vence quando acha cor"`: os testes de três, duas e uma cor de hoje dão o mesmo resultado.
-  - Na migração: `"v5 zera as marcas [] e mantém as paletas"`.
+  - Na migração: `"v6 zera as marcas [] e mantém as paletas"`.
 - [ ] **Step 2:** `cargo test -p launcher-core palette` → FAIL. **Step 3:** Implementar.
 - [ ] **Step 4:** `cargo test -p launcher-core` → PASS. Abrir o app com a biblioteca real, esperar o recálculo e
   contar (subagente Haiku, com o `sqlite3` lendo uma cópia do banco):

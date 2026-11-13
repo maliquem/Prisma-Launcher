@@ -248,6 +248,7 @@ fn v3_resets_empty_palettes_to_null() {
              INSERT INTO media VALUES (1, 'cover', 'a', 'p', NULL, 'h', '[]');
              INSERT INTO media VALUES (1, 'background', 'a', 'p', NULL, 'h', '[\"#a\",\"#b\"]');
              INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
+             DROP TABLE IF EXISTS art_attempts;
              PRAGMA user_version = 2;",
         )
         .unwrap();
@@ -276,7 +277,8 @@ fn v3_db_with_palettes(path: &std::path::Path) {
          INSERT INTO media VALUES (1, 'cover', 'a', 'p', NULL, 'h', '[]');
          INSERT INTO media VALUES (1, 'background', 'a', 'p', NULL, 'h', '[\"#a\",\"#b\"]');
          INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
-         PRAGMA user_version = 3;",
+         DROP TABLE IF EXISTS art_attempts;
+             PRAGMA user_version = 3;",
     )
     .unwrap();
 }
@@ -295,7 +297,7 @@ fn v4_resets_empty_palettes_to_null() {
     let path = dir.path().join("library.db");
     v3_db_with_palettes(&path);
     drop(Db::open(&path).unwrap());
-    assert_eq!(version(&path), 4);
+    assert_eq!(version(&path), SCHEMA_VERSION);
     assert_eq!(palette_of_kind(&path, "cover"), None);
     assert_eq!(
         palette_of_kind(&path, "background").as_deref(),
@@ -333,7 +335,7 @@ fn v4_is_idempotent() {
         .unwrap();
     std::fs::remove_file(dir.path().join("library.db.bak")).unwrap();
     drop(Db::open(&path).unwrap());
-    assert_eq!(version(&path), 4);
+    assert_eq!(version(&path), SCHEMA_VERSION);
     assert_eq!(palette_of_kind(&path, "cover").as_deref(), Some("[]"));
     assert!(!dir.path().join("library.db.bak").exists());
     // Aplicar o SQL da V4 duas vezes dá o mesmo resultado.

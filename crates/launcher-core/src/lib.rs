@@ -1070,10 +1070,11 @@ impl Core {
         self.queue.process_pending().await
     }
 
-    /// Completa os ícones que faltam, lendo só o disco. Para quem foi importado antes de o
-    /// launcher aprender o nome novo do ícone da Steam: a fila não volta nesses jogos.
-    pub async fn backfill_icons(&self) -> usize {
-        self.queue.backfill_local_icons().await
+    /// Completa a arte que falta, perguntando a cada provedor uma vez por jogo e por tipo.
+    /// A fila comum não volta em jogo já `Done`, então é por aqui que capa, fundo, logo e
+    /// ícone que faltaram aparecem depois — inclusive quando uma chave nova é configurada.
+    pub async fn backfill_art(&self) -> usize {
+        self.queue.backfill_art().await
     }
 
     pub fn set_favorite(&self, id: i64, on: bool) -> Result<(), CoreError> {

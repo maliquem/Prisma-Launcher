@@ -13,12 +13,19 @@ use super::{
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
 use crate::library::{Db, DbError, Game, Games, MetadataState};
-use crate::media::{MediaCache, MediaStore, ScreenshotStore};
+use crate::media::{ArtAttempts, MediaCache, MediaStore, ScreenshotStore};
 
 const MAX_ATTEMPTS: u32 = 3;
 const DEFAULT_EXT: &str = "jpg";
 /// O único provedor cuja arte é um caminho de arquivo local.
 const LOCAL_ART_PROVIDER: &str = "steam_local";
+/// Os tipos de arte que a busca por tipo tenta completar.
+const ALL_ART: [ArtKind; 4] = [
+    ArtKind::Cover,
+    ArtKind::Background,
+    ArtKind::Logo,
+    ArtKind::Icon,
+];
 
 fn is_web_url(s: &str) -> bool {
     reqwest::Url::parse(s).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
@@ -229,38 +236,7 @@ impl MetadataQueue {
             saved = true;
         }
         for (kind, src) in &fetched.art {
-            // Só a arte local da Steam é um caminho no disco; o resto é sempre URL.
-            let loaded = if provider.name() == LOCAL_ART_PROVIDER {
-                std::fs::read(src).map_err(|e| e.to_string())
-            } else if !is_web_url(src) {
-                Err(format!("not an http(s) url: {src}"))
-            } else {
-                with_retry(|| self.http.get_bytes(src))
-                    .await
-                    .map_err(|e| e.to_string())
-            };
-            let bytes = match loaded {
-                Ok(b) => b,
-                Err(e) => {
-                    tracing::warn!(
-                        "metadata: art {} of game {game_id} skipped: {e}",
-                        kind.as_str()
-                    );
-                    continue;
-                }
-            };
-            let stored = match self.media.store(game_id, *kind, &bytes, &ext_of(src)) {
-                Ok(s) => s,
-                Err(e) => {
-                    tracing::warn!(
-                        "metadata: storing art {} of game {game_id} failed: {e}",
-                        kind.as_str()
-                    );
-                    continue;
-                }
-            };
-            MediaStore::save(&self.db, game_id, *kind, provider.name(), &stored)?;
-            saved = true;
+            saved |= self.store_art(game_id, provider, *kind, src).await?;
         }
         if !fetched.screenshots.is_empty() {
             ScreenshotStore::replace(&self.db, game_id, provider.name(), &fetched.screenshots)?;
@@ -269,68 +245,143 @@ impl MetadataQueue {
         Ok(saved)
     }
 
-    /// Busca os ícones que faltam lendo só o disco, sem rede.
-    ///
-    /// A Steam mudou o nome do arquivo do ícone, então quem foi importado antes ficou sem
-    /// ele — e, como esses jogos já estão `Done`, a fila normal nunca mais passa por eles.
-    /// Devolve quantos ícones entraram.
-    pub async fn backfill_local_icons(&self) -> usize {
-        let Some(local) = self
-            .providers
-            .iter()
-            .find(|p| p.name() == LOCAL_ART_PROVIDER)
-        else {
-            return 0;
+    /// Baixa (ou lê do disco) uma arte e a guarda. Devolve se gravou. Falha de download ou de
+    /// gravação não é fatal: só esta arte fica de fora.
+    async fn store_art(
+        &self,
+        game_id: i64,
+        provider: &dyn MetadataProvider,
+        kind: ArtKind,
+        src: &str,
+    ) -> Result<bool, DbError> {
+        // Só a arte local da Steam é um caminho no disco; o resto é sempre URL.
+        let loaded = if provider.name() == LOCAL_ART_PROVIDER {
+            std::fs::read(src).map_err(|e| e.to_string())
+        } else if !is_web_url(src) {
+            Err(format!("not an http(s) url: {src}"))
+        } else {
+            with_retry(|| self.http.get_bytes(src))
+                .await
+                .map_err(|e| e.to_string())
         };
-        let with_icon: std::collections::HashSet<i64> = match self.db.with(|c| {
-            c.prepare("SELECT game_id FROM media WHERE kind = 'icon'")?
-                .query_map([], |r| r.get(0))?
-                .collect()
-        }) {
-            Ok(set) => set,
+        let bytes = match loaded {
+            Ok(b) => b,
             Err(e) => {
-                tracing::warn!("ícones: leitura da mídia falhou: {e}");
-                return 0;
+                tracing::warn!(
+                    "metadata: art {} of game {game_id} skipped: {e}",
+                    kind.as_str()
+                );
+                return Ok(false);
             }
         };
-        let games = match Games::list(&self.db) {
-            Ok(g) => g,
+        let stored = match self.media.store(game_id, kind, &bytes, &ext_of(src)) {
+            Ok(s) => s,
             Err(e) => {
-                tracing::warn!("ícones: leitura dos jogos falhou: {e}");
+                tracing::warn!(
+                    "metadata: storing art {} of game {game_id} failed: {e}",
+                    kind.as_str()
+                );
+                return Ok(false);
+            }
+        };
+        MediaStore::save(&self.db, game_id, kind, provider.name(), &stored)?;
+        Ok(true)
+    }
+
+    /// Completa a arte que falta, um tipo de cada vez.
+    ///
+    /// Para cada jogo e cada tipo sem arte guardada, pergunta aos provedores que servem aquele
+    /// tipo e ainda não foram perguntados, na ordem configurada; o primeiro que trouxer a arte
+    /// encerra o tipo. Provedor perguntado fica marcado em `art_attempts`, com ou sem resultado,
+    /// então ninguém é consultado duas vezes pela mesma arte: esgotados todos, o launcher desiste
+    /// e espera a escolha manual. Falha passageira (rede, 5xx, limite, chave ausente) não marca
+    /// nada, para que a busca volte quando a chave entrar. Devolve quantas artes entraram.
+    pub async fn backfill_art(&self) -> usize {
+        let (games, stored, asked) = match (
+            Games::list(&self.db),
+            ArtAttempts::already_stored(&self.db),
+            ArtAttempts::asked(&self.db),
+        ) {
+            (Ok(g), Ok(s), Ok(a)) => (g, s, a),
+            _ => {
+                tracing::warn!("arte: leitura do banco falhou; busca adiada");
                 return 0;
             }
         };
         let mut done = 0;
-        for game in games.iter().filter(|g| !with_icon.contains(&g.id)) {
-            let Ok(candidates) = local.find(game).await else {
-                continue;
-            };
-            let Some(candidate) = candidates.first() else {
-                continue;
-            };
-            let Ok(fetched) = local.fetch(candidate).await else {
-                continue;
-            };
-            for (kind, src) in fetched.art.iter().filter(|(k, _)| *k == ArtKind::Icon) {
-                let bytes = match std::fs::read(src) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        tracing::warn!("ícones: jogo {} não lido: {e}", game.id);
-                        continue;
-                    }
+        for game in &games {
+            // O que já entrou nesta passada conta junto com o que já estava no banco.
+            let mut falta: Vec<ArtKind> = ALL_ART
+                .into_iter()
+                .filter(|k| !stored.contains(&(game.id, k.as_str().to_string())))
+                .collect();
+            for provider in &self.providers {
+                let quero: Vec<ArtKind> = falta
+                    .iter()
+                    .copied()
+                    .filter(|k| provider.art().contains(k))
+                    .filter(|k| {
+                        !asked.contains(&(
+                            game.id,
+                            k.as_str().to_string(),
+                            provider.name().to_string(),
+                        ))
+                    })
+                    .collect();
+                if quero.is_empty() {
+                    continue;
+                }
+                let Some(fetched) = self.art_of(game, provider.as_ref()).await else {
+                    continue; // falha passageira: nada marcado, tenta de novo depois
                 };
-                match self.media.store(game.id, *kind, &bytes, &ext_of(src)) {
-                    Ok(stored) => {
-                        match MediaStore::save(&self.db, game.id, *kind, local.name(), &stored) {
-                            Ok(()) => done += 1,
-                            Err(e) => tracing::warn!("ícones: jogo {} não gravado: {e}", game.id),
-                        }
+                for kind in quero {
+                    if let Some((_, src)) = fetched.art.iter().find(|(k, _)| *k == kind)
+                        && self
+                            .store_art(game.id, provider.as_ref(), kind, src)
+                            .await
+                            .unwrap_or(false)
+                    {
+                        done += 1;
+                        falta.retain(|k| *k != kind);
                     }
-                    Err(e) => tracing::warn!("ícones: jogo {} não guardado: {e}", game.id),
+                    if let Err(e) = ArtAttempts::mark(
+                        &self.db,
+                        game.id,
+                        kind,
+                        provider.name(),
+                        self.clock.now(),
+                    ) {
+                        tracing::warn!("arte: marca do jogo {} não gravada: {e}", game.id);
+                    }
                 }
             }
         }
         done
+    }
+
+    /// A arte que este provedor tem para o jogo. `None` quando a consulta falhou de um jeito
+    /// que pode passar (rede, 5xx, limite, chave ausente) — aí nada é marcado como tentado.
+    async fn art_of(&self, game: &Game, provider: &dyn MetadataProvider) -> Option<Fetched> {
+        let cands = match with_retry(|| provider.find(game)).await {
+            Ok(c) => c,
+            Err(e) => {
+                if !matches!(e, ProviderError::NoCredentials) {
+                    tracing::warn!("arte: {} falhou no jogo {}: {e}", provider.name(), game.id);
+                }
+                return None;
+            }
+        };
+        // Sem candidato claro, o provedor não tem o que oferecer: conta como tentado.
+        let Decision::Apply(cand) = decide(cands) else {
+            return Some(Fetched::default());
+        };
+        match with_retry(|| provider.fetch(&cand)).await {
+            Ok(f) => Some(f),
+            Err(e) => {
+                tracing::warn!("arte: {} falhou no jogo {}: {e}", provider.name(), game.id);
+                None
+            }
+        }
     }
 
     /// Todos os candidatos de todos os provedores, do mais para o menos confiável.
@@ -403,6 +454,7 @@ mod tests {
 
     struct Fake {
         name: &'static str,
+        arts: &'static [ArtKind],
         find: Mutex<VecDeque<FindResult>>,
         fetch: Mutex<VecDeque<FetchResult>>,
         find_calls: Mutex<usize>,
@@ -411,8 +463,20 @@ mod tests {
 
     impl Fake {
         fn new(name: &'static str, find: Vec<FindResult>, fetch: Vec<FetchResult>) -> Arc<Fake> {
+            Fake::with_art(name, &[], find, fetch)
+        }
+
+        /// Como `new`, mas declarando os tipos de arte que o provedor serve: é por essa lista
+        /// que `backfill_art` decide a quem perguntar.
+        fn with_art(
+            name: &'static str,
+            arts: &'static [ArtKind],
+            find: Vec<FindResult>,
+            fetch: Vec<FetchResult>,
+        ) -> Arc<Fake> {
             Arc::new(Fake {
                 name,
+                arts,
                 find: Mutex::new(find.into()),
                 fetch: Mutex::new(fetch.into()),
                 find_calls: Mutex::new(0),
@@ -430,7 +494,7 @@ mod tests {
             &[Field::Description]
         }
         fn art(&self) -> &'static [ArtKind] {
-            &[]
+            self.arts
         }
         async fn find(&self, _game: &Game) -> Result<Vec<Candidate>, ProviderError> {
             *self.find_calls.lock().unwrap() += 1;
@@ -510,6 +574,18 @@ mod tests {
         }
     }
 
+    /// Servidor que entrega `/icone.jpg`: o provedor de rede precisa de uma URL de verdade,
+    /// porque só a arte do `steam_local` é lida do disco.
+    async fn icon_server() -> wiremock::MockServer {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/icone.jpg"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_bytes(b"icone".to_vec()))
+            .mount(&server)
+            .await;
+        server
+    }
+
     fn state(e: &Env) -> MetadataState {
         Games::get(&e.db, e.id).unwrap().unwrap().metadata_state
     }
@@ -544,25 +620,92 @@ mod tests {
             art: vec![(ArtKind::Icon, file.to_string_lossy().into_owned())],
             ..Default::default()
         };
-        let p = Fake::new(
+        let p = Fake::with_art(
             "steam_local",
+            &[ArtKind::Icon],
             vec![Ok(vec![cand("steam_local", "1", 1.0)])],
             vec![Ok(fetched)],
         );
-        let e = env(vec![p]);
+        let e = env(vec![p.clone()]);
         Games::set_metadata_state_if_pending(&e.db, e.id, MetadataState::Done).unwrap();
         assert_eq!(e.queue.process_pending().await, 0, "a fila ignora done");
 
-        assert_eq!(e.queue.backfill_local_icons().await, 1);
+        assert_eq!(e.queue.backfill_art().await, 1);
         let m = crate::media::MediaStore::best(&e.db, e.id, ArtKind::Icon)
             .unwrap()
             .unwrap();
         assert!(m.path.is_file());
+        let perguntas = *p.find_calls.lock().unwrap();
         assert_eq!(
-            e.queue.backfill_local_icons().await,
+            e.queue.backfill_art().await,
             0,
             "quem já tem ícone não é buscado de novo"
         );
+        assert_eq!(
+            *p.find_calls.lock().unwrap(),
+            perguntas,
+            "o provedor nem chega a ser consultado"
+        );
+    }
+
+    /// O segundo provedor traz o que o primeiro não tinha, e nenhum dos dois é perguntado
+    /// de novo pelo mesmo tipo: esgotada a lista, o launcher desiste e espera a escolha manual.
+    #[tokio::test]
+    async fn backfill_falls_through_to_the_next_provider_and_then_gives_up() {
+        let server = icon_server().await;
+        let vazio = Fake::with_art(
+            "steam_local",
+            &[ArtKind::Icon],
+            vec![Ok(vec![cand("steam_local", "1", 1.0)])],
+            vec![Ok(Fetched::default())],
+        );
+        let tem = Fake::with_art(
+            "steamgriddb",
+            &[ArtKind::Icon],
+            vec![Ok(vec![cand("steamgriddb", "1", 1.0)])],
+            vec![Ok(Fetched {
+                art: vec![(ArtKind::Icon, format!("{}/icone.jpg", server.uri()))],
+                ..Default::default()
+            })],
+        );
+        let e = env(vec![vazio.clone(), tem.clone()]);
+
+        assert_eq!(e.queue.backfill_art().await, 1, "o segundo trouxe o ícone");
+        assert_eq!(*vazio.find_calls.lock().unwrap(), 1);
+        assert_eq!(*tem.find_calls.lock().unwrap(), 1);
+
+        assert_eq!(e.queue.backfill_art().await, 0);
+        assert_eq!(
+            (
+                *vazio.find_calls.lock().unwrap(),
+                *tem.find_calls.lock().unwrap()
+            ),
+            (1, 1),
+            "ninguém é perguntado duas vezes pela mesma arte"
+        );
+    }
+
+    /// Falha passageira (aqui, chave ausente) não marca nada: quando a chave entrar, a busca
+    /// acontece de verdade.
+    #[tokio::test]
+    async fn backfill_retries_after_a_missing_key() {
+        let server = icon_server().await;
+        let p = Fake::with_art(
+            "steamgriddb",
+            &[ArtKind::Icon],
+            vec![
+                Err(ProviderError::NoCredentials),
+                Ok(vec![cand("steamgriddb", "1", 1.0)]),
+            ],
+            vec![Ok(Fetched {
+                art: vec![(ArtKind::Icon, format!("{}/icone.jpg", server.uri()))],
+                ..Default::default()
+            })],
+        );
+        let e = env(vec![p]);
+
+        assert_eq!(e.queue.backfill_art().await, 0, "sem chave, nada entra");
+        assert_eq!(e.queue.backfill_art().await, 1, "com a chave, entra");
     }
 
     #[tokio::test]

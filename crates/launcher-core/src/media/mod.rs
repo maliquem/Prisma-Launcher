@@ -3,7 +3,7 @@
 mod cache;
 mod palette;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rusqlite::params;
@@ -19,6 +19,51 @@ pub use palette::{MIN_CHROMA, Palette, extract};
 const DEFAULT_ART_ORDER: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
 
 pub struct MediaStore;
+
+/// Registro de quem já foi perguntado por cada tipo de arte de cada jogo.
+pub struct ArtAttempts;
+
+/// Um par `(jogo, tipo, provedor)` já perguntado.
+pub type Attempt = (i64, String, String);
+
+impl ArtAttempts {
+    /// Marca que `provider` já foi perguntado pelo `kind` deste jogo, com ou sem resultado.
+    pub fn mark(
+        db: &Db,
+        game_id: i64,
+        kind: ArtKind,
+        provider: &str,
+        now: i64,
+    ) -> Result<(), DbError> {
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO art_attempts (game_id, kind, provider, tried_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(game_id, kind, provider) DO UPDATE SET tried_at = excluded.tried_at",
+                params![game_id, kind.as_str(), provider, now],
+            )
+            .map(|_| ())
+        })
+    }
+
+    /// Tudo que já foi perguntado, de todos os jogos, numa consulta só.
+    pub fn asked(db: &Db) -> Result<HashSet<Attempt>, DbError> {
+        db.with(|c| {
+            c.prepare("SELECT game_id, kind, provider FROM art_attempts")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })
+    }
+
+    /// Os pares `(jogo, tipo)` que já têm arte guardada, de qualquer provedor.
+    pub fn already_stored(db: &Db) -> Result<HashSet<(i64, String)>, DbError> {
+        db.with(|c| {
+            c.prepare("SELECT DISTINCT game_id, kind FROM media")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })
+    }
+}
 
 /// Posição do provedor na ordem de preferência (0 = o do override `pref.art`).
 fn art_rank(preferred: Option<&str>, provider: &str) -> usize {

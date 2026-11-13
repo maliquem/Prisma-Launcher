@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -47,6 +47,15 @@ const V3: &str = "UPDATE media SET palette = NULL WHERE palette = '[]';";
 /// Paleta de uma cor: de novo, a arte "sem cor" (`'[]'`) volta a `NULL` para o backfill
 /// recalcular, agora aceitando uma cor só (arte com um único matiz, como dourado sobre preto).
 pub(super) const V4: &str = "UPDATE media SET palette = NULL WHERE palette = '[]';";
+
+/// Quem já foi perguntado por cada tipo de arte. Sem esta marca, um provedor que não tem a
+/// arte seria consultado de novo a cada subida; com ela, cada provedor é perguntado uma vez
+/// por jogo e por tipo, e quando todos já foram, o launcher desiste e espera a escolha manual.
+pub(super) const V5: &str = "
+CREATE TABLE art_attempts (game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, provider TEXT NOT NULL, tried_at INTEGER NOT NULL,
+  PRIMARY KEY(game_id, kind, provider));
+";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
     conn.pragma_query_value(None, "user_version", |r| r.get(0))
