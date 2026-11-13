@@ -1,0 +1,378 @@
+<title>Prisma: três direções</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&family=Outfit:wght@200;300;400;500;600&family=Sora:wght@200;300;400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Página: fundo escuro fixo (o launcher é escuro). Cada direção é uma janela 1280x800 escalada. */
+:root{
+  color-scheme:dark;
+  --pg:#0a0d12; --pg-tx:#e7ebf2; --pg-mu:#8791a1; --pg-ln:#1c2230; --pg-pn:#121722;
+  --ac:#ff5a1f;
+  /* tokens de movimento (transitions-polish) */
+  --d-stagger:40ms; --d-quick:150ms; --d-fast:250ms; --d-medium:350ms; --d-slow:400ms; --d-vslow:500ms;
+  --eso:cubic-bezier(0.22,1,0.36,1); --ebounce:cubic-bezier(0.34,1.36,0.64,1);
+  --f-ui:"Inter",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+}
+body{background:var(--pg);color:var(--pg-tx);font-family:var(--f-ui);margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+.intro{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+.intro h1{font:600 26px/1.1 "Sora",var(--f-ui);margin:0;text-wrap:balance}
+.intro p{margin:6px 0 0;color:var(--pg-mu);max-width:62ch;line-height:1.5}
+.ctrls{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.sw{display:flex;gap:6px;align-items:center}
+.sw button{width:22px;height:22px;border-radius:50%;border:2px solid transparent;background:var(--c);cursor:pointer;transition:transform var(--d-fast) var(--eso),border-color var(--d-quick)}
+.sw button:hover{transform:scale(1.12)}
+.sw button[aria-pressed="true"]{border-color:var(--pg-tx)}
+.tog{display:flex;align-items:center;gap:8px;color:var(--pg-mu);font-size:13px;cursor:pointer;user-select:none}
+.tog input{accent-color:var(--ac)}
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;gap:4px;padding:4px;background:var(--pg-pn);border:1px solid var(--pg-ln);border-radius:12px;width:max-content;max-width:100%;overflow-x:auto}
+.tabs .ind{position:absolute;top:4px;bottom:4px;border-radius:9px;background:#222a3a;transition:left var(--d-fast) var(--eso),width var(--d-fast) var(--eso)}
+.tabs button{position:relative;border:0;background:none;color:var(--pg-mu);font:500 14px var(--f-ui);padding:9px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:color var(--d-quick)}
+.tabs button[aria-selected="true"]{color:var(--pg-tx)}
+.tabs button b{font-family:var(--f-mono);font-weight:500;color:var(--ac);margin-right:6px}
+.dir{display:flex;flex-direction:column;gap:16px;animation:secIn var(--d-fast) var(--eso)}
+@keyframes secIn{from{opacity:0;transform:translateY(8px);filter:blur(3px)}}
+.dir-head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px}
+@media (max-width:760px){.dir-head{grid-template-columns:1fr}}
+.dir-head h2{font:600 20px/1.2 "Sora",var(--f-ui);margin:0 0 6px}
+.dir-head p{margin:0;color:var(--pg-mu);line-height:1.55;max-width:60ch}
+.dir-head ul{margin:0;padding-left:18px;color:var(--pg-mu);line-height:1.6;font-size:14px}
+.dir-head ul b{color:var(--pg-tx);font-weight:500}
+.lbl{font:500 11px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--pg-mu);margin:6px 0 -6px}
+.frame{position:relative;width:100%;aspect-ratio:1280/800;max-width:100%;border-radius:14px;overflow:hidden;border:1px solid var(--pg-ln);box-shadow:0 30px 60px -30px #000}
+.note{font-size:12px;color:var(--pg-mu)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* ===== Janela do app (base comum) ===== */
+.app{position:absolute;inset:0 auto auto 0;width:1280px;height:800px;transform-origin:0 0;transform:scale(var(--s,1));display:grid;grid-template-columns:auto minmax(0,1fr);overflow:hidden;color:var(--tx);background:var(--bg);font-family:var(--f);--gc:var(--ac)}
+.app *{box-sizing:border-box}
+.app.gamecolor{--ac2:var(--gc)} .app{--ac2:var(--ac)}
+.rail{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 14px;z-index:2}
+.rail .logo{width:36px;height:36px;margin-bottom:18px;display:grid;place-items:center}
+.rail .ic{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--mu);position:relative;transition:color var(--d-quick),background var(--d-quick)}
+.rail .ic.on{color:var(--tx)}
+.rail .sp{flex:1}
+.topnav{display:none}
+.main{position:relative;overflow:auto;scrollbar-width:none;padding:28px 32px 32px;display:flex;flex-direction:column;gap:26px;z-index:1}
+.main::-webkit-scrollbar{display:none}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bar{display:flex;align-items:center;gap:16px}
+.bar h1{margin:0;font-size:28px;font-weight:600;letter-spacing:-.01em}
+.bar .cnt{color:var(--mu);font-size:14px}
+.bar .grow{flex:1}
+.search{display:flex;align-items:center;gap:8px;width:260px;height:40px;padding:0 14px;color:var(--mu);font-size:14px}
+.chips{display:flex;gap:8px}
+.chip{padding:7px 14px;font-size:13px;color:var(--mu);cursor:pointer;transition:color var(--d-quick),background var(--d-quick)}
+.chip.on{color:var(--tx)}
+.sec-t{font-size:13px;font-weight:600;color:var(--mu);margin:0 0 12px;letter-spacing:.02em}
+.cont{display:grid;grid-template-columns:1.7fr 1fr;gap:16px;height:250px}
+.feat{position:relative;overflow:hidden;cursor:pointer;display:flex;align-items:flex-end;padding:24px}
+.feat .art,.hero .art,.mini .art,.cover .art{position:absolute;inset:0}
+.dir[hidden]{display:none}
+.feat .art::after,.hero .art::after,.mini .art::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--shade) 8%,transparent 70%)}
+.feat .in{position:relative;display:flex;align-items:flex-end;justify-content:space-between;width:100%;gap:16px}
+.feat h3{margin:0;font-size:30px;letter-spacing:-.01em}
+.feat .m{color:var(--tx2);font-size:14px;margin-top:6px}
+.minis{display:grid;grid-template-rows:1fr 1fr;gap:16px}
+.mini{position:relative;overflow:hidden;cursor:pointer;display:flex;align-items:flex-end;padding:16px}
+.mini .in{position:relative}
+.mini b{display:block;font-size:16px}
+.mini span{font-size:13px;color:var(--tx2)}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:18px}
+.card{cursor:pointer;display:flex;flex-direction:column;gap:9px;transition:transform var(--d-medium) var(--eso);animation:cardIn var(--d-slow) var(--eso) backwards;animation-delay:calc(min(var(--i),7) * var(--d-stagger))}
+.card:hover{transform:translateY(-4px);transition-duration:var(--d-fast)}
+@keyframes cardIn{from{opacity:0;transform:translateY(8px)}}
+.cover{position:relative;aspect-ratio:2/3;overflow:hidden;transition:box-shadow var(--d-fast) var(--eso),outline-color var(--d-fast)}
+.card.sel .cover{outline:2px solid var(--ac2);outline-offset:3px}
+.card .t{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .s{font-size:12px;color:var(--mu);margin-top:-6px}
+.art{background:radial-gradient(120% 80% at 75% 15%,var(--c2) 0,transparent 55%),radial-gradient(90% 70% at 10% 100%,color-mix(in oklab,var(--c1) 70%,#000) 0,transparent 70%),linear-gradient(160deg,var(--c1),color-mix(in oklab,var(--c1) 40%,#05070a))}
+.art .mk{position:absolute;border-radius:50%;border:1.5px solid color-mix(in oklab,var(--c2) 60%,transparent);opacity:.5}
+.cover .ct{position:absolute;left:10px;right:10px;bottom:10px;font:600 13px/1.1 "Sora",sans-serif;color:#fff;text-transform:uppercase;letter-spacing:.06em;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 22px;border:0;font:600 15px var(--f);cursor:pointer;transition:transform var(--d-quick) var(--eso),filter var(--d-quick),background var(--d-quick)}
+.btn:active{transform:scale(.97)}
+.btn.play{background:var(--ac2);color:var(--on-ac,#0b0d10)}
+.btn.play:hover{filter:brightness(1.08)}
+.btn.gh{background:var(--pn2);color:var(--tx)}
+.btn.ic{width:44px;padding:0;justify-content:center}
+/* Detalhe */
+.page{display:flex;flex-direction:column;gap:20px}
+.page.enter{animation:pageIn var(--d-fast) var(--eso)}
+@keyframes pageIn{from{opacity:0;transform:translateX(8px);filter:blur(3px)}}
+.hero{position:relative;overflow:hidden;height:330px;display:flex;align-items:flex-end;padding:30px}
+.hero .in{position:relative;display:flex;flex-direction:column;gap:12px;width:100%}
+.hero .ey{font-size:13px;color:var(--tx2);display:flex;gap:8px;align-items:center}
+.hero .ey i{width:6px;height:6px;border-radius:50%;background:var(--ac2);font-style:normal}
+.hero h2{margin:0;font-size:52px;line-height:1;letter-spacing:-.02em}
+.hero .meta{color:var(--tx2);font-size:14px}
+.hero .acts{display:flex;gap:10px;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.stat{padding:18px 20px;display:flex;flex-direction:column;gap:6px;min-height:112px;position:relative}
+.stat .k{font-size:12px;color:var(--mu);font-weight:500}
+.stat .v{font-size:30px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.stat .v small{font-size:15px;color:var(--mu);margin-left:3px}
+.ring{position:absolute;right:18px;top:50%;translate:0 -50%;width:62px;height:62px}
+.ring circle{fill:none;stroke-width:5}
+.ring .bgc{stroke:var(--ln2)}
+.ring .fg{stroke:var(--ac2);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset var(--d-vslow) var(--eso)}
+.spark{width:100%;height:40px;margin-top:auto}
+.spark path.l{fill:none;stroke:var(--ac2);stroke-width:2}
+.spark path.a{fill:color-mix(in oklab,var(--ac2) 18%,transparent)}
+.lower{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+.box{padding:20px 22px}
+.box p{margin:0;color:var(--tx2);line-height:1.6;font-size:14px}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.shots .art{position:relative;aspect-ratio:16/10}
+.achs{display:flex;flex-direction:column;gap:10px}
+.ach{display:flex;align-items:center;gap:12px;font-size:14px}
+.ach .bd{width:38px;height:38px;display:grid;place-items:center;flex:none;color:var(--ac2);background:color-mix(in oklab,var(--ac2) 14%,transparent)}
+.ach.lock .bd{color:var(--mu);background:var(--pn2)}
+.ach .nm{flex:1;min-width:0}
+.ach .nm small{display:block;color:var(--mu);font-size:12px}
+.ach .pc{font:500 12px var(--f-mono);color:var(--mu)}
+.bar2{height:4px;background:var(--ln2);margin-top:10px;overflow:hidden}
+.bar2 i{display:block;height:100%;background:var(--ac2);transition:width var(--d-vslow) var(--eso)}
+
+/* ===== A · Vidro sobre a arte ===== */
+.d-a{--f:"Manrope",sans-serif;--bg:#0a1120;--tx:#eaf0f8;--tx2:#c3cddb;--mu:#8696ad;--pn:rgba(16,26,44,.52);--pn2:rgba(255,255,255,.07);--ln:rgba(255,255,255,.09);--ln2:rgba(255,255,255,.1);--shade:rgba(8,14,26,.92);--r:18px}
+.d-a .bgart{position:absolute;inset:-80px;filter:blur(70px) saturate(130%);opacity:.55;transition:opacity var(--d-slow);animation:drift 24s ease-in-out infinite alternate}
+.d-a .bgart .art{position:absolute;inset:0}
+.d-a .bgart+.veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,17,32,.55),rgba(10,17,32,.9))}
+@keyframes drift{to{transform:translate(40px,-30px) scale(1.06)}}
+.d-a .glass,.d-a .rail,.d-a .search,.d-a .chip{background:var(--pn);backdrop-filter:blur(22px) saturate(140%);border:1px solid var(--ln)}
+.d-a .rail{margin:14px 0 14px 14px;border-radius:22px}
+.d-a .rail .ic.on{background:rgba(255,255,255,.08)}
+.d-a .rail .ic.on::after{content:"";position:absolute;left:-14px;width:3px;height:18px;border-radius:3px;background:var(--ac2);box-shadow:0 0 12px var(--ac2)}
+.d-a .search{border-radius:12px}
+.d-a .chip{border-radius:999px}
+.d-a .chip.on{background:rgba(255,255,255,.14)}
+.d-a .feat,.d-a .mini,.d-a .hero,.d-a .stat,.d-a .box{border-radius:var(--r)}
+.d-a .cover{border-radius:12px;box-shadow:0 14px 30px -16px rgba(0,0,0,.8)}
+.d-a .card:hover .cover{box-shadow:0 22px 40px -14px color-mix(in oklab,var(--gc) 55%,#000)}
+.d-a .btn{border-radius:12px}
+.d-a .btn.play{box-shadow:0 10px 30px -10px var(--ac2)}
+.d-a .shots .art{border-radius:10px}
+.d-a .ach .bd{border-radius:10px}
+.d-a .bar2{border-radius:4px}.d-a .bar2 i{border-radius:4px}
+.d-a .hero h2{font-weight:800}
+
+/* ===== B · Ardósia macia ===== */
+.d-b{--f:"Outfit",sans-serif;--bg:#161a24;--tx:#eef0f7;--tx2:#c9cddb;--mu:#878ea5;--pn:#20253250;--pn1:#1f2433;--pn2:#2a3043;--ln:#2c3246;--ln2:#2f3549;--shade:rgba(22,26,36,.95);--r:24px;padding:16px;gap:16px;--sh:0 26px 50px -28px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.04)}
+.d-b .rail{background:var(--pn1);border-radius:26px;box-shadow:var(--sh)}
+.d-b .rail .ic.on{background:var(--ac2);color:var(--on-ac,#0b0d10);box-shadow:0 10px 24px -10px var(--ac2)}
+.d-b .main{background:transparent;padding:14px 18px 24px}
+.d-b .search,.d-b .chip{background:var(--pn1);border-radius:14px;box-shadow:var(--sh)}
+.d-b .chip.on{background:var(--pn2);color:var(--tx)}
+.d-b .feat,.d-b .mini,.d-b .hero,.d-b .stat,.d-b .box{border-radius:var(--r);background:var(--pn1);box-shadow:var(--sh)}
+.d-b .bar h1{font-weight:300;font-size:34px}
+.d-b .stat .v{font-weight:200;font-size:40px}
+.d-b .stat{min-height:124px}
+.d-b .feat h3,.d-b .hero h2{font-weight:300}
+.d-b .hero h2{font-size:56px}
+.d-b .cover{border-radius:18px;box-shadow:0 18px 30px -18px rgba(0,0,0,.9)}
+.d-b .card{perspective:700px}
+.d-b .card .cover{transition:transform var(--d-medium) var(--eso),box-shadow var(--d-fast)}
+.d-b .card:hover{transform:none}
+.d-b .card:hover .cover{transition-duration:120ms;box-shadow:0 28px 40px -18px rgba(0,0,0,.95)}
+.d-b .cover .glare{position:absolute;inset:0;background:radial-gradient(circle at var(--gx,50%) var(--gy,0%),rgba(255,255,255,.22),transparent 55%);opacity:0;transition:opacity var(--d-fast)}
+.d-b .card:hover .glare{opacity:1}
+.d-b .btn{border-radius:16px}
+.d-b .btn.play{box-shadow:0 14px 28px -12px var(--ac2)}
+.d-b .shots .art{border-radius:14px}
+.d-b .ach .bd{border-radius:50%}
+.d-b .bar2{border-radius:4px}.d-b .bar2 i{border-radius:4px}
+.d-b .grid{gap:22px}
+
+/* ===== C · Noite editorial ===== */
+.d-c{--f:"Inter",sans-serif;--bg:#0c131b;--tx:#e6eaf0;--tx2:#aeb8c5;--mu:#748194;--pn:transparent;--pn2:#16202b;--ln:#1c2733;--ln2:#1f2b38;--shade:rgba(12,19,27,1);grid-template-columns:1fr;grid-template-rows:auto 1fr}
+.d-c .rail{display:none}
+.d-c .topnav{display:flex;align-items:center;gap:28px;padding:18px 40px;border-bottom:1px solid var(--ln);font-size:14px;color:var(--mu)}
+.d-c .topnav .brand{display:flex;gap:10px;align-items:center;color:var(--tx);font:600 15px "Sora",sans-serif;margin-right:12px}
+.d-c .topnav a{color:inherit;text-decoration:none;position:relative;padding:4px 0}
+.d-c .topnav a.on{color:var(--tx)}
+.d-c .topnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-19px;height:2px;background:var(--ac2)}
+.d-c .topnav .grow{flex:1}
+.d-c .main{padding:30px 40px 40px;gap:34px}
+.d-c .bar h1{font:200 44px/1 "Sora",sans-serif;letter-spacing:-.02em}
+.d-c .search{border:1px solid var(--ln);border-radius:999px}
+.d-c .chip{border:1px solid var(--ln);border-radius:999px}
+.d-c .chip.on{border-color:var(--tx);color:var(--tx)}
+.d-c .cont{grid-template-columns:1fr;height:auto}
+.d-c .minis{display:none}
+.d-c .feat,.d-c .hero{border:1px solid var(--ln);border-radius:4px;padding:40px;height:300px;align-items:center}
+.d-c .feat .art,.d-c .hero .art{left:42%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%);mask-image:linear-gradient(90deg,transparent,#000 45%)}
+.d-c .feat .art::after,.d-c .hero .art::after{display:none}
+.d-c .feat .in{flex-direction:column;align-items:flex-start;max-width:46%}
+.d-c .feat h3,.d-c .hero h2{font:200 54px/1.02 "Sora",sans-serif;letter-spacing:-.025em}
+.d-c .hero .in{max-width:48%}
+.d-c .hero h2{font-size:58px}
+.d-c .btn{border-radius:999px;height:42px}
+.d-c .btn.gh{background:none;border:1px solid var(--ln);color:var(--tx)}
+.d-c .grid{gap:28px 20px}
+.d-c .cover{border-radius:4px}
+.d-c .card:hover{transform:none}
+.d-c .card .cover::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);background-size:250% 100%;background-position:120% 0;opacity:0}
+.d-c .card:hover .cover::after{opacity:1;background-position:-30% 0;transition:background-position 700ms var(--eso),opacity var(--d-quick)}
+.d-c .sec-t{font:500 11px var(--f-mono);letter-spacing:.12em;text-transform:uppercase;padding-bottom:12px;border-bottom:1px solid var(--ln);margin-bottom:18px}
+.d-c .stats{gap:0;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)}
+.d-c .stat{border-left:1px solid var(--ln);padding:22px 26px}
+.d-c .stat:first-child{border-left:0;padding-left:0}
+.d-c .stat .v{font:200 40px "Sora",sans-serif}
+.d-c .box{padding:0}
+.d-c .lower{gap:40px}
+.d-c .shots .art{border-radius:3px}
+.d-c .ach .bd{border-radius:50%;background:none;border:1px solid color-mix(in oklab,var(--ac2) 50%,transparent)}
+.d-c .ach.lock .bd{border-color:var(--ln)}
+.d-c .ach{padding-bottom:10px;border-bottom:1px solid var(--ln)}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <div class="intro">
+    <div>
+      <h1>Prisma: três direções visuais</h1>
+      <p>Cada direção mostra a biblioteca e o detalhe do jogo. Clique numa capa para abrir o jogo no detalhe. A cor escolhida vale para as três. As capas e as artes são exemplos feitos com gradiente.</p>
+    </div>
+    <div class="ctrls">
+      <div class="sw" id="sw" role="group" aria-label="Cor de destaque"></div>
+      <label class="tog"><input type="checkbox" id="gc"> Cor do jogo</label>
+    </div>
+  </div>
+  <div class="tabs" role="tablist" id="tabs"><span class="ind" id="ind"></span></div>
+  <div id="dirs"></div>
+</div>
+
+<script>
+const G=[
+ {t:"Breath of Fire IV",y:2000,dev:"Capcom",gen:"RPG",c:["#2f5f94","#f0b35a"],h:42,last:"Hoje",a:[23,40]},
+ {t:"Chrono Cross",y:1999,dev:"Square",gen:"RPG",c:["#16707a","#f4d35e"],h:61,last:"Ontem",a:[31,45]},
+ {t:"Vagrant Story",y:2000,dev:"Square",gen:"Ação RPG",c:["#5e2626","#d9a066"],h:18,last:"Há 3 dias",a:[9,30]},
+ {t:"Suikoden II",y:1998,dev:"Konami",gen:"RPG",c:["#284766","#e07a5f"],h:33,last:"Há 1 semana",a:[20,35]},
+ {t:"Xenogears",y:1998,dev:"Square",gen:"RPG",c:["#342d4f","#9ad1d4"],h:0,last:"Nunca",a:[0,40]},
+ {t:"Legend of Mana",y:1999,dev:"Square",gen:"Ação RPG",c:["#3f6e4e","#f7c59f"],h:12,last:"Há 2 semanas",a:[6,28]},
+ {t:"Parasite Eve",y:1998,dev:"Square",gen:"Survival",c:["#521828","#c9d6df"],h:9,last:"Há 1 mês",a:[4,25]},
+ {t:"Final Fantasy Tactics",y:1997,dev:"Square",gen:"Tática",c:["#6b5033","#e8d5b0"],h:27,last:"Há 1 mês",a:[15,40]},
+ {t:"Tomba!",y:1997,dev:"Whoopee Camp",gen:"Plataforma",c:["#b8553e","#7fd1c4"],h:5,last:"Há 2 meses",a:[3,20]},
+ {t:"Ape Escape",y:1999,dev:"Sony",gen:"Plataforma",c:["#a8692f","#9fd0e6"],h:0,last:"Nunca",a:[0,30]},
+ {t:"Front Mission 3",y:1999,dev:"Square",gen:"Tática",c:["#3c4a3a","#d0c27a"],h:2,last:"Há 3 meses",a:[1,30]},
+ {t:"Valkyrie Profile",y:1999,dev:"tri-Ace",gen:"RPG",c:["#2a3a66","#e8e2f0"],h:0,last:"Nunca",a:[0,35]},
+];
+const DIRS=[
+ {id:"a",k:"A",name:"Vidro sobre a arte",
+  idea:"A arte do jogo vira o ambiente: fica desfocada e se move devagar ao fundo, e os painéis de vidro ficam por cima. É a mais próxima da 2ª e da 4ª referência. A personalidade vem da arte de cada jogo, sem enfeite extra.",
+  pts:["<b>Fundo:</b> arte desfocada com um movimento lento, no estilo Aurora/Silk do React Bits, porém mais discreto","<b>Forma:</b> cantos de 18px, borda de vidro e sombra tingida pela cor do jogo","<b>Menu:</b> barra lateral de ícones; o item ativo tem uma luz na cor de destaque","<b>Movimento:</b> a capa sobe 4px em 250ms e volta em 350ms; o detalhe entra deslizando 8px, com desfoque de 3px"]},
+ {id:"b",k:"B",name:"Ardósia macia",
+  idea:"Blocos de ardósia sobre fundo escuro, com sombras suaves, cantos bem redondos e números grandes e finos. É a mais próxima da 3ª e da 4ª referência. Tem cara de painel e organiza bem as estatísticas.",
+  pts:["<b>Fundo:</b> azul-ardósia liso; a profundidade vem só das sombras","<b>Forma:</b> cantos de 24px, menu lateral flutuante e item ativo cheio na cor de destaque","<b>Tipo:</b> Outfit fina nos números e títulos, como na 3ª referência","<b>Movimento:</b> a capa inclina em 3D e ganha brilho seguindo o mouse (TiltedCard do React Bits, com ângulo pequeno)"]},
+ {id:"c",k:"C",name:"Noite editorial",
+  idea:"Azul-noite chapado, linhas finas, tipografia grande e leve e um único botão em pílula. É a mais próxima da 1ª referência. É a mais calma das três: a arte aparece de lado, como numa revista.",
+  pts:["<b>Fundo:</b> azul-noite sem sombras; separação por linhas de 1px","<b>Forma:</b> menu no topo em vez da lateral, botões em pílula e capas quase retas","<b>Tipo:</b> Sora extrafina nos títulos e rótulos em mono","<b>Movimento:</b> um reflexo passa pela capa no hover (ShinyText do React Bits aplicado à capa); o detalhe entra deslizando"]},
+];
+const SW=[["#ff5a1f","Laranja (atual)"],["#f2c14e","Âmbar"],["#2fb8a6","Turquesa"],["#8b7cff","Violeta"],["#ff6b8b","Rosa"]];
+const I={
+ grid:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
+ clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+ star:'<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+ search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+ play:'<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+ heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+ trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/>',
+ lock:'<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>',
+ prism:'<path d="M12 3l9 16H3z"/><path d="M12 3v16"/>'
+};
+const ic=(n,s)=>`<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:""} aria-hidden="true">${I[n]}</svg>`;
+const art=(g,i=0)=>`<div class="art" style="--c1:${g.c[0]};--c2:${g.c[1]}"><span class="mk" style="width:${60+i*9}%;aspect-ratio:1;right:-${10+i*3}%;top:-${8+i*2}%"></span></div>`;
+const hrs=h=>h?`${h} h jogadas`:"Nunca jogado";
+const SPK=[[3,5,2,6,4,7,5,8],[2,2,5,3,6,6,4,7],[1,4,2,5,3,3,6,4]];
+function spark(n){const d=SPK[n%3],w=200,h=40,st=w/(d.length-1);const p=d.map((v,i)=>[i*st,h-4-(v/8)*(h-10)]);const l="M"+p.map(q=>q.join(",")).join(" L");return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path class="a" d="${l} L${w},${h} L0,${h}Z"/><path class="l" d="${l}"/></svg>`}
+const ACH=[["Primeiro passo","Termine o prólogo",88],["Pescador","Pegue 10 peixes",41],["Sem descanso","Vença 5 lutas seguidas",17],["Lenda","Termine o jogo",9]];
+
+function railHTML(){return `<nav class="rail"><div class="logo" style="color:var(--ac2)">${ic("prism",28)}</div><span class="ic on">${ic("grid")}</span><span class="ic">${ic("clock")}</span><span class="ic">${ic("star")}</span><span class="sp"></span><span class="ic">${ic("gear")}</span></nav>
+<nav class="topnav"><span class="brand"><span style="color:var(--ac2)">${ic("prism",22)}</span>Prisma</span><a class="on">Biblioteca</a><a>Recentes</a><a>Favoritos</a><span class="grow"></span><a>${ic("search",18)}</a><a>${ic("gear",18)}</a></nav>`}
+
+function libHTML(d){
+ const f=G[0],m=[G[1],G[2]];
+ return `${d.id==="a"?`<div class="bgart">${art(f)}</div><div class="veil"></div>`:""}${railHTML()}
+ <div class="main">
+  <div class="bar"><h1>Biblioteca</h1><span class="cnt">${G.length} jogos</span><span class="grow"></span>
+   <div class="chips"><span class="chip on">Todos</span><span class="chip">PS1</span><span class="chip">Instalados</span><span class="chip">Favoritos</span></div>
+   <div class="search">${ic("search",17)} Buscar na biblioteca</div></div>
+  <section><h4 class="sec-t">Continuar jogando</h4>
+   <div class="cont">
+    <div class="feat glass" data-g="0">${art(f)}<div class="in"><div><h3>${f.t}</h3><div class="m">${f.last} · ${hrs(f.h)}</div></div><button class="btn play">${ic("play",16)} Jogar</button></div></div>
+    <div class="minis">${m.map((g,i)=>`<div class="mini glass" data-g="${i+1}">${art(g,i+1)}<div class="in"><b>${g.t}</b><span>${g.last} · ${hrs(g.h)}</span></div></div>`).join("")}</div>
+   </div></section>
+  <section><h4 class="sec-t">Todos os jogos</h4>
+   <div class="grid">${G.map((g,i)=>`<div class="card${i===0?" sel":""}" data-g="${i}" style="--i:${i}" tabindex="0" role="button" aria-label="Abrir ${g.t}"><div class="cover">${art(g,i%4)}<span class="glare"></span><span class="ct">${g.t}</span></div><div class="t">${g.t}</div><div class="s">${g.h?g.h+" h":"Novo"}</div></div>`).join("")}</div></section>
+ </div>`}
+
+function pageHTML(g,n){
+ const pct=g.a[0]/g.a[1],C=2*Math.PI*26;
+ return `<div class="hero glass">${art(g,1)}<div class="in">
+   <div class="ey"><i></i>${g.h?`Última vez: ${g.last.toLowerCase()}`:"Ainda não jogado"}</div>
+   <h2>${g.t}</h2><div class="meta">${g.y} · ${g.dev} · ${g.gen} · PlayStation</div>
+   <div class="acts"><button class="btn play">${ic("play",16)} Jogar</button><button class="btn gh">${ic("edit",17)} Editar</button><button class="btn gh ic" aria-label="Favoritar">${ic("heart",18)}</button></div></div></div>
+  <div class="stats">
+   <div class="stat glass"><span class="k">Tempo jogado</span><span class="v">${g.h}<small>h</small></span></div>
+   <div class="stat glass"><span class="k">Última vez</span><span class="v" style="font-size:24px;margin-top:6px">${g.last}</span></div>
+   <div class="stat glass"><span class="k">Conquistas</span><span class="v">${g.a[0]}<small>/ ${g.a[1]}</small></span>
+    <svg class="ring" viewBox="0 0 62 62"><circle class="bgc" cx="31" cy="31" r="26"/><circle class="fg" cx="31" cy="31" r="26" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C*(1-pct)}"/></svg></div>
+   <div class="stat glass"><span class="k">Sessões (8 semanas)</span>${spark(n)}</div>
+  </div>
+  <div class="lower">
+   <div class="box glass"><h4 class="sec-t">Sobre</h4><p>Texto de exemplo. A sinopse, a desenvolvedora e o ano vêm dos metadados do jogo. Aqui ficam dois ou três parágrafos curtos, num tamanho confortável de ler.</p>
+    <div class="shots">${[0,1,2].map(i=>art({c:[g.c[i%2],g.c[(i+1)%2]]},i+1)).join("")}</div></div>
+   <div class="box glass"><h4 class="sec-t">Conquistas · ${Math.round(pct*100)}%</h4><div class="achs">${ACH.map((x,i)=>`<div class="ach${i>=Math.ceil(pct*4)?" lock":""}"><span class="bd">${ic(i>=Math.ceil(pct*4)?"lock":"trophy",18)}</span><span class="nm">${x[0]}<small>${x[1]}</small></span><span class="pc">${x[2]}%</span></div>`).join("")}</div>
+    <div class="bar2"><i style="width:0" data-w="${pct*100}%"></i></div></div>
+  </div>`}
+
+function detHTML(d){return `${d.id==="a"?`<div class="bgart"></div><div class="veil"></div>`:""}${railHTML()}<div class="main"><div class="page"></div></div>`}
+
+function setGame(sec,idx,first){
+ const g=G[idx];
+ sec.querySelectorAll(".app").forEach(a=>a.style.setProperty("--gc",g.c[1]));
+ sec.querySelectorAll(".card").forEach(c=>c.classList.toggle("sel",+c.dataset.g===idx));
+ const det=sec.querySelector(".det"),pg=det.querySelector(".page"),bg=det.querySelector(".bgart");
+ if(bg)bg.innerHTML=art(g);
+ pg.innerHTML=pageHTML(g,idx);pg.classList.remove("enter");
+ det.querySelector(".main").scrollTop=0;
+ if(!first){void pg.offsetWidth;pg.classList.add("enter")}
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  pg.querySelectorAll(".ring .fg").forEach(c=>c.style.strokeDashoffset=c.dataset.off);
+  pg.querySelectorAll(".bar2 i").forEach(b=>b.style.width=b.dataset.w);
+ }));
+}
+
+const dirs=document.getElementById("dirs"),tabs=document.getElementById("tabs"),ind=document.getElementById("ind");
+const ro=new ResizeObserver(es=>es.forEach(e=>e.target.firstElementChild.style.setProperty("--s",e.contentRect.width/1280)));
+DIRS.forEach((d,i)=>{
+ const b=document.createElement("button");b.role="tab";b.innerHTML=`<b>${d.k}</b>${d.name}`;b.setAttribute("aria-selected",i===0);b.onclick=()=>show(i);tabs.appendChild(b);
+ const s=document.createElement("section");s.className="dir";s.hidden=i!==0;
+ s.innerHTML=`<div class="dir-head"><div><h2>${d.k} · ${d.name}</h2><p>${d.idea}</p></div><ul>${d.pts.map(p=>`<li>${p}</li>`).join("")}</ul></div>
+  <div class="lbl">Biblioteca</div><div class="frame"><div class="app lib d-${d.id}">${libHTML(d)}</div></div>
+  <div class="lbl">Detalhe do jogo</div><div class="frame"><div class="app det d-${d.id}">${detHTML(d)}</div></div>`;
+ dirs.appendChild(s);
+ s.querySelectorAll(".frame").forEach(f=>ro.observe(f));
+ s.querySelectorAll("[data-g]").forEach(el=>{
+  const go=()=>setGame(s,+el.dataset.g);
+  el.addEventListener("click",go);el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}});
+ });
+ if(d.id==="b")s.querySelectorAll(".card").forEach(c=>{
+  const cv=c.querySelector(".cover");
+  c.addEventListener("pointermove",e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;cv.style.transform=`rotateX(${(.5-y)*10}deg) rotateY(${(x-.5)*10}deg) scale(1.03)`;cv.style.setProperty("--gx",x*100+"%");cv.style.setProperty("--gy",y*100+"%")});
+  c.addEventListener("pointerleave",()=>{cv.style.transform=""});
+ });
+ setGame(s,0,true);
+});
+function moveInd(){const b=tabs.querySelector('[aria-selected="true"]');ind.style.left=b.offsetLeft+"px";ind.style.width=b.offsetWidth+"px"}
+function show(i){tabs.querySelectorAll("button").forEach((b,j)=>b.setAttribute("aria-selected",i===j));[...dirs.children].forEach((s,j)=>s.hidden=i!==j);moveInd();try{localStorage.setItem("prisma-dir",i)}catch(e){}}
+document.addEventListener("keydown",e=>{if(["1","2","3"].includes(e.key)&&!e.target.closest("input"))show(+e.key-1)});
+const sw=document.getElementById("sw");
+SW.forEach(([c,n],i)=>{const b=document.createElement("button");b.style.setProperty("--c",c);b.title=n;b.setAttribute("aria-label",n);b.setAttribute("aria-pressed",i===0);b.onclick=()=>{document.documentElement.style.setProperty("--ac",c);sw.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))};sw.appendChild(b)});
+document.getElementById("gc").onchange=e=>document.querySelectorAll(".app").forEach(a=>a.classList.toggle("gamecolor",e.target.checked));
+let st=0;try{st=+localStorage.getItem("prisma-dir")||0}catch(e){}
+document.fonts.ready.then(()=>{show(st)});show(st);
+</script>
