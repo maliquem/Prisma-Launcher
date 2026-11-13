@@ -131,3 +131,12 @@ Total: 6 campos. Cada script tem seu botão "Testar script".
 Total: 5 botões.
 
 ## Dúvidas para a usuária
+
+1. Scripts: rodar scripts (PowerShell) antes e depois do jogo executa código arbitrário. Entra? Se entrar, precisa também de um "script global" nas configurações.
+2. ROMs e emuladores: o launcher vai abrir jogos por emulador? Se não, a tabela de ROMs e o tipo "Emulador" nas ações ficam de fora.
+3. Baixar metadados: de quais fontes (Steam, SteamGridDB, IGDB…)? Deve deixar escolher campo a campo o que sobrescrever?
+4. Descrição: editar como HTML bruto (como na referência), ou como texto formatado com prévia?
+5. HDR: o que a caixa deve fazer de fato (ligar o HDR do Windows ao abrir o jogo)? Ou fica de fora?
+6. Tempo jogado, número de partidas e última partida editáveis à mão: podem sobrescrever o que o rastreador mediu?
+7. Notas (usuário, crítica, comunidade): escala de 0 a 100?
+8. Onde entra: junto com o Plano 5 (visual) ou num plano próprio depois?
