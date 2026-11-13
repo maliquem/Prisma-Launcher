@@ -1070,6 +1070,12 @@ impl Core {
         self.queue.process_pending().await
     }
 
+    /// Completa os ícones que faltam, lendo só o disco. Para quem foi importado antes de o
+    /// launcher aprender o nome novo do ícone da Steam: a fila não volta nesses jogos.
+    pub async fn backfill_icons(&self) -> usize {
+        self.queue.backfill_local_icons().await
+    }
+
     pub fn set_favorite(&self, id: i64, on: bool) -> Result<(), CoreError> {
         self.game(id)?;
         Ok(Games::set_flag(&self.db, id, Flag::Favorite, on)?)

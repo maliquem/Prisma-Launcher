@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{
-    Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError, decide,
+    ArtKind, Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError,
+    decide,
 };
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
@@ -268,6 +269,70 @@ impl MetadataQueue {
         Ok(saved)
     }
 
+    /// Busca os ícones que faltam lendo só o disco, sem rede.
+    ///
+    /// A Steam mudou o nome do arquivo do ícone, então quem foi importado antes ficou sem
+    /// ele — e, como esses jogos já estão `Done`, a fila normal nunca mais passa por eles.
+    /// Devolve quantos ícones entraram.
+    pub async fn backfill_local_icons(&self) -> usize {
+        let Some(local) = self
+            .providers
+            .iter()
+            .find(|p| p.name() == LOCAL_ART_PROVIDER)
+        else {
+            return 0;
+        };
+        let with_icon: std::collections::HashSet<i64> = match self.db.with(|c| {
+            c.prepare("SELECT game_id FROM media WHERE kind = 'icon'")?
+                .query_map([], |r| r.get(0))?
+                .collect()
+        }) {
+            Ok(set) => set,
+            Err(e) => {
+                tracing::warn!("ícones: leitura da mídia falhou: {e}");
+                return 0;
+            }
+        };
+        let games = match Games::list(&self.db) {
+            Ok(g) => g,
+            Err(e) => {
+                tracing::warn!("ícones: leitura dos jogos falhou: {e}");
+                return 0;
+            }
+        };
+        let mut done = 0;
+        for game in games.iter().filter(|g| !with_icon.contains(&g.id)) {
+            let Ok(candidates) = local.find(game).await else {
+                continue;
+            };
+            let Some(candidate) = candidates.first() else {
+                continue;
+            };
+            let Ok(fetched) = local.fetch(candidate).await else {
+                continue;
+            };
+            for (kind, src) in fetched.art.iter().filter(|(k, _)| *k == ArtKind::Icon) {
+                let bytes = match std::fs::read(src) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        tracing::warn!("ícones: jogo {} não lido: {e}", game.id);
+                        continue;
+                    }
+                };
+                match self.media.store(game.id, *kind, &bytes, &ext_of(src)) {
+                    Ok(stored) => {
+                        match MediaStore::save(&self.db, game.id, *kind, local.name(), &stored) {
+                            Ok(()) => done += 1,
+                            Err(e) => tracing::warn!("ícones: jogo {} não gravado: {e}", game.id),
+                        }
+                    }
+                    Err(e) => tracing::warn!("ícones: jogo {} não guardado: {e}", game.id),
+                }
+            }
+        }
+        done
+    }
+
     /// Todos os candidatos de todos os provedores, do mais para o menos confiável.
     pub async fn candidates(&self, game_id: i64) -> Result<Vec<Candidate>, QueueError> {
         let game = Games::get(&self.db, game_id)?.ok_or(QueueError::NotFound)?;
@@ -466,6 +531,37 @@ mod tests {
         assert_eq!(
             *e.events.lock().unwrap(),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
+        );
+    }
+
+    /// Jogo já `done` nunca mais passa pela fila; o ícone que faltava entra pelo backfill.
+    #[tokio::test]
+    async fn backfill_gets_the_icon_of_a_finished_game() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("icone.jpg");
+        std::fs::write(&file, b"nem sempre um jpg").unwrap();
+        let fetched = Fetched {
+            art: vec![(ArtKind::Icon, file.to_string_lossy().into_owned())],
+            ..Default::default()
+        };
+        let p = Fake::new(
+            "steam_local",
+            vec![Ok(vec![cand("steam_local", "1", 1.0)])],
+            vec![Ok(fetched)],
+        );
+        let e = env(vec![p]);
+        Games::set_metadata_state_if_pending(&e.db, e.id, MetadataState::Done).unwrap();
+        assert_eq!(e.queue.process_pending().await, 0, "a fila ignora done");
+
+        assert_eq!(e.queue.backfill_local_icons().await, 1);
+        let m = crate::media::MediaStore::best(&e.db, e.id, ArtKind::Icon)
+            .unwrap()
+            .unwrap();
+        assert!(m.path.is_file());
+        assert_eq!(
+            e.queue.backfill_local_icons().await,
+            0,
+            "quem já tem ícone não é buscado de novo"
         );
     }
 

@@ -210,6 +210,12 @@ pub fn spawn_refresh(
         {
             Ok(()) => {
                 core.process_metadata().await;
+                // Só disco: completa o ícone de quem foi importado antes de o launcher
+                // aprender o nome novo do arquivo na Steam.
+                let icones = core.backfill_icons().await;
+                if icones > 0 {
+                    tracing::info!("ícones completados: {icones}");
+                }
                 let palettes = core.clone();
                 if let Err(e) =
                     tauri::async_runtime::spawn_blocking(move || palettes.backfill_palettes()).await
