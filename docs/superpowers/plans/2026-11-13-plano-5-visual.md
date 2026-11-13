@@ -2,6 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Parte A de duas.** A parte B, a tela "Editar jogo", está em `2026-11-13-plano-5b-edicao.md` e começa depois da
+Task 13 desta.
+
 **Goal:** Trocar a aparência do launcher inteiro pela direção C · Noite editorial, com movimento em praticamente tudo,
 sem mudar dados, núcleo Rust nem o sistema de cores.
 
@@ -269,11 +272,15 @@ proporções.
   com raio de 3px e selos em pílula. O `CaptureViewer` usa a entrada do diálogo.
 - [ ] **Step 4:** `npx vitest run` → PASS. **Step 5:** Commit `visual: números, gráfico, conquistas e capturas`.
 
-### Task 11: Diálogos de edição e diálogos globais
+### Task 11: Campos de formulário e diálogos globais
+
+O `EditDialog` não é redesenhado aqui: a parte B (`2026-11-13-plano-5b-edicao.md`) o substitui. Esta task cria os
+estilos de campo que a parte B reaproveita e aplica nos outros diálogos.
 
 **Files:**
-- Modify: `src/desktop/edit/EditDialog.tsx`, `AddGameDialog.tsx`, `CandidatesDialog.tsx`, `edit.css`,
-  `src/desktop/CloseDialog.tsx`, `src/desktop/game/InviteDialog.tsx`
+- Create: `src/ui/fields.css` (campo de texto, área de texto, caixa de seleção, campo numérico, lista de chips)
+- Modify: `AddGameDialog.tsx`, `CandidatesDialog.tsx`, `edit.css`, `src/desktop/CloseDialog.tsx`,
+  `src/desktop/game/InviteDialog.tsx`
 - Test: `src/desktop/edit/Edit.test.tsx`, `src/desktop/CloseDialog.test.tsx`
 
 - [ ] **Step 1: Teste** `"campo inválido treme e recebe aria-invalid"` (classe `shake` aplicada e removida no

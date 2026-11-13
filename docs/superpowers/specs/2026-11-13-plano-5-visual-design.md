@@ -1,5 +1,8 @@
 # Prisma Launcher: Plano 5, redesenho visual "Noite editorial"
 
+> O Plano 5 tem duas partes: **A**, este redesenho visual, e **B**, a nova tela "Editar jogo"
+> (`2026-11-13-plano-5b-edicao-design.md`). A parte B vem depois da A e usa os componentes dela.
+
 Data: 2026-11-13. Substitui a aparência da spec `2026-11-11-direcao-visual-telemetria.md`. A estrutura das telas, os
 dados e o sistema de cores continuam valendo onde esta spec não diz outra coisa.
 
