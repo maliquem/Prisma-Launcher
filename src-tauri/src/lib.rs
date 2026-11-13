@@ -29,7 +29,10 @@ pub fn run() {
             // O escopo do `tauri.conf.json` é montado antes daqui, quando a pasta de mídia
             // pode ainda não existir — e aí ele fica sem o padrão canônico e bloqueia toda
             // imagem. Aqui a pasta já está no disco, então registrar de novo sempre vale.
-            if let Err(e) = app.asset_protocol_scope().allow_directory(&paths.media, true) {
+            if let Err(e) = app
+                .asset_protocol_scope()
+                .allow_directory(&paths.media, true)
+            {
                 tracing::error!("pasta de mídia não liberada no protocolo asset: {e}");
             }
 
