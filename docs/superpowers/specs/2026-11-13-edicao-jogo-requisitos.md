@@ -130,13 +130,13 @@ Total: 6 campos. Cada script tem seu botão "Testar script".
 
 Total: 5 botões.
 
-## Dúvidas para a usuária
+## Decisões da usuária (2026-11-13)
 
-1. Scripts: rodar scripts (PowerShell) antes e depois do jogo executa código arbitrário. Entra? Se entrar, precisa também de um "script global" nas configurações.
-2. ROMs e emuladores: o launcher vai abrir jogos por emulador? Se não, a tabela de ROMs e o tipo "Emulador" nas ações ficam de fora.
-3. Baixar metadados: de quais fontes (Steam, SteamGridDB, IGDB…)? Deve deixar escolher campo a campo o que sobrescrever?
-4. Descrição: editar como HTML bruto (como na referência), ou como texto formatado com prévia?
-5. HDR: o que a caixa deve fazer de fato (ligar o HDR do Windows ao abrir o jogo)? Ou fica de fora?
-6. Tempo jogado, número de partidas e última partida editáveis à mão: podem sobrescrever o que o rastreador mediu?
-7. Notas (usuário, crítica, comunidade): escala de 0 a 100?
-8. Onde entra: junto com o Plano 5 (visual) ou num plano próprio depois?
+1. **Scripts:** entram, com script global nas configurações. Além disso, cada jogo pode abrir um ou mais `.exe` antes do jogo começar. Cada `.exe` tem a opção de ser fechado quando o jogo fechar.
+2. **ROMs e emuladores:** ficam para depois, num plano próprio. Por agora, sem a tabela de ROMs e sem o tipo "Emulador" nas ações.
+3. **Baixar metadados:** fontes Steam, SteamGridDB e IGDB. Dá para escolher campo a campo o que sobrescrever.
+4. **Descrição:** os dois modos. A pessoa edita o HTML cru ou o texto formatado com prévia, e alterna entre eles.
+5. **HDR:** entra, mas já existe na integração com o Prisma. A caixa usa essa opção, não cria outra.
+6. **Tempo jogado, partidas e última partida:** podem ser editados à mão e sobrescrevem o que foi medido. O tempo é editado em campos separados de horas, minutos e segundos.
+7. **Notas:** a da crítica vem do Metacritic e a da comunidade das avaliações da Steam (% positivas), as duas de 0 a 100. A nota da usuária também é de 0 a 100.
+8. **Onde entra:** junto com o Plano 5 (visual Noite editorial).
