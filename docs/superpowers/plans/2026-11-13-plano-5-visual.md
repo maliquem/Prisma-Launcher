@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Parte A de duas.** A parte B, a tela "Editar jogo", está em `2026-11-13-plano-5b-edicao.md` e começa depois da
-Task 13 desta.
+Task 15 desta.
 
 **Goal:** Trocar a aparência do launcher inteiro pela direção C · Noite editorial, com movimento em praticamente tudo,
 sem mudar dados, núcleo Rust nem o sistema de cores.
@@ -22,7 +22,8 @@ proporções.
 ## Global Constraints
 
 - Base: branch `plano-4-interface`. Não fazer push nem merge. Commits em português, sem linha de atribuição.
-- Nenhuma mudança em `crates/`, `src-tauri/`, comandos Tauri ou tipos de `src/data/types.ts`.
+- Nenhuma mudança em `crates/`, `src-tauri/`, comandos Tauri ou tipos de `src/data/types.ts`. A exceção é a Task 13
+  (paleta e migração V5).
 - Dependência nova permitida: só `@fontsource/sora`. Nenhuma biblioteca de UI.
 - Toda duração e toda curva em CSS vêm de token: `--duration-stagger 40ms`, `--duration-micro 80ms`,
   `--duration-quick 150ms`, `--duration-fast 250ms`, `--duration-medium 350ms`, `--duration-slow 400ms`,
@@ -300,7 +301,55 @@ estilos de campo que a parte B reaproveita e aplica nos outros diálogos.
 - [ ] **Step 2:** Rodar → FAIL. **Step 3:** Implementar a spec 6 ("Configurações", "Barra de status"). As amostras são
   bolinhas de 22px com escala 1.12 no hover. **Step 4:** PASS. **Step 5:** Commit `visual: configurações e barra de status`.
 
-### Task 13: Fechamento
+### Task 13: Paleta sai do fundo em quase todos os jogos
+
+**Files:**
+- Modify: `crates/launcher-core/src/media/palette.rs` (`extract` com segunda passada), 
+  `crates/launcher-core/src/library/migrations.rs` (V5: `UPDATE media SET palette = NULL WHERE palette = '[]';`,
+  `SCHEMA_VERSION = 5`)
+- Test: os testes de `palette.rs` e `media/mod.rs`
+
+**Interfaces:**
+- Produces: `pub const RELAXED_CHROMA: f32 = 0.03`, `pub const RELAXED_POPULATION: f32 = 0.005`; `extract(bytes) -> Option<Palette>` com a mesma assinatura.
+
+- [ ] **Step 1: Testes** em `palette.rs`:
+  - `"fundo pouco saturado gera paleta na segunda passada"`: faixas com 90% de `#20262c` e 10% de `#5a6f86`
+    (croma ~0.05) → `Some`, com a cor próxima de `#5a6f86`.
+  - `"cinza puro continua sem paleta"`: o `grayscale_is_none` de hoje continua passando.
+  - `"primeira passada vence quando acha cor"`: os testes de três, duas e uma cor de hoje dão o mesmo resultado.
+  - Na migração: `"v5 zera as marcas [] e mantém as paletas"`.
+- [ ] **Step 2:** `cargo test -p launcher-core palette` → FAIL. **Step 3:** Implementar.
+- [ ] **Step 4:** `cargo test -p launcher-core` → PASS. Abrir o app com a biblioteca real, esperar o recálculo e
+  contar (subagente Haiku, com o `sqlite3` lendo uma cópia do banco):
+  `SELECT COUNT(*), SUM(palette IS NOT NULL AND palette <> '[]') FROM media WHERE kind='background'`. A meta é
+  ≥ 95%. Abaixo disso, levar os números à autora antes de afrouxar mais.
+- [ ] **Step 5:** Commit `cor do jogo: paleta do fundo em quase todos os jogos`.
+
+### Task 14: Opção de colorir as barras com a cor do jogo
+
+**Files:**
+- Modify: `src/data/theme.ts` (`export const COLOR_CHROME_KEY = "ui.color_chrome"`), 
+  `src/desktop/settings/Appearance.tsx` (caixa abaixo de "Cor", desativada quando a cor não é "Cor do jogo"),
+  `src/desktop/detail/GameList.tsx` (só usa `GameColorScope` com a opção ligada), `src/desktop/Shell.tsx` ou
+  `TopBar.tsx` (envolve a barra de cima em `GameColorScope` com a paleta do jogo atual quando a opção está ligada),
+  i18n
+- Test: `src/desktop/detail/DetailView.test.tsx`, `src/desktop/Shell.test.tsx`, `src/desktop/settings/Settings.test.tsx`
+
+**Interfaces:**
+- Produces: `useChromeGame(): GameSummary | null`, em `LibraryContext.tsx`. Devolve o jogo cuja cor as barras usam:
+  no Detalhe, o selecionado; na Grade, o da página aberta; senão, `null`. A paleta vem de `useGame(id).data.palette`,
+  como na página.
+
+- [ ] **Step 1: Testes:**
+  - `"cor do jogo sem a opção: a lista usa a paleta da usuária"` (ajusta o teste de `DetailView` que hoje espera a
+    lista colorida);
+  - `"com a opção: lista e barra de cima usam a paleta do jogo"`;
+  - `"na Grade sem página aberta, a barra de cima usa a paleta da usuária"`;
+  - `"a opção fica desativada com Minha paleta"`.
+- [ ] **Step 2:** FAIL. **Step 3:** Implementar. **Step 4:** PASS. **Step 5:** Commit `cor do jogo: barras coloridas
+  como opção`.
+
+### Task 15: Fechamento
 
 - [ ] **Step 1:** `grep -rnE "[0-9]+m?s|cubic-bezier" src --include=*.css` fora de `tokens.css` sem resultado;
   `npx vitest run` e `npm run build` → PASS (subagente Haiku devolve só os erros).

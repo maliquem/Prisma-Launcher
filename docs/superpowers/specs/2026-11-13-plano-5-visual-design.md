@@ -34,7 +34,8 @@ quer **personalidade sem exagero** e **animações e transições fluidas e eleg
 - O sistema de cores e o modo "cor do jogo" funcionam igual ao de hoje.
 
 **Não objetivos**
-- Nenhuma mudança em dados, no núcleo Rust, nos comandos Tauri ou nas regras de negócio.
+- Nenhuma mudança em dados, no núcleo Rust, nos comandos Tauri ou nas regras de negócio, com uma exceção: a
+  cobertura da paleta de cor do jogo (seção 5).
 - Não corrige os bugs abertos do teste manual do Plano 4 (imagens, capturas, conquistas e metadados). Isso fica em
   outra frente. O Plano 5 parte de quando eles estiverem corrigidos ou, no mínimo, não depende deles.
 - Não inclui a tela cheia de controle. Quando ela for feita, segue esta linguagem.
@@ -112,6 +113,30 @@ cada papel aparece:
 | Primária | Botão Jogar (cheio), item ativo do menu do topo (sublinhado de 2px), contorno de seleção e foco, número das seções, anel e barra de conquistas, barra do dia de hoje no gráfico de sessões, chip ativo (borda) |
 | Secundária | Selo "instalado", status "conectado", metadados confirmados, barras dos dias do gráfico |
 | Terciária | Favorito ativo, "precisa confirmar" |
+
+### Cor do jogo: de onde sai e até onde vai (decisões da autora, 2026-11-13)
+
+**Sai da imagem de fundo.** No modo "Cor do jogo", a cor do jogo vem da imagem de fundo (`art.background`). A capa só
+entra quando o jogo não tem fundo. `MediaStore::palette_of` já segue essa ordem; o problema é de cobertura: hoje só
+29 de 48 fundos têm paleta, porque `media::palette::extract` descarta como "sem cor suficiente" artes que têm cor.
+- `extract` passa a fazer duas passadas. A primeira usa os limites de hoje (`MIN_CHROMA` 0.08, `MIN_POPULATION` 0.02).
+  Se ela não achar nenhuma cor, a segunda afrouxa para croma ≥ 0.03 e população ≥ 0.005 e devolve pelo menos a cor
+  mais frequente que passar. A separação de matiz (30°) e o limite de três cores continuam.
+- Só a arte realmente cinza (nenhum grupo com croma ≥ 0.03) fica sem paleta. Nesse caso cai na capa e, depois, na
+  paleta da usuária, como hoje. *(Chamada minha: um fundo cinza viraria um botão Jogar cinza, então ele não gera
+  paleta.)*
+- Uma migração zera as marcas `[]` para o recálculo de fundo, como fizeram as V3 e V4. A meta é que pelo menos 95%
+  dos fundos da biblioteca tenham paleta.
+
+**Barras coloridas, como opção.** Uma configuração nova, "Colorir as barras com a cor do jogo"
+(`ui.color_chrome`, desligada por padrão), aparece em Aparência logo abaixo de "Cor" e só fica ativa quando a cor é
+"Cor do jogo".
+- **Desligada (padrão):** só a página do jogo usa a cor do jogo. A lista do modo Detalhe (a barra lateral) e a barra
+  de cima ficam com a paleta da usuária. Isso muda a lista: hoje ela já usa a cor do jogo.
+- **Ligada:** a lista do modo Detalhe e a barra de cima também usam a cor do jogo selecionado. Na Grade, a barra de
+  cima só usa a cor do jogo enquanto a página dele estiver aberta. A barra de status continua com a paleta da
+  usuária.
+- A troca de cor entre jogos usa a transição de cor de 250ms que já existe.
 
 A paleta padrão "prisma" continua sendo `#ff5a1f` / `#2fb8a6` / `#f2c14e`. *(Chamada minha: o mock usou o laranja
 porque é a cor atual; trocar a paleta padrão fica para a autora decidir quando vir o app.)*
@@ -268,6 +293,8 @@ acima.
 - A grade continua virtualizada e precisa rolar a 60 quadros com 1000 jogos.
 - Os testes existentes (Vitest + Testing Library) continuam passando; os que verificam classes ou textos de HUD que
   saírem são atualizados.
+- A única mudança no núcleo Rust desta parte é a cobertura da paleta (seção 5) e a migração que zera as marcas `[]`.
+  Com isso, a migração da parte B passa a ser a V6.
 - Não há manual do jogador do launcher nem README que descreva a aparência; se algum for criado antes, ele é
   atualizado no mesmo commit.
 
