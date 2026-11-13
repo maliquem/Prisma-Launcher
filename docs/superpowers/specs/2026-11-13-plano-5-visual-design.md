@@ -140,8 +140,8 @@ A coluna fixa de 220px sai. Os filtros viram:
 A contagem (`1 284 jogos`) fica ao lado do título "Biblioteca", em texto apagado. A ordenação vira um chip "Ordem:
 último jogado ↓" no fim da fileira, que abre um menu suspenso com as seis opções de hoje (`SORTS` da `TopBar`).
 
-`Filters.tsx` passa a ter um modo só, o painel suspenso, nos dois modos da biblioteca. A configuração `ui.filters`
-(`gridFiltersVisible`) e o `toggleFilters` deixam de ser usados e saem do `LibraryContext` e das configurações; a
+`Filters.tsx` passa a ter um modo só, o painel suspenso, nos dois modos da biblioteca. A configuração `ui.filters_visible`
+(`FILTERS_VISIBLE_KEY`) e o `toggleFilters` deixam de ser usados e saem do `LibraryContext` e das configurações; a
 chave antiga gravada no banco é ignorada.
 
 ### Biblioteca (modo Grade)
