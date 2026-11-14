@@ -1,9 +1,16 @@
 import { useState } from "react";
+import { motion } from "motion/react";
 import { formatCount } from "../data/format";
 import { useT } from "../data/i18n";
 import { useLibrary } from "./LibraryContext";
-import { activeFilterCount, type Sort } from "./library";
+import { activeFilterCount, activeNav, DEFAULT_SORT, navTarget, type NavItem, type Sort } from "./library";
 import Button from "../ui/Button";
+import Segmented from "../ui/Segmented";
+import { DUR, EASE_SMOOTH } from "../ui/motion";
+
+const NAV: NavItem[] = ["library", "recent", "favorites"];
+// shortcut: a ordem não é gravada, então a "ordem salva" é a padrão; trocar quando houver preferência de ordem.
+const SAVED_SORT = DEFAULT_SORT;
 
 const SORTS: Sort[] = [
   { key: "last_played", dir: "desc" },
@@ -25,6 +32,24 @@ function GearIcon() {
   );
 }
 
+function PrismIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <path d="M9 2 16 15H2Z" strokeLinejoin="round" />
+      <path d="M9 2v13" opacity="0.55" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+      <circle cx="7" cy="7" r="4.5" />
+      <path d="m10.5 10.5 3 3" />
+    </svg>
+  );
+}
+
 function PlusIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
@@ -33,53 +58,53 @@ function PlusIcon() {
   );
 }
 
-export default function TopBar() {
+export default function TopBar({ settingsOpen = false }: { settingsOpen?: boolean }) {
   const t = useT();
   const lib = useLibrary();
   const [searchFocused, setSearchFocused] = useState(false);
 
   const installed = lib.games.filter((g) => g.installed).length;
   const filterCount = activeFilterCount(lib.state.filters);
+  const current = settingsOpen ? null : activeNav(lib.state, SAVED_SORT);
+  const searchOpen = searchFocused || lib.state.search !== "";
+
+  function go(item: NavItem) {
+    const target = navTarget(item, SAVED_SORT, lib.state.sort);
+    lib.clearFilters();
+    if (target.filters.favorites) lib.toggleFlag("favorites");
+    lib.setSort(target.sort);
+  }
 
   return (
     <header className="topbar">
-      <span className="topbar-name mono">{t("app.name")}</span>
+      <span className="brand">
+        <PrismIcon />
+        {t("nav.brand")}
+      </span>
 
-      <div className="segmented mono" role="group" aria-label={t("topbar.mode.label")}>
-        {(["grid", "detail"] as const).map((m) => (
+      <nav className="topnav" aria-label={t("nav.label")}>
+        {NAV.map((item) => (
           <button
-            key={m}
+            key={item}
             type="button"
-            className="tx-color"
-            aria-pressed={lib.mode === m}
-            data-active={lib.mode === m}
-            onClick={() => lib.setMode(m)}
+            className="topnav-item"
+            aria-current={current === item ? "page" : undefined}
+            onClick={() => go(item)}
           >
-            {t(`topbar.mode.${m}`)}
+            {t(`nav.${item}`)}
+            {current === item && (
+              <motion.span
+                layoutId="topnav-underline"
+                className="topnav-underline"
+                aria-hidden
+                transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
+              />
+            )}
           </button>
         ))}
-      </div>
+      </nav>
 
-      <label className="search mono">
-        <input
-          ref={lib.searchRef}
-          type="text"
-          value={lib.state.search}
-          placeholder={t("topbar.search")}
-          aria-label={t("topbar.searchLabel")}
-          spellCheck={false}
-          onChange={(e) => lib.setSearch(e.target.value)}
-          onFocus={() => setSearchFocused(true)}
-          onBlur={() => setSearchFocused(false)}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.stopPropagation();
-            if (lib.state.search) lib.setSearch("");
-            else e.currentTarget.blur();
-          }}
-        />
-        {!searchFocused && <kbd className="search-key">/</kbd>}
-      </label>
+      <div className="topbar-spacer" />
 
       <Button
         variant="outline"
@@ -91,8 +116,6 @@ export default function TopBar() {
         {t("topbar.filters")}
         {filterCount > 0 ? ` ${filterCount}` : ""}
       </Button>
-
-      <div className="topbar-spacer" />
 
       <span className="label">
         {t("topbar.count", {
@@ -117,6 +140,40 @@ export default function TopBar() {
           ))}
         </select>
       </label>
+
+      <label className="search" data-open={searchOpen} title={`${t("topbar.search")} (/)`}>
+        <span className="search-bg" aria-hidden />
+        <input
+          ref={lib.searchRef}
+          type="text"
+          value={lib.state.search}
+          placeholder={t("topbar.search")}
+          aria-label={t("topbar.searchLabel")}
+          spellCheck={false}
+          onChange={(e) => lib.setSearch(e.target.value)}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            if (lib.state.search) lib.setSearch("");
+            else e.currentTarget.blur();
+          }}
+        />
+        <span className="search-icon">
+          <SearchIcon />
+        </span>
+      </label>
+
+      <Segmented
+        label={t("topbar.mode.label")}
+        value={lib.mode}
+        onChange={lib.setMode}
+        options={[
+          { value: "grid", label: t("topbar.mode.grid") },
+          { value: "detail", label: t("topbar.mode.detail") },
+        ]}
+      />
 
       <Button
         variant="icon"

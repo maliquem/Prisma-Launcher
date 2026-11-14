@@ -27,24 +27,65 @@ body,
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 0 14px;
   background: var(--surface);
 }
 .topbar {
-  height: 44px;
+  gap: 20px;
+  padding: 18px 40px;
   border-bottom: 1px solid var(--line);
 }
 .statusbar {
   height: 28px;
+  padding: 0 14px;
   border-top: 1px solid var(--line);
 }
 .topbar-spacer {
   flex: 1;
 }
-.topbar-name {
-  font-size: 12px;
-  font-weight: 600;
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 15px/1 var(--font-display);
   color: var(--text);
+}
+.brand svg {
+  color: var(--primary);
+}
+
+/* Menu: o sublinhado do item ativo desliza por layoutId. */
+.topnav {
+  display: flex;
+  gap: 20px;
+  margin-left: 16px;
+}
+.topnav-item {
+  position: relative;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font: 500 14px/1 var(--font-sans);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.topnav-item:hover,
+.topnav-item[aria-current="page"] {
+  color: var(--text);
+}
+.topnav-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: var(--radius-xs);
+}
+.topnav-underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
 }
 
 .segmented {
@@ -79,36 +120,66 @@ body,
   color: var(--on-primary);
 }
 
+/* Busca: um ícone que abre numa pílula. O campo fica sempre no DOM para a tecla / funcionar. */
 .search {
   position: relative;
   display: inline-flex;
   align-items: center;
   width: 220px;
-  padding: 0 8px;
-  height: 28px;
-  background: var(--bg);
+  height: 36px;
+  cursor: text;
+}
+.search-bg {
+  position: absolute;
+  inset: 0;
   border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  transform-origin: right center;
+  transform: scaleX(0.16);
+  opacity: 0;
+  transition:
+    var(--tx-color),
+    transform var(--duration-medium) var(--ease-smooth-out),
+    opacity var(--duration-fast) var(--ease-out);
 }
 .search input {
+  position: relative;
   flex: 1;
   min-width: 0;
+  padding: 0 0 0 16px;
   background: none;
   border: 0;
   outline: none;
   color: var(--text);
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 400 13px/1 var(--font-sans);
+  opacity: 0;
+  transition:
+    var(--tx-color),
+    opacity var(--duration-fast) var(--ease-out);
 }
 .search input::placeholder {
   color: var(--text-dim);
 }
-.search-key {
-  font-family: var(--font-mono);
-  font-size: 11px;
+.search-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   color: var(--text-dim);
-  border: 1px solid var(--line);
-  padding: 1px 5px;
+  transition: var(--tx-color);
+}
+.search:hover .search-icon,
+.search[data-open="true"] .search-icon {
+  color: var(--text);
+}
+.search[data-open="true"] .search-bg {
+  transform: scaleX(1);
+  opacity: 1;
+}
+.search[data-open="true"] input {
+  opacity: 1;
 }
 
 .topbar-button {

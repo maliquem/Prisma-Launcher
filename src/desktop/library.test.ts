@@ -3,8 +3,12 @@ import type { GameSummary } from "../data/types";
 import {
   continueGame,
   filterCounts,
+  activeNav,
+  emptyFilters,
   initialLibraryState,
+  navTarget,
   visibleGames,
+  type Sort,
   type LibraryState,
 } from "./library";
 
@@ -175,5 +179,45 @@ describe("filterCounts", () => {
     expect(c.needsConfirm).toBe(1);
     expect(c.tags).toEqual({ rpg: 2 });
     expect(c.collections).toEqual({ 1: 1 });
+  });
+});
+
+describe("activeNav", () => {
+  const byName: Sort = { key: "name", dir: "asc" };
+  const recent: Sort = { key: "last_played", dir: "desc" };
+  const st = (p: Partial<LibraryState>): LibraryState => ({ ...initialLibraryState(), ...p });
+
+  it("só favoritos e busca vazia → favorites", () => {
+    expect(activeNav(st({ filters: { ...emptyFilters(), favorites: true } }), byName)).toBe("favorites");
+  });
+  it("favoritos com busca → library", () => {
+    expect(activeNav(st({ search: "x", filters: { ...emptyFilters(), favorites: true } }), byName)).toBe("library");
+  });
+  it("favoritos + instalados → library", () => {
+    const filters = { ...emptyFilters(), favorites: true, installed: true };
+    expect(activeNav(st({ filters }), byName)).toBe("library");
+  });
+  it("sem filtro e último jogado ↓ → recent", () => {
+    expect(activeNav(st({ sort: recent }), byName)).toBe("recent");
+  });
+  it("ordem salva já é último jogado ↓ → library", () => {
+    expect(activeNav(st({ sort: recent }), recent)).toBe("library");
+  });
+  it("nome ↑ sem filtro → library", () => {
+    expect(activeNav(st({ sort: byName }), byName)).toBe("library");
+  });
+});
+
+describe("navTarget", () => {
+  const byName: Sort = { key: "name", dir: "asc" };
+  it("Biblioteca limpa filtros e volta à ordem salva", () => {
+    expect(navTarget("library", byName, { key: "playtime", dir: "asc" })).toEqual({ filters: emptyFilters(), sort: byName });
+  });
+  it("Recentes limpa filtros e ordena por último jogado", () => {
+    expect(navTarget("recent", byName, byName)).toEqual({ filters: emptyFilters(), sort: { key: "last_played", dir: "desc" } });
+  });
+  it("Favoritos liga só favoritos e mantém a ordem", () => {
+    const cur: Sort = { key: "playtime", dir: "desc" };
+    expect(navTarget("favorites", byName, cur)).toEqual({ filters: { ...emptyFilters(), favorites: true }, sort: cur });
   });
 });

@@ -347,7 +347,7 @@ describe("CandidatesDialog", () => {
       </QueryClientProvider>,
     );
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Detalhe" })).toHaveAttribute("aria-pressed", "true"),
+      expect(screen.getByRole("radio", { name: "Detalhe" })).toHaveAttribute("aria-checked", "true"),
     );
     // Na página do jogo, o botão da linha de ação abre os candidatos.
     fireEvent.click(screen.getByRole("button", { name: /^Filtros/ }));

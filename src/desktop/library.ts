@@ -69,6 +69,26 @@ export function activeFilterCount(f: Filters): number {
 }
 
 /** Minúsculas e sem acento, para a busca. */
+/** Itens do menu da barra superior: atalhos para estados da biblioteca, não telas. */
+export type NavItem = "library" | "recent" | "favorites";
+
+const RECENT_SORT: Sort = { key: "last_played", dir: "desc" };
+const sameSort = (a: Sort, b: Sort) => a.key === b.key && a.dir === b.dir;
+
+/** O item do menu derivado do estado. Se a ordem salva já é a de Recentes, os dois coincidem e vale Biblioteca. */
+export function activeNav(state: LibraryState, savedSort: Sort): NavItem {
+  const n = activeFilterCount(state.filters);
+  if (n === 1 && state.filters.favorites && !state.search) return "favorites";
+  if (n === 0 && sameSort(state.sort, RECENT_SORT) && !sameSort(savedSort, RECENT_SORT)) return "recent";
+  return "library";
+}
+
+/** O estado que cada item do menu aplica. Favoritos mantém a ordem atual. */
+export function navTarget(item: NavItem, savedSort: Sort, current: Sort): { filters: Filters; sort: Sort } {
+  if (item === "favorites") return { filters: { ...emptyFilters(), favorites: true }, sort: current };
+  return { filters: emptyFilters(), sort: { ...(item === "recent" ? RECENT_SORT : savedSort) } };
+}
+
 export function normalize(s: string): string {
   return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
 }

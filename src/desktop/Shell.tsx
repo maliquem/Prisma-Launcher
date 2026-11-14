@@ -143,7 +143,7 @@ function ShellInner({
 
   return (
     <div className="shell" data-mode={lib.mode}>
-      <TopBar />
+      <TopBar settingsOpen={settingsOpen} />
       <div className="shell-body">
         {!settingsOpen && lib.filtersOpen && (
           <Filters variant={lib.mode === "grid" ? "column" : "popover"} />

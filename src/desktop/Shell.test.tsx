@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameSummary, PrismaStatus } from "../data/types";
@@ -115,17 +115,17 @@ describe("Shell", () => {
 
   it("GRADE | DETALHE grava ui.library_mode", async () => {
     renderShell();
-    fireEvent.click(await screen.findByRole("button", { name: "Detalhe" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Detalhe" }));
     await waitFor(() =>
       expect(api.setSetting).toHaveBeenCalledWith("ui.library_mode", "detail"),
     );
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Detalhe" })).toHaveAttribute(
-        "aria-pressed",
+      expect(screen.getByRole("radio", { name: "Detalhe" })).toHaveAttribute(
+        "aria-checked",
         "true",
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Grade" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Grade" }));
     await waitFor(() =>
       expect(api.setSetting).toHaveBeenCalledWith("ui.library_mode", "grid"),
     );
@@ -180,6 +180,26 @@ describe("Shell", () => {
     expect(screen.queryByTestId("settings-page")).toBeNull();
   });
 
+  it("o menu marca o item derivado do estado; Favoritos liga o filtro", async () => {
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Navegação" });
+    const item = (name: string) => within(nav).getByRole("button", { name });
+    expect(item("Biblioteca")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(item("Favoritos"));
+    expect(item("Favoritos")).toHaveAttribute("aria-current", "page");
+    expect(item("Biblioteca")).not.toHaveAttribute("aria-current");
+    fireEvent.click(item("Biblioteca"));
+    expect(item("Biblioteca")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("configurações abertas: nenhum item do menu marcado", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));
+    await screen.findByTestId("settings-page");
+    const nav = screen.getByRole("navigation", { name: "Navegação" });
+    expect(nav.querySelector("[aria-current]")).toBeNull();
+  });
+
   it("a barra de status mostra Prisma e metadados prontos", async () => {
     renderShell();
     expect(await screen.findByText(/CONECTADO|conectado/i)).toHaveTextContent(
@@ -207,9 +227,9 @@ describe("Shell", () => {
         }),
     );
     renderShell();
-    fireEvent.click(await screen.findByRole("button", { name: "Detalhe" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Detalhe" }));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Detalhe" })).toHaveAttribute("aria-pressed", "true"),
+      expect(screen.getByRole("radio", { name: "Detalhe" })).toHaveAttribute("aria-checked", "true"),
     );
     release();
   });
@@ -217,10 +237,10 @@ describe("Shell", () => {
   it("falha ao gravar o modo mostra aviso e volta ao valor anterior", async () => {
     vi.mocked(api.setSetting).mockRejectedValueOnce({ code: "db", params: {} });
     renderShell();
-    fireEvent.click(await screen.findByRole("button", { name: "Detalhe" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Detalhe" }));
     expect(await screen.findByText("Erro no banco de dados da biblioteca.")).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Grade" })).toHaveAttribute("aria-pressed", "true"),
+      expect(screen.getByRole("radio", { name: "Grade" })).toHaveAttribute("aria-checked", "true"),
     );
   });
 
