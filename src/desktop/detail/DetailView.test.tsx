@@ -84,6 +84,9 @@ function Pick() {
       <button type="button" onClick={() => lib.select(2)}>
         pick-2
       </button>
+      <button type="button" onClick={() => lib.select(3)}>
+        pick-3
+      </button>
     </>
   );
 }
@@ -151,6 +154,20 @@ describe("DetailView: troca de jogo", () => {
     fireEvent.click(screen.getByText("pick-2"));
     await screen.findByRole("heading", { name: "Bbb" });
     expect(screen.getByTestId("play-button")).not.toBeDisabled();
+  });
+});
+
+describe("DetailView: trocas rápidas", () => {
+  it("três trocas rápidas de jogo mostram o último", async () => {
+    details[3] = makeDetail({ id: 3, name: "Ccc" });
+    renderDetail();
+    await screen.findByRole("heading", { name: "Aaa" });
+    fireEvent.click(screen.getByText("pick-1"));
+    fireEvent.click(screen.getByText("pick-2"));
+    fireEvent.click(screen.getByText("pick-3"));
+    await screen.findByRole("heading", { name: "Ccc" });
+    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Ccc"]);
   });
 });
 

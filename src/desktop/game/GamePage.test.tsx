@@ -328,6 +328,41 @@ describe("GamePage: topo sem arte", () => {
   });
 });
 
+describe("GamePage: hero", () => {
+  it("sem background usa a capa; sem capa usa GeneratedCover", async () => {
+    detail = makeDetail({ art: { cover: { path: "C:/m/capa.jpg", thumbPath: null } } });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    const art = screen.getByTestId("hero-art");
+    expect(art.querySelectorAll("img")).toHaveLength(1);
+    expect(art.querySelector("img")).toHaveAttribute("src", "asset://C:/m/capa.jpg");
+    expect(within(art).queryByTestId("generated-cover")).toBeNull();
+    fireEvent.error(art.querySelector("img") as HTMLImageElement);
+    expect(within(art).getByTestId("generated-cover")).toBeInTheDocument();
+  });
+
+  it("com logo mostra a imagem e esconde o título em texto (que fica para leitores de tela)", async () => {
+    detail = makeDetail({ art: { logo: { path: "C:/m/logo.png", thumbPath: null } } });
+    renderPage();
+    const title = await screen.findByRole("heading", { name: "Hollow Tide" });
+    const logo = title.querySelector("img.hero-logo") as HTMLImageElement;
+    expect(logo).toHaveAttribute("src", "asset://C:/m/logo.png");
+    expect(within(title).getByText("Hollow Tide")).toHaveClass("sr-only");
+    fireEvent.error(logo);
+    expect(title.querySelector("img")).toBeNull();
+    expect(within(title).getByText("Hollow Tide")).not.toHaveClass("sr-only");
+  });
+
+  it("a linha de meta junta ano, estúdio, gêneros e fonte", async () => {
+    detail = makeDetail({
+      text: { developer: "Capcom", release_date: "2000-11-17", genres: "RPG" },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.getByText("2000 · Capcom · RPG · Steam")).toBeInTheDocument();
+  });
+});
+
 describe("GamePage: cor do jogo", () => {
   it("com paleta, as variáveis valem só dentro da página", async () => {
     store.set("ui.color_mode", "game");

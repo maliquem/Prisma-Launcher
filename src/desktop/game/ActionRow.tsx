@@ -1,14 +1,13 @@
-import { formatPlaytime, formatRelativeDay } from "../../data/format";
+import { motion } from "motion/react";
 import { useT } from "../../data/i18n";
 import { useSetFavorite } from "../../data/queries";
 import type { GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
-import { PencilIcon, StarIcon } from "../../ui/icons";
+import { StarIcon } from "../../ui/icons";
+import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
-import { latestSession, sessionSeconds } from "./sessions";
 
-
-/** `▶ JOGAR`, a última sessão e os botões Favorito e Editar. */
+/** Botões do hero: Jogar (cheio), Editar e Favorito (contornados). */
 export default function ActionRow({
   game,
   noPalette,
@@ -26,9 +25,7 @@ export default function ActionRow({
   const favorite = useSetFavorite();
 
   const fav = favorite.isPending && favorite.variables ? favorite.variables.on : game.favorite;
-  const now = Math.floor(Date.now() / 1000);
-  const last = latestSession(game.sessions);
-  const when = game.lastPlayed ?? last?.startedAt ?? null;
+  const playText = busy ? t("page.busy") : t("grid.play");
 
   return (
     <div className="action-row">
@@ -40,21 +37,39 @@ export default function ActionRow({
         title={game.installed ? undefined : t("page.notInstalled")}
         onClick={onPlay}
       >
-        {busy ? t("page.busy") : t("grid.play")}
+        {/* A chave remonta o texto a cada troca: entra subindo 4px. */}
+        <motion.span
+          key={playText}
+          className="play-text"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: DUR.quick }}
+        >
+          {playText}
+        </motion.span>
       </Button>
-      <div className="action-readouts">
-        <span className="label" data-tone="dim">
-          {when === null
-            ? t("page.lastSessionNever")
-            : last
-              ? t("page.lastSession", {
-                  when: formatRelativeDay(when, now),
-                  time: formatPlaytime(sessionSeconds(last, now)),
-                })
-              : t("page.lastSessionDay", { when: formatRelativeDay(when, now) })}
-        </span>
-        {noPalette && <span className="label" data-tone="dim">{t("page.noPalette")}</span>}
-      </div>
+      <Button variant="outline" onClick={() => lib.editGame(game.id)}>
+        {t("page.edit")}
+      </Button>
+      <Button
+        variant="outline"
+        className="icon-action tx-color"
+        data-active={fav}
+        aria-pressed={fav}
+        aria-label={t("page.favorite")}
+        title={t("page.favorite")}
+        onClick={() => favorite.mutate({ id: game.id, on: !fav })}
+      >
+        <motion.span
+          key={fav ? "on" : "off"}
+          className="icon-action-glyph"
+          initial={fav ? { scale: 0.6 } : false}
+          animate={{ scale: 1 }}
+          transition={{ duration: DUR.fast, ease: EASE_BOUNCE }}
+        >
+          <StarIcon filled={fav} />
+        </motion.span>
+      </Button>
       {game.metadataState === "needs_confirm" && (
         <Button
           variant="outline"
@@ -65,28 +80,11 @@ export default function ActionRow({
           {t("page.chooseMetadata")}
         </Button>
       )}
-      <div className="action-icons">
-        <Button
-          variant="icon"
-          className="icon-action tx-color"
-          data-active={fav}
-          aria-pressed={fav}
-          aria-label={t("page.favorite")}
-          title={t("page.favorite")}
-          onClick={() => favorite.mutate({ id: game.id, on: !fav })}
-        >
-          <StarIcon filled={fav} />
-        </Button>
-        <Button
-          variant="icon"
-          className="icon-action tx-color"
-          aria-label={t("page.edit")}
-          title={t("page.edit")}
-          onClick={() => lib.editGame(game.id)}
-        >
-          <PencilIcon />
-        </Button>
-      </div>
+      {noPalette && (
+        <span className="label action-note" data-tone="dim">
+          {t("page.noPalette")}
+        </span>
+      )}
     </div>
   );
 }
