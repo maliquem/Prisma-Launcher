@@ -41,25 +41,29 @@ interface Neutrals {
   surface2: string;
   line: string;
   text: string;
+  /** Texto secundário: entre o texto e o apagado. */
+  text2: string;
   textDim: string;
 }
 
 export const DARK_NEUTRALS: Neutrals = {
-  bg: "#0a0c0d",
-  surface: "#11161a",
-  surface2: "#171e22",
-  line: "#232c30",
-  text: "#e3e9eb",
-  textDim: "#7f8c8f",
+  bg: "#0c131b",
+  surface: "#121b25",
+  surface2: "#16202b",
+  line: "#1c2733",
+  text: "#e6eaf0",
+  text2: "#aeb8c5",
+  textDim: "#748194",
 };
 
 export const LIGHT_NEUTRALS: Neutrals = {
-  bg: "#eceff0",
-  surface: "#f6f8f8",
-  surface2: "#e3e8e9",
-  line: "#cfd7d8",
-  text: "#101517",
-  textDim: "#59666a",
+  bg: "#f1f3f6",
+  surface: "#ffffff",
+  surface2: "#e6eaf0",
+  line: "#d5dbe3",
+  text: "#0f1720",
+  text2: "#3d4856",
+  textDim: "#66717f",
 };
 
 /** Valores brutos de `settings`, indexados pela chave (`ui.theme` etc.). */
@@ -164,6 +168,7 @@ export function resolveTheme(
     "--surface-2": n(base.surface2),
     "--line": n(base.line),
     "--text": n(base.text),
+    "--text-2": n(base.text2),
     "--text-dim": n(base.textDim),
     ...roleVars(withGamePalette(userRoles(settings), gamePalette), bg),
   };

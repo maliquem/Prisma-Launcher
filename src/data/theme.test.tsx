@@ -19,6 +19,7 @@ const ROLE_VARS = [
   "--surface-2",
   "--line",
   "--text",
+  "--text-2",
   "--text-dim",
   "--primary",
   "--on-primary",
@@ -98,6 +99,28 @@ describe("resolveTheme", () => {
     const s = { "ui.theme": "dark", "ui.palette": "custom", "ui.primary": "#84cc16" };
     expect(resolveTheme(s, false, [])["--primary"]).toBe("#84cc16");
     expect(resolveTheme(s, false, ["#111111", "#222222", "#333333", "#444444"])["--primary"]).toBe("#84cc16");
+  });
+
+  it("neutros da spec 5", () => {
+    expect(DARK_NEUTRALS).toEqual({
+      bg: "#0c131b",
+      surface: "#121b25",
+      surface2: "#16202b",
+      line: "#1c2733",
+      text: "#e6eaf0",
+      text2: "#aeb8c5",
+      textDim: "#748194",
+    });
+    expect(LIGHT_NEUTRALS).toEqual({
+      bg: "#f1f3f6",
+      surface: "#ffffff",
+      surface2: "#e6eaf0",
+      line: "#d5dbe3",
+      text: "#0f1720",
+      text2: "#3d4856",
+      textDim: "#66717f",
+    });
+    expect(resolveTheme({ "ui.theme": "dark", "ui.neutral_tone": "neutral" }, false)["--text-2"]).toBe("#aeb8c5");
   });
 
   it("tom dos neutros muda só os neutros", () => {
