@@ -51,7 +51,7 @@
   padding: 0;
   transition:
     var(--tx-color),
-    transform 80ms ease;
+    transform var(--duration-micro) var(--ease-out);
 }
 .corner-button:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.98);
@@ -77,7 +77,7 @@
     color-mix(in srgb, var(--text) 8%, transparent),
     transparent
   );
-  animation: skeleton-sweep 1.4s ease-in-out infinite;
+  animation: skeleton-sweep var(--skeleton-period) var(--ease-in-out) infinite;
 }
 @keyframes skeleton-sweep {
   to {

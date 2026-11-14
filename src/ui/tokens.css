@@ -17,7 +17,27 @@
 
   --chamfer-lg: 10px;
   --chamfer-sm: 6px;
-  --transition-color: 250ms;
+  --radius-pill: 999px;
+  --radius-sm: 4px;
+  --radius-xs: 3px;
+
+  /* Movimento (Plano 5, spec 7). Toda duração e curva em CSS vem daqui. */
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
+  --duration-very-slow: 500ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: ease-in-out;
+  --ease-out: ease-out;
+  --ease-linear: linear;
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  /* Período do brilho do esqueleto: um ciclo contínuo, não uma transição. */
+  --skeleton-period: 1.4s;
+
+  --transition-color: var(--duration-fast);
   /* Lista de transição de cor. Regra de componente que declare `transition` (por exemplo de
      transform) inclui esta lista, senão o atalho apaga a troca de cor do elemento. */
   --tx-color:
@@ -29,6 +49,7 @@
 
   --font-sans: "Geist", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Sora", var(--font-sans);
 
   color-scheme: dark;
 }
@@ -56,7 +77,7 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Troca de cor (seleção, cor do jogo, tema): 250 ms em toda a interface (spec visual §6):
+/* Troca de cor (seleção, cor do jogo, tema): --duration-fast em toda a interface (spec visual §6):
    superfícies, botões, marcadores, números de seção, cantoneiras e ícones. `:where` deixa a
    especificidade em zero, para qualquer regra de componente poder somar outra transição. */
 html,
@@ -105,7 +126,13 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --transition-color: 0ms;
+    --duration-stagger: 0ms;
+    --duration-micro: 0ms;
+    --duration-quick: 0ms;
+    --duration-fast: 0ms;
+    --duration-medium: 0ms;
+    --duration-slow: 0ms;
+    --duration-very-slow: 0ms;
   }
   *,
   *::before,

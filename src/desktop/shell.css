@@ -61,7 +61,7 @@ body,
   cursor: pointer;
   transition:
     var(--tx-color),
-    transform 80ms ease;
+    transform var(--duration-micro) var(--ease-out);
 }
 .segmented button:active {
   transform: scale(0.98);

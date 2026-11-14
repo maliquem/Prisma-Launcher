@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = join(process.cwd(), "src");
+const TOKENS = join(SRC, "ui", "tokens.css");
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -11,36 +12,78 @@ function walk(dir: string): string[] {
   });
 }
 
-/** Declarações `transition:` (o atalho), com o arquivo, ignorando comentários. */
-function transitions(): { file: string; value: string }[] {
+const tokens = () => readFileSync(TOKENS, "utf8");
+
+/** Declarações `prop:` nos CSS de `src`, com o arquivo, ignorando comentários. */
+function declarations(prop: string, skipTokens = false): { file: string; value: string }[] {
   return walk(SRC)
-    .filter((f) => f.endsWith(".css"))
+    .filter((f) => f.endsWith(".css") && !(skipTokens && f === TOKENS))
     .flatMap((f) => {
       const css = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-      return [...css.matchAll(/(?:^|[;{\s])transition\s*:\s*([^;]+);/g)].map((m) => ({
+      const re = new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;]+);`, "g");
+      return [...css.matchAll(re)].map((m) => ({
         file: relative(SRC, f),
         value: m[1].replace(/\s+/g, " ").trim(),
       }));
     });
 }
 
-describe("transição de cor de 250 ms (spec visual §6)", () => {
-  it("vale para toda a interface, com especificidade zero", () => {
-    const tokens = readFileSync(join(SRC, "ui", "tokens.css"), "utf8");
-    expect(tokens).toMatch(/:where\(body \*\)[\s\S]*?\{\s*transition: var\(--tx-color\);/);
-    expect(tokens).toMatch(/--tx-color:[^;]*color var\(--transition-color\)/);
-    expect(tokens).toMatch(/--transition-color: 250ms/);
+const MOTION_TOKENS: [string, string][] = [
+  ["--duration-stagger", "40ms"],
+  ["--duration-micro", "80ms"],
+  ["--duration-quick", "150ms"],
+  ["--duration-fast", "250ms"],
+  ["--duration-medium", "350ms"],
+  ["--duration-slow", "400ms"],
+  ["--duration-very-slow", "500ms"],
+  ["--ease-smooth-out", "cubic-bezier(0.22, 1, 0.36, 1)"],
+  ["--ease-in-out", "ease-in-out"],
+  ["--ease-out", "ease-out"],
+  ["--ease-linear", "linear"],
+  ["--ease-bounce", "cubic-bezier(0.34, 1.36, 0.64, 1)"],
+  ["--radius-pill", "999px"],
+  ["--radius-sm", "4px"],
+  ["--radius-xs", "3px"],
+];
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+describe("tokens de movimento (Plano 5, spec 7)", () => {
+  it("tokens de movimento existem com os valores da spec", () => {
+    const css = tokens();
+    for (const [name, value] of MOTION_TOKENS) {
+      expect(css, name).toMatch(new RegExp(`${name}:\\s*${escape(value)};`));
+    }
+    expect(css).toMatch(/--font-display:\s*"Sora", var\(--font-sans\);/);
+  });
+
+  it("a troca de cor vale para toda a interface, com especificidade zero", () => {
+    const css = tokens();
+    expect(css).toMatch(/:where\(body \*\)[\s\S]*?\{\s*transition: var\(--tx-color\);/);
+    expect(css).toMatch(/--tx-color:[^;]*color var\(--transition-color\)/);
+    expect(css).toMatch(/--transition-color:\s*var\(--duration-fast\);/);
   });
 
   it("nenhum atalho transition apaga a troca de cor", () => {
-    const bad = transitions().filter((t) => !t.value.includes("var(--tx-color)"));
+    const bad = declarations("transition").filter((t) => !t.value.includes("var(--tx-color)"));
     expect(bad).toEqual([]);
   });
 
-  it("respeita prefers-reduced-motion", () => {
-    const tokens = readFileSync(join(SRC, "ui", "tokens.css"), "utf8");
-    expect(tokens).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*:root\s*\{\s*--transition-color: 0ms;/,
-    );
+  it("nenhuma duração ou curva literal em transition/animation", () => {
+    const literal = /\d+m?s\b|cubic-bezier\(|\b(?:ease|ease-in|ease-out|ease-in-out|linear)\b/;
+    const bad = ["transition", "transition-duration", "animation"]
+      .flatMap((p) => declarations(p, true))
+      .map((d) => ({ ...d, rest: d.value.replace(/var\([^)]*\)/g, "") }))
+      .filter((d) => literal.test(d.rest))
+      .map((d) => `${d.file}: ${d.value}`);
+    expect(bad).toEqual([]);
+  });
+
+  it("reduced motion zera todas as durações", () => {
+    const block = tokens().match(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*:root\s*\{([^}]*)\}/);
+    expect(block).not.toBeNull();
+    for (const [name] of MOTION_TOKENS.filter(([n]) => n.startsWith("--duration-"))) {
+      expect(block![1], name).toMatch(new RegExp(`${name}:\\s*0ms;`));
+    }
   });
 });
