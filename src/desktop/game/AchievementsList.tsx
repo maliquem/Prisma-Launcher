@@ -2,11 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../../data/i18n";
 import { useFocusTrap } from "../../ui/focusTrap";
 import type { AchievementView } from "../../data/types";
-import {
-  AchievementIcon,
-  AchievementMeta,
-  achievementDescription,
-} from "./AchievementParts";
+import { AchievementRow } from "./AchievementParts";
 
 type Filter = "all" | "unlocked" | "locked";
 
@@ -83,14 +79,7 @@ export default function AchievementsList({
         </div>
         <ul className="ach-list">
           {shown.map((a) => (
-            <li key={a.apiName} className="ach-row">
-              <AchievementIcon a={a} />
-              <span className="ach-row-text">
-                <strong>{a.name}</strong>
-                <span className="ach-desc">{achievementDescription(a, t)}</span>
-              </span>
-              <AchievementMeta a={a} />
-            </li>
+            <AchievementRow key={a.apiName} a={a} />
           ))}
         </ul>
       </div>

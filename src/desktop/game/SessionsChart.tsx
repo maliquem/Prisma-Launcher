@@ -1,9 +1,13 @@
+import type { CSSProperties } from "react";
 import { formatPlaytime } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
 import type { SessionInfo } from "../../data/types";
 import { dayStarts, last30Days } from "./sessions";
 
-/** 30 barras, uma por dia: secundária; hoje na primária; dia sem jogo é um traço na cor da linha. */
+/**
+ * 30 barras, uma por dia: secundária; hoje na primária; dia sem jogo é um traço na cor da linha.
+ * Crescem de baixo, uma depois da outra (`--i` × `--stagger-bar`).
+ */
 export default function SessionsChart({ sessions }: { sessions: readonly SessionInfo[] }) {
   const t = useT();
   const now = Math.floor(Date.now() / 1000);
@@ -30,7 +34,12 @@ export default function SessionsChart({ sessions }: { sessions: readonly Session
             className="chart-bar"
             data-today={i === totals.length - 1}
             data-empty={secs === 0}
-            style={secs === 0 ? undefined : { height: `${Math.max(4, (100 * secs) / max)}%` }}
+            style={
+              {
+                "--i": i,
+                ...(secs === 0 ? {} : { height: `${Math.max(4, (100 * secs) / max)}%` }),
+              } as CSSProperties
+            }
           />
         </div>
       ))}

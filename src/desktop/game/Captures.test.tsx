@@ -21,6 +21,7 @@ vi.mock("../../data/assets", () => ({
 }));
 
 import * as api from "../../data/api";
+import ProgressRing, { RING_C } from "../../ui/ProgressRing";
 import { ToastProvider } from "../../ui/Toast";
 import AchievementsSection from "./AchievementsSection";
 import CapturesSection from "./CapturesSection";
@@ -84,7 +85,7 @@ describe("AchievementsSection", () => {
     expect(container.querySelector("section")).toBeNull();
   });
 
-  it("conquista oculta e bloqueada mostra Conquista oculta no painel (foco e hover)", async () => {
+  it("linhas mostram nome, descrição e raridade; a oculta bloqueada diz Conquista oculta", async () => {
     achievements = {
       total: 2,
       unlocked: 1,
@@ -93,21 +94,31 @@ describe("AchievementsSection", () => {
         ach("u", { unlockedAt: 100 }),
       ],
     };
-    wrap(<AchievementsSection id={1} />);
-    const cells = await screen.findAllByRole("group", { name: /Nome/ });
+    const { container } = wrap(<AchievementsSection id={1} />);
+    await screen.findByText("Nome u");
     expect(screen.getByText("04")).toBeTruthy();
     expect(screen.getByTestId("ach-count").textContent).toBe("1/2");
     expect(screen.getAllByTestId("ach-rare")).toHaveLength(1);
+    const rows = container.querySelectorAll(".ach-row");
     // a desbloqueada vem primeiro; a oculta é a segunda
-    fireEvent.focus(cells[1]);
-    expect(screen.getByTestId("ach-panel").textContent).toContain(
-      "Conquista oculta",
-    );
+    expect(rows[0].textContent).toContain("Desc u");
+    expect(rows[1].textContent).toContain("Conquista oculta");
+    expect(rows[1].textContent).toContain("3.0%");
     expect(screen.queryByText("Desc h")).toBeNull();
-    fireEvent.blur(cells[1]);
-    expect(screen.queryByTestId("ach-panel")).toBeNull();
-    fireEvent.mouseEnter(cells[0]);
-    expect(screen.getByTestId("ach-panel").textContent).toContain("Desc u");
+  });
+
+  it("anel e barra recebem o progresso como transform", async () => {
+    achievements = {
+      total: 4,
+      unlocked: 1,
+      items: [ach("a", { unlockedAt: 100 }), ach("b"), ach("c"), ach("d")],
+    };
+    const { container } = wrap(<AchievementsSection id={1} />);
+    await screen.findByText("Nome a");
+    const bar = container.querySelector(".ach-progress i") as HTMLElement;
+    expect(bar.style.transform).toBe("scaleX(0.25)");
+    const ring = render(<ProgressRing value={0.25} />).container.querySelector(".ring-fill") as SVGElement;
+    expect(Number(ring.style.strokeDashoffset)).toBeCloseTo(RING_C * 0.75, 3);
   });
 
   it("VER TODAS abre a lista com filtro e devolve o foco ao fechar", async () => {

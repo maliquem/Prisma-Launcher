@@ -4,7 +4,7 @@ import { useT } from "../../data/i18n";
 import type { AchievementView } from "../../data/types";
 import { isRare } from "./achievements";
 
-/** Ícone de 40 px com chanfro de 6 px; bloqueada em cinza com 40% de opacidade; rara com marquinha na terciária. */
+/** Ícone redondo e contornado; bloqueada em cinza com 40% de opacidade; rara com marquinha na terciária. */
 export function AchievementIcon({ a }: { a: AchievementView }) {
   const locked = a.unlockedAt === null;
   const path = locked ? (a.iconLockedPath ?? a.iconPath) : a.iconPath;
@@ -46,5 +46,20 @@ export function AchievementMeta({ a }: { a: AchievementView }) {
         : t("achievements.locked")}
       {a.rarity !== null && ` · ${a.rarity.toFixed(1)}%`}
     </span>
+  );
+}
+
+/** Linha da conquista: ícone, nome, descrição apagada e data/raridade em mono. */
+export function AchievementRow({ a }: { a: AchievementView }) {
+  const t = useT();
+  return (
+    <li className="ach-row">
+      <AchievementIcon a={a} />
+      <span className="ach-row-text">
+        <strong>{a.name}</strong>
+        <span className="ach-desc">{achievementDescription(a, t)}</span>
+      </span>
+      <AchievementMeta a={a} />
+    </li>
   );
 }

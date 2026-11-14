@@ -4,19 +4,14 @@ import { useAchievements } from "../../data/queries";
 import type { AchievementView } from "../../data/types";
 import { orderAchievements } from "./achievements";
 import AchievementsList from "./AchievementsList";
-import {
-  AchievementIcon,
-  AchievementMeta,
-  achievementDescription,
-} from "./AchievementParts";
+import { AchievementRow } from "./AchievementParts";
 import SectionTitle from "./SectionTitle";
 
-const SHOWN = 24;
+const SHOWN = 6;
 
 export default function AchievementsSection({ id }: { id: number }) {
   const t = useT();
   const q = useAchievements(id);
-  const [active, setActive] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const data = q.data;
@@ -40,34 +35,14 @@ export default function AchievementsSection({ id }: { id: number }) {
           {t("achievements.viewAll")}
         </button>
       </div>
-      <div className="ach-grid">
-        {items.map((a: AchievementView) => (
-          <div
-            key={a.apiName}
-            className="ach-cell"
-            tabIndex={0}
-            role="group"
-            aria-label={a.name}
-            onMouseEnter={() => setActive(a.apiName)}
-            onMouseLeave={() => setActive((c) => (c === a.apiName ? null : c))}
-            onFocus={() => setActive(a.apiName)}
-            onBlur={() => setActive((c) => (c === a.apiName ? null : c))}
-          >
-            <AchievementIcon a={a} />
-            {active === a.apiName && (
-              <div
-                className="ach-panel"
-                role="tooltip"
-                data-testid="ach-panel"
-              >
-                <strong>{a.name}</strong>
-                <span className="ach-desc">{achievementDescription(a, t)}</span>
-                <AchievementMeta a={a} />
-              </div>
-            )}
-          </div>
-        ))}
+      <div className="ach-progress" aria-hidden>
+        <i style={{ transform: `scaleX(${data.unlocked / data.total})` }} />
       </div>
+      <ul className="ach-list">
+        {items.map((a: AchievementView) => (
+          <AchievementRow key={a.apiName} a={a} />
+        ))}
+      </ul>
       {listOpen && (
         <AchievementsList
           items={ordered}

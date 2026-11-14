@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import * as api from "../../data/api";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
@@ -7,6 +8,7 @@ import { t as tr, useT } from "../../data/i18n";
 import type { Capture, CaptureOrigin } from "../../data/types";
 import Button from "../../ui/Button";
 import { useFocusTrap } from "../../ui/focusTrap";
+import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useToast } from "../../ui/Toast";
 
 const LABELS: Record<Exclude<CaptureOrigin, "official">, string> = {
@@ -101,9 +103,13 @@ export default function CaptureViewer({
 
   const now = Math.floor(Date.now() / 1000);
   return (
-    <div
+    <motion.div
       ref={rootRef}
       className="viewer"
+      // A entrada dos diálogos: opacidade e escala 0.96 em DUR.fast.
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
       role="dialog"
       aria-modal="true"
       aria-label={t("captures.viewer")}
@@ -179,6 +185,6 @@ export default function CaptureViewer({
           →
         </Button>
       </div>
-    </div>
+    </motion.div>
   );
 }

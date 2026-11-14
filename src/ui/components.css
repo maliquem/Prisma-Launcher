@@ -214,3 +214,32 @@
   border: 0;
   cursor: pointer;
 }
+
+/* ---- Número animado e anel ---- */
+
+.anum-char {
+  display: inline-block;
+  white-space: pre;
+}
+
+.ring {
+  flex: none;
+  transform: rotate(-90deg);
+}
+.ring-track,
+.ring-fill {
+  fill: none;
+  stroke-width: 3;
+}
+.ring-track {
+  stroke: var(--line);
+}
+.ring-fill {
+  stroke: var(--primary);
+  animation: ring-fill var(--duration-very-slow) var(--ease-smooth-out);
+}
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: var(--ring-c);
+  }
+}

@@ -3,11 +3,12 @@ import { formatCount, formatPlaytime } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
 import { useAchievements } from "../../data/queries";
 import type { GameDetail } from "../../data/types";
+import AnimatedNumber from "../../ui/AnimatedNumber";
+import ProgressRing from "../../ui/ProgressRing";
 
 function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="stat-block" data-testid="stat-block">
-      <span className="stat-mark" aria-hidden />
       <div className="stat-label mono">{label}</div>
       {children}
     </div>
@@ -24,21 +25,25 @@ export default function StatBlocks({ game }: { game: GameDetail }) {
   return (
     <div className="stat-blocks">
       <Block label={t("stats.total")}>
-        <div className="stat-value">{formatPlaytime(game.playtimeSecs)}</div>
+        <div className="stat-value">
+          <AnimatedNumber value={game.playtimeSecs} format={formatPlaytime} />
+        </div>
       </Block>
       <Block label={t("stats.sessions")}>
-        <div className="stat-value">{formatCount(n)}</div>
+        <div className="stat-value">
+          <AnimatedNumber value={n} format={formatCount} />
+        </div>
       </Block>
       <Block label={t("stats.average")}>
-        <div className="stat-value">{avg === null ? "—" : formatPlaytime(avg)}</div>
+        <div className="stat-value">
+          {avg === null ? "—" : <AnimatedNumber value={avg} format={formatPlaytime} />}
+        </div>
       </Block>
       {ach && ach.total > 0 ? (
         <Block label={t("stats.achievements")}>
-          <div className="stat-value">
-            {ach.unlocked}/{ach.total}
-          </div>
-          <div className="stat-bar" aria-hidden>
-            <i style={{ width: `${(100 * ach.unlocked) / ach.total}%` }} />
+          <div className="stat-value stat-with-ring">
+            <AnimatedNumber value={ach.unlocked} format={(u) => `${u}/${ach.total}`} />
+            <ProgressRing value={ach.unlocked / ach.total} />
           </div>
         </Block>
       ) : (

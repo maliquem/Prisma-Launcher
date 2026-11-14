@@ -448,7 +448,7 @@ describe("GamePage: favorito e dados", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
     expect(screen.getByTestId("sessions-chart").children).toHaveLength(30);
-    expect(screen.getByText("2H 30M")).toBeInTheDocument();
+    expect(screen.getAllByTestId("stat-block")[2].textContent).toContain("2H 30M");
   });
 
   it("seções sem itens somem: sobre, sessões e linhas sem valor de dados", async () => {
