@@ -5,6 +5,7 @@ import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
 import type { GameSummary } from "../../data/types";
 import GeneratedCover from "../../ui/GeneratedCover";
+import { DUR, EASE_SMOOTH } from "../../ui/motion";
 
 interface Props {
   game: GameSummary;
@@ -15,26 +16,33 @@ interface Props {
   onOpen: (id: number) => void;
   /** Variáveis da cor do jogo (só na capa selecionada, no modo "cor do jogo"). */
   colorStyle?: CSSProperties;
+  /** Posição na entrada escalonada da primeira tela; `null` entra sem animação. */
+  enterIndex?: number | null;
 }
 
-function CoverCardBase({ game, selected, width, height, onSelect, onOpen, colorStyle }: Props) {
+function CoverCardBase({ game, selected, width, height, onSelect, onOpen, colorStyle, enterIndex = null }: Props) {
   const t = useT();
   // Miniatura que não carrega (arquivo sumiu, corrompido): cai na capa gerada.
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [game.coverThumb]);
   return (
-    <div
+    <motion.div
       className="cover-card"
       data-testid="cover-card"
+      data-enter={enterIndex ?? "none"}
+      initial={enterIndex === null ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: DUR.medium, ease: EASE_SMOOTH, delay: (enterIndex ?? 0) * DUR.stagger }}
       data-selected={selected}
       data-installed={game.installed}
       data-game-color={colorStyle ? "on" : "off"}
-      style={{ ...colorStyle, width }}
+      style={{ ...colorStyle, width, "--cover-h": `${height}px` } as CSSProperties}
       role="gridcell"
       aria-selected={selected}
       onClick={() => onSelect(game.id)}
       onDoubleClick={() => onOpen(game.id)}
     >
+      <span className="cover-ring" aria-hidden />
       <motion.div
         layoutId={"art-" + game.id}
         className="cover-art"
@@ -52,15 +60,20 @@ function CoverCardBase({ game, selected, width, height, onSelect, onOpen, colorS
           <GeneratedCover name={game.name} />
         )}
         {!game.installed && <div className="cover-veil" data-testid="cover-veil" />}
-        <span className="cover-badge mono" data-installed={game.installed}>
-          {game.installed ? t("grid.installed") : t("grid.notInstalled")}
-        </span>
       </motion.div>
       <div className="cover-name tx-color" data-selected={selected} title={game.name}>
         {game.name}
       </div>
-      <div className="cover-hours mono">{formatPlaytime(game.playtimeSecs)}</div>
-    </div>
+      <div className="cover-hours">
+        <i
+          className="cover-dot"
+          data-installed={game.installed}
+          role="img"
+          aria-label={game.installed ? t("grid.installed") : t("grid.notInstalled")}
+        />
+        {formatPlaytime(game.playtimeSecs)}
+      </div>
+    </motion.div>
   );
 }
 

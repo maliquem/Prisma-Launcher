@@ -20,7 +20,7 @@ import { useToast } from "../../ui/Toast";
 import { useLibrary } from "../LibraryContext";
 import ContinueStrip from "./ContinueStrip";
 import CoverCard from "./CoverCard";
-import { GAP, gridLayout, PAD } from "./layout";
+import { GAP_X, GAP_Y, gridLayout, PAD } from "./layout";
 import { useLaunch } from "./useLaunch";
 import "./grid.css";
 
@@ -60,6 +60,10 @@ export default function GridView() {
   const launch = useLaunch();
   const refresh = useRefreshLibrary();
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const rowsRef = useRef<HTMLDivElement | null>(null);
+  // Só a primeira tela entra escalonada: depois do primeiro desenho com jogos, as capas novas entram sem animação.
+  const stagger = useRef(true);
+  const [scrollMargin, setScrollMargin] = useState(0);
 
   const { visible, select, openPage } = lib;
   const selectedId = lib.state.selectedId;
@@ -78,7 +82,15 @@ export default function GridView() {
     getScrollElement: () => scrollRef.current,
     estimateSize: () => layout.rowH,
     overscan: 3,
+    // O destaque e o rótulo rolam junto, acima das linhas.
+    scrollMargin,
   });
+  useLayoutEffect(() => {
+    setScrollMargin(rowsRef.current?.offsetTop ?? 0);
+  });
+  useEffect(() => {
+    if (contentWidth > 0 && visible.length > 0) stagger.current = false;
+  }, [contentWidth, visible.length]);
   // O tamanho da linha muda com a largura.
   useEffect(() => {
     virtualizer.measure();
@@ -106,7 +118,7 @@ export default function GridView() {
     if (restored.current || contentWidth === 0) return;
     restored.current = true;
     if (selectedId === null || selectedIndex < 0) return;
-    scrollRef.current?.focus({ preventScroll: true });
+    rowsRef.current?.focus({ preventScroll: true });
     virtualizer.scrollToIndex(Math.floor(selectedIndex / cols), { align: "center" });
   }, [contentWidth, selectedId, selectedIndex, cols, virtualizer]);
 
@@ -177,8 +189,12 @@ export default function GridView() {
   } else {
     body = (
       <div
+        ref={rowsRef}
         className="grid-rows"
-        role="rowgroup"
+        tabIndex={0}
+        role="grid"
+        aria-label={t("grid.label")}
+        onKeyDown={onKeyDown}
         style={{ height: virtualizer.getTotalSize() }}
       >
         {virtualizer.getVirtualItems().map((row) => (
@@ -187,12 +203,12 @@ export default function GridView() {
             className="grid-row"
             role="row"
             style={{
-              height: layout.rowH - GAP,
-              transform: `translateY(${row.start}px)`,
-              gap: GAP,
+              height: layout.rowH - GAP_Y,
+              transform: `translateY(${row.start - scrollMargin}px)`,
+              gap: GAP_X,
             }}
           >
-            {visible.slice(row.index * cols, row.index * cols + cols).map((g) => (
+            {visible.slice(row.index * cols, row.index * cols + cols).map((g, j) => (
               <CoverCard
                 key={g.id}
                 game={g}
@@ -202,6 +218,7 @@ export default function GridView() {
                 onSelect={select}
                 onOpen={openPage}
                 colorStyle={g.id === selectedId ? selectedStyle : undefined}
+                enterIndex={stagger.current ? Math.min(row.index * cols + j, 6) : null}
               />
             ))}
           </div>
@@ -212,19 +229,11 @@ export default function GridView() {
 
   return (
     <div className="grid-view">
-      {lib.continueGame && (
-        <div className="grid-strip">
-          <ContinueStrip game={lib.continueGame} onPlay={launch} />
-        </div>
-      )}
-      <div
-        ref={scrollRef}
-        className="grid-scroll"
-        tabIndex={0}
-        role="grid"
-        aria-label={t("grid.label")}
-        onKeyDown={onKeyDown}
-      >
+      <div ref={scrollRef} className="grid-scroll">
+        {lib.continueGame && (
+          <ContinueStrip game={lib.continueGame} onPlay={launch} onDetails={openPage} />
+        )}
+        {visible.length > 0 && <h2 className="grid-section mono">{t("grid.all")}</h2>}
         {body}
       </div>
     </div>

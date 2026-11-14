@@ -28,6 +28,8 @@
   --duration-medium: 350ms;
   --duration-slow: 400ms;
   --duration-very-slow: 500ms;
+  /* Reflexo diagonal que atravessa a capa no hover. */
+  --duration-sheen: 700ms;
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: ease-in-out;
   --ease-out: ease-out;
@@ -110,6 +112,7 @@ body,
     --duration-medium: 0ms;
     --duration-slow: 0ms;
     --duration-very-slow: 0ms;
+    --duration-sheen: 0ms;
   }
   *,
   *::before,

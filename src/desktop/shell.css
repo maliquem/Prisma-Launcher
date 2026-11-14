@@ -224,14 +224,14 @@ body,
 
 /* Cabeçalho da biblioteca: título, contagem e a fileira de chips. */
 .library-header {
-  padding: 8px 24px 16px;
+  padding: 28px 40px 20px;
 }
 .library-title {
   display: flex;
   align-items: baseline;
   gap: 12px;
   margin: 0 0 14px;
-  font: 600 22px/1.2 var(--font-display);
+  font: 200 44px/1.1 var(--font-display);
   color: var(--text);
 }
 .library-count {

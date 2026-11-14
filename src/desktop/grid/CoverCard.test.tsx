@@ -40,4 +40,28 @@ describe("CoverCard", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByTestId("generated-cover")).toBeInTheDocument();
   });
+
+  it("instalado mostra o ponto na secundária e não há tarja", () => {
+    const { container } = render(
+      <CoverCard game={game} selected={false} width={120} height={180} onSelect={() => {}} onOpen={() => {}} />,
+    );
+    expect(container.querySelector(".cover-dot")).toHaveAttribute("data-installed", "true");
+    expect(container.querySelector(".cover-badge")).toBeNull();
+    expect(screen.queryByTestId("cover-veil")).toBeNull();
+  });
+
+  it("não instalado mantém o véu", () => {
+    const { container } = render(
+      <CoverCard
+        game={{ ...game, installed: false }}
+        selected={false}
+        width={120}
+        height={180}
+        onSelect={() => {}}
+        onOpen={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("cover-veil")).toBeInTheDocument();
+    expect(container.querySelector(".cover-dot")).toHaveAttribute("data-installed", "false");
+  });
 });

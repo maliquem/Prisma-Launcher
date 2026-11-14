@@ -5,13 +5,15 @@ import type { GameSummary } from "../../data/types";
 import Button from "../../ui/Button";
 import { useLaunching } from "./useLaunch";
 
-/** Faixa "continuar jogando": o jogo instalado jogado mais recentemente. */
+/** Destaque "continuar jogando": o jogo instalado jogado mais recentemente, com a arte à direita. */
 export default function ContinueStrip({
   game,
   onPlay,
+  onDetails,
 }: {
   game: GameSummary;
   onPlay: (id: number) => void;
+  onDetails: (id: number) => void;
 }) {
   const t = useT();
   const busy = useLaunching(game.id);
@@ -29,7 +31,6 @@ export default function ContinueStrip({
           aria-hidden
         />
       )}
-      <div className="continue-fade" aria-hidden />
       <div className="continue-text">
         <div className="continue-label mono">{t("grid.continue")}</div>
         <div className="continue-name" title={game.name}>
@@ -41,15 +42,20 @@ export default function ContinueStrip({
             when,
           })}
         </div>
+        <div className="continue-actions">
+          <Button
+            className="continue-play"
+            aria-busy={busy}
+            aria-disabled={busy}
+            onClick={() => onPlay(game.id)}
+          >
+            {busy ? t("page.busy") : t("grid.play")}
+          </Button>
+          <Button variant="outline" onClick={() => onDetails(game.id)}>
+            {t("grid.details")}
+          </Button>
+        </div>
       </div>
-      <Button
-        className="continue-play"
-        aria-busy={busy}
-        aria-disabled={busy}
-        onClick={() => onPlay(game.id)}
-      >
-        {busy ? t("page.busy") : t("grid.play")}
-      </Button>
     </div>
   );
 }

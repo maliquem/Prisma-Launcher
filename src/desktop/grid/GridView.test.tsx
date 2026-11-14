@@ -26,7 +26,7 @@ import * as api from "../../data/api";
 import { ToastProvider } from "../../ui/Toast";
 import { LibraryProvider } from "../LibraryContext";
 import GridView from "./GridView";
-import { gridLayout } from "./layout";
+import { GAP_X, GAP_Y, gridLayout, INFO_H } from "./layout";
 import { resetLaunches } from "./useLaunch";
 
 function game(p: Partial<GameSummary>): GameSummary {
@@ -112,7 +112,8 @@ describe("layout", () => {
       const l = gridLayout(w);
       expect(l.cardW).toBeGreaterThanOrEqual(120);
       expect(l.cols).toBeGreaterThanOrEqual(prev);
-      expect(l.cols * l.cardW + (l.cols - 1) * 14).toBeLessThanOrEqual(w);
+      expect(l.cols * l.cardW + (l.cols - 1) * GAP_X).toBeLessThanOrEqual(w);
+      expect(l.rowH).toBe(l.coverH + INFO_H + GAP_Y);
       prev = l.cols;
     }
     expect(gridLayout(50).cols).toBe(1);
@@ -161,7 +162,7 @@ describe("GridView", () => {
     expect(screen.queryByTestId("generated-cover")).toBeNull();
   });
 
-  it("jogo não instalado tem véu e selo", async () => {
+  it("jogo não instalado tem véu; o estado vira um ponto ao lado das horas", async () => {
     games = [
       game({ id: 1, name: "Aaa", installed: true }),
       game({ id: 2, name: "Bbb", installed: false }),
@@ -169,8 +170,29 @@ describe("GridView", () => {
     renderGrid();
     await screen.findAllByTestId("cover-card");
     expect(screen.getAllByTestId("cover-veil")).toHaveLength(1);
-    expect(screen.getByText("NÃO INSTALADO")).toBeInTheDocument();
-    expect(screen.getByText("INSTALADO")).toBeInTheDocument();
+    expect(screen.getByLabelText("NÃO INSTALADO")).toBeInTheDocument();
+    expect(screen.getByLabelText("INSTALADO")).toBeInTheDocument();
+  });
+
+  it("só a primeira tela escalona", async () => {
+    games = Array.from({ length: 1000 }, (_, i) =>
+      game({ id: i + 1, name: `Jogo ${String(i + 1).padStart(4, "0")}`, sourceId: String(i) }),
+    );
+    store.set("ui.library_mode", "grid");
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    const enter = () =>
+      Object.fromEntries(
+        screen.getAllByTestId("cover-card").map((c) => [c.querySelector(".cover-name")?.textContent, c.getAttribute("data-enter")]),
+      );
+    const first = enter();
+    for (let i = 0; i < 7; i++) expect(first[`Jogo ${String(i + 1).padStart(4, "0")}`]).toBe(String(i));
+    expect(first["Jogo 0020"]).toBe("6");
+    const scroller = screen.getByRole("grid").parentElement as HTMLElement;
+    scroller.scrollTop = 20000;
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(Object.values(enter())).toContain("none"));
+    expect(Object.values(enter())).not.toContain("0");
   });
 
   it("a faixa some sem jogo jogado e o JOGAR chama launchGame", async () => {
@@ -178,6 +200,15 @@ describe("GridView", () => {
     renderGrid();
     await screen.findAllByTestId("cover-card");
     expect(screen.queryByTestId("continue-strip")).toBeNull();
+  });
+
+  it("o destaque mostra Jogar e Detalhes", async () => {
+    games = [game({ id: 7, name: "Zeta", lastPlayed: 1000, playtimeSecs: 3600 })];
+    renderGrid();
+    const strip = await screen.findByTestId("continue-strip");
+    expect(strip).toHaveTextContent("Zeta");
+    expect(screen.getByRole("button", { name: "▶ JOGAR" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Detalhes" })).toBeInTheDocument();
   });
 
   it("JOGAR da faixa chama launchGame", async () => {
