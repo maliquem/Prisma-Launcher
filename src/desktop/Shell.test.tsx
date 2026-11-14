@@ -85,10 +85,12 @@ describe("Shell", () => {
     renderShell();
     const input = await screen.findByLabelText("Buscar jogos");
     input.focus();
-    const select = document.querySelector("select") as HTMLSelectElement;
-    select.focus();
-    fireEvent.keyDown(select, { key: "/" });
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    field.focus();
+    fireEvent.keyDown(field, { key: "/" });
     expect(input).not.toHaveFocus();
+    field.remove();
   });
 
   it("a tecla / com um diálogo aberto não tira o foco dele", async () => {
@@ -131,28 +133,52 @@ describe("Shell", () => {
     );
   });
 
-  it("FILTROS alterna ui.filters_visible", async () => {
+  it("chip Instalados liga o filtro e fica marcado", async () => {
     renderShell();
-    const btn = await screen.findByRole("button", { name: /Filtros/ });
-    await waitFor(() => expect(btn).toHaveAttribute("aria-pressed", "true"));
-    expect(screen.getByLabelText("Filtros", { selector: "aside" })).toBeInTheDocument();
-    fireEvent.click(btn);
-    await waitFor(() =>
-      expect(api.setSetting).toHaveBeenCalledWith("ui.filters_visible", "false"),
-    );
-    await waitFor(() =>
-      expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
-    await waitFor(() =>
-      expect(api.setSetting).toHaveBeenCalledWith("ui.filters_visible", "true"),
-    );
+    const chip = await screen.findByRole("button", { name: "Instalados" });
+    expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /^Filtros 1$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }));
+    expect(chip).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("filtro marcado entra na contagem do botão", async () => {
+  it("Precisa confirmar só aparece com counts.needsConfirm > 0", async () => {
+    const { unmount } = renderShell();
+    await screen.findByRole("button", { name: "Instalados" });
+    expect(screen.queryByRole("button", { name: "Precisa confirmar" })).toBeNull();
+    unmount();
+    games = [game({ id: 1, metadataState: "needs_confirm" })];
     renderShell();
-    fireEvent.click(await screen.findByRole("button", { name: /^Instalados/ }));
-    expect(screen.getByRole("button", { name: /^Filtros 1$/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Precisa confirmar" })).toBeInTheDocument();
+  });
+
+  it("chip Ordem abre as seis ordens e aplica a escolhida", async () => {
+    renderShell();
+    const chip = await screen.findByRole("button", { name: /^Ordem/ });
+    expect(chip).toHaveTextContent("último jogado ↓");
+    fireEvent.click(chip);
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(6);
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "nome ↑" }));
+    expect(chip).toHaveTextContent("nome ↑");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("Filtros abre o painel com fonte, tags e coleções", async () => {
+    games = [game({ id: 1, tags: ["RPG"], collections: [3] })];
+    vi.mocked(api.listCollections).mockResolvedValueOnce([{ id: 3, name: "Favoritos de sempre" } as never]);
+    renderShell();
+    expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /^Filtros/ }));
+    const panel = await screen.findByLabelText("Filtros", { selector: "aside" });
+    expect(within(panel).getByText("Fonte")).toBeInTheDocument();
+    expect(within(panel).getByText("Tags")).toBeInTheDocument();
+    expect(await within(panel).findByText("Coleções")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull());
   });
 
   it("Ctrl+, e Adicionar jogo chamam os pontos de entrada", async () => {
@@ -241,18 +267,6 @@ describe("Shell", () => {
     expect(await screen.findByText("Erro no banco de dados da biblioteca.")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("radio", { name: "Grade" })).toHaveAttribute("aria-checked", "true"),
-    );
-  });
-
-  it("falha ao gravar filtros visíveis mostra aviso e restaura a coluna", async () => {
-    vi.mocked(api.setSetting).mockRejectedValueOnce({ code: "db", params: {} });
-    renderShell();
-    const btn = await screen.findByRole("button", { name: /Filtros/ });
-    await waitFor(() => expect(btn).toHaveAttribute("aria-pressed", "true"));
-    fireEvent.click(btn);
-    expect(await screen.findByText("Erro no banco de dados da biblioteca.")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByLabelText("Filtros", { selector: "aside" })).toBeInTheDocument(),
     );
   });
 

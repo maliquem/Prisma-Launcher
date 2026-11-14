@@ -293,6 +293,12 @@ describe("Biblioteca", () => {
     fireEvent.click(within(group).getByRole("button", { name: "Detalhe" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.library_mode", "detail"));
   });
+
+  it("não há opção de esconder a coluna de filtros", async () => {
+    renderPage();
+    await screen.findByRole("group", { name: "Modo da biblioteca" });
+    expect(screen.queryByText(/filtros/i)).toBeNull();
+  });
 });
 
 describe("Prisma e geral", () => {

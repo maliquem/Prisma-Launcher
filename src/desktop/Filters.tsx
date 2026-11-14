@@ -39,21 +39,14 @@ function Row({
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="filter-group">
-      <h3 className="mono">{title}</h3>
+      <h3>{title}</h3>
       {children}
     </section>
   );
 }
 
-/**
- * Painel de filtros. Na Grade é uma coluna de 150 px; no Detalhe, o mesmo
- * componente abre como painel suspenso sobre a lista (`variant="popover"`).
- */
-export default function Filters({
-  variant,
-}: {
-  variant: "column" | "popover";
-}) {
+/** Painel com todos os filtros; abre no chip Filtros, dentro de um Popover. */
+export default function Filters() {
   const t = useT();
   const lib = useLibrary();
   const collections = useCollections().data ?? [];
@@ -62,11 +55,7 @@ export default function Filters({
   const tags = Object.keys(counts.tags).sort((a, b) => a.localeCompare(b));
 
   return (
-    <aside
-      className="filters"
-      data-variant={variant}
-      aria-label={t("filters.title")}
-    >
+    <aside className="filters" aria-label={t("filters.title")}>
       <Group title={t("filters.source")}>
         {SOURCES.map((s) => (
           <Row

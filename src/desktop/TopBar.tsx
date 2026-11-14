@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { formatCount } from "../data/format";
 import { useT } from "../data/i18n";
 import { useLibrary } from "./LibraryContext";
-import { activeFilterCount, activeNav, DEFAULT_SORT, navTarget, type NavItem, type Sort } from "./library";
+import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
 import Segmented from "../ui/Segmented";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
@@ -12,16 +11,6 @@ const NAV: NavItem[] = ["library", "recent", "favorites"];
 // shortcut: a ordem não é gravada, então a "ordem salva" é a padrão; trocar quando houver preferência de ordem.
 const SAVED_SORT = DEFAULT_SORT;
 
-const SORTS: Sort[] = [
-  { key: "last_played", dir: "desc" },
-  { key: "last_played", dir: "asc" },
-  { key: "name", dir: "asc" },
-  { key: "name", dir: "desc" },
-  { key: "playtime", dir: "desc" },
-  { key: "playtime", dir: "asc" },
-];
-
-const sortValue = (s: Sort) => `${s.key}_${s.dir}`;
 
 function GearIcon() {
   return (
@@ -63,8 +52,6 @@ export default function TopBar({ settingsOpen = false }: { settingsOpen?: boolea
   const lib = useLibrary();
   const [searchFocused, setSearchFocused] = useState(false);
 
-  const installed = lib.games.filter((g) => g.installed).length;
-  const filterCount = activeFilterCount(lib.state.filters);
   const current = settingsOpen ? null : activeNav(lib.state, SAVED_SORT);
   const searchOpen = searchFocused || lib.state.search !== "";
 
@@ -105,41 +92,6 @@ export default function TopBar({ settingsOpen = false }: { settingsOpen?: boolea
       </nav>
 
       <div className="topbar-spacer" />
-
-      <Button
-        variant="outline"
-        className="topbar-button tx-color"
-        aria-pressed={lib.filtersOpen}
-        data-active={lib.filtersOpen}
-        onClick={lib.toggleFilters}
-      >
-        {t("topbar.filters")}
-        {filterCount > 0 ? ` ${filterCount}` : ""}
-      </Button>
-
-      <span className="label">
-        {t("topbar.count", {
-          games: formatCount(lib.games.filter((g) => !g.hidden).length),
-          installed: formatCount(installed),
-        })}
-      </span>
-
-      <label className="sort mono">
-        <span>{t("topbar.sortLabel")}</span>
-        <select
-          value={sortValue(lib.state.sort)}
-          onChange={(e) => {
-            const next = SORTS.find((s) => sortValue(s) === e.target.value);
-            if (next) lib.setSort(next);
-          }}
-        >
-          {SORTS.map((s) => (
-            <option key={sortValue(s)} value={sortValue(s)}>
-              {t(`sort.${sortValue(s)}`)}
-            </option>
-          ))}
-        </select>
-      </label>
 
       <label className="search" data-open={searchOpen} title={`${t("topbar.search")} (/)`}>
         <span className="search-bg" aria-hidden />

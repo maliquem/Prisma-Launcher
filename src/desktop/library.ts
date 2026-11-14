@@ -37,6 +37,19 @@ export const SOURCES: readonly SourceId[] = ["steam", "epic", "gog", "manual"];
 
 export const DEFAULT_SORT: Sort = { key: "last_played", dir: "desc" };
 
+/** As ordens oferecidas no chip Ordem. */
+export const SORTS: Sort[] = [
+  { key: "last_played", dir: "desc" },
+  { key: "last_played", dir: "asc" },
+  { key: "name", dir: "asc" },
+  { key: "name", dir: "desc" },
+  { key: "playtime", dir: "desc" },
+  { key: "playtime", dir: "asc" },
+];
+
+/** Chave da ordem nos textos (`sort.<chave>`). */
+export const sortValue = (s: Sort) => `${s.key}_${s.dir}`;
+
 export function emptyFilters(): Filters {
   return {
     sources: [],

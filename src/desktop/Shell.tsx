@@ -8,7 +8,6 @@ import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
 import EditDialog from "./edit/EditDialog";
-import Filters from "./Filters";
 import DetailView from "./detail/DetailView";
 import GamePage from "./game/GamePage";
 import GridView from "./grid/GridView";
@@ -16,6 +15,7 @@ import { MotionConfig } from "motion/react";
 import { LibraryProvider, useLibrary } from "./LibraryContext";
 import SettingsPage from "./settings/SettingsPage";
 import StatusBar from "./StatusBar";
+import LibraryHeader from "./LibraryHeader";
 import TopBar from "./TopBar";
 import "./shell.css";
 
@@ -28,10 +28,12 @@ function LibraryArea() {
   const { closePage } = lib;
   const selectedId = lib.state.selectedId;
   let body;
+  let header = true;
   if (lib.mode === "detail") {
     body = <DetailView />;
   } else if (lib.state.pageOpen && selectedId !== null) {
     body = <GamePage id={selectedId} onBack={closePage} />;
+    header = false;
   } else {
     body = <GridView />;
   }
@@ -41,7 +43,8 @@ function LibraryArea() {
       data-mode={lib.mode}
       aria-label={t("library.area")}
     >
-      {body}
+      {header && <LibraryHeader />}
+      <div className="library-body">{body}</div>
     </main>
   );
 }
@@ -107,7 +110,7 @@ function ShellInner({
   const lib = useLibrary();
   const toast = useToast();
   const activity = useActivity();
-  const { searchRef, openSettings, closeFilters, mode, filtersOpen } = lib;
+  const { searchRef, openSettings } = lib;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -122,13 +125,11 @@ function ShellInner({
       } else if (e.key === "," && e.ctrlKey) {
         e.preventDefault();
         openSettings();
-      } else if (e.key === "Escape" && mode === "detail" && filtersOpen) {
-        closeFilters();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searchRef, openSettings, closeFilters, mode, filtersOpen]);
+  }, [searchRef, openSettings]);
 
   // Lançamento que passou do tempo sem o processo aparecer: avisa e limpa.
   const timedOut = activity.launchTimedOut;
@@ -145,9 +146,6 @@ function ShellInner({
     <div className="shell" data-mode={lib.mode}>
       <TopBar settingsOpen={settingsOpen} />
       <div className="shell-body">
-        {!settingsOpen && lib.filtersOpen && (
-          <Filters variant={lib.mode === "grid" ? "column" : "popover"} />
-        )}
         {settingsOpen ? (
           <main className="library-area" aria-label={t("settings.title")}>
             <SettingsPage onBack={onCloseSettings} />

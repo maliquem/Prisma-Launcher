@@ -28,7 +28,6 @@ import {
 } from "./library";
 
 export const MODE_KEY = "ui.library_mode";
-export const FILTERS_VISIBLE_KEY = "ui.filters_visible";
 
 /** Filtros que são só uma chave ligada ou desligada. */
 export type FlagFilter = "installed" | "favorites" | "hidden" | "needsConfirm";
@@ -45,10 +44,6 @@ export interface LibraryApi {
 
   mode: LibraryMode;
   setMode: (m: LibraryMode) => void;
-  /** Na Grade, a coluna de filtros (gravada); no Detalhe, o painel suspenso (só na sessão). */
-  filtersOpen: boolean;
-  toggleFilters: () => void;
-  closeFilters: () => void;
 
   setSearch: (s: string) => void;
   setSort: (s: Sort) => void;
@@ -102,18 +97,15 @@ export function LibraryProvider({
 }) {
   const gamesQuery = useGames();
   const modeSetting = useSetting(MODE_KEY, "grid");
-  const filtersSetting = useSetting(FILTERS_VISIBLE_KEY, "true");
   const { mutate: saveSetting } = useSetSetting();
   const qc = useQueryClient();
   const toast = useToast();
 
   const [state, setState] = useState<LibraryState>(initialLibraryState);
-  const [popover, setPopover] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   const games = useMemo(() => gamesQuery.data ?? [], [gamesQuery.data]);
   const mode: LibraryMode = modeSetting.value === "detail" ? "detail" : "grid";
-  const gridFiltersVisible = filtersSetting.value !== "false";
 
   const visible = useMemo(() => visibleGames(games, state), [games, state]);
   const counts = useMemo(() => filterCounts(games), [games]);
@@ -148,25 +140,11 @@ export function LibraryProvider({
 
   const setMode = useCallback(
     (m: LibraryMode) => {
-      setPopover(false);
       save(MODE_KEY, m, mode);
     },
     [save, mode],
   );
 
-  const toggleFilters = useCallback(() => {
-    if (mode === "grid") {
-      save(
-        FILTERS_VISIBLE_KEY,
-        gridFiltersVisible ? "false" : "true",
-        gridFiltersVisible ? "true" : "false",
-      );
-    } else {
-      setPopover((p) => !p);
-    }
-  }, [mode, gridFiltersVisible, save]);
-
-  const closeFilters = useCallback(() => setPopover(false), []);
   /** Identidade estável: a página do jogo a usa em efeitos. */
   const closePage = useCallback(() => setState((s) => ({ ...s, pageOpen: false })), []);
 
@@ -181,9 +159,6 @@ export function LibraryProvider({
       state,
       mode,
       setMode,
-      filtersOpen: mode === "grid" ? gridFiltersVisible : popover,
-      toggleFilters,
-      closeFilters,
       setSearch: (search) => setState((s) => ({ ...s, search })),
       setSort: (sort) => setState((s) => ({ ...s, sort })),
       toggleSource: (src) =>
@@ -214,10 +189,6 @@ export function LibraryProvider({
       state,
       mode,
       setMode,
-      gridFiltersVisible,
-      popover,
-      toggleFilters,
-      closeFilters,
       closePage,
       patchFilters,
       onOpenSettings,
