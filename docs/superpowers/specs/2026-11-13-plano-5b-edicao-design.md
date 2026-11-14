@@ -60,7 +60,7 @@ Cada campo tem um **valor da fonte** (metadados, loja ou medição) e, opcionalm
 sempre vence e nunca é apagado por processos automáticos. Cada campo editado mostra, ao lado, um botão "Voltar ao
 original", que remove a edição. É o mesmo padrão do "USAR O NOME ORIGINAL" que já existe.
 
-## 5. Dados (migração V6)
+## 5. Dados (migração V8)
 
 ```sql
 ALTER TABLE games ADD COLUMN modified_at INTEGER;
@@ -111,7 +111,7 @@ CREATE TABLE companion_runs (game_id INTEGER NOT NULL REFERENCES games(id), pid 
   Manual). "Biblioteca" é a fonte técnica (`games.source`), só para leitura.
 - **Tempo editado, detalhes:** o T é o momento do Salvar. Uma nova edição substitui a anterior (novo N e novo T). A
   soma é feita na camada de leitura (a mesma consulta que hoje soma `play_sessions`); o tracker não muda.
-- **Companheiros abertos:** a tabela `companion_runs(game_id, pid, exe, started_at)` (também na V6) guarda os que
+- **Companheiros abertos:** a tabela `companion_runs(game_id, pid, exe, started_at)` (também na V8) guarda os que
   estão abertos. Assim eles são fechados mesmo se o launcher reiniciar no meio. Ao fechar a sessão, inclusive na
   recuperação de sessões ao abrir o app, o launcher fecha os marcados. Antes de fechar, confere que o processo com
   aquele pid ainda tem o mesmo `exe`, para não matar outro programa que herdou o pid. Depois apaga a linha.
@@ -251,7 +251,7 @@ mesmos botões de hoje valem para ícone, capa e fundo. A resolução sai em ver
   já usa para miniaturas e paleta. Nada de `K:\src\Prisma` nem `K:\src\Prisma-link`.
 - Testes: `cargo test -p launcher-core`, `cargo test -p prisma-launcher` e `npm test`. As chamadas HTTP são testadas
   com `wiremock` e fixtures, como os provedores de hoje.
-- A migração V6 faz o backup automático de sempre.
+- A migração V8 faz o backup automático de sempre.
 
 ## 13. Abordagens consideradas
 
