@@ -153,3 +153,30 @@ describe("DetailView: troca de jogo", () => {
     expect(screen.getByTestId("play-button")).not.toBeDisabled();
   });
 });
+
+describe("DetailView: lista", () => {
+  it("a linha selecionada tem aria-selected e o marcador", async () => {
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 600 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 300 });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 600 });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 300 });
+    Element.prototype.getBoundingClientRect = () =>
+      ({ width: 300, height: 600, top: 0, left: 0, right: 300, bottom: 600, x: 0, y: 0 }) as DOMRect;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    renderDetail();
+    fireEvent.click(await screen.findByText("pick-2"));
+    const row = await screen.findByRole("option", { name: /Bbb/ });
+    await waitFor(() => expect(row).toHaveAttribute("aria-selected", "true"));
+    expect(row.querySelector(".list-marker")).not.toBeNull();
+    const other = screen.getByRole("option", { name: /Aaa/ });
+    expect(other).toHaveAttribute("aria-selected", "false");
+    expect(other.querySelector(".list-marker")).toBeNull();
+  });
+});

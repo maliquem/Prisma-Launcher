@@ -1,5 +1,6 @@
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, type KeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
@@ -7,19 +8,20 @@ import { useGame, useSetting } from "../../data/queries";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import type { GameSummary } from "../../data/types";
 import { initials } from "../../ui/GeneratedCover";
+import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
 
 type Row =
   | { kind: "header"; key: string; label: string; count: number }
   | { kind: "game"; key: string; game: GameSummary };
 
-const ROW_H = 30;
-const HEADER_H = 28;
+const ROW_H = 40;
+const HEADER_H = 40;
 
 function Icon({ game }: { game: GameSummary }) {
   const src = assetUrl(game.iconThumb);
   return src ? (
-    <img className="list-icon" src={src} alt="" width={18} height={18} draggable={false} />
+    <img className="list-icon" src={src} alt="" width={20} height={20} draggable={false} />
   ) : (
     <span className="list-icon list-initials mono" aria-hidden>
       {initials(game.name)}
@@ -27,11 +29,12 @@ function Icon({ game }: { game: GameSummary }) {
   );
 }
 
-/** Lista de 180 px do modo Detalhe: INSTALADOS e NÃO INSTALADOS, virtualizada. */
+/** Lista do modo Detalhe: INSTALADOS e NÃO INSTALADOS, virtualizada. */
 export default function GameList() {
   const t = useT();
   const lib = useLibrary();
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const markerId = useId();
   const selectedId = lib.state.selectedId;
   const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game";
   // Mesma consulta da página: o destaque da lista usa as cores do jogo selecionado.
@@ -114,6 +117,15 @@ export default function GameList() {
                 title={g.name}
                 onClick={() => lib.select(g.id)}
               >
+                {selected && (
+                  // Desliza entre as linhas; se a linha anterior saiu da janela virtual, só aparece.
+                  <motion.span
+                    layoutId={`list-marker-${markerId}`}
+                    className="list-marker"
+                    aria-hidden
+                    transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
+                  />
+                )}
                 <Icon game={g} />
                 <span className="list-name">{g.name}</span>
                 <span className="list-hours mono">{formatPlaytime(g.playtimeSecs)}</span>
