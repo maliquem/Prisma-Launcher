@@ -300,7 +300,7 @@ describe("GamePage: convite", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText(/Gerando o convite/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 

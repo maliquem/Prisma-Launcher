@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useT } from "../../data/i18n";
-import { useFocusTrap } from "../../ui/focusTrap";
 import type { AchievementView } from "../../data/types";
+import DialogFrame from "../edit/DialogFrame";
 import { AchievementRow } from "./AchievementParts";
 
 type Filter = "all" | "unlocked" | "locked";
@@ -16,10 +16,6 @@ export default function AchievementsList({
 }) {
   const t = useT();
   const [filter, setFilter] = useState<Filter>("all");
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  useFocusTrap(dialogRef);
-  useEffect(() => closeRef.current?.focus(), []);
   const shown = items.filter(
     (a) =>
       filter === "all" || (filter === "unlocked") === (a.unlockedAt !== null),
@@ -30,59 +26,29 @@ export default function AchievementsList({
     ["locked", t("achievements.locked")],
   ];
   return (
+    <DialogFrame title={t("section.achievements")} onClose={onClose} wide>
     <div
-      className="dialog-backdrop"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="ach-filters"
+      role="group"
+      aria-label={t("achievements.filter")}
     >
-      <div
-        className="dialog dialog-wide"
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-label={t("section.achievements")}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            onClose();
-          }
-        }}
-      >
-        <div className="dialog-head">
-          <h2 className="mono">{t("section.achievements")}</h2>
-          <button
-            ref={closeRef}
-            type="button"
-            className="dialog-close mono"
-            aria-label={t("common.close")}
-            onClick={onClose}
-          >
-            ✕
-          </button>
-        </div>
-        <div
-          className="ach-filters"
-          role="group"
-          aria-label={t("achievements.filter")}
+      {filters.map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          className="ach-filter mono"
+          aria-pressed={filter === k}
+          onClick={() => setFilter(k)}
         >
-          {filters.map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              className="ach-filter mono"
-              aria-pressed={filter === k}
-              onClick={() => setFilter(k)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <ul className="ach-list">
-          {shown.map((a) => (
-            <AchievementRow key={a.apiName} a={a} />
-          ))}
-        </ul>
-      </div>
+          {label}
+        </button>
+      ))}
     </div>
+    <ul className="ach-list">
+      {shown.map((a) => (
+        <AchievementRow key={a.apiName} a={a} />
+      ))}
+    </ul>
+    </DialogFrame>
   );
 }

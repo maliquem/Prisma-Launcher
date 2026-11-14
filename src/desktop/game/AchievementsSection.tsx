@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { AnimatePresence } from "motion/react";
 import { useT } from "../../data/i18n";
 import { useAchievements } from "../../data/queries";
 import type { AchievementView } from "../../data/types";
@@ -43,6 +44,7 @@ export default function AchievementsSection({ id }: { id: number }) {
           <AchievementRow key={a.apiName} a={a} />
         ))}
       </ul>
+      <AnimatePresence>
       {listOpen && (
         <AchievementsList
           items={ordered}
@@ -52,6 +54,7 @@ export default function AchievementsSection({ id }: { id: number }) {
           }}
         />
       )}
+      </AnimatePresence>
     </section>
   );
 }

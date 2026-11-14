@@ -135,6 +135,21 @@ describe("EditDialog", () => {
     expect(api.setOverride).not.toHaveBeenCalled();
   });
 
+  it("campo inválido treme e recebe aria-invalid", async () => {
+    wrap(<EditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    await screen.findByLabelText("Nome");
+    fireEvent.click(screen.getByRole("radio", { name: "Executável" }));
+    fireEvent.change(screen.getByLabelText("Caminho do .exe"), { target: { value: "jogo.exe" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await screen.findByText(/caminho completo/);
+    const field = screen.getByLabelText("Caminho do .exe");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveClass("shake");
+    // O React do jsdom escuta o nome com prefixo (o jsdom não tem AnimationEvent).
+    fireEvent(field, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(field).not.toHaveClass("shake");
+  });
+
   it("comando inválido não chama o núcleo e mostra o erro no campo", async () => {
     const onClose = vi.fn();
     wrap(<EditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);

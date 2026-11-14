@@ -28,27 +28,6 @@
   font-size: 10px;
   color: var(--text-dim);
 }
-.edit-dialog input[type="text"],
-.edit-dialog select {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: 7px 9px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 0;
-}
-.edit-dialog input[type="text"]:focus-visible,
-.edit-dialog select:focus-visible {
-  outline: none;
-  border-color: var(--primary);
-}
-.edit-dialog input[aria-invalid="true"] {
-  border-color: var(--tertiary);
-}
 .edit-dialog .dialog-note {
   margin: 0;
 }
@@ -79,35 +58,15 @@
   font-size: 13px;
   cursor: pointer;
 }
-.edit-check input {
-  accent-color: var(--primary);
-}
-.edit-check input:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-.edit-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.edit-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 4px 3px 8px;
-  font-size: 10px;
-  background: var(--surface-2);
-}
-.edit-chip button {
+.tag-chip button {
   padding: 0 4px;
   color: var(--text-dim);
   background: none;
   border: 0;
   cursor: pointer;
 }
-.edit-chip button:hover,
-.edit-chip button:focus-visible {
+.tag-chip button:hover,
+.tag-chip button:focus-visible {
   color: var(--text);
 }
 .edit-collections {
@@ -152,33 +111,9 @@
 .edit-danger {
   color: var(--tertiary);
 }
-.edit-btn {
-  padding: 8px 12px;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 0;
-  cursor: pointer;
-}
-.edit-btn:disabled {
-  color: var(--text-dim);
-  cursor: default;
-}
+/* Os botões seguem as variantes do Button; aqui só o aviso de atenção. */
 .edit-btn[data-attention="true"] {
   color: var(--tertiary);
-}
-.edit-primary {
-  color: var(--on-primary);
-  background: var(--primary);
-}
-.edit-primary:disabled {
-  color: var(--text-dim);
-  background: var(--surface-2);
-}
-.edit-primary:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
 }
 .edit-actions {
   display: flex;

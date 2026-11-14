@@ -1,0 +1,132 @@
+/*
+ * Campos de formulário: pílula com borda de 1px e foco em contorno na primária; a área de texto
+ * tem raio de 4px. Vale para `.field` e para os campos dentro de qualquer `.dialog`.
+ */
+
+.field,
+.dialog input[type="text"],
+.dialog input[type="number"],
+.dialog select,
+.dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  transition: var(--tx-color), outline-color var(--duration-fast) var(--ease-smooth-out);
+}
+textarea.field,
+.dialog textarea {
+  border-radius: var(--radius-sm);
+  resize: vertical;
+}
+.field-num,
+.dialog input[type="number"] {
+  width: 96px;
+  font-family: var(--font-mono);
+}
+.field:focus-visible,
+.dialog input[type="text"]:focus-visible,
+.dialog input[type="number"]:focus-visible,
+.dialog select:focus-visible,
+.dialog textarea:focus-visible {
+  border-color: var(--primary);
+  outline-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.field:disabled,
+.dialog input:disabled,
+.dialog select:disabled,
+.dialog textarea:disabled {
+  opacity: 0.5;
+}
+.field[aria-invalid="true"],
+.dialog [aria-invalid="true"] {
+  border-color: var(--tertiary);
+}
+
+/* Caixa de seleção redonda nos cantos, cheia na primária quando marcada. */
+.check,
+.dialog input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--text-dim);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+  transition: var(--tx-color);
+}
+.check:checked,
+.dialog input[type="checkbox"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.check:checked::after,
+.dialog input[type="checkbox"]:checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border-left: 2px solid var(--on-primary);
+  border-bottom: 2px solid var(--on-primary);
+  transform: rotate(-45deg);
+}
+.check:focus-visible,
+.dialog input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Lista de chips (tags): pílulas que entram com escala. */
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  animation: chip-in var(--duration-fast) var(--ease-bounce);
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* Tremor de erro: 6px e depois 8px, um segmento de --duration-micro cada. */
+.shake {
+  animation: shake calc(var(--duration-micro) * 4) var(--ease-in-out);
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+  75% {
+    transform: translateX(-8px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}

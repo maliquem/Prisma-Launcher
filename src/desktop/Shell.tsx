@@ -11,7 +11,7 @@ import EditDialog from "./edit/EditDialog";
 import DetailView from "./detail/DetailView";
 import GamePage from "./game/GamePage";
 import GridView from "./grid/GridView";
-import { MotionConfig } from "motion/react";
+import { AnimatePresence, MotionConfig } from "motion/react";
 import { LibraryProvider, useLibrary } from "./LibraryContext";
 import SettingsPage from "./settings/SettingsPage";
 import StatusBar from "./StatusBar";
@@ -76,25 +76,33 @@ function Dialogs({
   const { select } = useLibrary();
   return (
     <>
+      <AnimatePresence>
       {state.edit !== null && (
         <EditDialog
+          key={state.edit}
           id={state.edit}
           onClose={() => setState((s) => ({ ...s, edit: null }))}
           onChooseMetadata={(id) => setState((s) => ({ ...s, candidates: id }))}
         />
       )}
+      </AnimatePresence>
+      <AnimatePresence>
       {state.candidates !== null && (
         <CandidatesDialog
+          key={state.candidates}
           id={state.candidates}
           onClose={() => setState((s) => ({ ...s, candidates: null }))}
         />
       )}
+      </AnimatePresence>
+      <AnimatePresence>
       {state.add && (
         <AddGameDialog
           onClose={() => setState((s) => ({ ...s, add: false }))}
           onAdded={select}
         />
       )}
+      </AnimatePresence>
     </>
   );
 }
@@ -208,7 +216,7 @@ export default function Shell({
         >
           <ShellInner settingsOpen={settingsOpen} onCloseSettings={closeSettings} />
           <Dialogs state={dialogs} setState={setDialogs} />
-          {closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}
+          <AnimatePresence>{closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}</AnimatePresence>
         </LibraryProvider>
       </ToastProvider>
     </MotionConfig>

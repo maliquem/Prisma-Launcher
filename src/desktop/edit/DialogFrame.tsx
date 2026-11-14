@@ -4,6 +4,7 @@ import { useT } from "../../data/i18n";
 import Button from "../../ui/Button";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useFocusTrap } from "../../ui/focusTrap";
+import "../../ui/fields.css";
 import "./edit.css";
 
 /**

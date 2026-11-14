@@ -60,9 +60,9 @@ function TagsField({ game, onError }: { game: GameDetail; onError: (e: unknown) 
   return (
     <fieldset className="edit-field">
       <legend className="mono">{t("edit.tags")}</legend>
-      <div className="edit-chips">
+      <div className="chip-list">
         {game.tags.map((name) => (
-          <span key={name} className="edit-chip mono">
+          <span key={name} className="tag-chip mono">
             {name}
             <button
               type="button"
@@ -256,6 +256,12 @@ function EditForm({
   const [name, setName] = useState(game.name);
   const [launch, setLaunch] = useState<LaunchForm>(() => initialLaunch(game));
   const [launchError, setLaunchError] = useState<string | null>(null);
+  // Treme a cada erro novo; a classe sai no fim da animação para poder tremer de novo.
+  const [shake, setShake] = useState(false);
+  const shakeProps = {
+    className: shake ? "shake" : undefined,
+    onAnimationEnd: () => setShake(false),
+  };
   /** Marcado: o Salvar remove o override de comando (o original não é conhecido pela interface). */
   const [restore, setRestore] = useState(false);
   /** Marcado: o Salvar remove o override de nome e volta o nome importado. */
@@ -283,6 +289,7 @@ function EditForm({
       const r = parseLaunchInput(launch);
       if ("error" in r) {
         setLaunchError(t(`edit.launchError.${r.error}`));
+        setShake(true);
         return;
       }
       launchJson = r.json;
@@ -375,6 +382,7 @@ function EditForm({
             aria-label={t("edit.uri")}
             aria-invalid={launchError !== null}
             aria-describedby={launchError ? "edit-launch-error" : undefined}
+            {...shakeProps}
             value={launch.uri}
             disabled={restore}
             onChange={(e) => setL({ uri: e.target.value })}
@@ -386,6 +394,7 @@ function EditForm({
               aria-label={t("edit.exePath")}
               aria-invalid={launchError !== null}
               aria-describedby={launchError ? "edit-launch-error" : undefined}
+              {...shakeProps}
               placeholder={t("edit.exePath")}
               value={launch.path}
               disabled={restore}

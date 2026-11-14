@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
@@ -51,7 +52,7 @@ export default function PrismaBar() {
             {b.label}
           </Button>
         ))}
-      {invite && <InviteDialog onClose={() => setInvite(false)} />}
+      <AnimatePresence>{invite && <InviteDialog onClose={() => setInvite(false)} />}</AnimatePresence>
     </div>
   );
 }

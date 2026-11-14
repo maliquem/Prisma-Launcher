@@ -136,7 +136,7 @@ describe("AchievementsSection", () => {
     expect(dialog.querySelectorAll(".ach-row")).toHaveLength(1);
     expect(dialog.textContent).toContain("Nome l");
     fireEvent.keyDown(dialog, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.activeElement).toBe(more);
   });
 });
