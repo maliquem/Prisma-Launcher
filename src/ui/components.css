@@ -77,16 +77,95 @@
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-left: 2px solid var(--tertiary);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px color-mix(in srgb, #000 30%, transparent);
   font-size: 13px;
   line-height: 1.35;
 }
 .toast[data-tone="error"] {
   border-left-color: var(--primary);
 }
-.toast button {
+.toast .btn {
+  flex: none;
   margin-left: auto;
+  border: 0;
   color: var(--text-dim);
   font-size: 11px;
+}
+
+/* Segmentado em pílula: o indicador desliza por layoutId. */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+.seg-item {
+  position: relative;
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: 500 13px/1 var(--font-sans);
+  color: var(--text-2);
+  background: none;
+  cursor: pointer;
+}
+.seg-item[data-active="true"] {
+  color: var(--on-primary);
+}
+.seg-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.seg-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+}
+.seg-text {
+  position: relative;
+}
+
+/* Menu suspenso: abre a partir do âncora. */
+.popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  min-width: 200px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 32px color-mix(in srgb, #000 35%, transparent);
+  transform-origin: top left;
+}
+.popover[data-placement="bottom-end"] {
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+}
+
+.tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 35;
+  padding: 6px 10px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
 }
 
 /* Capa gerada (jogo sem arte): grade, lista e topo da página. */

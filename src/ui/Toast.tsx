@@ -8,7 +8,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { useT } from "../data/i18n";
+import Button from "./Button";
+import { DUR, EASE_SMOOTH } from "./motion";
 import "./components.css";
 
 export interface ToastOptions {
@@ -75,19 +78,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
-        {items.map((x) => (
-          <div key={x.id} className="toast" data-tone={x.tone}>
-            <span>{x.message}</span>
-            <button
-              type="button"
-              className="mono"
-              aria-label={t("common.close")}
-              onClick={() => dismiss(x.id)}
+        <AnimatePresence initial={false}>
+          {items.map((x) => (
+            <motion.div
+              key={x.id}
+              layout
+              className="toast"
+              data-tone={x.tone}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
+              exit={{ opacity: 0, transition: { duration: DUR.medium, ease: "easeOut" } }}
             >
-              ✕
-            </button>
-          </div>
-        ))}
+              <span>{x.message}</span>
+              <Button variant="icon" size="sm" aria-label={t("common.close")} onClick={() => dismiss(x.id)}>
+                ✕
+              </Button>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

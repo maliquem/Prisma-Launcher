@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { motion } from "motion/react";
 import { useT } from "../../data/i18n";
+import Button from "../../ui/Button";
+import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useFocusTrap } from "../../ui/focusTrap";
 import "./edit.css";
 
@@ -59,9 +62,19 @@ export default function DialogFrame({
   }
 
   return (
-    <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div
+    <motion.div
+      className="dialog-backdrop"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: DUR.fast } }}
+      exit={{ opacity: 0, transition: { duration: DUR.quick } }}
+    >
+      {/* A saída só anima onde o pai envolve o diálogo em AnimatePresence. */}
+      <motion.div
         ref={ref}
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
+        exit={{ opacity: 0, scale: 0.98, transition: { duration: DUR.quick, ease: "easeOut" } }}
         className={`dialog edit-dialog${wide ? " dialog-wide" : ""}`}
         role="dialog"
         aria-modal="true"
@@ -71,18 +84,13 @@ export default function DialogFrame({
         onKeyDown={onKeyDown}
       >
         <div className="dialog-head">
-          <h2 className="mono">{title}</h2>
-          <button
-            type="button"
-            className="dialog-close mono"
-            aria-label={t("common.close")}
-            onClick={onClose}
-          >
+          <h2>{title}</h2>
+          <Button variant="icon" size="sm" className="dialog-close" aria-label={t("common.close")} onClick={onClose}>
             ✕
-          </button>
+          </Button>
         </div>
         <div className="dialog-body">{children}</div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

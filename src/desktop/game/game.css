@@ -435,6 +435,8 @@
   padding: 16px 18px 18px;
   background: var(--surface);
   border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 16px 48px color-mix(in srgb, #000 40%, transparent);
 }
 .dialog-head {
   display: flex;
@@ -444,18 +446,10 @@
 }
 .dialog-head h2 {
   margin: 0;
-  font-size: 12px;
-  font-weight: 500;
+  font: 600 16px/1.2 var(--font-sans);
 }
 .dialog-close {
-  padding: 4px 8px;
   color: var(--text-dim);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.dialog-close:hover {
-  color: var(--text);
 }
 .dialog-note {
   margin: 4px 0 0;
