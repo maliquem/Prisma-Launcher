@@ -235,6 +235,9 @@ proporções.
 - `layoutId` continua `"art-" + game.id`, agora no quadro da arte (capa na grade ↔ área direita do hero).
 - `Hero` escolhe a imagem: `art.background` → `art.cover` → `GeneratedCover`; o título: `art.logo` (altura máxima de
   96px) → texto em `--font-display` 200.
+- Logo da SteamGridDB (item que saiu do Plano 4): o núcleo já baixa o logo (`steamgriddb.rs`, `/logos/game/{id}`;
+  `ALL_ART` em `queue.rs`) e ele chega em `game.art.logo` (`ArtFile`, via `assetUrl`). Nada muda no núcleo; esta task
+  é a primeira a ler `art.logo` na interface.
 - `ActionRow`: o botão Jogar troca o texto entre `play`, `opening` e `playing` (as chaves de i18n que já existem ou
   novas) com troca de texto de 4px em `--duration-quick`.
 
