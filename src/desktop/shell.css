@@ -39,6 +39,9 @@ body,
   padding: 0 14px;
   border-top: 1px solid var(--line);
 }
+.statusbar .label {
+  font-size: 11px;
+}
 .topbar-spacer {
   flex: 1;
 }
@@ -86,38 +89,6 @@ body,
   height: 2px;
   border-radius: var(--radius-pill);
   background: var(--primary);
-}
-
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--line);
-}
-.segmented button {
-  padding: 6px 10px;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--text-dim);
-  background: none;
-  border: 0;
-  cursor: pointer;
-  transition:
-    var(--tx-color),
-    transform var(--duration-micro) var(--ease-out);
-}
-.segmented button:active {
-  transform: scale(0.98);
-}
-.segmented button[data-active="true"] {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-.segmented button:focus-visible {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.segmented button[data-active="true"]:focus-visible {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 /* Busca: um ícone que abre numa pílula. O campo fica sempre no DOM para a tecla / funcionar. */

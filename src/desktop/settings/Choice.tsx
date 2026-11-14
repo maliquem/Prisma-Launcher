@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import Segmented from "../../ui/Segmented";
 
-/** Grupo de opções exclusivas (botões segmentados). */
+/** Grupo de opções exclusivas: rótulo visível e o segmentado em pílula. */
 export default function Choice<T extends string>({
   label,
   value,
@@ -14,26 +15,12 @@ export default function Choice<T extends string>({
   onChange: (v: T) => void;
   hint?: ReactNode;
 }) {
-  const id = useId();
   return (
     <div className="set-field">
-      <span className="set-label mono" id={id}>
+      <span className="set-label mono" aria-hidden>
         {label}
       </span>
-      <div className="segmented mono" role="group" aria-labelledby={id}>
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            className="tx-color"
-            aria-pressed={value === o.value}
-            data-active={value === o.value}
-            onClick={() => onChange(o.value)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label={label} value={value} options={[...options]} onChange={onChange} />
       {hint && <p className="set-hint">{hint}</p>}
     </div>
   );

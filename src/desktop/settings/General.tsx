@@ -16,7 +16,7 @@ export default function General() {
 
   return (
     <section className="set-section" aria-labelledby="set-general">
-      <h2 id="set-general" className="set-title mono">
+      <h2 id="set-general" className="set-title">
         {t("settings.general")}
       </h2>
 

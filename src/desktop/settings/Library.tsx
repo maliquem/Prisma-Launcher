@@ -44,7 +44,7 @@ export default function Library() {
 
   return (
     <section className="set-section" aria-labelledby="set-library">
-      <h2 id="set-library" className="set-title mono">
+      <h2 id="set-library" className="set-title">
         {t("settings.library")}
       </h2>
 

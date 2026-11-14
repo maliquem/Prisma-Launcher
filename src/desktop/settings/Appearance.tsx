@@ -19,6 +19,7 @@ import {
   useThemeInputs,
 } from "../../data/theme";
 import { THEME_KEY, parseTheme } from "../../data/settings";
+import Tooltip from "../../ui/Tooltip";
 import Choice from "./Choice";
 import { useSave } from "./useSave";
 
@@ -117,7 +118,7 @@ export default function Appearance() {
 
   return (
     <section className="set-section" aria-labelledby="set-appearance">
-      <h2 id="set-appearance" className="set-title mono">
+      <h2 id="set-appearance" className="set-title">
         {t("settings.appearance")}
       </h2>
 
@@ -135,33 +136,34 @@ export default function Appearance() {
         <span className="set-label mono" id="lbl-palette">
           {t("settings.palette")}
         </span>
-        <div className="set-swatches" role="radiogroup" aria-labelledby="lbl-palette">
-          {PRESETS.map((p) => (
+        <div className="set-swatches" role="group" aria-labelledby="lbl-palette">
+          {PRESETS.map((p) => {
+            const name = t(`settings.palette.${p.id}`);
+            return (
+              <Tooltip key={p.id} content={name}>
+                <button
+                  type="button"
+                  aria-label={name}
+                  aria-pressed={!isCustom && activePreset.id === p.id}
+                  className="set-swatch"
+                  style={{
+                    background: `conic-gradient(${p.primary} 0 120deg, ${p.secondary} 0 240deg, ${p.tertiary} 0)`,
+                  }}
+                  onClick={() => save(PALETTE_KEY, p.id, palette)}
+                />
+              </Tooltip>
+            );
+          })}
+          <Tooltip content={t("settings.palette.custom")}>
             <button
-              key={p.id}
               type="button"
-              role="radio"
-              aria-checked={!isCustom && activePreset.id === p.id}
-              className="set-swatch mono tx-color"
-              onClick={() => save(PALETTE_KEY, p.id, palette)}
-            >
-              <span className="set-dots" aria-hidden>
-                <i style={{ background: p.primary }} />
-                <i style={{ background: p.secondary }} />
-                <i style={{ background: p.tertiary }} />
-              </span>
-              {t(`settings.palette.${p.id}`)}
-            </button>
-          ))}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={isCustom}
-            className="set-swatch mono tx-color"
-            onClick={pickCustom}
-          >
-            {t("settings.palette.custom")}
-          </button>
+              aria-label={t("settings.palette.custom")}
+              aria-pressed={isCustom}
+              className="set-swatch"
+              data-custom
+              onClick={pickCustom}
+            />
+          </Tooltip>
         </div>
       </div>
 

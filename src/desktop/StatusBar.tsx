@@ -22,6 +22,11 @@ export default function StatusBar() {
   const sel = lib.selectedGame;
   // No Detalhe e na página aberta da Grade, Enter joga; na Grade, abre a página.
   const onPage = lib.mode === "detail" || lib.state.pageOpen;
+  const selText = !sel
+    ? ""
+    : onPage
+      ? t(sel.installed ? "status.selectedPlay" : "status.selected", { name: sel.name })
+      : t(sel.installed ? "status.selectedOpen" : "status.selectedOpenOnly", { name: sel.name });
 
   return (
     <footer className="statusbar">
@@ -77,15 +82,17 @@ export default function StatusBar() {
       ))}
 
       <div className="topbar-spacer" />
-      {sel && (
-        <span className="label">
-          {onPage
-            ? t(sel.installed ? "status.selectedPlay" : "status.selected", { name: sel.name })
-            : t(sel.installed ? "status.selectedOpen" : "status.selectedOpenOnly", {
-                name: sel.name,
-              })}
-        </span>
-      )}
+      {sel && <Selected name={sel.name} text={selText} />}
     </footer>
+  );
+}
+
+/** Nome do jogo em Geist; os atalhos que vêm depois dele, em mono. */
+function Selected({ name, text }: { name: string; text: string }) {
+  const keys = text.startsWith(name) ? text.slice(name.length) : null;
+  return (
+    <span className="label">
+      {keys === null ? text : <>{name}<span className="mono">{keys}</span></>}
+    </span>
   );
 }

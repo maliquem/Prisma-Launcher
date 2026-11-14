@@ -72,16 +72,36 @@ beforeEach(() => {
 describe("Aparência", () => {
   it("o tema grava ui.theme e aplica na hora", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Escuro" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Escuro" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.theme", "dark"));
     expect(root().getAttribute("data-theme")).toBe("dark");
-    expect(screen.getByRole("button", { name: "Escuro" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Escuro" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("tema, paleta e modo de cor usam Segmented", async () => {
+    renderPage();
+    const theme = await screen.findByRole("radiogroup", { name: "Tema" });
+    expect(within(theme).getByRole("radio", { name: "Sistema" })).toHaveAttribute("aria-checked", "true");
+    const tone = screen.getByRole("radiogroup", { name: "Tom dos neutros" });
+    expect(within(tone).getAllByRole("radio").length).toBeGreaterThan(1);
+    const mode = screen.getByRole("radiogroup", { name: "Cor do jogo" });
+    expect(within(mode).getByRole("radio", { checked: true })).toBeInTheDocument();
+  });
+
+  it("as amostras de paleta são botões com aria-pressed", async () => {
+    renderPage();
+    const lagoa = await screen.findByRole("button", { name: /Lagoa/ });
+    expect(lagoa).toHaveAttribute("aria-pressed", "false");
+    expect(lagoa).toHaveClass("set-swatch");
+    fireEvent.click(lagoa);
+    await waitFor(() => expect(lagoa).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("button", { name: "Personalizada" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("a paleta grava ui.palette e muda as variáveis", async () => {
     renderPage();
-    await screen.findByRole("radio", { name: /Lagoa/ });
-    fireEvent.click(screen.getByRole("radio", { name: /Lagoa/ }));
+    await screen.findByRole("button", { name: /Lagoa/ });
+    fireEvent.click(screen.getByRole("button", { name: /Lagoa/ }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.palette", "lagoa"));
     await waitFor(() =>
       expect(root().style.getPropertyValue("--secondary")).toBe("#d4527a"),
@@ -90,7 +110,7 @@ describe("Aparência", () => {
 
   it("personalizada grava a paleta e as três cores; trocar uma cor grava a chave certa", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("radio", { name: "Personalizada" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Personalizada" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.palette", "custom"));
     for (const k of ["ui.primary", "ui.secondary", "ui.tertiary"]) {
       expect(api.setSetting).toHaveBeenCalledWith(k, expect.stringMatching(/^#[0-9a-f]{6}$/));
@@ -154,10 +174,10 @@ describe("Aparência", () => {
 
   it("tom dos neutros e cor do jogo gravam as chaves", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Quente" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Quente" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.neutral_tone", "warm"));
     await waitFor(() => expect(root().style.getPropertyValue("--bg")).not.toBe(""));
-    fireEvent.click(screen.getByRole("button", { name: "A paleta do jogo" }));
+    fireEvent.click(screen.getByRole("radio", { name: "A paleta do jogo" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.color_mode", "game"));
   });
 });
@@ -289,14 +309,14 @@ describe("Biblioteca", () => {
 
   it("o modo grava ui.library_mode", async () => {
     renderPage();
-    const group = await screen.findByRole("group", { name: "Modo da biblioteca" });
-    fireEvent.click(within(group).getByRole("button", { name: "Detalhe" }));
+    const group = await screen.findByRole("radiogroup", { name: "Modo da biblioteca" });
+    fireEvent.click(within(group).getByRole("radio", { name: "Detalhe" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.library_mode", "detail"));
   });
 
   it("não há opção de esconder a coluna de filtros", async () => {
     renderPage();
-    await screen.findByRole("group", { name: "Modo da biblioteca" });
+    await screen.findByRole("radiogroup", { name: "Modo da biblioteca" });
     expect(screen.queryByText(/filtros/i)).toBeNull();
   });
 });
@@ -318,7 +338,7 @@ describe("Prisma e geral", () => {
 
   it("idioma grava lang e troca os textos sem reiniciar", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "English" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "English" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("lang", "en"));
     expect(getLang()).toBe("en");
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
@@ -338,12 +358,12 @@ describe("Prisma e geral", () => {
 
   it("ao fechar a janela: padrão Perguntar, grava window.on_close e volta a perguntar", async () => {
     renderPage();
-    const ask = await screen.findByRole("button", { name: "Perguntar" });
-    expect(ask).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Ir para a bandeja" }));
+    const ask = await screen.findByRole("radio", { name: "Perguntar" });
+    expect(ask).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Ir para a bandeja" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("window.on_close", "tray"));
-    await waitFor(() => expect(ask).toHaveAttribute("aria-pressed", "false"));
-    fireEvent.click(screen.getByRole("button", { name: "Fechar o launcher" }));
+    await waitFor(() => expect(ask).toHaveAttribute("aria-checked", "false"));
+    fireEvent.click(screen.getByRole("radio", { name: "Fechar o launcher" }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("window.on_close", "quit"));
     fireEvent.click(ask);
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("window.on_close", "ask"));

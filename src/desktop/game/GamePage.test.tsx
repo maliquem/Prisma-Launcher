@@ -223,7 +223,11 @@ describe("GamePage: atalho na barra de status", () => {
         <Shell />
       </QueryClientProvider>,
     );
-    expect(await screen.findByText("Hollow Tide · Enter joga")).toBeInTheDocument();
+    // O atalho vem em mono, num span à parte: confere o texto da barra inteira.
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar")).toHaveTextContent("Hollow Tide · Enter joga"),
+    );
+    expect(document.querySelector(".statusbar .mono")).toHaveTextContent("· Enter joga");
   });
 });
 

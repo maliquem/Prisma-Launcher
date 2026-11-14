@@ -23,7 +23,7 @@ export default function PrismaSettings() {
 
   return (
     <section className="set-section" aria-labelledby="set-prisma">
-      <h2 id="set-prisma" className="set-title mono">
+      <h2 id="set-prisma" className="set-title">
         {t("settings.prisma")}
       </h2>
       {s && (

@@ -1,4 +1,4 @@
-/* Configurações (usa .segmented do shell e .edit-btn / .edit-check de edit.css). */
+/* Configurações (usa o Segmented de ui/ e .edit-btn / .edit-check de edit.css). */
 .settings {
   max-width: 760px;
   margin: 0 auto;
@@ -12,41 +12,34 @@
 }
 .settings-head h1 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 300;
   color: var(--text);
-}
-.settings-back {
-  padding: 6px 10px;
-  font-size: 11px;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 0;
-  cursor: pointer;
 }
 .settings-body {
   display: flex;
   flex-direction: column;
-  gap: 28px;
 }
 .set-section {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 14px;
+  gap: 20px;
+  padding: 28px 0;
   border-top: 1px solid var(--line);
 }
 .set-title {
   margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--primary);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 300;
+  color: var(--text);
 }
 .set-field {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
 }
 .set-label {
   font-size: 10px;
@@ -73,35 +66,38 @@
 .set-swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 .set-swatch {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--text-dim);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 1px var(--line);
   cursor: pointer;
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
-.set-swatch[aria-checked="true"] {
-  color: var(--text);
-  border-color: var(--primary);
+.set-swatch[data-custom] {
+  background: none;
+  border: 1px dashed var(--text-dim);
+}
+.set-swatch:hover {
+  transform: scale(1.12);
+}
+.set-swatch[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px var(--primary);
 }
 .set-swatch:focus-visible {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.set-dots {
-  display: inline-flex;
-  gap: 2px;
-}
-.set-dots i {
-  width: 10px;
-  height: 10px;
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px var(--text);
 }
 .set-custom {
   display: flex;

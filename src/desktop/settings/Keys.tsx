@@ -129,7 +129,7 @@ export default function Keys() {
   const t = useT();
   return (
     <section className="set-section" aria-labelledby="set-keys">
-      <h2 id="set-keys" className="set-title mono">
+      <h2 id="set-keys" className="set-title">
         {t("settings.keys")}
       </h2>
       <p className="set-hint">{t("settings.keysIntro")}</p>
