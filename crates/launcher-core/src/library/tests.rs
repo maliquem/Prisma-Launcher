@@ -249,6 +249,7 @@ fn v3_resets_empty_palettes_to_null() {
              INSERT INTO media VALUES (1, 'background', 'a', 'p', NULL, 'h', '[\"#a\",\"#b\"]');
              INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
              DROP TABLE IF EXISTS art_attempts;
+             DROP TABLE IF EXISTS ach_icon_failures;
              PRAGMA user_version = 2;",
         )
         .unwrap();
@@ -278,6 +279,7 @@ fn v3_db_with_palettes(path: &std::path::Path) {
          INSERT INTO media VALUES (1, 'background', 'a', 'p', NULL, 'h', '[\"#a\",\"#b\"]');
          INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
          DROP TABLE IF EXISTS art_attempts;
+         DROP TABLE IF EXISTS ach_icon_failures;
              PRAGMA user_version = 3;",
     )
     .unwrap();

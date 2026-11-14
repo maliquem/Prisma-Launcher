@@ -71,11 +71,13 @@ de conquistas, o que gasta rede e enche o log.
    `SELECT SUM(icon_url IS NOT NULL AND icon_path IS NULL) + SUM(icon_locked_url IS NOT NULL AND icon_locked_path IS NULL) FROM achievements;`
    Cada conquista tem dois ícones (liberado e bloqueado), e a conta é por ícone.
 2. Atualizar conquistas duas vezes e contar as linhas `falha ao baixar ícone de conquista` no log de cada
-   passada. Hoje o número se repete, perto de 79.
+   passada. Antes da correção o número se repetia, perto de 79; agora a segunda passada não pede de novo
+   os que deram 404. `SELECT COUNT(*) FROM ach_icon_failures;` mostra quantos foram guardados.
 3. Na página do jogo, uma conquista sem ícone deve mostrar o espaço vazio sem quebrar a grade.
 
-Correção sugerida, fora deste plano: anotar o 404 como definitivo (do mesmo jeito que `art_attempts`) e só
-tentar de novo quando a URL mudar.
+Corrigido: a migração V6 cria `ach_icon_failures` (url, failed_at). Um 404 ou 410 grava a URL ali e
+`missing_icons` deixa de listá-la. Se a Steam trocar a URL do ícone, ele volta para a fila. Erro de rede,
+429 e 5xx não são guardados e tentam de novo na próxima atualização.
 
 ## Fica para depois
 
@@ -86,5 +88,4 @@ tentar de novo quando a URL mudar.
 - Item 6: um jogo com 3 cores e um sem cor.
 - O rodapé mostrava METADADOS 78/84 na rodada 2. Ver se o item A fecha a diferença.
 - A corrupção do `library.db` na rodada 1, com causa desconhecida.
-- Ícones de conquista que dão 404 (item B).
 - Logo da SteamGridDB: Plano 5.

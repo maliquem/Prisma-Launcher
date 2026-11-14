@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -55,6 +55,12 @@ pub(super) const V5: &str = "
 CREATE TABLE art_attempts (game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, provider TEXT NOT NULL, tried_at INTEGER NOT NULL,
   PRIMARY KEY(game_id, kind, provider));
+";
+
+/// Ícones de conquista que a CDN respondeu 404/410. A marca é pela URL: se a Steam trocar a
+/// URL do ícone, ele volta a ser baixado; enquanto for a mesma, não é pedido de novo.
+pub(super) const V6: &str = "
+CREATE TABLE ach_icon_failures (url TEXT PRIMARY KEY, failed_at INTEGER NOT NULL);
 ";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {

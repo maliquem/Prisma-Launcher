@@ -592,6 +592,15 @@ impl Core {
         for (source, api_name, url, locked) in missing {
             let bytes = match self.http.get_bytes(&url).await {
                 Ok(b) => b,
+                // Só "não existe" vira falha guardada; rede, 429 e 5xx tentam de novo depois.
+                Err(ProviderError::Http(404 | 410)) => {
+                    if let Err(e) =
+                        AchievementStore::mark_icon_failed(&self.db, &url, self.clock.now())
+                    {
+                        tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone ausente");
+                    }
+                    continue;
+                }
                 Err(e) => {
                     tracing::warn!(game = game_id, api_name, error = %e,
                         "falha ao baixar ícone de conquista");

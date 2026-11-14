@@ -236,9 +236,11 @@ impl AchievementStore {
             c.prepare(
                 "SELECT source, api_name, icon_url, 0 FROM achievements
                    WHERE game_id = ?1 AND icon_url IS NOT NULL AND icon_path IS NULL
+                     AND icon_url NOT IN (SELECT url FROM ach_icon_failures)
                  UNION ALL
                  SELECT source, api_name, icon_locked_url, 1 FROM achievements
                    WHERE game_id = ?1 AND icon_locked_url IS NOT NULL AND icon_locked_path IS NULL
+                     AND icon_locked_url NOT IN (SELECT url FROM ach_icon_failures)
                  ORDER BY 1, 2, 4",
             )?
             .query_map(params![game_id], |r| {
@@ -267,6 +269,18 @@ impl AchievementStore {
             c.execute(
                 sql,
                 params![game_id, source, api_name, path.to_string_lossy()],
+            )
+            .map(|_| ())
+        })
+    }
+
+    /// Guarda a URL que o servidor deu como inexistente (404/410) para não baixar de novo.
+    /// Se a definição trocar de URL, o ícone volta para a fila.
+    pub fn mark_icon_failed(db: &Db, url: &str, now: i64) -> Result<(), DbError> {
+        db.with(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO ach_icon_failures (url, failed_at) VALUES (?1, ?2)",
+                params![url, now],
             )
             .map(|_| ())
         })
@@ -417,6 +431,23 @@ mod tests {
                 ("steam".into(), "B".into(), "https://x/B_g.jpg".into(), true),
             ]
         );
+    }
+
+    #[test]
+    fn failed_icon_url_is_skipped_until_url_changes() {
+        let db = Db::open_in_memory().unwrap();
+        let g = game(&db);
+        AchievementStore::save(&db, g, "steam", &set(&["A"], &[])).unwrap();
+        AchievementStore::mark_icon_failed(&db, "https://x/A.jpg", 1_000).unwrap();
+        let m = AchievementStore::missing_icons(&db, g).unwrap();
+        assert_eq!(m, vec![("steam".into(), "A".into(), "https://x/A_g.jpg".into(), true)]);
+
+        let mut s = set(&["A"], &[]);
+        s.defs[0].icon_url = Some("https://x/A2.jpg".into());
+        AchievementStore::save(&db, g, "steam", &s).unwrap();
+        let m = AchievementStore::missing_icons(&db, g).unwrap();
+        assert_eq!(m.len(), 2);
+        assert!(m.contains(&("steam".into(), "A".into(), "https://x/A2.jpg".into(), false)));
     }
 
     #[test]
