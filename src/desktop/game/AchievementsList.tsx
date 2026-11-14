@@ -39,7 +39,7 @@ export default function AchievementsList({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
-        className="dialog dialog-wide chamfer-lg"
+        className="dialog dialog-wide"
         ref={dialogRef}
         role="dialog"
         aria-modal="true"

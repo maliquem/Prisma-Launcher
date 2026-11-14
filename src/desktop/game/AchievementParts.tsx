@@ -11,7 +11,7 @@ export function AchievementIcon({ a }: { a: AchievementView }) {
   const src = assetUrl(path);
   return (
     <span
-      className={`ach-icon chamfer-sm${locked ? " is-locked" : ""}`}
+      className={`ach-icon${locked ? " is-locked" : ""}`}
       data-testid="ach-icon"
       data-locked={locked ? "true" : "false"}
     >

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { useCloseChoice } from "../data/window";
-import { CornerButton } from "../ui/Corners";
+import Button from "../ui/Button";
 import DialogFrame from "./edit/DialogFrame";
 
 /**
@@ -46,22 +46,22 @@ export default function CloseDialog({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <div className="edit-actions">
-        <CornerButton
-          className="edit-btn mono"
+        <Button
+          variant="outline"
+          className="edit-btn"
           disabled={choice.isPending}
           onClick={() => pick("quit")}
         >
           {t("close.quit")}
-        </CornerButton>
-        <button
-          type="button"
-          className="edit-btn edit-primary mono chamfer-sm"
+        </Button>
+        <Button
+          className="edit-btn edit-primary"
           data-autofocus
           disabled={choice.isPending}
           onClick={() => pick("tray")}
         >
           {t("close.tray")}
-        </button>
+        </Button>
       </div>
     </DialogFrame>
   );

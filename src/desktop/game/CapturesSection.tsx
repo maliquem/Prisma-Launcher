@@ -78,7 +78,7 @@ export default function CapturesSection({ id }: { id: number }) {
                 else cells.current.delete(i);
               }}
               type="button"
-              className="cap-cell chamfer-sm"
+              className="cap-cell"
               data-testid="capture-cell"
               aria-label={`${originLabel(c.origin)} ${c.kind === "video" ? t("captures.video") : t("captures.image")}`}
               onClick={() => setOpen(i)}

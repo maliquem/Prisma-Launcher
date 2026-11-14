@@ -191,7 +191,7 @@ describe("Shell", () => {
   it("desconectado sai inteiro em texto apagado", async () => {
     prisma = { installed: true, connected: false, appVersion: null, caps: [] };
     renderShell();
-    const readout = (await screen.findByText(/desconectado/i)).closest(".readout");
+    const readout = (await screen.findByText(/desconectado/i)).closest(".label");
     expect(readout).toHaveAttribute("data-tone", "dim");
   });
 

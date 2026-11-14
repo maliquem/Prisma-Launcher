@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useT } from "../../data/i18n";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import Appearance from "./Appearance";
 import General from "./General";
 import Keys from "./Keys";
@@ -39,9 +39,9 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="settings" ref={root} tabIndex={-1} data-testid="settings-page">
       <div className="settings-head">
-        <CornerButton className="settings-back mono" onClick={onBack}>
+        <Button variant="ghost" className="settings-back" onClick={onBack}>
           {t("page.back")}
-        </CornerButton>
+        </Button>
         <h1 className="mono">{t("settings.title")}</h1>
       </div>
       <div className="settings-body">

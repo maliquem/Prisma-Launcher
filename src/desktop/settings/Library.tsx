@@ -4,8 +4,7 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useRefreshLibrary, useSetting } from "../../data/queries";
-import { CornerButton } from "../../ui/Corners";
-import Readout from "../../ui/Readout";
+import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { MODE_KEY } from "../LibraryContext";
 import Choice from "./Choice";
@@ -51,17 +50,17 @@ export default function Library() {
 
       <div className="set-field">
         <div className="set-row">
-          <CornerButton
-            className="edit-btn edit-primary mono"
+          <Button
+            className="edit-btn edit-primary"
             aria-disabled={refreshing}
             onClick={onRefresh}
           >
             {refreshing ? t("settings.refreshingNow") : t("settings.refreshLibrary")}
-          </CornerButton>
+          </Button>
           {refreshing && activity.importing.length > 0 && (
-            <Readout tone="dim">
+            <span className="label" data-tone="dim">
               {t("settings.refreshingSources", { sources: activity.importing.join(", ") })}
-            </Readout>
+            </span>
           )}
         </div>
         <p className="set-hint">{t("settings.refreshLibraryHint")}</p>
@@ -69,13 +68,14 @@ export default function Library() {
 
       <div className="set-field">
         <div className="set-row">
-          <CornerButton
-            className="edit-btn mono"
+          <Button
+            variant="outline"
+            className="edit-btn"
             aria-disabled={achBusy}
             onClick={() => void onAchievements()}
           >
             {achBusy ? t("settings.achievementsBusy") : t("settings.refreshAchievements")}
-          </CornerButton>
+          </Button>
         </div>
         <p className="set-hint">{t("settings.refreshAchievementsHint")}</p>
         {achStarted && (

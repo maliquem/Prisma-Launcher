@@ -3,7 +3,7 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useCandidates, useChooseCandidate, useGame } from "../../data/queries";
 import type { Candidate } from "../../data/types";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import GeneratedCover from "../../ui/GeneratedCover";
 import Skeleton from "../../ui/Skeleton";
 import DialogFrame from "./DialogFrame";
@@ -55,9 +55,9 @@ export default function CandidatesDialog({ id, onClose }: { id: number; onClose:
           <p className="dialog-error" role="alert">
             {errorText(cands.error)}
           </p>
-          <CornerButton className="edit-btn mono" onClick={() => void cands.refetch()}>
+          <Button variant="outline" className="edit-btn" onClick={() => void cands.refetch()}>
             {t("common.retry")}
-          </CornerButton>
+          </Button>
         </>
       )}
       {cands.isSuccess && list.length === 0 && (
@@ -80,15 +80,15 @@ export default function CandidatesDialog({ id, onClose }: { id: number; onClose:
                   <span data-testid="candidate-confidence">{Math.round(c.confidence * 100)}%</span>
                 </span>
               </div>
-              <CornerButton
-                className="edit-btn edit-primary mono chamfer-sm"
+              <Button
+                className="edit-btn edit-primary"
                 aria-label={`${t("candidates.choose")} ${c.name}`}
                 disabled={choose.isPending}
                 aria-busy={chosen === key}
                 onClick={() => pick(c)}
               >
                 {t("candidates.choose")}
-              </CornerButton>
+              </Button>
             </li>
           );
         })}

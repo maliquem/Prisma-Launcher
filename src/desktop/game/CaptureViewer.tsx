@@ -5,7 +5,7 @@ import { errorText } from "../../data/errors";
 import { formatRelativeDay } from "../../data/format";
 import { t as tr, useT } from "../../data/i18n";
 import type { Capture, CaptureOrigin } from "../../data/types";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import { useFocusTrap } from "../../ui/focusTrap";
 import { useToast } from "../../ui/Toast";
 
@@ -135,28 +135,30 @@ export default function CaptureViewer({
         </span>
         <span className="viewer-actions">
           {cap.path && cap.origin !== "official" && (
-            <CornerButton className="viewer-btn mono" onClick={openExternal}>
+            <Button variant="outline" className="viewer-btn" onClick={openExternal}>
               {t("captures.openWindows")}
-            </CornerButton>
+            </Button>
           )}
-          <CornerButton
-            className="viewer-btn mono"
+          <Button
+            variant="icon"
+            className="viewer-btn"
             aria-label={t("common.close")}
             onClick={() => onClose(index)}
           >
             ✕
-          </CornerButton>
+          </Button>
         </span>
       </div>
       <div className="viewer-stage">
-        <CornerButton
-          className="viewer-nav mono"
+        <Button
+          variant="icon"
+          className="viewer-nav"
           aria-label={t("captures.prev")}
           aria-disabled={index === 0}
           onClick={() => step(-1)}
         >
           ←
-        </CornerButton>
+        </Button>
         <div className="viewer-frame">
           {src && <img src={src} alt="" data-testid="viewer-img" />}
           {cap.kind === "video" && (
@@ -167,14 +169,15 @@ export default function CaptureViewer({
             </span>
           )}
         </div>
-        <CornerButton
-          className="viewer-nav mono"
+        <Button
+          variant="icon"
+          className="viewer-nav"
           aria-label={t("captures.next")}
           aria-disabled={index === count - 1}
           onClick={() => step(1)}
         >
           →
-        </CornerButton>
+        </Button>
       </div>
     </div>
   );

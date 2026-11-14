@@ -1,0 +1,78 @@
+/* Botão em pílula (Plano 5, spec 4): cheio, contornado, fantasma e ícone redondo. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: 500 14px/1 var(--font-sans);
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+  /* Hover sai em --duration-medium; o :hover abaixo entra em --duration-fast. */
+  transition:
+    var(--tx-color),
+    transform var(--duration-quick) var(--ease-out),
+    filter var(--duration-medium) var(--ease-out);
+}
+.btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  transition:
+    var(--tx-color),
+    transform var(--duration-quick) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
+}
+.btn:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.btn-sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.btn-solid {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.btn-solid:hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(1.08);
+}
+
+.btn-outline {
+  border-color: var(--line);
+}
+.btn-outline:hover:not(:disabled):not([aria-disabled="true"]),
+.btn-ghost:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--surface-2);
+}
+
+.btn-ghost {
+  padding: 0 12px;
+  color: var(--text-2);
+}
+
+.btn-icon {
+  width: 40px;
+  padding: 0;
+  border-color: var(--line);
+}
+.btn-icon.btn-sm {
+  width: 32px;
+}
+.btn-icon:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--surface-2);
+}

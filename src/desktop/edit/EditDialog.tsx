@@ -17,7 +17,7 @@ import {
   useUntagGame,
 } from "../../data/queries";
 import type { GameDetail, LaunchSpec } from "../../data/types";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import Skeleton from "../../ui/Skeleton";
 import DialogFrame from "./DialogFrame";
 import {
@@ -94,9 +94,9 @@ function TagsField({ game, onError }: { game: GameDetail; onError: (e: unknown) 
             <option key={s} value={s} />
           ))}
         </datalist>
-        <CornerButton className="edit-btn mono" onClick={add} disabled={!text.trim()}>
+        <Button variant="outline" className="edit-btn" onClick={add} disabled={!text.trim()}>
           {t("edit.tagAddButton")}
-        </CornerButton>
+        </Button>
       </div>
     </fieldset>
   );
@@ -231,9 +231,9 @@ function CollectionsField({ game, onError }: { game: GameDetail; onError: (e: un
             }
           }}
         />
-        <CornerButton className="edit-btn mono" onClick={createNew} disabled={!fresh.trim()}>
+        <Button variant="outline" className="edit-btn" onClick={createNew} disabled={!fresh.trim()}>
           {t("edit.collectionCreate")}
-        </CornerButton>
+        </Button>
       </div>
     </fieldset>
   );
@@ -483,13 +483,14 @@ function EditForm({
           />
           <span>{t("edit.hidden")}</span>
         </label>
-        <CornerButton
-          className="edit-btn mono"
+        <Button
+          variant="outline"
+          className="edit-btn"
           data-attention={game.metadataState === "needs_confirm"}
           onClick={onChooseMetadata}
         >
           {t("edit.chooseMetadata")}
-        </CornerButton>
+        </Button>
       </div>
 
       {error && (
@@ -498,16 +499,16 @@ function EditForm({
         </p>
       )}
       <div className="edit-actions">
-        <CornerButton className="edit-btn mono" onClick={onClose}>
+        <Button variant="outline" className="edit-btn" onClick={onClose}>
           {t("common.cancel")}
-        </CornerButton>
-        <button
+        </Button>
+        <Button
           type="submit"
-          className="edit-btn edit-primary mono chamfer-sm"
+          className="edit-btn edit-primary"
           disabled={saving}
         >
           {t("common.save")}
-        </button>
+        </Button>
       </div>
     </form>
   );

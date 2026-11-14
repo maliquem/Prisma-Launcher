@@ -4,7 +4,7 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { usePrisma } from "../../data/queries";
 import type { PrismaPage } from "../../data/types";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import { MeterIcon, ProfileIcon, ReplayIcon, ShareIcon } from "../../ui/icons";
 import { useToast } from "../../ui/Toast";
 import InviteDialog from "./InviteDialog";
@@ -46,10 +46,10 @@ export default function PrismaBar() {
       {buttons
         .filter((b) => has(b.cap))
         .map((b) => (
-          <CornerButton key={b.cap} className="prisma-btn chamfer-sm mono" onClick={b.onClick}>
+          <Button key={b.cap} variant="outline" className="prisma-btn" onClick={b.onClick}>
             {b.icon}
             {b.label}
-          </CornerButton>
+          </Button>
         ))}
       {invite && <InviteDialog onClose={() => setInvite(false)} />}
     </div>

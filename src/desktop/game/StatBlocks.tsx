@@ -3,15 +3,14 @@ import { formatCount, formatPlaytime } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
 import { useAchievements } from "../../data/queries";
 import type { GameDetail } from "../../data/types";
-import Chamfer from "../../ui/Chamfer";
 
 function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Chamfer size="sm" className="stat-block" data-testid="stat-block">
+    <div className="stat-block" data-testid="stat-block">
       <span className="stat-mark" aria-hidden />
       <div className="stat-label mono">{label}</div>
       {children}
-    </Chamfer>
+    </div>
   );
 }
 

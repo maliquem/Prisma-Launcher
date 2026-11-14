@@ -2,7 +2,7 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { usePrisma } from "../../data/queries";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 
 export default function PrismaSettings() {
@@ -52,8 +52,8 @@ export default function PrismaSettings() {
           )}
           {!s.installed && (
             <div className="set-row">
-              <CornerButton
-                className="edit-btn edit-primary mono"
+              <Button
+                className="edit-btn edit-primary"
                 onClick={() =>
                   void api
                     .prismaLearnMore()
@@ -61,7 +61,7 @@ export default function PrismaSettings() {
                 }
               >
                 {t("status.learnPrisma")}
-              </CornerButton>
+              </Button>
             </div>
           )}
         </>

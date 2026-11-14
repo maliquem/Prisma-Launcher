@@ -2,8 +2,7 @@ import { assetUrl } from "../../data/assets";
 import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
 import type { GameSummary } from "../../data/types";
-import Chamfer from "../../ui/Chamfer";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import { useLaunching } from "./useLaunch";
 
 /** Faixa "continuar jogando": o jogo instalado jogado mais recentemente. */
@@ -22,7 +21,7 @@ export default function ContinueStrip({
       ? t("format.never")
       : formatRelativeDay(game.lastPlayed, Math.floor(Date.now() / 1000));
   return (
-    <Chamfer size="lg" className="continue-strip" data-testid="continue-strip">
+    <div className="continue-strip" data-testid="continue-strip">
       {art && (
         <div
           className="continue-art"
@@ -43,14 +42,14 @@ export default function ContinueStrip({
           })}
         </div>
       </div>
-      <CornerButton
-        className="continue-play chamfer-lg mono"
+      <Button
+        className="continue-play"
         aria-busy={busy}
         aria-disabled={busy}
         onClick={() => onPlay(game.id)}
       >
         {busy ? t("page.busy") : t("grid.play")}
-      </CornerButton>
-    </Chamfer>
+      </Button>
+    </div>
   );
 }

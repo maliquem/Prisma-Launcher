@@ -2,9 +2,8 @@ import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
 import { useSetFavorite } from "../../data/queries";
 import type { GameDetail } from "../../data/types";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import { PencilIcon, StarIcon } from "../../ui/icons";
-import Readout from "../../ui/Readout";
 import { useLibrary } from "../LibraryContext";
 import { latestSession, sessionSeconds } from "./sessions";
 
@@ -33,8 +32,8 @@ export default function ActionRow({
 
   return (
     <div className="action-row">
-      <CornerButton
-        className="play-button chamfer-lg mono"
+      <Button
+        className="play-button"
         data-testid="play-button"
         disabled={busy || !game.installed}
         aria-busy={busy}
@@ -42,9 +41,9 @@ export default function ActionRow({
         onClick={onPlay}
       >
         {busy ? t("page.busy") : t("grid.play")}
-      </CornerButton>
+      </Button>
       <div className="action-readouts">
-        <Readout tone="dim">
+        <span className="label" data-tone="dim">
           {when === null
             ? t("page.lastSessionNever")
             : last
@@ -53,21 +52,23 @@ export default function ActionRow({
                   time: formatPlaytime(sessionSeconds(last, now)),
                 })
               : t("page.lastSessionDay", { when: formatRelativeDay(when, now) })}
-        </Readout>
-        {noPalette && <Readout tone="dim">{t("page.noPalette")}</Readout>}
+        </span>
+        {noPalette && <span className="label" data-tone="dim">{t("page.noPalette")}</span>}
       </div>
       {game.metadataState === "needs_confirm" && (
-        <CornerButton
-          className="confirm-meta chamfer-sm mono"
+        <Button
+          variant="outline"
+          className="confirm-meta"
           data-testid="choose-metadata"
           onClick={() => lib.chooseMetadata(game.id)}
         >
           {t("page.chooseMetadata")}
-        </CornerButton>
+        </Button>
       )}
       <div className="action-icons">
-        <CornerButton
-          className="icon-action chamfer-sm tx-color"
+        <Button
+          variant="icon"
+          className="icon-action tx-color"
           data-active={fav}
           aria-pressed={fav}
           aria-label={t("page.favorite")}
@@ -75,15 +76,16 @@ export default function ActionRow({
           onClick={() => favorite.mutate({ id: game.id, on: !fav })}
         >
           <StarIcon filled={fav} />
-        </CornerButton>
-        <CornerButton
-          className="icon-action chamfer-sm tx-color"
+        </Button>
+        <Button
+          variant="icon"
+          className="icon-action tx-color"
           aria-label={t("page.edit")}
           title={t("page.edit")}
           onClick={() => lib.editGame(game.id)}
         >
           <PencilIcon />
-        </CornerButton>
+        </Button>
       </div>
     </div>
   );

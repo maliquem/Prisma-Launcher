@@ -56,7 +56,7 @@ export default function AchievementsSection({ id }: { id: number }) {
             <AchievementIcon a={a} />
             {active === a.apiName && (
               <div
-                className="ach-panel chamfer-sm"
+                className="ach-panel"
                 role="tooltip"
                 data-testid="ach-panel"
               >

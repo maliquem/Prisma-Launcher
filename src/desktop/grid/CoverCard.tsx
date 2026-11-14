@@ -4,7 +4,6 @@ import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
 import type { GameSummary } from "../../data/types";
-import Corners from "../../ui/Corners";
 import GeneratedCover from "../../ui/GeneratedCover";
 
 interface Props {
@@ -38,7 +37,7 @@ function CoverCardBase({ game, selected, width, height, onSelect, onOpen, colorS
     >
       <motion.div
         layoutId={"art-" + game.id}
-        className="cover-art chamfer-sm"
+        className="cover-art"
         style={{ width, height }}
       >
         {game.coverThumb && !broken ? (
@@ -57,7 +56,6 @@ function CoverCardBase({ game, selected, width, height, onSelect, onOpen, colorS
           {game.installed ? t("grid.installed") : t("grid.notInstalled")}
         </span>
       </motion.div>
-      {selected && <Corners size={10} />}
       <div className="cover-name tx-color" data-selected={selected} title={game.name}>
         {game.name}
       </div>

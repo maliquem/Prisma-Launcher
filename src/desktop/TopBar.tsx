@@ -3,8 +3,7 @@ import { formatCount } from "../data/format";
 import { useT } from "../data/i18n";
 import { useLibrary } from "./LibraryContext";
 import { activeFilterCount, type Sort } from "./library";
-import Corners, { CornerButton } from "../ui/Corners";
-import Readout from "../ui/Readout";
+import Button from "../ui/Button";
 
 const SORTS: Sort[] = [
   { key: "last_played", dir: "desc" },
@@ -80,27 +79,27 @@ export default function TopBar() {
           }}
         />
         {!searchFocused && <kbd className="search-key">/</kbd>}
-        {searchFocused && <Corners size={6} />}
       </label>
 
-      <CornerButton
-        className="topbar-button mono tx-color"
+      <Button
+        variant="outline"
+        className="topbar-button tx-color"
         aria-pressed={lib.filtersOpen}
         data-active={lib.filtersOpen}
         onClick={lib.toggleFilters}
       >
         {t("topbar.filters")}
         {filterCount > 0 ? ` ${filterCount}` : ""}
-      </CornerButton>
+      </Button>
 
       <div className="topbar-spacer" />
 
-      <Readout>
+      <span className="label">
         {t("topbar.count", {
           games: formatCount(lib.games.filter((g) => !g.hidden).length),
           installed: formatCount(installed),
         })}
-      </Readout>
+      </span>
 
       <label className="sort mono">
         <span>{t("topbar.sortLabel")}</span>
@@ -119,22 +118,24 @@ export default function TopBar() {
         </select>
       </label>
 
-      <CornerButton
+      <Button
+        variant="icon"
         className="icon-button tx-color"
         aria-label={t("topbar.add")}
         title={t("topbar.add")}
         onClick={lib.addGame}
       >
         <PlusIcon />
-      </CornerButton>
-      <CornerButton
+      </Button>
+      <Button
+        variant="icon"
         className="icon-button tx-color"
         aria-label={t("topbar.settings")}
         title={`${t("topbar.settings")} (Ctrl+,)`}
         onClick={lib.openSettings}
       >
         <GearIcon />
-      </CornerButton>
+      </Button>
     </header>
   );
 }

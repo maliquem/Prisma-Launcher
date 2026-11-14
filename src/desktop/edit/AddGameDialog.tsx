@@ -3,7 +3,7 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useAddManualGame } from "../../data/queries";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import DialogFrame from "./DialogFrame";
 
 /** Adicionar jogo manual: um .exe (com nome opcional) ou a varredura de uma pasta. */
@@ -98,12 +98,12 @@ export default function AddGameDialog({
         <input id="add-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="edit-inline">
-        <CornerButton className="edit-btn edit-primary mono chamfer-sm" disabled={busy} onClick={() => void pickOne()}>
+        <Button className="edit-btn edit-primary" disabled={busy} onClick={() => void pickOne()}>
           {t("add.pickExe")}
-        </CornerButton>
-        <CornerButton className="edit-btn mono" disabled={busy} onClick={() => void scan()}>
+        </Button>
+        <Button variant="outline" className="edit-btn" disabled={busy} onClick={() => void scan()}>
           {t("add.scan")}
-        </CornerButton>
+        </Button>
       </div>
       {found !== null && found.length === 0 && (
         <p className="dialog-note" role="status">
@@ -126,13 +126,13 @@ export default function AddGameDialog({
             ))}
           </ul>
           <div className="edit-actions">
-            <CornerButton
-              className="edit-btn edit-primary mono chamfer-sm"
+            <Button
+              className="edit-btn edit-primary"
               disabled={busy || checked.size === 0}
               onClick={() => void addChecked()}
             >
               {t("add.addSelected", { count: checked.size })}
-            </CornerButton>
+            </Button>
           </div>
         </>
       )}

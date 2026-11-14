@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { formatCount } from "../data/format";
 import { useT } from "../data/i18n";
 import { useCollections } from "../data/queries";
-import { CornerButton } from "../ui/Corners";
+import Button from "../ui/Button";
 import { useLibrary } from "./LibraryContext";
 import { activeFilterCount, SOURCES } from "./library";
 
@@ -20,8 +20,9 @@ function Row({
   onClick: () => void;
 }) {
   return (
-    <CornerButton
-      className="filter-row mono tx-color"
+    <button
+      type="button"
+      className="filter-row tx-color"
       aria-pressed={active}
       data-active={active}
       onClick={onClick}
@@ -31,7 +32,7 @@ function Row({
         {label}
       </span>
       <span className="filter-count">{formatCount(count)}</span>
-    </CornerButton>
+    </button>
   );
 }
 
@@ -138,9 +139,9 @@ export default function Filters({
       </Group>
 
       {activeFilterCount(f) > 0 && (
-        <CornerButton className="filter-clear mono" onClick={lib.clearFilters}>
+        <Button variant="ghost" className="filter-clear" onClick={lib.clearFilters}>
           {t("filters.clear")}
-        </CornerButton>
+        </Button>
       )}
     </aside>
   );

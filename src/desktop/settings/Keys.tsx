@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useClearCredential, useHasCredential, useSetCredential } from "../../data/queries";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 
 /** Chaves do cofre (constantes de `sys/credentials.rs`) com o texto do passo a passo. */
@@ -82,26 +82,28 @@ function KeyRow({ credKey, name, steps }: { credKey: string; name: string; steps
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && onSave()}
         />
-        <CornerButton
-          className="edit-btn edit-primary mono"
+        <Button
+          className="edit-btn edit-primary"
           disabled={value.trim() === "" || busy}
           aria-label={`${t("settings.key.save")}: ${label}`}
           onClick={onSave}
         >
           {t("settings.key.save")}
-        </CornerButton>
+        </Button>
         {state === "error" && (
-          <CornerButton
-            className="edit-btn mono"
+          <Button
+            variant="outline"
+            className="edit-btn"
             aria-label={`${t("common.retry")}: ${label}`}
             onClick={() => void has.refetch()}
           >
             {t("common.retry")}
-          </CornerButton>
+          </Button>
         )}
         {(saved || state === "error") && (
-          <CornerButton
-            className="edit-btn mono"
+          <Button
+            variant="outline"
+            className="edit-btn"
             disabled={busy}
             aria-label={`${t("settings.key.remove")}: ${label}`}
             onClick={() =>
@@ -112,7 +114,7 @@ function KeyRow({ credKey, name, steps }: { credKey: string; name: string; steps
             }
           >
             {t("settings.key.remove")}
-          </CornerButton>
+          </Button>
         )}
       </div>
       <p className="set-hint">

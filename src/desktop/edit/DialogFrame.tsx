@@ -62,7 +62,7 @@ export default function DialogFrame({
     <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
-        className={`dialog edit-dialog chamfer-lg${wide ? " dialog-wide" : ""}`}
+        className={`dialog edit-dialog${wide ? " dialog-wide" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

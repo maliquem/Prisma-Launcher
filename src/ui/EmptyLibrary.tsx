@@ -1,5 +1,5 @@
 import { useT } from "../data/i18n";
-import { CornerButton } from "./Corners";
+import Button from "./Button";
 import "./components.css";
 
 /** Biblioteca vazia depois da importação: explica e oferece os dois caminhos. */
@@ -18,16 +18,17 @@ export default function EmptyLibrary({
       <h2>{t("empty.title")}</h2>
       <p>{t("empty.body")}</p>
       <div className="empty-actions">
-        <CornerButton className="empty-btn mono" data-primary onClick={onAdd}>
+        <Button className="empty-btn" data-primary onClick={onAdd}>
           {t("empty.add")}
-        </CornerButton>
-        <CornerButton
-          className="empty-btn mono"
+        </Button>
+        <Button
+          variant="outline"
+          className="empty-btn"
           onClick={onRefresh}
           disabled={refreshDisabled}
         >
           {t("empty.refresh")}
-        </CornerButton>
+        </Button>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { useT } from "../../data/i18n";
 import type { GameDetail } from "../../data/types";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import GeneratedCover from "../../ui/GeneratedCover";
 
 /** Arte de fundo (200 px) com o selo da fonte, gêneros, ano e o nome do jogo. */
@@ -48,9 +48,9 @@ export default function Hero({
         <div className="hero-fade" aria-hidden />
       </motion.div>
       {onBack && (
-        <CornerButton className="hero-back mono" onClick={onBack}>
+        <Button variant="ghost" className="hero-back" onClick={onBack}>
           {t("page.back")}
-        </CornerButton>
+        </Button>
       )}
       <div className="hero-text">
         <div className="hero-meta mono">

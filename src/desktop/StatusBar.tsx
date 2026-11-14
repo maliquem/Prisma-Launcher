@@ -5,8 +5,7 @@ import { formatCount } from "../data/format";
 import { useT } from "../data/i18n";
 import { usePrisma } from "../data/queries";
 import type { SourceId } from "../data/types";
-import { CornerButton } from "../ui/Corners";
-import Readout from "../ui/Readout";
+import Button from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { useLibrary } from "./LibraryContext";
 
@@ -27,8 +26,10 @@ export default function StatusBar() {
   return (
     <footer className="statusbar">
       {prisma === undefined ? null : !prisma.installed ? (
-        <CornerButton
-          className="status-link mono"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="status-link"
           onClick={() => {
             api.prismaLearnMore().catch((e: unknown) =>
               toast.show(errorText(e), { tone: "error" }),
@@ -36,62 +37,54 @@ export default function StatusBar() {
           }}
         >
           {t("status.learnPrisma")}
-        </CornerButton>
+        </Button>
       ) : prisma.connected ? (
-        <Readout
-          label={
-            <>
-              {t("status.prisma")} <span className="dot-on">●</span>
-            </>
-          }
-        >
-          {t("status.connected")}
-          {prisma.appVersion
-            ? ` ${t("status.version", { version: prisma.appVersion })}`
-            : ""}
-        </Readout>
+        <span className="label">
+          {t("status.prisma")} <span className="dot-on">●</span>{" "}
+          <b>
+            {t("status.connected")}
+            {prisma.appVersion ? ` ${t("status.version", { version: prisma.appVersion })}` : ""}
+          </b>
+        </span>
       ) : (
-        <Readout
-          tone="dim"
-          label={
-            <>
-              {t("status.prisma")} <span>○</span>
-            </>
-          }
-        >
-          {t("status.disconnected")}
-        </Readout>
+        <span className="label" data-tone="dim">
+          {t("status.prisma")} <span>○</span> <b>{t("status.disconnected")}</b>
+        </span>
       )}
 
-      <Readout label={t("status.metadata")}>
-        {formatCount(ready)}/{formatCount(total)}
-      </Readout>
+      <span className="label">
+        {t("status.metadata")}{" "}
+        <b>
+          {formatCount(ready)}/{formatCount(total)}
+        </b>
+      </span>
 
-      {activity.refreshing && <Readout>{t("status.refreshing")}</Readout>}
+      {activity.refreshing && <span className="label">{t("status.refreshing")}</span>}
       {activity.importing.map((s) => (
-        <Readout key={`i-${s}`} tone="secondary">
+        <span className="label" key={`i-${s}`} data-tone="secondary">
           {t("activity.importing", { source: t(`source.${s}`) })}
-        </Readout>
+        </span>
       ))}
       {failed.map((s) => (
-        <Readout
+        <span
+          className="label"
           key={`f-${s}`}
-          tone="tertiary"
+          data-tone="tertiary"
           title={t("activity.importFailed", { source: t(`source.${s}`) })}
         >
           {t(`source.${s}`)} ✕
-        </Readout>
+        </span>
       ))}
 
       <div className="topbar-spacer" />
       {sel && (
-        <Readout>
+        <span className="label">
           {onPage
             ? t(sel.installed ? "status.selectedPlay" : "status.selected", { name: sel.name })
             : t(sel.installed ? "status.selectedOpen" : "status.selectedOpenOnly", {
                 name: sel.name,
               })}
-        </Readout>
+        </span>
       )}
     </footer>
   );

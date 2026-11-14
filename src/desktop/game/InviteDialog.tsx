@@ -4,7 +4,7 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useFocusTrap } from "../../ui/focusTrap";
 import type { PrismaInvite } from "../../data/types";
-import { CornerButton } from "../../ui/Corners";
+import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 
 type State =
@@ -30,13 +30,14 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       <code className="invite-value" data-testid={`invite-${label}`}>
         {value}
       </code>
-      <CornerButton
-        className="invite-copy mono"
+      <Button
+        variant="outline"
+        className="invite-copy"
         aria-label={`${t("invite.copy")} ${label}`}
         onClick={copy}
       >
         {copied ? t("invite.copied") : t("invite.copy")}
-      </CornerButton>
+      </Button>
     </div>
   );
 }
@@ -64,7 +65,7 @@ export default function InviteDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className="dialog chamfer-lg"
+        className="dialog"
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
