@@ -39,6 +39,7 @@ vi.mock("../../data/assets", () => ({
 import * as api from "../../data/api";
 import { ToastProvider } from "../../ui/Toast";
 import { LibraryProvider, useLibrary } from "../LibraryContext";
+import TopBar from "../TopBar";
 import DetailView from "./DetailView";
 
 function makeDetail(p: Partial<GameDetail>): GameDetail {
@@ -87,18 +88,22 @@ function Pick() {
       <button type="button" onClick={() => lib.select(3)}>
         pick-3
       </button>
+      <button type="button" onClick={() => lib.openPage(1)}>
+        open-1
+      </button>
     </>
   );
 }
 
-function renderDetail() {
+function renderDetail({ withTopBar = false, detail = true } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <LibraryProvider>
           <Pick />
-          <DetailView />
+          {withTopBar && <TopBar />}
+          {detail && <DetailView />}
         </LibraryProvider>
       </ToastProvider>
     </QueryClientProvider>,
@@ -195,5 +200,60 @@ describe("DetailView: lista", () => {
     const other = screen.getByRole("option", { name: /Aaa/ });
     expect(other).toHaveAttribute("aria-selected", "false");
     expect(other.querySelector(".list-marker")).toBeNull();
+  });
+});
+
+/** O escopo de cor (display: contents) logo acima de um elemento. */
+const scopeOf = (sel: string) => document.querySelector(sel)?.parentElement as HTMLElement;
+
+function stubListSize() {
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 600 });
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 300 });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 600 });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 300 });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+
+describe("DetailView: barras com a cor do jogo", () => {
+  it("cor do jogo sem a opção: a lista usa a paleta da usuária", async () => {
+    stubListSize();
+    store.set("ui.color_mode", "game");
+    renderDetail({ withTopBar: true });
+    fireEvent.click(await screen.findByText("pick-1"));
+    await screen.findByRole("heading", { name: "Aaa" });
+    await waitFor(() => expect(pagePrimary()).not.toBe(""));
+    expect(scopeOf(".game-list")).toHaveAttribute("data-game-color", "off");
+    expect(scopeOf(".topbar")).toHaveAttribute("data-game-color", "off");
+  });
+
+  it("com a opção: lista e barra de cima usam a paleta do jogo", async () => {
+    stubListSize();
+    store.set("ui.color_mode", "game");
+    store.set("ui.color_chrome", "true");
+    renderDetail({ withTopBar: true });
+    fireEvent.click(await screen.findByText("pick-1"));
+    await screen.findByRole("heading", { name: "Aaa" });
+    await waitFor(() => expect(scopeOf(".game-list")).toHaveAttribute("data-game-color", "on"));
+    expect(scopeOf(".topbar")).toHaveAttribute("data-game-color", "on");
+    expect(scopeOf(".topbar").style.getPropertyValue("--primary")).toBe(pagePrimary());
+  });
+
+  it("na Grade sem página aberta, a barra de cima usa a paleta da usuária", async () => {
+    store.set("ui.library_mode", "grid");
+    store.set("ui.color_mode", "game");
+    store.set("ui.color_chrome", "true");
+    renderDetail({ withTopBar: true, detail: false });
+    fireEvent.click(await screen.findByText("pick-1"));
+    await waitFor(() => expect(api.getGame).not.toHaveBeenCalled());
+    expect(scopeOf(".topbar")).toHaveAttribute("data-game-color", "off");
+    fireEvent.click(screen.getByText("open-1"));
+    await waitFor(() => expect(scopeOf(".topbar")).toHaveAttribute("data-game-color", "on"));
   });
 });

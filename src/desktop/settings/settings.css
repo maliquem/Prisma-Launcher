@@ -190,3 +190,7 @@
   color: var(--text-dim);
   border: 1px solid var(--line);
 }
+.edit-check[data-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -182,6 +182,19 @@ describe("Aparência", () => {
   });
 });
 
+describe("Aparência: barras coloridas", () => {
+  it("a opção fica desativada com Minha paleta", async () => {
+    renderPage();
+    const box = await screen.findByRole("checkbox", { name: /barras/ });
+    expect(box).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "A paleta do jogo" }));
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.color_chrome", "true"));
+  });
+});
+
 describe("Chaves de API", () => {
   const KEYS = ["steamgriddb.key", "igdb.client_id", "igdb.client_secret", "steam.web_api_key"];
 

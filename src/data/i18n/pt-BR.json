@@ -236,6 +236,8 @@
   "settings.colorMode.mine": "As minhas cores",
   "settings.colorMode.game": "A paleta do jogo",
   "settings.colorMode.hint": "Na página do jogo, usa as cores da capa em vez das suas.",
+  "settings.colorChrome": "Colorir as barras com a cor do jogo",
+  "settings.colorChrome.hint": "A lista do modo Detalhe e a barra de cima também mudam de cor. Só vale com a paleta do jogo.",
   "settings.refreshLibrary": "ATUALIZAR BIBLIOTECA",
   "settings.refreshLibraryHint": "Procura jogos novos nas lojas conectadas.",
   "settings.refreshingNow": "Atualizando",

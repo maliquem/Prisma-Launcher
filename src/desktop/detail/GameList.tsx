@@ -4,12 +4,11 @@ import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
-import { useGame, useSetting } from "../../data/queries";
-import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
+import { GameColorScope } from "../../data/theme";
 import type { GameSummary } from "../../data/types";
 import { initials } from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
-import { useLibrary } from "../LibraryContext";
+import { useChromePalette, useLibrary } from "../LibraryContext";
 
 type Row =
   | { kind: "header"; key: string; label: string; count: number }
@@ -36,9 +35,8 @@ export default function GameList() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const markerId = useId();
   const selectedId = lib.state.selectedId;
-  const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game";
-  // Mesma consulta da página: o destaque da lista usa as cores do jogo selecionado.
-  const palette = useGame(colorMode ? selectedId : null, { keepPrevious: true }).data?.palette;
+  // Com a opção "barras coloridas", o destaque da lista usa as cores do jogo selecionado.
+  const palette = useChromePalette();
 
   const { rows, ordered } = useMemo(() => {
     const inst = lib.visible.filter((g) => g.installed);
@@ -82,7 +80,7 @@ export default function GameList() {
   }
 
   return (
-    <GameColorScope palette={palette} enabled={colorMode}>
+    <GameColorScope palette={palette}>
       <div
         ref={scrollRef}
         className="game-list"

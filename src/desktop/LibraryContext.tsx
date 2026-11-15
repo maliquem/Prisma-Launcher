@@ -11,7 +11,8 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { errorText } from "../data/errors";
 import { keys } from "../data/keys";
-import { useGames, useSetSetting, useSetting } from "../data/queries";
+import { useGame, useGames, useSetSetting, useSetting } from "../data/queries";
+import { COLOR_CHROME_KEY, COLOR_MODE_KEY } from "../data/theme";
 import { useToast } from "../ui/Toast";
 import type { GameSummary, SourceId } from "../data/types";
 import {
@@ -69,6 +70,23 @@ export interface LibraryApi {
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null);
+
+/** Jogo cuja cor as barras usam: no Detalhe, o selecionado; na Grade, o da página aberta. */
+export function useChromeGame(): GameSummary | null {
+  const lib = useLibrary();
+  return lib.mode === "detail" || lib.state.pageOpen ? lib.selectedGame : null;
+}
+
+/** Paleta das barras: a do jogo de `useChromeGame` com "cor do jogo" e a opção ligadas; senão `null`. */
+export function useChromePalette(): readonly string[] | null | undefined {
+  const game = useChromeGame();
+  const mode = useSetting(COLOR_MODE_KEY, "mine").value;
+  const chrome = useSetting(COLOR_CHROME_KEY, "false").value;
+  const on = mode === "game" && chrome === "true";
+  // Mesma consulta da página; mantém a paleta anterior até a nova chegar.
+  const palette = useGame(on && game ? game.id : null, { keepPrevious: true }).data?.palette;
+  return on && game ? palette : null;
+}
 
 export function useLibrary(): LibraryApi {
   const ctx = useContext(LibraryContext);

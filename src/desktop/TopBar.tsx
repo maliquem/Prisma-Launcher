@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { useT } from "../data/i18n";
-import { useLibrary } from "./LibraryContext";
+import { GameColorScope } from "../data/theme";
+import { useChromePalette, useLibrary } from "./LibraryContext";
 import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
 import Segmented from "../ui/Segmented";
@@ -51,6 +52,7 @@ export default function TopBar({ settingsOpen = false }: { settingsOpen?: boolea
   const t = useT();
   const lib = useLibrary();
   const [searchFocused, setSearchFocused] = useState(false);
+  const palette = useChromePalette();
 
   const current = settingsOpen ? null : activeNav(lib.state, SAVED_SORT);
   const searchOpen = searchFocused || lib.state.search !== "";
@@ -63,88 +65,90 @@ export default function TopBar({ settingsOpen = false }: { settingsOpen?: boolea
   }
 
   return (
-    <header className="topbar">
-      <span className="brand">
-        <PrismIcon />
-        {t("nav.brand")}
-      </span>
-
-      <nav className="topnav" aria-label={t("nav.label")}>
-        {NAV.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className="topnav-item"
-            aria-current={current === item ? "page" : undefined}
-            onClick={() => go(item)}
-          >
-            {t(`nav.${item}`)}
-            {current === item && (
-              <motion.span
-                layoutId="topnav-underline"
-                className="topnav-underline"
-                aria-hidden
-                transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
-              />
-            )}
-          </button>
-        ))}
-      </nav>
-
-      <div className="topbar-spacer" />
-
-      <label className="search" data-open={searchOpen} title={`${t("topbar.search")} (/)`}>
-        <span className="search-bg" aria-hidden />
-        <input
-          ref={lib.searchRef}
-          type="text"
-          value={lib.state.search}
-          placeholder={t("topbar.search")}
-          aria-label={t("topbar.searchLabel")}
-          spellCheck={false}
-          onChange={(e) => lib.setSearch(e.target.value)}
-          onFocus={() => setSearchFocused(true)}
-          onBlur={() => setSearchFocused(false)}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.stopPropagation();
-            if (lib.state.search) lib.setSearch("");
-            else e.currentTarget.blur();
-          }}
-        />
-        <span className="search-icon">
-          <SearchIcon />
+    <GameColorScope palette={palette}>
+      <header className="topbar">
+        <span className="brand">
+          <PrismIcon />
+          {t("nav.brand")}
         </span>
-      </label>
 
-      <Segmented
-        label={t("topbar.mode.label")}
-        value={lib.mode}
-        onChange={lib.setMode}
-        options={[
-          { value: "grid", label: t("topbar.mode.grid") },
-          { value: "detail", label: t("topbar.mode.detail") },
-        ]}
-      />
+        <nav className="topnav" aria-label={t("nav.label")}>
+          {NAV.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className="topnav-item"
+              aria-current={current === item ? "page" : undefined}
+              onClick={() => go(item)}
+            >
+              {t(`nav.${item}`)}
+              {current === item && (
+                <motion.span
+                  layoutId="topnav-underline"
+                  className="topnav-underline"
+                  aria-hidden
+                  transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
+                />
+              )}
+            </button>
+          ))}
+        </nav>
 
-      <Button
-        variant="icon"
-        className="icon-button tx-color"
-        aria-label={t("topbar.add")}
-        title={t("topbar.add")}
-        onClick={lib.addGame}
-      >
-        <PlusIcon />
-      </Button>
-      <Button
-        variant="icon"
-        className="icon-button tx-color"
-        aria-label={t("topbar.settings")}
-        title={`${t("topbar.settings")} (Ctrl+,)`}
-        onClick={lib.openSettings}
-      >
-        <GearIcon />
-      </Button>
-    </header>
+        <div className="topbar-spacer" />
+
+        <label className="search" data-open={searchOpen} title={`${t("topbar.search")} (/)`}>
+          <span className="search-bg" aria-hidden />
+          <input
+            ref={lib.searchRef}
+            type="text"
+            value={lib.state.search}
+            placeholder={t("topbar.search")}
+            aria-label={t("topbar.searchLabel")}
+            spellCheck={false}
+            onChange={(e) => lib.setSearch(e.target.value)}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.stopPropagation();
+              if (lib.state.search) lib.setSearch("");
+              else e.currentTarget.blur();
+            }}
+          />
+          <span className="search-icon">
+            <SearchIcon />
+          </span>
+        </label>
+
+        <Segmented
+          label={t("topbar.mode.label")}
+          value={lib.mode}
+          onChange={lib.setMode}
+          options={[
+            { value: "grid", label: t("topbar.mode.grid") },
+            { value: "detail", label: t("topbar.mode.detail") },
+          ]}
+        />
+
+        <Button
+          variant="icon"
+          className="icon-button tx-color"
+          aria-label={t("topbar.add")}
+          title={t("topbar.add")}
+          onClick={lib.addGame}
+        >
+          <PlusIcon />
+        </Button>
+        <Button
+          variant="icon"
+          className="icon-button tx-color"
+          aria-label={t("topbar.settings")}
+          title={`${t("topbar.settings")} (Ctrl+,)`}
+          onClick={lib.openSettings}
+        >
+          <GearIcon />
+        </Button>
+      </header>
+    </GameColorScope>
   );
 }

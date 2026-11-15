@@ -236,6 +236,8 @@
   "settings.colorMode.mine": "My colors",
   "settings.colorMode.game": "The game's palette",
   "settings.colorMode.hint": "On the game page, use the cover's colors instead of yours.",
+  "settings.colorChrome": "Tint the bars with the game's color",
+  "settings.colorChrome.hint": "The Detail mode list and the top bar also change color. Only applies with the game's palette.",
   "settings.refreshLibrary": "REFRESH LIBRARY",
   "settings.refreshLibraryHint": "Looks for new games in the connected stores.",
   "settings.refreshingNow": "Refreshing",

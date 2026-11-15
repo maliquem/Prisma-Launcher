@@ -5,6 +5,7 @@ import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { useSetting } from "../../data/queries";
 import {
+  COLOR_CHROME_KEY,
   COLOR_MODE_KEY,
   CUSTOM_PALETTE,
   DEFAULT_PRESET,
@@ -100,6 +101,7 @@ export default function Appearance() {
   const toneRaw = useSetting(NEUTRAL_TONE_KEY, "neutral").value;
   const tone = NEUTRAL_TONES.find((x) => x === toneRaw) ?? "neutral";
   const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game" ? "game" : "mine";
+  const chrome = useSetting(COLOR_CHROME_KEY, "false").value === "true";
 
   const palette = settings[PALETTE_KEY] ?? "";
   const isCustom = palette === CUSTOM_PALETTE;
@@ -213,6 +215,21 @@ export default function Appearance() {
         hint={t("settings.colorMode.hint")}
         onChange={(v) => save(COLOR_MODE_KEY, v, colorMode)}
       />
+
+      <div className="set-field">
+        <label className="edit-check" data-disabled={colorMode !== "game"}>
+          <input
+            type="checkbox"
+            checked={chrome}
+            disabled={colorMode !== "game"}
+            onChange={(e) =>
+              save(COLOR_CHROME_KEY, e.target.checked ? "true" : "false", chrome ? "true" : "false")
+            }
+          />
+          <span>{t("settings.colorChrome")}</span>
+        </label>
+        <p className="set-hint">{t("settings.colorChrome.hint")}</p>
+      </div>
     </section>
   );
 }
