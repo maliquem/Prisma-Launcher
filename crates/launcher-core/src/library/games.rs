@@ -79,7 +79,8 @@ pub struct Games;
 
 const SELECT: &str = "SELECT g.id, g.source, g.source_id, g.name, g.install_dir, g.launch,
     g.installed, g.hidden, g.favorite, g.added_at, g.last_played, g.metadata_state,
-    COALESCE((SELECT SUM(s.last_seen_at - s.started_at) FROM play_sessions s WHERE s.game_id = g.id), 0)
+    MAX(g.steam_playtime_secs,
+        COALESCE((SELECT SUM(s.last_seen_at - s.started_at) FROM play_sessions s WHERE s.game_id = g.id), 0))
     FROM games g";
 
 fn bad(col: usize, msg: String) -> rusqlite::Error {
@@ -304,6 +305,26 @@ impl Games {
         })
     }
 
+    /// Grava o que a Steam sabe de cada app (`appid -> (última vez, segundos jogados)`) nos
+    /// jogos da Steam: o tempo substitui o anterior; a última vez só avança.
+    pub fn set_steam_stats(
+        db: &Db,
+        stats: &HashMap<String, (Option<i64>, i64)>,
+    ) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            for (appid, (last, secs)) in stats {
+                tx.execute(
+                    "UPDATE games SET steam_playtime_secs = ?2,
+                         last_played = CASE WHEN ?3 > COALESCE(last_played, 0) THEN ?3 ELSE last_played END
+                     WHERE source = 'steam' AND source_id = ?1",
+                    params![appid, secs, last],
+                )?;
+            }
+            tx.commit()
+        })
+    }
+
     pub fn set_flag(db: &Db, id: i64, flag: Flag, on: bool) -> Result<(), DbError> {
         let sql = match flag {
             Flag::Hidden => "UPDATE games SET hidden = ?2 WHERE id = ?1",
@@ -381,6 +402,41 @@ mod tests {
         )
         .unwrap();
         r.added[0]
+    }
+
+    #[test]
+    fn steam_stats_set_playtime_and_only_advance_last_played() {
+        let (db, clock) = setup();
+        let id = insert_one(&db, &clock, "Halo");
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (?1, 100, 160, 160)",
+                [id],
+            )?;
+            c.execute("UPDATE games SET last_played = 5000 WHERE id = ?1", [id])
+        })
+        .unwrap();
+        let stats = |last: Option<i64>, secs: i64| HashMap::from([("1".to_string(), (last, secs))]);
+
+        Games::set_steam_stats(&db, &stats(Some(4000), 3600)).unwrap();
+        let g = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!(g.playtime_secs, 3600, "o maior entre Steam e sessões");
+        assert_eq!(g.last_played, Some(5000), "data mais velha da Steam não volta");
+
+        Games::set_steam_stats(&db, &stats(Some(9000), 30)).unwrap();
+        let g = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!(g.playtime_secs, 60);
+        assert_eq!(g.last_played, Some(9000));
+    }
+
+    #[test]
+    fn steam_stats_keep_never_played_as_none() {
+        let (db, clock) = setup();
+        let id = insert_one(&db, &clock, "Halo");
+        Games::set_steam_stats(&db, &HashMap::from([("1".to_string(), (None, 600))])).unwrap();
+        let g = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!(g.last_played, None);
+        assert_eq!(g.playtime_secs, 600);
     }
 
     #[test]

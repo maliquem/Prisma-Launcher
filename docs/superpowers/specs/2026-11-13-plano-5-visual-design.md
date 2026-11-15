@@ -294,7 +294,7 @@ acima.
 - Os testes existentes (Vitest + Testing Library) continuam passando; os que verificam classes ou textos de HUD que
   saírem são atualizados.
 - A única mudança no núcleo Rust desta parte é a cobertura da paleta (seção 5) e a migração que zera as marcas `[]`.
-  Com isso, a migração desta parte é a V7 (a V6 é `ach_icon_failures`, f5d9fcd) e a da parte B passa a ser a V8.
+  Com isso, a migração desta parte é a V7 (a V6 é `ach_icon_failures`, f5d9fcd) e a da parte B passa a ser a V9 (a V8 guarda o tempo de jogo da Steam, `steam_playtime_secs`).
 - Não há manual do jogador do launcher nem README que descreva a aparência; se algum for criado antes, ele é
   atualizado no mesmo commit.
 

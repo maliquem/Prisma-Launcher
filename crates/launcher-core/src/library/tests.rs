@@ -250,6 +250,7 @@ fn v3_resets_empty_palettes_to_null() {
              INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
              DROP TABLE IF EXISTS art_attempts;
              DROP TABLE IF EXISTS ach_icon_failures;
+             ALTER TABLE games DROP COLUMN steam_playtime_secs;
              PRAGMA user_version = 2;",
         )
         .unwrap();
@@ -280,6 +281,7 @@ fn v3_db_with_palettes(path: &std::path::Path) {
          INSERT INTO media VALUES (1, 'logo', 'a', 'p', NULL, 'h', NULL);
          DROP TABLE IF EXISTS art_attempts;
          DROP TABLE IF EXISTS ach_icon_failures;
+         ALTER TABLE games DROP COLUMN steam_playtime_secs;
              PRAGMA user_version = 3;",
     )
     .unwrap();
@@ -369,10 +371,29 @@ fn v7_resets_empty_marks_and_keeps_palettes() {
     .unwrap();
     drop(c);
     drop(Db::open(&path).unwrap());
-    assert_eq!(version(&path), 7);
+    assert!(version(&path) >= 7);
     assert_eq!(palette_of_kind(&path, "cover"), None);
     assert_eq!(
         palette_of_kind(&path, "background").as_deref(),
         Some(r##"["#a","#b"]"##)
     );
+}
+
+#[test]
+fn v8_adds_steam_playtime_with_zero_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    let c = Connection::open(&path).unwrap();
+    c.execute(
+        "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
+         VALUES ('steam', '1', 'Halo', 'C:/Halo', '{}', 1)",
+        [],
+    )
+    .unwrap();
+    let secs: i64 = c
+        .query_row("SELECT steam_playtime_secs FROM games", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version(&path), 8);
+    assert_eq!(secs, 0);
 }

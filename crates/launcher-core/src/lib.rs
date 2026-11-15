@@ -1076,6 +1076,13 @@ impl Core {
             Err(e) => tracing::warn!("listing manual games failed: {e}"),
         }
         let _ = import_all(&self.db, self.clock.as_ref(), &sources, &self.sink);
+        if let Some(root) = steam_root(self.registry.as_ref())
+            && let Some(account) = active_account(&root)
+            && let Err(e) =
+                Games::set_steam_stats(&self.db, &sources::steam::play_stats(&root, account))
+        {
+            tracing::warn!("tempo de jogo da Steam não gravado: {e}");
+        }
     }
 
     /// Consulta os provedores para os jogos pendentes. Devolve quantos receberam metadados.

@@ -1,9 +1,12 @@
 //! Importação da Steam: lê `libraryfolders.vdf` e os `appmanifest_*.acf` de cada biblioteca.
-//! Também acha a conta ativa em `loginusers.vdf`.
+//! Também acha a conta ativa em `loginusers.vdf` e o tempo de jogo em `localconfig.vdf`.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use keyvalues_parser::Obj;
 
 use super::vdf::{child_objs, child_strs, parse_root, str_value};
 use super::{ImportedGame, LaunchSpec, Source, SourceError, SourceId};
@@ -65,6 +68,57 @@ pub fn active_account(root: &Path) -> Option<u32> {
                 .max_by_key(|u| u.1)
                 .map(|u| u.0)
         })
+}
+
+/// Datas antes disso são marcas da Steam (ex.: `86400`), não a última vez de verdade.
+const MIN_LAST_PLAYED: i64 = 946_684_800; // 2000-01-01
+
+/// Filho objeto pela chave, ignorando maiúsculas (a Steam escreve `valve` e `Valve`).
+fn child<'a>(obj: &'a Obj<'a>, key: &str) -> Option<&'a Obj<'a>> {
+    child_objs(obj)
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v)
+}
+
+/// Última vez e tempo de jogo (segundos) por appid, de
+/// `userdata/{conta}/config/localconfig.vdf` (`Software/Valve/Steam/apps`). Vazio se o
+/// arquivo falta ou é ilegível.
+pub fn play_stats(root: &Path, account: u32) -> HashMap<String, (Option<i64>, i64)> {
+    let file = root
+        .join("userdata")
+        .join(account.to_string())
+        .join("config")
+        .join("localconfig.vdf");
+    let Ok(text) = fs::read_to_string(&file) else {
+        return HashMap::new();
+    };
+    let obj = match parse_root(&text) {
+        Ok(obj) => obj,
+        Err(msg) => {
+            tracing::warn!(file = %file.display(), %msg, "localconfig.vdf ilegível");
+            return HashMap::new();
+        }
+    };
+    let Some(apps) = child(&obj, "Software")
+        .and_then(|o| child(o, "Valve"))
+        .and_then(|o| child(o, "Steam"))
+        .and_then(|o| child(o, "apps"))
+    else {
+        return HashMap::new();
+    };
+    child_objs(apps)
+        .filter_map(|(appid, app)| {
+            appid.parse::<u32>().ok()?;
+            let last = str_value(app, "LastPlayed")
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .filter(|t| *t >= MIN_LAST_PLAYED);
+            let minutes = str_value(app, "Playtime")
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .unwrap_or(0)
+                .max(0);
+            (last.is_some() || minutes > 0).then(|| (appid.to_string(), (last, minutes * 60)))
+        })
+        .collect()
 }
 
 enum Root {

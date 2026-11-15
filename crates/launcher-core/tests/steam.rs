@@ -155,3 +155,49 @@ fn steam_skips_manifest_with_empty_installdir() {
     let games = SteamSource::with_root(root).scan().unwrap();
     assert_eq!(ids(&games), vec!["1145360", "620"]);
 }
+
+#[test]
+fn play_stats_reads_localconfig_minutes_and_skips_bogus_dates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("userdata").join("42").join("config");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("localconfig.vdf"),
+        r#""UserLocalConfigStore"
+{
+	"Software"
+	{
+		"valve"
+		{
+			"Steam"
+			{
+				"apps"
+				{
+					"70"
+					{
+						"LastPlayed"		"1732725787"
+						"playTime"		"1062"
+					}
+					"240"
+					{
+						"LastPlayed"		"86400"
+						"playTime"		"7"
+					}
+					"999"
+					{
+						"cloud"		"x"
+					}
+				}
+			}
+		}
+	}
+}
+"#,
+    )
+    .unwrap();
+    let stats = launcher_core::sources::steam::play_stats(tmp.path(), 42);
+    assert_eq!(stats.len(), 2);
+    assert_eq!(stats["70"], (Some(1_732_725_787), 1062 * 60));
+    assert_eq!(stats["240"], (None, 7 * 60));
+    assert!(launcher_core::sources::steam::play_stats(tmp.path(), 7).is_empty());
+}

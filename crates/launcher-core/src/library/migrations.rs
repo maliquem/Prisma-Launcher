@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -66,6 +66,10 @@ CREATE TABLE ach_icon_failures (url TEXT PRIMARY KEY, failed_at INTEGER NOT NULL
 /// Paleta em duas passadas: a arte "sem cor" (`'[]'`) volta a `NULL` para o backfill recalcular,
 /// agora com a segunda passada que aceita fundos pouco saturados.
 const V7: &str = "UPDATE media SET palette = NULL WHERE palette = '[]';";
+
+/// Tempo de jogo que a Steam registrou (`localconfig.vdf`), em segundos. O tempo mostrado é o
+/// maior entre ele e a soma das sessões do launcher: jogar pelo launcher também conta na Steam.
+const V8: &str = "ALTER TABLE games ADD COLUMN steam_playtime_secs INTEGER NOT NULL DEFAULT 0;";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
     conn.pragma_query_value(None, "user_version", |r| r.get(0))
