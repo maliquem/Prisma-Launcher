@@ -31,7 +31,7 @@ function game(p: Partial<GameSummary>): GameSummary {
     tags: [],
     collections: [],
     coverThumb: null,
-    iconThumb: null,
+    iconThumb: null, genres: [],
     ...p,
   };
 }
@@ -91,6 +91,20 @@ describe("visibleGames", () => {
     expect(run({ tags: ["rpg", "indie"] })).toEqual(["B"]);
     expect(run({ collections: [1] })).toEqual(["A"]);
     expect(run({ needsConfirm: true })).toEqual(["B"]);
+  });
+
+  it("tags também filtram e contam os gêneros dos metadados", () => {
+    const gs = [
+      game({ name: "A", genres: ["RPG", "Ação"] }),
+      game({ name: "B", tags: ["RPG"], genres: ["RPG"] }),
+      game({ name: "C" }),
+    ];
+    const sort = { key: "name", dir: "asc" } as const;
+    const run = (tags: string[]) =>
+      names(visibleGames(gs, state({ sort, filters: { ...emptyFilters(), tags } })));
+    expect(run(["RPG"])).toEqual(["A", "B"]);
+    expect(run(["Ação"])).toEqual(["A"]);
+    expect(filterCounts(gs).tags).toEqual({ RPG: 2, Ação: 1 });
   });
 
   it("ordena com lastPlayed nulo no fim, nas duas direções", () => {

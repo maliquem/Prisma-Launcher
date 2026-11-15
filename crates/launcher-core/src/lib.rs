@@ -160,6 +160,8 @@ pub struct GameSummary {
     pub cover_thumb: Option<PathBuf>,
     /// Miniatura do ícone preferido; sem miniatura, o próprio arquivo do ícone.
     pub icon_thumb: Option<PathBuf>,
+    /// Gêneros dos metadados (provedor preferido), para filtrar a lista.
+    pub genres: Vec<String>,
 }
 
 impl std::ops::Deref for GameSummary {
@@ -975,11 +977,13 @@ impl Core {
     pub fn list_games(&self) -> Result<Vec<GameSummary>, CoreError> {
         let games = Games::list(&self.db)?;
         let mut thumbs = MediaStore::list_thumbs(&self.db)?;
+        let mut genres = MetadataStore::genres_by_game(&self.db)?;
         Ok(games
             .into_iter()
             .map(|game| {
                 let (cover_thumb, icon_thumb) = thumbs.remove(&game.id).unwrap_or_default();
                 GameSummary {
+                    genres: genres.remove(&game.id).unwrap_or_default(),
                     game,
                     cover_thumb,
                     icon_thumb,

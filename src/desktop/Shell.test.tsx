@@ -44,7 +44,7 @@ function game(p: Partial<GameSummary>): GameSummary {
     tags: [],
     collections: [],
     coverThumb: null,
-    iconThumb: null,
+    iconThumb: null, genres: [],
     ...p,
   };
 }
@@ -224,6 +224,16 @@ describe("Shell", () => {
     await screen.findByTestId("settings-page");
     const nav = screen.getByRole("navigation", { name: "Navegação" });
     expect(nav.querySelector("[aria-current]")).toBeNull();
+  });
+
+  it("clicar numa aba do menu sai das configurações", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));
+    await screen.findByTestId("settings-page");
+    const nav = screen.getByRole("navigation", { name: "Navegação" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Favoritos" }));
+    expect(screen.queryByTestId("settings-page")).toBeNull();
+    expect(within(nav).getByRole("button", { name: "Favoritos" })).toHaveAttribute("aria-current", "page");
   });
 
   it("a barra de status mostra Prisma e metadados prontos", async () => {

@@ -15,6 +15,29 @@
   min-width: 0;
   min-height: 0;
 }
+/* Alça entre a lista e a página: arrasta ou setas para mudar a largura. */
+.list-resizer {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 8px;
+  margin: 0 -4px;
+  cursor: col-resize;
+  outline: none;
+  touch-action: none;
+}
+.list-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  background: var(--primary);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-smooth-out), var(--tx-color);
+}
+.list-resizer:hover::after,
+.list-resizer:focus-visible::after,
+.list-resizer[data-dragging="true"]::after {
+  opacity: 1;
+}
 .detail-none {
   margin: 24px;
   font-size: 12px;
@@ -24,8 +47,8 @@
 /* ---- Lista ---- */
 
 .game-list {
-  flex: 0 0 180px;
-  width: 180px;
+  flex: 0 0 var(--list-w, 180px);
+  width: var(--list-w, 180px);
   box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;

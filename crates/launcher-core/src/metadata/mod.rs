@@ -172,16 +172,7 @@ impl MetadataStore {
                 .query_map([game_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect()
         })?;
-        let rank = |provider: &str| -> usize {
-            if preferred.as_deref() == Some(provider) {
-                0
-            } else {
-                match DEFAULT_TEXT_ORDER.iter().position(|p| *p == provider) {
-                    Some(i) => i + 1,
-                    None => DEFAULT_TEXT_ORDER.len() + 1,
-                }
-            }
-        };
+        let rank = |provider: &str| text_rank(preferred.as_deref(), provider);
         let mut best: HashMap<Field, (usize, String, String)> = HashMap::new();
         for (field, provider, value) in rows {
             let Some(field) = Field::parse(&field) else {
@@ -196,6 +187,51 @@ impl MetadataStore {
             }
         }
         Ok(best.into_iter().map(|(f, (_, _, v))| (f, v)).collect())
+    }
+
+    /// Os gêneros de cada jogo, do provedor que `text` escolheria, separados por vírgula
+    /// ou ponto e vírgula. Uma consulta para a biblioteca toda.
+    pub fn genres_by_game(db: &Db) -> Result<HashMap<i64, Vec<String>>, DbError> {
+        let rows: Vec<(i64, String, String, Option<String>)> = db.with(|c| {
+            c.prepare(
+                "SELECT m.game_id, m.provider, m.value, o.value FROM metadata m
+                 LEFT JOIN game_overrides o ON o.game_id = m.game_id AND o.key = 'pref.text'
+                 WHERE m.field = 'genres'",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect()
+        })?;
+        let mut best: HashMap<i64, ((usize, String), String)> = HashMap::new();
+        for (id, provider, value, preferred) in rows {
+            let key = (text_rank(preferred.as_deref(), &provider), provider);
+            if best.get(&id).is_none_or(|(k, _)| key < *k) {
+                best.insert(id, (key, value));
+            }
+        }
+        Ok(best
+            .into_iter()
+            .map(|(id, (_, v))| {
+                let list = v
+                    .split([',', ';'])
+                    .map(str::trim)
+                    .filter(|g| !g.is_empty())
+                    .map(String::from)
+                    .collect();
+                (id, list)
+            })
+            .collect())
+    }
+}
+
+/// Ordem dos provedores de texto: o preferido do jogo, depois `DEFAULT_TEXT_ORDER`, depois o resto.
+fn text_rank(preferred: Option<&str>, provider: &str) -> usize {
+    if preferred == Some(provider) {
+        0
+    } else {
+        match DEFAULT_TEXT_ORDER.iter().position(|p| *p == provider) {
+            Some(i) => i + 1,
+            None => DEFAULT_TEXT_ORDER.len() + 1,
+        }
     }
 }
 
@@ -241,6 +277,20 @@ mod tests {
             MetadataStore::text(&db, id).unwrap()[&Field::Description],
             "da steam"
         );
+    }
+
+    #[test]
+    fn genres_by_game_splits_and_follows_preference() {
+        let (db, id) = db_with_game();
+        let genres = |v: &str| vec![(Field::Genres, v.to_string())];
+        MetadataStore::save_text(&db, id, "steam", &genres("Ação; RPG"), 10).unwrap();
+        MetadataStore::save_text(&db, id, "igdb", &genres("Shooter, Adventure ,"), 10).unwrap();
+        assert_eq!(
+            MetadataStore::genres_by_game(&db).unwrap()[&id],
+            ["Shooter", "Adventure"]
+        );
+        Games::set_override(&db, id, "pref.text", Some("steam")).unwrap();
+        assert_eq!(MetadataStore::genres_by_game(&db).unwrap()[&id], ["Ação", "RPG"]);
     }
 
     #[test]

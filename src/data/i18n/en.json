@@ -88,6 +88,7 @@
   "status.selectedOpen": "{name} · Enter opens · Ctrl+Enter plays",
   "status.selectedOpenOnly": "{name} · Enter opens",
   "list.label": "Game list",
+  "list.resize": "List width",
   "list.installed": "INSTALLED",
   "list.notInstalled": "NOT INSTALLED",
   "detail.none": "Select a game.",

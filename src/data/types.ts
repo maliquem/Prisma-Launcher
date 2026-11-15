@@ -32,6 +32,8 @@ export interface Game {
 export interface GameSummary extends Game {
   coverThumb: string | null;
   iconThumb: string | null;
+  /** Gêneros dos metadados, do provedor preferido. */
+  genres: string[];
 }
 
 export type Field =

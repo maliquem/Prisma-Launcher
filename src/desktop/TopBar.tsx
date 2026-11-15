@@ -48,7 +48,14 @@ function PlusIcon() {
   );
 }
 
-export default function TopBar({ settingsOpen = false }: { settingsOpen?: boolean }) {
+export default function TopBar({
+  settingsOpen = false,
+  onCloseSettings,
+}: {
+  settingsOpen?: boolean;
+  /** As abas também saem das Configurações. */
+  onCloseSettings?: () => void;
+}) {
   const t = useT();
   const lib = useLibrary();
   const [searchFocused, setSearchFocused] = useState(false);
@@ -58,6 +65,7 @@ export default function TopBar({ settingsOpen = false }: { settingsOpen?: boolea
   const searchOpen = searchFocused || lib.state.search !== "";
 
   function go(item: NavItem) {
+    if (settingsOpen) onCloseSettings?.();
     const target = navTarget(item, SAVED_SORT, lib.state.sort);
     lib.clearFilters();
     if (target.filters.favorites) lib.toggleFlag("favorites");

@@ -16,7 +16,7 @@ export interface Filters {
   favorites: boolean;
   /** Mostra só os jogos ocultos. */
   hidden: boolean;
-  /** O jogo precisa ter todas as tags marcadas. */
+  /** O jogo precisa ter todas as tags marcadas (tags dela ou gêneros dos metadados). */
   tags: string[];
   /** O jogo precisa estar em alguma das coleções marcadas. */
   collections: number[];
@@ -130,7 +130,7 @@ function matches(g: GameSummary, q: string, f: Filters): boolean {
   if (f.installed && !g.installed) return false;
   if (f.favorites && !g.favorite) return false;
   if (f.needsConfirm && g.metadataState !== "needs_confirm") return false;
-  if (f.tags.length > 0 && !f.tags.every((t) => g.tags.includes(t))) {
+  if (f.tags.length > 0 && !f.tags.every((t) => g.tags.includes(t) || g.genres.includes(t))) {
     return false;
   }
   if (
@@ -187,7 +187,7 @@ export function filterCounts(games: readonly GameSummary[]): FilterCounts {
     if (g.installed) c.installed += 1;
     if (g.favorite) c.favorites += 1;
     if (g.metadataState === "needs_confirm") c.needsConfirm += 1;
-    for (const t of g.tags) c.tags[t] = (c.tags[t] ?? 0) + 1;
+    for (const t of new Set([...g.tags, ...g.genres])) c.tags[t] = (c.tags[t] ?? 0) + 1;
     for (const id of g.collections) {
       c.collections[id] = (c.collections[id] ?? 0) + 1;
     }

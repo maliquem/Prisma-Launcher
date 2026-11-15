@@ -91,15 +91,20 @@ export default function Filters() {
 
       {tags.length > 0 && (
         <Group title={t("filters.tags")}>
-          {tags.map((tag) => (
-            <Row
-              key={tag}
-              label={tag}
-              count={counts.tags[tag]}
-              active={f.tags.includes(tag)}
-              onClick={() => lib.toggleTag(tag)}
-            />
-          ))}
+          <div className="filter-tags">
+            {tags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                className="filter-tag"
+                aria-pressed={f.tags.includes(tag)}
+                onClick={() => lib.toggleTag(tag)}
+              >
+                {tag}
+                <span className="filter-count">{formatCount(counts.tags[tag])}</span>
+              </button>
+            ))}
+          </div>
         </Group>
       )}
 

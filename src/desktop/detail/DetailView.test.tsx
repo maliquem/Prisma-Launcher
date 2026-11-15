@@ -71,7 +71,7 @@ function makeDetail(p: Partial<GameDetail>): GameDetail {
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null };
+  return { ...d, coverThumb: null, iconThumb: null, genres: [] };
 }
 
 /** Troca a seleção como a lista faria. */
@@ -255,5 +255,18 @@ describe("DetailView: barras com a cor do jogo", () => {
     expect(scopeOf(".topbar")).toHaveAttribute("data-game-color", "off");
     fireEvent.click(screen.getByText("open-1"));
     await waitFor(() => expect(scopeOf(".topbar")).toHaveAttribute("data-game-color", "on"));
+  });
+});
+
+describe("DetailView: largura da lista", () => {
+  it("a alça usa a largura salva e as setas gravam a nova", async () => {
+    store.set("ui.list_width", "300");
+    renderDetail();
+    const handle = await screen.findByRole("separator", { name: "Largura da lista" });
+    await waitFor(() => expect(handle).toHaveAttribute("aria-valuenow", "300"));
+    expect((document.querySelector(".detail-view") as HTMLElement).style.getPropertyValue("--list-w")).toBe("300px");
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    const { setSetting } = await import("../../data/api");
+    expect(setSetting).toHaveBeenCalledWith("ui.list_width", "316");
   });
 });

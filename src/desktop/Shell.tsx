@@ -152,7 +152,7 @@ function ShellInner({
 
   return (
     <div className="shell" data-mode={lib.mode}>
-      <TopBar settingsOpen={settingsOpen} />
+      <TopBar settingsOpen={settingsOpen} onCloseSettings={onCloseSettings} />
       <div className="shell-body">
         {settingsOpen ? (
           <main className="library-area" aria-label={t("settings.title")}>
