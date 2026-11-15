@@ -42,6 +42,15 @@
   align-items: center;
   gap: 10px;
 }
+/* Adicionar jogo: os dois caminhos lado a lado, mesma largura. */
+.add-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.add-buttons > .btn {
+  flex: 1 1 200px;
+}
 .edit-inline > input[type="text"] {
   flex: 1;
 }

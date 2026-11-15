@@ -401,6 +401,21 @@ describe("CandidatesDialog", () => {
 });
 
 describe("AddGameDialog", () => {
+  it("depois do .exe, a escolha de metadados abre para o jogo novo", async () => {
+    picked.exe = "C:\Jogos\a.exe";
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Shell />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Adicionar jogo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "ESCOLHER EXECUTÁVEL" }));
+    expect(await screen.findByTestId("candidates-dialog")).toBeInTheDocument();
+    await waitFor(() => expect(api.metadataCandidates).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(screen.queryByTestId("add-dialog")).toBeNull());
+  });
+
   it("escolher um .exe chama addManualGame", async () => {
     picked.exe = "C:\\Jogos\\a.exe";
     const onClose = vi.fn();

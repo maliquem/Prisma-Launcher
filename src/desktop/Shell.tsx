@@ -30,7 +30,9 @@ function LibraryArea() {
   let body;
   let header = true;
   if (lib.mode === "detail") {
+    // O cabeçalho vai para a coluna da lista; a página do jogo sobe até o topo.
     body = <DetailView />;
+    header = false;
   } else if (lib.state.pageOpen && selectedId !== null) {
     body = <GamePage id={selectedId} onBack={closePage} />;
     header = false;
@@ -99,7 +101,11 @@ function Dialogs({
       {state.add && (
         <AddGameDialog
           onClose={() => setState((s) => ({ ...s, add: false }))}
-          onAdded={select}
+          onAdded={(id) => {
+            select(id);
+            // Busca o jogo pelo nome nos provedores e deixa a usuária escolher o melhor.
+            setState((s) => ({ ...s, candidates: id }));
+          }}
         />
       )}
       </AnimatePresence>

@@ -92,6 +92,31 @@ body,
   transition: var(--tx-color);
 }
 
+/* Barras de rolagem discretas: sem setas nem trilho, polegar fino que some no fundo e acende no
+   hover. Não usar `scrollbar-color`/`scrollbar-width`: com eles o Chromium ignora estas regras. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 14%, transparent) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text) 30%, transparent);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
 /* O escopo da cor do jogo só carrega variáveis; não cria caixa. */
 .game-color-scope {
   display: contents;

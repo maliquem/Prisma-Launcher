@@ -7,22 +7,23 @@ import EmptyLibrary from "../../ui/EmptyLibrary";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import GamePage from "../game/GamePage";
+import LibraryHeader, { SortChip } from "../LibraryHeader";
 import { useLibrary } from "../LibraryContext";
 import GameList from "./GameList";
 import "../game/game.css";
 
 export const LIST_WIDTH_KEY = "ui.list_width";
-const LIST_MIN = 160;
+const LIST_MIN = 240;
 const LIST_MAX = 480;
 const clampWidth = (w: number) => Math.round(Math.min(LIST_MAX, Math.max(LIST_MIN, w)));
 
 /** Largura da lista: a salva, ou a do arrasto em andamento; grava ao soltar. */
 function useListWidth() {
-  const saved = Number(useSetting(LIST_WIDTH_KEY, "220").value);
+  const saved = Number(useSetting(LIST_WIDTH_KEY, "300").value);
   const setSetting = useSetSetting();
   const [dragging, setDragging] = useState<number | null>(null);
   const start = useRef({ x: 0, w: 0 });
-  const width = dragging ?? clampWidth(Number.isFinite(saved) ? saved : 220);
+  const width = dragging ?? clampWidth(Number.isFinite(saved) ? saved : 300);
   const save = (w: number) => setSetting.mutate({ key: LIST_WIDTH_KEY, value: String(clampWidth(w)) });
 
   const handle = {
@@ -52,7 +53,10 @@ function useListWidth() {
   return handle;
 }
 
-/** Modo Detalhe: lista à esquerda (largura ajustável pela alça) e a página do jogo selecionado à direita. */
+/**
+ * Modo Detalhe: coluna à esquerda (cabeçalho, Ordem e lista; largura ajustável pela alça) e a
+ * página do jogo selecionado à direita, desde o topo.
+ */
 export default function DetailView() {
   const t = useT();
   const lib = useLibrary();
@@ -88,7 +92,13 @@ export default function DetailView() {
 
   return (
     <div className="detail-view" style={{ "--list-w": `${list.width}px` } as CSSProperties}>
-      <GameList />
+      <div className="detail-side">
+        <LibraryHeader side />
+        <div className="detail-sort">
+          <SortChip />
+        </div>
+        <GameList />
+      </div>
       <div
         className="list-resizer"
         role="separator"

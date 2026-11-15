@@ -46,14 +46,37 @@
 
 /* ---- Lista ---- */
 
+/* Coluna da esquerda: o topo é o fundo da janela e desce suave até a superfície da lista;
+   a borda também nasce transparente, sem faixa nem linha marcando o começo. */
+.detail-side {
+  flex: 0 0 var(--list-w, 300px);
+  width: var(--list-w, 300px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: linear-gradient(to bottom, var(--bg), var(--surface) 260px);
+  border-right: 1px solid transparent;
+  border-image: linear-gradient(to bottom, transparent, var(--line) 200px) 1;
+}
+.library-header-side {
+  padding: 24px 16px 12px;
+}
+.library-header-side .library-title {
+  flex-wrap: wrap;
+  font-size: 32px;
+}
+.detail-sort {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 16px 10px;
+}
 .game-list {
-  flex: 0 0 var(--list-w, 180px);
-  width: var(--list-w, 180px);
+  flex: 1;
+  min-height: 0;
   box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
   outline: none;
 }
 .list-header {

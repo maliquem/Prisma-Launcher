@@ -6,7 +6,10 @@ import { useAddManualGame } from "../../data/queries";
 import Button from "../../ui/Button";
 import DialogFrame from "./DialogFrame";
 
-/** Adicionar jogo manual: um .exe (com nome opcional) ou a varredura de uma pasta. */
+/**
+ * Adicionar jogo manual: um .exe (com nome opcional) ou a varredura de uma pasta. Depois do
+ * .exe, quem chama abre a escolha de metadados (`onAdded`).
+ */
 export default function AddGameDialog({
   onClose,
   onAdded,
@@ -91,13 +94,14 @@ export default function AddGameDialog({
 
   return (
     <DialogFrame title={t("add.title")} onClose={onClose} wide testId="add-dialog">
+      <div className="edit-form">
       <div className="edit-field">
         <label className="mono" htmlFor="add-name">
           {t("add.name")}
         </label>
         <input id="add-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
-      <div className="edit-inline">
+      <div className="add-buttons">
         <Button className="edit-btn edit-primary" disabled={busy} onClick={() => void pickOne()}>
           {t("add.pickExe")}
         </Button>
@@ -141,6 +145,7 @@ export default function AddGameDialog({
           {error}
         </p>
       )}
+      </div>
     </DialogFrame>
   );
 }
