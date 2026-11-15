@@ -1,5 +1,8 @@
 # Prisma Launcher: direção visual "Telemetria"
 
+> **Substituída na aparência** pela spec do Plano 5 (`2026-11-13-plano-5-visual-design.md`, direção C, "noite
+> editorial"). Esta fica como histórico; onde as duas divergem, vale a do Plano 5.
+
 Data: 2026-11-11. Complementa a spec principal (`2026-11-10-prisma-launcher-design.md`, seção 2, "Direção visual",
 e seção 8, "Interface"). Onde as duas falam da mesma tela, a estrutura vem da spec principal e a aparência vem desta.
 
