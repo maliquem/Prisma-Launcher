@@ -268,6 +268,7 @@ function EditForm({
   const [restoreName, setRestoreName] = useState(false);
   const [prefText, setPrefText] = useState(game.overrides["pref.text"] ?? "");
   const [prefArt, setPrefArt] = useState(game.overrides["pref.art"] ?? "");
+  const [steamSync, setSteamSync] = useState(game.overrides["steam.sync"] === undefined);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -312,6 +313,9 @@ function EditForm({
       }
       if (prefArt !== (game.overrides["pref.art"] ?? "")) {
         await setOverride.mutateAsync({ id: game.id, key: "pref.art", value: prefArt || null });
+      }
+      if (steamSync !== (game.overrides["steam.sync"] === undefined)) {
+        await setOverride.mutateAsync({ id: game.id, key: "steam.sync", value: steamSync ? null : "off" });
       }
       onClose();
     } catch (e) {
@@ -471,6 +475,23 @@ function EditForm({
           </select>
         </div>
       </div>
+
+      {game.source === "steam" && (
+        <div className="edit-field">
+          <label className="edit-check">
+            <input
+              type="checkbox"
+              checked={steamSync}
+              aria-describedby="edit-steam-sync-hint"
+              onChange={(e) => setSteamSync(e.target.checked)}
+            />
+            <span>{t("edit.steamSync")}</span>
+          </label>
+          <p id="edit-steam-sync-hint" className="dialog-note">
+            {t("edit.steamSyncHint")}
+          </p>
+        </div>
+      )}
 
       <TagsField game={game} onError={onError} />
       <CollectionsField game={game} onError={onError} />

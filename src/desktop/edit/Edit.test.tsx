@@ -126,6 +126,27 @@ describe("EditDialog", () => {
     expect(api.setOverride).toHaveBeenCalledWith(1, "name", null);
   });
 
+  it("desmarcar a sincronização com a Steam grava steam.sync=off; marcar de novo remove", async () => {
+    const onClose = vi.fn();
+    wrap(<EditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    const box = await screen.findByRole("checkbox", { name: /Sincronizar tempo de jogo/ });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.setOverride).toHaveBeenCalledWith(1, "steam.sync", "off");
+  });
+
+  it("jogo com a sincronização desligada abre desmarcado; só jogos da Steam têm a opção", async () => {
+    detail = makeDetail({ overrides: { "steam.sync": "off" } });
+    wrap(<EditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    const box = await screen.findByRole("checkbox", { name: /Sincronizar tempo de jogo/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.setOverride).toHaveBeenCalledWith(1, "steam.sync", null));
+  });
+
   it("nada muda, nada é gravado", async () => {
     const onClose = vi.fn();
     wrap(<EditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);

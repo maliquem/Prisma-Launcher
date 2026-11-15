@@ -193,6 +193,8 @@
   "edit.delete": "DELETE",
   "edit.favorite": "Favorite",
   "edit.hidden": "Hidden",
+  "edit.steamSync": "Sync playtime and last played with Steam",
+  "edit.steamSyncHint": "When off, only sessions started from the launcher count.",
   "edit.chooseMetadata": "CHOOSE METADATA",
   "candidates.title": "Choose metadata",
   "candidates.intro": "Which one is the game? Your choice applies to text and art.",

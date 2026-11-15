@@ -306,7 +306,8 @@ impl Games {
     }
 
     /// Grava o que a Steam sabe de cada app (`appid -> (última vez, segundos jogados)`) nos
-    /// jogos da Steam: o tempo substitui o anterior; a última vez só avança.
+    /// jogos da Steam: o tempo substitui o anterior; a última vez só avança. Jogo com a edição
+    /// `steam.sync` (desligado) fica de fora.
     pub fn set_steam_stats(
         db: &Db,
         stats: &HashMap<String, (Option<i64>, i64)>,
@@ -317,11 +318,26 @@ impl Games {
                 tx.execute(
                     "UPDATE games SET steam_playtime_secs = ?2,
                          last_played = CASE WHEN ?3 > COALESCE(last_played, 0) THEN ?3 ELSE last_played END
-                     WHERE source = 'steam' AND source_id = ?1",
+                     WHERE source = 'steam' AND source_id = ?1
+                       AND NOT EXISTS (SELECT 1 FROM game_overrides o
+                                       WHERE o.game_id = games.id AND o.key = 'steam.sync')",
                     params![appid, secs, last],
                 )?;
             }
             tx.commit()
+        })
+    }
+
+    /// Esquece o que veio da Steam: tempo zerado e última vez de volta à última sessão do launcher.
+    pub fn clear_steam_stats(db: &Db, id: i64) -> Result<(), DbError> {
+        db.with(|c| {
+            c.execute(
+                "UPDATE games SET steam_playtime_secs = 0,
+                     last_played = (SELECT MAX(s.last_seen_at) FROM play_sessions s WHERE s.game_id = ?1)
+                 WHERE id = ?1",
+                [id],
+            )?;
+            Ok(())
         })
     }
 
@@ -427,6 +443,29 @@ mod tests {
         let g = Games::get(&db, id).unwrap().unwrap();
         assert_eq!(g.playtime_secs, 60);
         assert_eq!(g.last_played, Some(9000));
+    }
+
+    #[test]
+    fn steam_sync_off_skips_the_game_and_clear_restores_launcher_values() {
+        let (db, clock) = setup();
+        let id = insert_one(&db, &clock, "Halo");
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (?1, 100, 160, 160)",
+                [id],
+            )
+        })
+        .unwrap();
+        let stats = HashMap::from([("1".to_string(), (Some(9000), 3600))]);
+        Games::set_steam_stats(&db, &stats).unwrap();
+        Games::set_override(&db, id, "steam.sync", Some("off")).unwrap();
+        Games::clear_steam_stats(&db, id).unwrap();
+        let g = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!((g.playtime_secs, g.last_played), (60, Some(160)));
+
+        Games::set_steam_stats(&db, &stats).unwrap();
+        let g = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!((g.playtime_secs, g.last_played), (60, Some(160)), "desligado não sincroniza");
     }
 
     #[test]

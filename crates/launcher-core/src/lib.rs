@@ -394,6 +394,7 @@ fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
         }
         "pref.text" => Some(&TEXT_PROVIDERS),
         "pref.art" => Some(&ART_PROVIDERS),
+        "steam.sync" => Some(&["off"]),
         _ => return invalid(format!("unknown override key {key}")),
     };
     match (allowed, value) {
@@ -1076,13 +1077,7 @@ impl Core {
             Err(e) => tracing::warn!("listing manual games failed: {e}"),
         }
         let _ = import_all(&self.db, self.clock.as_ref(), &sources, &self.sink);
-        if let Some(root) = steam_root(self.registry.as_ref())
-            && let Some(account) = active_account(&root)
-            && let Err(e) =
-                Games::set_steam_stats(&self.db, &sources::steam::play_stats(&root, account))
-        {
-            tracing::warn!("tempo de jogo da Steam não gravado: {e}");
-        }
+        self.sync_steam_stats();
     }
 
     /// Consulta os provedores para os jogos pendentes. Devolve quantos receberam metadados.
@@ -1108,13 +1103,32 @@ impl Core {
     }
 
     /// Edições aceitas: `name`, `launch` (um `LaunchSpec` em JSON), `pref.text`
-    /// (`igdb`, `steam`, `gog`) e `pref.art` (`steam_local`, `steamgriddb`, `igdb`).
+    /// (`igdb`, `steam`, `gog`), `pref.art` (`steam_local`, `steamgriddb`, `igdb`) e
+    /// `steam.sync` (`off`: tempo e última vez deixam de vir da Steam).
     /// `value = None` remove a edição.
     pub fn set_override(&self, id: i64, key: &str, value: Option<&str>) -> Result<(), CoreError> {
         let key = non_blank(key, "override key")?;
         check_override(key, value)?;
         self.game(id)?;
-        Ok(Games::set_override(&self.db, id, key, value)?)
+        Games::set_override(&self.db, id, key, value)?;
+        if key == "steam.sync" {
+            match value {
+                Some(_) => Games::clear_steam_stats(&self.db, id)?,
+                None => self.sync_steam_stats(),
+            }
+        }
+        Ok(())
+    }
+
+    /// Tempo e última vez da Steam (`localconfig.vdf` da conta ativa) nos jogos da Steam.
+    fn sync_steam_stats(&self) {
+        if let Some(root) = steam_root(self.registry.as_ref())
+            && let Some(account) = active_account(&root)
+            && let Err(e) =
+                Games::set_steam_stats(&self.db, &sources::steam::play_stats(&root, account))
+        {
+            tracing::warn!("tempo de jogo da Steam não gravado: {e}");
+        }
     }
 
     /// Adiciona (ou reencontra) um jogo manual e devolve o id. Os outros jogos manuais

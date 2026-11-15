@@ -193,6 +193,8 @@
   "edit.delete": "APAGAR",
   "edit.favorite": "Favorito",
   "edit.hidden": "Oculto",
+  "edit.steamSync": "Sincronizar tempo de jogo e última vez com a Steam",
+  "edit.steamSyncHint": "Desligado, contam só as sessões abertas pelo launcher.",
   "edit.chooseMetadata": "ESCOLHER METADADOS",
   "candidates.title": "Escolher metadados",
   "candidates.intro": "Qual destes é o jogo? A escolha vale para texto e arte.",
