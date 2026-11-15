@@ -10,6 +10,10 @@ const SAMPLE_SIZE: u32 = 64;
 const MAX_BOXES: usize = 16;
 /// Fração mínima dos pixels opacos para um grupo valer.
 const MIN_POPULATION: f32 = 0.02;
+/// Segunda passada, só quando a primeira não acha cor: croma e população mínimos afrouxados.
+/// Abaixo deste croma a arte é cinza de verdade e fica sem paleta.
+pub const RELAXED_CHROMA: f32 = 0.03;
+pub const RELAXED_POPULATION: f32 = 0.005;
 /// Separação mínima de matiz, em graus, entre as cores escolhidas.
 const MIN_HUE_GAP: f32 = 30.0;
 /// Pixels com alfa abaixo disto são ignorados.
@@ -35,20 +39,39 @@ pub fn extract(bytes: &[u8]) -> Option<Palette> {
     }
     let total = pixels.len() as f32;
 
-    let mut candidates: Vec<(f32, [u8; 3], f32)> = median_cut(pixels)
+    // (população, cor média, croma, matiz) de cada grupo, do mais populoso ao menos.
+    let mut groups: Vec<(f32, [u8; 3], f32, f32)> = median_cut(pixels)
         .into_iter()
-        .filter_map(|b| {
-            let population = b.len() as f32 / total;
+        .map(|b| {
             let mean = mean(&b);
             let (chroma, hue) = oklch(mean);
-            (chroma >= MIN_CHROMA && population >= MIN_POPULATION)
-                .then_some((population, mean, hue))
+            (b.len() as f32 / total, mean, chroma, hue)
         })
         .collect();
-    candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+    groups.sort_by(|a, b| b.0.total_cmp(&a.0));
 
+    let mut picked = pick(&groups, MIN_CHROMA, MIN_POPULATION);
+    if picked.is_empty() {
+        picked = pick(&groups, RELAXED_CHROMA, RELAXED_POPULATION);
+    }
+    if picked.is_empty() {
+        return None;
+    }
+    let hex = |&([r, g, b], _): &([u8; 3], f32)| format!("#{r:02x}{g:02x}{b:02x}");
+    Some(Palette(picked.iter().map(hex).collect()))
+}
+
+/// Até três cores dos grupos que passam nos limites, com matizes separados por `MIN_HUE_GAP`.
+fn pick(
+    groups: &[(f32, [u8; 3], f32, f32)],
+    min_chroma: f32,
+    min_population: f32,
+) -> Vec<([u8; 3], f32)> {
     let mut picked: Vec<([u8; 3], f32)> = Vec::new();
-    for (_, color, hue) in candidates {
+    for &(population, color, chroma, hue) in groups {
+        if chroma < min_chroma || population < min_population {
+            continue;
+        }
         if picked
             .iter()
             .all(|&(_, h)| hue_distance(hue, h) >= MIN_HUE_GAP)
@@ -59,11 +82,7 @@ pub fn extract(bytes: &[u8]) -> Option<Palette> {
             }
         }
     }
-    if picked.is_empty() {
-        return None;
-    }
-    let hex = |&([r, g, b], _): &([u8; 3], f32)| format!("#{r:02x}{g:02x}{b:02x}");
-    Some(Palette(picked.iter().map(hex).collect()))
+    picked
 }
 
 /// Divide repetidamente o grupo de maior amplitude num canal, na mediana, até `MAX_BOXES`.
@@ -246,6 +265,17 @@ mod tests {
     fn three_colors_still_three() {
         let p = extract(&bands(&[(RED, 50), (TEAL, 30), (GOLD, 20)])).unwrap();
         assert_eq!(p.0.len(), 3);
+    }
+
+    #[test]
+    fn low_chroma_background_uses_second_pass() {
+        // Fundo escuro e pouco saturado: nada passa na primeira passada; a segunda acha o azul.
+        let dark = [0x20, 0x26, 0x2c, 255];
+        let slate = [0x5a, 0x6f, 0x86, 255];
+        let p = extract(&bands(&[(dark, 90), (slate, 10)])).unwrap();
+        assert_close(&p.0[0], [0x5a, 0x6f, 0x86]);
+        assert!(oklch([0x5a, 0x6f, 0x86]).0 >= RELAXED_CHROMA);
+        assert!(RELAXED_POPULATION < MIN_POPULATION && RELAXED_CHROMA < MIN_CHROMA);
     }
 
     #[test]

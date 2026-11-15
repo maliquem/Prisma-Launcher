@@ -352,3 +352,27 @@ fn v4_is_idempotent() {
         Some(r##"["#a","#b"]"##)
     );
 }
+
+#[test]
+fn v7_resets_empty_marks_and_keeps_palettes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    v3_db_with_palettes(&path);
+    // Volta a marca "sem cor" e põe o banco na V6, como estava antes da segunda passada.
+    let c = Connection::open(&path).unwrap();
+    c.execute_batch(
+        "UPDATE media SET palette = '[]' WHERE kind = 'cover';
+         CREATE TABLE art_attempts (game_id INTEGER, kind TEXT, provider TEXT, tried_at INTEGER);
+         CREATE TABLE ach_icon_failures (url TEXT PRIMARY KEY, failed_at INTEGER NOT NULL);
+         PRAGMA user_version = 6;",
+    )
+    .unwrap();
+    drop(c);
+    drop(Db::open(&path).unwrap());
+    assert_eq!(version(&path), 7);
+    assert_eq!(palette_of_kind(&path, "cover"), None);
+    assert_eq!(
+        palette_of_kind(&path, "background").as_deref(),
+        Some(r##"["#a","#b"]"##)
+    );
+}

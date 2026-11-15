@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -62,6 +62,10 @@ CREATE TABLE art_attempts (game_id INTEGER NOT NULL REFERENCES games(id) ON DELE
 pub(super) const V6: &str = "
 CREATE TABLE ach_icon_failures (url TEXT PRIMARY KEY, failed_at INTEGER NOT NULL);
 ";
+
+/// Paleta em duas passadas: a arte "sem cor" (`'[]'`) volta a `NULL` para o backfill recalcular,
+/// agora com a segunda passada que aceita fundos pouco saturados.
+const V7: &str = "UPDATE media SET palette = NULL WHERE palette = '[]';";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
     conn.pragma_query_value(None, "user_version", |r| r.get(0))
