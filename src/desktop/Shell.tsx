@@ -19,6 +19,7 @@ import StatusBar from "./StatusBar";
 import LibraryHeader from "./LibraryHeader";
 import AdvancedSearch from "./AdvancedSearch";
 import TopBar, { type ShellPage } from "./TopBar";
+import UpdateWatcher from "./UpdateDialog";
 import AchievementsPage from "./achievements/AchievementsPage";
 import "./shell.css";
 
@@ -245,6 +246,7 @@ export default function Shell({
         >
           <ShellInner page={page} onPage={setPage} />
           <Dialogs state={dialogs} setState={setDialogs} />
+          <UpdateWatcher />
           <AnimatePresence>{closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}</AnimatePresence>
         </LibraryProvider>
       </ToastProvider>

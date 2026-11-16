@@ -1,4 +1,6 @@
 import { useState } from "react";
+import * as api from "../../data/api";
+import { guideUrl } from "../../data/guide";
 import { useT } from "../../data/i18n";
 import Button from "../../ui/Button";
 import { WELCOME_DONE_KEY } from "../settings/General";
@@ -50,6 +52,9 @@ export default function Welcome() {
       <footer className="welcome-nav">
         <Button variant="ghost" onClick={finish}>
           {t("welcome.skipAll")}
+        </Button>
+        <Button variant="ghost" onClick={() => void api.openExternal(guideUrl())}>
+          {t("common.guide")}
         </Button>
         <span className="welcome-spacer" />
         {i > 0 && (

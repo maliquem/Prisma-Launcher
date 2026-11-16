@@ -32,6 +32,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
     "publisher": "maliquem",
     "shortDescription": "Biblioteca de jogos de todas as lojas, com o Prisma",
     "windows": {
@@ -48,5 +49,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/maliquem/Prisma-Launcher/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

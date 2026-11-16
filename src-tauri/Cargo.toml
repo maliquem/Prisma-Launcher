@@ -27,6 +27,8 @@ serde_json = { workspace = true }
 launcher-core = { path = "../crates/launcher-core" }
 tracing = { workspace = true }
 tracing-appender = { workspace = true }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true }

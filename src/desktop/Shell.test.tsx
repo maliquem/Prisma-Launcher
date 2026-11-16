@@ -10,6 +10,8 @@ let games: GameSummary[] = [];
 let lists: SmartList[] = [];
 let prisma: PrismaStatus = { installed: true, connected: true, appVersion: "0.14", caps: [] };
 
+// A busca de atualização na abertura tem teste próprio (UpdateDialog.test).
+vi.mock("./UpdateDialog", () => ({ default: () => null }));
 vi.mock("../data/api", () => ({
   listGames: vi.fn(async () => games),
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),

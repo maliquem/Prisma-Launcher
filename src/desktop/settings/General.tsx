@@ -1,3 +1,9 @@
+import { useState } from "react";
+import * as api from "../../data/api";
+import { guideUrl } from "../../data/guide";
+import { AUTO_CHECK_KEY, checkNow, setPendingUpdate } from "../../data/updates";
+import { useToast } from "../../ui/Toast";
+import { errorText } from "../../data/errors";
 import { getLang, LANGS, setLang, useT } from "../../data/i18n";
 import { useSetting } from "../../data/queries";
 import { START_FULLSCREEN_KEY } from "../../data/screenMode";
@@ -13,7 +19,6 @@ export const TRAY_KEY = "tray.on_launch";
 /** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
 export const GENERAL_OPTIONS = { lang: LANGS, onClose: ON_CLOSE_VALUES, startFullscreen: ["0", "1"] } as const;
 
-export const AUTO_UPDATE_KEY = "updates.auto_check";
 export const WELCOME_DONE_KEY = "welcome.done";
 
 /** Idioma: troca a tela na hora. Também na boas-vindas. */
@@ -67,17 +72,47 @@ export function StartFullscreenChoice() {
 export function AutoUpdateCheck() {
   const t = useT();
   const save = useSave();
-  const on = useSetting(AUTO_UPDATE_KEY, "true").value !== "false";
+  const on = useSetting(AUTO_CHECK_KEY, "true").value !== "false";
   return (
     <div className="set-field">
       <label className="edit-check">
         <input
           type="checkbox"
           checked={on}
-          onChange={(e) => save(AUTO_UPDATE_KEY, e.target.checked ? "true" : "false", on ? "true" : "false")}
+          onChange={(e) => save(AUTO_CHECK_KEY, e.target.checked ? "true" : "false", on ? "true" : "false")}
         />
         <span>{t("settings.autoUpdate")}</span>
       </label>
+    </div>
+  );
+}
+
+/** "Procurar agora": abre o diálogo da atualização ou avisa que já está na mais nova. */
+function CheckUpdatesNow() {
+  const t = useT();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="set-row">
+      <Button
+        className="edit-btn"
+        variant="outline"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            const found = await checkNow();
+            if (found) setPendingUpdate(found);
+            else toast.show(t("update.upToDate"));
+          } catch (e) {
+            toast.show(errorText(e), { tone: "error" });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? t("update.checking") : t("update.checkNow")}
+      </Button>
     </div>
   );
 }
@@ -116,6 +151,7 @@ export default function General() {
       <Autostart />
 
       <AutoUpdateCheck />
+      <CheckUpdatesNow />
 
       <CapturesFolder />
 
@@ -123,6 +159,9 @@ export default function General() {
         <div className="set-row">
           <Button className="edit-btn" onClick={() => save(WELCOME_DONE_KEY, "false", "true")}>
             {t("settings.openWelcome")}
+          </Button>
+          <Button className="edit-btn" variant="outline" onClick={() => void api.openExternal(guideUrl())}>
+            {t("common.guide")}
           </Button>
         </div>
       </div>
