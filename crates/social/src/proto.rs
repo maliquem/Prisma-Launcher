@@ -1,0 +1,118 @@
+//! Os quadros trocados entre launchers: JSON com prefixo u32 big-endian, um quadro por stream.
+
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+use crate::SocialError;
+
+/// O ALPN da parte social: outro programa iroh não fala com a gente por engano.
+pub const ALPN: &[u8] = b"prisma-launcher/social/1";
+/// Maior quadro aceito (o avatar em base64 é o maior).
+pub const MAX_FRAME: u32 = 256 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Status {
+    Online,
+    Away,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteBody {
+    pub link: String,
+    pub game: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "t")]
+pub enum Frame {
+    Hello { name: String, avatar_hash: Option<String> },
+    Avatar { png_b64: String },
+    FriendRequest { name: String, relay: Option<String> },
+    FriendAccept { name: String },
+    FriendRemove,
+    Presence { status: Status, game: Option<String>, since: Option<i64>, voice: Option<String> },
+    Typing { conv: String },
+    Msg { id: String, conv: String, at: i64, text: String, invite: Option<InviteBody> },
+    Ack { id: String },
+    GroupInvite { conv: String, name: String, owner: String, members: Vec<String> },
+    GroupMembers { conv: String, members: Vec<String> },
+    GroupLeave { conv: String },
+}
+
+pub async fn write_frame<W: AsyncWrite + Unpin>(w: &mut W, f: &Frame) -> Result<(), SocialError> {
+    let body = serde_json::to_vec(f).map_err(|e| SocialError::Net(e.to_string()))?;
+    if body.len() > MAX_FRAME as usize {
+        return Err(SocialError::Net("quadro grande demais".into()));
+    }
+    let net = |e: std::io::Error| SocialError::Net(e.to_string());
+    w.write_all(&(body.len() as u32).to_be_bytes()).await.map_err(net)?;
+    w.write_all(&body).await.map_err(net)?;
+    w.flush().await.map_err(net)
+}
+
+/// `None` quando o outro lado fechou o stream antes de um quadro.
+pub async fn read_frame<R: AsyncRead + Unpin>(r: &mut R) -> Result<Option<Frame>, SocialError> {
+    let mut len = [0u8; 4];
+    match r.read_exact(&mut len).await {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(e) => return Err(SocialError::Net(e.to_string())),
+    }
+    let len = u32::from_be_bytes(len);
+    // Confere antes de alocar: um prefixo mentiroso não reserva memória.
+    if len > MAX_FRAME {
+        return Err(SocialError::Net(format!("quadro de {len} bytes passa do limite")));
+    }
+    let mut body = vec![0u8; len as usize];
+    r.read_exact(&mut body).await.map_err(|e| SocialError::Net(e.to_string()))?;
+    serde_json::from_slice(&body).map(Some).map_err(|e| SocialError::Net(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all() -> Vec<Frame> {
+        vec![
+            Frame::Hello { name: "Ana".into(), avatar_hash: Some("ab".into()) },
+            Frame::Avatar { png_b64: "iVBOR".into() },
+            Frame::FriendRequest { name: "Ana".into(), relay: None },
+            Frame::FriendAccept { name: "Bia".into() },
+            Frame::FriendRemove,
+            Frame::Presence { status: Status::Away, game: Some("Hades".into()), since: Some(1), voice: None },
+            Frame::Typing { conv: "c".into() },
+            Frame::Msg {
+                id: "m".into(),
+                conv: "c".into(),
+                at: 5,
+                text: "oi".into(),
+                invite: Some(InviteBody { link: "prisma://x".into(), game: None }),
+            },
+            Frame::Ack { id: "m".into() },
+            Frame::GroupInvite { conv: "g".into(), name: "Turma".into(), owner: "A".into(), members: vec!["A".into()] },
+            Frame::GroupMembers { conv: "g".into(), members: vec![] },
+            Frame::GroupLeave { conv: "g".into() },
+        ]
+    }
+
+    #[tokio::test]
+    async fn frame_json_roundtrip() {
+        let (mut a, mut b) = tokio::io::duplex(1 << 20);
+        for f in all() {
+            write_frame(&mut a, &f).await.unwrap();
+            assert_eq!(read_frame(&mut b).await.unwrap(), Some(f));
+        }
+        drop(a);
+        assert_eq!(read_frame(&mut b).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn oversized_frame_is_error() {
+        let (mut a, mut b) = tokio::io::duplex(64);
+        a.write_all(&(1u32 << 20).to_be_bytes()).await.unwrap();
+        assert!(read_frame(&mut b).await.is_err());
+        let big = Frame::Avatar { png_b64: "x".repeat(MAX_FRAME as usize) };
+        assert!(write_frame(&mut a, &big).await.is_err());
+    }
+}

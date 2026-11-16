@@ -3,6 +3,7 @@
 pub mod code;
 pub mod identity;
 pub mod link;
+pub mod proto;
 pub mod store;
 
 pub use identity::Identity;
