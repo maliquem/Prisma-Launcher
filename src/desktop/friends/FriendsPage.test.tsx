@@ -1,0 +1,124 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { handleSocialEvent, resetSocialState, setSelf } from "../../data/social/events";
+import type { Conversation, Friend, PresenceView } from "../../data/social/types";
+
+const api = vi.hoisted(() => ({
+  socialStatus: vi.fn(),
+  socialEnable: vi.fn(),
+  socialFriends: vi.fn(),
+  socialPresence: vi.fn(),
+  socialConversations: vi.fn(),
+  socialMyCode: vi.fn(),
+  socialAdd: vi.fn(),
+  socialAnswer: vi.fn(),
+  socialAnswerGroup: vi.fn(),
+  socialMessages: vi.fn(),
+  socialSend: vi.fn(),
+  socialTyping: vi.fn(),
+  socialInvitePrisma: vi.fn(),
+  socialOpenInvite: vi.fn(),
+  socialCreateGroup: vi.fn(),
+}));
+vi.mock("../../data/social/api", () => api);
+vi.mock("../../data/queries", () => ({ usePrisma: () => ({ data: { installed: false } }) }));
+
+import FriendsPage from "./FriendsPage";
+import { FriendsNavButton } from "./FriendsNav";
+import { AddFriend } from "../../social/AddFriend";
+
+const friend = (nodeId: string, name: string, lastSeen: number | null = null): Friend => ({
+  nodeId,
+  name,
+  avatar: null,
+  relay: null,
+  state: "friend",
+  lastSeen,
+});
+const on = (game: string | null = null): PresenceView => ({ online: true, game, since: null, voice: null });
+const direct = (id: string, peer: string): Conversation => ({
+  id,
+  kind: "direct",
+  name: "",
+  owner: null,
+  members: ["me", peer],
+});
+
+function wrap(ui: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return { qc, ...render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>) };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetSocialState();
+  api.socialStatus.mockResolvedValue({ enabled: true, nodeId: "me", name: "Jael" });
+  api.socialFriends.mockResolvedValue([
+    friend("ana", "Ana"),
+    friend("bia", "Bia", 100),
+    friend("leo", "Leo"),
+  ]);
+  api.socialPresence.mockResolvedValue({ ana: on("Hades"), leo: on() });
+  api.socialConversations.mockResolvedValue([direct("c-ana", "ana"), direct("c-bia", "bia"), direct("c-leo", "leo")]);
+  api.socialMessages.mockResolvedValue([]);
+  api.socialMyCode.mockResolvedValue({
+    code: "K7QM-2XR4",
+    expiresAt: Date.now() / 1000 + 1800,
+    link: "prisma-launcher://add/abc",
+    qrSvg: "<svg></svg>",
+  });
+  api.socialAdd.mockResolvedValue(undefined);
+  api.socialEnable.mockResolvedValue(undefined);
+});
+
+describe("página Amigos", () => {
+  it("friends_grouped_by_presence", async () => {
+    wrap(<FriendsPage />);
+    const online = await screen.findByRole("group", { name: /online/i });
+    const offline = screen.getByRole("group", { name: /offline/i });
+    await waitFor(() => expect(within(online).getByText("Ana")).toBeTruthy());
+    expect(within(online).getByText("Leo")).toBeTruthy();
+    expect(within(online).getByText(/Hades/)).toBeTruthy();
+    expect(within(offline).getByText("Bia")).toBeTruthy();
+    expect(within(offline).queryByText("Ana")).toBeNull();
+  });
+
+  it("add_friend_accepts_code_or_link", async () => {
+    wrap(<AddFriend />);
+    expect(await screen.findByText("K7QM-2XR4")).toBeTruthy();
+    const box = screen.getByRole("textbox", { name: /code or link/i });
+    for (const input of ["AB12-CD34", "prisma-launcher://add/xyz"]) {
+      fireEvent.change(box, { target: { value: `  ${input} ` } });
+      fireEvent.click(screen.getByRole("button", { name: /^add$/i }));
+      await waitFor(() => expect(api.socialAdd).toHaveBeenLastCalledWith(input));
+    }
+    expect(api.socialAdd).toHaveBeenCalledTimes(2);
+  });
+
+  it("first_run_asks_name", async () => {
+    api.socialStatus.mockResolvedValue({ enabled: false, nodeId: null, name: "" });
+    wrap(<FriendsPage />);
+    const name = await screen.findByRole("textbox", { name: /nickname/i });
+    expect(screen.getByText(/relay/i)).toBeTruthy();
+    expect(api.socialFriends).not.toHaveBeenCalled();
+    fireEvent.change(name, { target: { value: "Jael" } });
+    fireEvent.click(screen.getByRole("button", { name: /turn on social/i }));
+    await waitFor(() => expect(api.socialEnable).toHaveBeenCalledWith("Jael"));
+  });
+
+  it("topbar_shows_unread", () => {
+    const qc = new QueryClient();
+    setSelf("me");
+    render(<FriendsNavButton active={false} onClick={() => {}} />);
+    expect(screen.getByRole("button", { name: /friends/i }).textContent).not.toMatch(/\d/);
+    handleSocialEvent(qc, { type: "message", conv: "c-ana", id: "m1", author: "ana" });
+    handleSocialEvent(qc, { type: "message", conv: "c-bia", id: "m2", author: "bia" });
+    // A minha não conta.
+    handleSocialEvent(qc, { type: "message", conv: "c-bia", id: "m3", author: "me" });
+    return waitFor(() =>
+      expect(screen.getByRole("button", { name: /friends/i }).textContent).toMatch(/2/),
+    );
+  });
+});

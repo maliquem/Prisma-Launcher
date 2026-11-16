@@ -19,6 +19,7 @@ import StatusBar from "./StatusBar";
 import LibraryHeader from "./LibraryHeader";
 import AdvancedSearch from "./AdvancedSearch";
 import TopBar from "./TopBar";
+import FriendsPage from "./friends/FriendsPage";
 import "./shell.css";
 
 /**
@@ -125,13 +126,11 @@ function Dialogs({
   );
 }
 
-function ShellInner({
-  settingsOpen,
-  onCloseSettings,
-}: {
-  settingsOpen: boolean;
-  onCloseSettings: () => void;
-}) {
+type Page = "library" | "settings" | "friends";
+
+function ShellInner({ page, setPage }: { page: Page; setPage: (p: Page) => void }) {
+  const settingsOpen = page === "settings";
+  const onCloseSettings = () => setPage("library");
   const t = useT();
   const lib = useLibrary();
   const toast = useToast();
@@ -170,12 +169,22 @@ function ShellInner({
 
   return (
     <div className="shell" data-mode={lib.mode}>
-      <TopBar settingsOpen={settingsOpen} onCloseSettings={onCloseSettings} />
+      <TopBar
+        settingsOpen={settingsOpen}
+        onCloseSettings={onCloseSettings}
+        friendsOpen={page === "friends"}
+        onOpenFriends={() => setPage("friends")}
+        onCloseFriends={() => setPage("library")}
+      />
       <div className="shell-body">
-        <ViewSwap view={settingsOpen ? "settings" : "library"}>
+        <ViewSwap view={page}>
           {settingsOpen ? (
             <main className="library-area" aria-label={t("settings.title")}>
               <SettingsPage onBack={onCloseSettings} />
+            </main>
+          ) : page === "friends" ? (
+            <main className="library-area" aria-label={t("nav.friends")}>
+              <FriendsPage />
             </main>
           ) : (
             <LibraryArea />
@@ -201,15 +210,14 @@ export default function Shell({
     candidates: null,
     add: false,
   });
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [page, setPage] = useState<Page>("library");
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
   useCloseRequested(useCallback(() => setCloseAsk(true), []));
   const openSettings = useCallback(() => {
-    setSettingsOpen(true);
+    setPage("settings");
     onOpenSettings?.();
   }, [onOpenSettings]);
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const editGame = useCallback(
     (id: number) => {
       setDialogs((s) => ({ ...s, edit: id }));
@@ -234,7 +242,7 @@ export default function Shell({
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
         >
-          <ShellInner settingsOpen={settingsOpen} onCloseSettings={closeSettings} />
+          <ShellInner page={page} setPage={setPage} />
           <Dialogs state={dialogs} setState={setDialogs} />
           <AnimatePresence>{closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}</AnimatePresence>
         </LibraryProvider>

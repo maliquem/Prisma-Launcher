@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { useT } from "../../data/i18n";
+import { setOpenConversation } from "../../data/social/events";
+import {
+  useConversations,
+  useFriends,
+  usePresence,
+  useSocialStatus,
+} from "../../data/social/queries";
+import { AddFriend } from "../../social/AddFriend";
+import { Conversation } from "../../social/Conversation";
+import { FirstRun } from "../../social/FirstRun";
+import { FriendList } from "../../social/FriendList";
+import { NewGroup } from "../../social/NewGroup";
+import { Requests } from "../../social/Requests";
+import ViewSwap from "../../ui/ViewSwap";
+import "../../social/social.css";
+
+type Right = { kind: "conv"; id: string } | { kind: "add" } | { kind: "group" } | { kind: "none" };
+
+/** Amigos: a lista à esquerda e a conversa (ou adicionar amigo, ou novo grupo) à direita. */
+export default function FriendsPage() {
+  const t = useT();
+  const status = useSocialStatus();
+  const on = status.data?.enabled ?? false;
+  const friends = useFriends(on);
+  const presence = usePresence(on);
+  const convs = useConversations(on);
+  const [right, setRight] = useState<Right>({ kind: "none" });
+
+  const openId = right.kind === "conv" ? right.id : null;
+  useEffect(() => {
+    setOpenConversation(openId);
+    return () => setOpenConversation(null);
+  }, [openId]);
+
+  if (!status.data) return null;
+  if (!on || !status.data.nodeId) {
+    return (
+      <div className="social-page social-first">
+        <FirstRun />
+      </div>
+    );
+  }
+
+  const me = { nodeId: status.data.nodeId, name: status.data.name };
+  const list = friends.data ?? [];
+  const pres = presence.data ?? {};
+  const cs = convs.data ?? [];
+  const names: Record<string, string> = {
+    ...Object.fromEntries(list.map((f) => [f.nodeId, f.name])),
+    [me.nodeId]: me.name,
+  };
+  const conv = openId ? cs.find((c) => c.id === openId) : undefined;
+
+  let body;
+  let view: string = right.kind;
+  if (right.kind === "add") body = <AddFriend />;
+  else if (right.kind === "group")
+    body = <NewGroup friends={list} onCreated={(id) => setRight({ kind: "conv", id })} />;
+  else if (conv) {
+    body = <Conversation conv={conv} me={me.nodeId} friends={list} presence={pres} names={names} />;
+    view = conv.id;
+  } else {
+    body = (
+      <div className="empty">
+        <b>{t("social.page.emptyTitle")}</b>
+        <span>{t(list.some((f) => f.state === "friend") ? "social.page.pick" : "social.page.noFriends")}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="social-page">
+      <div className="side-col">
+        <Requests friends={list} />
+        <FriendList
+          me={me}
+          friends={list}
+          presence={pres}
+          convs={cs}
+          selected={openId}
+          onOpen={(id) => setRight({ kind: "conv", id })}
+          onAdd={() => setRight({ kind: "add" })}
+          onNewGroup={() => setRight({ kind: "group" })}
+        />
+      </div>
+      <section className="panes">
+        <ViewSwap view={view}>{body}</ViewSwap>
+      </section>
+    </div>
+  );
+}

@@ -60,6 +60,75 @@ export function useTypers(conv: string): string[] {
   );
 }
 
+// ---------- Não lidas e convites de grupo ----------
+
+/** Pequeno store observável: valor imutável trocado a cada mudança. */
+function cell<T>(initial: T) {
+  let value = initial;
+  const subs = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next: T) {
+      value = next;
+      subs.forEach((l) => l());
+    },
+    subscribe(l: () => void) {
+      subs.add(l);
+      return () => {
+        subs.delete(l);
+      };
+    },
+  };
+}
+
+// shortcut: não lidas só na memória desta janela; somem ao fechar o launcher. Guardar no banco se pedirem.
+const unread = cell<Record<string, number>>({});
+let self: string | null = null;
+let openConv: string | null = null;
+
+export type GroupInviteIn = { conv: string; name: string; from: string };
+const groupInvites = cell<GroupInviteIn[]>([]);
+
+/** Meu NodeId: mensagens minhas não contam como não lidas. */
+export function setSelf(id: string | null): void {
+  self = id;
+}
+
+/** A conversa aberta na tela agora (ou nenhuma); abrir zera as não lidas dela. */
+export function setOpenConversation(conv: string | null): void {
+  openConv = conv;
+  if (conv && unread.get()[conv]) {
+    const { [conv]: _, ...rest } = unread.get();
+    unread.set(rest);
+  }
+}
+
+export function useUnread(): Record<string, number> {
+  return useSyncExternalStore(unread.subscribe, unread.get);
+}
+
+export function useUnreadTotal(): number {
+  const u = useUnread();
+  return Object.values(u).reduce((a, b) => a + b, 0);
+}
+
+export function useGroupInvites(): GroupInviteIn[] {
+  return useSyncExternalStore(groupInvites.subscribe, groupInvites.get);
+}
+
+/** Tira o convite de grupo da lista (respondido). */
+export function dropGroupInvite(conv: string): void {
+  groupInvites.set(groupInvites.get().filter((g) => g.conv !== conv));
+}
+
+/** Zera não lidas e convites (testes). */
+export function resetSocialState(): void {
+  unread.set({});
+  groupInvites.set([]);
+  self = null;
+  openConv = null;
+}
+
 // ---------- Eventos ----------
 
 /** Aplica um evento do social: invalida as consultas afetadas e cuida do "escrevendo". */
@@ -84,6 +153,10 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       break;
     case "message":
       dropTyper(e.conv, e.author);
+      if (e.author !== self && e.conv !== openConv) {
+        const u = unread.get();
+        unread.set({ ...u, [e.conv]: (u[e.conv] ?? 0) + 1 });
+      }
       inv(k.messages(e.conv));
       // A lista de conversas mostra a última mensagem.
       inv(k.conversations);
@@ -99,6 +172,11 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       inv(k.conversations);
       break;
     case "groupInvite":
+      groupInvites.set([
+        ...groupInvites.get().filter((g) => g.conv !== e.conv),
+        { conv: e.conv, name: e.name, from: e.from },
+      ]);
+      break;
     case "error":
       // Só os avisos usam; nada guardado muda.
       break;
