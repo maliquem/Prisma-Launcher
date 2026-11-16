@@ -30,4 +30,8 @@ pub enum SocialError {
     Expired,
     #[error("mensagem longa demais")]
     TooLong,
+    #[error("conversa não encontrada")]
+    NotFound,
+    #[error("só quem criou o grupo pode remover")]
+    NotOwner,
 }

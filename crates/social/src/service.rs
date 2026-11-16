@@ -1,7 +1,7 @@
 //! O serviço social: junta o nó, o banco e o diretório de códigos, e conta à interface o que
 //! mudou por `SocialEvent`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -43,6 +43,7 @@ pub struct PresenceView {
 pub enum SocialEvent {
     FriendsChanged,
     FriendRequest { node_id: String, name: String },
+    GroupInvite { conv: String, name: String, from: String },
     Presence { node_id: String, online: bool, game: Option<String>, since: Option<i64>, voice: Option<String> },
     Typing { conv: String, node_id: String },
     Message { conv: String, id: String },
@@ -71,6 +72,17 @@ struct State {
     voice: Option<String>,
     presence: HashMap<EndpointId, PresenceView>,
     last_typing: HashMap<String, i64>,
+    /// Convites de grupo recebidos, esperando a resposta (só em memória: quem convidou pode mandar de novo).
+    group_invites: HashMap<String, GroupInviteIn>,
+    /// Convites de grupo que mandei: a resposta do convidado ainda não está na lista.
+    sent_invites: HashSet<(String, EndpointId)>,
+}
+
+struct GroupInviteIn {
+    from: EndpointId,
+    name: String,
+    owner: Option<String>,
+    members: Vec<String>,
 }
 
 pub struct Social {
@@ -98,8 +110,34 @@ impl Gate for SocialGate {
             (None, Frame::FriendRequest { .. }) => pending_requests(&self.store) < MAX_PENDING_REQUESTS,
             (Some(FriendState::RequestSent | FriendState::Friend), Frame::FriendAccept { .. }) => true,
             (Some(FriendState::Friend), _) => true,
+            (
+                _,
+                Frame::Msg { conv, .. }
+                | Frame::Typing { conv }
+                | Frame::GroupMembers { conv, .. }
+                | Frame::GroupLeave { conv },
+            ) => self.co_member(conv, peer),
+            (_, Frame::Ack { .. }) => {
+                let me = peer.to_string();
+                self.store
+                    .conversations()
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|c| c.kind == ConvKind::Group && c.members.contains(&me))
+            }
             _ => false,
         }
+    }
+}
+
+impl SocialGate {
+    /// Quem não é amigo passa só se for membro desse grupo.
+    fn co_member(&self, conv: &str, peer: &EndpointId) -> bool {
+        self.store
+            .conversation(conv)
+            .ok()
+            .flatten()
+            .is_some_and(|c| c.kind == ConvKind::Group && c.members.contains(&peer.to_string()))
     }
 }
 
@@ -134,6 +172,8 @@ impl Social {
                 voice: None,
                 presence: HashMap::new(),
                 last_typing: HashMap::new(),
+                group_invites: HashMap::new(),
+                sent_invites: HashSet::new(),
             }),
             tasks: Mutex::default(),
         });
@@ -425,6 +465,31 @@ impl Social {
                 }
                 // Sempre confirma, mesmo repetida: o outro lado pode não ter visto o primeiro Ack.
                 self.send_to(peer, &Frame::Ack { id: msg_id }).await?;
+                // Membro do grupo que não é amigo não manda presença: a fila dele sai aqui.
+                if !self.friend_ids().contains(&peer) {
+                    self.flush_later(peer);
+                }
+            }
+            Frame::GroupInvite { conv, name, owner, members } => {
+                if self.store.conversation(&conv)?.is_some() {
+                    return Ok(());
+                }
+                let name = clean_name(&name);
+                let owner = Some(owner).filter(|o| !o.is_empty());
+                self.state
+                    .lock()
+                    .unwrap()
+                    .group_invites
+                    .insert(conv.clone(), GroupInviteIn { from: peer, name: name.clone(), owner, members });
+                self.fire(SocialEvent::GroupInvite { conv, name, from: id });
+            }
+            Frame::GroupMembers { conv, members } => self.on_group_members(peer, conv, members).await?,
+            Frame::GroupLeave { conv } => {
+                if let Some(mut c) = self.store.conversation(&conv)?.filter(|c| c.kind == ConvKind::Group) {
+                    c.members.retain(|m| *m != id);
+                    self.store.upsert_conversation(&c)?;
+                    self.fire(SocialEvent::ConversationsChanged);
+                }
             }
             Frame::Ack { id: msg_id } => {
                 self.store.set_delivery(&msg_id, &id, Delivery::Delivered)?;
@@ -528,7 +593,16 @@ impl Social {
     }
 
     /// Tenta achar os amigos offline mandando a presença; quem responder entra online.
-    pub async fn reconnect_all(&self) {
+    pub async fn reconnect_all(self: &Arc<Self>) {
+        let friends: HashSet<_> = self.friend_ids().into_iter().collect();
+        for p in self.store.queued_peers().unwrap_or_default() {
+            if let Ok(id) = p.parse::<EndpointId>()
+                && !friends.contains(&id)
+                && !self.node.is_connected(&id)
+            {
+                self.flush_later(id);
+            }
+        }
         let f = self.my_presence();
         let jobs: Vec<_> = self
             .friend_ids()
@@ -559,11 +633,12 @@ impl Social {
 
     fn set_offline(&self, id: EndpointId) {
         let view = PresenceView::default();
-        self.state.lock().unwrap().presence.insert(id, view.clone());
+        // last_seen antes: quem vê "offline" já acha a hora gravada.
         if let Ok(Some(mut f)) = self.store.friend(&id.to_string()) {
             f.last_seen = Some(self.clock.now());
             let _ = self.store.upsert_friend(&f);
         }
+        self.state.lock().unwrap().presence.insert(id, view.clone());
         self.fire_presence(id, &view);
     }
 
@@ -620,43 +695,180 @@ impl Social {
     async fn flush_queue(&self, peer: EndpointId) {
         let id = peer.to_string();
         for m in self.store.queued_for(&id).unwrap_or_default() {
-            // Sent antes de mandar: o Ack pode chegar antes de o envio voltar.
-            let _ = self.store.set_delivery(&m.id, &id, Delivery::Sent);
             if self.send_to(peer, &msg_frame(&m)).await.is_err() {
-                let _ = self.store.set_delivery(&m.id, &id, Delivery::Queued);
                 break;
             }
-            self.fire(SocialEvent::Delivery { id: m.id, peer: id.clone(), state: Delivery::Sent });
+            // Só sai de Queued: se o Ack já chegou, fica Delivered.
+            if self.store.mark_sent(&m.id, &id).unwrap_or(false) {
+                self.fire(SocialEvent::Delivery { id: m.id, peer: id.clone(), state: Delivery::Sent });
+            }
         }
+    }
+
+    /// Tenta esvaziar a fila sem segurar quem chamou (a conexão pode demorar).
+    fn flush_later(self: &Arc<Self>, peer: EndpointId) {
+        let s = self.clone();
+        tokio::spawn(async move { s.flush_queue(peer).await });
+    }
+
+    // ---------- Grupos ----------
+
+    /// Cria o grupo comigo como dono e convida os amigos dados.
+    pub async fn create_group(&self, name: &str, members: &[String]) -> Result<Conversation, SocialError> {
+        let me = self.node_id();
+        let c = Conversation {
+            id: new_msg_id(&me),
+            kind: ConvKind::Group,
+            name: clean_name(name),
+            owner: Some(me.clone()),
+            members: vec![me],
+        };
+        self.store.upsert_conversation(&c)?;
+        self.fire(SocialEvent::ConversationsChanged);
+        for m in members {
+            let _ = self.invite_to_group(&c.id, m).await;
+        }
+        Ok(c)
+    }
+
+    /// Qualquer membro convida um amigo seu.
+    pub async fn invite_to_group(&self, conv: &str, friend: &str) -> Result<(), SocialError> {
+        let c = self.group(conv)?;
+        if !self.store.friend(friend)?.is_some_and(|f| f.state == FriendState::Friend) {
+            return Err(SocialError::NotFriend);
+        }
+        let peer = parse_id(friend)?;
+        self.state.lock().unwrap().sent_invites.insert((c.id.clone(), peer));
+        let f = Frame::GroupInvite { conv: c.id, name: c.name, owner: c.owner.unwrap_or_default(), members: c.members };
+        self.send_to(peer, &f).await
+    }
+
+    /// Aceita (fica com a lista de quem convidou e se anuncia a ele) ou recusa.
+    pub async fn answer_group(&self, conv: &str, accept: bool) -> Result<(), SocialError> {
+        let Some(inv) = self.state.lock().unwrap().group_invites.remove(conv) else {
+            return Err(SocialError::Expired);
+        };
+        if !accept {
+            return Ok(());
+        }
+        let mut members = inv.members;
+        members.push(self.node_id());
+        members.sort();
+        members.dedup();
+        self.store.upsert_conversation(&Conversation {
+            id: conv.into(),
+            kind: ConvKind::Group,
+            name: inv.name,
+            owner: inv.owner,
+            members: members.clone(),
+        })?;
+        self.fire(SocialEvent::ConversationsChanged);
+        self.send_to(inv.from, &Frame::GroupMembers { conv: conv.into(), members }).await
+    }
+
+    /// Só o dono remove. O removido recebe a lista sem ele e apaga o grupo.
+    pub async fn remove_from_group(&self, conv: &str, node: &str) -> Result<(), SocialError> {
+        let mut c = self.group(conv)?;
+        if c.owner.as_deref() != Some(self.node_id().as_str()) {
+            return Err(SocialError::NotOwner);
+        }
+        c.members.retain(|m| m != node);
+        self.store.upsert_conversation(&c)?;
+        self.fire(SocialEvent::ConversationsChanged);
+        let f = Frame::GroupMembers { conv: conv.into(), members: c.members };
+        let mut to = self.others_in(conv);
+        to.extend(parse_id(node).ok());
+        for p in to {
+            let _ = self.send_to(p, &f).await;
+        }
+        Ok(())
+    }
+
+    pub async fn leave_group(&self, conv: &str) -> Result<(), SocialError> {
+        self.group(conv)?;
+        for p in self.others_in(conv) {
+            let _ = self.send_to(p, &Frame::GroupLeave { conv: conv.into() }).await;
+        }
+        self.store.delete_conversation(conv)?;
+        self.fire(SocialEvent::ConversationsChanged);
+        Ok(())
+    }
+
+    /// Um grupo em que estou.
+    fn group(&self, conv: &str) -> Result<Conversation, SocialError> {
+        let me = self.node_id();
+        self.store
+            .conversation(conv)?
+            .filter(|c| c.kind == ConvKind::Group && c.members.contains(&me))
+            .ok_or(SocialError::NotFound)
+    }
+
+    /// Lista nova vinda de um membro: a do dono vale inteira (remoção); a dos outros só soma.
+    async fn on_group_members(&self, peer: EndpointId, conv: String, mut members: Vec<String>) -> Result<(), SocialError> {
+        let Some(mut c) = self.store.conversation(&conv)?.filter(|c| c.kind == ConvKind::Group) else {
+            return Ok(());
+        };
+        let from = peer.to_string();
+        let invited = self.state.lock().unwrap().sent_invites.remove(&(conv.clone(), peer));
+        if !c.members.contains(&from) && !invited {
+            return Ok(());
+        }
+        members.sort();
+        members.dedup();
+        let mut new = if c.owner.as_deref() == Some(from.as_str()) {
+            members.clone()
+        } else {
+            c.members.iter().chain(&members).cloned().collect()
+        };
+        new.sort();
+        new.dedup();
+        if !new.contains(&self.node_id()) {
+            self.store.delete_conversation(&conv)?;
+            self.fire(SocialEvent::ConversationsChanged);
+            return Ok(());
+        }
+        let changed = new != c.members;
+        if changed {
+            c.members = new.clone();
+            self.store.upsert_conversation(&c)?;
+            self.fire(SocialEvent::ConversationsChanged);
+        }
+        // Espalha a lista que vale a quem ainda não a tem.
+        let f = Frame::GroupMembers { conv: conv.clone(), members: new.clone() };
+        for p in self.others_in(&conv) {
+            let send = if p == peer { members != new } else { changed };
+            if send {
+                let _ = self.send_to(p, &f).await;
+            }
+        }
+        Ok(())
     }
 
     // ---------- Mensagens ----------
 
     /// Grava e manda a mensagem a cada membro; quem está offline fica na fila.
-    pub async fn send_text(&self, conv: &str, text: &str) -> Result<Message, SocialError> {
+    pub async fn send_text(self: &Arc<Self>, conv: &str, text: &str) -> Result<Message, SocialError> {
         if text.chars().count() > MAX_TEXT {
             return Err(SocialError::TooLong);
         }
         self.send_message(conv, text.to_string(), MsgKind::Text).await
     }
 
-    pub(crate) async fn send_message(&self, conv: &str, text: String, kind: MsgKind) -> Result<Message, SocialError> {
+    pub(crate) async fn send_message(self: &Arc<Self>, conv: &str, text: String, kind: MsgKind) -> Result<Message, SocialError> {
         if !self.is_member(conv, &self.node.id()) {
             return Err(SocialError::NotFriend);
         }
         let m = Message { id: new_msg_id(&self.node_id()), conv: conv.into(), author: self.node_id(), text, at: self.clock.now(), kind };
         let others = self.others_in(conv);
-        let rcpt: Vec<_> = others
-            .iter()
-            .map(|p| (p.to_string(), if self.node.is_connected(p) { Delivery::Sent } else { Delivery::Queued }))
-            .collect();
+        let rcpt: Vec<_> = others.iter().map(|p| (p.to_string(), Delivery::Queued)).collect();
         self.store.insert_message(&m, &rcpt)?;
         self.fire(SocialEvent::Message { conv: m.conv.clone(), id: m.id.clone() });
-        let f = msg_frame(&m);
-        for (p, (pid, d)) in others.iter().zip(&rcpt) {
-            if *d == Delivery::Sent && self.send_to(*p, &f).await.is_err() {
-                self.store.set_delivery(&m.id, pid, Delivery::Queued)?;
-                self.fire(SocialEvent::Delivery { id: m.id.clone(), peer: pid.clone(), state: Delivery::Queued });
+        // Tudo entra na fila e sai por ela: a ordem por pessoa fica a do banco.
+        for p in others {
+            if self.node.is_connected(&p) {
+                self.flush_queue(p).await;
+            } else {
+                self.flush_later(p);
             }
         }
         Ok(m)

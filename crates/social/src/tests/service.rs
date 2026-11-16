@@ -311,3 +311,71 @@ async fn too_long_is_error() {
     assert!(a.social.send_text(&conv, &"x".repeat(4001)).await.is_err());
     assert!(a.social.send_text(&conv, &"é".repeat(4000)).await.is_ok());
 }
+
+/// A amigo de B e de C; B e C não são amigos. A cria o grupo e os dois aceitam.
+async fn group3() -> (World, Peer, Peer, Peer, String) {
+    let w = World::new();
+    let (a, b, c) = (w.peer("Ana").await, w.peer("Bia").await, w.peer("Caio").await);
+    friends(&w, &a, &b).await;
+    friends(&w, &a, &c).await;
+    b.social.learn_addr(c.social.node().addr());
+    c.social.learn_addr(b.social.node().addr());
+    let g = a.social.create_group("Turma", &[b.id(), c.id()]).await.unwrap();
+    for p in [&b, &c] {
+        until("convite chega", || p.saw(|e| matches!(e, SocialEvent::GroupInvite { .. }))).await;
+        p.social.answer_group(&g.id, true).await.unwrap();
+    }
+    let all = |p: &Peer| p.social.store().conversation(&g.id).unwrap().is_some_and(|c| c.members.len() == 3);
+    until("todos com a lista inteira", || all(&a) && all(&b) && all(&c)).await;
+    (w, a, b, c, g.id)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn friend_of_friend_chats_in_group() {
+    let (_w, _a, b, c, g) = group3().await;
+    let m = b.social.send_text(&g, "oi, Caio").await.unwrap();
+    until("C recebe", || has_msg(&c, &g, &m.id)).await;
+    until("entregue", || delivery_of(&b, &g, &m.id).is_some()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn non_friend_cannot_dm() {
+    let (_w, _a, b, c, _g) = group3().await;
+    let dm = crate::store::direct_conv_id(&b.id(), &c.id());
+    let f = crate::proto::Frame::Msg { id: "x".into(), conv: dm.clone(), at: 1, text: "psiu".into(), invite: None };
+    let _ = b.social.node().send(&c.social.node().addr(), &f).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(c.social.messages(&dm, None, 10).unwrap().is_empty());
+    assert!(!c.saw(|e| matches!(e, SocialEvent::Message { id, .. } if id == "x")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn non_friend_gets_no_presence() {
+    let (_w, _a, b, c, g) = group3().await;
+    let m = b.social.send_text(&g, "conectando").await.unwrap();
+    until("C recebe", || has_msg(&c, &g, &m.id)).await;
+    b.social.set_activity(Some("Hades II".into())).await;
+    let f = crate::proto::Frame::Presence { status: crate::proto::Status::Online, game: None, since: None, voice: None };
+    let _ = b.social.node().send(&c.social.node().addr(), &f).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(presence_of(&c, &b).is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn owner_removes_member() {
+    let (_w, a, b, c, g) = group3().await;
+    a.social.remove_from_group(&g, &b.id()).await.unwrap();
+    until("C tira B", || c.social.store().conversation(&g).unwrap().is_some_and(|x| x.members.len() == 2)).await;
+    until("B sai do grupo", || b.social.store().conversation(&g).unwrap().is_none()).await;
+    let f = crate::proto::Frame::Msg { id: "y".into(), conv: g.clone(), at: 1, text: "ainda aqui".into(), invite: None };
+    let _ = b.social.node().send(&c.social.node().addr(), &f).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!has_msg(&c, &g, "y"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_owner_removes() {
+    let (_w, a, b, c, g) = group3().await;
+    assert!(b.social.remove_from_group(&g, &c.id()).await.is_err());
+    assert_eq!(a.social.store().conversation(&g).unwrap().unwrap().members.len(), 3);
+}

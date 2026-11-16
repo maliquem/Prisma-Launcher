@@ -271,6 +271,26 @@ impl Store {
         })
     }
 
+    /// Queued → Sent; devolve se mudou (um Delivered não volta para trás).
+    pub fn mark_sent(&self, msg_id: &str, peer: &str) -> Result<bool, DbError> {
+        self.db.with(|c| {
+            c.execute(
+                "UPDATE social_delivery SET state = 'sent' WHERE msg_id = ?1 AND peer = ?2 AND state = 'queued'",
+                params![msg_id, peer],
+            )
+            .map(|n| n > 0)
+        })
+    }
+
+    /// Quem tem alguma mensagem esperando.
+    pub fn queued_peers(&self) -> Result<Vec<String>, DbError> {
+        self.db.with(|c| {
+            c.prepare("SELECT DISTINCT peer FROM social_delivery WHERE state = 'queued'")?
+                .query_map([], |r| r.get(0))?
+                .collect()
+        })
+    }
+
     pub fn set_delivery(&self, msg_id: &str, peer: &str, d: Delivery) -> Result<(), DbError> {
         self.db.with(|c| {
             c.execute(
