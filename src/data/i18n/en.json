@@ -401,5 +401,10 @@
   "prisma.enable": "Enable",
   "prisma.enablePick": "Which one is the game's executable?",
   "prisma.enableNone": "Couldn't find the executable in the game's folder. Open the game once from the launcher.",
-  "tv.pad": "{name} controller"
+  "tv.pad": "{name} controller",
+  "tv.enter": "Full screen",
+  "settings.startFullscreen": "When the launcher opens",
+  "settings.startFullscreen.0": "Open in a window",
+  "settings.startFullscreen.1": "Open in full screen",
+  "tv.home": "Home"
 }

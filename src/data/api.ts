@@ -170,3 +170,6 @@ export const listPlayActions = (id: number) =>
   invoke<PlayAction[]>("list_play_actions", { id });
 export const testScript = (id: number, stage: Stage, body: string) =>
   invoke<ScriptRun>("test_script", { id, stage, body });
+
+/** O app abriu com `--fullscreen`? Responde uma vez só. */
+export const startFullscreen = () => invoke<boolean>("start_fullscreen");

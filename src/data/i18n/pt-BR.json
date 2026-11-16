@@ -401,5 +401,10 @@
   "prisma.enable": "Habilitar",
   "prisma.enablePick": "Qual é o executável do jogo?",
   "prisma.enableNone": "Não achei o executável na pasta do jogo. Abra o jogo uma vez pelo launcher.",
-  "tv.pad": "Controle {name}"
+  "tv.pad": "Controle {name}",
+  "tv.enter": "Tela cheia",
+  "settings.startFullscreen": "Ao abrir o launcher",
+  "settings.startFullscreen.0": "Abrir na janela",
+  "settings.startFullscreen.1": "Abrir em tela cheia",
+  "tv.home": "Início"
 }

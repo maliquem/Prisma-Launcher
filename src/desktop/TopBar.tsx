@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useT } from "../data/i18n";
+import { useScreenMode } from "../data/screenMode";
 import { GameColorScope } from "../data/theme";
 import { useChromePalette, useLibrary } from "./LibraryContext";
 import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
@@ -39,6 +40,14 @@ function SearchIcon() {
   );
 }
 
+function TvIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <path d="M2 5V2.5h3M11 2.5h3V5M14 11v2.5h-3M5 13.5H2V11" />
+    </svg>
+  );
+}
+
 function PlusIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
@@ -58,6 +67,7 @@ export default function TopBar({
   const t = useT();
   const lib = useLibrary();
   const palette = useChromePalette();
+  const screen = useScreenMode();
 
   const current = settingsOpen ? null : activeNav(lib.state, SAVED_SORT);
 
@@ -161,6 +171,15 @@ export default function TopBar({
           onClick={lib.addGame}
         >
           <PlusIcon />
+        </Button>
+        <Button
+          variant="icon"
+          className="icon-button tx-color"
+          aria-label={t("tv.enter")}
+          title={t("tv.enter")}
+          onClick={() => void screen.enter()}
+        >
+          <TvIcon />
         </Button>
         <Button
           variant="icon"
