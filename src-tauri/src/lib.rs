@@ -168,6 +168,7 @@ pub fn run() {
             commands::get_achievements,
             commands::achievement_highlights,
             commands::refresh_achievements,
+            commands::detect_stores,
             commands::get_captures,
             commands::prepare_captures,
             commands::open_capture,

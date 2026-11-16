@@ -82,9 +82,118 @@ pub enum SourceError {
     Parse { file: PathBuf, msg: String },
 }
 
+/// Lojas achadas neste PC, para a boas-vindas.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreScan {
+    pub steam: Option<SteamFound>,
+    pub epic: bool,
+    pub gog: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamFound {
+    pub accounts: Vec<SteamAccount>,
+    /// A conta que `active_account` escolhe (a da importação).
+    pub active: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamAccount {
+    pub id: u32,
+    pub name: String,
+}
+
+/// Steam pela raiz no registro e `loginusers.vdf`; Epic pela pasta de manifestos; GOG pelo registro.
+pub fn detect_stores(reg: &dyn crate::sys::registry::RegistryReader, epic_dir: &std::path::Path) -> StoreScan {
+    let steam = steam::steam_root(reg).filter(|r| r.is_dir()).map(|root| SteamFound {
+        accounts: steam::steam_accounts(&root),
+        active: steam::active_account(&root),
+    });
+    StoreScan {
+        steam,
+        epic: epic_dir.is_dir(),
+        gog: gog::galaxy_installed(reg),
+    }
+}
+
 pub mod epic;
 pub mod gog;
 pub mod import;
 pub mod manual;
 pub mod steam;
 pub mod vdf;
+
+#[cfg(test)]
+mod detect_tests {
+    use super::*;
+    use crate::sys::registry::{FakeRegistry, Hive};
+
+    #[test]
+    fn nothing_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let scan = detect_stores(&FakeRegistry::default(), &dir.path().join("sem-epic"));
+        assert_eq!(scan, StoreScan::default());
+    }
+
+    #[test]
+    fn steam_with_two_accounts_epic_and_gog() {
+        let dir = tempfile::tempdir().unwrap();
+        let steam = dir.path().join("Steam");
+        std::fs::create_dir_all(steam.join("config")).unwrap();
+        std::fs::write(
+            steam.join("config").join("loginusers.vdf"),
+            r#""users"
+{
+    "76561197960265738"
+    {
+        "AccountName"   "ana_login"
+        "PersonaName"   "Ana"
+        "MostRecent"    "0"
+        "Timestamp"     "100"
+    }
+    "76561197960265748"
+    {
+        "AccountName"   "bia"
+        "MostRecent"    "1"
+        "Timestamp"     "50"
+    }
+}
+"#,
+        )
+        .unwrap();
+        let epic = dir.path().join("Manifests");
+        std::fs::create_dir_all(&epic).unwrap();
+        let reg = FakeRegistry::default()
+            .with(Hive::CurrentUser, r"Software\Valve\Steam", "SteamPath", &steam.to_string_lossy().replace('\\', "/"))
+            .with(Hive::LocalMachine, r"SOFTWARE\GOG.com\GalaxyClient\paths", "client", r"C:\GOG Galaxy");
+
+        let scan = detect_stores(&reg, &epic);
+
+        let found = scan.steam.expect("Steam achada");
+        assert_eq!(
+            found.accounts,
+            vec![
+                SteamAccount { id: 10, name: "Ana".into() },
+                SteamAccount { id: 20, name: "bia".into() },
+            ]
+        );
+        assert_eq!(found.active, Some(20));
+        assert!(scan.epic);
+        assert!(scan.gog);
+    }
+
+    #[test]
+    fn steam_key_pointing_to_missing_folder_is_not_steam() {
+        let dir = tempfile::tempdir().unwrap();
+        let reg = FakeRegistry::default().with(
+            Hive::CurrentUser,
+            r"Software\Valve\Steam",
+            "SteamPath",
+            &dir.path().join("nada").to_string_lossy(),
+        );
+        assert_eq!(detect_stores(&reg, dir.path()).steam, None);
+    }
+}

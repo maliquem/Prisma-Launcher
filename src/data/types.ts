@@ -118,6 +118,13 @@ export interface HighlightItem extends AchievementView {
   gameId: number;
 }
 
+/** Lojas achadas neste PC (boas-vindas). `active` é a conta que a importação usa. */
+export interface StoreScan {
+  steam: { accounts: { id: number; name: string }[]; active: number | null } | null;
+  epic: boolean;
+  gog: boolean;
+}
+
 export interface AchievementHighlights {
   recent: HighlightItem[];
   rarest: HighlightItem[];

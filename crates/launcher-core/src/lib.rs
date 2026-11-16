@@ -269,6 +269,8 @@ pub struct Core {
     queue: MetadataQueue,
     tracker: Mutex<Tracker>,
     registry: Arc<dyn RegistryReader>,
+    /// Pasta de manifestos da Epic (detecção na boas-vindas).
+    epic_dir: PathBuf,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
@@ -630,6 +632,7 @@ impl Core {
             Some(dir) => sources::epic::EpicSource::with_dir(dir),
             None => sources::epic::EpicSource::new(),
         };
+        let epic_dir = epic.dir().to_path_buf();
         let sources: Vec<Arc<dyn Source>> = vec![
             Arc::new(sources::steam::SteamSource::new(registry.clone())),
             Arc::new(epic),
@@ -675,6 +678,7 @@ impl Core {
             queue,
             tracker: Mutex::new(tracker),
             registry,
+            epic_dir,
             prisma,
             achievement_sources,
             media,
@@ -1824,6 +1828,11 @@ impl Core {
     }
 
     /// Chame por último ao sair: deixa o `library.db` completo sem o `-wal` (ver `Db::checkpoint`).
+    /// Lojas instaladas neste PC (boas-vindas).
+    pub fn detect_stores(&self) -> sources::StoreScan {
+        sources::detect_stores(self.registry.as_ref(), &self.epic_dir)
+    }
+
     pub fn flush_db(&self) {
         if let Err(e) = self.db.checkpoint() {
             tracing::warn!(erro = %e, "checkpoint do banco ao sair falhou");

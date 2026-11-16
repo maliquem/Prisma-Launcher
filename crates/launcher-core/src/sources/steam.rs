@@ -35,25 +35,7 @@ pub const STEAMID64_BASE: u64 = 76_561_197_960_265_728;
 /// sem ela, a de maior `Timestamp`. `None` se o arquivo falta, é ilegível ou não tem conta
 /// marcada nem com `Timestamp`.
 pub fn active_account(root: &Path) -> Option<u32> {
-    let file = root.join("config").join("loginusers.vdf");
-    let text = fs::read_to_string(&file).ok()?;
-    let obj = match parse_root(&text) {
-        Ok(obj) => obj,
-        Err(msg) => {
-            tracing::warn!(file = %file.display(), %msg, "loginusers.vdf ilegível");
-            return None;
-        }
-    };
-    // (id de 32 bits, MostRecent, Timestamp)
-    let users: Vec<(u32, bool, Option<i64>)> = child_objs(&obj)
-        .filter_map(|(key, user)| {
-            let id64: u64 = key.trim().parse().ok()?;
-            let account = u32::try_from(id64.checked_sub(STEAMID64_BASE)?).ok()?;
-            let most_recent = str_value(user, "MostRecent").is_some_and(|v| v.trim() == "1");
-            let timestamp = str_value(user, "Timestamp").and_then(|v| v.trim().parse().ok());
-            Some((account, most_recent, timestamp))
-        })
-        .collect();
+    let users = login_users(root);
     users
         .iter()
         .find(|u| u.1)
@@ -68,6 +50,43 @@ pub fn active_account(root: &Path) -> Option<u32> {
                 .max_by_key(|u| u.1)
                 .map(|u| u.0)
         })
+}
+
+/// Contas de `config\loginusers.vdf`: (id de 32 bits, MostRecent, Timestamp, nome). Vazio se o
+/// arquivo falta ou é ilegível.
+fn login_users(root: &Path) -> Vec<(u32, bool, Option<i64>, String)> {
+    let file = root.join("config").join("loginusers.vdf");
+    let Ok(text) = fs::read_to_string(&file) else {
+        return Vec::new();
+    };
+    let obj = match parse_root(&text) {
+        Ok(obj) => obj,
+        Err(msg) => {
+            tracing::warn!(file = %file.display(), %msg, "loginusers.vdf ilegível");
+            return Vec::new();
+        }
+    };
+    child_objs(&obj)
+        .filter_map(|(key, user)| {
+            let id64: u64 = key.trim().parse().ok()?;
+            let account = u32::try_from(id64.checked_sub(STEAMID64_BASE)?).ok()?;
+            let most_recent = str_value(user, "MostRecent").is_some_and(|v| v.trim() == "1");
+            let timestamp = str_value(user, "Timestamp").and_then(|v| v.trim().parse().ok());
+            let name = str_value(user, "PersonaName")
+                .or_else(|| str_value(user, "AccountName"))
+                .unwrap_or_default()
+                .to_string();
+            Some((account, most_recent, timestamp, name))
+        })
+        .collect()
+}
+
+/// Contas que já entraram na Steam deste PC (boas-vindas).
+pub fn steam_accounts(root: &Path) -> Vec<super::SteamAccount> {
+    login_users(root)
+        .into_iter()
+        .map(|(id, _, _, name)| super::SteamAccount { id, name })
+        .collect()
 }
 
 /// Datas antes disso são marcas da Steam (ex.: `86400`), não a última vez de verdade.

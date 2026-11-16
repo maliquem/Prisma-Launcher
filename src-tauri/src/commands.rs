@@ -67,6 +67,17 @@ pub async fn achievement_highlights(
     Ok(state.core.achievement_highlights(limit)?)
 }
 
+/// Lojas instaladas neste PC (boas-vindas). Lê registro e pastas: fora da thread da janela.
+#[tauri::command]
+pub async fn detect_stores(
+    state: State<'_, AppState>,
+) -> CmdResult<launcher_core::sources::StoreScan> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.detect_stores())
+        .await
+        .unwrap_or_default())
+}
+
 /// Devolve na hora; busca as conquistas (de um jogo ou de todos) em segundo plano e avisa
 /// pelo evento `achievementsUpdated`. Pedido de todos com uma busca completa em curso é
 /// ignorado: a que já roda dá a resposta.
