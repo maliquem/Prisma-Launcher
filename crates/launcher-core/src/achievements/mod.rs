@@ -81,7 +81,29 @@ fn keep_path(
     }
 }
 
+/// Quantas conquistas cada jogo tem e quantas já saíram, para a lista.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct AchievementCount {
+    pub unlocked: u32,
+    pub total: u32,
+}
+
 impl AchievementStore {
+    /// Contagem de cada jogo que tem conquistas.
+    pub fn counts(db: &Db) -> Result<HashMap<i64, AchievementCount>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT a.game_id, COUNT(u.api_name), COUNT(*)
+                 FROM achievements a
+                 LEFT JOIN achievement_unlocks u
+                   ON u.game_id = a.game_id AND u.source = a.source AND u.api_name = a.api_name
+                 GROUP BY a.game_id",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, AchievementCount { unlocked: r.get(1)?, total: r.get(2)? })))?
+            .collect()
+        })
+    }
+
     /// Substitui as conquistas e desbloqueios do jogo naquela fonte; mantém `icon_path`/`icon_locked_path`
     /// de quem tem o mesmo `api_name` e a mesma URL. Devolve se algo mudou.
     pub fn save(
@@ -349,6 +371,18 @@ mod tests {
         assert_eq!(v.items[2].unlocked_at, None);
         assert_eq!(v.items[0].rarity, Some(12.5));
         assert_eq!(v.items[0].name, "Nome B");
+    }
+
+    #[test]
+    fn counts_per_game() {
+        let db = Db::open_in_memory().unwrap();
+        let g = game(&db);
+        assert!(AchievementStore::counts(&db).unwrap().is_empty());
+        AchievementStore::save(&db, g, "steam", &set(&["A", "B", "C"], &[("A", 1)])).unwrap();
+        assert_eq!(
+            AchievementStore::counts(&db).unwrap()[&g],
+            AchievementCount { unlocked: 1, total: 3 }
+        );
     }
 
     #[test]

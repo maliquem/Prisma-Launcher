@@ -124,6 +124,17 @@
   line-height: 16px;
   color: var(--text-dim);
 }
+.cover-ach {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  transition: var(--tx-color);
+}
+.cover-ach[data-complete="true"] {
+  color: var(--text-2);
+}
 .cover-dot {
   width: 6px;
   height: 6px;
@@ -169,9 +180,22 @@
   background-position: center 30%;
   mask-image: linear-gradient(90deg, transparent, #000 45%);
 }
+/* Como no hero do jogo: rótulo no topo, logo numa faixa fixa e botões embaixo. */
 .continue-text {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  box-sizing: border-box;
   max-width: 46%;
+  min-width: 0;
+  padding: 28px 0 26px;
+}
+.continue-title {
+  display: flex;
+  align-items: center;
+  height: 128px;
+  margin: 8px 0 10px;
   min-width: 0;
 }
 .continue-label {
@@ -181,15 +205,15 @@
 }
 .continue-logo {
   display: block;
-  max-width: min(420px, 100%);
-  max-height: 120px;
-  margin: 14px 0 12px;
+  min-width: 0;
+  max-width: min(440px, 100%);
+  max-height: 100%;
   object-fit: contain;
   object-position: left center;
   filter: drop-shadow(0 2px 12px rgb(0 0 0 / 0.45));
 }
 .continue-name {
-  margin: 14px 0 12px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -206,7 +230,13 @@
 .continue-actions {
   display: flex;
   gap: 10px;
-  margin-top: 24px;
+  margin-top: auto;
+}
+.continue-ach {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
 }
 
 .empty-library {
@@ -286,11 +316,11 @@
 .cover-play {
   position: absolute;
   left: 50%;
-  top: 50%;
+  bottom: 14px;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -299,27 +329,27 @@
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.4);
   cursor: pointer;
   opacity: 0;
-  transform: translate(-50%, -40%) scale(0.8);
+  transform: translate(-50%, 10px) scale(0.8);
   transition:
     var(--tx-color),
     opacity var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-smooth-out);
 }
 .cover-play svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   margin-left: 3px;
 }
 .cover-card:hover .cover-play,
 .cover-play[data-busy="true"] {
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate(-50%, 0) scale(1);
 }
 .cover-play:hover {
-  transform: translate(-50%, -50%) scale(1.08);
+  transform: translate(-50%, 0) scale(1.08);
 }
 .cover-play:active {
-  transform: translate(-50%, -50%) scale(0.94);
+  transform: translate(-50%, 0) scale(0.94);
 }
 .cover-play[data-busy="true"] {
   animation: cover-pulse var(--duration-sheen) var(--ease-out) infinite alternate;

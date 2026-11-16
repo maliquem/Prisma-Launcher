@@ -169,6 +169,8 @@ pub struct GameSummary {
     /// Ano do lançamento e desenvolvedora dos metadados, para a busca avançada.
     pub year: Option<i32>,
     pub developer: Option<String>,
+    /// Conquistas desbloqueadas e total; `None` sem conquistas conhecidas.
+    pub achievements: Option<achievements::AchievementCount>,
 }
 
 impl std::ops::Deref for GameSummary {
@@ -1027,6 +1029,7 @@ impl Core {
         let mut platforms = platform::platforms_by_game(&self.db, &games)?;
         let mut dates = MetadataStore::values_by_game(&self.db, Field::ReleaseDate)?;
         let mut developers = MetadataStore::values_by_game(&self.db, Field::Developer)?;
+        let mut achievements = AchievementStore::counts(&self.db)?;
         Ok(games
             .into_iter()
             .map(|game| {
@@ -1036,6 +1039,7 @@ impl Core {
                     platforms: platforms.remove(&game.id).unwrap_or_default(),
                     year: dates.remove(&game.id).and_then(|d| d.get(..4)?.parse().ok()),
                     developer: developers.remove(&game.id),
+                    achievements: achievements.remove(&game.id),
                     game,
                     cover_thumb,
                     icon_thumb,

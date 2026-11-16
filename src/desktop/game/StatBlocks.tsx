@@ -5,6 +5,7 @@ import { useAchievements } from "../../data/queries";
 import type { GameDetail } from "../../data/types";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import ProgressRing from "../../ui/ProgressRing";
+import { AchievementStar } from "../../ui/AchievementStar";
 
 function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -43,7 +44,11 @@ export default function StatBlocks({ game }: { game: GameDetail }) {
         <Block label={t("stats.achievements")}>
           <div className="stat-value stat-with-ring">
             <AnimatedNumber value={ach.unlocked} format={(u) => `${u}/${ach.total}`} />
-            <ProgressRing value={ach.unlocked / ach.total} />
+            {ach.unlocked >= ach.total ? (
+              <AchievementStar size="big" label={t("stats.allAchievements")} />
+            ) : (
+              <ProgressRing value={ach.unlocked / ach.total} />
+            )}
           </div>
         </Block>
       ) : (

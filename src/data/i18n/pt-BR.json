@@ -345,5 +345,7 @@
   "sort.added_asc": "adicionado ↑",
   "grid.coverSize": "Tamanho das capas",
   "grid.playGame": "Jogar {name}",
-  "grid.showGame": "Mostrar {name}"
+  "grid.showGame": "Mostrar {name}",
+  "grid.achievements": "Conquistas: {unlocked} de {total}",
+  "stats.allAchievements": "Todas as conquistas"
 }

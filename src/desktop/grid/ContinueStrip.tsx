@@ -7,6 +7,8 @@ import { useGame } from "../../data/queries";
 import type { GameSummary } from "../../data/types";
 import Button from "../../ui/Button";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
+import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
+import { AchievementStar } from "../../ui/AchievementStar";
 import { useLaunching } from "./useLaunch";
 
 /** Tempo de cada jogo no destaque antes de passar para o próximo. */
@@ -34,7 +36,7 @@ export default function ContinueStrip({
   const detail = useGame(game.id, { keepPrevious: true }).data;
   const art = detail?.id === game.id ? detail.art : undefined;
   const bg = assetUrl(art?.background?.path ?? art?.background?.thumbPath) ?? assetUrl(game.coverThumb);
-  const logo = assetUrl(art?.logo?.path ?? art?.logo?.thumbPath);
+  const logo = useTrimmedLogo(assetUrl(art?.logo?.path ?? art?.logo?.thumbPath));
   const [logoBroken, setLogoBroken] = useState<string | null>(null);
 
   useEffect(() => {
@@ -84,6 +86,7 @@ export default function ContinueStrip({
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={game.id} {...slide} className="continue-text">
           <div className="continue-label mono">{t("grid.continue")}</div>
+          <div className="continue-title">
           {logo && logoBroken !== logo ? (
             <img
               className="continue-logo"
@@ -98,8 +101,19 @@ export default function ContinueStrip({
               {game.name}
             </div>
           )}
+          </div>
           <div className="continue-readout mono">
             {t("grid.continueReadout", { time: formatPlaytime(game.playtimeSecs), when })}
+            {game.achievements && game.achievements.total > 0 && (
+              <span className="continue-ach" aria-label={t("grid.achievements", game.achievements)}>
+                <span aria-hidden>
+                  · {game.achievements.unlocked}/{game.achievements.total}
+                </span>
+                {game.achievements.unlocked >= game.achievements.total && (
+                  <AchievementStar label={t("stats.allAchievements")} />
+                )}
+              </span>
+            )}
           </div>
           <div className="continue-actions">
             <Button

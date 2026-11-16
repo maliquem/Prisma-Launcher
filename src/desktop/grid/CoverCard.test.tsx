@@ -1,5 +1,6 @@
+import { setLang } from "../../data/i18n";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { GameSummary } from "../../data/types";
 
 vi.mock("../../data/assets", () => ({
@@ -29,6 +30,20 @@ const game: GameSummary = {
 };
 
 describe("CoverCard", () => {
+  beforeEach(() => setLang("pt-BR"));
+
+  it("mostra as conquistas e a estrela só com 100%", () => {
+    const { rerender } = render(
+      <CoverCard game={{ ...game, achievements: { unlocked: 3, total: 42 } }} selected={false} width={120} height={180} onOpen={() => {}} />,
+    );
+    expect(screen.getByLabelText("Conquistas: 3 de 42")).toHaveTextContent("3/42");
+    expect(screen.queryByRole("img", { name: "Todas as conquistas" })).toBeNull();
+    rerender(
+      <CoverCard game={{ ...game, achievements: { unlocked: 42, total: 42 } }} selected={false} width={120} height={180} onOpen={() => {}} />,
+    );
+    expect(screen.getByRole("img", { name: "Todas as conquistas" })).toBeInTheDocument();
+  });
+
   it("cai na capa gerada quando a miniatura falha ao carregar", () => {
     const { container } = render(
       <CoverCard game={game} selected={false} width={120} height={180} onOpen={() => {}} />,

@@ -8,6 +8,7 @@ import GeneratedCover from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { morphItem, STILL, type Morph } from "../../ui/useMorph";
 import { useLaunching } from "./useLaunch";
+import { AchievementStar } from "../../ui/AchievementStar";
 
 interface Props {
   game: GameSummary;
@@ -121,6 +122,21 @@ function CoverCardBase({
           aria-label={game.installed ? t("grid.installed") : t("grid.notInstalled")}
         />
         {formatPlaytime(game.playtimeSecs)}
+        {game.achievements && game.achievements.total > 0 && (
+          <span
+            className="cover-ach"
+            data-complete={game.achievements.unlocked >= game.achievements.total}
+            title={t("grid.achievements", game.achievements)}
+            aria-label={t("grid.achievements", game.achievements)}
+          >
+            <span aria-hidden>
+              {game.achievements.unlocked}/{game.achievements.total}
+            </span>
+            {game.achievements.unlocked >= game.achievements.total && (
+              <AchievementStar label={t("stats.allAchievements")} />
+            )}
+          </span>
+        )}
       </div>
     </motion.div>
   );

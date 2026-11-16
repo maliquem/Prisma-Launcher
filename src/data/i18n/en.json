@@ -345,5 +345,7 @@
   "sort.added_asc": "added ↑",
   "grid.coverSize": "Cover size",
   "grid.playGame": "Play {name}",
-  "grid.showGame": "Show {name}"
+  "grid.showGame": "Show {name}",
+  "grid.achievements": "Achievements: {unlocked} of {total}",
+  "stats.allAchievements": "All achievements"
 }

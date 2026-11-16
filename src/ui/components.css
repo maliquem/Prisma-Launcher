@@ -243,3 +243,20 @@
     stroke-dashoffset: var(--ring-c);
   }
 }
+
+/* Estrela de 100% das conquistas. */
+.ach-star {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--tertiary);
+}
+.ach-star svg {
+  width: 14px;
+  height: 14px;
+}
+.ach-star[data-size="big"] svg {
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, currentColor 45%, transparent));
+}

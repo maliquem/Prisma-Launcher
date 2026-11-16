@@ -7,6 +7,7 @@ import type { ArtFile, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import GeneratedCover from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
+import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
 import { latestSession, sessionSeconds } from "./sessions";
 
 const artSrc = (a: ArtFile | undefined) => assetUrl(a?.path ?? a?.thumbPath);
@@ -38,7 +39,7 @@ export default function Hero({
   const t = useT();
   const coverSrc = artSrc(game.art.cover) ?? assetUrl(coverThumb);
   const bgSrc = artSrc(game.art.background);
-  const logoSrc = artSrc(game.art.logo);
+  const logoSrc = useTrimmedLogo(artSrc(game.art.logo));
   const [coverBroken, breakCover] = useBroken(coverSrc);
   const [bgBroken, breakBg] = useBroken(bgSrc);
   const [logoBroken, breakLogo] = useBroken(logoSrc);
@@ -116,7 +117,7 @@ export default function Hero({
             <span className={showLogo ? "sr-only" : undefined}>{game.name}</span>
           </h1>
           {meta && <div className="hero-meta mono">{meta}</div>}
-          {children}
+          <div className="hero-bottom">{children}</div>
         </div>
       </div>
     </>

@@ -39,6 +39,8 @@ export interface GameSummary extends Game {
   /** Ano do lançamento e desenvolvedora, dos metadados. */
   year: number | null;
   developer: string | null;
+  /** Conquistas desbloqueadas e total; ausente ou null sem conquistas conhecidas. */
+  achievements?: { unlocked: number; total: number } | null;
 }
 
 /** Lista inteligente: guarda as regras da Busca avançada (JSON), não os jogos. */
