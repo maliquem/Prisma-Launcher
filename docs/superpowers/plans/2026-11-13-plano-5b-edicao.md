@@ -54,6 +54,9 @@ seu nível passando.
 - Test: `crates/launcher-core/src/library/tests.rs`
 
 **Interfaces:**
+- **Plataforma (Plano 6, Parte C):** hoje a plataforma editada é o override `platform` (texto livre, sem migração),
+  lido por `platform::resolve` antes da marca `recomp.json` e do IGDB. Esta task passa isso para `terms.platform`:
+  migrar os overrides `platform` existentes para termos e fazer `resolve` ler o termo.
 - Produces (em `library/edit.rs`):
   - `pub enum TermField { Platform, Series, AgeRating, Genres, Region, Developers, Origin, Publishers, Completion, Categories, Features }` com `as_str()` igual aos nomes da spec e `single()` (true para platform, series, age_rating, region, origin, completion).
   - `Terms::{set(conn, game_id, field, names: &[String]) -> Result<()>, get(conn, game_id, field) -> Result<Vec<String>>, suggest(conn, field) -> Result<Vec<String>>}` — `set` rejeita mais de um nome em campo `single`; remove termos órfãos.

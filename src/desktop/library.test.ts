@@ -31,7 +31,7 @@ function game(p: Partial<GameSummary>): GameSummary {
     tags: [],
     collections: [],
     coverThumb: null,
-    iconThumb: null, genres: [],
+    iconThumb: null, genres: [], platforms: [],
     ...p,
   };
 }
@@ -105,6 +105,22 @@ describe("visibleGames", () => {
     expect(run(["RPG"])).toEqual(["A", "B"]);
     expect(run(["Ação"])).toEqual(["A"]);
     expect(filterCounts(gs).tags).toEqual({ RPG: 2, Ação: 1 });
+  });
+
+  it("plataforma filtra com OU e conta cada uma", () => {
+    const gs = [
+      game({ name: "A", platforms: ["PS1"] }),
+      game({ name: "B", platforms: ["PS1", "PC"] }),
+      game({ name: "C", platforms: ["PC"] }),
+      game({ name: "D" }),
+    ];
+    const sort = { key: "name", dir: "asc" } as const;
+    const run = (platforms: string[]) =>
+      names(visibleGames(gs, state({ sort, filters: { ...emptyFilters(), platforms } })));
+    expect(run(["PS1"])).toEqual(["A", "B"]);
+    expect(run(["PS1", "PC"])).toEqual(["A", "B", "C"]);
+    expect(run([])).toEqual(["A", "B", "C", "D"]);
+    expect(filterCounts(gs).platforms).toEqual({ PS1: 2, PC: 2 });
   });
 
   it("ordena com lastPlayed nulo no fim, nas duas direções", () => {

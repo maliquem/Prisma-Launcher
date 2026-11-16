@@ -86,7 +86,7 @@ function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null, genres: [] };
+  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [] };
 }
 
 function wrap(ui: React.ReactNode) {

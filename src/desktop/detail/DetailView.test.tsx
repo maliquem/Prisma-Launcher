@@ -71,7 +71,7 @@ function makeDetail(p: Partial<GameDetail>): GameDetail {
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null, genres: [] };
+  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [] };
 }
 
 /** Troca a seleção como a lista faria. */

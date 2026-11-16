@@ -458,6 +458,8 @@ async fn igdb_builds_image_urls() {
     assert_eq!(text(Field::ReleaseDate), Some("2011-04-19"));
     assert_eq!(text(Field::Developer), Some("Valve"));
     assert_eq!(text(Field::Publisher), Some("Valve Distribution"));
+    // O lançamento mais antigo vem na frente; as sem data seguem a ordem do IGDB.
+    assert_eq!(text(Field::Platforms), Some("PS3, PC, X360"));
     assert_eq!(
         f.art,
         vec![
@@ -503,7 +505,8 @@ fn provider_capabilities() {
             Field::Genres,
             Field::ReleaseDate,
             Field::Developer,
-            Field::Publisher
+            Field::Publisher,
+            Field::Platforms
         ]
     );
     assert_eq!(i.art(), &[ArtKind::Cover, ArtKind::Background]);

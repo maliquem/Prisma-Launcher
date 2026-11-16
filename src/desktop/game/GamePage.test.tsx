@@ -70,7 +70,7 @@ function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null, genres: [] };
+  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [] };
 }
 
 function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => void } = {}) {

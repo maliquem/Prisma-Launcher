@@ -294,5 +294,7 @@
   "settings.onCloseHint": "Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando.",
   "edit.nameRestore": "USAR O NOME ORIGINAL",
   "edit.nameKeep": "MANTER O NOME EDITADO",
-  "edit.nameRestoreNote": "O nome original, {name}, será usado ao salvar."
+  "edit.nameRestoreNote": "O nome original, {name}, será usado ao salvar.",
+  "edit.platform": "Plataforma",
+  "edit.platformHint": "Ex.: PS1, ou PS1, PC. Vazio usa a do recomp.json, a do IGDB ou PC para jogos da Steam, GOG e Epic."
 }

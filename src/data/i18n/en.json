@@ -294,5 +294,7 @@
   "settings.onCloseHint": "During a game the window always goes to the tray, so playtime keeps counting.",
   "edit.nameRestore": "USE THE ORIGINAL NAME",
   "edit.nameKeep": "KEEP THE EDITED NAME",
-  "edit.nameRestoreNote": "The original name, {name}, will be used when you save."
+  "edit.nameRestoreNote": "The original name, {name}, will be used when you save.",
+  "edit.platform": "Platform",
+  "edit.platformHint": "E.g. PS1, or PS1, PC. Leave empty to use recomp.json, IGDB, or PC for Steam, GOG and Epic games."
 }

@@ -269,6 +269,7 @@ function EditForm({
   const [prefText, setPrefText] = useState(game.overrides["pref.text"] ?? "");
   const [prefArt, setPrefArt] = useState(game.overrides["pref.art"] ?? "");
   const [steamSync, setSteamSync] = useState(game.overrides["steam.sync"] === undefined);
+  const [platform, setPlatform] = useState(game.overrides.platform ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -313,6 +314,9 @@ function EditForm({
       }
       if (prefArt !== (game.overrides["pref.art"] ?? "")) {
         await setOverride.mutateAsync({ id: game.id, key: "pref.art", value: prefArt || null });
+      }
+      if (platform.trim() !== (game.overrides.platform ?? "")) {
+        await setOverride.mutateAsync({ id: game.id, key: "platform", value: platform.trim() || null });
       }
       if (steamSync !== (game.overrides["steam.sync"] === undefined)) {
         await setOverride.mutateAsync({ id: game.id, key: "steam.sync", value: steamSync ? null : "off" });
@@ -363,6 +367,20 @@ function EditForm({
         ) : (
           <p className="dialog-note">{t("edit.nameHint")}</p>
         )}
+      </div>
+
+      <div className="edit-field">
+        <label className="mono" htmlFor="edit-platform">
+          {t("edit.platform")}
+        </label>
+        <input
+          id="edit-platform"
+          type="text"
+          value={platform}
+          placeholder={game.text.platforms ?? ""}
+          onChange={(e) => setPlatform(e.target.value)}
+        />
+        <p className="dialog-note">{t("edit.platformHint")}</p>
       </div>
 
       <fieldset className="edit-field">

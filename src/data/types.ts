@@ -34,6 +34,8 @@ export interface GameSummary extends Game {
   iconThumb: string | null;
   /** Gêneros dos metadados, do provedor preferido. */
   genres: string[];
+  /** Plataformas em nome curto ("PS1", "PC"): edição, recomp.json, IGDB ou "PC" das lojas. */
+  platforms: string[];
 }
 
 export type Field =
@@ -41,7 +43,8 @@ export type Field =
   | "genres"
   | "release_date"
   | "developer"
-  | "publisher";
+  | "publisher"
+  | "platforms";
 
 export type ArtKind = "cover" | "background" | "logo" | "icon";
 

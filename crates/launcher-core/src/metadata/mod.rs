@@ -34,6 +34,8 @@ pub enum Field {
     ReleaseDate,
     Developer,
     Publisher,
+    /// Plataformas, a do primeiro lançamento na frente ("PS1, PC").
+    Platforms,
 }
 
 impl Field {
@@ -44,6 +46,7 @@ impl Field {
             Field::ReleaseDate => "release_date",
             Field::Developer => "developer",
             Field::Publisher => "publisher",
+            Field::Platforms => "platforms",
         }
     }
 
@@ -54,6 +57,7 @@ impl Field {
             "release_date" => Field::ReleaseDate,
             "developer" => Field::Developer,
             "publisher" => Field::Publisher,
+            "platforms" => Field::Platforms,
             _ => return None,
         })
     }
@@ -189,16 +193,16 @@ impl MetadataStore {
         Ok(best.into_iter().map(|(f, (_, _, v))| (f, v)).collect())
     }
 
-    /// Os gêneros de cada jogo, do provedor que `text` escolheria, separados por vírgula
-    /// ou ponto e vírgula. Uma consulta para a biblioteca toda.
-    pub fn genres_by_game(db: &Db) -> Result<HashMap<i64, Vec<String>>, DbError> {
+    /// O valor de `field` de cada jogo, do provedor que `text` escolheria. Uma consulta
+    /// para a biblioteca toda.
+    pub fn values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
         let rows: Vec<(i64, String, String, Option<String>)> = db.with(|c| {
             c.prepare(
                 "SELECT m.game_id, m.provider, m.value, o.value FROM metadata m
                  LEFT JOIN game_overrides o ON o.game_id = m.game_id AND o.key = 'pref.text'
-                 WHERE m.field = 'genres'",
+                 WHERE m.field = ?1",
             )?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .query_map([field.as_str()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
             .collect()
         })?;
         let mut best: HashMap<i64, ((usize, String), String)> = HashMap::new();
@@ -208,9 +212,15 @@ impl MetadataStore {
                 best.insert(id, (key, value));
             }
         }
-        Ok(best
+        Ok(best.into_iter().map(|(id, (_, v))| (id, v)).collect())
+    }
+
+    /// Os gêneros de cada jogo, do provedor que `text` escolheria, separados por vírgula
+    /// ou ponto e vírgula.
+    pub fn genres_by_game(db: &Db) -> Result<HashMap<i64, Vec<String>>, DbError> {
+        Ok(Self::values_by_game(db, Field::Genres)?
             .into_iter()
-            .map(|(id, (_, v))| {
+            .map(|(id, v)| {
                 let list = v
                     .split([',', ';'])
                     .map(str::trim)

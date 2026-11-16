@@ -12,6 +12,8 @@ export interface Sort {
 export interface Filters {
   /** Fontes marcadas (qualquer uma serve). Vazio = todas. */
   sources: SourceId[];
+  /** Plataformas marcadas (qualquer uma serve). Vazio = todas. */
+  platforms: string[];
   installed: boolean;
   favorites: boolean;
   /** Mostra só os jogos ocultos. */
@@ -53,6 +55,7 @@ export const sortValue = (s: Sort) => `${s.key}_${s.dir}`;
 export function emptyFilters(): Filters {
   return {
     sources: [],
+    platforms: [],
     installed: false,
     favorites: false,
     hidden: false,
@@ -75,6 +78,7 @@ export function initialLibraryState(): LibraryState {
 export function activeFilterCount(f: Filters): number {
   return (
     f.sources.length +
+    f.platforms.length +
     f.tags.length +
     f.collections.length +
     [f.installed, f.favorites, f.hidden, f.needsConfirm].filter(Boolean).length
@@ -127,6 +131,7 @@ function matches(g: GameSummary, q: string, f: Filters): boolean {
   if (f.hidden ? !g.hidden : g.hidden) return false;
   if (q && !normalize(g.name).includes(q)) return false;
   if (f.sources.length > 0 && !f.sources.includes(g.source)) return false;
+  if (f.platforms.length > 0 && !f.platforms.some((p) => g.platforms.includes(p))) return false;
   if (f.installed && !g.installed) return false;
   if (f.favorites && !g.favorite) return false;
   if (f.needsConfirm && g.metadataState !== "needs_confirm") return false;
@@ -159,6 +164,7 @@ export function visibleGames(
 
 export interface FilterCounts {
   sources: Record<SourceId, number>;
+  platforms: Record<string, number>;
   installed: number;
   favorites: number;
   hidden: number;
@@ -171,6 +177,7 @@ export interface FilterCounts {
 export function filterCounts(games: readonly GameSummary[]): FilterCounts {
   const c: FilterCounts = {
     sources: { steam: 0, epic: 0, gog: 0, manual: 0 },
+    platforms: {},
     installed: 0,
     favorites: 0,
     hidden: 0,
@@ -184,6 +191,7 @@ export function filterCounts(games: readonly GameSummary[]): FilterCounts {
       continue;
     }
     c.sources[g.source] += 1;
+    for (const p of g.platforms) c.platforms[p] = (c.platforms[p] ?? 0) + 1;
     if (g.installed) c.installed += 1;
     if (g.favorite) c.favorites += 1;
     if (g.metadataState === "needs_confirm") c.needsConfirm += 1;

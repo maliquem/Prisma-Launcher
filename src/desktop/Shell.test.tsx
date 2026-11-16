@@ -44,7 +44,7 @@ function game(p: Partial<GameSummary>): GameSummary {
     tags: [],
     collections: [],
     coverThumb: null,
-    iconThumb: null, genres: [],
+    iconThumb: null, genres: [], platforms: [],
     ...p,
   };
 }

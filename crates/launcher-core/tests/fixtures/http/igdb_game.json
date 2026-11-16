@@ -3,5 +3,7 @@
  "involved_companies":[
   {"id":1,"developer":true,"publisher":false,"company":{"id":10,"name":"Valve"}},
   {"id":2,"developer":false,"publisher":true,"company":{"id":11,"name":"Valve Distribution"}}],
+ "platforms":[{"id":6,"abbreviation":"PC"},{"id":12,"abbreviation":"X360"},{"id":9,"abbreviation":"PS3"}],
+ "release_dates":[{"id":1,"date":1303171200,"platform":{"id":6,"abbreviation":"PC"}},{"id":2,"date":1303000000,"platform":{"id":9,"abbreviation":"PS3"}}],
  "cover":{"id":88123,"image_id":"co1rs4"},
  "artworks":[{"id":5,"image_id":"ar2abc"},{"id":6,"image_id":"ar9zzz"}]}]

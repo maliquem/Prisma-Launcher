@@ -1,0 +1,280 @@
+//! Plataforma de cada jogo ("PS1", "PC"...), para filtrar a biblioteca (Plano 6, Parte C).
+//!
+//! Ordem: a edição manual (`platform`), a marca `recomp.json` do recomp, a plataforma do
+//! primeiro lançamento no IGDB para um recomp sem marca, a lista do IGDB e, sem nada disso,
+//! "PC" para Steam, GOG e Epic.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::library::{Db, DbError, Game};
+use crate::metadata::{Field, MetadataStore};
+use crate::sources::SourceId;
+
+/// Apelidos em minúsculas → o nome curto que a interface mostra.
+const ALIASES: &[(&str, &str)] = &[
+    ("pc", "PC"),
+    ("win", "PC"),
+    ("windows", "PC"),
+    ("pc (microsoft windows)", "PC"),
+    ("dos", "DOS"),
+    ("mac", "Mac"),
+    ("linux", "Linux"),
+    ("ps", "PS1"),
+    ("ps1", "PS1"),
+    ("psx", "PS1"),
+    ("playstation", "PS1"),
+    ("ps2", "PS2"),
+    ("playstation 2", "PS2"),
+    ("ps3", "PS3"),
+    ("ps4", "PS4"),
+    ("ps5", "PS5"),
+    ("psp", "PSP"),
+    ("vita", "Vita"),
+    ("nes", "NES"),
+    ("famicom", "NES"),
+    ("snes", "SNES"),
+    ("super nintendo", "SNES"),
+    ("sfam", "SNES"),
+    ("n64", "N64"),
+    ("nintendo 64", "N64"),
+    ("ngc", "GameCube"),
+    ("gc", "GameCube"),
+    ("gamecube", "GameCube"),
+    ("wii", "Wii"),
+    ("wiiu", "Wii U"),
+    ("wii u", "Wii U"),
+    ("switch", "Switch"),
+    ("gb", "Game Boy"),
+    ("game boy", "Game Boy"),
+    ("gbc", "GBC"),
+    ("gba", "GBA"),
+    ("nds", "DS"),
+    ("ds", "DS"),
+    ("3ds", "3DS"),
+    ("genesis/megadrive", "Mega Drive"),
+    ("genesis", "Mega Drive"),
+    ("mega drive", "Mega Drive"),
+    ("saturn", "Saturn"),
+    ("sat", "Saturn"),
+    ("dc", "Dreamcast"),
+    ("dreamcast", "Dreamcast"),
+    ("xbox", "Xbox"),
+    ("x360", "Xbox 360"),
+    ("xone", "Xbox One"),
+    ("arcade", "Arcade"),
+];
+
+/// O nome curto de uma plataforma ("playstation" → "PS1"); sem apelido, o texto como veio.
+pub fn alias(s: &str) -> String {
+    let t = s.trim();
+    let low = t.to_lowercase();
+    ALIASES
+        .iter()
+        .find(|(k, _)| *k == low)
+        .map(|(_, v)| (*v).to_string())
+        .unwrap_or_else(|| t.to_string())
+}
+
+/// "PS1, pc; Mac" → ["PS1", "PC", "Mac"], sem vazios nem repetidos, na ordem.
+pub fn split(v: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for p in v.split([',', ';']).map(alias) {
+        if !p.is_empty() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// A marca que os recomps gravam: `{"platform": "PS1", "original": "Breath of Fire IV"}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct RecompMark {
+    pub platform: Option<String>,
+    /// Nome do jogo original, usado na busca de metadados.
+    pub original: Option<String>,
+}
+
+/// Lê `recomp.json` na pasta do executável ou na de cima. Arquivo inválido conta como ausente.
+pub fn recomp_mark(install_dir: &Path) -> Option<RecompMark> {
+    if install_dir.as_os_str().is_empty() {
+        return None;
+    }
+    [Some(install_dir), install_dir.parent()]
+        .into_iter()
+        .flatten()
+        .find_map(|dir| {
+            let text = std::fs::read_to_string(dir.join("recomp.json")).ok()?;
+            serde_json::from_str(&text).ok()
+        })
+}
+
+/// O jogo como a busca de metadados deve vê-lo: um recomp com marca procura pelo `original`.
+pub fn search_game(game: &Game) -> std::borrow::Cow<'_, Game> {
+    use std::borrow::Cow;
+    if game.source != SourceId::Manual {
+        return Cow::Borrowed(game);
+    }
+    match recomp_mark(&game.install_dir).and_then(|m| m.original) {
+        Some(name) if !name.trim().is_empty() => Cow::Owned(Game {
+            name: name.trim().to_string(),
+            ..game.clone()
+        }),
+        _ => Cow::Borrowed(game),
+    }
+}
+
+/// Jogo manual com "recomp" no nome ou na pasta, sem marca.
+fn looks_like_recomp(game: &Game) -> bool {
+    game.source == SourceId::Manual
+        && (game.name.to_lowercase().contains("recomp")
+            || game
+                .install_dir
+                .to_string_lossy()
+                .to_lowercase()
+                .contains("recomp"))
+}
+
+/// A plataforma de um jogo, das fontes já lidas. `metadata` é a lista do IGDB, com o primeiro
+/// lançamento na frente.
+pub fn resolve(
+    game: &Game,
+    edited: Option<&str>,
+    mark: Option<&RecompMark>,
+    metadata: Option<&str>,
+) -> Vec<String> {
+    if let Some(v) = edited.map(split).filter(|v| !v.is_empty()) {
+        return v;
+    }
+    if let Some(p) = mark.and_then(|m| m.platform.as_deref()).map(split).filter(|v| !v.is_empty()) {
+        return p;
+    }
+    if let Some(list) = metadata.map(split).filter(|v| !v.is_empty()) {
+        return if looks_like_recomp(game) {
+            list.into_iter().take(1).collect()
+        } else {
+            list
+        };
+    }
+    match game.source {
+        SourceId::Steam | SourceId::Gog | SourceId::Epic => vec!["PC".to_string()],
+        SourceId::Manual => Vec::new(),
+    }
+}
+
+/// A plataforma de cada jogo, com duas consultas para a biblioteca toda.
+// shortcut: lê o recomp.json dos jogos manuais a cada chamada; são poucos e o arquivo é
+// pequeno. Se a lista ficar lenta com muitos manuais, guardar a marca ao importar.
+pub fn platforms_by_game(db: &Db, games: &[Game]) -> Result<HashMap<i64, Vec<String>>, DbError> {
+    let edited: HashMap<i64, String> = db.with(|c| {
+        c.prepare("SELECT game_id, value FROM game_overrides WHERE key = 'platform'")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    })?;
+    let metadata = MetadataStore::values_by_game(db, Field::Platforms)?;
+    Ok(games
+        .iter()
+        .map(|g| {
+            let mark = (g.source == SourceId::Manual && !edited.contains_key(&g.id))
+                .then(|| recomp_mark(&g.install_dir))
+                .flatten();
+            let list = resolve(
+                g,
+                edited.get(&g.id).map(String::as_str),
+                mark.as_ref(),
+                metadata.get(&g.id).map(String::as_str),
+            );
+            (g.id, list)
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::FakeClock;
+    use crate::library::Games;
+    use crate::sources::{ImportedGame, LaunchSpec};
+
+    #[test]
+    fn alias_shortens_and_keeps_unknown() {
+        assert_eq!(alias(" PlayStation "), "PS1");
+        assert_eq!(alias("pc (Microsoft Windows)"), "PC");
+        assert_eq!(alias("Neo Geo"), "Neo Geo");
+        assert_eq!(split("ps1, PC; psx ,"), ["PS1", "PC"]);
+    }
+
+    fn game(db: &Db, source: SourceId, name: &str, dir: &Path) -> Game {
+        let imported = ImportedGame {
+            source,
+            source_id: name.to_string(),
+            name: name.to_string(),
+            install_dir: dir.to_path_buf(),
+            launch: LaunchSpec::Exe {
+                path: dir.join("game.exe"),
+                args: vec![],
+                workdir: None,
+            },
+        };
+        let report = Games::reconcile(db, &FakeClock::new(0), source, &[imported]).unwrap();
+        Games::get(db, report.added[0]).unwrap().unwrap()
+    }
+
+    #[test]
+    fn recomp_mark_beside_or_above_the_exe() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        assert_eq!(recomp_mark(&bin), None);
+        std::fs::write(
+            tmp.path().join("recomp.json"),
+            r#"{"platform": "PS1", "original": "Breath of Fire IV"}"#,
+        )
+        .unwrap();
+        let mark = recomp_mark(&bin).unwrap();
+        let db = Db::open_in_memory().unwrap();
+        let g = game(&db, SourceId::Manual, "BoF4 Recomp", &bin);
+        assert_eq!(search_game(&g).name, "Breath of Fire IV");
+        assert_eq!(mark.platform.as_deref(), Some("PS1"));
+        assert_eq!(mark.original.as_deref(), Some("Breath of Fire IV"));
+        std::fs::write(bin.join("recomp.json"), "não é json").unwrap();
+        // O de baixo inválido não esconde o de cima.
+        assert!(recomp_mark(&bin).is_some());
+    }
+
+    #[test]
+    fn edit_wins_then_mark_then_first_release_then_pc() {
+        let db = Db::open_in_memory().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let marked = tmp.path().join("marked");
+        let plain = tmp.path().join("BoF Recomp");
+        std::fs::create_dir_all(&marked).unwrap();
+        std::fs::create_dir_all(&plain).unwrap();
+        std::fs::write(marked.join("recomp.json"), r#"{"platform": "playstation"}"#).unwrap();
+
+        let a = game(&db, SourceId::Manual, "Breath of Fire IV", &marked).id;
+        let b = game(&db, SourceId::Manual, "Outro", &plain).id;
+        let c = game(&db, SourceId::Steam, "Hades", tmp.path()).id;
+        let d = game(&db, SourceId::Manual, "Solto", tmp.path()).id;
+        let save = |id, v: &str| {
+            MetadataStore::save_text(&db, id, "igdb", &[(Field::Platforms, v.to_string())], 1)
+                .unwrap()
+        };
+        save(a, "PC");
+        save(b, "PS1, PC");
+        let all = Games::list(&db).unwrap();
+        let p = platforms_by_game(&db, &all).unwrap();
+        assert_eq!(p[&a], ["PS1"]);
+        assert_eq!(p[&b], ["PS1"]);
+        assert_eq!(p[&c], ["PC"]);
+        assert!(p[&d].is_empty());
+
+        Games::set_override(&db, a, "platform", Some("ps2")).unwrap();
+        save(c, "PC, Switch");
+        let p = platforms_by_game(&db, &Games::list(&db).unwrap()).unwrap();
+        assert_eq!(p[&a], ["PS2"]);
+        assert_eq!(p[&c], ["PC", "Switch"]);
+    }
+}

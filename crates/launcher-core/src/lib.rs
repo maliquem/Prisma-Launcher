@@ -11,6 +11,7 @@ mod logging;
 pub mod media;
 pub mod metadata;
 pub mod paths;
+pub mod platform;
 pub mod prisma;
 pub mod sources;
 pub mod sys;
@@ -162,6 +163,8 @@ pub struct GameSummary {
     pub icon_thumb: Option<PathBuf>,
     /// Gêneros dos metadados (provedor preferido), para filtrar a lista.
     pub genres: Vec<String>,
+    /// Plataformas em nome curto ("PS1", "PC"), na ordem de `platform::resolve`.
+    pub platforms: Vec<String>,
 }
 
 impl std::ops::Deref for GameSummary {
@@ -395,6 +398,8 @@ fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
         "pref.text" => Some(&TEXT_PROVIDERS),
         "pref.art" => Some(&ART_PROVIDERS),
         "steam.sync" => Some(&["off"]),
+        // Texto livre ("PS1, PC"); o nome curto sai de `platform::alias` na leitura.
+        "platform" => None,
         _ => return invalid(format!("unknown override key {key}")),
     };
     match (allowed, value) {
@@ -979,12 +984,14 @@ impl Core {
         let games = Games::list(&self.db)?;
         let mut thumbs = MediaStore::list_thumbs(&self.db)?;
         let mut genres = MetadataStore::genres_by_game(&self.db)?;
+        let mut platforms = platform::platforms_by_game(&self.db, &games)?;
         Ok(games
             .into_iter()
             .map(|game| {
                 let (cover_thumb, icon_thumb) = thumbs.remove(&game.id).unwrap_or_default();
                 GameSummary {
                     genres: genres.remove(&game.id).unwrap_or_default(),
+                    platforms: platforms.remove(&game.id).unwrap_or_default(),
                     game,
                     cover_thumb,
                     icon_thumb,

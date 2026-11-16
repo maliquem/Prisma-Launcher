@@ -201,6 +201,10 @@ struct Detail {
     genres: Vec<Named>,
     #[serde(default)]
     involved_companies: Vec<Involved>,
+    #[serde(default)]
+    platforms: Vec<Abbreviated>,
+    #[serde(default)]
+    release_dates: Vec<ReleaseDate>,
     cover: Option<ImageRef>,
     #[serde(default)]
     artworks: Vec<ImageRef>,
@@ -211,6 +215,36 @@ struct Detail {
 #[derive(Deserialize)]
 struct Named {
     name: String,
+}
+
+#[derive(Deserialize)]
+struct Abbreviated {
+    abbreviation: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseDate {
+    date: Option<i64>,
+    platform: Option<Abbreviated>,
+}
+
+/// Plataformas pela abreviação, a do lançamento mais antigo na frente (é a que um recomp
+/// sem marca usa). Sem data, mantém a ordem do IGDB, depois das datadas.
+fn platforms_by_release(d: &Detail) -> Vec<String> {
+    let mut dated: Vec<(i64, &str)> = d
+        .release_dates
+        .iter()
+        .filter_map(|r| Some((r.date?, r.platform.as_ref()?.abbreviation.as_deref()?)))
+        .collect();
+    dated.sort_by_key(|(t, _)| *t);
+    let mut out: Vec<String> = Vec::new();
+    let rest = d.platforms.iter().filter_map(|p| p.abbreviation.as_deref());
+    for p in dated.into_iter().map(|(_, p)| p).chain(rest) {
+        if !out.iter().any(|o| o == p) {
+            out.push(p.to_string());
+        }
+    }
+    out
 }
 
 #[derive(Deserialize)]
@@ -278,6 +312,7 @@ impl MetadataProvider for Igdb {
             Field::ReleaseDate,
             Field::Developer,
             Field::Publisher,
+            Field::Platforms,
         ]
     }
 
@@ -321,6 +356,7 @@ impl MetadataProvider for Igdb {
         let body = format!(
             "fields summary,genres.name,first_release_date,involved_companies.developer,\
              involved_companies.publisher,involved_companies.company.name,\
+             platforms.abbreviation,release_dates.date,release_dates.platform.abbreviation,\
              cover.image_id,artworks.image_id,screenshots.image_id; where id = {id};"
         );
         let rows: Vec<Detail> = self.query("games", body).await?;
@@ -328,7 +364,7 @@ impl MetadataProvider for Igdb {
             return Ok(Fetched::default());
         };
         let mut text = Vec::new();
-        if let Some(v) = non_empty(d.summary) {
+        if let Some(v) = non_empty(d.summary.clone()) {
             text.push((Field::Description, v));
         }
         let genres: Vec<&str> = d.genres.iter().map(|g| g.name.as_str()).collect();
@@ -338,6 +374,10 @@ impl MetadataProvider for Igdb {
         if let Some(t) = d.first_release_date {
             let (y, m, day) = civil_from_unix(t);
             text.push((Field::ReleaseDate, format!("{y:04}-{m:02}-{day:02}")));
+        }
+        let platforms = platforms_by_release(&d);
+        if !platforms.is_empty() {
+            text.push((Field::Platforms, platforms.join(", ")));
         }
         let company = |pick: fn(&Involved) -> bool| {
             d.involved_companies

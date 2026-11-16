@@ -150,6 +150,8 @@ impl MetadataQueue {
     /// algum pediu confirmação; senão continua `Pending` se alguma falha pode passar
     /// (rede, HTTP 5xx, limite de uso depois das tentativas, chave ausente); senão `None`.
     async fn process_game(&self, game: &Game) -> Result<bool, DbError> {
+        let searched = crate::platform::search_game(game);
+        let game = &*searched;
         let mut applied = false;
         let mut needs_confirm = false;
         let mut retry_later = false;
@@ -362,6 +364,8 @@ impl MetadataQueue {
     /// A arte que este provedor tem para o jogo. `None` quando a consulta falhou de um jeito
     /// que pode passar (rede, 5xx, limite, chave ausente) — aí nada é marcado como tentado.
     async fn art_of(&self, game: &Game, provider: &dyn MetadataProvider) -> Option<Fetched> {
+        let searched = crate::platform::search_game(game);
+        let game = &*searched;
         let cands = match with_retry(|| provider.find(game)).await {
             Ok(c) => c,
             Err(e) => {
@@ -387,6 +391,7 @@ impl MetadataQueue {
     /// Todos os candidatos de todos os provedores, do mais para o menos confiável.
     pub async fn candidates(&self, game_id: i64) -> Result<Vec<Candidate>, QueueError> {
         let game = Games::get(&self.db, game_id)?.ok_or(QueueError::NotFound)?;
+        let game = crate::platform::search_game(&game).into_owned();
         let mut all = Vec::new();
         for provider in &self.providers {
             match with_retry(|| provider.find(&game)).await {
@@ -410,6 +415,7 @@ impl MetadataQueue {
         provider_id: &str,
     ) -> Result<(), QueueError> {
         let game = Games::get(&self.db, game_id)?.ok_or(QueueError::NotFound)?;
+        let game = crate::platform::search_game(&game).into_owned();
         let p = self
             .providers
             .iter()
