@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   AchievementHighlights,
   StoreScan,
+  PrismaDownloadOutcome,
   AchievementsView,
   ActionRef,
   ArtCandidate,
@@ -127,6 +128,7 @@ export interface AutostartState {
 export const getAutostart = () => invoke<AutostartState>("get_autostart");
 export const setAutostart = (s: AutostartState) => invoke<void>("set_autostart", { ...s });
 export const detectStores = () => invoke<StoreScan>("detect_stores");
+export const downloadPrisma = () => invoke<PrismaDownloadOutcome>("download_prisma");
 export const refreshAchievements = (id: number | null = null) =>
   invoke<void>("refresh_achievements", { id });
 

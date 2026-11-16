@@ -94,6 +94,14 @@ pub fn set_autostart(enabled: bool, minimized: bool) -> CmdResult<()> {
     Ok(())
 }
 
+/// Baixa, confere e abre o Prisma (boas-vindas). O progresso vai pelo evento do core.
+#[tauri::command]
+pub async fn download_prisma(
+    state: State<'_, AppState>,
+) -> CmdResult<launcher_core::prisma_download::DownloadOutcome> {
+    Ok(state.core.download_prisma().await)
+}
+
 /// Lojas instaladas neste PC (boas-vindas). Lê registro e pastas: fora da thread da janela.
 #[tauri::command]
 pub async fn detect_stores(

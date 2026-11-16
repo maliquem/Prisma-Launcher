@@ -66,6 +66,11 @@ pub enum CoreEvent {
     CapturesUpdated {
         game_id: i64,
     },
+    /// Download do Prisma na boas-vindas: `got` de `total` bytes (`total` 0 = desconhecido).
+    PrismaDownloadProgress {
+        got: u64,
+        total: u64,
+    },
 }
 
 pub type EventSink = Arc<dyn Fn(CoreEvent) + Send + Sync>;

@@ -182,6 +182,7 @@ pub fn run() {
             commands::achievement_highlights,
             commands::refresh_achievements,
             commands::detect_stores,
+            commands::download_prisma,
             commands::get_autostart,
             commands::set_autostart,
             commands::get_captures,

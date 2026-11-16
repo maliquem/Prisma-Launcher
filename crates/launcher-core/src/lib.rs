@@ -14,6 +14,7 @@ pub mod metadata;
 pub mod paths;
 pub mod platform;
 pub mod prisma;
+pub mod prisma_download;
 pub mod sources;
 pub mod sys;
 
@@ -273,6 +274,8 @@ pub struct Core {
     registry: Arc<dyn RegistryReader>,
     /// Pasta de manifestos da Epic (detecção na boas-vindas).
     epic_dir: PathBuf,
+    /// Onde o `Prisma.exe` baixado na boas-vindas fica (ao lado da pasta de mídia).
+    downloads_dir: PathBuf,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
@@ -596,6 +599,7 @@ impl Core {
             );
         }
         std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
+        let downloads_dir = paths.media.parent().unwrap_or(&paths.media).join("downloads");
 
         let CoreDeps {
             clock,
@@ -681,6 +685,7 @@ impl Core {
             tracker: Mutex::new(tracker),
             registry,
             epic_dir,
+            downloads_dir,
             prisma,
             achievement_sources,
             media,
@@ -1841,6 +1846,20 @@ impl Core {
     /// Lojas instaladas neste PC (boas-vindas).
     pub fn detect_stores(&self) -> sources::StoreScan {
         sources::detect_stores(self.registry.as_ref(), &self.epic_dir)
+    }
+
+    /// Baixa o Prisma do release oficial, confere a assinatura e abre o instalador dele.
+    /// Emite `PrismaDownloadProgress` a cada pedaço.
+    pub async fn download_prisma(&self) -> prisma_download::DownloadOutcome {
+        let sink = self.sink.clone();
+        prisma_download::download_and_open(
+            prisma_download::GITHUB_API,
+            &self.downloads_dir,
+            prisma_download::PRISMA_KEY,
+            self.shell.as_ref(),
+            &move |got, total| sink(CoreEvent::PrismaDownloadProgress { got, total }),
+        )
+        .await
     }
 
     pub fn flush_db(&self) {

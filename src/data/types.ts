@@ -125,6 +125,13 @@ export interface StoreScan {
   gog: boolean;
 }
 
+/** Resultado do download do Prisma na boas-vindas. */
+export type PrismaDownloadOutcome =
+  | { kind: "opened"; version: string }
+  | { kind: "incompatible"; tag: string }
+  | { kind: "badSignature" }
+  | { kind: "failed"; message: string };
+
 export interface AchievementHighlights {
   recent: HighlightItem[];
   rarest: HighlightItem[];
@@ -289,7 +296,8 @@ export type CoreEvent =
   | { type: "achievementsUpdated"; gameId: number }
   | { type: "achievementsProgress"; done: number; total: number }
   | { type: "achievementsFinished"; updated: number; failed: number }
-  | { type: "capturesUpdated"; gameId: number };
+  | { type: "capturesUpdated"; gameId: number }
+  | { type: "prismaDownloadProgress"; got: number; total: number };
 
 /**
  * Erro dos comandos. Códigos: `db`, `not_found` ({id}), `io`, `launch_failed`,
