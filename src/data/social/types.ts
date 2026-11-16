@@ -69,6 +69,8 @@ export interface VoiceMember {
   rttMs: number | null;
 }
 
+export type HudCorner = "tl" | "tr" | "bl" | "br";
+
 export interface VoiceLevel {
   nodeId: string;
   /** 0 a 1. */
@@ -110,6 +112,9 @@ export interface SocialSettings {
   pttKey?: string | null;
   /** Volume de cada amigo (0 a 2), por NodeId. */
   volumes?: Record<string, number> | null;
+  /** Indicador de quem fala por cima dos jogos e o canto (`tl`, `tr`, `bl`, `br`). */
+  hud?: boolean;
+  hudCorner?: HudCorner;
 }
 
 /** Para onde um aviso leva ao ser clicado. */

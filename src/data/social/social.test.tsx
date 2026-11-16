@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement } from "react";
 import { handleSocialEvent, resetTypers, useTypers } from "./events";
-import { pickRoot, NoticeWindow, VoiceHud } from "../../windows";
+import { pickRoot, NoticeWindow, VoiceHudWindow } from "../../windows";
 import App from "../../App";
 import type { SocialEvent } from "./types";
 
@@ -90,7 +90,7 @@ describe("janelas", () => {
     };
     expect(root("main")).toBe(App);
     expect(root("avisos")).toBe(NoticeWindow);
-    expect(root("hud-voz")).toBe(VoiceHud);
+    expect(root("hud-voz")).toBe(VoiceHudWindow);
     expect(root("qualquer")).toBe(App);
   });
 });

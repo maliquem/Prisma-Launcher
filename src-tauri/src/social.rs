@@ -25,6 +25,7 @@ type CmdResult<T> = Result<T, CommandError>;
 
 /// Rótulo da janela dos avisos do launcher (nunca os do Windows).
 pub const NOTICE_WINDOW: &str = "avisos";
+pub const HUD_WINDOW: &str = "hud-voz";
 /// Até quando esperar o link do convite de jogo armado no Prisma.
 const INVITE_WAIT: Duration = Duration::from_secs(10 * 60);
 
@@ -247,6 +248,88 @@ pub fn ensure_notice_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         b = b.position(x, y);
     }
     b.build()
+}
+
+// ---------- Indicador de voz ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// O canto do indicador, ou nada se a opção "mostrar quem fala por cima dos jogos" está desligada.
+pub fn hud_corner(on: Option<&str>, corner: Option<&str>) -> Option<Corner> {
+    if on != Some("1") {
+        return None;
+    }
+    Some(match corner {
+        Some("tr") => Corner::TopRight,
+        Some("bl") => Corner::BottomLeft,
+        Some("br") => Corner::BottomRight,
+        _ => Corner::TopLeft,
+    })
+}
+
+fn hud_corner_of(core: &Core) -> Option<Corner> {
+    hud_corner(setting(core, "social.voice.hud").as_deref(), setting(core, "social.voice.hud_corner").as_deref())
+}
+
+/// A janela do indicador: transparente, sem borda, no topo, sem foco e sem clique (passa para o jogo).
+pub fn ensure_voice_hud(app: &AppHandle, corner: Corner) -> tauri::Result<WebviewWindow> {
+    let (w, h) = (8.0 * 52.0 + 24.0, 84.0);
+    let win = match app.get_webview_window(HUD_WINDOW) {
+        Some(win) => win,
+        None => WebviewWindowBuilder::new(app, HUD_WINDOW, WebviewUrl::App("index.html".into()))
+            .title("Prisma Launcher")
+            .inner_size(w, h)
+            .transparent(true)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .focusable(false)
+            .shadow(false)
+            .resizable(false)
+            .visible(false)
+            .build()?,
+    };
+    if let Some(m) = app.primary_monitor()? {
+        let (pos, size, scale) = (m.position(), m.size(), m.scale_factor());
+        let (left, top) = (pos.x as f64 / scale + 12.0, pos.y as f64 / scale + 12.0);
+        let right = (pos.x as f64 + size.width as f64) / scale - w - 12.0;
+        let bottom = (pos.y as f64 + size.height as f64) / scale - h - 12.0;
+        let (x, y) = match corner {
+            Corner::TopLeft => (left, top),
+            Corner::TopRight => (right, top),
+            Corner::BottomLeft => (left, bottom),
+            Corner::BottomRight => (right, bottom),
+        };
+        win.set_position(tauri::LogicalPosition::new(x, y))?;
+    }
+    win.set_ignore_cursor_events(true)?;
+    win.show()?;
+    Ok(win)
+}
+
+fn close_voice_hud(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(HUD_WINDOW) {
+        let _ = w.close();
+    }
+}
+
+/// Abre o indicador se a opção está ligada e há uma chamada; fecha caso contrário.
+fn sync_voice_hud(app: &AppHandle, core: &Core, in_call: bool) {
+    match hud_corner_of(core).filter(|_| in_call) {
+        Some(c) => {
+            if let Err(e) = ensure_voice_hud(app, c) {
+                tracing::warn!("indicador de voz: {e}");
+            }
+        }
+        None => close_voice_hud(app),
+    }
 }
 
 /// Onde o aviso aparece: dentro do launcher se ele está na frente, senão na janela própria.
@@ -481,6 +564,9 @@ pub struct SocialSettings {
     ptt_key: Option<String>,
     /// Volume de cada amigo na voz (0 a 2), por NodeId.
     volumes: Option<HashMap<String, f32>>,
+    /// Mostrar quem fala por cima dos jogos (desligado) e em que canto (`tl`, `tr`, `bl`, `br`).
+    hud: Option<bool>,
+    hud_corner: Option<String>,
 }
 
 fn vol_key(node: &str) -> String {
@@ -517,6 +603,8 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
         mic: Some(setting(core, "social.voice.mic").unwrap_or_default()),
         speaker: Some(setting(core, "social.voice.speaker").unwrap_or_default()),
         ptt_key: Some(setting(core, "social.voice.ptt").unwrap_or_default()),
+        hud: Some(flag("social.voice.hud", false)),
+        hud_corner: Some(setting(core, "social.voice.hud_corner").unwrap_or_else(|| "tl".into())),
         volumes: Some(
             state
                 .social
@@ -572,6 +660,16 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     if let Some(v) = settings.ptt_key {
         core.set_setting("social.voice.ptt", v.trim())?;
     }
+    if settings.hud.is_some() || settings.hud_corner.is_some() {
+        if let Some(v) = settings.hud {
+            core.set_setting("social.voice.hud", b(v))?;
+        }
+        if let Some(v) = settings.hud_corner {
+            core.set_setting("social.voice.hud_corner", v.trim())?;
+        }
+        let in_call = live.as_ref().is_some_and(|s| s.voice_conv().is_some());
+        sync_voice_hud(&app, core, in_call);
+    }
     for (node, v) in settings.volumes.unwrap_or_default() {
         let v = v.clamp(0.0, 2.0);
         core.set_setting(&vol_key(&node), &v.to_string())?;
@@ -600,13 +698,16 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
 // ---------- Voz ----------
 
 #[tauri::command]
-pub async fn social_voice_join(state: State<'_, AppState>, conv: String) -> CmdResult<()> {
-    Ok(state.social.get()?.voice_join(&conv).await?)
+pub async fn social_voice_join(app: AppHandle, state: State<'_, AppState>, conv: String) -> CmdResult<()> {
+    state.social.get()?.voice_join(&conv).await?;
+    sync_voice_hud(&app, &state.core, true);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn social_voice_leave(state: State<'_, AppState>) -> CmdResult<()> {
+pub async fn social_voice_leave(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     state.social.get()?.voice_leave().await;
+    close_voice_hud(&app);
     Ok(())
 }
 
@@ -651,6 +752,15 @@ pub fn open_link(app: &AppHandle, url: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hud_hidden_when_setting_off() {
+        assert_eq!(hud_corner(None, None), None);
+        assert_eq!(hud_corner(Some("0"), Some("br")), None);
+        assert_eq!(hud_corner(Some("1"), None), Some(Corner::TopLeft));
+        assert_eq!(hud_corner(Some("1"), Some("br")), Some(Corner::BottomRight));
+        assert_eq!(hud_corner(Some("1"), Some("xx")), Some(Corner::TopLeft));
+    }
 
     #[test]
     fn notice_target_matrix() {

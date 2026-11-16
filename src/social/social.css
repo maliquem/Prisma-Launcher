@@ -492,6 +492,16 @@ html.notice-window, html.notice-window body { background: transparent; }
 .vdock .pill.ic { width: 48px; padding: 0; }
 .vdock .pill svg.si { width: 20px; height: 20px; }
 
+.vhud { display: inline-flex; gap: 8px; padding: 8px 10px; border-radius: 26px; background: rgba(12, 19, 27, 0.55); }
+.vhud .hd { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 44px; --lvl: 0; }
+.vhud .vav { position: relative; }
+.vhud .vring { inset: -4px; border-width: 2px; }
+.vhud .vmute { right: -4px; bottom: -4px; width: 18px; height: 18px; border-width: 2px; }
+.vhud .vmute svg.si { width: 10px; height: 10px; }
+.vhud .hd > b { font: 500 10px var(--font-sans); color: #fff; max-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity var(--duration-quick) var(--ease-smooth-out), var(--tx-color); }
+.vhud .hd[data-speaking] > b { opacity: 1; }
+html.hud-window, html.hud-window body { background: transparent; overflow: hidden; }
+
 /* voz na tela cheia: a fileira de quem está na chamada, acima das respostas rápidas */
 .tvf-voice { display: flex; flex-wrap: wrap; gap: 18px 28px; padding: 18px 32px 0; }
 .tvf-voice .vt { width: 120px; }

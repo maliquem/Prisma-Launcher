@@ -784,5 +784,11 @@
   "social.set.voiceKey": "Tecla: {key} · trocar",
   "social.set.voiceVolumes": "Volume de cada amigo",
   "social.set.voiceVolumeOf": "Volume de {name}",
-  "error.social_voice": "Não deu para entrar na voz."
+  "error.social_voice": "Não deu para entrar na voz.",
+  "social.set.voiceHud": "Mostrar quem fala por cima dos jogos",
+  "social.set.voiceHudCorner": "Canto da tela",
+  "social.set.voiceHudCorner.tl": "Superior esquerdo",
+  "social.set.voiceHudCorner.tr": "Superior direito",
+  "social.set.voiceHudCorner.bl": "Inferior esquerdo",
+  "social.set.voiceHudCorner.br": "Inferior direito"
 }

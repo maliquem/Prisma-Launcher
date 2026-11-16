@@ -784,5 +784,11 @@
   "error.social_expired": "That code has expired. Ask for a new one.",
   "error.social_too_long": "Message too long.",
   "error.social_not_owner": "Only the person who created the group can do that.",
-  "error.social_voice": "Couldn't join voice."
+  "error.social_voice": "Couldn't join voice.",
+  "social.set.voiceHud": "Show who's talking over games",
+  "social.set.voiceHudCorner": "Screen corner",
+  "social.set.voiceHudCorner.tl": "Top left",
+  "social.set.voiceHudCorner.tr": "Top right",
+  "social.set.voiceHudCorner.bl": "Bottom left",
+  "social.set.voiceHudCorner.br": "Bottom right"
 }

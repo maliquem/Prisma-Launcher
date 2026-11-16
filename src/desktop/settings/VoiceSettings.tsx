@@ -4,6 +4,9 @@ import { useAudioDevices, useFriends, useSocialSettings } from "../../data/socia
 import Button from "../../ui/Button";
 import Choice from "./Choice";
 import { useSocialSave } from "./SocialSettings";
+import type { HudCorner } from "../../data/social/types";
+
+const CORNERS: HudCorner[] = ["tl", "tr", "bl", "br"];
 
 /** Nome da tecla para mostrar: "KeyV" → "V", "Digit4" → "4", o resto como vem. */
 export const keyLabel = (code: string) => code.replace(/^Key|^Digit/, "");
@@ -83,6 +86,20 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
             </Button>
           </div>
         </div>
+      )}
+      <div className="set-field">
+        <label className="edit-check">
+          <input type="checkbox" checked={!!s.hud} onChange={(e) => save({ hud: e.target.checked }).catch(fail)} />
+          <span>{t("social.set.voiceHud")}</span>
+        </label>
+      </div>
+      {s.hud && (
+        <Choice
+          label={t("social.set.voiceHudCorner")}
+          value={s.hudCorner ?? "tl"}
+          options={CORNERS.map((c) => ({ value: c, label: t(`social.set.voiceHudCorner.${c}`) }))}
+          onChange={(v) => save({ hudCorner: v }).catch(fail)}
+        />
       )}
       {friends.length > 0 && (
         <div className="set-field">

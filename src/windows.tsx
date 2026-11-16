@@ -2,13 +2,9 @@ import type { ReactElement } from "react";
 import App from "./App";
 import { NoticeWindow } from "./social/notify/NoticeWindow";
 
-export { NoticeWindow };
+import { VoiceHudWindow } from "./social/voice/VoiceHudWindow";
 
-
-/** Bolinhas de quem está na voz. Preenchida no Plano 10B. */
-export function VoiceHud() {
-  return null;
-}
+export { NoticeWindow, VoiceHudWindow };
 
 /** O que montar em cada janela, pelo rótulo do Tauri. */
 export function pickRoot(label: string): ReactElement {
@@ -16,7 +12,7 @@ export function pickRoot(label: string): ReactElement {
     case "avisos":
       return <NoticeWindow />;
     case "hud-voz":
-      return <VoiceHud />;
+      return <VoiceHudWindow />;
     default:
       return <App />;
   }
