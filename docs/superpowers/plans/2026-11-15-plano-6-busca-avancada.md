@@ -99,7 +99,7 @@ A ideia dela: montar uma busca com os filtros e guardar o resultado como uma **l
 3. **Onde as listas aparecem:** no dropdown "Listas" da Biblioteca, com um "+" por lista (ver
    "Decisões dela"). Editar uma lista reabre a Busca avançada com as regras dela.
 4. **Core:**
-   - Migração V10 (a V9 é da Parte B do Plano 5):
+   - Migração V9 (decisão dela: a V9 é das listas; a Parte B do Plano 5 passa para a V10):
      `smart_lists(id, name, rules TEXT /*JSON*/, sort TEXT, created_at)`.
    - Comandos `list_smart_lists`, `save_smart_list`, `delete_smart_list`.
    - As regras são validadas no core (versão do formato, chaves conhecidas). O filtro em si
@@ -108,7 +108,7 @@ A ideia dela: montar uma busca com os filtros e guardar o resultado como uma **l
    {all|any}, source?, collection?, state? }, playtime?: [min,max], year?: [min,max],
    playedWithinDays? }`. Uma função só, `matchRules(game, rules)`, é a mesma dos filtros
    rápidos: os filtros da Parte B viram regras sem nome.
-6. **Testes:** `matchRules` (tabela de casos), migração V10, os comandos e um teste da tela
+6. **Testes:** `matchRules` (tabela de casos), migração V9, os comandos e um teste da tela
    (montar, salvar e reabrir).
 
 ## Ordem e entrega

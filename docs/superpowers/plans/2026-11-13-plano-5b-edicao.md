@@ -5,7 +5,7 @@
 **Goal:** Substituir o `EditDialog` por um diálogo grande com sete abas, com salvamento em transação, baixar
 metadados campo a campo, ações, `.exe` companheiros, scripts e HDR por jogo.
 
-**Architecture:** De baixo para cima. Primeiro o núcleo Rust (migração V9, valor efetivo, salvamento em lote, arte,
+**Architecture:** De baixo para cima. Primeiro o núcleo Rust (migração V10, valor efetivo, salvamento em lote, arte,
 metadados e lançamento), depois os comandos Tauri e por fim a interface, aba por aba. Cada task fecha com os testes do
 seu nível passando.
 
@@ -44,10 +44,10 @@ seu nível passando.
 
 ---
 
-### Task 14: Migração V9 e repositórios
+### Task 14: Migração V10 e repositórios
 
 **Files:**
-- Modify: `crates/launcher-core/src/library/migrations.rs` (V9, `SCHEMA_VERSION = 9`)
+- Modify: `crates/launcher-core/src/library/migrations.rs` (V10, `SCHEMA_VERSION = 10`; a V9 é `smart_lists`, do Plano 6 D)
 - Create: `crates/launcher-core/src/library/edit.rs` (repositórios de terms, links, actions, companions, scripts,
   companion_runs), registrado em `library/mod.rs`
 - Modify: `crates/launcher-core/src/lib.rs` (`check_override` aceita as chaves novas da spec §5)
@@ -66,11 +66,11 @@ seu nível passando.
   - `Scripts::{set(conn, game_id, stage: Stage, body, run_global), get}`, `Stage { Pre, PostStart, PostExit }`.
   - `CompanionRuns::{add(conn, game_id, pid: u32, exe: &str, at), list(conn, game_id), remove(conn, game_id, pid), all(conn)}`.
 
-- [ ] **Step 1: Testes:** `"v9 migra um banco v8 com jogos e faz backup"`, `"terms single recusa dois valores"`,
+- [ ] **Step 1: Testes:** `"v10 migra um banco v9 com jogos e faz backup"`, `"terms single recusa dois valores"`,
   `"terms remove órfãos"`, `"completion nasce com os sete termos"`, `"check_override aceita user_score 0..=100 e
   recusa 101 e -1"`, `"check_override recusa release_date fora de AAAA-MM-DD"`.
 - [ ] **Step 2:** `cargo test -p launcher-core library` → FAIL. **Step 3:** Implementar. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `edição: migração V9 e repositórios`.
+- [ ] **Step 5:** Commit `edição: migração V10 e repositórios`.
 
 ### Task 15: Valor efetivo e leitura `GameEdit`
 

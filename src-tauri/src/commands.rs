@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use launcher_core::GameSummary;
 use launcher_core::achievements::AchievementsView;
 use launcher_core::captures::Capture;
-use launcher_core::library::Collection;
+use launcher_core::library::{Collection, SmartList};
 use launcher_core::metadata::Candidate;
 use launcher_core::prisma::PrismaStatus;
 use launcher_core::{CoreError, GameDetail, Page};
@@ -289,6 +289,27 @@ pub async fn untag_game(state: State<'_, AppState>, id: i64, name: String) -> Cm
 #[tauri::command]
 pub async fn list_tags(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
     Ok(state.core.list_tags()?)
+}
+
+#[tauri::command]
+pub async fn list_smart_lists(state: State<'_, AppState>) -> CmdResult<Vec<SmartList>> {
+    Ok(state.core.list_smart_lists()?)
+}
+
+#[tauri::command]
+pub async fn save_smart_list(
+    state: State<'_, AppState>,
+    id: Option<i64>,
+    name: String,
+    rules: String,
+    sort: String,
+) -> CmdResult<i64> {
+    Ok(state.core.save_smart_list(id, &name, &rules, &sort)?)
+}
+
+#[tauri::command]
+pub async fn delete_smart_list(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.delete_smart_list(id)?)
 }
 
 #[tauri::command]

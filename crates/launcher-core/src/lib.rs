@@ -35,7 +35,8 @@ use clock::Clock;
 use events::{CoreEvent, EventSink};
 use launch::Tracker;
 use library::{
-    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings,
+    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings, SmartList,
+    SmartLists,
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
 use metadata::{
@@ -165,6 +166,9 @@ pub struct GameSummary {
     pub genres: Vec<String>,
     /// Plataformas em nome curto ("PS1", "PC"), na ordem de `platform::resolve`.
     pub platforms: Vec<String>,
+    /// Ano do lançamento e desenvolvedora dos metadados, para a busca avançada.
+    pub year: Option<i32>,
+    pub developer: Option<String>,
 }
 
 impl std::ops::Deref for GameSummary {
@@ -358,6 +362,42 @@ fn path_key(p: &Path) -> String {
     } else {
         s.into_owned()
     }
+}
+
+/// Chaves conhecidas das regras de uma lista inteligente (formato `v: 1`).
+const RULE_KEYS: &[&str] = &["v", "text", "groups", "hidden", "playtime", "year", "playedWithinDays"];
+const RULE_GROUPS: &[&str] = &["platform", "genre", "tag", "source", "collection", "state"];
+/// Ordens que o front oferece (`<chave>_<direção>`).
+const LIST_SORTS: &[&str] = &[
+    "last_played_desc",
+    "last_played_asc",
+    "name_asc",
+    "name_desc",
+    "playtime_desc",
+    "playtime_asc",
+    "added_desc",
+    "added_asc",
+];
+
+/// Confere o formato das regras: JSON, versão 1 e só chaves conhecidas. O conteúdo de cada
+/// grupo é do front, que é quem filtra.
+fn check_rules(rules: &str) -> Result<(), CoreError> {
+    let bad = |m: String| CoreError::InvalidArgument(format!("smart list rules: {m}"));
+    let v: serde_json::Value = serde_json::from_str(rules).map_err(|e| bad(e.to_string()))?;
+    let obj = v.as_object().ok_or_else(|| bad("not an object".into()))?;
+    if obj.get("v").and_then(serde_json::Value::as_i64) != Some(1) {
+        return Err(bad("unknown version".into()));
+    }
+    if let Some(k) = obj.keys().find(|k| !RULE_KEYS.contains(&k.as_str())) {
+        return Err(bad(format!("unknown key {k}")));
+    }
+    if let Some(groups) = obj.get("groups") {
+        let groups = groups.as_object().ok_or_else(|| bad("groups is not an object".into()))?;
+        if let Some(k) = groups.keys().find(|k| !RULE_GROUPS.contains(&k.as_str())) {
+            return Err(bad(format!("unknown group {k}")));
+        }
+    }
+    Ok(())
 }
 
 fn non_blank<'a>(value: &'a str, what: &str) -> Result<&'a str, CoreError> {
@@ -985,6 +1025,8 @@ impl Core {
         let mut thumbs = MediaStore::list_thumbs(&self.db)?;
         let mut genres = MetadataStore::genres_by_game(&self.db)?;
         let mut platforms = platform::platforms_by_game(&self.db, &games)?;
+        let mut dates = MetadataStore::values_by_game(&self.db, Field::ReleaseDate)?;
+        let mut developers = MetadataStore::values_by_game(&self.db, Field::Developer)?;
         Ok(games
             .into_iter()
             .map(|game| {
@@ -992,6 +1034,8 @@ impl Core {
                 GameSummary {
                     genres: genres.remove(&game.id).unwrap_or_default(),
                     platforms: platforms.remove(&game.id).unwrap_or_default(),
+                    year: dates.remove(&game.id).and_then(|d| d.get(..4)?.parse().ok()),
+                    developer: developers.remove(&game.id),
                     game,
                     cover_thumb,
                     icon_thumb,
@@ -1389,6 +1433,46 @@ impl Core {
         self.collections_with(id)?;
         self.game(game_id)?;
         Ok(Organize::remove_from_collection(&self.db, id, game_id)?)
+    }
+
+    pub fn list_smart_lists(&self) -> Result<Vec<SmartList>, CoreError> {
+        Ok(SmartLists::list(&self.db)?)
+    }
+
+    /// Cria (`id` nulo) ou regrava uma lista inteligente; devolve o id.
+    pub fn save_smart_list(
+        &self,
+        id: Option<i64>,
+        name: &str,
+        rules: &str,
+        sort: &str,
+    ) -> Result<i64, CoreError> {
+        let name = non_blank(name, "smart list name")?;
+        check_rules(rules)?;
+        if !LIST_SORTS.contains(&sort) {
+            return Err(CoreError::InvalidArgument(format!("unknown sort {sort}")));
+        }
+        let all = SmartLists::list(&self.db)?;
+        if let Some(id) = id {
+            if !all.iter().any(|l| l.id == id) {
+                return Err(CoreError::NotFound { id });
+            }
+        }
+        if all.iter().any(|l| l.name == name && Some(l.id) != id) {
+            return Err(CoreError::InvalidArgument(format!("smart list {name} already exists")));
+        }
+        match id {
+            Some(id) => SmartLists::update(&self.db, id, name, rules, sort).map(|_| id),
+            None => SmartLists::create(&self.db, name, rules, sort, self.clock.now()),
+        }
+        .map_err(Into::into)
+    }
+
+    pub fn delete_smart_list(&self, id: i64) -> Result<(), CoreError> {
+        if !SmartLists::list(&self.db)?.iter().any(|l| l.id == id) {
+            return Err(CoreError::NotFound { id });
+        }
+        Ok(SmartLists::delete(&self.db, id)?)
     }
 }
 

@@ -251,6 +251,7 @@ fn v3_resets_empty_palettes_to_null() {
              DROP TABLE IF EXISTS art_attempts;
              DROP TABLE IF EXISTS ach_icon_failures;
              ALTER TABLE games DROP COLUMN steam_playtime_secs;
+             DROP TABLE IF EXISTS smart_lists;
              PRAGMA user_version = 2;",
         )
         .unwrap();
@@ -282,6 +283,7 @@ fn v3_db_with_palettes(path: &std::path::Path) {
          DROP TABLE IF EXISTS art_attempts;
          DROP TABLE IF EXISTS ach_icon_failures;
          ALTER TABLE games DROP COLUMN steam_playtime_secs;
+             DROP TABLE IF EXISTS smart_lists;
              PRAGMA user_version = 3;",
     )
     .unwrap();
@@ -394,6 +396,30 @@ fn v8_adds_steam_playtime_with_zero_default() {
     let secs: i64 = c
         .query_row("SELECT steam_playtime_secs FROM games", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version(&path), 8);
+    assert_eq!(version(&path), SCHEMA_VERSION);
     assert_eq!(secs, 0);
+}
+
+#[test]
+fn v9_creates_smart_lists_on_a_v8_db_keeping_games() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
+               VALUES ('steam', '1', 'Halo', 'C:/Halo', '{}', 1);
+             DROP TABLE smart_lists;
+             PRAGMA user_version = 8;",
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    let id = crate::library::SmartLists::create(&db, "JRPGs", r#"{"v":1}"#, "name_asc", 5).unwrap();
+    let all = crate::library::SmartLists::list(&db).unwrap();
+    assert_eq!((all[0].id, all[0].name.as_str(), all[0].created_at), (id, "JRPGs", 5));
+    let games: i64 = db.with(|c| c.query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0))).unwrap();
+    assert_eq!(games, 1);
 }

@@ -129,6 +129,41 @@ fn blank_names_are_invalid_arguments() {
 }
 
 #[test]
+fn smart_lists_validate_rules_sort_and_names() {
+    let f = fixture();
+    let c = &f.core;
+    let rules = r#"{"v":1,"text":"fire","groups":{"platform":{"any":["PS1"]}},"year":[1995,null]}"#;
+    let id = c.save_smart_list(None, " JRPGs ", rules, "name_asc").unwrap();
+    let all = c.list_smart_lists().unwrap();
+    assert_eq!(
+        (all[0].name.as_str(), all[0].rules.as_str(), all[0].created_at),
+        ("JRPGs", rules, 1_000)
+    );
+    assert_eq!(c.save_smart_list(Some(id), "JRPGs", r#"{"v":1}"#, "added_desc").unwrap(), id);
+    assert_eq!(c.list_smart_lists().unwrap()[0].sort, "added_desc");
+    for (bad_rules, sort) in [
+        ("não é json", "name_asc"),
+        (r#"[1]"#, "name_asc"),
+        (r#"{"v":2}"#, "name_asc"),
+        (r#"{"v":1,"x":1}"#, "name_asc"),
+        (r#"{"v":1,"groups":{"cor":{}}}"#, "name_asc"),
+        (r#"{"v":1}"#, "rating_desc"),
+    ] {
+        assert_eq!(
+            code(c.save_smart_list(None, "B", bad_rules, sort)),
+            "invalid_argument",
+            "{bad_rules} {sort}"
+        );
+    }
+    assert_eq!(code(c.save_smart_list(None, " ", r#"{"v":1}"#, "name_asc")), "invalid_argument");
+    assert_eq!(code(c.save_smart_list(None, "JRPGs", r#"{"v":1}"#, "name_asc")), "invalid_argument");
+    assert_eq!(code(c.save_smart_list(Some(99), "C", r#"{"v":1}"#, "name_asc")), "not_found");
+    assert_eq!(code(c.delete_smart_list(99)), "not_found");
+    c.delete_smart_list(id).unwrap();
+    assert!(c.list_smart_lists().unwrap().is_empty());
+}
+
+#[test]
 fn tags_and_collections_round_trip_with_trimmed_names() {
     let f = fixture();
     let c = &f.core;
