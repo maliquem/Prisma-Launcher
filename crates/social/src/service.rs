@@ -16,17 +16,32 @@ use crate::code::{CODE_TTL, CodeDirectory, FriendCode};
 use crate::identity::Identity;
 use crate::link::FriendLink;
 use crate::node::{Gate, Node, NodeConfig, RelayChoice};
-use crate::proto::Frame;
-use crate::store::{Delivery, Friend, FriendState, Store};
+use crate::proto::{Frame, Status};
+use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Store, direct_conv_id};
 
 /// Quantos pedidos de amizade esperando resposta cabem de uma vez.
 pub const MAX_PENDING_REQUESTS: usize = 20;
+/// O sinal de "escrevendo" sai no máximo a cada tanto (segundos).
+const TYPING_EVERY: i64 = 3;
+/// De quanto em quanto o serviço tenta achar os amigos offline e confere quem caiu.
+const RECONNECT_EVERY: Duration = Duration::from_secs(60);
+const WATCH_EVERY: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenceView {
+    pub online: bool,
+    pub game: Option<String>,
+    pub since: Option<i64>,
+    pub voice: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SocialEvent {
     FriendsChanged,
     FriendRequest { node_id: String, name: String },
+    Presence { node_id: String, online: bool, game: Option<String>, since: Option<i64>, voice: Option<String> },
     Typing { conv: String, node_id: String },
     Message { conv: String, id: String },
     Delivery { id: String, peer: String, state: Delivery },
@@ -48,6 +63,12 @@ struct State {
     show_game: bool,
     /// Endereços conhecidos além do id (o do código, o do link e, nos testes, o IP local).
     addrs: HashMap<EndpointId, EndpointAddr>,
+    /// O jogo aberto agora e desde quando.
+    activity: Option<(String, i64)>,
+    /// A conversa de voz em que estou (Plano 10B).
+    voice: Option<String>,
+    presence: HashMap<EndpointId, PresenceView>,
+    last_typing: HashMap<String, i64>,
 }
 
 pub struct Social {
@@ -103,7 +124,15 @@ impl Social {
             clock,
             emit,
             relay: cfg.relay,
-            state: Mutex::new(State { name: cfg.me_name, show_game: cfg.show_game, addrs: HashMap::new() }),
+            state: Mutex::new(State {
+                name: cfg.me_name,
+                show_game: cfg.show_game,
+                addrs: HashMap::new(),
+                activity: None,
+                voice: None,
+                presence: HashMap::new(),
+                last_typing: HashMap::new(),
+            }),
             tasks: Mutex::default(),
         });
         let weak = Arc::downgrade(&social);
@@ -113,7 +142,24 @@ impl Social {
                 s.handle(peer, frame).await;
             }
         });
-        social.tasks.lock().unwrap().push(inbox);
+        let weak = Arc::downgrade(&social);
+        let reconnect = tokio::spawn(async move {
+            loop {
+                let Some(s) = weak.upgrade() else { break };
+                s.reconnect_all().await;
+                drop(s);
+                tokio::time::sleep(RECONNECT_EVERY).await;
+            }
+        });
+        let weak = Arc::downgrade(&social);
+        let watch = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(WATCH_EVERY).await;
+                let Some(s) = weak.upgrade() else { break };
+                s.watch_disconnects();
+            }
+        });
+        social.tasks.lock().unwrap().extend([inbox, reconnect, watch]);
         Ok(social)
     }
 
@@ -246,8 +292,9 @@ impl Social {
         }
         f.state = FriendState::Friend;
         self.store.upsert_friend(&f)?;
-        self.fire(SocialEvent::FriendsChanged);
         let id = parse_id(node)?;
+        self.ensure_direct(id)?;
+        self.fire(SocialEvent::FriendsChanged);
         self.send_to(id, &Frame::FriendAccept { name: self.name() }).await?;
         self.on_friend_online(id).await;
         Ok(())
@@ -338,6 +385,26 @@ impl Social {
                     self.become_friend(peer, name).await?;
                 }
             }
+            Frame::Presence { status, game, since, voice } => {
+                if !self.store.friend(&id)?.is_some_and(|f| f.state == FriendState::Friend) {
+                    return Ok(());
+                }
+                let view = PresenceView { online: true, game, since, voice };
+                let _ = status;
+                let was_online = {
+                    let mut st = self.state.lock().unwrap();
+                    st.presence.insert(peer, view.clone()).is_some_and(|p| p.online)
+                };
+                self.fire_presence(peer, &view);
+                if !was_online {
+                    self.on_friend_online(peer).await;
+                }
+            }
+            Frame::Typing { conv } => {
+                if self.is_member(&conv, &peer) {
+                    self.fire(SocialEvent::Typing { conv, node_id: id });
+                }
+            }
             Frame::FriendRemove => {
                 self.store.remove_friend(&id)?;
                 self.node.disconnect(&peer);
@@ -356,13 +423,175 @@ impl Social {
             f.name = name;
         }
         self.store.upsert_friend(&f)?;
+        self.ensure_direct(peer)?;
         self.fire(SocialEvent::FriendsChanged);
         self.on_friend_online(peer).await;
         Ok(())
     }
 
-    /// Um amigo apareceu: hora de mandar a presença e a fila (Tasks 7 e 8).
-    async fn on_friend_online(&self, _peer: EndpointId) {}
+    /// A conversa em dupla com o amigo, criada quando a amizade fecha.
+    fn ensure_direct(&self, peer: EndpointId) -> Result<(), SocialError> {
+        let (me, other) = (self.node_id(), peer.to_string());
+        let id = direct_conv_id(&me, &other);
+        if self.store.conversation(&id)?.is_none() {
+            self.store.upsert_conversation(&Conversation {
+                id,
+                kind: ConvKind::Direct,
+                name: String::new(),
+                owner: None,
+                members: vec![me, other],
+            })?;
+            self.fire(SocialEvent::ConversationsChanged);
+        }
+        Ok(())
+    }
+
+    // ---------- Presença ----------
+
+    fn my_presence(&self) -> Frame {
+        let st = self.state.lock().unwrap();
+        let (game, since) = match (&st.activity, st.show_game) {
+            (Some((g, t)), true) => (Some(g.clone()), Some(*t)),
+            _ => (None, None),
+        };
+        Frame::Presence { status: Status::Online, game, since, voice: st.voice.clone() }
+    }
+
+    fn friend_ids(&self) -> Vec<EndpointId> {
+        self.store
+            .friends()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|f| f.state == FriendState::Friend)
+            .filter_map(|f| f.node_id.parse().ok())
+            .collect()
+    }
+
+    /// Manda a minha presença a todos os amigos conectados agora.
+    async fn broadcast_presence(&self) {
+        let f = self.my_presence();
+        for id in self.friend_ids() {
+            if self.node.is_connected(&id) {
+                let _ = self.send_to(id, &f).await;
+            }
+        }
+    }
+
+    /// O Tauri chama ao abrir e ao fechar um jogo.
+    pub async fn set_activity(&self, game: Option<String>) {
+        let now = self.clock.now();
+        self.state.lock().unwrap().activity = game.map(|g| (g, now));
+        self.broadcast_presence().await;
+    }
+
+    pub async fn set_show_game(&self, show: bool) {
+        self.state.lock().unwrap().show_game = show;
+        self.broadcast_presence().await;
+    }
+
+    pub async fn set_voice(&self, conv: Option<String>) {
+        self.state.lock().unwrap().voice = conv;
+        self.broadcast_presence().await;
+    }
+
+    pub fn presence(&self) -> Vec<(String, PresenceView)> {
+        self.state.lock().unwrap().presence.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+    }
+
+    pub fn is_online(&self, peer: &EndpointId) -> bool {
+        self.state.lock().unwrap().presence.get(peer).is_some_and(|p| p.online)
+    }
+
+    /// Tenta achar os amigos offline mandando a presença; quem responder entra online.
+    pub async fn reconnect_all(&self) {
+        let f = self.my_presence();
+        let jobs: Vec<_> = self
+            .friend_ids()
+            .into_iter()
+            .filter(|id| !self.node.is_connected(id))
+            .map(|id| {
+                let (node, addr, f) = (self.node.clone(), self.addr_of(id), f.clone());
+                tokio::spawn(async move {
+                    let _ = node.send(&addr, &f).await;
+                })
+            })
+            .collect();
+        for j in jobs {
+            let _ = j.await;
+        }
+    }
+
+    /// Quem estava online e perdeu a conexão vira offline, com a hora em que foi visto.
+    fn watch_disconnects(&self) {
+        let gone: Vec<EndpointId> = {
+            let st = self.state.lock().unwrap();
+            st.presence.iter().filter(|(id, p)| p.online && !self.node.is_connected(id)).map(|(id, _)| *id).collect()
+        };
+        for id in gone {
+            self.set_offline(id);
+        }
+    }
+
+    fn set_offline(&self, id: EndpointId) {
+        let view = PresenceView::default();
+        self.state.lock().unwrap().presence.insert(id, view.clone());
+        if let Ok(Some(mut f)) = self.store.friend(&id.to_string()) {
+            f.last_seen = Some(self.clock.now());
+            let _ = self.store.upsert_friend(&f);
+        }
+        self.fire_presence(id, &view);
+    }
+
+    fn fire_presence(&self, id: EndpointId, v: &PresenceView) {
+        self.fire(SocialEvent::Presence {
+            node_id: id.to_string(),
+            online: v.online,
+            game: v.game.clone(),
+            since: v.since,
+            voice: v.voice.clone(),
+        });
+    }
+
+    /// Avisa os outros da conversa que estou escrevendo (no máximo a cada 3 s).
+    pub async fn typing(&self, conv: &str) {
+        let now = self.clock.now();
+        {
+            let mut st = self.state.lock().unwrap();
+            if st.last_typing.get(conv).is_some_and(|t| now - t < TYPING_EVERY) {
+                return;
+            }
+            st.last_typing.insert(conv.to_string(), now);
+        }
+        let f = Frame::Typing { conv: conv.to_string() };
+        for id in self.others_in(conv) {
+            if self.node.is_connected(&id) {
+                let _ = self.send_to(id, &f).await;
+            }
+        }
+    }
+
+    /// Os outros membros da conversa.
+    fn others_in(&self, conv: &str) -> Vec<EndpointId> {
+        let me = self.node.id();
+        self.store
+            .conversation(conv)
+            .ok()
+            .flatten()
+            .map(|c| c.members.iter().filter_map(|m| m.parse().ok()).filter(|m| *m != me).collect())
+            .unwrap_or_default()
+    }
+
+    fn is_member(&self, conv: &str, peer: &EndpointId) -> bool {
+        self.store.conversation(conv).ok().flatten().is_some_and(|c| c.members.contains(&peer.to_string()))
+    }
+
+    /// Um amigo apareceu: manda a minha presença e a fila dele.
+    async fn on_friend_online(&self, peer: EndpointId) {
+        let _ = self.send_to(peer, &self.my_presence()).await;
+        self.flush_queue(peer).await;
+    }
+
+    async fn flush_queue(&self, _peer: EndpointId) {}
 }
 
 fn clean_name(s: &str) -> String {

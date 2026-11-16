@@ -154,3 +154,61 @@ async fn request_flood_is_capped() {
         b.social.friends().unwrap().iter().filter(|f| f.state == FriendState::RequestReceived).count();
     assert_eq!(pending, 20);
 }
+
+fn presence_of(p: &Peer, other: &Peer) -> Option<crate::service::PresenceView> {
+    p.social.presence().into_iter().find(|(id, _)| *id == other.id()).map(|(_, v)| v)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn presence_reaches_friend() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    until("online", || presence_of(&b, &a).is_some_and(|p| p.online)).await;
+    a.social.set_activity(Some("Hades II".into())).await;
+    until("jogo chega", || presence_of(&b, &a).and_then(|p| p.game).as_deref() == Some("Hades II")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn show_game_off_hides_game() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    a.social.set_activity(Some("Hades II".into())).await;
+    until("jogo chega", || presence_of(&b, &a).is_some_and(|p| p.game.is_some())).await;
+    a.social.set_show_game(false).await;
+    until("jogo some", || presence_of(&b, &a).is_some_and(|p| p.online && p.game.is_none())).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn typing_is_throttled() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    for _ in 0..10 {
+        a.social.typing(&conv).await;
+    }
+    until("escrevendo chega", || b.saw(|e| matches!(e, SocialEvent::Typing { .. }))).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let n = b.events.lock().unwrap().iter().filter(|e| matches!(e, SocialEvent::Typing { .. })).count();
+    assert_eq!(n, 1);
+    w.clock.advance(3);
+    a.social.typing(&conv).await;
+    until("de novo depois de 3 s", || {
+        b.events.lock().unwrap().iter().filter(|e| matches!(e, SocialEvent::Typing { .. })).count() == 2
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn disconnect_marks_offline() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    until("online", || presence_of(&a, &b).is_some_and(|p| p.online)).await;
+    let b_id = b.id();
+    b.stop().await;
+    until("offline", || a.social.presence().iter().any(|(id, p)| *id == b_id && !p.online)).await;
+    assert!(a.social.store().friend(&b_id).unwrap().unwrap().last_seen.is_some());
+}
