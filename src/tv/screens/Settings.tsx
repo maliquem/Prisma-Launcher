@@ -25,6 +25,11 @@ import { useFocus, useFocusAction } from "../focus/Focus";
 import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
 import { OptionRow } from "../ui/OptionRow";
+import { useQueryClient } from "@tanstack/react-query";
+import { keys } from "../../data/keys";
+import { socialDisable } from "../../data/social/api";
+import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
+import { NOTICE_TYPES, useSocialSave } from "../../desktop/settings/SocialSettings";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
 export function ActionRow({ label, hint, onPress }: { label: string; hint?: string; onPress(): void }) {
@@ -81,6 +86,51 @@ export function useRowsScreen(root: React.RefObject<HTMLElement | null>, onBack:
     if (ready) focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+}
+
+/** Social na tela cheia: liga/desliga e avisos aqui; apelido e relay pedem teclado de verdade (desktop). */
+function SocialSection({ onError }: { onError(e: unknown): void }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const save = useSocialSave();
+  const on = useSocialStatus().data?.enabled ?? false;
+  const s = useSocialSettings().data;
+  if (!s) return null;
+  const set = (v: Parameters<typeof save>[0]) => void save(v).catch(onError);
+  return (
+    <Section n={6} title={t("settings.social")}>
+      {!on && <p className="tv-note">{t("social.set.off")}</p>}
+      <p className="tv-note">
+        {t("social.set.relayCurrent", { relay: s.relay || t("social.set.relay.default") })}
+        <br />
+        {t("social.set.relayWarn")}
+      </p>
+      <DesktopOnly what={`${t("social.set.name")} · ${t("social.set.relay")}`} />
+      <OptionRow kind="toggle" label={t("social.set.showGame")} value={s.showGame ?? true} onChange={(v) => set({ showGame: v })} />
+      {NOTICE_TYPES.map((k) => (
+        <OptionRow
+          key={k}
+          kind="toggle"
+          label={t(`social.set.notify.${k}`)}
+          disabled={!!s.dnd}
+          value={s.notify?.[k] !== false}
+          onChange={(v) => set({ notify: { [k]: v } })}
+        />
+      ))}
+      <OptionRow kind="toggle" label={t("social.set.dnd")} hint={t("social.set.dndHint")} value={!!s.dnd} onChange={(v) => set({ dnd: v })} />
+      {on && (
+        <ActionRow
+          label={t("social.set.disable")}
+          hint={t("social.set.disableHint")}
+          onPress={() =>
+            void socialDisable()
+              .then(() => qc.invalidateQueries({ queryKey: keys.social.all }))
+              .catch(onError)
+          }
+        />
+      )}
+    </Section>
+  );
 }
 
 /** Configurações na tela cheia: as abas do desktop como seções de linhas, com as mesmas chaves e valores. */
@@ -245,6 +295,8 @@ export function Settings({ onBack }: { onBack(): void }) {
         <Section n={5} title={t("settings.keys")}>
           <DesktopOnly />
         </Section>
+
+        <SocialSection onError={onError} />
       </div>
       <HintBar
         items={[

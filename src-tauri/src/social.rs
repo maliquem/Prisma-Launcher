@@ -516,7 +516,8 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     }
     if let Some(relay) = settings.relay {
         let relay = relay.trim().to_string();
-        if !relay.is_empty() && !relay.starts_with("https://") && !relay.starts_with("http://") {
+        // O iroh só fala com relay por TLS.
+        if !relay.is_empty() && !relay.starts_with("https://") {
             return Err(err("invalid_argument", "relay"));
         }
         if setting(core, "social.relay").unwrap_or_default() != relay {
