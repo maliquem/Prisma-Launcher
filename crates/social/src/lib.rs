@@ -5,12 +5,14 @@ pub mod identity;
 pub mod link;
 pub mod node;
 pub mod proto;
+pub mod service;
 pub mod store;
 
 #[cfg(test)]
 mod tests;
 
 pub use identity::Identity;
+pub use service::{Social, SocialConfig, SocialEvent};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SocialError {
@@ -22,6 +24,8 @@ pub enum SocialError {
     Net(String),
     #[error("não é amigo")]
     NotFriend,
+    #[error("código ou link inválido")]
+    BadCode,
     #[error("o convite venceu")]
     Expired,
 }

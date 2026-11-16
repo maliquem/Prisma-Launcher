@@ -88,6 +88,7 @@ pub fn direct_conv_id(a: &str, b: &str) -> String {
     h.finalize().to_hex()[..32].to_string()
 }
 
+#[derive(Clone)]
 pub struct Store {
     db: Arc<Db>,
 }
