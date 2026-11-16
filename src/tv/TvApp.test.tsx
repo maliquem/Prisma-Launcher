@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { GameSummary } from "../data/types";
@@ -31,7 +31,7 @@ const games = [summary(1, "Alpha"), summary(2, "Beta")];
 
 vi.mock("../data/api", () => ({
   listGames: vi.fn(async () => games),
-  getGame: vi.fn(async (id: number) => ({ ...games[id - 1], text: {}, art: {}, sessionCount: 0 })),
+  getGame: vi.fn(async (id: number) => ({ ...games[id - 1], text: {}, art: {}, sessionCount: 0, overrides: {} })),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
   getCaptures: vi.fn(async () => []),
   prepareCaptures: vi.fn(async () => {}),
@@ -40,6 +40,7 @@ vi.mock("../data/api", () => ({
   listCollections: vi.fn(async () => []),
   listSmartLists: vi.fn(async () => []),
   launchGame: vi.fn(async () => {}),
+  listTags: vi.fn(async () => []),
   prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
 }));
 vi.mock("../data/assets", () => ({ assetUrl: () => undefined }));
@@ -79,4 +80,39 @@ test("X abre a página e B devolve o foco ao cartão que a abriu", async () => {
   await waitFor(() => expect(focused()?.dataset.g).toBe(id));
   expect(focused()?.closest(".tv-home")).toBeTruthy();
   expect(screen.queryByRole("region", { name: "Opções do jogo" })).toBeNull();
+});
+
+function mountApp() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <TvApp />
+    </QueryClientProvider>,
+  );
+}
+
+test("Configurações do menu abrem a tela e B volta ao cartão", async () => {
+  mountApp();
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  key("ArrowRight");
+  key("m");
+  fireEvent.click(await screen.findByText("Configurações", { selector: ".tv-menu *" }));
+  await waitFor(() => expect(focused()?.closest(".tv-lines")).toBeTruthy());
+  expect(screen.getByRole("heading", { name: "Configurações" })).toBeTruthy();
+  key("Backspace");
+  await waitFor(() => expect(focused()?.dataset.g).toBe("2"));
+  expect(document.querySelector(".tv-lines")).toBeNull();
+});
+
+test("Editar jogo abre a edição e B volta à página do jogo", async () => {
+  mountApp();
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  key("x");
+  fireEvent.click(await screen.findByText("Editar jogo", { selector: ".tv-game *" }));
+  await waitFor(() => expect(focused()?.closest(".tv-lines")).toBeTruthy());
+  key("Backspace");
+  // O clique não move o foco do controle: ele volta a quem o tinha na página (Jogar).
+  await waitFor(() => expect(focused()?.closest(".tv-game")).toBeTruthy());
+  expect(focused()?.textContent).toContain("Jogar");
+  expect(document.querySelector(".tv-lines")).toBeNull();
 });

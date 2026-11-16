@@ -10,8 +10,10 @@ import { Stage } from "./Stage";
 import { Filters } from "./overlays/Filters";
 import { Menu } from "./overlays/Menu";
 import { Search } from "./overlays/Search";
+import { Edit } from "./screens/Edit";
 import { GamePage } from "./screens/GamePage";
 import { Home } from "./screens/Home";
+import { Settings } from "./screens/Settings";
 import { ToastProvider } from "../ui/Toast";
 import "./tv.css";
 
@@ -31,6 +33,9 @@ function Tv() {
   const [gameId, setGameId] = useState<number | null>(null);
   const [ov, setOv] = useState<"filters" | "menu" | "search" | null>(null);
   const closeOv = useCallback(() => setOv(null), []);
+  // Telas de linhas por cima: cada uma é uma camada de foco, e ao sair o foco volta a quem a abriu.
+  const [settings, setSettings] = useState(false);
+  const [editing, setEditing] = useState(false);
   // O Início fica montado (inerte) sob a página do jogo; ao voltar, o foco volta a quem a abriu.
   const opener = useRef<HTMLElement | null>(null);
   const open = useCallback(
@@ -42,7 +47,10 @@ function Tv() {
     },
     [focus, ov],
   );
-  const back = useCallback(() => setGameId(null), []);
+  const back = useCallback(() => {
+    setEditing(false);
+    setGameId(null);
+  }, []);
   useEffect(() => {
     if (gameId !== null) return;
     const el = opener.current;
@@ -58,28 +66,34 @@ function Tv() {
       if (DIRS.has(a)) {
         if (!focus.move(a as "up" | "down" | "left" | "right")) bump(focus.focused);
       } else if (a === "menu" && !ov) setOv("menu");
-      else if (a === "filters" && !ov && gameId === null) setOv("filters");
+      else if (a === "filters" && !ov && gameId === null && !settings) setOv("filters");
     },
-    [focus, ov, gameId],
+    [focus, ov, gameId, settings],
   );
 
   return (
     <InputProvider onAction={onAction} onExitHold={() => void exit()}>
       <Stage>
-        <main aria-label={t("tv.home")} inert={gameId !== null} hidden={gameId !== null}>
+        <main aria-label={t("tv.home")} inert={gameId !== null || settings} hidden={gameId !== null || settings}>
           <Home onOpenGame={open} />
         </main>
         {gameId !== null && (
-          // shortcut: editar entra na Task 10; até lá o botão só volta ao Início.
-          <GamePage key={gameId} id={gameId} onBack={back} onEdit={back} />
+          <div className="tv-under" inert={editing} hidden={editing}>
+            <GamePage key={gameId} id={gameId} onBack={back} onEdit={() => setEditing(true)} />
+          </div>
         )}
+        {gameId !== null && editing && <Edit id={gameId} onBack={() => setEditing(false)} />}
+        {settings && <Settings onBack={() => setSettings(false)} />}
         {ov === "filters" && <Filters onClose={closeOv} />}
         {ov === "menu" && (
           <Menu
             onClose={closeOv}
             onSearch={() => setOv("search")}
-            // shortcut: Configurações entram na Task 10; até lá o item só fecha o menu.
-            onSettings={closeOv}
+            onSettings={() => {
+              setOv(null);
+              setGameId(null);
+              setSettings(true);
+            }}
             onExit={() => void exit()}
           />
         )}

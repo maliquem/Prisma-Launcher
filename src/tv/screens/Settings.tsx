@@ -1,0 +1,257 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useActivity } from "../../data/activity";
+import * as api from "../../data/api";
+import { errorText } from "../../data/errors";
+import { getLang, setLang, useT } from "../../data/i18n";
+import { usePrisma, useRefreshLibrary, useSetting } from "../../data/queries";
+import { START_FULLSCREEN_KEY, useScreenMode } from "../../data/screenMode";
+import { THEME_KEY, parseTheme } from "../../data/settings";
+import {
+  COLOR_CHROME_KEY,
+  COLOR_MODE_KEY,
+  CUSTOM_PALETTE,
+  NEUTRAL_TONE_KEY,
+  PALETTE_KEY,
+  PRESETS,
+} from "../../data/theme";
+import { ON_CLOSE_KEY, parseOnClose } from "../../data/window";
+import { MODE_KEY } from "../../desktop/LibraryContext";
+import { APPEARANCE_OPTIONS } from "../../desktop/settings/Appearance";
+import { GENERAL_OPTIONS, LANG_KEY, TRAY_KEY } from "../../desktop/settings/General";
+import { LIBRARY_OPTIONS } from "../../desktop/settings/Library";
+import { useSave } from "../../desktop/settings/useSave";
+import { useToast } from "../../ui/Toast";
+import { useFocus, useFocusAction } from "../focus/Focus";
+import { useLayer } from "../overlays/layer";
+import { HintBar } from "../ui/HintBar";
+import { OptionRow } from "../ui/OptionRow";
+
+/** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
+export function ActionRow({ label, hint, onPress }: { label: string; hint?: string; onPress(): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useFocusAction(ref, (a) => {
+    if (a !== "confirm") return false;
+    onPress();
+    return true;
+  });
+  return (
+    <div ref={ref} role="button" className="tv-opt tv-act" data-f onClick={onPress}>
+      <div>
+        {label}
+        {hint && <small>{hint}</small>}
+      </div>
+      <i aria-hidden>›</i>
+    </div>
+  );
+}
+
+/** Seção numerada de uma tela de linhas. */
+export function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="tv-sec" aria-label={title}>
+      <div className="tv-lbl">
+        <b>{String(n).padStart(2, "0")}</b>
+        {title}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Aviso "Abra no desktop" e a linha que volta ao desktop. */
+export function DesktopOnly({ what }: { what?: string }) {
+  const t = useT();
+  const { exit } = useScreenMode();
+  return (
+    <>
+      <p className="tv-note">{what ? `${what}: ${t("tv.desktopOnly")}` : t("tv.desktopOnly")}</p>
+      <ActionRow label={t("tv.menu.desktop")} onPress={() => void exit()} />
+    </>
+  );
+}
+
+/**
+ * Raiz de tela de linhas: camada de foco sobre a tela de baixo (ao sair, o foco volta a quem a
+ * abriu), B volta e o foco começa na primeira linha.
+ */
+export function useRowsScreen(root: React.RefObject<HTMLElement | null>, onBack: () => void, ready = true) {
+  const focus = useFocus();
+  useLayer(root, onBack);
+  useEffect(() => {
+    if (ready) focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+}
+
+/** Configurações na tela cheia: as abas do desktop como seções de linhas, com as mesmas chaves e valores. */
+export function Settings({ onBack }: { onBack(): void }) {
+  const t = useT();
+  const save = useSave();
+  const toast = useToast();
+  const activity = useActivity();
+  const refresh = useRefreshLibrary();
+  const prisma = usePrisma().data;
+  const root = useRef<HTMLDivElement>(null);
+  const [achBusy, setAchBusy] = useState(false);
+  useRowsScreen(root, onBack);
+
+  const theme = parseTheme(useSetting(THEME_KEY, "system").value);
+  const palette = useSetting(PALETTE_KEY, "").value ?? "";
+  const toneRaw = useSetting(NEUTRAL_TONE_KEY, "neutral").value;
+  const tone = APPEARANCE_OPTIONS.tone.find((x) => x === toneRaw) ?? "neutral";
+  const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game" ? "game" : "mine";
+  const chrome = useSetting(COLOR_CHROME_KEY, "false").value === "true";
+  const tray = useSetting(TRAY_KEY, "true").value !== "false";
+  const onClose = parseOnClose(useSetting(ON_CLOSE_KEY, "ask").value);
+  const startTv = useSetting(START_FULLSCREEN_KEY, "0").value === "1" ? "1" : "0";
+  const mode = useSetting(MODE_KEY, "grid").value === "detail" ? "detail" : "grid";
+  const lang = getLang();
+
+  const isCustom = palette === CUSTOM_PALETTE;
+  const paletteValue = isCustom ? CUSTOM_PALETTE : (PRESETS.find((p) => p.id === palette) ?? PRESETS[0]).id;
+  const paletteOptions = PRESETS.map((p) => ({ value: p.id, label: t(`settings.palette.${p.id}`) }));
+  // A paleta própria escolhe cores com seletor: só aparece aqui quando já está em uso.
+  if (isCustom) paletteOptions.push({ value: CUSTOM_PALETTE, label: t("settings.palette.custom") });
+
+  const refreshing = refresh.isPending || activity.refreshing;
+  const onError = (e: unknown) => toast.show(errorText(e), { tone: "error" });
+
+  let prismaStatus = "";
+  if (prisma) {
+    if (!prisma.installed) prismaStatus = t("settings.prismaNotInstalled");
+    else if (!prisma.connected) prismaStatus = t("settings.prismaDisconnected");
+    else
+      prismaStatus = prisma.appVersion
+        ? t("settings.prismaConnected", { version: prisma.appVersion })
+        : t("settings.prismaConnectedNoVersion");
+  }
+
+  return (
+    <div ref={root} className="tv-screen tv-lines">
+      <div className="tv-rhead">
+        <h1>{t("settings.title")}</h1>
+      </div>
+      <div className="tv-rbody" data-sy data-pad="140">
+        <Section n={1} title={t("settings.appearance")}>
+          <OptionRow
+            kind="cycle"
+            label={t("settings.theme")}
+            value={theme}
+            options={APPEARANCE_OPTIONS.theme.map((v) => ({ value: v, label: t(`settings.theme.${v}`) }))}
+            onChange={(v) => save(THEME_KEY, v, theme)}
+          />
+          <OptionRow
+            kind="cycle"
+            label={t("settings.palette")}
+            value={paletteValue}
+            options={paletteOptions}
+            onChange={(v) => save(PALETTE_KEY, v, palette)}
+          />
+          <OptionRow
+            kind="cycle"
+            label={t("settings.tone")}
+            value={tone}
+            options={APPEARANCE_OPTIONS.tone.map((v) => ({ value: v, label: t(`settings.tone.${v}`) }))}
+            onChange={(v) => save(NEUTRAL_TONE_KEY, v, tone)}
+          />
+          <OptionRow
+            kind="cycle"
+            label={t("settings.colorMode")}
+            hint={t("settings.colorMode.hint")}
+            value={colorMode}
+            options={APPEARANCE_OPTIONS.colorMode.map((v) => ({ value: v, label: t(`settings.colorMode.${v}`) }))}
+            onChange={(v) => save(COLOR_MODE_KEY, v, colorMode)}
+          />
+          <OptionRow
+            kind="toggle"
+            label={t("settings.colorChrome")}
+            value={chrome}
+            disabled={colorMode !== "game"}
+            onChange={(on) => save(COLOR_CHROME_KEY, on ? "true" : "false", chrome ? "true" : "false")}
+          />
+          <DesktopOnly what={t("settings.palette.custom")} />
+        </Section>
+
+        <Section n={2} title={t("settings.general")}>
+          <OptionRow
+            kind="cycle"
+            label={t("settings.language")}
+            value={lang}
+            options={GENERAL_OPTIONS.lang.map((v) => ({ value: v, label: t(`settings.language.${v}`) }))}
+            onChange={(v) => {
+              setLang(v as typeof lang);
+              save(LANG_KEY, v, lang);
+            }}
+          />
+          <OptionRow
+            kind="toggle"
+            label={t("settings.tray")}
+            value={tray}
+            onChange={(on) => save(TRAY_KEY, on ? "true" : "false", tray ? "true" : "false")}
+          />
+          <OptionRow
+            kind="cycle"
+            label={t("settings.onClose")}
+            value={onClose}
+            options={GENERAL_OPTIONS.onClose.map((v) => ({ value: v, label: t(`settings.onClose.${v}`) }))}
+            onChange={(v) => save(ON_CLOSE_KEY, v, onClose)}
+          />
+          <OptionRow
+            kind="cycle"
+            label={t("settings.startFullscreen")}
+            value={startTv}
+            options={GENERAL_OPTIONS.startFullscreen.map((v) => ({ value: v, label: t(`settings.startFullscreen.${v}`) }))}
+            onChange={(v) => save(START_FULLSCREEN_KEY, v, startTv)}
+          />
+        </Section>
+
+        <Section n={3} title={t("settings.library")}>
+          <ActionRow
+            label={refreshing ? t("settings.refreshingNow") : t("settings.refreshLibrary")}
+            hint={t("settings.refreshLibraryHint")}
+            onPress={() => {
+              if (!refreshing) refresh.mutate(undefined, { onError });
+            }}
+          />
+          <ActionRow
+            label={achBusy ? t("settings.achievementsBusy") : t("settings.refreshAchievements")}
+            hint={t("settings.refreshAchievementsHint")}
+            onPress={() => {
+              if (achBusy) return;
+              setAchBusy(true);
+              api
+                .refreshAchievements(null)
+                .then(() => toast.show(t("settings.achievementsBackground")))
+                .catch(onError)
+                .finally(() => setAchBusy(false));
+            }}
+          />
+          <OptionRow
+            kind="cycle"
+            label={t("settings.mode")}
+            value={mode}
+            options={LIBRARY_OPTIONS.mode.map((v) => ({ value: v, label: t(`topbar.mode.${v}`) }))}
+            onChange={(v) => save(MODE_KEY, v, mode)}
+          />
+        </Section>
+
+        <Section n={4} title={t("settings.prisma")}>
+          {prisma && <p className="tv-note">{prismaStatus}</p>}
+          {prisma && !prisma.installed && (
+            <ActionRow label={t("status.learnPrisma")} onPress={() => void api.prismaLearnMore().catch(onError)} />
+          )}
+        </Section>
+
+        <Section n={5} title={t("settings.keys")}>
+          <DesktopOnly />
+        </Section>
+      </div>
+      <HintBar
+        items={[
+          ["confirm", t("tv.select")],
+          ["back", t("tv.back")],
+        ]}
+      />
+    </div>
+  );
+}

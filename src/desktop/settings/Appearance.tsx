@@ -24,6 +24,13 @@ import Tooltip from "../../ui/Tooltip";
 import Choice from "./Choice";
 import { useSave } from "./useSave";
 
+/** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
+export const APPEARANCE_OPTIONS = {
+  theme: ["system", "light", "dark"],
+  tone: NEUTRAL_TONES,
+  colorMode: ["mine", "game"],
+} as const;
+
 const ROLES = [
   { role: "primary", key: PRIMARY_KEY },
   { role: "secondary", key: SECONDARY_KEY },
@@ -127,7 +134,7 @@ export default function Appearance() {
       <Choice
         label={t("settings.theme")}
         value={theme}
-        options={(["system", "light", "dark"] as const).map((v) => ({
+        options={APPEARANCE_OPTIONS.theme.map((v) => ({
           value: v,
           label: t(`settings.theme.${v}`),
         }))}
@@ -201,14 +208,14 @@ export default function Appearance() {
       <Choice
         label={t("settings.tone")}
         value={tone}
-        options={NEUTRAL_TONES.map((v) => ({ value: v, label: t(`settings.tone.${v}`) }))}
+        options={APPEARANCE_OPTIONS.tone.map((v) => ({ value: v, label: t(`settings.tone.${v}`) }))}
         onChange={(v) => save(NEUTRAL_TONE_KEY, v, tone)}
       />
 
       <Choice
         label={t("settings.colorMode")}
         value={colorMode}
-        options={(["mine", "game"] as const).map((v) => ({
+        options={APPEARANCE_OPTIONS.colorMode.map((v) => ({
           value: v,
           label: t(`settings.colorMode.${v}`),
         }))}

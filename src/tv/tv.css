@@ -964,3 +964,42 @@
 .tv-resg .tv-card {
   width: auto;
 }
+
+/* Telas de linhas: configurações e edição */
+.tv-under {
+  display: contents;
+}
+.tv-under[hidden] {
+  display: none;
+}
+.tv-lines {
+  background: var(--bg);
+  animation: tv-screenIn var(--duration-slow) var(--ease-smooth-out);
+}
+.tv-rhead {
+  padding: 96px 96px 0;
+}
+.tv-rhead h1 {
+  font: 200 72px/1 var(--font-display);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.tv-rbody {
+  position: absolute;
+  top: 210px;
+  bottom: 0;
+  left: 96px;
+  width: 1100px;
+  overflow: hidden;
+  padding: 24px 0 140px;
+}
+.tv-sec {
+  margin-bottom: 48px;
+}
+.tv-sec .tv-note {
+  margin: 12px 0;
+}
+.tv-act > i {
+  font-size: 30px;
+  color: var(--text-dim);
+}

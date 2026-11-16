@@ -464,5 +464,8 @@
   "tv.filters.lists": "Lists",
   "tv.filters.showing": "Showing {n} of {total} games",
   "tv.search.placeholder": "Game name",
-  "tv.search.none": "No games found."
+  "tv.search.none": "No games found.",
+  "tv.desktopOnly": "Open on desktop",
+  "tv.edit.basics": "Basics",
+  "tv.edit.artExe": "Art and executable"
 }
