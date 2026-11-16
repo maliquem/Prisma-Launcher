@@ -18,6 +18,8 @@ pub enum CaptureOrigin {
     Steam,
     GameBar,
     Prisma,
+    /// Pasta que a pessoa escolheu (`captures.extra_dir`).
+    Folder,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

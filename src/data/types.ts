@@ -130,7 +130,7 @@ export interface AchievementHighlights {
   rarest: HighlightItem[];
 }
 
-export type CaptureOrigin = "official" | "steam" | "game_bar" | "prisma";
+export type CaptureOrigin = "official" | "steam" | "game_bar" | "prisma" | "folder";
 export type CaptureKind = "image" | "video";
 
 export interface Capture {

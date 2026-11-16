@@ -31,6 +31,7 @@ vi.mock("../../data/api", () => ({
   }),
   prismaStatus: vi.fn(async () => prisma),
   prismaLearnMore: vi.fn(async () => {}),
+  pickFolder: vi.fn(async () => "D:/Capturas"),
 }));
 
 import * as api from "../../data/api";
@@ -70,6 +71,18 @@ beforeEach(() => {
 });
 
 describe("Aparência", () => {
+  it("pasta extra de capturas: Escolher grava o caminho e Limpar apaga", async () => {
+    renderPage();
+    expect(await screen.findByTestId("captures-folder")).toHaveTextContent("Nenhuma");
+    expect(screen.queryByRole("button", { name: "Limpar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Escolher" }));
+    await waitFor(() => expect(store.get("captures.extra_dir")).toBe("D:/Capturas"));
+    expect(screen.getByTestId("captures-folder")).toHaveTextContent("D:/Capturas");
+    fireEvent.click(screen.getByRole("button", { name: "Limpar" }));
+    await waitFor(() => expect(store.get("captures.extra_dir")).toBe(""));
+    expect(screen.getByTestId("captures-folder")).toHaveTextContent("Nenhuma");
+  });
+
   it("o tema grava ui.theme e aplica na hora", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("radio", { name: "Escuro" }));

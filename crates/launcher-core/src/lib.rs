@@ -76,6 +76,8 @@ const CAPTURE_PREVIEW_WIDTH: u32 = 1920;
 const ACH_GAMES_AT_ONCE: usize = 4;
 const ACH_ICONS_AT_ONCE: usize = 8;
 const PRISMA_CAPTURE_DIRS_KEY: &str = "prisma.capture_dirs";
+/// Pasta extra de capturas (Configurações e boas-vindas).
+const EXTRA_CAPTURE_DIR_KEY: &str = "captures.extra_dir";
 
 /// Chaves de credencial que o launcher aceita guardar.
 const CREDENTIAL_KEYS: [&str; 4] = [
@@ -1038,7 +1040,8 @@ impl Core {
                 self.prisma_capture_dirs()
                     .into_iter()
                     .map(|d| (CaptureOrigin::Prisma, d)),
-            );
+            )
+            .chain(self.extra_capture_dir().map(|d| (CaptureOrigin::Folder, d)));
         for (origin, dir) in dirs {
             if !seen.insert(path_key(&dir)) {
                 continue;
@@ -1047,6 +1050,13 @@ impl Core {
             out.extend(files.into_iter().map(|f| (origin, f)));
         }
         Ok(out)
+    }
+
+    /// Pasta extra de capturas escolhida nas Configurações; vazio é "nenhuma".
+    fn extra_capture_dir(&self) -> Option<PathBuf> {
+        let raw = Settings::get(&self.db, EXTRA_CAPTURE_DIR_KEY).ok().flatten()?;
+        let raw = raw.trim();
+        (!raw.is_empty()).then(|| PathBuf::from(raw))
     }
 
     /// Esta chave já falhou nesta execução?

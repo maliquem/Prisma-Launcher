@@ -1273,6 +1273,36 @@ fn captures_link_gamebar_file_inside_session() {
 }
 
 #[test]
+fn captures_from_extra_folder_follow_sessions_and_repeat_once() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    session(&c.f, id, 10_000, 10_500);
+    let extra = c.f.dir.path().join("minhas");
+    std::fs::create_dir_all(&extra).unwrap();
+    put(&extra, "dentro.png", 10_100, b"x");
+    put(&extra, "fora.png", 20_000, b"x");
+    c.f.core
+        .set_setting("captures.extra_dir", &extra.to_string_lossy())
+        .unwrap();
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["dentro.png"]);
+    assert_eq!(caps[0].origin, CaptureOrigin::Folder);
+
+    // A mesma pasta do Game Bar escolhida de novo entra uma vez só, como Game Bar.
+    put(&c.gamebar, "gb.png", 10_200, b"x");
+    c.f.core
+        .set_setting("captures.extra_dir", &c.gamebar.to_string_lossy())
+        .unwrap();
+    let caps = c.f.core.captures(id).unwrap();
+    assert_eq!(names(&caps), ["gb.png"]);
+    assert_eq!(caps[0].origin, CaptureOrigin::GameBar);
+
+    // Vazio = nenhuma pasta extra.
+    c.f.core.set_setting("captures.extra_dir", "").unwrap();
+    assert_eq!(names(&c.f.core.captures(id).unwrap()), ["gb.png"]);
+}
+
+#[test]
 fn captures_ignore_file_outside_sessions() {
     let c = cap_fixture();
     let id = add_game(&c.f, "1", "C:/G/one");
