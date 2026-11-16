@@ -3,8 +3,12 @@
 pub mod code;
 pub mod identity;
 pub mod link;
+pub mod node;
 pub mod proto;
 pub mod store;
+
+#[cfg(test)]
+mod tests;
 
 pub use identity::Identity;
 
