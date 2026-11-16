@@ -11,7 +11,7 @@ type State =
   | { kind: "ready"; invite: PrismaInvite }
   | { kind: "failed"; message: string };
 
-function CopyRow({ label, value }: { label: string; value: string }) {
+export function CopyRow({ label, value }: { label: string; value: string }) {
   const t = useT();
   const toast = useToast();
   const [copied, setCopied] = useState(false);

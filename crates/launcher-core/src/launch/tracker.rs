@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
-use crate::library::{Db, Game, Sessions};
+use crate::library::{Db, Game, Sessions, Settings};
 use crate::sys::processes::ProcessLister;
 
 pub const POLL_SECS: u64 = 2;
@@ -26,6 +26,18 @@ pub enum GameSignal {
 }
 
 pub type GameSignalSink = Arc<dyn Fn(GameSignal) + Send + Sync>;
+
+/// Configuração com o último exe visto do jogo: o Prisma guarda as opções por exe, e jogos
+/// abertos por URI (Steam) só mostram o exe quando rodam.
+pub fn exe_key(game_id: i64) -> String {
+    format!("game.{game_id}.exe")
+}
+
+fn remember_exe(db: &Db, game_id: i64, exe: &Path) {
+    if let Err(e) = Settings::set(db, &exe_key(game_id), &exe.to_string_lossy()) {
+        tracing::warn!("saving exe of game {game_id}: {e}");
+    }
+}
 
 enum State {
     Waiting {
@@ -180,6 +192,7 @@ impl Tracker {
                                     pid: *pid,
                                 };
                                 sink(CoreEvent::SessionStarted { game_id: w.game_id });
+                                remember_exe(&db, w.game_id, exe);
                                 signals(GameSignal::Started {
                                     pid: *pid,
                                     exe: exe.clone(),
@@ -212,6 +225,7 @@ impl Tracker {
                         if let (false, Some((new_pid, new_exe))) = (alive, matched) {
                             signals(GameSignal::Stopped { pid: *pid });
                             *pid = *new_pid;
+                            remember_exe(&db, w.game_id, new_exe);
                             signals(GameSignal::Started {
                                 pid: *new_pid,
                                 exe: new_exe.clone(),
@@ -497,6 +511,11 @@ mod tests {
         f.procs.set(vec![(4242, PathBuf::from(HADES_EXE))]);
         f.run_to(20);
         assert_eq!(*f.signals.lock().unwrap(), vec![started_4242()]);
+        // O exe fica guardado para as opções do Prisma por jogo.
+        assert_eq!(
+            Settings::get(&f.db, &exe_key(f.game.id)).unwrap().as_deref(),
+            Some(HADES_EXE)
+        );
     }
 
     #[test]

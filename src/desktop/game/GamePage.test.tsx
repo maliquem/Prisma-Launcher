@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameDetail, GameSummary, PrismaInvite, PrismaOptions, PrismaStatus } from "../../data/types";
+import type { GameDetail, GameSummary, GameOptions, PrismaInvite, PrismaOptions, PrismaStatus } from "../../data/types";
 import { resetActivity, updateActivity } from "../../data/activity";
 import { setLang } from "../../data/i18n";
 import { resetLaunches } from "../grid/useLaunch";
@@ -98,18 +98,34 @@ beforeEach(() => {
   vi.clearAllMocks();
   detail = makeDetail();
   prisma = { installed: true, connected: true, appVersion: "0.16", caps: [] };
-  options = {
-    meterView: false,
-    hdr: false,
-    volume: false,
-    fullscreen: false,
-    power: null,
-    pad: null,
-    gameRunning: false,
-  };
+  options = { power: null, pad: null, gameRunning: false, exeKnown: true, game: null };
   launchImpl = async () => {};
   inviteImpl = async () => ({ code: "ABC-123", link: "https://prisma.example/i/abc" });
 });
+
+/** Opções do jogo como o Prisma 1.2 conta. */
+function gameOptions(p: Partial<GameOptions> = {}): GameOptions {
+  return {
+    meter: "off",
+    fpsLimit: "off",
+    hdr: false,
+    autoHdr: null,
+    autoHdrWindows: false,
+    hdrOnLaunch: false,
+    audioOut: [{ id: "fone", name: "Fone", default: true }],
+    audioIn: [],
+    audioOutId: "",
+    audioInId: "",
+    volume: null,
+    muted: false,
+    shareMode: "screen",
+    replay: { on: false, secs: 30, target: "screen", resolution: "native", hdr: false },
+    fullscreenizer: false,
+    optimize: false,
+    invite: null,
+    ...p,
+  };
+}
 
 const playButton = () => screen.getByTestId("play-button");
 
@@ -254,11 +270,16 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("sete itens na ordem; o menu abre logo abaixo, sem diálogo", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.0", caps: ["meter.view", "power.plan", "save_replay"] };
+    prisma = {
+      installed: true,
+      connected: true,
+      appVersion: "1.2",
+      caps: ["options", "meter.on_launch", "meter.fps_limit", "power.plan", "save_replay", "optimize"],
+    };
     options = {
       ...options,
-      meterView: true,
       power: { plans: [{ id: "a", name: "Equilibrado" }], active: "a", fixed: "" },
+      game: gameOptions(),
     };
     renderPage();
     const bar = await screen.findByTestId("prisma-bar");
@@ -267,23 +288,71 @@ describe("GamePage: barra do Prisma", () => {
       .concat(within(bar).getAllByRole("switch"))
       .map((b) => b.textContent);
     expect(names).toEqual(["MEDIDOR", "CONTROLE", "SOM", "COMPARTILHAR", "REPLAY", "FULLSCREENIZER", "OTIMIZAR"]);
-    expect(within(bar).getByRole("switch", { name: "OTIMIZAR" })).toBeDisabled();
+    // Fullscreenizer sem a capacidade fica desligado; Otimizar vale para este jogo.
+    expect(within(bar).getByRole("switch", { name: "FULLSCREENIZER" })).toBeDisabled();
+    fireEvent.click(within(bar).getByRole("switch", { name: "OTIMIZAR" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { optimize: true } });
 
     fireEvent.click(within(bar).getByRole("button", { name: /MEDIDOR/ }));
     const menu = await screen.findByRole("dialog", { name: "MEDIDOR" });
     expect(menu.closest(".chip-anchor")).not.toBeNull();
-    fireEvent.click(within(menu).getByRole("switch", { name: "Medidor ligado" }));
-    expect(api.prismaSet).toHaveBeenCalledWith({ key: "meter_view", value: "compact" });
+    expect(api.prismaOptions).toHaveBeenCalledWith(1);
+    fireEvent.click(await within(menu).findByRole("switch", { name: "Medidor ao abrir o jogo" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { meter: "compact" } });
+    fireEvent.click(within(menu).getByRole("radio", { name: "Manual" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { fps_limit: { manual: 60 } } });
     await within(menu).findByRole("option", { name: "Equilibrado" });
     fireEvent.change(within(menu).getByRole("combobox", { name: "Energia" }), { target: { value: "a" } });
-    expect(api.prismaSet).toHaveBeenCalledWith({ key: "power_plan", value: "a" });
-    // O que o Prisma ainda não tem fica desligado.
-    expect(within(menu).getByRole("switch", { name: "Auto HDR" })).toBeDisabled();
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "power_plan", value: "a" });
+    // O que este Prisma não anuncia fica desligado.
+    expect(within(menu).getByRole("switch", { name: "HDR ao abrir o jogo" })).toBeDisabled();
 
     fireEvent.click(within(bar).getByRole("button", { name: /REPLAY/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "MEDIDOR" })).toBeNull());
     fireEvent.click(await screen.findByRole("button", { name: "Salvar replay" }));
     await waitFor(() => expect(api.prismaSaveReplay).toHaveBeenCalled());
+  });
+
+  it("sem o exe do jogo, as opções dele ficam desligadas com o motivo", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "meter.on_launch"] };
+    options = { ...options, exeKnown: false };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /MEDIDOR/ }));
+    const menu = await screen.findByRole("dialog", { name: "MEDIDOR" });
+    expect(
+      await within(menu).findByText("Abra o jogo uma vez pelo launcher para ajustar as opções dele."),
+    ).toBeInTheDocument();
+    expect(within(menu).getByRole("switch", { name: "Medidor ao abrir o jogo" })).toBeDisabled();
+  });
+
+  it("Som: volume fixo do jogo e aparelho de saída", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "sound.game_volume", "sound.devices"] };
+    options = { ...options, game: gameOptions() };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /SOM/ }));
+    const menu = await screen.findByRole("dialog", { name: "SOM" });
+    fireEvent.click(await within(menu).findByRole("switch", { name: "Volume fixo do jogo" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { volume: 100 } });
+    fireEvent.change(within(menu).getByRole("combobox", { name: "Saída" }), { target: { value: "fone" } });
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { audio_out: "fone" } });
+  });
+
+  it("Compartilhar só o jogo arma o convite e mostra a espera", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "share.invite_game"] };
+    options = { ...options, game: gameOptions() };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    const menu = await screen.findByRole("dialog", { name: "COMPARTILHAR" });
+    fireEvent.click(within(menu).getByRole("radio", { name: "Só o jogo" }));
+    options = {
+      ...options,
+      game: gameOptions({ invite: { exe: "x.exe", state: "armed", code: "", link: "", reason: "" } }),
+    };
+    fireEvent.click(await within(menu).findByRole("button", { name: "Gerar convite" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "invite_for_game" });
+    expect(await within(menu).findByText("Esperando o jogo abrir para criar o convite.")).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("button", { name: "Cancelar convite" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "invite_cancel" });
   });
 
   it("Controle: Novo perfil abre a tela Controles do Prisma", async () => {

@@ -35,8 +35,8 @@ use clock::Clock;
 use events::{CoreEvent, EventSink};
 use launch::Tracker;
 use library::{
-    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings, SmartList,
-    SmartLists,
+    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings,
+    SmartList, SmartLists,
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
 use metadata::{
@@ -114,6 +114,7 @@ impl CoreError {
             CoreError::Prisma(PrismaError::Unavailable) => "prisma_unavailable",
             CoreError::Prisma(PrismaError::Failed(_)) => "prisma_failed",
             CoreError::Prisma(PrismaError::NoGame) => "prisma_no_game",
+            CoreError::Prisma(PrismaError::NoExe) => "prisma_no_exe",
         }
     }
 
@@ -368,7 +369,15 @@ fn path_key(p: &Path) -> String {
 }
 
 /// Chaves conhecidas das regras de uma lista inteligente (formato `v: 1`).
-const RULE_KEYS: &[&str] = &["v", "text", "groups", "hidden", "playtime", "year", "playedWithinDays"];
+const RULE_KEYS: &[&str] = &[
+    "v",
+    "text",
+    "groups",
+    "hidden",
+    "playtime",
+    "year",
+    "playedWithinDays",
+];
 const RULE_GROUPS: &[&str] = &["platform", "genre", "tag", "source", "collection", "state"];
 /// Ordens que o front oferece (`<chave>_<direção>`).
 const LIST_SORTS: &[&str] = &[
@@ -395,7 +404,9 @@ fn check_rules(rules: &str) -> Result<(), CoreError> {
         return Err(bad(format!("unknown key {k}")));
     }
     if let Some(groups) = obj.get("groups") {
-        let groups = groups.as_object().ok_or_else(|| bad("groups is not an object".into()))?;
+        let groups = groups
+            .as_object()
+            .ok_or_else(|| bad("groups is not an object".into()))?;
         if let Some(k) = groups.keys().find(|k| !RULE_GROUPS.contains(&k.as_str())) {
             return Err(bad(format!("unknown group {k}")));
         }
@@ -1038,7 +1049,9 @@ impl Core {
                 GameSummary {
                     genres: genres.remove(&game.id).unwrap_or_default(),
                     platforms: platforms.remove(&game.id).unwrap_or_default(),
-                    year: dates.remove(&game.id).and_then(|d| d.get(..4)?.parse().ok()),
+                    year: dates
+                        .remove(&game.id)
+                        .and_then(|d| d.get(..4)?.parse().ok()),
                     developer: developers.remove(&game.id),
                     achievements: achievements.remove(&game.id),
                     game,
@@ -1310,13 +1323,33 @@ impl Core {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
     }
 
-    /// Opções da barra do Prisma; pergunta energia e perfis (até 10 s cada: chame fora da interface).
-    pub fn prisma_options(&self) -> Result<prisma::PrismaOptions, CoreError> {
-        Ok(self.bridge()?.options())
+    /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
+    fn game_exe(&self, id: i64) -> Result<Option<String>, CoreError> {
+        if let Some(exe) = Settings::get(&self.db, &launch::exe_key(id))? {
+            return Ok(Some(exe));
+        }
+        Ok(match self.game(id)?.launch {
+            sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
+            sources::LaunchSpec::Uri { .. } => None,
+        })
     }
 
-    pub fn prisma_set(&self, s: prisma::PrismaSet) -> Result<prisma::PrismaSetReply, CoreError> {
-        self.bridge()?.set(s).map_err(CoreError::Prisma)
+    /// Opções da barra do Prisma para o jogo; pergunta energia, perfis e opções do jogo (até 10 s
+    /// cada: chame fora da interface).
+    pub fn prisma_options(&self, game_id: i64) -> Result<prisma::PrismaOptions, CoreError> {
+        let bridge = self.bridge()?;
+        Ok(bridge.options(self.game_exe(game_id)?.as_deref()))
+    }
+
+    pub fn prisma_set(
+        &self,
+        game_id: i64,
+        s: prisma::PrismaSet,
+    ) -> Result<prisma::PrismaSetReply, CoreError> {
+        let bridge = self.bridge()?;
+        bridge
+            .set(self.game_exe(game_id)?.as_deref(), s)
+            .map_err(CoreError::Prisma)
     }
 
     /// Abre a página de downloads do Prisma.
@@ -1473,7 +1506,9 @@ impl Core {
             }
         }
         if all.iter().any(|l| l.name == name && Some(l.id) != id) {
-            return Err(CoreError::InvalidArgument(format!("smart list {name} already exists")));
+            return Err(CoreError::InvalidArgument(format!(
+                "smart list {name} already exists"
+            )));
         }
         match id {
             Some(id) => SmartLists::update(&self.db, id, name, rules, sort).map(|_| id),

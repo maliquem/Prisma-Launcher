@@ -91,9 +91,10 @@ export const prismaOpenPage = (page: PrismaPage) =>
 export const prismaShareInvite = () =>
   invoke<PrismaInvite>("prisma_share_invite");
 export const prismaSaveReplay = () => invoke<void>("prisma_save_replay");
-export const prismaOptions = () => invoke<PrismaOptions>("prisma_options");
-export const prismaSet = (change: PrismaSet) =>
-  invoke<PrismaSetReply>("prisma_set", { change });
+export const prismaOptions = (gameId: number) =>
+  invoke<PrismaOptions>("prisma_options", { gameId });
+export const prismaSet = (gameId: number, change: PrismaSet) =>
+  invoke<PrismaSetReply>("prisma_set", { gameId, change });
 export const prismaLearnMore = () => invoke<void>("prisma_learn_more");
 
 export const getAchievements = (id: number) =>

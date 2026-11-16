@@ -398,20 +398,28 @@ pub async fn prisma_save_replay(state: State<'_, AppState>) -> CmdResult<()> {
 
 /// Pergunta energia e perfis ao Prisma (até 10 s cada), por isso roda fora do executor async.
 #[tauri::command]
-pub async fn prisma_options(state: State<'_, AppState>) -> CmdResult<PrismaOptions> {
+pub async fn prisma_options(state: State<'_, AppState>, game_id: i64) -> CmdResult<PrismaOptions> {
     let core = state.core.clone();
-    Ok(tauri::async_runtime::spawn_blocking(move || core.prisma_options())
-        .await
-        .map_err(join_error)??)
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_options(game_id))
+            .await
+            .map_err(join_error)??,
+    )
 }
 
 /// Uma mudança da barra do Prisma; o HDR pode levar uns segundos.
 #[tauri::command]
-pub async fn prisma_set(state: State<'_, AppState>, change: PrismaSet) -> CmdResult<PrismaSetReply> {
+pub async fn prisma_set(
+    state: State<'_, AppState>,
+    game_id: i64,
+    change: PrismaSet,
+) -> CmdResult<PrismaSetReply> {
     let core = state.core.clone();
-    Ok(tauri::async_runtime::spawn_blocking(move || core.prisma_set(change))
-        .await
-        .map_err(join_error)??)
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_set(game_id, change))
+            .await
+            .map_err(join_error)??,
+    )
 }
 
 #[tauri::command]

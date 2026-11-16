@@ -102,7 +102,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
           <ActionRow game={detail} noPalette={noPalette} busy={busy} onPlay={play} />
         </Hero>
         <div className="page-body">
-          <PrismaBar />
+          <PrismaBar gameId={id} />
           <StatBlocks game={detail} />
           <div className="page-columns">
             <div className="page-col">

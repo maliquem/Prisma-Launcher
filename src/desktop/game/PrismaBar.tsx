@@ -5,8 +5,8 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import { usePrisma, usePrismaOptions, useSetSetting, useSetting } from "../../data/queries";
-import type { MeterView, PrismaSet } from "../../data/types";
+import { usePrisma, usePrismaOptions } from "../../data/queries";
+import type { GameOption, PrismaSet, ReplayResolution, ShareMode } from "../../data/types";
 import {
   BoltIcon,
   ChevronIcon,
@@ -21,13 +21,15 @@ import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import Popover from "../../ui/Popover";
 import Segmented from "../../ui/Segmented";
 import { useToast } from "../../ui/Toast";
-import InvitePanel from "./InvitePanel";
+import InvitePanel, { CopyRow } from "./InvitePanel";
 import "../../ui/fields.css";
 
 type MenuId = "meter" | "pad" | "sound" | "share" | "replay";
 
-/** Modo do medidor quando ligado. shortcut: o Prisma 1.0 não conta o estado do medidor; fica o último escolhido aqui. */
-const METER_KEY = "ui.prisma_meter";
+const FPS_MIN = 20;
+const FPS_MAX = 1023;
+const REPLAY_SECS = [15, 30, 60, 120] as const;
+const RESOLUTIONS: ReplayResolution[] = ["native", "1080p", "1440p", "2160p"];
 
 /** Chave liga/desliga com a bolinha que desliza. */
 function Switch({
@@ -71,30 +73,34 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Controles que esperam uma versão nova do Prisma: aparecem, mas desligados e com o aviso. */
-function Later({ children }: { children: ReactNode }) {
-  const t = useT();
+/** Controles que ainda não dá para usar: aparecem desligados, com o motivo embaixo. */
+function Gate({ ok, note, children }: { ok: boolean; note: string | null; children: ReactNode }) {
+  if (ok) return <>{children}</>;
   return (
-    <fieldset className="pmenu-later" disabled title={t("prisma.needsUpdate")}>
+    <fieldset className="pmenu-later" disabled title={note ?? undefined}>
       {children}
-      <p className="pmenu-note">{t("prisma.needsUpdate")}</p>
+      {note && <p className="pmenu-note">{note}</p>}
     </fieldset>
   );
 }
 
 /**
  * Barra do Prisma: só conectado. Sete itens na ordem pedida; os cinco primeiros abrem um menu logo
- * abaixo deles com os ajustes, os dois últimos são chaves. O que este Prisma não anuncia fica
- * desligado no menu, com o aviso de que precisa de uma versão nova.
+ * abaixo deles, os dois últimos são chaves. As opções são do jogo da página: o Prisma as guarda
+ * pelo exe e as aplica quando ele abre. Com um menu aberto ou um convite esperando, a barra relê o
+ * Prisma a cada 1,5 s, e o que mudar lá aparece aqui (a última mudança vale, venha de onde vier).
  */
-export default function PrismaBar() {
+export default function PrismaBar({ gameId }: { gameId: number }) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const prisma = usePrisma().data;
   const connected = !!prisma?.connected;
-  const opts = usePrismaOptions(connected).data;
   const [menu, setMenu] = useState<MenuId | null>(null);
+  const [waitingInvite, setWaitingInvite] = useState(false);
+  const opts = usePrismaOptions(gameId, connected, menu !== null || waitingInvite).data;
+  const g = opts?.game ?? null;
+  const invite = g?.invite ?? null;
   const anchors = useRef<Record<MenuId, { current: HTMLButtonElement | null }>>({
     meter: { current: null },
     pad: { current: null },
@@ -102,52 +108,59 @@ export default function PrismaBar() {
     share: { current: null },
     replay: { current: null },
   }).current;
-  const meterMode = (useSetting(METER_KEY, "off").value ?? "off") as MeterView;
-  const { mutate: saveSetting } = useSetSetting();
-  const [hdr, setHdr] = useState(false);
-  const [full, setFull] = useState(false);
   const [volume, setVolume] = useState<number | null>(null);
-  const [pending, setPending] = useState<number | null>(null);
+  const [fps, setFps] = useState<string | null>(null);
+  const [shareWhat, setShareWhat] = useState<ShareMode>("screen");
   const [inviting, setInviting] = useState(false);
+  const [recordWhat, setRecordWhat] = useState<ShareMode>("screen");
+  const [recording, setRecording] = useState(false);
+
+  const armed = invite?.state === "armed" || invite?.state === "creating";
+  useEffect(() => setWaitingInvite(armed), [armed]);
 
   // Volume: vale ao soltar o controle (um pedido por arraste, não um por pixel).
   useEffect(() => {
-    if (pending === null) return;
+    if (volume === null) return;
     const id = setTimeout(() => {
-      change({ key: "volume", value: pending }).then((r) => r?.level != null && setVolume(r.level));
-      setPending(null);
+      void game({ volume }).then(() => setVolume(null));
     }, 250);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending]);
+  }, [volume]);
 
   if (!connected) return null;
   const has = (c: string) => prisma.caps.includes(c);
-  const game = !!opts?.gameRunning;
+  // O motivo de as opções do jogo estarem desligadas; nada enquanto a primeira leitura não volta.
+  const gameNote = !opts
+    ? null
+    : !has("options")
+      ? t("prisma.needsUpdate")
+      : !opts.exeKnown
+        ? t("prisma.needsExe")
+        : null;
+  const gameOk = !!g;
 
   function fail(e: unknown) {
     toast.show(errorText(e), { tone: "error" });
   }
-  async function change(c: PrismaSet) {
-    try {
-      return await api.prismaSet(c);
-    } catch (e) {
-      fail(e);
-      return null;
-    }
-  }
   function refresh() {
     void qc.invalidateQueries({ queryKey: keys.prismaOptions });
   }
+  async function change(c: PrismaSet) {
+    try {
+      return await api.prismaSet(gameId, c);
+    } catch (e) {
+      fail(e);
+      return null;
+    } finally {
+      refresh();
+    }
+  }
+  const game = (value: GameOption) => change({ key: "game", value });
   function toggle(id: MenuId) {
     setMenu((m) => (m === id ? null : id));
     if (id === "share") setInviting(false);
     refresh();
-  }
-
-  function setMeter(view: MeterView) {
-    saveSetting({ key: METER_KEY, value: view });
-    void change({ key: "meter_view", value: view });
   }
 
   const item = (id: MenuId, icon: ReactNode, label: string, body: ReactNode) => (
@@ -171,11 +184,7 @@ export default function PrismaBar() {
           <ChevronIcon />
         </motion.span>
       </button>
-      <Popover
-        open={menu === id}
-        onClose={() => setMenu(null)}
-        anchorRef={anchors[id]}
-      >
+      <Popover open={menu === id} onClose={() => setMenu(null)} anchorRef={anchors[id]}>
         <div className="pmenu" role="dialog" aria-label={label}>
           {body}
         </div>
@@ -183,42 +192,97 @@ export default function PrismaBar() {
     </span>
   );
 
-  const meterOn = meterMode !== "off";
+  const meter = g?.meter ?? "off";
+  const fpsLimit = g?.fpsLimit ?? "off";
+  const fpsKind = typeof fpsLimit === "object" ? "manual" : fpsLimit;
+  const fpsValue = typeof fpsLimit === "object" ? fpsLimit.manual : 60;
+  function commitFps() {
+    if (fps === null) return;
+    const n = Math.round(Number(fps));
+    setFps(null);
+    if (Number.isFinite(n) && n >= FPS_MIN && n <= FPS_MAX) void game({ fps_limit: { manual: n } });
+    else toast.show(t("prisma.fpsRange", { min: FPS_MIN, max: FPS_MAX }), { tone: "error" });
+  }
+  const autoHdr = g?.autoHdr == null ? "windows" : g.autoHdr ? "on" : "off";
+
   const meterBody = (
     <>
-      <Switch
-        on={meterOn}
-        label={t("prisma.meterOn")}
-        disabled={!opts?.meterView}
-        onChange={(on) => setMeter(on ? "compact" : "off")}
-      />
-      <Row label={t("prisma.meterMode")}>
-        <Segmented<"compact" | "full">
-          label={t("prisma.meterMode")}
-          value={meterMode === "full" ? "full" : "compact"}
-          options={[
-            { value: "compact", label: t("prisma.compact") },
-            { value: "full", label: t("prisma.full") },
-          ]}
-          onChange={(v) => opts?.meterView && setMeter(v)}
+      <Gate ok={gameOk} note={gameNote}>
+        <Switch
+          on={meter !== "off"}
+          label={t("prisma.meterOnLaunch")}
+          disabled={!has("meter.on_launch")}
+          onChange={(on) => void game({ meter: on ? "compact" : "off" })}
         />
-      </Row>
-      <Switch
-        on={hdr}
-        label="HDR"
-        disabled={!opts?.hdr}
-        onChange={(on) => {
-          setHdr(on);
-          void change({ key: "hdr", value: on }).then((r) => setHdr(r?.on ?? (r ? on : !on)));
-        }}
-      />
+        <Row label={t("prisma.meterMode")}>
+          <Segmented<"compact" | "full">
+            label={t("prisma.meterMode")}
+            value={meter === "full" ? "full" : "compact"}
+            options={[
+              { value: "compact", label: t("prisma.compact") },
+              { value: "full", label: t("prisma.full") },
+            ]}
+            onChange={(v) => has("meter.on_launch") && void game({ meter: v })}
+          />
+        </Row>
+        <Row label={t("prisma.fpsLimit")}>
+          <Segmented<"auto" | "manual" | "off">
+            label={t("prisma.fpsLimit")}
+            value={fpsKind}
+            options={[
+              { value: "auto", label: t("prisma.fpsAuto") },
+              { value: "manual", label: t("prisma.fpsManual") },
+              { value: "off", label: t("prisma.off") },
+            ]}
+            onChange={(v) =>
+              has("meter.fps_limit") &&
+              void game({ fps_limit: v === "manual" ? { manual: fpsValue } : v })
+            }
+          />
+        </Row>
+        {fpsKind === "manual" && (
+          <Row label={t("prisma.fpsValue")}>
+            <input
+              className="field field-num"
+              type="number"
+              min={FPS_MIN}
+              max={FPS_MAX}
+              aria-label={t("prisma.fpsValue")}
+              value={fps ?? String(fpsValue)}
+              onChange={(e) => setFps(e.target.value)}
+              onBlur={commitFps}
+              onKeyDown={(e) => e.key === "Enter" && commitFps()}
+            />
+          </Row>
+        )}
+        <Switch
+          on={!!g?.hdrOnLaunch}
+          label={t("prisma.hdrOnLaunch")}
+          disabled={!has("hdr.on_launch")}
+          onChange={(on) => void game({ hdr_on_launch: on })}
+        />
+        <Row label={t("prisma.autoHdr")}>
+          <Segmented<"on" | "off" | "windows">
+            label={t("prisma.autoHdr")}
+            value={autoHdr}
+            options={[
+              { value: "on", label: t("prisma.on") },
+              { value: "off", label: t("prisma.off") },
+              { value: "windows", label: t("prisma.autoHdrWindows") },
+            ]}
+            onChange={(v) =>
+              has("hdr.auto") && void game({ auto_hdr: v === "windows" ? null : v === "on" })
+            }
+          />
+        </Row>
+      </Gate>
       <Row label={t("prisma.power")}>
         <select
           className="field pmenu-select"
           aria-label={t("prisma.power")}
           disabled={!opts?.power}
           value={opts?.power?.fixed ?? ""}
-          onChange={(e) => void change({ key: "power_plan", value: e.target.value }).then(refresh)}
+          onChange={(e) => void change({ key: "power_plan", value: e.target.value })}
         >
           <option value="">{t("prisma.powerAuto")}</option>
           {opts?.power?.plans.map((p) => (
@@ -228,24 +292,6 @@ export default function PrismaBar() {
           ))}
         </select>
       </Row>
-      <Later>
-        <Row label={t("prisma.fpsLimit")}>
-          <Segmented<"auto" | "manual" | "off">
-            label={t("prisma.fpsLimit")}
-            value="off"
-            options={[
-              { value: "auto", label: t("prisma.fpsAuto") },
-              { value: "manual", label: t("prisma.fpsManual") },
-              { value: "off", label: t("prisma.off") },
-            ]}
-            onChange={() => {}}
-          />
-        </Row>
-        <Row label={t("prisma.fpsValue")}>
-          <input className="field field-num" type="number" min={20} max={500} placeholder="60" aria-label={t("prisma.fpsValue")} />
-        </Row>
-        <Switch on={false} label="Auto HDR" disabled onChange={() => {}} />
-      </Later>
     </>
   );
 
@@ -257,7 +303,7 @@ export default function PrismaBar() {
           aria-label={t("prisma.padProfile")}
           disabled={!opts?.pad}
           value={opts?.pad?.active ?? ""}
-          onChange={(e) => void change({ key: "pad_profile", value: e.target.value }).then(refresh)}
+          onChange={(e) => void change({ key: "pad_profile", value: e.target.value })}
         >
           {opts?.pad?.active === "" && <option value="">{t("prisma.padNone")}</option>}
           {opts?.pad?.profiles.map((p) => (
@@ -281,8 +327,40 @@ export default function PrismaBar() {
     </>
   );
 
+  const device = (kind: "in" | "out") => {
+    const list = (kind === "in" ? g?.audioIn : g?.audioOut) ?? [];
+    const label = t(kind === "in" ? "prisma.input" : "prisma.output");
+    return (
+      <Row label={label}>
+        <select
+          className="field pmenu-select"
+          aria-label={label}
+          disabled={!has("sound.devices")}
+          value={(kind === "in" ? g?.audioInId : g?.audioOutId) ?? ""}
+          onChange={(e) =>
+            void game(kind === "in" ? { audio_in: e.target.value } : { audio_out: e.target.value })
+          }
+        >
+          <option value="">{t("prisma.deviceDefault")}</option>
+          {list.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+      </Row>
+    );
+  };
+
+  const fixedVolume = g?.volume != null;
   const soundBody = (
-    <>
+    <Gate ok={gameOk} note={gameNote}>
+      <Switch
+        on={fixedVolume}
+        label={t("prisma.gameVolume")}
+        disabled={!has("sound.game_volume")}
+        onChange={(on) => void game({ volume: on ? 100 : null })}
+      />
       <Row label={t("prisma.volume")}>
         <input
           type="range"
@@ -291,50 +369,75 @@ export default function PrismaBar() {
           max={100}
           step={1}
           aria-label={t("prisma.volume")}
-          disabled={!opts?.volume || !game}
-          value={pending ?? volume ?? 100}
-          onChange={(e) => setPending(Number(e.target.value))}
+          disabled={!has("sound.game_volume") || !fixedVolume}
+          value={volume ?? g?.volume ?? 100}
+          onChange={(e) => setVolume(Number(e.target.value))}
         />
       </Row>
-      {opts?.volume && !game && <p className="pmenu-note">{t("prisma.needsGame")}</p>}
-      <Later>
-        <Row label={t("prisma.input")}>
-          <select className="field pmenu-select" aria-label={t("prisma.input")}>
-            <option>{t("prisma.deviceDefault")}</option>
-          </select>
-        </Row>
-        <Row label={t("prisma.output")}>
-          <select className="field pmenu-select" aria-label={t("prisma.output")}>
-            <option>{t("prisma.deviceDefault")}</option>
-          </select>
-        </Row>
-      </Later>
-    </>
+      {device("out")}
+      {device("in")}
+    </Gate>
   );
 
+  // "Só o jogo": o Prisma espera o jogo abrir e cria o convite da janela dele.
+  const gameInvite =
+    invite && (
+      <div className="invite-panel">
+        {invite.state === "ready" ? (
+          <>
+            <CopyRow label={t("invite.code")} value={invite.code} />
+            <CopyRow label={t("invite.link")} value={invite.link} />
+          </>
+        ) : invite.state === "failed" ? (
+          <p className="pmenu-note pmenu-error" role="alert">
+            {invite.reason}
+          </p>
+        ) : (
+          <p className="pmenu-note mono" role="status">
+            {t(invite.state === "armed" ? "prisma.inviteArmed" : "prisma.inviteCreating")}
+          </p>
+        )}
+        {invite.state !== "ready" && (
+          <button
+            type="button"
+            className="pmenu-action"
+            onClick={() => void change({ key: "invite_cancel" })}
+          >
+            {t("prisma.inviteCancel")}
+          </button>
+        )}
+      </div>
+    );
+  const shareGame = shareWhat === "game";
   const shareBody = (
     <>
-      <Later>
-        <Row label={t("prisma.shareWhat")}>
-          <Segmented<"screen" | "game">
-            label={t("prisma.shareWhat")}
-            value="screen"
-            options={[
-              { value: "screen", label: t("prisma.shareScreen") },
-              { value: "game", label: t("prisma.shareGame") },
-            ]}
-            onChange={() => {}}
-          />
-        </Row>
-      </Later>
-      {inviting ? (
+      <Row label={t("prisma.shareWhat")}>
+        <Segmented<ShareMode>
+          label={t("prisma.shareWhat")}
+          value={shareWhat}
+          options={[
+            { value: "screen", label: t("prisma.shareScreen") },
+            { value: "game", label: t("prisma.shareGame") },
+          ]}
+          onChange={(v) => {
+            setShareWhat(v);
+            setInviting(false);
+          }}
+        />
+      </Row>
+      {shareGame && gameNote && <p className="pmenu-note">{gameNote}</p>}
+      {shareGame && invite ? (
+        gameInvite
+      ) : inviting && !shareGame ? (
         <InvitePanel />
       ) : (
         <button
           type="button"
           className="pmenu-action"
-          disabled={!has("share_invite")}
-          onClick={() => setInviting(true)}
+          disabled={shareGame ? !has("share.invite_game") || !gameOk : !has("share_invite")}
+          onClick={() =>
+            shareGame ? void change({ key: "invite_for_game" }) : setInviting(true)
+          }
         >
           {t("prisma.invite")}
         </button>
@@ -342,39 +445,65 @@ export default function PrismaBar() {
     </>
   );
 
+  const replay = g?.replay;
+  const setReplay = (patch: Partial<NonNullable<typeof replay>>) =>
+    replay && has("replay.options") && void game({ replay: { ...replay, ...patch } });
+  const recordCap = recordWhat === "game" ? "capture.record_window" : "capture.record_screen";
   const replayBody = (
     <>
-      <Later>
+      <Gate ok={gameOk} note={gameNote}>
+        <Switch
+          on={!!replay?.on}
+          label={t("prisma.replayOn")}
+          disabled={!has("replay.options")}
+          onChange={(on) => setReplay({ on })}
+        />
+        <Row label={t("prisma.replayLength")}>
+          <Segmented<string>
+            label={t("prisma.replayLength")}
+            value={String(replay?.secs ?? 30)}
+            options={REPLAY_SECS.map((s) => ({ value: String(s), label: t("prisma.secs", { n: s }) }))}
+            onChange={(v) => setReplay({ secs: Number(v) })}
+          />
+        </Row>
+        <Row label={t("prisma.replayTarget")}>
+          <Segmented<ShareMode>
+            label={t("prisma.replayTarget")}
+            value={replay?.target ?? "screen"}
+            options={[
+              { value: "screen", label: t("prisma.shareScreen") },
+              { value: "game", label: t("prisma.shareGame") },
+            ]}
+            onChange={(target) => setReplay({ target })}
+          />
+        </Row>
         <Row label={t("prisma.resolution")}>
-          <select className="field pmenu-select" aria-label={t("prisma.resolution")}>
-            <option>1080p</option>
-            <option>1440p</option>
-            <option>4K</option>
+          <select
+            className="field pmenu-select"
+            aria-label={t("prisma.resolution")}
+            disabled={!has("replay.options")}
+            value={replay?.resolution ?? "native"}
+            onChange={(e) => setReplay({ resolution: e.target.value as ReplayResolution })}
+          >
+            {RESOLUTIONS.map((r) => (
+              <option key={r} value={r}>
+                {r === "native" ? t("prisma.native") : r}
+              </option>
+            ))}
           </select>
         </Row>
         <Row label={t("prisma.range")}>
           <Segmented<"hdr" | "sdr">
             label={t("prisma.range")}
-            value="sdr"
+            value={replay?.hdr ? "hdr" : "sdr"}
             options={[
               { value: "hdr", label: "HDR" },
               { value: "sdr", label: "SDR" },
             ]}
-            onChange={() => {}}
+            onChange={(v) => setReplay({ hdr: v === "hdr" })}
           />
         </Row>
-        <Row label={t("prisma.replayMode")}>
-          <Segmented<"timed" | "continuous">
-            label={t("prisma.replayMode")}
-            value="continuous"
-            options={[
-              { value: "timed", label: t("prisma.replayTimed") },
-              { value: "continuous", label: t("prisma.replayContinuous") },
-            ]}
-            onChange={() => {}}
-          />
-        </Row>
-      </Later>
+      </Gate>
       <button
         type="button"
         className="pmenu-action"
@@ -388,6 +517,32 @@ export default function PrismaBar() {
       >
         {t("prisma.saveReplay")}
       </button>
+      <Row label={t("prisma.record")}>
+        <Segmented<ShareMode>
+          label={t("prisma.record")}
+          value={recordWhat}
+          options={[
+            { value: "screen", label: t("prisma.shareScreen") },
+            { value: "game", label: t("prisma.shareGame") },
+          ]}
+          onChange={setRecordWhat}
+        />
+      </Row>
+      <button
+        type="button"
+        className="pmenu-action"
+        disabled={!has(recordCap) || (recordWhat === "game" && !opts?.gameRunning)}
+        onClick={() =>
+          void change({ key: "record", value: recordWhat }).then(
+            (r) => r?.on != null && setRecording(r.on),
+          )
+        }
+      >
+        {t(recording ? "prisma.recordStop" : "prisma.recordStart")}
+      </button>
+      {recordWhat === "game" && !opts?.gameRunning && (
+        <p className="pmenu-note">{t("prisma.needsGame")}</p>
+      )}
     </>
   );
 
@@ -404,20 +559,18 @@ export default function PrismaBar() {
       <Switch
         className="prisma-btn prisma-switch"
         icon={<FullscreenIcon />}
-        on={full}
+        on={!!g?.fullscreenizer}
         label={t("prisma.fullscreen")}
-        disabled={!opts?.fullscreen || !game}
-        onChange={(on) => {
-          void change({ key: "fullscreen" }).then((r) => r && setFull(r.on ?? on));
-        }}
+        disabled={!gameOk || !has("fullscreenizer")}
+        onChange={(on) => void game({ fullscreenizer: on })}
       />
       <Switch
         className="prisma-btn prisma-switch"
         icon={<BoltIcon />}
-        on={false}
+        on={!!g?.optimize}
         label={t("prisma.optimize")}
-        disabled
-        onChange={() => {}}
+        disabled={!gameOk || !has("optimize")}
+        onChange={(on) => void game({ optimize: on })}
       />
     </div>
   );

@@ -42,9 +42,17 @@ export const useCaptures = (id: number | null) =>
 export const usePrisma = () =>
   useQuery({ queryKey: keys.prisma, queryFn: api.prismaStatus });
 
-/** Opções da barra do Prisma; só pergunta conectado (cada pergunta pode levar alguns segundos). */
-export const usePrismaOptions = (enabled: boolean) =>
-  useQuery({ queryKey: keys.prismaOptions, queryFn: () => api.prismaOptions(), enabled });
+/**
+ * Opções da barra do Prisma para o jogo; só pergunta conectado (cada pergunta pode levar alguns
+ * segundos). `poll` relê a cada 1,5 s, para o que muda no Prisma aparecer aqui.
+ */
+export const usePrismaOptions = (gameId: number, enabled: boolean, poll = false) =>
+  useQuery({
+    queryKey: [...keys.prismaOptions, gameId],
+    queryFn: () => api.prismaOptions(gameId),
+    enabled,
+    refetchInterval: poll ? 1500 : false,
+  });
 
 export const useTags = () =>
   useQuery({ queryKey: keys.tags, queryFn: api.listTags });

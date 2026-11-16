@@ -165,27 +165,88 @@ export type PrismaPage =
   | "capture"
   | "controllers";
 
-/** O que a barra do Prisma deixa mudar daqui (`prisma_options`). */
+/** O que a barra do Prisma mostra para um jogo (`prisma_options`). */
 export interface PrismaOptions {
-  meterView: boolean;
-  hdr: boolean;
-  volume: boolean;
-  fullscreen: boolean;
   power: { plans: { id: string; name: string }[]; active: string; fixed: string } | null;
   pad: { profiles: string[]; active: string; mapping: boolean } | null;
+  /** Este jogo está aberto. */
   gameRunning: boolean;
+  /** O launcher sabe o exe do jogo; sem ele não há opções por jogo. */
+  exeKnown: boolean;
+  game: GameOptions | null;
 }
 
 export type MeterView = "off" | "compact" | "full";
+export type FpsLimit = "off" | "auto" | { manual: number };
+export type ShareMode = "screen" | "game";
+export type ReplayResolution = "native" | "1080p" | "1440p" | "2160p";
+
+export interface ReplayOptions {
+  on: boolean;
+  secs: number;
+  target: ShareMode;
+  resolution: ReplayResolution;
+  hdr: boolean;
+}
+
+export interface AudioDevice {
+  id: string;
+  name: string;
+  default: boolean;
+}
+
+export interface GameInvite {
+  exe: string;
+  state: "armed" | "creating" | "ready" | "failed";
+  code: string;
+  link: string;
+  reason: string;
+}
+
+/** Opções que o Prisma guarda para o exe do jogo (`Reply::Options`). */
+export interface GameOptions {
+  meter: MeterView;
+  fpsLimit: FpsLimit;
+  hdr: boolean | null;
+  /** `null`: o Windows decide. */
+  autoHdr: boolean | null;
+  autoHdrWindows: boolean;
+  hdrOnLaunch: boolean;
+  audioOut: AudioDevice[];
+  audioIn: AudioDevice[];
+  audioOutId: string;
+  audioInId: string;
+  /** Volume guardado; `null` sem volume fixo. */
+  volume: number | null;
+  muted: boolean;
+  shareMode: ShareMode;
+  replay: ReplayOptions;
+  fullscreenizer: boolean;
+  optimize: boolean;
+  invite: GameInvite | null;
+}
+
+/** `SetOption` do Prisma (serde externo: `{ nome: valor }`). */
+export type GameOption =
+  | { meter: MeterView }
+  | { fps_limit: FpsLimit }
+  | { auto_hdr: boolean | null }
+  | { hdr_on_launch: boolean }
+  | { audio_out: string }
+  | { audio_in: string }
+  | { volume: number | null }
+  | { replay: ReplayOptions }
+  | { fullscreenizer: boolean }
+  | { optimize: boolean };
 
 /** Uma mudança da barra do Prisma (serde: tag `key`, conteúdo `value`). */
 export type PrismaSet =
-  | { key: "meter_view"; value: MeterView }
-  | { key: "hdr"; value: boolean }
   | { key: "power_plan"; value: string }
   | { key: "pad_profile"; value: string }
-  | { key: "volume"; value: number }
-  | { key: "fullscreen" };
+  | { key: "game"; value: GameOption }
+  | { key: "record"; value: ShareMode }
+  | { key: "invite_for_game" }
+  | { key: "invite_cancel" };
 
 export interface PrismaSetReply {
   on: boolean | null;

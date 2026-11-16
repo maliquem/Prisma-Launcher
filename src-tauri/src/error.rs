@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 /// Erro dos comandos Tauri: `{ "code": string, "params": object }`.
 /// Códigos: `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`,
-/// `prisma_unavailable` (params `{}`), `prisma_failed` (params `{ reason }`), `prisma_no_game`.
+/// `prisma_unavailable` (params `{}`), `prisma_failed` (params `{ reason }`), `prisma_no_game`, `prisma_no_exe`.
 #[derive(Debug, Serialize)]
 pub struct CommandError {
     pub code: String,
@@ -17,7 +17,9 @@ impl From<CoreError> for CommandError {
     fn from(e: CoreError) -> CommandError {
         let params = match &e {
             CoreError::NotFound { id } => json!({ "id": id }),
-            CoreError::Prisma(PrismaError::Unavailable | PrismaError::NoGame) => json!({}),
+            CoreError::Prisma(
+                PrismaError::Unavailable | PrismaError::NoGame | PrismaError::NoExe,
+            ) => json!({}),
             CoreError::Prisma(PrismaError::Failed(reason)) => json!({ "reason": reason }),
             other => json!({ "message": other.to_string() }),
         };

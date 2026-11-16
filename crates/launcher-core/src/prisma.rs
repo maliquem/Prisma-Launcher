@@ -8,7 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use prisma_link::{MeterView, Page, Reply, Request, VolumeChange, cap};
+use prisma_link::{
+    AudioDevice, FpsLimit, GameInvite, MeterView, OptionValue, Page, ReplayOptions, Reply, Request,
+    ShareMode, cap,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::events::{CoreEvent, EventSink};
@@ -55,23 +58,49 @@ pub enum PrismaError {
     Unavailable,
     #[error("prisma failed: {0}")]
     Failed(String),
-    /// A opção age sobre a janela ou o som do jogo, e nenhum jogo do launcher está aberto.
+    /// A opção age sobre a janela do jogo, e ele não está aberto.
     #[error("no game running")]
     NoGame,
+    /// O launcher ainda não sabe o exe do jogo (aberto por URI e nunca visto rodando).
+    #[error("game exe unknown")]
+    NoExe,
 }
 
-/// O que a barra do Prisma mostra: o que este Prisma deixa mudar daqui e o estado que ele conta.
+/// O que a barra do Prisma mostra para um jogo; o que ela pode mudar sai das capacidades.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrismaOptions {
-    pub meter_view: bool,
-    pub hdr: bool,
-    pub volume: bool,
-    pub fullscreen: bool,
     pub power: Option<PowerOptions>,
     pub pad: Option<PadOptions>,
-    /// Há um jogo do launcher aberto (volume e Fullscreenizer agem nele).
+    /// Este jogo está aberto (gravar só o jogo e o volume na hora precisam dele).
     pub game_running: bool,
+    /// O launcher sabe o exe do jogo; sem ele não há opções por jogo.
+    pub exe_known: bool,
+    /// Estado das opções do jogo, quando o Prisma tem `options`.
+    pub game: Option<GameOptions>,
+}
+
+/// `Reply::Options` do Prisma.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameOptions {
+    pub meter: MeterView,
+    pub fps_limit: FpsLimit,
+    pub hdr: Option<bool>,
+    pub auto_hdr: Option<bool>,
+    pub auto_hdr_windows: bool,
+    pub hdr_on_launch: bool,
+    pub audio_out: Vec<AudioDevice>,
+    pub audio_in: Vec<AudioDevice>,
+    pub audio_out_id: String,
+    pub audio_in_id: String,
+    pub volume: Option<u32>,
+    pub muted: bool,
+    pub share_mode: ShareMode,
+    pub replay: ReplayOptions,
+    pub fullscreenizer: bool,
+    pub optimize: bool,
+    pub invite: Option<GameInvite>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -101,15 +130,16 @@ pub struct PadOptions {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "key", content = "value", rename_all = "snake_case")]
 pub enum PrismaSet {
-    MeterView(MeterView),
-    Hdr(bool),
     /// Vazio volta à troca automática.
     PowerPlan(String),
     PadProfile(String),
-    /// 0 a 100, no jogo aberto.
-    Volume(u32),
-    /// Alterna sem bordas na janela do jogo aberto.
-    Fullscreen,
+    /// Opção guardada pelo Prisma para o exe do jogo (medidor, HDR, volume, Fullscreenizer...).
+    Game(OptionValue),
+    /// Liga ou para a gravação: a tela inteira ou só a janela do jogo aberto.
+    Record(ShareMode),
+    /// Convite do Compartilhar tela só do jogo, criado quando ele abrir.
+    InviteForGame,
+    InviteCancel,
 }
 
 /// O estado que o Prisma devolve depois da mudança, quando devolve.
@@ -135,8 +165,8 @@ pub struct PrismaBridge {
     tx: mpsc::Sender<Cmd>,
     status: Arc<Mutex<PrismaStatus>>,
     timeouts: Timeouts,
-    /// pid do jogo aberto pelo launcher, dos sinais de início e fim.
-    game: Mutex<Option<u32>>,
+    /// pid e exe do jogo aberto pelo launcher, dos sinais de início e fim.
+    game: Mutex<Option<(u32, String)>>,
 }
 
 impl PrismaBridge {
@@ -212,8 +242,12 @@ impl PrismaBridge {
         {
             let mut g = self.game.lock().unwrap_or_else(|e| e.into_inner());
             match &s {
-                GameSignal::Started { pid, .. } => *g = Some(*pid),
-                GameSignal::Stopped { pid } if *g == Some(*pid) => *g = None,
+                GameSignal::Started { pid, exe, .. } => {
+                    *g = Some((*pid, exe.to_string_lossy().into_owned()))
+                }
+                GameSignal::Stopped { pid } if g.as_ref().is_some_and(|(p, _)| p == pid) => {
+                    *g = None
+                }
                 GameSignal::Stopped { .. } => {}
             }
         }
@@ -315,16 +349,17 @@ impl PrismaBridge {
         }
     }
 
-    fn game_pid(&self) -> Result<u32, PrismaError> {
-        self.game
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .ok_or(PrismaError::NoGame)
+    /// pid do jogo `exe` se ele é o que está aberto; 0 senão.
+    fn pid_for(&self, exe: &str) -> u32 {
+        match &*self.game.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some((pid, e)) if e.eq_ignore_ascii_case(exe) => *pid,
+            _ => 0,
+        }
     }
 
-    /// O que dá para mudar daqui, com energia e perfis do controle já perguntados ao Prisma.
-    /// Uma pergunta que falha só tira aquela parte da barra.
-    pub fn options(&self) -> PrismaOptions {
+    /// O que dá para mudar daqui para o jogo `exe`, com energia, perfis do controle e as opções
+    /// do jogo já perguntados ao Prisma. Uma pergunta que falha só tira aquela parte da barra.
+    pub fn options(&self, exe: Option<&str>) -> PrismaOptions {
         let power = match self.ask(cap::POWER_PLAN, Request::PowerPlans) {
             Ok(Reply::PowerPlans {
                 plans,
@@ -357,37 +392,98 @@ impl PrismaBridge {
             }),
             _ => None,
         };
+        let pid = exe.map_or(0, |e| self.pid_for(e));
+        let game = exe.and_then(|exe| {
+            match self.ask(
+                cap::OPTIONS,
+                Request::Options {
+                    exe: exe.into(),
+                    pid,
+                },
+            ) {
+                Ok(Reply::Options {
+                    meter,
+                    fps_limit,
+                    hdr,
+                    auto_hdr,
+                    auto_hdr_windows,
+                    hdr_on_launch,
+                    audio_out,
+                    audio_in,
+                    audio_out_id,
+                    audio_in_id,
+                    volume,
+                    muted,
+                    share_mode,
+                    replay,
+                    fullscreenizer,
+                    optimize,
+                    invite,
+                    ..
+                }) => Some(GameOptions {
+                    meter,
+                    fps_limit,
+                    hdr,
+                    auto_hdr,
+                    auto_hdr_windows,
+                    hdr_on_launch,
+                    audio_out,
+                    audio_in,
+                    audio_out_id,
+                    audio_in_id,
+                    volume,
+                    muted,
+                    share_mode,
+                    replay,
+                    fullscreenizer,
+                    optimize,
+                    invite,
+                }),
+                _ => None,
+            }
+        });
         PrismaOptions {
-            meter_view: self.has(cap::METER_VIEW),
-            hdr: self.has(cap::HDR),
-            volume: self.has(cap::SOUND_VOLUME),
-            fullscreen: self.has(cap::FULLSCREEN),
             power,
             pad,
-            game_running: self.game_pid().is_ok(),
+            game_running: pid != 0,
+            exe_known: exe.is_some(),
+            game,
         }
     }
 
-    pub fn set(&self, s: PrismaSet) -> Result<PrismaSetReply, PrismaError> {
+    /// Aplica a mudança para o jogo `exe` (`None`: exe ainda desconhecido).
+    pub fn set(&self, exe: Option<&str>, s: PrismaSet) -> Result<PrismaSetReply, PrismaError> {
+        let exe_of = || exe.map(str::to_owned).ok_or(PrismaError::NoExe);
+        let pid = exe.map_or(0, |e| self.pid_for(e));
         let (needed, req) = match s {
-            PrismaSet::MeterView(view) => (cap::METER_VIEW, Request::MeterView { view }),
-            PrismaSet::Hdr(on) => (cap::HDR, Request::Hdr { on: Some(on) }),
             PrismaSet::PowerPlan(id) => (cap::POWER_PLAN, Request::SetPowerPlan { id }),
             PrismaSet::PadProfile(name) => {
                 (cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })
             }
-            PrismaSet::Volume(level) => (
-                cap::SOUND_VOLUME,
-                Request::Volume {
-                    pid: self.game_pid()?,
-                    change: VolumeChange::Set(level.min(100)),
+            PrismaSet::Game(option) => (
+                cap::OPTIONS,
+                Request::SetOption {
+                    exe: exe_of()?,
+                    pid,
+                    option,
                 },
             ),
-            PrismaSet::Fullscreen => (
-                cap::FULLSCREEN,
-                Request::Fullscreen {
-                    pid: self.game_pid()?,
+            PrismaSet::Record(ShareMode::Screen) => (cap::RECORD_SCREEN, Request::RecordScreen),
+            PrismaSet::Record(ShareMode::Game) if pid == 0 => return Err(PrismaError::NoGame),
+            PrismaSet::Record(ShareMode::Game) => {
+                (cap::RECORD_WINDOW, Request::RecordWindow { pid })
+            }
+            PrismaSet::InviteForGame => (
+                cap::SHARE_INVITE_GAME,
+                Request::ShareInviteForGame {
+                    exe: exe_of()?,
+                    minutes: None,
+                    to: None,
                 },
+            ),
+            PrismaSet::InviteCancel => (
+                cap::SHARE_INVITE_GAME,
+                Request::ShareInviteCancel { exe: exe_of()? },
             ),
         };
         Ok(match self.ask(needed, req)? {
@@ -942,7 +1038,14 @@ mod tests {
 
     #[test]
     fn options_and_set_round_trip() {
-        let caps = ["power.plan", "controllers.mapping", "hdr", "sound.volume", "game_events"];
+        let caps = [
+            "power.plan",
+            "controllers.mapping",
+            "options",
+            "capture.record_window",
+            "game_events",
+        ];
+        let exe = r"C:\Jogos\Jogo\jogo.exe";
         let (name, rx) = spawn_server(&caps, |req| match req {
             Request::PowerPlans => Some(Reply::PowerPlans {
                 plans: vec![prisma_link::PowerPlan {
@@ -957,51 +1060,86 @@ mod tests {
                 code: "busy".into(),
                 reason: "ocupado".into(),
             }),
-            Request::Hdr { .. } => Some(Reply::Toggled { on: true }),
-            Request::Volume { .. } => Some(Reply::Volume {
-                level: 40,
+            Request::Options { pid, .. } => Some(Reply::Options {
+                meter: MeterView::Compact,
+                fps_limit: FpsLimit::Manual((*pid).max(60)),
+                hdr: None,
+                auto_hdr: None,
+                auto_hdr_windows: false,
+                hdr_on_launch: true,
+                audio_out: vec![],
+                audio_in: vec![],
+                audio_out_id: String::new(),
+                audio_in_id: String::new(),
+                volume: Some(40),
                 muted: false,
+                share_mode: ShareMode::Screen,
+                replay: ReplayOptions {
+                    on: true,
+                    secs: 30,
+                    target: ShareMode::Screen,
+                    resolution: prisma_link::ReplayResolution::Native,
+                    hdr: false,
+                },
+                fullscreenizer: false,
+                optimize: true,
+                rev: 1,
+                invite: None,
             }),
+            Request::SetOption { .. } => Some(Reply::Done),
+            Request::RecordWindow { .. } => Some(Reply::Toggled { on: true }),
             _ => None,
         });
         let (b, _events) = bridge(&name);
         connected(&b);
-        let o = b.options();
+        let o = b.options(Some(exe));
         assert_eq!(o.power.unwrap().plans[0].name, "Equilibrado");
         // Pergunta que falha só some da barra.
         assert_eq!(o.pad, None);
-        assert!(o.hdr && o.volume && !o.fullscreen && !o.game_running);
-
-        assert_eq!(
-            b.set(PrismaSet::Hdr(true)),
-            Ok(PrismaSetReply {
-                on: Some(true),
-                level: None
-            })
-        );
-        // Volume sem jogo aberto nem chega ao Prisma.
-        assert_eq!(b.set(PrismaSet::Volume(40)), Err(PrismaError::NoGame));
+        let g = o.game.unwrap();
+        assert!(g.hdr_on_launch && g.optimize && !o.game_running);
+        assert_eq!(g.fps_limit, FpsLimit::Manual(60));
+        // Sem exe não há opções do jogo nem mudança nelas.
+        assert_eq!(b.options(None).game, None);
+        let meter = PrismaSet::Game(OptionValue::Meter(MeterView::Full));
+        assert_eq!(b.set(None, meter.clone()), Err(PrismaError::NoExe));
+        assert_eq!(b.set(Some(exe), meter), Ok(PrismaSetReply::default()));
+        // Gravar só o jogo precisa dele aberto.
+        let rec = PrismaSet::Record(ShareMode::Game);
+        assert_eq!(b.set(Some(exe), rec.clone()), Err(PrismaError::NoGame));
         b.signal(GameSignal::Started {
             pid: 77,
-            exe: PathBuf::from("jogo.exe"),
+            exe: PathBuf::from(r"c:\jogos\jogo\JOGO.exe"),
             name: "Jogo".into(),
         });
-        assert_eq!(b.set(PrismaSet::Volume(140)).unwrap().level, Some(40));
+        assert!(b.options(Some(exe)).game_running);
+        assert_eq!(b.set(Some(exe), rec).unwrap().on, Some(true));
         let sent: Vec<Request> = rx.try_iter().collect();
-        assert!(sent.contains(&Request::Volume {
-            pid: 77,
-            change: VolumeChange::Set(100)
+        assert!(sent.contains(&Request::RecordWindow { pid: 77 }));
+        assert!(sent.contains(&Request::SetOption {
+            exe: exe.into(),
+            pid: 0,
+            option: OptionValue::Meter(MeterView::Full),
         }));
         b.signal(GameSignal::Stopped { pid: 77 });
-        assert!(!b.options().game_running);
+        assert!(!b.options(Some(exe)).game_running);
     }
 
     #[test]
     fn set_parses_from_the_interface() {
-        let s: PrismaSet = serde_json::from_str(r#"{"key":"meter_view","value":"compact"}"#).unwrap();
-        assert_eq!(s, PrismaSet::MeterView(MeterView::Compact));
-        let s: PrismaSet = serde_json::from_str(r#"{"key":"fullscreen"}"#).unwrap();
-        assert_eq!(s, PrismaSet::Fullscreen);
+        let s: PrismaSet =
+            serde_json::from_str(r#"{"key":"game","value":{"fps_limit":{"manual":90}}}"#).unwrap();
+        assert_eq!(
+            s,
+            PrismaSet::Game(OptionValue::FpsLimit(FpsLimit::Manual(90)))
+        );
+        let s: PrismaSet =
+            serde_json::from_str(r#"{"key":"game","value":{"volume":null}}"#).unwrap();
+        assert_eq!(s, PrismaSet::Game(OptionValue::Volume(None)));
+        let s: PrismaSet = serde_json::from_str(r#"{"key":"record","value":"game"}"#).unwrap();
+        assert_eq!(s, PrismaSet::Record(ShareMode::Game));
+        let s: PrismaSet = serde_json::from_str(r#"{"key":"invite_cancel"}"#).unwrap();
+        assert_eq!(s, PrismaSet::InviteCancel);
     }
 
     #[test]
