@@ -2,20 +2,29 @@ import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { errorText } from "../../../data/errors";
 import { useT } from "../../../data/i18n";
-import { useGameEdit, useSaveGameEdit } from "../../../data/queries";
+import { useGame, useGameEdit, useSaveGameEdit, useSetOverride } from "../../../data/queries";
 import type { GameEdit } from "../../../data/types";
 import Button from "../../../ui/Button";
 import { DUR, EASE_SMOOTH } from "../../../ui/motion";
 import Skeleton from "../../../ui/Skeleton";
 import DialogFrame from "../DialogFrame";
+import Advanced from "./tabs/Advanced";
 import General from "./tabs/General";
+import Install from "./tabs/Install";
 import { TABS, useEditDraft, type EditDraft, type TabId } from "./useEditDraft";
 import "./game-edit.css";
 
+interface SteamSync {
+  value: boolean | null;
+  set(on: boolean): void;
+}
+
 /** As abas prontas; as outras entram nas próximas tasks. */
-function tabViews(draft: EditDraft, onError: (e: unknown) => void): Partial<Record<TabId, ReactNode>> {
+function tabViews(draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync): Partial<Record<TabId, ReactNode>> {
   return {
     general: <General draft={draft} onError={onError} />,
+    advanced: <Advanced draft={draft} steamSync={sync.value} onSteamSync={sync.set} />,
+    install: <Install draft={draft} onError={onError} />,
   };
 }
 
@@ -41,13 +50,21 @@ function Editor({
   const [asking, setAsking] = useState(false);
   const [seenClose, setSeenClose] = useState(closeRequest);
   const onError = (e: unknown) => setError(errorText(e));
-  const views = tabViews(draft, onError);
+  // "Sincronizar com a Steam" é um override à parte: `null` enquanto não há jogo da Steam carregado.
+  const game = useGame(id).data;
+  const syncSaved = game && edit.advanced.source === "steam" ? game.overrides["steam.sync"] === undefined : null;
+  const [syncEdit, setSyncEdit] = useState<boolean | null>(null);
+  const sync = syncEdit ?? syncSaved;
+  const syncChanged = syncSaved !== null && syncEdit !== null && syncEdit !== syncSaved;
+  const setOverride = useSetOverride();
+  const dirty = draft.dirty || syncChanged;
+  const views = tabViews(draft, onError, { value: sync, set: setSyncEdit });
   const tabs = TABS.filter((k) => views[k]);
 
   // Esc, ✕ e o fundo chegam aqui: com alterações, pergunta antes de fechar.
   if (closeRequest !== seenClose) {
     setSeenClose(closeRequest);
-    if (draft.dirty) setAsking(true);
+    if (dirty) setAsking(true);
     else onClose();
   }
 
@@ -60,9 +77,9 @@ function Editor({
       return;
     }
     const patch = draft.toPatch();
-    if (Object.keys(patch).length === 0) return onClose();
     try {
-      await save.mutateAsync({ id, patch });
+      if (syncChanged) await setOverride.mutateAsync({ id, key: "steam.sync", value: syncEdit ? null : "off" });
+      if (Object.keys(patch).length > 0) await save.mutateAsync({ id, patch });
       onClose();
     } catch (e) {
       onError(e);
@@ -128,7 +145,7 @@ function Editor({
           {t("edit.chooseMetadata")}
         </Button>
         <span className="ge-bar-gap" />
-        <Button variant="outline" className="edit-btn" onClick={() => (draft.dirty ? setAsking(true) : onClose())}>
+        <Button variant="outline" className="edit-btn" onClick={() => (dirty ? setAsking(true) : onClose())}>
           {t("common.cancel")}
         </Button>
         <Button type="submit" className="edit-btn edit-primary" disabled={save.isPending}>

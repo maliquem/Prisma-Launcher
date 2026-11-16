@@ -157,6 +157,26 @@ pub async fn launch_game(
     Ok(())
 }
 
+/// Cancela o "Calcular" em andamento; o novo pedido zera a marca.
+static MEASURE_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tamanho da pasta de instalação, numa thread. `None` se foi cancelado ou a pasta não abre.
+#[tauri::command]
+pub async fn measure_install_size(path: String) -> CmdResult<Option<u64>> {
+    use std::sync::atomic::Ordering;
+    MEASURE_CANCEL.store(false, Ordering::Relaxed);
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        launcher_core::sys::size::dir_size(Path::new(&path), &MEASURE_CANCEL)
+    })
+    .await
+    .map_err(join_error)?)
+}
+
+#[tauri::command]
+pub fn cancel_measure_install_size() {
+    MEASURE_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Roda o script da tela de edição agora e devolve o código e a saída.
 #[tauri::command]
 pub async fn test_script(

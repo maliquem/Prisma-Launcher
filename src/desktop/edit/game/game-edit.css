@@ -206,3 +206,27 @@ textarea.desc-area {
   margin: 0;
   font-weight: 600;
 }
+
+/* Campos só de leitura e tempo em h/min/s (Avançado, Instalação). */
+span.ge-label {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.ge-readonly {
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ge-duration {
+  gap: 10px;
+}
+.ge-unit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.ge-unit input {
+  width: 64px;
+}

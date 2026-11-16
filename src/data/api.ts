@@ -174,3 +174,7 @@ export const listPlayActions = (id: number) =>
   invoke<PlayAction[]>("list_play_actions", { id });
 export const testScript = (id: number, stage: Stage, body: string) =>
   invoke<ScriptRun>("test_script", { id, stage, body });
+
+/** Tamanho da pasta de instalação; `null` se cancelado ou a pasta não abre. */
+export const measureInstallSize = (path: string) => invoke<number | null>("measure_install_size", { path });
+export const cancelMeasureInstallSize = () => invoke<void>("cancel_measure_install_size");

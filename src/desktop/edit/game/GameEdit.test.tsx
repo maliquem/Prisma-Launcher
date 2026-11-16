@@ -17,6 +17,11 @@ vi.mock("../../../data/api", () => ({
   createCollection: vi.fn(async () => 9),
   renameCollection: vi.fn(async () => {}),
   deleteCollection: vi.fn(async () => {}),
+  getGame: vi.fn(async () => ({ id: 1, overrides: {} })),
+  setOverride: vi.fn(async () => {}),
+  pickFolder: vi.fn(async () => null),
+  measureInstallSize: vi.fn(async () => 1536),
+  cancelMeasureInstallSize: vi.fn(async () => {}),
 }));
 
 import * as api from "../../../data/api";
@@ -106,6 +111,65 @@ describe("GameEditDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.saveGameEdit).toHaveBeenCalledWith(1, { name: null });
+  });
+});
+
+describe("abas Avançado e Instalação", () => {
+  async function openTab(name: string) {
+    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    fireEvent.click(await screen.findByRole("tab", { name: new RegExp(name) }));
+  }
+
+  it("0 mostra Não jogado", async () => {
+    await openTab("Avançado");
+    expect(await screen.findByText("Não jogado")).toBeInTheDocument();
+  });
+
+  it("3 h 5 min 7 s vira 11107 s no patch", async () => {
+    await openTab("Avançado");
+    fireEvent.change(await screen.findByLabelText("Horas"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Minutos"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Segundos"), { target: { value: "7" } });
+    expect(screen.queryByText("Não jogado")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { playtimeSecs: 11107 }));
+  });
+
+  it("desmarcar Substituir remove o override installed", async () => {
+    const base = makeEdit();
+    edit = makeEdit({ install: { ...base.install, installed: { source: true, edited: false } } });
+    await openTab("Instalação");
+    expect(await screen.findByLabelText("Instalado")).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText("Substituir"));
+    expect(screen.getByLabelText("Instalado")).toBeChecked();
+    expect(screen.getByLabelText("Instalado")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { installed: null }));
+  });
+
+  it("Calcular grava o tamanho no rascunho", async () => {
+    await openTab("Instalação");
+    fireEvent.click(await screen.findByRole("button", { name: "CALCULAR" }));
+    expect(await screen.findByText(/1[.,]5 KB/)).toBeInTheDocument();
+    expect(api.measureInstallSize).toHaveBeenCalledWith("C:/Steam/common/Hollow");
+  });
+
+  it("Salvar vai para a primeira aba com erro, mesmo estando em outra", async () => {
+    await openTab("Avançado");
+    fireEvent.change(await screen.findByLabelText("Manual (link ou arquivo)"), { target: { value: "manual" } });
+    fireEvent.click(screen.getByRole("tab", { name: /Instalação/ }));
+    await screen.findByLabelText("Pasta de instalação");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(screen.getByRole("tab", { name: /Avançado/ })).toHaveAttribute("aria-selected", "true");
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+
+  it("Steam: desligar a sincronização grava o override à parte", async () => {
+    await openTab("Avançado");
+    fireEvent.click(await screen.findByLabelText(/Sincronizar tempo de jogo/));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.setOverride).toHaveBeenCalledWith(1, "steam.sync", "off"));
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
   });
 });
 

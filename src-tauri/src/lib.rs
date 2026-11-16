@@ -111,6 +111,8 @@ pub fn run() {
             commands::launch_game,
             commands::list_play_actions,
             commands::test_script,
+            commands::measure_install_size,
+            commands::cancel_measure_install_size,
             commands::quit_launcher,
             commands::hide_to_tray,
             commands::set_favorite,
