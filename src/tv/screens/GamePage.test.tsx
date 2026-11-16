@@ -1,0 +1,121 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { AchievementsView, GameDetail } from "../../data/types";
+
+let detail: GameDetail;
+let achievements: AchievementsView;
+vi.mock("../../data/api", () => ({
+  getGame: vi.fn(async () => detail),
+  getAchievements: vi.fn(async () => achievements),
+  getCaptures: vi.fn(async () => []),
+  prepareCaptures: vi.fn(async () => {}),
+  listGames: vi.fn(async () => []),
+  launchGame: vi.fn(async () => {}),
+  setFavorite: vi.fn(async () => {}),
+  prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1", caps: ["options"] })),
+  prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: false, exeKnown: false, game: null })),
+  prismaSet: vi.fn(async () => ({ on: null, level: null })),
+}));
+vi.mock("../../data/assets", () => ({
+  assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
+}));
+
+import * as api from "../../data/api";
+import { setLang } from "../../data/i18n";
+import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
+import { GamePage } from "./GamePage";
+
+let focus: FocusApi;
+function Grab() {
+  focus = useFocus();
+  return null;
+}
+
+function mount(onBack = vi.fn(), onEdit = vi.fn()) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <FocusProvider>
+        <Grab />
+        <GamePage id={7} onBack={onBack} onEdit={onEdit} />
+      </FocusProvider>
+    </QueryClientProvider>,
+  );
+  return { onBack, onEdit };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setLang("pt-BR");
+  achievements = { total: 0, unlocked: 0, items: [] };
+  detail = {
+    id: 7,
+    name: "Breath of Fire IV",
+    source: "steam",
+    sourceId: "7",
+    installDir: "C:\\Jogos\\BoF4",
+    launch: { kind: "exe", path: "C:\\Jogos\\BoF4\\bof4.exe", args: [], workdir: null },
+    installed: true,
+    hidden: false,
+    favorite: false,
+    addedAt: 1_700_000_000,
+    lastPlayed: null,
+    metadataState: "done",
+    playtimeSecs: 3600,
+    tags: [],
+    collections: [],
+    text: { description: "Um RPG.", genres: "RPG" },
+    art: {},
+    palette: null,
+    sessions: [],
+    sessionCount: 3,
+    overrides: {},
+    importedName: "Breath of Fire IV",
+  } as GameDetail;
+});
+
+describe("GamePage", () => {
+  test("Jogar inicia e favorito grava", async () => {
+    mount();
+    await screen.findByRole("heading", { name: "Breath of Fire IV" });
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("confirm"));
+    expect(api.launchGame).toHaveBeenCalledWith(7);
+    act(() => focus.setFocus(screen.getByRole("button", { name: "Favorito" })));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.setFavorite).toHaveBeenCalledWith(7, true));
+  });
+
+  test("X foca as opções", async () => {
+    mount();
+    await screen.findByRole("heading", { name: "Breath of Fire IV" });
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("details"));
+    const first = document.querySelector("#tv-opts .tv-opt");
+    expect(first).toBeTruthy();
+    expect(focus.focused).toBe(first);
+  });
+
+  test("sem conquistas mostra o texto e nada focável na faixa", async () => {
+    mount();
+    await screen.findByRole("heading", { name: "Breath of Fire IV" });
+    const sec = await screen.findByRole("region", { name: "Conquistas" });
+    expect(sec.textContent).toMatch(/Sem conquistas/);
+    expect(sec.querySelectorAll("[data-f]").length).toBe(0);
+  });
+
+  test("direita sem vizinho leva a Editar jogo", async () => {
+    mount();
+    await waitFor(() => expect(focus.focused?.textContent).toContain("Jogar"));
+    act(() => void focus.act("right"));
+    expect(focus.focused?.textContent).toBe("Editar jogo");
+  });
+
+  test("B volta", async () => {
+    const { onBack } = mount();
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("back"));
+    expect(onBack).toHaveBeenCalled();
+  });
+});

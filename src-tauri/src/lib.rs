@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 use launcher_core::Core;
 use launcher_core::events::{CoreEvent, EventSink};
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 use state::AppState;
 
@@ -18,8 +18,11 @@ pub fn run() {
     tauri::Builder::default()
         // Precisa ser o primeiro plugin: uma segunda instância só traz a janela da primeira
         // para a frente e sai, sem abrir o banco.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            tray::show_main(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            tray::show_main(app);
+            if state::wants_fullscreen(&args) {
+                let _ = app.emit("enter-fullscreen", ());
+            }
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -87,6 +90,9 @@ pub fn run() {
                 refreshing: refreshing.clone(),
                 achievements_refreshing: achievements_refreshing.clone(),
                 return_mark,
+                start_fullscreen: AtomicBool::new(state::wants_fullscreen(
+                    &std::env::args().collect::<Vec<_>>(),
+                )),
                 _log_guard: log_guard,
             });
             // Spec §4: a importação roda quando o app abre.
@@ -165,6 +171,7 @@ pub fn run() {
             commands::prepare_captures,
             commands::open_capture,
             commands::capture_preview,
+            commands::start_fullscreen,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

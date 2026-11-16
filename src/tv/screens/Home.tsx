@@ -1,0 +1,312 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { assetUrl } from "../../data/assets";
+import { formatPlaytime } from "../../data/format";
+import { useT } from "../../data/i18n";
+import { useCaptures, useCollections, useGame } from "../../data/queries";
+import type { GameSummary, SmartList } from "../../data/types";
+import { useLaunch } from "../../desktop/grid/useLaunch";
+import { useLibrary } from "../../desktop/LibraryContext";
+import { matchRules, type Rules } from "../../desktop/library";
+import { useFocus, useFocusAction } from "../focus/Focus";
+import { Glyph } from "../ui/Glyph";
+import { HintBar } from "../ui/HintBar";
+import { SwapText } from "../ui/SwapText";
+
+export const SECTIONS = ["home", "library", "collections", "captures"] as const;
+type Section = (typeof SECTIONS)[number];
+
+type Row = { key: string; label: string; games: GameSummary[]; wide?: boolean };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function listGames(games: GameSummary[], l: SmartList, now: number): GameSummary[] {
+  try {
+    const r = JSON.parse(l.rules) as Rules;
+    return games.filter((g) => matchRules(g, r, now));
+  } catch {
+    return [];
+  }
+}
+
+/** Cartão de jogo do modo TV: A joga, X abre os detalhes. */
+export function TvCard({
+  game,
+  row,
+  wide,
+  onOpen,
+}: {
+  game: GameSummary;
+  row?: string;
+  wide?: boolean;
+  onOpen(id: number): void;
+}) {
+  const t = useT();
+  const launch = useLaunch();
+  const ref = useRef<HTMLDivElement>(null);
+  useFocusAction(ref, (a) => {
+    if (a === "confirm") void launch(game.id);
+    else if (a === "details") onOpen(game.id);
+    else return false;
+    return true;
+  });
+  const cover = assetUrl(game.coverThumb);
+  return (
+    <div
+      ref={ref}
+      className={`tv-card${wide ? " wide" : ""}`}
+      data-f
+      data-g={game.id}
+      data-row={row}
+      onClick={() => void launch(game.id)}
+    >
+      <div className={`tv-cover${wide ? " wide" : ""}`} data-rt>
+        {cover ? <img src={cover} alt="" /> : <span className="tv-ct">{game.name}</span>}
+      </div>
+      <div className="tv-cn">{game.name}</div>
+      <div className="tv-cs">
+        {game.installed && <i className="tv-dot" />}
+        {formatPlaytime(game.playtimeSecs)}
+        {!game.installed && ` · ${t("tv.notInstalled")}`}
+      </div>
+    </div>
+  );
+}
+
+function RowView({
+  label,
+  index,
+  count,
+  children,
+}: {
+  label: string;
+  index: number;
+  count: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="tv-row" aria-label={label}>
+      <div className="tv-lbl">
+        <b>{pad(index + 1)}</b>
+        {label}
+        <span className="tv-cnt">{count}</span>
+      </div>
+      <div className="tv-strip" data-sx data-pad="96">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function CaptureCard({ gameId, src, onOpen }: { gameId: number; src?: string; onOpen(id: number): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // shortcut: A numa captura abre a página do jogo, onde as capturas estão; abrir o arquivo direto fica para depois.
+  useFocusAction(ref, (a) => {
+    if (a !== "confirm" && a !== "details") return false;
+    onOpen(gameId);
+    return true;
+  });
+  return (
+    <div ref={ref} className="tv-card wide" data-f data-g={gameId} onClick={() => onOpen(gameId)}>
+      <div className="tv-cover wide" data-rt>
+        {src && <img src={src} alt="" />}
+      </div>
+    </div>
+  );
+}
+
+function CaptureRow({ game, index, onOpen }: { game: GameSummary; index: number; onOpen(id: number): void }) {
+  const caps = useCaptures(game.id).data ?? [];
+  if (caps.length === 0) return null;
+  return (
+    <RowView label={game.name} index={index} count={caps.length}>
+      {caps.slice(0, 12).map((c, k) => (
+        <CaptureCard key={c.path ?? c.url ?? k} gameId={game.id} src={assetUrl(c.thumbPath ?? c.path)} onOpen={onOpen} />
+      ))}
+    </RowView>
+  );
+}
+
+function HeroButton({
+  full,
+  glyph,
+  label,
+  onPress,
+}: {
+  full?: boolean;
+  glyph: "confirm" | "details";
+  label: string;
+  onPress(): void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useFocusAction(ref, (a) => {
+    if (a !== "confirm") return false;
+    onPress();
+    return true;
+  });
+  return (
+    <button
+      ref={ref}
+      type="button"
+      tabIndex={-1}
+      className={`tv-pill big${full ? " full" : ""}`}
+      data-f
+      onClick={onPress}
+    >
+      <Glyph action={glyph} />
+      {label}
+    </button>
+  );
+}
+
+function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(id: number): void }) {
+  const t = useT();
+  const lib = useLibrary();
+  const launch = useLaunch();
+  const g = lib.games.find((x) => x.id === id) ?? null;
+  const detail = useGame(id, { keepPrevious: true }).data;
+  const art = assetUrl(detail?.art?.background?.path ?? detail?.art?.cover?.path ?? g?.coverThumb);
+  if (!g) return <section className="tv-hero" />;
+  const meta = [g.year, g.developer].filter(Boolean).join(" · ");
+  return (
+    <section className="tv-hero">
+      <div className="tv-lays">{art && <img key={art} className="tv-lay" src={art} alt="" />}</div>
+      <div className="tv-txt">
+        <div className="tv-lbl">{label}</div>
+        <h1>
+          <SwapText text={g.name} />
+        </h1>
+        {meta && <div className="tv-meta">{meta}</div>}
+        <div className="tv-read">
+          {t("tv.played", { time: formatPlaytime(g.playtimeSecs) })}
+          {!g.installed && ` · ${t("tv.notInstalled")}`}
+        </div>
+        <div className="tv-acts">
+          <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g.id)} />
+          <HeroButton glyph="details" label={t("tv.details")} onPress={() => onOpen(g.id)} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Início do modo TV: herói que segue o foco, fileiras e seções em LB/RB. */
+export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
+  const t = useT();
+  const lib = useLibrary();
+  const focus = useFocus();
+  const collections = useCollections().data;
+  const [section, setSection] = useState<Section>("home");
+  const root = useRef<HTMLDivElement>(null);
+
+  const rows = useMemo<Row[]>(() => {
+    // Os filtros (Y) valem em todas as seções: tudo sai de `visible`.
+    const games = lib.visible;
+    if (section === "home") {
+      const now = Date.now();
+      const shown = new Set(games.map((g) => g.id));
+      return [
+        { key: "continue", label: t("tv.row.continue"), games: lib.continueGames.filter((g) => shown.has(g.id)), wide: true },
+        { key: "fav", label: t("nav.favorites"), games: games.filter((g) => g.favorite) },
+        ...lib.lists.map((l) => ({ key: `list-${l.id}`, label: l.name, games: listGames(games, l, now) })),
+      ].filter((r) => r.games.length > 0);
+    }
+    if (section === "library") {
+      const out: Row[] = [];
+      for (let i = 0; i < lib.visible.length; i += 7) {
+        const part = lib.visible.slice(i, i + 7);
+        out.push({ key: `lib-${i}`, label: `${part[0].name[0]}–${part[part.length - 1].name[0]}`, games: part });
+      }
+      return out;
+    }
+    if (section === "collections")
+      return (collections ?? [])
+        .map((c) => ({ key: `col-${c.id}`, label: c.name, games: games.filter((g) => g.collections.includes(c.id)) }))
+        .filter((r) => r.games.length > 0);
+    return [];
+  }, [section, lib.games, lib.continueGames, lib.lists, lib.visible, collections, t]);
+
+  // Herói: o jogo do cartão de fileira em foco; antes disso, o primeiro da primeira fileira.
+  const [hero, setHero] = useState<{ id: number; label: string } | null>(null);
+  const f = focus.focused;
+  useEffect(() => {
+    if (f?.dataset.g && f.dataset.row && root.current?.contains(f))
+      setHero({ id: Number(f.dataset.g), label: f.dataset.row });
+  }, [f]);
+  const heroId = hero?.id ?? rows[0]?.games[0]?.id ?? lib.continueGames[0]?.id ?? null;
+  const heroLabel = hero?.label ?? rows[0]?.label ?? "";
+  const firstRow = root.current?.querySelector(".tv-row");
+  const deep = !!f?.closest(".tv-row") && f.closest(".tv-row") !== firstRow;
+
+  // Ao abrir ou trocar de seção, o foco vai para o primeiro cartão (ou para o herói).
+  // Só quando o conteúdo muda (não a cada troca de foco), senão o herói nunca segura o foco.
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  const shape = `${section}|${rows.map((r) => `${r.key}:${r.games.length}`).join(",")}`;
+  useEffect(() => {
+    const focus = focusRef.current;
+    const el = focus.focused;
+    // Foco em outra camada (página do jogo, gaveta): não roubar.
+    if (el?.isConnected && !root.current?.contains(el)) return;
+    if (el?.isConnected && !el.closest(".tv-hero")) return;
+    const pick =
+      root.current?.querySelector<HTMLElement>(".tv-rows [data-f]") ??
+      root.current?.querySelector<HTMLElement>("[data-f]");
+    if (pick) focus.setFocus(pick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape]);
+
+  useFocusAction(root, (a) => {
+    if (a !== "prev" && a !== "next") return false;
+    const i = SECTIONS.indexOf(section);
+    setSection(SECTIONS[(i + (a === "next" ? 1 : -1) + SECTIONS.length) % SECTIONS.length]);
+    setHero(null);
+    return true;
+  });
+
+  const empty = section === "captures" ? lib.continueGames.length === 0 : rows.length === 0;
+  return (
+    <div ref={root} className={`tv-screen tv-home${deep ? " deep" : ""}`}>
+      <header className="tv-bar">
+        <div className="tv-brand">Prisma</div>
+        <div className="tv-navw">
+          <Glyph action="lb" />
+          <div className="tv-tabs" role="tablist">
+            {SECTIONS.map((s) => (
+              <span key={s} role="tab" aria-selected={s === section} className={s === section ? "on" : undefined}>
+                {t(`tv.section.${s}`)}
+              </span>
+            ))}
+          </div>
+          <Glyph action="rb" />
+        </div>
+      </header>
+      {!empty && <Hero id={heroId} label={heroLabel} onOpen={onOpenGame} />}
+      <div className="tv-rows" data-sy data-pad="0">
+        {empty && (
+          // Focável: sem nada na tela, LB/RB e Y ainda precisam de um ponto de partida.
+          <p className="tv-empty" data-f>
+            {t("tv.home.empty")}
+          </p>
+        )}
+        {section === "captures"
+          ? lib.continueGames.map((g, i) => <CaptureRow key={g.id} game={g} index={i} onOpen={onOpenGame} />)
+          : rows.map((r, ri) => (
+              <RowView key={r.key} label={r.label} index={ri} count={r.games.length}>
+                {r.games.map((g) => (
+                  <TvCard key={g.id} game={g} row={r.label} wide={r.wide} onOpen={onOpenGame} />
+                ))}
+              </RowView>
+            ))}
+      </div>
+      <HintBar
+        items={[
+          ["confirm", t("tv.play")],
+          ["details", t("tv.details")],
+          ["filters", t("tv.filters")],
+          ["lbrb", t("tv.sections")],
+          ["menu", t("tv.menu")],
+        ]}
+      />
+    </div>
+  );
+}

@@ -24,8 +24,15 @@ pub struct AppState {
     pub achievements_refreshing: Arc<AtomicBool>,
     /// Foi o lançamento de um jogo que mandou a janela para a bandeja?
     pub return_mark: Arc<ReturnMark>,
+    /// O app abriu com `--fullscreen`? O frontend lê e zera uma vez (`start_fullscreen`).
+    pub start_fullscreen: AtomicBool,
     /// Mantém o log em arquivo vivo até o fim do programa.
     pub _log_guard: Option<WorkerGuard>,
+}
+
+/// `--fullscreen` em qualquer posição da linha de comando pede a tela cheia (modo TV).
+pub fn wants_fullscreen(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--fullscreen")
 }
 
 /// `%APPDATA%\Prisma Launcher\library.db`; mídia e logs em `%LOCALAPPDATA%\Prisma Launcher`.
@@ -255,6 +262,14 @@ pub fn spawn_all_achievements(core: Arc<Core>, achievements_refreshing: &Arc<Ato
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wants_fullscreen_reads_the_flag_anywhere() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(wants_fullscreen(&a(&["prisma.exe", "--fullscreen"])));
+        assert!(wants_fullscreen(&a(&["prisma.exe", "--fullscreen", "x"])));
+        assert!(!wants_fullscreen(&a(&["prisma.exe"])));
+    }
 
     /// O escopo do protocolo `asset:` tem de usar uma variável que o Tauri conhece e apontar
     /// para a mesma pasta de mídia de `resolve_paths`; senão toda imagem do cache é bloqueada.

@@ -189,3 +189,5 @@ export const testScript = (id: number, stage: Stage, body: string) =>
 /** Tamanho da pasta de instalação; `null` se cancelado ou a pasta não abre. */
 export const measureInstallSize = (path: string) => invoke<number | null>("measure_install_size", { path });
 export const cancelMeasureInstallSize = () => invoke<void>("cancel_measure_install_size");
+/** O app abriu com `--fullscreen`? Responde uma vez só. */
+export const startFullscreen = () => invoke<boolean>("start_fullscreen");

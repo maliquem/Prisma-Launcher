@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startCoreEvents } from "./data/events";
 import { useAppearance } from "./data/settings";
+import { ScreenModeProvider, useScreenMode } from "./data/screenMode";
 import Shell from "./desktop/Shell";
+import TvApp from "./tv/TvApp";
 import ErrorBoundary from "./ui/ErrorBoundary";
 
 const queryClient = new QueryClient({
@@ -13,6 +15,10 @@ const queryClient = new QueryClient({
 function Appearance({ children }: { children: React.ReactNode }) {
   useAppearance();
   return <>{children}</>;
+}
+
+function Screen() {
+  return useScreenMode().mode === "tv" ? <TvApp /> : <Shell />;
 }
 
 export default function App() {
@@ -39,7 +45,9 @@ export default function App() {
     <ErrorBoundary>
       <QueryClientProvider client={client}>
         <Appearance>
-          <Shell />
+          <ScreenModeProvider>
+            <Screen />
+          </ScreenModeProvider>
         </Appearance>
       </QueryClientProvider>
     </ErrorBoundary>

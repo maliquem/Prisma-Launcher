@@ -1,0 +1,108 @@
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Action } from "./pad";
+import { InputProvider, usePadKind } from "./useInput";
+
+type FakePad = { index: number; id: string; buttons: { pressed: boolean }[]; axes: number[] } | null;
+let pads: FakePad[] = [];
+const pad = (index: number, id: string, pressed: number[] = []): FakePad => ({
+  index,
+  id,
+  buttons: Array.from({ length: 17 }, (_, k) => ({ pressed: pressed.includes(k) })),
+  axes: [0, 0, 0, 0],
+});
+
+function Kind() {
+  return <span data-testid="kind">{usePadKind()}</span>;
+}
+
+function mount(onAction = vi.fn(), onExitHold = vi.fn()) {
+  render(
+    <InputProvider onAction={onAction} onExitHold={onExitHold}>
+      <Kind />
+    </InputProvider>,
+  );
+  return { onAction, onExitHold };
+}
+
+const frames = (n: number) => act(() => vi.advanceTimersByTime(16 * n));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  pads = [];
+  Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => pads });
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("entrada", () => {
+  test("A do Xbox dispara confirm uma vez", () => {
+    const { onAction } = mount();
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(3);
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
+  });
+
+  test("o tipo segue o último controle", () => {
+    mount();
+    pads = [pad(0, "Xbox (Vendor: 045e)"), pad(1, "DualSense (Vendor: 054c)", [0])];
+    frames(2);
+    expect(screen.getByTestId("kind").textContent).toBe("ps");
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0]), pad(1, "DualSense (Vendor: 054c)")];
+    frames(2);
+    expect(screen.getByTestId("kind").textContent).toBe("xbox");
+  });
+
+  test("botão já apertado quando a janela volta ao foco não dispara", () => {
+    const { onAction } = mount();
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(3);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    frames(3);
+    expect(onAction).not.toHaveBeenCalled();
+    pads = [pad(0, "Xbox (Vendor: 045e)")];
+    frames(1);
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(1);
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
+  });
+
+  test("controle desconectado não trava", () => {
+    const { onAction } = mount();
+    pads = [pad(0, "Xbox (Vendor: 045e)", [13])];
+    frames(1);
+    pads = [null];
+    expect(() => frames(60)).not.toThrow();
+    expect(onAction.mock.calls).toEqual([["down"]]);
+  });
+
+  test("teclado: x = details, Esc segurado 1 s = sair", () => {
+    const { onAction, onExitHold } = mount();
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "x" })));
+    expect(onAction).toHaveBeenLastCalledWith("details" satisfies Action);
+    onAction.mockClear();
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    for (let i = 0; i < 20; i++) {
+      act(() => {
+        vi.advanceTimersByTime(55);
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat: true }));
+      });
+    }
+    act(() => void window.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" })));
+    expect(onExitHold).toHaveBeenCalledTimes(1);
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  test("Esc curto é voltar", () => {
+    const { onAction, onExitHold } = mount();
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    act(() => vi.advanceTimersByTime(200));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" })));
+    expect(onAction.mock.calls).toEqual([["back"]]);
+    expect(onExitHold).not.toHaveBeenCalled();
+  });
+});

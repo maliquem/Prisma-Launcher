@@ -598,6 +598,14 @@ pub async fn prisma_learn_more(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_learn_more()?)
 }
 
+/// Abriu com `--fullscreen`? Devolve uma vez e zera, para recarregar a página não repetir.
+#[tauri::command]
+pub fn start_fullscreen(state: State<'_, AppState>) -> bool {
+    state
+        .start_fullscreen
+        .swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

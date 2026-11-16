@@ -10,6 +10,9 @@ import { MODE_KEY } from "../LibraryContext";
 import Choice from "./Choice";
 import { useSave } from "./useSave";
 
+/** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
+export const LIBRARY_OPTIONS = { mode: ["grid", "detail"] } as const;
+
 export default function Library() {
   const t = useT();
   const toast = useToast();
@@ -88,7 +91,7 @@ export default function Library() {
       <Choice
         label={t("settings.mode")}
         value={mode}
-        options={(["grid", "detail"] as const).map((v) => ({
+        options={LIBRARY_OPTIONS.mode.map((v) => ({
           value: v,
           label: t(`topbar.mode.${v}`),
         }))}

@@ -397,3 +397,7 @@ test("Repeater: confirmar segurado não repete", () => {
 
   Anote no fim deste plano o formato do `id` de cada controle no WebView2. As capturas ficam num subagente que devolve só texto.
 - [ ] **Step 5: Commit** com `git commit -m "tela cheia: movimento, tradução e notas dos controles"`.
+
+## Notas dos controles (Task 11, Step 4)
+
+Pendente: a conferência com controle real (Xbox, DualSense, Pro Controller) e o formato do `id` de cada um no WebView2 precisam de alguém com o controle na mão. Roteiro: `npm run tauri dev -- -- --fullscreen`; percorrer início, detalhes, opções, filtros, menu, busca, configurações, edição e saída; anotar aqui o `navigator.getGamepads()[i].id` de cada controle.
