@@ -41,7 +41,7 @@ use library::{
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
 use metadata::{
-    ArtKind, Candidate, Field, GOG_BASE_URL, GogStore, Http, IGDB_API_URL, IGDB_TOKEN_URL, Igdb,
+    ArtCandidate, ArtKind, Candidate, Field, GOG_BASE_URL, GogStore, Http, IGDB_API_URL, IGDB_TOKEN_URL, Igdb,
     MetadataProvider, MetadataQueue, MetadataStore, ProviderError, QueueError,
     STEAM_STORE_BASE_URL, STEAMGRIDDB_BASE_URL, SteamGridDb, SteamLocalArt, SteamStore,
 };
@@ -438,7 +438,7 @@ fn credential_key(key: &str) -> Result<&str, CoreError> {
 
 /// Provedores que `pref.text` e `pref.art` podem escolher.
 const TEXT_PROVIDERS: [&str; 3] = ["igdb", "steam", "gog"];
-const ART_PROVIDERS: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
+const ART_PROVIDERS: [&str; 4] = ["user", "steam_local", "steamgriddb", "igdb"];
 
 /// Só as chaves conhecidas, e para cada uma só valores que a biblioteca sabe usar.
 /// Os overrides de um patch: `(campo do patch, chave, valor)`. `Some(None)` apaga a chave.
@@ -1275,6 +1275,71 @@ impl Core {
 
     pub fn list_terms(&self, field: library::TermField) -> Result<Vec<String>, CoreError> {
         Ok(self.db.with(|c| library::Terms::suggest(c, field))?)
+    }
+
+    /// Grava a arte do usuário (provedor `user`, que sempre vence), com miniatura e paleta.
+    fn store_user_art(&self, id: i64, kind: ArtKind, bytes: &[u8], ext: &str) -> Result<(), CoreError> {
+        self.game(id)?;
+        if image::guess_format(bytes).is_err() {
+            return Err(CoreError::InvalidArgument("not an image".into()));
+        }
+        let stored = self.media.store(id, kind, bytes, ext).map_err(CoreError::Io)?;
+        MediaStore::save(&self.db, id, kind, media::USER_PROVIDER, &stored)?;
+        (self.sink)(CoreEvent::MetadataUpdated { game_id: id });
+        Ok(())
+    }
+
+    /// Arte do usuário a partir de um arquivo do disco.
+    pub fn set_art_file(&self, id: i64, kind: ArtKind, path: &Path) -> Result<(), CoreError> {
+        let bytes = std::fs::read(path).map_err(CoreError::Io)?;
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("jpg").to_ascii_lowercase();
+        self.store_user_art(id, kind, &bytes, &ext)
+    }
+
+    /// Arte do usuário baixada de um link (colado ou escolhido na busca).
+    pub async fn set_art_url(&self, id: i64, kind: ArtKind, url: &str) -> Result<(), CoreError> {
+        let url = url.trim();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err(CoreError::InvalidArgument("url must be http(s)".into()));
+        }
+        let bytes = self
+            .http
+            .get_bytes(url)
+            .await
+            .map_err(|e| CoreError::from_queue(QueueError::Provider(e), id))?;
+        self.store_user_art(id, kind, &bytes, url_ext(url))
+    }
+
+    /// Tira a arte do usuário daquele tipo; sem ela, esconde a da loja (`art.hidden.<kind>`).
+    pub fn remove_art(&self, id: i64, kind: ArtKind) -> Result<(), CoreError> {
+        self.game(id)?;
+        if !MediaStore::remove(&self.db, id, kind, media::USER_PROVIDER)? {
+            Games::set_override(&self.db, id, &media::hidden_key(kind), Some("1"))?;
+        }
+        (self.sink)(CoreEvent::MetadataUpdated { game_id: id });
+        Ok(())
+    }
+
+    /// Artes de um tipo no SteamGridDB para o jogo, com a chave salva.
+    pub async fn search_art(&self, id: i64, kind: ArtKind) -> Result<Vec<ArtCandidate>, CoreError> {
+        let game = self.game(id)?;
+        SteamGridDb::new(self.http.clone(), self.credentials.clone(), STEAMGRIDDB_BASE_URL)
+            .search_art(&game, kind)
+            .await
+            .map_err(|e| CoreError::from_queue(QueueError::Provider(e), id))
+    }
+
+    /// Largura e altura de uma imagem do disco, para a tela mostrar antes de salvar.
+    pub fn art_info(&self, path: &Path) -> Result<(u32, u32), CoreError> {
+        image::image_dimensions(path).map_err(|e| CoreError::Io(io::Error::other(e.to_string())))
+    }
+
+    /// Abre a pasta de mídia do jogo no Explorer.
+    pub fn open_media_folder(&self, id: i64) -> Result<(), CoreError> {
+        self.game(id)?;
+        let dir = self.media.dir(id);
+        std::fs::create_dir_all(&dir).map_err(CoreError::Io)?;
+        self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
     }
 
     /// Tudo o que a tela "Editar jogo" mostra: o valor da fonte e o editado de cada campo.

@@ -552,3 +552,28 @@ async fn igdb_fetch_maps_screenshots_capped_at_twelve() {
         "https://images.igdb.com/igdb/image/upload/t_1080p/sc11.jpg"
     );
 }
+
+#[tokio::test]
+async fn search_art_reads_the_steamgriddb_fixture() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/games/steam/620"))
+        .respond_with(json(r#"{"success":true,"data":{"id":5258,"name":"Portal 2"}}"#.into()))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/grids/game/5258"))
+        .and(query_param("dimensions", "600x900"))
+        .respond_with(json(fixture("sgdb_grids_steam_620.json")))
+        .mount(&server)
+        .await;
+    let p = sgdb(&server, creds(&[("steamgriddb.key", "k")]));
+    let found = p
+        .search_art(&game(SourceId::Steam, "620", "Portal 2"), ArtKind::Cover)
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].url, "https://cdn2.steamgriddb.com/grid/portal2-600x900.png");
+    assert_eq!(found[0].thumb_url, "https://cdn2.steamgriddb.com/thumb/portal2-600x900.jpg");
+    assert_eq!((found[0].width, found[0].height), (600, 900));
+}

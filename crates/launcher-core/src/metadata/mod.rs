@@ -22,7 +22,7 @@ pub use igdb::{DEFAULT_API_URL as IGDB_API_URL, DEFAULT_TOKEN_URL as IGDB_TOKEN_
 pub use matching::{Decision, decide, normalize, score};
 pub use queue::{MetadataQueue, QueueError};
 pub use steam_local::SteamLocalArt;
-pub use steamgriddb::{DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
+pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
 pub use store_gog::{DEFAULT_BASE_URL as GOG_BASE_URL, GogStore};
 pub use store_steam::{DEFAULT_BASE_URL as STEAM_STORE_BASE_URL, SteamStore};
 

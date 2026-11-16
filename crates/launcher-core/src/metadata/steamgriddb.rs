@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
 
 use super::{ArtKind, Candidate, Fetched, Field, Http, MetadataProvider, ProviderError, score};
@@ -70,6 +70,56 @@ struct SgdbGame {
 #[derive(Deserialize)]
 struct SgdbImage {
     url: String,
+    #[serde(default)]
+    thumb: Option<String>,
+    #[serde(default)]
+    width: u32,
+    #[serde(default)]
+    height: u32,
+}
+
+/// Uma arte que a busca do SteamGridDB oferece na tela "Editar jogo".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtCandidate {
+    pub url: String,
+    pub thumb_url: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl SteamGridDb {
+    fn art_url(&self, kind: ArtKind, id: &str) -> String {
+        let b = &self.base_url;
+        match kind {
+            ArtKind::Cover => format!("{b}/grids/game/{id}?dimensions=600x900"),
+            ArtKind::Background => format!("{b}/heroes/game/{id}"),
+            ArtKind::Logo => format!("{b}/logos/game/{id}"),
+            ArtKind::Icon => format!("{b}/icons/game/{id}"),
+        }
+    }
+
+    /// Todas as artes de `kind` do jogo mais parecido. Jogo não achado: lista vazia.
+    pub async fn search_art(&self, game: &Game, kind: ArtKind) -> Result<Vec<ArtCandidate>, ProviderError> {
+        let found = self.find(game).await?;
+        let Some(best) = found.iter().max_by(|a, b| a.confidence.total_cmp(&b.confidence)) else {
+            return Ok(Vec::new());
+        };
+        let images: Vec<SgdbImage> = match self.get(&self.art_url(kind, &best.provider_id)).await {
+            Ok(v) => v,
+            Err(ProviderError::Http(404)) => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        Ok(images
+            .into_iter()
+            .map(|i| ArtCandidate {
+                thumb_url: i.thumb.unwrap_or_else(|| i.url.clone()),
+                url: i.url,
+                width: i.width,
+                height: i.height,
+            })
+            .collect())
+    }
 }
 
 #[async_trait]
@@ -131,18 +181,8 @@ impl MetadataProvider for SteamGridDb {
 
     async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
         let id = &c.provider_id;
-        let endpoints = [
-            (
-                ArtKind::Cover,
-                format!("{}/grids/game/{id}?dimensions=600x900", self.base_url),
-            ),
-            (
-                ArtKind::Background,
-                format!("{}/heroes/game/{id}", self.base_url),
-            ),
-            (ArtKind::Logo, format!("{}/logos/game/{id}", self.base_url)),
-            (ArtKind::Icon, format!("{}/icons/game/{id}", self.base_url)),
-        ];
+        let endpoints = [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon]
+            .map(|k| (k, self.art_url(k, id)));
         let mut art = Vec::new();
         for (kind, url) in endpoints {
             let images: Vec<SgdbImage> = match self.get(&url).await {

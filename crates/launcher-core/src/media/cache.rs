@@ -32,6 +32,11 @@ impl MediaCache {
         MediaCache { root }
     }
 
+    /// A pasta de mídia de um jogo.
+    pub fn dir(&self, game_id: i64) -> PathBuf {
+        self.root.join(game_id.to_string())
+    }
+
     /// Grava os bytes (nome pelo conteúdo: o mesmo conteúdo reaproveita o arquivo) e,
     /// para capas, uma miniatura JPEG de 300 px de largura. Imagem ilegível para o
     /// `image` fica guardada como veio, sem miniatura.

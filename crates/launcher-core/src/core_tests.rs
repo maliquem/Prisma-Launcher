@@ -1970,3 +1970,73 @@ fn favorite_hidden_and_terms_write_their_places() {
     let r = f.core.save_game_edit(id, patch(serde_json::json!({ "terms": { "completion": ["A", "B"] } })));
     assert_eq!(code(r), "invalid_field");
 }
+
+/// PNG de 40x40 metade vermelha, metade azul.
+fn colorful_png(dir: &Path) -> PathBuf {
+    let img = image::RgbImage::from_fn(40, 40, |x, _| {
+        if x < 20 { image::Rgb([220, 30, 30]) } else { image::Rgb([30, 30, 220]) }
+    });
+    let p = dir.join("capa.png");
+    img.save(&p).unwrap();
+    p
+}
+
+fn store_art(f: &Fixture, id: i64, provider: &str, name: &str) {
+    let stored = media::StoredMedia {
+        path: PathBuf::from(name),
+        thumb_path: None,
+        hash: name.into(),
+        palette: None,
+    };
+    MediaStore::save(&f.core.db, id, ArtKind::Cover, provider, &stored).unwrap();
+}
+
+#[test]
+fn user_art_beats_pref_art() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    store_art(&f, id, "steam_local", "loja.png");
+    store_art(&f, id, "steamgriddb", "sgdb.png");
+    Games::set_override(&f.core.db, id, "pref.art", Some("steamgriddb")).unwrap();
+    f.core.set_art_file(id, ArtKind::Cover, &colorful_png(f.dir.path())).unwrap();
+    let best = MediaStore::best(&f.core.db, id, ArtKind::Cover).unwrap().unwrap();
+    assert!(best.path.starts_with(f.dir.path()));
+    assert!(best.thumb_path.is_some());
+    assert_eq!(f.core.game_edit(id).unwrap().media.user, vec![ArtKind::Cover]);
+}
+
+#[test]
+fn remove_art_without_user_art_hides_the_store_art() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    store_art(&f, id, "steam_local", "loja.png");
+    f.core.remove_art(id, ArtKind::Cover).unwrap();
+    assert!(MediaStore::best(&f.core.db, id, ArtKind::Cover).unwrap().is_none());
+    assert!(MediaStore::list_thumbs(&f.core.db).unwrap().get(&id).is_none_or(|t| t.0.is_none()));
+    Games::set_override(&f.core.db, id, "art.hidden.cover", None).unwrap();
+    assert!(MediaStore::best(&f.core.db, id, ArtKind::Cover).unwrap().is_some());
+}
+
+#[test]
+fn remove_art_with_user_art_returns_to_the_store_art() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    store_art(&f, id, "steam_local", "loja.png");
+    f.core.set_art_file(id, ArtKind::Cover, &colorful_png(f.dir.path())).unwrap();
+    f.core.remove_art(id, ArtKind::Cover).unwrap();
+    let best = MediaStore::best(&f.core.db, id, ArtKind::Cover).unwrap().unwrap();
+    assert_eq!(best.path, PathBuf::from("loja.png"));
+}
+
+#[test]
+fn set_art_file_recalculates_the_palette() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    assert!(MediaStore::palette_of(&f.core.db, id).unwrap().is_none());
+    f.core.set_art_file(id, ArtKind::Cover, &colorful_png(f.dir.path())).unwrap();
+    assert!(MediaStore::palette_of(&f.core.db, id).unwrap().is_some());
+    assert_eq!(f.core.art_info(&colorful_png(f.dir.path())).unwrap(), (40, 40));
+    let txt = f.dir.path().join("x.png");
+    std::fs::write(&txt, "não é imagem").unwrap();
+    assert_eq!(code(f.core.set_art_file(id, ArtKind::Cover, &txt)), "invalid_argument");
+}

@@ -65,16 +65,27 @@ impl ArtAttempts {
     }
 }
 
-/// Posição do provedor na ordem de preferência (0 = o do override `pref.art`).
+/// Provedor da arte que o usuário escolheu na tela "Editar jogo".
+pub const USER_PROVIDER: &str = "user";
+
+/// Posição do provedor na ordem de preferência: a arte do usuário sempre vence; depois o
+/// override `pref.art`, que só ordena as fontes da loja entre si.
 fn art_rank(preferred: Option<&str>, provider: &str) -> usize {
-    if preferred == Some(provider) {
+    if provider == USER_PROVIDER {
         0
+    } else if preferred == Some(provider) {
+        1
     } else {
         match DEFAULT_ART_ORDER.iter().position(|p| *p == provider) {
-            Some(i) => i + 1,
-            None => DEFAULT_ART_ORDER.len() + 1,
+            Some(i) => i + 2,
+            None => DEFAULT_ART_ORDER.len() + 2,
         }
     }
+}
+
+/// Override que esconde a arte da loja de um tipo (a do usuário continua valendo).
+pub fn hidden_key(kind: ArtKind) -> String {
+    format!("art.hidden.{}", kind.as_str())
 }
 
 /// Só capa e fundo têm paleta.
@@ -125,7 +136,9 @@ impl MediaStore {
     /// A mídia do provedor preferido: o do override `pref.art`, depois `steam_local`,
     /// `steamgriddb`, `igdb` e por fim os demais em ordem alfabética.
     pub fn best(db: &Db, game_id: i64, kind: ArtKind) -> Result<Option<StoredMedia>, DbError> {
-        let preferred = Games::overrides(db, game_id)?.remove("pref.art");
+        let mut ov = Games::overrides(db, game_id)?;
+        let preferred = ov.remove("pref.art");
+        let hidden = ov.contains_key(&hidden_key(kind));
         let rows: Vec<(String, StoredMedia)> = db.with(|c| {
             c.prepare(
                 "SELECT provider, path, thumb_path, hash, palette
@@ -149,6 +162,7 @@ impl MediaStore {
         })?;
         Ok(rows
             .into_iter()
+            .filter(|(provider, _)| !hidden || provider == USER_PROVIDER)
             .min_by_key(|(provider, _)| {
                 (art_rank(preferred.as_deref(), provider), provider.clone())
             })
@@ -167,6 +181,13 @@ impl MediaStore {
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect()
         })?;
+        let hidden: HashSet<(i64, String)> = db.with(|c| {
+            c.prepare(
+                "SELECT game_id, substr(key, 12) FROM game_overrides WHERE key LIKE 'art.hidden.%'",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+        })?;
         let rows: Vec<(i64, String, String, String, Option<String>)> = db.with(|c| {
             c.prepare(
                 "SELECT game_id, kind, provider, path, thumb_path FROM media
@@ -181,6 +202,9 @@ impl MediaStore {
         let mut best: HashMap<(i64, String), (usize, String, String, Option<String>)> =
             HashMap::new();
         for (game, kind, provider, path, thumb) in rows {
+            if provider != USER_PROVIDER && hidden.contains(&(game, kind.clone())) {
+                continue;
+            }
             let rank = art_rank(preferred.get(&game).map(String::as_str), &provider);
             let better = best
                 .get(&(game, kind.clone()))
@@ -201,7 +225,6 @@ impl MediaStore {
         Ok(out)
     }
 
-    /// Paleta do jogo: a do melhor fundo; se ele não tem, a da melhor capa.
     /// Tipos de arte que o usuário trocou (provedor `user`).
     pub fn user_kinds(db: &Db, game_id: i64) -> Result<Vec<ArtKind>, DbError> {
         let kinds: Vec<String> = db.with(|c| {
@@ -212,6 +235,18 @@ impl MediaStore {
         Ok(kinds.iter().filter_map(|k| ArtKind::parse(k)).collect())
     }
 
+    /// Apaga a arte de um provedor; diz se havia uma.
+    pub fn remove(db: &Db, game_id: i64, kind: ArtKind, provider: &str) -> Result<bool, DbError> {
+        db.with(|c| {
+            c.execute(
+                "DELETE FROM media WHERE game_id = ?1 AND kind = ?2 AND provider = ?3",
+                params![game_id, kind.as_str(), provider],
+            )
+            .map(|n| n > 0)
+        })
+    }
+
+    /// Paleta do jogo: a do melhor fundo; se ele não tem, a da melhor capa.
     pub fn palette_of(db: &Db, game_id: i64) -> Result<Option<Palette>, DbError> {
         for kind in [ArtKind::Background, ArtKind::Cover] {
             if let Some(p) = Self::best(db, game_id, kind)?.and_then(|m| m.palette) {

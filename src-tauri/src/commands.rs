@@ -1,10 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use launcher_core::GameSummary;
 use launcher_core::achievements::AchievementsView;
 use launcher_core::captures::Capture;
 use launcher_core::library::{Collection, SmartList};
-use launcher_core::metadata::Candidate;
+use launcher_core::metadata::{ArtCandidate, ArtKind, Candidate};
 use launcher_core::prisma::{PrismaOptions, PrismaSet, PrismaSetReply, PrismaStatus};
 use launcher_core::{CoreError, GameDetail, Page};
 use serde::Serialize;
@@ -229,6 +229,56 @@ pub async fn list_terms(
     field: launcher_core::library::TermField,
 ) -> CmdResult<Vec<String>> {
     Ok(state.core.list_terms(field)?)
+}
+
+/// Arte do usuário a partir de um arquivo; decodifica a imagem fora da thread da interface.
+#[tauri::command]
+pub async fn set_art_file(
+    state: State<'_, AppState>,
+    id: i64,
+    kind: ArtKind,
+    path: String,
+) -> CmdResult<()> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.set_art_file(id, kind, Path::new(&path)))
+        .await
+        .map_err(join_error)??;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_art_url(
+    state: State<'_, AppState>,
+    id: i64,
+    kind: ArtKind,
+    url: String,
+) -> CmdResult<()> {
+    Ok(state.core.set_art_url(id, kind, &url).await?)
+}
+
+#[tauri::command]
+pub async fn remove_art(state: State<'_, AppState>, id: i64, kind: ArtKind) -> CmdResult<()> {
+    Ok(state.core.remove_art(id, kind)?)
+}
+
+#[tauri::command]
+pub async fn search_art(
+    state: State<'_, AppState>,
+    id: i64,
+    kind: ArtKind,
+) -> CmdResult<Vec<ArtCandidate>> {
+    Ok(state.core.search_art(id, kind).await?)
+}
+
+/// `[largura, altura]` de uma imagem do disco.
+#[tauri::command]
+pub async fn art_info(state: State<'_, AppState>, path: String) -> CmdResult<(u32, u32)> {
+    Ok(state.core.art_info(Path::new(&path))?)
+}
+
+#[tauri::command]
+pub async fn open_media_folder(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.open_media_folder(id)?)
 }
 
 #[tauri::command]
