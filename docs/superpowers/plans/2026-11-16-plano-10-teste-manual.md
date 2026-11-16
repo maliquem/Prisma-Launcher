@@ -1,6 +1,6 @@
-# Roteiro de teste manual: social (texto) do Prisma Launcher
+# Roteiro de teste manual: social (texto e voz) do Prisma Launcher
 
-Este roteiro testa a parte de texto do social com dois launchers. Cada passo diz o que fazer e o que deve acontecer.
+Este roteiro testa o social (texto na seção 1 a 10, voz na seção 11) com dois launchers. Cada passo diz o que fazer e o que deve acontecer.
 
 ## Preparação
 
@@ -170,9 +170,56 @@ Use o controle nestes passos. A tela cheia tem o mesmo social do desktop.
 2. [ ] Entre dois launchers, usar o desktop em A e a tela cheia em B.
    - Deve: as mensagens e os avisos funcionam nos dois lados.
 
+## 11. Voz
+
+Use fone de ouvido em A e em B, salvo no caso 3. Os dois precisam de microfone.
+
+1. [ ] Como A, abrir a conversa com B em **Amigos** e clicar em **Entrar na voz**. Como B, abrir a conversa com A e clicar em **Entrar na voz**. Como A, falar, clicar em **Abrir o chat**, voltar pela barrinha **Em voz** e clicar em **Sair**.
+   - Deve: em A, a grade mostra "Você" e B. O rótulo de B vai de "Conectando" para "Direto · NN ms".
+   - Deve: o anel de A acende enquanto A fala, em A e em B.
+   - Deve: ao clicar em **Abrir o chat**, aparece a barrinha **Em voz** no rodapé. Clicar no nome nela abre a chamada de novo.
+   - Deve: ao sair, a barrinha some e A some da grade de B.
+2. [ ] Com A e B na chamada, clicar em **Desligar o microfone** em A. Depois, clicar em **Ligar o microfone**, clicar em **Desligar o som da chamada** (ícone de fone) em A e B falar. Por fim, clicar em **Ligar o som da chamada**.
+   - Deve: em B, A aparece com o ícone de mudo, e o anel de A não acende.
+   - Deve: com o som desligado, A não ouve nada de B, e o microfone de A também fica desligado (B não ouve A).
+   - Deve: ao ligar o som de novo, A volta a ouvir B; o microfone de A continua desligado até clicar em **Ligar o microfone**.
+3. [ ] Eco SEM fone: colocar A e B em caixas de som, perto um do outro, sem fone. Falar nos dois lados. Depois, colocar fone nos dois e falar de novo.
+   - Deve: sem fone, quem fala ouve um eco da própria voz vindo do outro lado. Esse eco é o esperado.
+   - Deve: sem fone, a tela da chamada e **Configurações > Social** mostram o aviso para usar fone de ouvido.
+   - Deve: com fone, não há eco.
+4. [ ] Relay forçado: bloquear o UDP direto entre A e B. Pode ser um dos PCs em rede de celular (hotspot) ou um firewall que bloqueia UDP de saída, exceto 443. Entrar na voz nos dois e falar. Ao fim, desfazer o bloqueio.
+   - Deve: o rótulo de B mostra "Relay · NN ms".
+   - Deve: a fala segue nos dois lados.
+5. [ ] Grupo com 3 pessoas: com A, B e C num grupo (ver seção 6), entrar na voz nos três pela conversa do grupo.
+   - Deve: a grade mostra os três e o contador mostra "3 de 8".
+   - Deve: cada um ouve os outros dois.
+   - Deve, se houver um nono launcher: ele recebe "A chamada está cheia (até 8 pessoas)" e não entra.
+6. [ ] Aperte para falar: em A, abrir **Configurações > Social > Voz**, escolher **Aperte para falar** (o botão passa a pedir "Aperte uma tecla… (Esc cancela)"; se não pedir, clicar em **Escolher a tecla**). Apertar a tecla desejada. Entrar na voz com B e falar sem apertar a tecla. Segurar a tecla e falar. Com outra janela em foco (por exemplo, um navegador), segurar a tecla e falar de novo. Por fim, clicar no botão **Tecla: X · trocar** e apertar **Esc**.
+   - Deve: sem apertar a tecla, B não ouve A.
+   - Deve: segurando a tecla, B ouve A e o anel de A acende. Ao soltar, B para de ouvir.
+   - Deve: com outra janela em foco, B não ouve A. A tecla só vale com a janela do launcher em foco.
+   - Deve: com **Esc**, a tecla escolhida não muda.
+7. [ ] Volume por amigo: com B na chamada, abrir **Configurações > Social > Voz** e mudar o volume de B para 0%. Depois, mudar para 200% e por fim para 100%.
+   - Deve: em 0%, A não ouve B.
+   - Deve: em 200%, B fica mais alto que em 100%.
+8. [ ] Indicador sobre jogo em janela sem borda (borderless): em A, abrir **Configurações > Social > Voz**, ligar **Mostrar quem fala por cima dos jogos** e escolher outro canto da tela. Abrir um jogo em janela sem borda em A, voltar ao launcher e entrar na voz com B. Com B falando, clicar sobre a fileira de bolinhas. Sair da voz. Depois, desligar a opção e entrar na voz de novo.
+   - Deve: ao entrar na voz, aparece no canto escolhido uma fileira de bolinhas semitransparentes, por cima do jogo; o nome de quem fala aparece embaixo da bolinha.
+   - Deve: a bolinha de B acende enquanto ele fala.
+   - Deve: o clique chega ao jogo. A fileira não recebe o clique.
+   - Deve: ao sair da voz, a fileira some.
+   - Deve: com a opção desligada, nada aparece sobre o jogo.
+9. [ ] Tela cheia com controle: abrir **Amigos** na tela cheia, com a conversa com B aberta. Apertar **X**. Apertar **X** de novo.
+   - Deve: o primeiro **X** entra na voz. A barra de dicas mostra "Sair da voz" e aparece a fileira com quem está na chamada.
+   - Deve: o segundo **X** sai. A barra de dicas volta a "Entrar na voz" e a fileira some.
+10. [ ] Microfone some no meio da chamada: com A e B na chamada e falando, tirar o microfone USB de A. Depois, clicar em **Sair** em A.
+    - Deve: A vê um aviso de falha no microfone e fica no mudo.
+    - Deve: a chamada continua para A e para B. B continua na grade.
+    - Deve: A sai da chamada normalmente.
+
+Observação: o limite de 8 pessoas precisa de 9 launchers. Sem eles, esse passo do caso 5 não é testado. O relay forçado precisa de um PC em rede de celular ou de um firewall que bloqueie UDP.
+
 ## Fora desta etapa
 
 Estes itens ainda não existem neste plano. Não testar agora:
 
-- [ ] Voz (Plano 10B). Não testar.
 - [ ] Foto de perfil. Não testar.
