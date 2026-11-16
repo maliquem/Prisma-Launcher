@@ -504,12 +504,11 @@ pub async fn social_invite_prisma(state: State<'_, AppState>, conv: String) -> C
     Ok(s.invite_prisma(&conv, game).await?)
 }
 
-/// Abre o link de um cartão de convite. Só links do Prisma ou da web: o texto veio de outra pessoa.
+/// Abre o link de um cartão de convite. Só convite do Prisma: o texto veio de outra pessoa.
 #[tauri::command]
 pub async fn social_open_invite(app: AppHandle, link: String) -> CmdResult<()> {
     use tauri_plugin_opener::OpenerExt;
-    let ok = ["https://", "http://", "prisma://"].iter().any(|p| link.starts_with(p));
-    if !ok {
+    if !social::service::is_invite_link(&link) {
         return Err(err("invalid_argument", "link"));
     }
     app.opener().open_url(link, None::<&str>).map_err(|e| err("io", &e.to_string()))

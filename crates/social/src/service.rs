@@ -25,6 +25,8 @@ pub const MAX_PENDING_REQUESTS: usize = 20;
 const TYPING_EVERY: i64 = 3;
 /// Tamanho máximo de uma mensagem de texto, em caracteres.
 pub const MAX_TEXT: usize = 4000;
+/// Máximo de pessoas num grupo, contando comigo (o mesmo da chamada de voz).
+pub const MAX_GROUP: usize = 8;
 /// De quanto em quanto o serviço tenta achar os amigos offline e confere quem caiu.
 const RECONNECT_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_millis(500);
@@ -223,12 +225,14 @@ impl Social {
             voice: Default::default(),
         });
         let weak = Arc::downgrade(&social);
-        let inbox = tokio::spawn(async move {
-            while let Some((peer, frame)) = rx.recv().await {
-                let Some(s) = weak.upgrade() else { break };
+        let inbox = tokio::spawn(per_peer(rx, move |peer, frame| {
+            let weak = weak.clone();
+            async move {
+                let Some(s) = weak.upgrade() else { return false };
                 s.handle(peer, frame).await;
+                true
             }
-        });
+        }));
         let weak = Arc::downgrade(&social);
         let reconnect = tokio::spawn(async move {
             loop {
@@ -388,8 +392,10 @@ impl Social {
         self.ensure_direct(id)?;
         self.store.upsert_friend(&f)?;
         self.fire(SocialEvent::FriendsChanged);
-        self.send_to(id, &Frame::FriendAccept { name: self.name() }).await?;
-        self.on_friend_online(id).await;
+        // Offline: o pedido que ele repete ao voltar (reconnect_all) recebe o aceite.
+        if self.send_to(id, &Frame::FriendAccept { name: self.name() }).await.is_ok() {
+            self.on_friend_online(id).await;
+        }
         Ok(())
     }
 
@@ -508,8 +514,11 @@ impl Social {
                     return Ok(());
                 }
                 let kind = match invite {
-                    Some(InviteBody { link, game }) => MsgKind::Invite { link, game },
-                    None => MsgKind::Text,
+                    Some(InviteBody { link, game }) if link.is_empty() || is_invite_link(&link) => {
+                        MsgKind::Invite { link, game: game.map(|g| clean_name(&g)) }
+                    }
+                    // Link de fora do Prisma vira texto: o cartão não abre página que outra pessoa escolheu.
+                    _ => MsgKind::Text,
                 };
                 let m = Message { id: msg_id.clone(), conv: conv.clone(), author: id.clone(), text, at, kind };
                 if self.store.insert_message(&m, &[])? {
@@ -523,7 +532,7 @@ impl Social {
                 }
             }
             Frame::GroupInvite { conv, name, owner, members } => {
-                if self.store.conversation(&conv)?.is_some() {
+                if self.store.conversation(&conv)?.is_some() || members.len() >= MAX_GROUP {
                     return Ok(());
                 }
                 let name = clean_name(&name);
@@ -665,8 +674,27 @@ impl Social {
                 self.flush_later(id);
             }
         }
+        // Pedido sem resposta: repete; se ele aceitou enquanto eu estava fora, responde com o aceite.
+        let pending: Vec<_> = self
+            .store
+            .friends()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|f| f.state == FriendState::RequestSent)
+            .filter_map(|f| f.node_id.parse::<EndpointId>().ok())
+            .collect();
+        let ask = Frame::FriendRequest { name: self.name(), relay: self.relay_hint() };
+        let mut jobs: Vec<_> = pending
+            .into_iter()
+            .map(|id| {
+                let (node, addr, f) = (self.node.clone(), self.addr_of(id), ask.clone());
+                tokio::spawn(async move {
+                    let _ = node.send(&addr, &f).await;
+                })
+            })
+            .collect();
         let f = self.my_presence();
-        let jobs: Vec<_> = self
+        jobs.extend(self
             .friend_ids()
             .into_iter()
             .filter(|id| !self.node.is_connected(id))
@@ -675,8 +703,7 @@ impl Social {
                 tokio::spawn(async move {
                     let _ = node.send(&addr, &f).await;
                 })
-            })
-            .collect();
+            }));
         for j in jobs {
             let _ = j.await;
         }
@@ -753,7 +780,7 @@ impl Social {
         self.flush_queue(peer).await;
     }
 
-    /// Manda, em ordem, o que ficou na fila para esse amigo.
+    /// Manda, em ordem, o que ainda não teve Ack (Sent só quer dizer que saiu daqui).
     async fn flush_queue(&self, peer: EndpointId) {
         let id = peer.to_string();
         for m in self.store.queued_for(&id).unwrap_or_default() {
@@ -798,6 +825,9 @@ impl Social {
         let c = self.group(conv)?;
         if !self.store.friend(friend)?.is_some_and(|f| f.state == FriendState::Friend) {
             return Err(SocialError::NotFriend);
+        }
+        if c.members.len() >= MAX_GROUP {
+            return Err(SocialError::TooLong);
         }
         let peer = parse_id(friend)?;
         self.state.lock().unwrap().sent_invites.insert((c.id.clone(), peer));
@@ -879,11 +909,17 @@ impl Social {
         members.dedup();
         let mut new = if c.owner.as_deref() == Some(from.as_str()) {
             members.clone()
+        } else if !c.members.contains(&from) {
+            // Quem acabou de aceitar só anuncia a si mesmo.
+            c.members.iter().cloned().chain([from.clone()]).collect()
         } else {
             c.members.iter().chain(&members).cloned().collect()
         };
         new.sort();
         new.dedup();
+        if new.len() > MAX_GROUP {
+            return Ok(());
+        }
         if !new.contains(&self.node_id()) {
             self.store.delete_conversation(&conv)?;
             self.fire(SocialEvent::ConversationsChanged);
@@ -1004,6 +1040,38 @@ impl Social {
     ) -> Result<Vec<MessageRow>, SocialError> {
         Ok(self.store.messages(conv, before, limit)?)
     }
+}
+
+/// Um trabalhador por pessoa: a ordem de cada uma fica, e quem espera a rede (até 10 s por envio) não segura os
+/// quadros dos outros, como o sinal de vida da voz. `handle` devolve false quando o serviço acabou.
+pub(crate) async fn per_peer<F, Fut>(mut rx: mpsc::Receiver<(EndpointId, Frame)>, handle: F)
+where
+    F: Fn(EndpointId, Frame) -> Fut + Clone + Send + 'static,
+    Fut: std::future::Future<Output = bool> + Send + 'static,
+{
+    let mut workers: HashMap<EndpointId, mpsc::UnboundedSender<Frame>> = HashMap::new();
+    while let Some((peer, frame)) = rx.recv().await {
+        let tx = workers.entry(peer).or_insert_with(|| {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let handle = handle.clone();
+            tokio::spawn(async move {
+                while let Some(f) = rx.recv().await {
+                    if !handle(peer, f).await {
+                        break;
+                    }
+                }
+            });
+            tx
+        });
+        if tx.send(frame).is_err() {
+            break;
+        }
+    }
+}
+
+/// Convite do Prisma: só o esquema dele, e curto.
+pub fn is_invite_link(link: &str) -> bool {
+    link.starts_with("prisma://") && link.len() <= 512
 }
 
 fn clean_name(s: &str) -> String {

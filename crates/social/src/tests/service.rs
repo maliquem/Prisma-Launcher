@@ -451,3 +451,100 @@ async fn prisma_failure_emits_error() {
     assert!(a.social.invite_prisma(&conv, None).await.is_err());
     assert!(a.saw(|e| matches!(e, SocialEvent::Error { code } if code == "prisma_invite")));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accept_while_requester_offline_heals() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    a.social.learn_addr(b.social.node().addr());
+    a.social.add_by_link(&b.social.my_link()).await.unwrap();
+    until("pedido chega", || b.state_of(&a) == Some(FriendState::RequestReceived)).await;
+    let (adir, acreds) = a.stop().await;
+    let _ = b.social.answer_request(&a_id(&b), true).await;
+    let a = w.start("Ana", adir, acreds).await;
+    assert_eq!(a.state_of(&b), Some(FriendState::RequestSent));
+    a.social.learn_addr(b.social.node().addr());
+    b.social.learn_addr(a.social.node().addr());
+    a.social.reconnect_all().await;
+    until("A vira amigo", || a.state_of(&b) == Some(FriendState::Friend)).await;
+}
+
+/// O único outro amigo que `p` conhece.
+fn a_id(p: &Peer) -> String {
+    p.social.store().friends().unwrap()[0].node_id.clone()
+}
+
+fn fake_id(n: u8) -> String {
+    iroh::SecretKey::from_bytes(&[n; 32]).public().to_string()
+}
+
+fn members_of(p: &Peer, conv: &str) -> Vec<String> {
+    p.social.store().conversation(conv).unwrap().map(|c| c.members).unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invitee_only_adds_itself() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let g = a.social.create_group("Turma", &[b.id()]).await.unwrap();
+    until("convite chega", || b.saw(|e| matches!(e, SocialEvent::GroupInvite { .. }))).await;
+    let f = crate::proto::Frame::GroupMembers { conv: g.id.clone(), members: vec![a.id(), b.id(), fake_id(7)] };
+    b.social.node().send(&a.social.node().addr(), &f).await.unwrap();
+    until("B entra", || members_of(&a, &g.id).contains(&b.id())).await;
+    assert!(!members_of(&a, &g.id).contains(&fake_id(7)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn group_never_passes_eight() {
+    let (_w, a, _b, c, g) = group3().await;
+    let mut big = members_of(&a, &g);
+    big.extend((10..16).map(fake_id));
+    assert_eq!(big.len(), 9);
+    let f = crate::proto::Frame::GroupMembers { conv: g.clone(), members: big };
+    c.social.node().send(&a.social.node().addr(), &f).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(members_of(&a, &g).len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn received_invite_link_must_be_prisma() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    let body = |link: &str| Some(crate::proto::InviteBody { link: link.into(), game: None });
+    for (id, link) in [("x1", "https://phish.example/login"), ("x2", "prisma://convite/abc")] {
+        let f = crate::proto::Frame::Msg { id: id.into(), conv: conv.clone(), at: 1, text: String::new(), invite: body(link) };
+        a.social.node().send(&b.social.node().addr(), &f).await.unwrap();
+    }
+    until("as duas chegam", || has_msg(&b, &conv, "x1") && has_msg(&b, &conv, "x2")).await;
+    let kind = |id: &str| {
+        b.social.messages(&conv, None, 100).unwrap().into_iter().find(|(m, _)| m.id == id).unwrap().0.kind
+    };
+    assert!(matches!(kind("x1"), crate::store::MsgKind::Text));
+    assert!(matches!(kind("x2"), crate::store::MsgKind::Invite { .. }));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn slow_peer_does_not_hold_others() {
+    let (tx, rx) = tokio::sync::mpsc::channel(8);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s = seen.clone();
+    let slow = iroh::SecretKey::from_bytes(&[1; 32]).public();
+    let quick = iroh::SecretKey::from_bytes(&[2; 32]).public();
+    tokio::spawn(crate::service::per_peer(rx, move |peer, _f| {
+        let s = s.clone();
+        async move {
+            if peer == slow {
+                tokio::time::sleep(Duration::from_secs(3600)).await;
+            }
+            s.lock().unwrap().push(peer);
+            true
+        }
+    }));
+    let f = || crate::proto::Frame::Typing { conv: "c".into() };
+    tx.send((slow, f())).await.unwrap();
+    tx.send((quick, f())).await.unwrap();
+    until("o rápido passa", || seen.lock().unwrap().contains(&quick)).await;
+}

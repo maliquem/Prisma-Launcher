@@ -267,7 +267,7 @@ impl Store {
         self.db.with(|c| {
             c.prepare(&format!(
                 "SELECT {MSG_COLS} FROM social_messages m JOIN social_delivery d ON d.msg_id = m.id
-                 WHERE d.peer = ?1 AND d.state = 'queued' ORDER BY m.at, m.id"
+                 WHERE d.peer = ?1 AND d.state IN ('queued', 'sent') ORDER BY m.at, m.id"
             ))?
             .query_map([peer], message_row)?
             .collect()
@@ -299,10 +299,10 @@ impl Store {
         })
     }
 
-    /// Quem tem alguma mensagem esperando.
+    /// Quem tem alguma mensagem esperando (Sent também: só o Ack prova que chegou).
     pub fn queued_peers(&self) -> Result<Vec<String>, DbError> {
         self.db.with(|c| {
-            c.prepare("SELECT DISTINCT peer FROM social_delivery WHERE state = 'queued'")?
+            c.prepare("SELECT DISTINCT peer FROM social_delivery WHERE state IN ('queued', 'sent')")?
                 .query_map([], |r| r.get(0))?
                 .collect()
         })
@@ -381,6 +381,18 @@ mod tests {
         assert_eq!(s.queued_for("C").unwrap().len(), 0);
         s.set_delivery("m1", "B", Delivery::Delivered).unwrap();
         assert!(s.queued_for("B").unwrap().is_empty());
+    }
+
+    #[test]
+    fn sent_stays_pending_until_ack() {
+        let (_d, s) = store();
+        s.insert_message(&msg("m1", 1), &[("B".into(), Delivery::Queued)]).unwrap();
+        assert!(s.mark_sent("m1", "B").unwrap());
+        assert_eq!(s.queued_for("B").unwrap().len(), 1);
+        assert_eq!(s.queued_peers().unwrap(), vec!["B".to_string()]);
+        s.set_delivery("m1", "B", Delivery::Delivered).unwrap();
+        assert!(s.queued_for("B").unwrap().is_empty());
+        assert!(s.queued_peers().unwrap().is_empty());
     }
 
     #[test]

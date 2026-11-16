@@ -104,6 +104,21 @@ describe("voz", () => {
     expect(api.socialVoiceMute).toHaveBeenLastCalledWith(true);
   });
 
+  it("push_to_talk_closes_on_blur_and_reopens_when_turned_off", async () => {
+    function P({ k }: { k: string | null }) {
+      usePushToTalk(k);
+      return null;
+    }
+    const { rerender } = render(<P k="KeyV" />);
+    await roster([mem("me", null, null), mem("b")]);
+    fireEvent.keyDown(window, { code: "KeyV" });
+    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(false);
+    fireEvent.blur(window); // Alt+Tab para o jogo com a tecla apertada
+    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(true);
+    rerender(<P k={null} />); // tirou o aperte-para-falar no meio da chamada
+    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(false);
+  });
+
   it("no_aec_shows_headphone_hint", async () => {
     api.socialAudioDevices.mockResolvedValueOnce({ inputs: [], outputs: [], echoCancel: false });
     await roster([mem("me", null, null), mem("b")]);
