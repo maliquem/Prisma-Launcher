@@ -105,6 +105,13 @@ describe("GamePage", () => {
     expect(sec.querySelectorAll("[data-f]").length).toBe(0);
   });
 
+  test("direita sem vizinho leva a Editar jogo", async () => {
+    mount();
+    await waitFor(() => expect(focus.focused?.textContent).toContain("Jogar"));
+    act(() => void focus.act("right"));
+    expect(focus.focused?.textContent).toBe("Editar jogo");
+  });
+
   test("B volta", async () => {
     const { onBack } = mount();
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));

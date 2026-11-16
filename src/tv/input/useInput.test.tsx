@@ -56,6 +56,21 @@ describe("entrada", () => {
     expect(screen.getByTestId("kind").textContent).toBe("xbox");
   });
 
+  test("botão já apertado quando a janela volta ao foco não dispara", () => {
+    const { onAction } = mount();
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(3);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    frames(3);
+    expect(onAction).not.toHaveBeenCalled();
+    pads = [pad(0, "Xbox (Vendor: 045e)")];
+    frames(1);
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(1);
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
+  });
+
   test("controle desconectado não trava", () => {
     const { onAction } = mount();
     pads = [pad(0, "Xbox (Vendor: 045e)", [13])];

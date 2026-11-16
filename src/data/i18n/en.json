@@ -467,5 +467,6 @@
   "tv.search.none": "No games found.",
   "tv.desktopOnly": "Open on desktop",
   "tv.edit.basics": "Basics",
-  "tv.edit.artExe": "Art and executable"
+  "tv.edit.artExe": "Art and executable",
+  "tv.kb.shift": "Shift"
 }

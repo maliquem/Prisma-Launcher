@@ -27,7 +27,7 @@ const summary = (id: number, name: string) =>
     year: null,
     developer: null,
   }) as GameSummary;
-const games = [summary(1, "Alpha"), summary(2, "Beta")];
+let games = [summary(1, "Alpha"), summary(2, "Beta")];
 
 vi.mock("../data/api", () => ({
   listGames: vi.fn(async () => games),
@@ -52,6 +52,7 @@ const key = (k: string) => act(() => void window.dispatchEvent(new KeyboardEvent
 const focused = () => document.querySelector<HTMLElement>(".is-f");
 
 beforeEach(() => {
+  games = [summary(1, "Alpha"), summary(2, "Beta")];
   setLang("pt-BR");
   // Caixas falsas: cartões lado a lado numa fileira; o resto no alto da tela.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -115,4 +116,55 @@ test("Editar jogo abre a edição e B volta à página do jogo", async () => {
   await waitFor(() => expect(focused()?.closest(".tv-game")).toBeTruthy());
   expect(focused()?.textContent).toContain("Jogar");
   expect(document.querySelector(".tv-lines")).toBeNull();
+});
+
+test("Configurações aberta da página do jogo: B fecha", async () => {
+  mountApp();
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  key("x");
+  await screen.findByRole("region", { name: "Opções do jogo" });
+  key("m");
+  fireEvent.click(await screen.findByText("Configurações", { selector: ".tv-menu *" }));
+  await waitFor(() => expect(focused()?.closest(".tv-lines")).toBeTruthy());
+  key("Backspace");
+  await waitFor(() => expect(document.querySelector(".tv-lines")).toBeNull());
+});
+
+test("Configurações a partir da edição: o próximo jogo abre na página, não na edição", async () => {
+  mountApp();
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  key("x");
+  fireEvent.click(await screen.findByText("Editar jogo", { selector: ".tv-game *" }));
+  await waitFor(() => expect(focused()?.closest(".tv-lines")).toBeTruthy());
+  key("m");
+  fireEvent.click(await screen.findByText("Configurações", { selector: ".tv-menu *" }));
+  await screen.findByRole("heading", { name: "Configurações" });
+  key("Backspace");
+  await waitFor(() => expect(document.querySelector(".tv-lines")).toBeNull());
+  // X num cartão abre a página do jogo (clicar no cartão joga).
+  if (!focused()?.dataset.g) key("ArrowDown");
+  await waitFor(() => expect(focused()?.dataset.g).toBeTruthy());
+  key("x");
+  await screen.findByRole("region", { name: "Opções do jogo" });
+  expect(document.querySelector(".tv-lines")).toBeNull();
+});
+
+test("Cima do cartão leva ao herói e o foco fica lá", async () => {
+  mountApp();
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  key("ArrowUp");
+  expect(focused()?.closest(".tv-hero")).toBeTruthy();
+  await act(async () => {});
+  expect(focused()?.closest(".tv-hero")).toBeTruthy();
+});
+
+test("biblioteca vazia: o texto segura o foco e LB/RB trocam a seção", async () => {
+  games = [];
+  mountApp();
+  await waitFor(() => expect(focused()?.classList.contains("tv-empty")).toBe(true));
+  const tab = () => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+  const before = tab();
+  key("e");
+  await waitFor(() => expect(tab()).not.toBe(before));
+  await waitFor(() => expect(focused()?.classList.contains("tv-empty")).toBe(true));
 });

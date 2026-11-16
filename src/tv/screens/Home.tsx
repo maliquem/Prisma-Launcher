@@ -238,7 +238,12 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
   const deep = !!f?.closest(".tv-row") && f.closest(".tv-row") !== firstRow;
 
   // Ao abrir ou trocar de seção, o foco vai para o primeiro cartão (ou para o herói).
+  // Só quando o conteúdo muda (não a cada troca de foco), senão o herói nunca segura o foco.
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  const shape = `${section}|${rows.map((r) => `${r.key}:${r.games.length}`).join(",")}`;
   useEffect(() => {
+    const focus = focusRef.current;
     const el = focus.focused;
     // Foco em outra camada (página do jogo, gaveta): não roubar.
     if (el?.isConnected && !root.current?.contains(el)) return;
@@ -247,7 +252,8 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
       root.current?.querySelector<HTMLElement>(".tv-rows [data-f]") ??
       root.current?.querySelector<HTMLElement>("[data-f]");
     if (pick) focus.setFocus(pick);
-  }, [rows, section, focus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape]);
 
   useFocusAction(root, (a) => {
     if (a !== "prev" && a !== "next") return false;
@@ -257,7 +263,7 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
     return true;
   });
 
-  const empty = section !== "captures" && rows.length === 0;
+  const empty = section === "captures" ? lib.continueGames.length === 0 : rows.length === 0;
   return (
     <div ref={root} className={`tv-screen tv-home${deep ? " deep" : ""}`}>
       <header className="tv-bar">
@@ -276,7 +282,12 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
       </header>
       {!empty && <Hero id={heroId} label={heroLabel} onOpen={onOpenGame} />}
       <div className="tv-rows" data-sy data-pad="0">
-        {empty && <p className="tv-empty">{t("tv.home.empty")}</p>}
+        {empty && (
+          // Focável: sem nada na tela, LB/RB e Y ainda precisam de um ponto de partida.
+          <p className="tv-empty" data-f>
+            {t("tv.home.empty")}
+          </p>
+        )}
         {section === "captures"
           ? lib.continueGames.map((g, i) => <CaptureRow key={g.id} game={g} index={i} onOpen={onOpenGame} />)
           : rows.map((r, ri) => (

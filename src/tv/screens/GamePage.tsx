@@ -79,7 +79,19 @@ export function GamePage({ id, onBack, onEdit }: { id: number; onBack(): void; o
   useFocusAction(root, (a: Action) => {
     if (a === "back") onBack();
     else if (a === "details") focusOptions();
-    else return false;
+    else if (a === "right" || a === "left") {
+      // O cartão lateral fica longe na vertical: sem vizinho, direita vai a Editar e esquerda volta a Jogar.
+      if (focus.move(a)) return true;
+      const inSide = !!focus.focused?.closest(".tv-side");
+      const to =
+        a === "right" && !inSide
+          ? root.current?.querySelector<HTMLElement>(".tv-edit")
+          : a === "left" && inSide
+            ? play.current?.querySelector<HTMLElement>("[data-f]")
+            : null;
+      if (!to) return false;
+      focus.setFocus(to);
+    } else return false;
     return true;
   });
 
@@ -263,7 +275,7 @@ export function GamePage({ id, onBack, onEdit }: { id: number; onBack(): void; o
             <b>{v}</b>
           </div>
         ))}
-        <Btn className="tv-pill" onPress={() => onEdit(g.id)}>
+        <Btn className="tv-pill tv-edit" onPress={() => onEdit(g.id)}>
           {t("tv.game.edit")}
         </Btn>
       </aside>

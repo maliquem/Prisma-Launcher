@@ -83,13 +83,18 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const layers = useRef<{ root: HTMLElement; ret: HTMLElement | null }[]>([]);
   const cur = useRef<HTMLElement | null>(null);
   const last = useRef<Box | null>(null);
+  // Retorno de uma camada que caiu numa tela ainda inerte (outra camada abre no mesmo instante):
+  // a próxima camada herda esse retorno.
+  const orphan = useRef<HTMLElement | null>(null);
   const [focused, setFocused] = useState<HTMLElement | null>(null);
   const handlers = useRef(new WeakMap<HTMLElement, (a: Action) => boolean>());
 
   const top = () => layers.current.at(-1)?.root ?? base.current;
 
   const setFocus = useCallback((el: HTMLElement | null | undefined) => {
-    if (!el || el === cur.current) return;
+    // Nunca num elemento inerte (tela escondida embaixo): A ou B iriam para a tela errada.
+    if (!el || el === cur.current || el.closest("[inert]")) return;
+    orphan.current = null;
     cur.current?.classList.remove("is-f");
     el.classList.add("is-f");
     cur.current = el;
@@ -117,13 +122,15 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
   const pushLayer = useCallback(
     (root: HTMLElement) => {
-      const entry = { root, ret: cur.current };
+      const entry = { root, ret: orphan.current ?? cur.current };
       layers.current.push(entry);
       setFocus(root.querySelector<HTMLElement>("[data-f].on, [data-f]") ?? undefined);
       return () => {
         layers.current = layers.current.filter((l) => l !== entry);
-        const back = entry.ret?.isConnected ? entry.ret : top()?.querySelector<HTMLElement>("[data-f]");
-        if (back) {
+        const layer = top();
+        const back = entry.ret?.isConnected ? entry.ret : layer ? candidates(layer)[0] : undefined;
+        if (back?.closest("[inert]")) orphan.current = back;
+        else if (back) {
           cur.current = null; // força a troca mesmo se for o mesmo elemento
           setFocus(back);
         }

@@ -33,9 +33,15 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
   useEffect(() => {
     const reps = new Map<number, Repeater>();
     let raf = 0;
+    // Depois de a janela voltar ao foco, o primeiro quadro só registra o que já está apertado
+    // (o A que fechou o jogo não pode relançá-lo).
+    let primed = true;
     const frame = () => {
       raf = requestAnimationFrame(frame);
-      if (!document.hasFocus()) return;
+      if (!document.hasFocus()) {
+        primed = false;
+        return;
+      }
       const now = performance.now();
       const seen = new Set<number>();
       for (const p of navigator.getGamepads?.() ?? []) {
@@ -52,10 +58,12 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
           ),
           now,
         );
+        if (!primed) continue;
         if (fired.length) setKind(k);
         for (const a of fired) cb.current.onAction(a);
       }
       for (const i of reps.keys()) if (!seen.has(i)) reps.delete(i);
+      primed = true;
     };
     raf = requestAnimationFrame(frame);
 

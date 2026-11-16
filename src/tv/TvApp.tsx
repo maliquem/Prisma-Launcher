@@ -91,6 +91,8 @@ function Tv() {
             onClose={closeOv}
             onSearch={() => setOv("search")}
             onSettings={() => {
+              opener.current = null;
+              setEditing(false);
               setOv(null);
               setGameId(null);
               setSettings(true);
