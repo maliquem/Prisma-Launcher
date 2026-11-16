@@ -17,6 +17,15 @@ describe("pickNext", () => {
   test("baixo sem sobreposição cai no mais próximo", () => {
     expect(pickNext(from, [box(500, 120, 600, 220)], "down")).toBe(0);
   });
+  test("baixo: o mais perto no feixe ganha, mesmo largo", () => {
+    // Jogar; linha de opção larga logo abaixo; conquista estreita bem mais abaixo.
+    const jogar = box(96, 600, 300, 672);
+    expect(pickNext(jogar, [box(96, 800, 1240, 878), box(96, 1400, 476, 1480)], "down")).toBe(0);
+  });
+  test("cima de uma linha larga cai no primeiro botão da fila (ordem de leitura)", () => {
+    const linha = box(96, 800, 1240, 878);
+    expect(pickNext(linha, [box(96, 600, 300, 672), box(700, 600, 772, 672)], "up")).toBe(0);
+  });
   test("ignora quem está a 4 px", () => {
     expect(pickNext(from, [box(3, 0, 103, 100)], "right")).toBeNull();
   });

@@ -3,7 +3,6 @@ import { useT } from "../data/i18n";
 import { useScreenMode } from "../data/screenMode";
 import { LibraryProvider } from "../desktop/LibraryContext";
 import { FocusProvider, useFocus } from "./focus/Focus";
-import { FocusRing } from "./focus/FocusRing";
 import type { Action } from "./input/pad";
 import { InputProvider } from "./input/useInput";
 import { Stage } from "./Stage";
@@ -101,7 +100,6 @@ function Tv() {
           />
         )}
         {ov === "search" && <Search onClose={closeOv} onOpenGame={open} />}
-        <FocusRing />
       </Stage>
     </InputProvider>
   );

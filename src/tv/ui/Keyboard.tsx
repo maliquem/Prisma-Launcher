@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { useT } from "../../data/i18n";
 import { useFocusAction } from "../focus/Focus";
 
-const KEYS = "abcdefghijklmnopqrstuvwxyz0123456789".split("");
+// Pontuação na última fileira: datas (2000-04-27) e listas separadas por vírgula.
+const KEYS = "abcdefghijklmnopqrstuvwxyz0123456789-,.':&!?/".split("");
 
 function Key({ label, aria, wide, on, onPress }: { label: string; aria?: string; wide?: boolean; on?: boolean; onPress(): void }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -27,7 +28,7 @@ function Key({ label, aria, wide, on, onPress }: { label: string; aria?: string;
   );
 }
 
-/** Teclado na tela para o controle: letras, números, espaço, apagar e OK. */
+/** Teclado na tela para o controle: letras, números, pontuação, espaço, apagar e OK. */
 export function Keyboard({
   value,
   onChange,

@@ -56,6 +56,9 @@ beforeEach(() => {
   setLang("pt-BR");
   // Caixas falsas: cartões lado a lado numa fileira; o resto no alto da tela.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    // Contêineres roláveis sem caixa: não recortam nada aqui.
+    if (this.dataset.sx !== undefined || this.dataset.sy !== undefined)
+      return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
     const g = this.dataset.g ? Number(this.dataset.g) : 0;
     const x = g * 300;
     const top = g ? 500 : 100;

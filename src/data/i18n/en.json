@@ -468,5 +468,16 @@
   "tv.desktopOnly": "Open on desktop",
   "tv.edit.basics": "Basics",
   "tv.edit.artExe": "Art and executable",
+  "tv.edit.meta": "Metadata",
+  "tv.meta.hint": "Empty goes back to the source value. Lists are comma-separated.",
+  "tv.meta.description": "Description",
+  "tv.meta.releaseDate": "Release date (YYYY-MM-DD)",
+  "tv.meta.developers": "Developer",
+  "tv.meta.publishers": "Publisher",
+  "tv.meta.genres": "Genres",
+  "tv.meta.series": "Series",
+  "tv.meta.sortName": "Sort name",
+  "tv.meta.version": "Version",
+  "tv.meta.notes": "Notes",
   "tv.kb.shift": "Shift"
 }
