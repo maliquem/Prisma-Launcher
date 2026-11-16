@@ -8,10 +8,11 @@ import Button from "../../../../ui/Button";
 import ArtSearch from "../ArtSearch";
 
 /** Resolução esperada de cada arte (requisitos, Mídia). */
-export const EXPECTED: Partial<Record<ArtKind, [number, number]>> = {
+export const EXPECTED: Record<ArtKind, [number, number]> = {
   icon: [512, 512],
   cover: [600, 900],
   background: [1920, 620],
+  logo: [640, 360],
 };
 
 function ArtCard({ id, kind, media, onError }: { id: number; kind: ArtKind; media: MediaEdit; onError(e: unknown): void }) {
