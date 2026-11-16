@@ -101,6 +101,14 @@ describe("Aparência", () => {
     expect(screen.getByTestId("captures-folder")).toHaveTextContent("Nenhuma");
   });
 
+  it("reabre a boas-vindas e grava a busca automática de atualizações", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir a tela de boas-vindas" }));
+    await waitFor(() => expect(store.get("welcome.done")).toBe("false"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /atualizações automaticamente/ }));
+    await waitFor(() => expect(store.get("updates.auto_check")).toBe("false"));
+  });
+
   it("o tema grava ui.theme e aplica na hora", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("radio", { name: "Escuro" }));
