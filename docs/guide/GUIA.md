@@ -1,0 +1,435 @@
+# Guia do Prisma Launcher
+
+[English](GUIDE.md)
+
+O Prisma Launcher é um programa para Windows que junta, num lugar só, os jogos da Steam, da Epic Games, da GOG e os jogos que você adiciona à mão. Ele também conversa com o Prisma, o app que fica por cima do jogo.
+
+Este guia explica cada tela: o que ela faz e o que ela não faz. O launcher está disponível em português (Brasil) e em inglês.
+
+## Instalar e atualizar
+
+O instalador é por usuário. Ele não pede permissão de administrador e instala o launcher dentro da sua conta, na pasta `Programs` que fica em `%LOCALAPPDATA%`. O instalador aparece em inglês ou em português, conforme o idioma do Windows.
+
+O instalador ainda não tem assinatura de editor. Por isso, o Windows pode mostrar um aviso de editor desconhecido. Continue só se você baixou o instalador da página oficial do projeto.
+
+### Atualizações
+
+Ao abrir, o launcher procura uma versão nova, no máximo uma vez por dia. Se achar, mostra o que mudou e oferece **Atualizar agora** ou **Agora não**. Ao atualizar, o launcher baixa a versão nova, instala e reabre sozinho. Se o launcher estiver escondido na bandeja, ele guarda a pergunta e a mostra quando a janela aparecer.
+
+- Para desligar a busca diária, use **Procurar atualizações automaticamente** em Configurações > Geral. Também dá para desligar na tela de boas-vindas.
+- Para procurar na hora, use **Procurar agora** em Configurações > Geral.
+- Atualizar não mexe nos seus dados. Biblioteca, imagens, conquistas e chaves continuam como estavam.
+
+### Desinstalar
+
+Desinstalar o launcher não apaga seus dados. A biblioteca, as imagens, os logs e as chaves ficam guardados. Para apagar tudo, veja [Onde ficam os dados](#onde-ficam-os-dados).
+
+## Boas-vindas
+
+A tela de boas-vindas abre na primeira vez, no lugar da biblioteca. Ela tem oito passos, nesta ordem: Idioma, Prisma, Lojas, Chaves de API, Capturas, Comportamento, Conquistas e Resumo.
+
+- **Voltar** volta um passo. **Continuar** avança. **Pular** deixa o passo como está e segue em frente.
+- **Pular tudo** fecha a tela e leva à biblioteca. A tela não volta sozinha depois.
+- Cada escolha é gravada na hora. Se você fechar o launcher no meio, não perde o que já fez.
+- Para abrir a tela de boas-vindas de novo, use o modo janela: Configurações > Geral > **Abrir a tela de boas-vindas**.
+
+### Idioma
+
+Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o padrão para qualquer variação de português; qualquer outro idioma abre em inglês. Trocar o idioma muda a tela na hora.
+
+### Prisma
+
+- Se o Prisma já está instalado, a tela mostra a versão e se o launcher já está conectado a ele.
+- Se não está, a tela explica o que o Prisma traz: medidor, HDR automático por jogo, ajustes de som e de controle, tela cheia sem bordas, otimização do PC, replay, convite para jogar com amigos. Depois oferece o botão **Baixar e abrir o Prisma**.
+- O launcher baixa o instalador oficial mais recente do Prisma da linha 1.x, confere a assinatura digital e só então abre o arquivo. Quem instala o Prisma é a própria tela de instalação dele. O launcher não copia nada para a pasta de programas.
+- Se a conferência da assinatura falhar, o arquivo é descartado antes de ir para o disco, nada é aberto e a tela avisa.
+- Se a versão mais nova do Prisma for de outra linha principal, o launcher não baixa nada. Ele mostra o botão **Abrir a página de versões do Prisma**.
+- Se o download falhar, por exemplo sem internet, a tela mostra o motivo. Você pode tentar de novo depois.
+
+### Lojas
+
+- O launcher procura a Steam, a Epic Games e a GOG Galaxy e mostra o que achou. Se houver mais de uma conta da Steam no PC, a tela mostra qual conta a importação vai usar.
+- A busca começa sozinha ao entrar no passo. Os jogos encontrados entram na biblioteca.
+- **Adicionar jogos avulsos** serve para jogos que não vêm de nenhuma loja. Você escolhe um executável ou uma pasta, e o launcher procura os executáveis dentro dela.
+
+### Chaves de API
+
+Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **SALVAR**.
+
+Ao gravar ou remover uma chave, os jogos que ficaram sem metadados voltam para a fila e são buscados na próxima atualização da biblioteca. Mais detalhes em [Configurações e chaves de API](#configurações-e-chaves-de-api).
+
+### Capturas
+
+O launcher já lê as capturas da Steam, da Barra de Jogo do Windows e do Prisma. Se você guarda capturas em outra pasta, como a da NVIDIA ou a do OBS, escolha essa pasta aqui.
+
+- Fotos e vídeos da pasta extra aparecem na página do jogo que estava aberto na hora em que foram gravados.
+- Escolher uma pasta é opcional. **Limpar** remove a pasta extra.
+
+### Comportamento
+
+- **Abrir com o Windows**: o launcher abre junto com o Windows. Com **Abrir escondido na bandeja**, ele entra direto na bandeja, sem janela.
+- **Ao fechar a janela**: **Perguntar** (o launcher pergunta o que fazer), **Ir para a bandeja** ou **Fechar o launcher**. Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando.
+- **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
+- **Procurar atualizações automaticamente**: liga ou desliga a busca diária.
+
+### Conquistas
+
+Esta tela tem o botão **Importar as conquistas agora**. A busca das conquistas roda em segundo plano e pode levar alguns minutos. O rodapé mostra o andamento. Se as lojas ainda estiverem sendo lidas, o botão mostra **Conquistas na fila** e a busca começa quando a leitura terminar.
+
+### Resumo
+
+Mostra quantos jogos vieram de cada loja, quantos são avulsos, quantas chaves de API foram gravadas (de quatro), se o Prisma está instalado e o que ainda está rodando, como a biblioteca ou as conquistas.
+
+**Ir para a biblioteca** fecha a tela de boas-vindas. Se algo ainda estiver rodando, a biblioteca continua carregando.
+
+## Biblioteca
+
+A biblioteca é a tela principal. Ela mostra todos os jogos, com os filtros e a ordem que você escolher. A barra de cima tem as abas Biblioteca, Recentes, Favoritos e Conquistas.
+
+### Grade e Detalhe
+
+O seletor **Grade**/**Detalhe** na barra de cima alterna entre dois jeitos de ver os jogos. Você também escolhe o modo em Configurações > Biblioteca.
+
+- **Grade**: capas em cartões. Quando há jogos jogados recentemente, a faixa **CONTINUAR JOGANDO** fica no alto. Cada cartão mostra se o jogo está **INSTALADO** ou **NÃO INSTALADO**, e tem **JOGAR** e **Detalhes**. O tamanho das capas muda no controle **Tamanho das capas**.
+- **Detalhe**: uma lista à esquerda, com os grupos **INSTALADOS** e **NÃO INSTALADOS**, e os detalhes do jogo selecionado à direita. A largura da lista pode ser ajustada.
+
+Um jogo que não está instalado não abre: o botão **JOGAR** fica desativado. Se o jogo tiver mais de uma forma de abrir, como uma ação da loja, o botão mostra um menu para você escolher.
+
+Se a biblioteca estiver vazia, a tela diz isso e oferece **Adicionar jogo** e **Atualizar biblioteca**.
+
+### Adicionar jogo
+
+Em **Adicionar jogo**, você escolhe um executável com **ESCOLHER EXECUTÁVEL** ou varre uma pasta com **VARRER UMA PASTA**. Na varredura, marque os executáveis que são jogos e clique em **ADICIONAR**. O nome é opcional.
+
+### Busca
+
+- O campo de busca, sempre visível na barra de cima, procura pelo nome do jogo. O atalho é `/`.
+- **Busca avançada** procura por nome, desenvolvedora ou gênero. Ela tem:
+  - **Mostrar**: Todos, Instalados ou Favoritos.
+  - **Ordem**: Último jogado, Mais jogado, Adicionados ou A a Z.
+  - **Mais filtros**: tempo jogado, ano, jogado nos últimos dias, já jogado, só instalados, precisa confirmar e mostrar ocultos.
+  - **Salvar como lista** guarda a busca atual como lista. Use **Salvar lista** para atualizar uma lista que você já criou.
+  - **Congelar em coleção** cria uma coleção com os jogos que aparecem agora. Depois disso, a coleção não muda sozinha.
+
+### Filtros
+
+**Filtros** abre um menu com os grupos **Fonte**, **Estado** (Instalados, Favoritos e Ocultos), **Tags** (com o modo **Qualquer uma** ou **Todas**), **Coleções**, **Plataforma**, **Gênero** e **Precisa confirmar**. **Limpar tudo** tira todos os filtros de uma vez.
+
+A ordem fica no alto da biblioteca, ao lado de **Ordem:**. As opções são nome, último jogado, mais horas, adicionado, nas duas direções.
+
+### Listas e coleções
+
+- **Listas** são as buscas salvas. Elas mostram os jogos que combinam com a busca no momento em que você as abre.
+- **Coleções** são listas fixas, criadas com **Congelar em coleção** ou vazias, com **Nova coleção**. Você cria, renomeia e apaga coleções na aba **Geral** de **Editar jogo**.
+
+### Ocultos
+
+Um jogo pode ser marcado como **Oculto** na tela de edição. Ele sai da biblioteca normal e aparece só com o filtro **Ocultos** ou com a opção **Mostrar ocultos**.
+
+## Página do jogo
+
+Clique em um jogo na biblioteca para abrir a página dele. **← VOLTAR** volta para a biblioteca.
+
+- **Topo**: a capa, o nome e a linha **ÚLTIMA SESSÃO**, com o dia e o tempo da última vez que você jogou. Se o jogo não está instalado, aparece **NÃO INSTALADO**.
+- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual, e **ESCOLHER METADADOS**, para trocar as informações do jogo.
+- **Estatísticas**: tempo total, sessões, média por sessão, conquistas e a data em que o jogo foi adicionado.
+- **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo.
+- **SOBRE e DADOS**: estúdio, lançamento, fonte, plataforma, gênero, nota, tags, pasta de instalação e links.
+- **Metadados**: mostra se as informações do jogo estão **confirmados**, **buscando**, **precisa confirmar** ou **sem metadados**.
+- **Barra do Prisma**: aparece quando o Prisma está instalado e conectado. Veja [O Prisma no launcher](#o-prisma-no-launcher).
+- **CONQUISTAS** e **CAPTURAS**: cada uma com a sua lista. Veja [Conquistas e capturas](#conquistas-e-capturas).
+
+Se a capa do jogo não tiver cores suficientes para a paleta, a página mostra **ARTE SEM COR SUFICIENTE · USANDO SUA PALETA**. Nesse caso, as cores são as suas.
+
+Se o jogo tiver metadados errados, use **ESCOLHER METADADOS**. A lista mostra os candidatos com o pedido **Qual destes é o jogo?**. A escolha vale para o texto e para as imagens do jogo.
+
+## Editar jogo
+
+Clique em **Editar** na página do jogo. A tela tem as abas **Geral**, **Avançado**, **Mídia**, **Links**, **Instalação**, **Ações** e **Scripts**. Uma aba com erro mostra **Esta aba tem erro**. Ao sair com alterações não salvas, o launcher pergunta **Descartar alterações?**, com as opções **Continuar editando** e **Descartar**.
+
+O que você muda aqui vale só para este jogo.
+
+### Geral
+
+- **Nome**, **Nome de ordenação**, **Data de lançamento**, **Tags**, a **Descrição** e os campos de classificação, como **Plataforma**, **Série**, **Gêneros**, **Desenvolvedoras** e **Publicadoras**.
+- **Descrição** tem formatação básica: negrito, itálico, título, lista e link (somente endereços http ou https). **PRÉVIA** mostra como o texto vai aparecer.
+- **Coleções**: marque as coleções em que o jogo está. **Nova coleção** cria uma.
+- **BAIXAR METADADOS** busca de novo as informações do jogo. Você vê o campo, o valor atual e o valor novo, e escolhe o que aplicar com **APLICAR**.
+- **VOLTAR AO ORIGINAL** restaura os campos para o que veio da loja ou da busca. Cada campo também tem o seu botão de volta ao original.
+
+### Avançado
+
+- **Favorito** e **Oculto**.
+- **Fonte do texto** e **Fonte da arte** escolhem de onde vêm as informações: **Automática**, IGDB, Steam, GOG, Steam (local) ou SteamGridDB.
+- **Sincronizar tempo de jogo e última vez com a Steam**: desligado, o launcher conta só as sessões abertas por ele.
+- Tempo de jogo, versão, notas e manual do jogo.
+
+### Mídia
+
+Troque o **Ícone**, a **Capa**, o **Fundo** ou o **Logo** do jogo. Cada imagem pode vir de um **ARQUIVO** do seu PC, de uma **URL** ou de uma **BUSCAR** nas fontes de imagem. **REMOVER** tira a imagem. As imagens trocam na hora, sem precisar de **SALVAR**.
+
+**ABRIR PASTA DE METADADOS** abre a pasta onde o launcher guarda as imagens baixadas.
+
+### Links
+
+Adicione links do jogo, como a página da loja ou um manual. Cada link tem um nome e um endereço. Você pode subir, descer e remover links. Para remover um link pelo editor, apague o endereço.
+
+### Instalação
+
+- **Pasta de instalação**: **ESCOLHER** informa a pasta onde o jogo está.
+- **Instalado**: sem **Substituir**, vale o que a biblioteca informa. Com **Substituir**, você define manualmente se o jogo está instalado.
+- **Tamanho**: **CALCULAR** mede o tamanho da pasta de instalação. Pode demorar em jogos grandes.
+
+### Ações
+
+- **Comando de abertura**: **URI** ou **Executável**. No executável, informe o **Caminho do .exe** completo, que termina em `.exe`. **Argumentos** e uma **Pasta de trabalho** são opcionais. A tela avisa quando o caminho está incompleto ou não termina em `.exe`.
+
+Ações são os jeitos de abrir o jogo além do principal. Elas aparecem no menu do botão **JOGAR** quando há mais de uma.
+
+- **Ação da loja**: inclua a ação de jogar da loja, se o jogo tiver uma.
+- **ADICIONAR AÇÃO**: cada ação tem nome, tipo (**Arquivo** ou **URL**) e caminho ou endereço. Marque **Ação de jogar** para indicar a ação que abre o jogo.
+- **Rastreio**: como o launcher descobre que o jogo está aberto. As opções são **Padrão (pasta de instalação)**, **Pasta (pasta de trabalho)**, **Processo (nome do .exe)** e **Nenhum**.
+- **.exe companheiros**: programas que abrem junto com o jogo, na ordem da lista. Marque **Fechar ao sair do jogo** para o launcher fechá-los quando o jogo fechar. Com o rastreio **Nenhum**, o launcher não sabe quando o jogo fecha, então não fecha os companheiros.
+
+### Scripts
+
+Scripts são pequenos programas em PowerShell que rodam ao jogar. Há três momentos: **Antes de iniciar**, **Depois de iniciar** e **Depois de sair**. Marque **Rodar também o script global** para usar também o script de todos os jogos, que fica em Configurações > Scripts.
+
+A ordem ao jogar é esta:
+
+1. O script **Antes de iniciar** (o global, se marcado, e depois o do jogo).
+2. Os .exe companheiros, em ordem, sem esperar.
+3. A ação escolhida.
+4. O script **Depois de iniciar**, sem esperar.
+
+Ao fechar o jogo, rodam o script **Depois de sair** e o fechamento dos companheiros marcados.
+
+Se o **Antes de iniciar** falhar ou passar de 60 segundos, o jogo não abre. Use **TESTAR SCRIPT** antes de confiar num script. O teste mostra o código de saída e a saída do script.
+
+## Conquistas e capturas
+
+### Conquistas
+
+Hoje só a Steam traz conquistas. As outras lojas entram depois.
+
+A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
+
+- **Topo**: DESBLOQUEADAS (total), JOGOS EM 100%, JOGOS COM CONQUISTAS e MÉDIA DE CONCLUSÃO.
+- **ÚLTIMAS DESBLOQUEADAS**: as conquistas mais recentes, de qualquer jogo.
+- **MAIS RARAS**: as conquistas desbloqueadas que poucos jogadores têm.
+- **JOGOS**: a lista de jogos com capa, barra de progresso e a conta de conquistas. Os filtros são **TODOS**, **100%**, **EM ANDAMENTO** e **NENHUMA**.
+- Clicar num jogo abre a lista completa das conquistas dele, com **Voltar** e **Abrir a página do jogo**.
+
+As conquistas são buscadas em **Configurações > Biblioteca > ATUALIZAR CONQUISTAS**, ou na tela de boas-vindas. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.
+
+Conquistas ocultas aparecem como **Conquista oculta**.
+
+O launcher só mostra o que a loja informa. Ele não desbloqueia nada.
+
+### Capturas
+
+A página do jogo mostra as capturas do jogo. O botão **VER TODAS** abre a lista completa. Os filtros são **TODAS**, **MINHAS** e **OFICIAIS**.
+
+As origens são estas:
+
+- **Steam**, **Barra de Jogo do Windows** e **Prisma**: são as suas capturas. Só aparecem as capturas gravadas durante as sessões do jogo, com uma pequena folga antes e depois de cada sessão.
+- **PASTA**: capturas da pasta extra que você escolheu.
+- **OFICIAL**: imagens que o launcher baixa das informações do jogo, quando o banco de dados de jogos tem essas imagens.
+
+O launcher não copia as suas capturas. Ele guarda só o caminho do arquivo. Se você mover ou apagar o arquivo pelo Windows, ele some da lista.
+
+No visualizador, **Anterior** e **Próxima** passam pelas capturas. **ABRIR NO WINDOWS** abre o arquivo no programa padrão do Windows. Vídeos mostram a duração.
+
+## O Prisma no launcher
+
+O Prisma é um app separado, instalado à parte. O launcher se conecta a ele para mostrar e controlar as funções do Prisma no jogo. Sem o Prisma instalado e conectado, a barra do Prisma não aparece na página do jogo.
+
+Em **Configurações > Prisma** você vê o estado:
+
+- **Prisma não instalado**: o botão **Conhecer o Prisma** leva à página do Prisma.
+- **Prisma instalado, desconectado**: o Prisma está no PC, mas o launcher não consegue falar com ele. Abra o Prisma e confira se ele está rodando.
+- **Conectado ao Prisma** e a versão: tudo certo.
+
+A lista **Recursos** mostra o que o Prisma informou que consegue fazer.
+
+### A barra do Prisma
+
+Na página de um jogo, a barra do Prisma tem estes itens:
+
+- **MEDIDOR**: mostra o desempenho por cima do jogo. Dá para escolher o modo **Compacto** ou **Completo**, abrir o medidor junto com o jogo, e definir o limite de FPS como **Automático**, **Manual** ou **Desligado**.
+- **HDR ao abrir o jogo** e **Auto HDR**, com **Ligado**, **Desligado** ou **Windows decide**.
+- **CONTROLE**: escolha o perfil do controle para este jogo, ou crie um **Novo perfil**.
+- **SOM**: o **Volume** do jogo e a **Entrada** e **Saída** de áudio. **Padrão do Windows** usa o dispositivo que o Windows escolheu. **Volume fixo do jogo** mantém o volume no nível que você definir.
+- **COMPARTILHAR**: escolha **Tela inteira** ou **Só o jogo** e gere um convite com **Gerar convite**. O convite traz um **Código** e um **Link**, que você copia com **COPIAR**. O convite pode levar até 30 segundos para ficar pronto.
+- **REPLAY**: guarda os últimos segundos de jogo em segundo plano. Você escolhe a **Duração** e a **Área**, e salva com **Salvar replay**. Também dá para gravar com **Começar gravação** e **Parar gravação**. Para gravar só o jogo, abra o jogo primeiro.
+- **FULLSCREENIZER**: tela cheia sem bordas para jogos em janela.
+- **OTIMIZAR**: fecha o que pesa e ajusta o plano de energia, em **Energia**, com **Automático** como padrão.
+
+Para usar as opções num jogo, clique em **Habilitar** na barra. O launcher procura o executável do jogo na pasta dele. Se houver mais de um, pergunta qual é. Se não achar nenhum, abra o jogo uma vez pelo launcher e tente de novo.
+
+### O que o launcher não faz com o Prisma
+
+- Ele não instala o Prisma. A instalação é feita pela tela do próprio Prisma, que você abre pela boas-vindas ou pelo botão de download.
+- Ele não atualiza o Prisma. Se uma função da barra precisar de uma versão mais nova, a barra avisa **Chega numa versão nova do Prisma.**
+
+## Tela cheia e controle
+
+O launcher tem um modo de tela cheia, pensado para usar com controle, na sala ou no sofá. Entre nele pelo botão **Tela cheia**, na barra de cima. Também dá para abrir o launcher direto nesse modo:
+
+- Em **Configurações > Geral**, em **Ao abrir o launcher**, escolha **Abrir em tela cheia**.
+- Ou abra o launcher com o argumento `--fullscreen`.
+
+### Telas
+
+- **Início**: mostra a faixa **Continuar jogando**.
+- **Biblioteca**: todos os jogos, com busca, filtros e listas.
+- **Coleções**: as suas coleções.
+- **Capturas**: as capturas do jogo.
+
+Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto.
+
+### Controles
+
+| Ação | Controle | Teclado |
+| --- | --- | --- |
+| Mover | Direcional ou analógico | Setas |
+| Confirmar | Botão sul (no Nintendo, o leste) | Enter ou Espaço |
+| Voltar | Botão leste (no Nintendo, o sul) | Backspace ou Esc |
+| Detalhes | Botão oeste (X no Xbox, Quadrado no PlayStation, Y no Nintendo) | X |
+| Filtros | Botão norte (Y no Xbox, Triângulo no PlayStation, X no Nintendo) | Y |
+| Menu | Start | M |
+| Seção anterior ou próxima | LB e RB | Q e E |
+| Sair da tela cheia | — | Segure Esc por 1 segundo |
+
+Controles Xbox, PlayStation e Nintendo são reconhecidos pelo fabricante. Outros controles usam o layout do Xbox.
+
+O controle só responde quando a janela do launcher está em foco.
+
+### Menu
+
+O menu, aberto com Start ou M, tem **Buscar**, **Biblioteca**, **Configurações**, **Voltar ao desktop** e **Sair do Prisma**. Esta última opção fecha o launcher.
+
+Algumas coisas só funcionam no desktop: as chaves de API, a paleta personalizada e as abas Mídia, Ações e Scripts de Editar jogo. Nesses casos, a tela avisa **Abra no desktop**.
+
+## Configurações e chaves de API
+
+Abra as configurações pelo botão **Configurações**, na barra de cima. A tela tem as seções **Aparência**, **Biblioteca**, **Chaves de API**, **Prisma**, **Geral** e **Scripts**.
+
+### Aparência
+
+- **Tema**: **Sistema**, **Claro** ou **Escuro**.
+- **Paleta**: **Prisma**, **Violeta**, **Lagoa**, **Floresta** ou **Personalizada**. A personalizada tem a **Cor primária**, a **Cor secundária** e a **Cor terciária**. Se uma cor não tiver contraste suficiente, o launcher mostra a cor ajustada.
+- **Tom dos neutros**: **Neutro**, **Quente** ou **Frio**.
+- **Cor do jogo**: **As minhas cores** ou **A paleta do jogo**. Com a segunda opção, a página do jogo usa as cores da capa.
+- **Colorir as barras com a cor do jogo**: a lista do modo Detalhe e a barra de cima também mudam de cor. Só vale com a paleta do jogo.
+
+### Biblioteca
+
+- **ATUALIZAR BIBLIOTECA** procura jogos novos nas lojas conectadas.
+- **ATUALIZAR CONQUISTAS** busca as conquistas de todos os jogos, em segundo plano.
+- **Modo da biblioteca**: Grade ou Detalhe.
+
+### Chaves de API
+
+As chaves são guardadas no Gerenciador de Credenciais do Windows, o cofre de senhas do próprio Windows. Depois de salvas, elas não aparecem de novo na tela: só dá para colar uma chave nova ou remover a atual.
+
+- **SALVAR** guarda a chave. **REMOVER** apaga a chave.
+- **Como obter** mostra o passo a passo e o link para cada chave.
+- Os links levam às páginas oficiais: a página de chaves da SteamGridDB, o console da Twitch para IGDB, e a página de chaves da Web API da Steam.
+
+### Prisma
+
+Mostra o estado da conexão com o Prisma e os recursos que ele informou. Veja [O Prisma no launcher](#o-prisma-no-launcher).
+
+### Geral
+
+- **Idioma**: português (Brasil) ou inglês. A troca é imediata.
+- **Ao iniciar o jogo, mandar o launcher para a bandeja**: a janela some da barra de tarefas enquanto você joga, e volta quando o jogo fecha.
+- **Ao fechar a janela**: **Perguntar**, **Ir para a bandeja** ou **Fechar o launcher**. Ao aparecer a pergunta, a opção **Lembrar minha escolha** guarda a resposta. Dá para mudar depois nesta mesma seção.
+- **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
+- **Abrir com o Windows** e **Abrir escondido na bandeja**.
+- **Procurar atualizações automaticamente** e **Procurar agora**.
+- **PASTA EXTRA DE CAPTURAS**: escolha ou limpe a pasta extra. Veja [Capturas](#capturas).
+- **Abrir a tela de boas-vindas** e **Guia**, que abre este guia.
+- **Guia**: abre este guia no GitHub, no idioma que você escolheu.
+
+### Scripts
+
+Os scripts da seção **Scripts** rodam em todo jogo, antes do script do próprio jogo, quando o jogo permite. Eles seguem as mesmas três etapas da aba **Scripts** do jogo. Veja [Editar jogo](#editar-jogo).
+
+## Onde ficam os dados
+
+Os dados ficam em três lugares. Para apagar tudo, feche o launcher antes e apague as pastas abaixo, depois remova as entradas do launcher no Gerenciador de Credenciais do Windows.
+
+- **Biblioteca**: `%APPDATA%\Prisma Launcher\library.db`. Ela guarda os jogos, o tempo jogado, as listas e as coleções.
+- **Imagens e dados de mídia**: `%LOCALAPPDATA%\Prisma Launcher\media`. Ali ficam as capas, os fundos, os ícones e os logos baixados.
+- **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. São os registros do launcher. Se algo der errado e você precisar de ajuda, eles mostram o que aconteceu.
+- **Downloads do Prisma**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. Ali fica o instalador do Prisma baixado pela tela de boas-vindas.
+- **Chaves de API**: no Gerenciador de Credenciais do Windows, uma entrada por chave, todas com **Prisma Launcher** no nome.
+
+Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de dados, feche o launcher antes.
+
+## Problemas comuns
+
+### O jogo não abre
+
+- Confira se o jogo está instalado. Um jogo marcado como **NÃO INSTALADO** não abre. Para corrigir, veja a aba **Instalação** em [Editar jogo](#editar-jogo).
+- Se o jogo tiver um script **Antes de iniciar**, ele pode estar impedindo a abertura. Teste o script na aba **Scripts** e confira o código de saída. Se o script passar de 60 segundos, o jogo não abre.
+- Se o launcher mostrar **Não foi possível abrir o jogo**, confira o **Comando de abertura** na aba **Ações** de [Editar jogo](#editar-jogo).
+- Se aparecer **{nome do jogo} demorou para abrir**, o launcher desistiu de esperar o jogo aparecer. Tente de novo. Se o jogo abre por outro caminho, confira também o **Comando de abertura**.
+
+### O jogo não aparece na biblioteca
+
+- Clique em **ATUALIZAR BIBLIOTECA** em Configurações > Biblioteca.
+- Confira se a loja está instalada e se o jogo aparece nela. Jogos avulsos entram pela opção **Adicionar jogo**.
+
+### Jogo sem capa, sem texto ou com dados errados
+
+- Se a página mostra **sem metadados** ou **precisa confirmar**, clique em **ESCOLHER METADADOS** e escolha o jogo certo.
+- Se nada aparece, confira a conexão e as chaves de API em Configurações > Chaves de API. Depois, em **Editar**, use **BAIXAR METADADOS**.
+- Para voltar ao que veio da loja, use **VOLTAR AO ORIGINAL**.
+
+### A biblioteca diz que o banco de dados é inválido
+
+O launcher guardou o banco danificado com um nome como `library.db.corrompido-` seguido de números, na mesma pasta de dados, e criou uma biblioteca nova. Rode **ATUALIZAR BIBLIOTECA** para trazer os jogos das lojas de novo. Jogos avulsos, listas e coleções podem precisar ser adicionados de novo. O arquivo antigo fica guardado, se você quiser conferi-lo.
+
+Para evitar isso, feche o launcher antes de copiar a pasta de dados.
+
+### A mensagem diz que o banco foi criado por uma versão mais nova
+
+Atualize o launcher. O banco não foi alterado.
+
+### O Prisma aparece como desconectado
+
+- Abra o Prisma e confira se ele está rodando.
+- Feche e abra o launcher de novo.
+
+### O download do Prisma falhou
+
+- Se a mensagem fala em assinatura, o arquivo baixado não passou na conferência e foi descartado. Nada foi aberto. Tente de novo mais tarde ou use a página de versões do Prisma.
+- Se a versão do Prisma é de outra linha principal, o launcher não baixa. Use a página de versões.
+
+### O Windows avisa que o editor é desconhecido
+
+Isso acontece porque o instalador ainda não tem assinatura de editor. Veja [Instalar e atualizar](#instalar-e-atualizar).
+
+### A atualização não aparece
+
+- Confira se **Procurar atualizações automaticamente** está ligado em Configurações > Geral.
+- A busca é feita no máximo uma vez por dia. Se não houver internet, nada aparece na tela e a busca automática tenta de novo no dia seguinte. Use **Procurar agora** para tentar na hora.
+
+### As conquistas demoram ou faltam jogos
+
+- A busca roda em segundo plano e pode levar alguns minutos. Acompanhe o rodapé.
+- Se o rodapé mostrar **Conquistas com falha**, a busca terminou com erros em alguns jogos. Os outros jogos foram atualizados. Os detalhes estão nos logs.
+
+### As capturas não aparecem
+
+- Confira se a captura foi gravada durante uma sessão do jogo. Capturas de fora das sessões não aparecem na página dele.
+- Se a captura está numa pasta extra, confira se ela está escolhida em Configurações > Geral.
+- Capturas movidas ou apagadas pelo Windows somem da lista.
+
+### O controle não responde na tela cheia
+
+- Confira se a janela do launcher está em foco. O controle só responde com a janela ativa.
+- Para sair da tela cheia com o teclado, segure Esc por 1 segundo.

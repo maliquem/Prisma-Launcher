@@ -1,0 +1,435 @@
+# Prisma Launcher guide
+
+[Português](GUIA.md)
+
+Prisma Launcher is a Windows program. It gathers your games from Steam, Epic Games, GOG, and the games you add by hand, all in one place. It also talks to Prisma, the app that runs on top of the game.
+
+This guide explains each screen: what it does and what it does not do. The launcher is available in Portuguese (Brazil) and English.
+
+## Install and update
+
+The installer is per user. It does not ask for administrator permission. It installs the launcher inside your account, in the `Programs` folder inside `%LOCALAPPDATA%`. The installer appears in English or Portuguese, depending on your Windows language.
+
+The installer does not have a publisher signature yet. So Windows may show an unknown publisher warning. Only continue if you downloaded the installer from the project's official page.
+
+### Updates
+
+When it opens, the launcher looks for a new version. It checks at most once a day. If it finds one, it shows what changed and offers **Update now** or **Not now**. When you update, the launcher downloads the new version, installs it, and reopens by itself. If the launcher is hidden in the tray, it keeps the question and shows it when the window appears.
+
+- To turn off the daily check, use **Check for updates automatically** in Settings > General. You can also turn it off on the welcome screen.
+- To check right away, use **Check now** in Settings > General.
+- Updating does not change your data. Your library, images, achievements, and keys stay as they were.
+
+### Uninstall
+
+Uninstalling the launcher does not delete your data. The library, images, logs, and keys stay saved. To delete everything, see [Where the data is kept](#where-the-data-is-kept).
+
+## Welcome screen
+
+The welcome screen opens the first time you start the launcher, in place of the library. It has eight steps, in this order: Language, Prisma, Stores, API keys, Captures, Behavior, Achievements, and Summary.
+
+- **Back** goes back one step. **Continue** goes forward. **Skip** leaves the step as it is and moves on.
+- **Skip all** closes the screen and takes you to the library. The screen does not come back on its own later.
+- Each choice is saved right away. If you close the launcher in the middle, you do not lose what you already did.
+- To open the welcome screen again, use window mode: Settings > General > **Open the welcome screen**.
+
+### Language
+
+Shows the language the launcher picked from Windows. Portuguese (Brazil) is the default for any variant of Portuguese. Any other language opens in English. Changing the language changes the screen right away.
+
+### Prisma
+
+- If Prisma is already installed, the screen shows its version and whether the launcher is connected to it.
+- If Prisma is not installed, the screen explains what Prisma offers: a meter, automatic HDR per game, sound and controller settings, borderless full screen, PC optimization, replay, and invites to play with friends. Then it shows the **Download and open Prisma** button.
+- The launcher downloads the latest official Prisma installer from the 1.x line and checks its digital signature. Only then does it open the file. Prisma's own installation screen does the install. The launcher does not copy anything to the programs folder.
+- If the signature check fails, the file is discarded before it reaches the disk, nothing is opened, and the screen shows a warning.
+- If the newest Prisma version is from another main line, the launcher does not download anything. It shows the **Open the Prisma releases page** button.
+- If the download fails, for example because there is no internet, the screen shows the reason. You can try again later.
+
+### Stores
+
+- The launcher looks for Steam, Epic Games, and GOG Galaxy, and shows what it found. If there is more than one Steam account on the PC, the screen shows which account the import will use.
+- The search starts by itself when you enter this step. The games it finds go into the library.
+- **Add standalone games** is for games that do not come from any store. You choose an executable or a folder, and the launcher looks for executables inside it.
+
+### API keys
+
+This screen has the keys for IGDB (Client ID and Client Secret, from Twitch), SteamGridDB, and the Steam Web API. Each key has step-by-step instructions and a link to the right page. Paste the key into the field and click **SAVE**.
+
+When you save or remove a key, games left without metadata go back into the queue and are fetched on the next library update. More details in [Settings and API keys](#settings-and-api-keys).
+
+### Captures
+
+The launcher already reads captures from Steam, the Windows Game Bar, and Prisma. If you keep captures in another folder, such as the NVIDIA or OBS folder, choose that folder here.
+
+- Photos and videos from the extra folder appear on the game page that was open when they were recorded.
+- Choosing a folder is optional. **Clear** removes the extra folder.
+
+### Behavior
+
+- **Start with Windows**: the launcher opens together with Windows. With **Start hidden in the tray**, it goes straight to the tray, with no window.
+- **When closing the window**: **Ask** (the launcher asks what to do), **Go to the tray**, or **Close the launcher**. During a game, the window always goes to the tray, so the play time keeps counting.
+- **When the launcher opens**: **Open in a window** or **Open in full screen**.
+- **Check for updates automatically**: turns the daily check on or off.
+
+### Achievements
+
+This screen has the **Import achievements now** button. The achievement search runs in the background and can take a few minutes. The footer shows its progress. If the stores are still being read, the button shows **Achievements queued**. The search starts when the reading ends.
+
+### Summary
+
+Shows how many games came from each store, how many are standalone, how many of the four API keys were saved, whether Prisma is installed, and what is still running, such as the library or the achievements.
+
+**Go to the library** closes the welcome screen. If something is still running, the library keeps loading.
+
+## Library
+
+The library is the main screen. It shows all your games, with the filters and order you choose. The top bar has the tabs Library, Recent, Favorites, and Achievements.
+
+### Grid and Detail
+
+The **Grid**/**Detail** switch in the top bar changes between two ways to see the games. You can also choose the mode in Settings > Library.
+
+- **Grid**: game covers as cards. When you have recently played games, the **CONTINUE PLAYING** row appears at the top. Each card shows whether the game is **INSTALLED** or **NOT INSTALLED**, and has **PLAY** and **Details**. You change the size of the covers with the **Cover size** control.
+- **Detail**: a list on the left, with the groups **INSTALLED** and **NOT INSTALLED**. The details of the selected game are on the right. You can adjust the width of the list.
+
+A game that is not installed does not open. The **PLAY** button is disabled. If the game has more than one way to open, such as a store action, the button shows a menu so you can choose.
+
+If the library is empty, the screen says so. It offers **Add game** and **Refresh library**.
+
+### Add game
+
+In **Add game**, you choose an executable with **CHOOSE EXECUTABLE**. Or you scan a folder with **SCAN A FOLDER**. In the scan, check the executables that are games and click **ADD**. The name is optional.
+
+### Search
+
+- The search field, always visible in the top bar, looks for the game name. The shortcut is `/`.
+- **Advanced search** looks for the name, developer, or genre. It has:
+  - **Show**: All, Installed, or Favorites.
+  - **Order**: Last played, Most played, Added, or A to Z.
+  - **More filters**: play time, year, played in the last few days, already played, installed only, needs confirmation, and show hidden.
+  - **Save as list** saves the current search as a list. Use **Save list** to update a list you already created.
+  - **Freeze into collection** creates a collection with the games that show up now. After that, the collection does not change by itself.
+
+### Filters
+
+**Filters** opens a menu with these groups: **Source**, **State** (Installed, Favorites, and Hidden), **Tags** (with the mode **Any** or **All**), **Collections**, **Platform**, **Genre**, and **Needs confirmation**. **Clear all** removes all the filters at once.
+
+The order is at the top of the library, next to **Order:**. The options are name, last played, most hours, and added, in both directions.
+
+### Lists and collections
+
+- **Lists** are saved searches. They show the games that match the search at the moment you open them.
+- **Collections** are fixed lists, created with **Freeze into collection**, or empty with **New collection**. You create, rename, and delete collections in the **General** tab of **Edit game**.
+
+### Hidden
+
+You can mark a game as **Hidden** on the edit screen. It leaves the normal library. It only appears with the **Hidden** filter or the **Show hidden** option.
+
+## Game page
+
+Click a game in the library to open its page. **← BACK** returns to the library.
+
+- **Top**: the cover, the name, and the **LAST SESSION** line, with the day and time you last played. If the game is not installed, **NOT INSTALLED** appears.
+- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual. **CHOOSE METADATA** appears too, to change the game's information.
+- **Statistics**: total time, sessions, average per session, achievements, and the date the game was added.
+- **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
+- **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links.
+- **Metadata**: shows whether the game's information is **confirmed**, **searching**, **needs confirmation**, or **no metadata**.
+- **PRISMA** bar: appears when Prisma is installed and connected. See [Prisma in the launcher](#prisma-in-the-launcher).
+- **ACHIEVEMENTS** and **CAPTURES**: each one has its own list. See [Achievements and captures](#achievements-and-captures).
+
+If the game's cover does not have enough colors for the palette, the page shows **NOT ENOUGH COLOR IN THE ART · USING YOUR PALETTE**. In that case, the colors are yours.
+
+If the game has wrong metadata, use **CHOOSE METADATA**. The list shows the candidates with the question **Which one is the game?** Your choice applies to the game's text and images.
+
+## Edit game
+
+Click **Edit** on the game page. The screen has the tabs **General**, **Advanced**, **Media**, **Links**, **Installation**, **Actions**, and **Scripts**. A tab with an error shows **This tab has an error**. If you leave with unsaved changes, the launcher asks **Discard changes?** with the options **Keep editing** and **Discard**.
+
+What you change here only applies to this game.
+
+### General
+
+- **Name**, **Sort name**, **Release date**, **Tags**, the **Description**, and the classification fields, such as **Platform**, **Series**, **Genres**, **Developers**, and **Publishers**.
+- **Description** has basic formatting: bold, italic, heading, list, and link (only http or https addresses). **PREVIEW** shows how the text will look.
+- **Collections**: check the collections the game is in. **New collection** creates a new one.
+- **DOWNLOAD METADATA** fetches the game's information again. You see the field, the current value, and the new value. You choose what to apply with **APPLY**.
+- **REVERT TO ORIGINAL** restores the fields to what came from the store or the search. Each field also has its own button to go back to the original.
+
+### Advanced
+
+- **Favorite** and **Hidden**.
+- **Text source** and **Art source** choose where the information comes from: **Automatic**, IGDB, Steam, GOG, Steam (local), or SteamGridDB.
+- **Sync playtime and last played with Steam**: when this is off, the launcher only counts the sessions it opened itself.
+- Play time, version, notes, and the game's manual.
+
+### Media
+
+Change the **Icon**, **Cover**, **Background**, or **Logo** of the game. Each image can come from a **FILE** on your PC, from a **URL**, or from a **SEARCH** in the image sources. **REMOVE** removes the image. Images change right away, without waiting for **Save**.
+
+**OPEN METADATA FOLDER** opens the folder where the launcher keeps the downloaded images.
+
+### Links
+
+Add links for the game, such as the store page or a manual. Each link has a name and an address. You can move links up and down, and remove them. To remove a link in the editor, delete its address.
+
+### Installation
+
+- **Install folder**: **CHOOSE** sets the folder where the game is.
+- **Installed**: without **Override**, the library's value is used. With **Override**, you set manually whether the game is installed.
+- **Size**: **CALCULATE** measures the size of the install folder. It can take a while for large games.
+
+### Actions
+
+- **Launch command**: **URI** or **Executable**. For an executable, enter the full **Path to the .exe**, which ends in `.exe`. **Arguments** and a **Working folder (optional)** are optional. The screen warns you when the path is incomplete or does not end in `.exe`.
+
+Actions are the ways to open the game besides the main one. They appear in the menu of the **PLAY** button when there is more than one.
+
+- **Store action**: add the store's play action, if the game has one.
+- **ADD ACTION**: each action has a name, a type (**File** or **URL**), and a path or address. Check **Play action** to mark the action that opens the game.
+- **Tracking**: how the launcher finds out that the game is open. The options are **Default (install folder)**, **Folder (working folder)**, **Process (.exe name)**, and **None**.
+- **Companion .exe files**: programs that open together with the game, in the order of the list. Check **Close when the game exits** so the launcher closes them when the game closes. With tracking set to **None**, the launcher cannot tell when the game closes, so it does not close the companions.
+
+### Scripts
+
+Scripts are small PowerShell programs that run when you play. There are three moments: **Before launch**, **After launch**, and **After exit**. Check **Also run the global script** to also run the script for all games. That script is in Settings > Scripts.
+
+The order when you play is:
+
+1. The **Before launch** script (the global one, if checked, and then the game's).
+2. The companion `.exe` files, in order, without waiting.
+3. The chosen action.
+4. The **After launch** script, without waiting.
+
+When the game closes, the **After exit** script runs, and the checked companions close.
+
+If **Before launch** fails or takes more than 60 seconds, the game does not open. Use **TEST SCRIPT** before you trust a script. The test shows the exit code and the script's output.
+
+## Achievements and captures
+
+### Achievements
+
+Today only Steam provides achievements. The other stores come later.
+
+The **Achievements** tab, in the top bar, gathers the achievements of all games:
+
+- **Top**: UNLOCKED (total), GAMES AT 100%, GAMES WITH ACHIEVEMENTS, and AVERAGE COMPLETION.
+- **LATEST UNLOCKED**: the most recent achievements, from any game.
+- **RAREST**: the unlocked achievements that few players have.
+- **GAMES**: the list of games, with cover, progress bar, and achievement count. The filters are **ALL**, **100%**, **IN PROGRESS**, and **NONE**.
+- Clicking a game opens its full list of achievements, with **Back** and **Open game page**.
+
+Achievements are fetched in **Settings > Library > REFRESH ACHIEVEMENTS**, or on the welcome screen. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
+
+Hidden achievements appear as **Hidden achievement**.
+
+The launcher only shows what the store reports. It does not unlock anything.
+
+### Captures
+
+The game page shows the game's captures. The **VIEW ALL** button opens the full list. The filters are **ALL**, **MINE**, and **OFFICIAL**.
+
+The sources are these:
+
+- **Steam**, **Windows Game Bar**, and **Prisma**: these are your captures. Only captures recorded during the game's sessions appear, with a small margin before and after each session.
+- **FOLDER**: captures from the extra folder you chose.
+- **OFFICIAL**: images the launcher downloads from the game's information, when the game database has them.
+
+The launcher does not copy your captures. It only keeps the file path. If you move or delete the file in Windows, it disappears from the list.
+
+In the viewer, **Previous** and **Next** go through the captures. **OPEN IN WINDOWS** opens the file in the default Windows program. Videos show their length.
+
+## Prisma in the launcher
+
+Prisma is a separate app, installed on its own. The launcher connects to it to show and control Prisma's features in your games. Without Prisma installed and connected, the **PRISMA** bar does not appear on the game page.
+
+In **Settings > Prisma** you see the status:
+
+- **Prisma is not installed**: the **Get to know Prisma** button leads to the Prisma page.
+- **Prisma installed, not connected**: Prisma is on the PC, but the launcher cannot talk to it. Open Prisma and check that it is running.
+- **Connected to Prisma**, with the version: everything is working.
+
+The **Capabilities** list shows what Prisma reported it can do.
+
+### The Prisma bar
+
+On a game's page, the **PRISMA** bar has these items:
+
+- **METER**: shows performance over the game. You can choose the **Compact** or **Full** mode, open the meter along with the game, and set the FPS limit to **Automatic**, **Manual**, or **Off**.
+- **HDR when the game opens** and **Auto HDR**, with **On**, **Off**, or **Windows decides**.
+- **CONTROLLER**: choose the controller profile for this game, or create a **New profile**.
+- **SOUND**: the game's **Volume**, and the audio **Input** and **Output**. **Windows default** uses the device Windows chose. **Fixed game volume** keeps the volume at the level you set.
+- **SHARE**: choose **Whole screen** or **Game only**, and create an invite with **Create invite**. The invite has a **Code** and a **Link**, which you copy with **COPY**. The invite can take up to 30 seconds to be ready.
+- **REPLAY**: keeps the last seconds of play in the background. You choose the **Length** and the **Area**, and save with **Save replay**. You can also record with **Start recording** and **Stop recording**. To record only the game, open the game first.
+- **FULLSCREENIZER**: borderless full screen for games that run in a window.
+- **OPTIMIZE**: closes programs that use a lot of resources, and adjusts the power plan under **Power**. **Automatic** is the default.
+
+To use these options for a game, click **Enable** on the bar. The launcher looks for the game's executable in its folder. If there is more than one, it asks which one to use. If it finds none, open the game once from the launcher and try again.
+
+### What the launcher does not do with Prisma
+
+- It does not install Prisma. Prisma's own screen does the install. You open it from the welcome screen or the download button.
+- It does not update Prisma. If a feature in the bar needs a newer version, the bar shows **Coming in a newer Prisma version.**
+
+## Full screen and controller
+
+The launcher has a full-screen mode, made for use with a controller in the living room or on the couch. Enter it with the **Full screen** button in the top bar. You can also open the launcher straight into this mode:
+
+- In **Settings > General**, under **When the launcher opens**, choose **Open in full screen**.
+- Or open the launcher with the `--fullscreen` argument.
+
+### Screens
+
+- **Home**: shows the **Continue playing** row.
+- **Library**: all games, with search, filters, and lists.
+- **Collections**: your collections.
+- **Captures**: the games' captures.
+
+When you open a game, you see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open.
+
+### Controls
+
+| Action | Controller | Keyboard |
+| --- | --- | --- |
+| Move | Directional pad or stick | Arrow keys |
+| Confirm | South button (on Nintendo, the east one) | Enter or Space |
+| Back | East button (on Nintendo, the south one) | Backspace or Esc |
+| Details | West button (X on Xbox, Square on PlayStation, Y on Nintendo) | X |
+| Filters | North button (Y on Xbox, Triangle on PlayStation, X on Nintendo) | Y |
+| Menu | Start | M |
+| Previous or next section | LB and RB | Q and E |
+| Leave full screen | — | Hold Esc for 1 second |
+
+Xbox, PlayStation, and Nintendo controllers are recognized by their brand. Other controllers use the Xbox layout.
+
+The controller only responds when the launcher window is in focus.
+
+### Menu
+
+The menu, opened with Start or M, has **Search**, **Library**, **Settings**, **Back to desktop**, and **Quit Prisma**. The last option closes the launcher.
+
+Some things only work on the desktop: API keys, the custom palette, and the Media, Actions and Scripts tabs of Edit game. In those cases, the screen shows **Open on desktop**.
+
+## Settings and API keys
+
+Open Settings with the **Settings** button in the top bar. The screen has the sections **Appearance**, **Library**, **API keys**, **Prisma**, **General**, and **Scripts**.
+
+### Appearance
+
+- **Theme**: **System**, **Light**, or **Dark**.
+- **Palette**: **Prisma**, **Violet**, **Lagoon**, **Forest**, or **Custom**. Custom has a **Primary color**, a **Secondary color**, and a **Tertiary color**. If a color does not have enough contrast, the launcher shows the adjusted color.
+- **Neutral tone**: **Neutral**, **Warm**, or **Cool**.
+- **Game color**: **My colors** or **The game's palette**. With the second option, the game page uses the colors of the cover.
+- **Tint the bars with the game's color**: the list in Detail mode and the top bar also change color. This only works with **The game's palette**.
+
+### Library
+
+- **REFRESH LIBRARY** looks for new games in the connected stores.
+- **REFRESH ACHIEVEMENTS** fetches the achievements of all games, in the background.
+- **Library mode**: Grid or Detail.
+
+### API keys
+
+Keys are stored in the Windows Credential Manager, Windows' own password vault. After you save them, they do not show again on the screen. You can only paste a new key or remove the current one.
+
+- **SAVE** stores the key. **REMOVE** deletes the key.
+- **How to get it** shows the steps and the link for each key.
+- The links go to the official pages: the SteamGridDB keys page, the Twitch console for IGDB, and the Steam Web API keys page.
+
+### Prisma
+
+Shows the connection status with Prisma and the capabilities it reported. See [Prisma in the launcher](#prisma-in-the-launcher).
+
+### General
+
+- **Language**: Portuguese (Brazil) or English. The change is immediate.
+- **When a game starts, send the launcher to the tray**: the window disappears from the taskbar while you play, and comes back when the game closes.
+- **When closing the window**: **Ask**, **Go to the tray**, or **Close the launcher**. When the question appears, the **Remember my choice** option saves your answer. You can change it later in this same section.
+- **When the launcher opens**: **Open in a window** or **Open in full screen**.
+- **Start with Windows** and **Start hidden in the tray**.
+- **Check for updates automatically** and **Check now**.
+- **EXTRA CAPTURES FOLDER**: choose or clear the extra folder. See [Captures](#captures).
+- **Open the welcome screen** and **Guide**, which opens this guide.
+- **Guide**: opens this guide on GitHub, in the language you chose.
+
+### Scripts
+
+The scripts in the **Scripts** section run on every game, before the game's own script, when the game allows it. They follow the same three steps as the **Scripts** tab of each game. See [Edit game](#edit-game).
+
+## Where the data is kept
+
+Your data is kept in three places. To delete everything, close the launcher first. Then delete the folders below, and remove the launcher entries from the Windows Credential Manager.
+
+- **Library**: `%APPDATA%\Prisma Launcher\library.db`. It stores the games, play time, lists, and collections.
+- **Images and media data**: `%LOCALAPPDATA%\Prisma Launcher\media`. This is where the covers, backgrounds, icons, and logos you download are kept.
+- **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. These are the launcher's records. If something goes wrong and you need help, they show what happened.
+- **Prisma downloads**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. This is where the Prisma installer downloaded from the welcome screen is kept.
+- **API keys**: in the Windows Credential Manager, one entry per key, all with **Prisma Launcher** in the name.
+
+Do not delete `library.db` while the launcher is open. If you need to copy the data folder, close the launcher first.
+
+## Common problems
+
+### The game does not open
+
+- Check that the game is installed. A game marked **NOT INSTALLED** does not open. To fix it, see the **Installation** tab in [Edit game](#edit-game).
+- If the game has a **Before launch** script, it may be blocking the launch. Test the script in the **Scripts** tab and check the exit code. If the script takes more than 60 seconds, the game does not open.
+- If the launcher shows **Could not start the game**, check the **Launch command** in the **Actions** tab of [Edit game](#edit-game).
+- If you see **{name} is taking a while to start**, the launcher stopped waiting for the game to appear. Try again. If the game opens in another way, also check the **Launch command**.
+
+### The game does not show up in the library
+
+- Click **REFRESH LIBRARY** in Settings > Library.
+- Check that the store is installed and that the game shows up there. Standalone games come in with the **Add game** option.
+
+### Game with no cover, no text, or wrong data
+
+- If the page shows **no metadata** or **needs confirmation**, click **CHOOSE METADATA** and pick the right game.
+- If nothing shows up, check your connection and the API keys in Settings > API keys. Then, in **Edit**, use **DOWNLOAD METADATA**.
+- To go back to what came from the store, use **REVERT TO ORIGINAL**.
+
+### The library says the database is invalid
+
+The launcher saved the damaged database as a file named `library.db.corrompido-` followed by numbers, in the same data folder. Then it created a new library. Run **REFRESH LIBRARY** to bring back the games from the stores. Standalone games, lists, and collections may need to be added again. The old file is kept, in case you want to check it.
+
+To avoid this, close the launcher before copying the data folder.
+
+### The message says the database was created by a newer version
+
+Update the launcher. The database was not changed.
+
+### Prisma shows as disconnected
+
+- Open Prisma and check that it is running.
+- Close the launcher and open it again.
+
+### The Prisma download failed
+
+- If the message mentions a signature, the downloaded file did not pass the check and was discarded. Nothing was opened. Try again later, or use the Prisma releases page.
+- If the Prisma version is from another main line, the launcher does not download it. Use the releases page.
+
+### Windows says the publisher is unknown
+
+This happens because the installer does not have a publisher signature yet. See [Install and update](#install-and-update).
+
+### The update does not show up
+
+- Check that **Check for updates automatically** is on in Settings > General.
+- The check runs at most once a day. If there is no internet, nothing shows on the screen, and the automatic check tries again the next day. Use **Check now** to try right away.
+
+### Achievements are slow or games are missing
+
+- The search runs in the background and can take a few minutes. Follow the footer.
+- If the footer shows **Achievements failed**, the search ended with errors for some games. The other games were updated. The details are in the logs.
+
+### Captures do not show up
+
+- Check that the capture was recorded during a game session. Captures from outside the sessions do not appear on the game page.
+- If the capture is in an extra folder, check that the folder is chosen in Settings > General.
+- Captures moved or deleted in Windows disappear from the list.
+
+### The controller does not respond in full screen
+
+- Check that the launcher window has focus. The controller only responds when the window is active.
+- To leave full screen with the keyboard, hold Esc for 1 second.
