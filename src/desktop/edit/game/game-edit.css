@@ -1,6 +1,7 @@
 /* Editar jogo (spec 5B §10): 1100x720, abas no topo, barra fixa embaixo. */
 
-.ge-dialog {
+/* `.dialog` (game.css) também define a largura: o seletor duplo garante a do editor. */
+.dialog.ge-dialog {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -72,12 +73,17 @@
 }
 .ge-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 14px 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
   align-items: start;
 }
 .ge-wide {
   grid-column: 1 / -1;
+}
+@media (max-width: 720px) {
+  .ge-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .ge-field {
   display: flex;
