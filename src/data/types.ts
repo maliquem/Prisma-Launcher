@@ -113,7 +113,31 @@ export interface AchievementsView {
   items: AchievementView[];
 }
 
-export type CaptureOrigin = "official" | "steam" | "game_bar" | "prisma";
+/** Conquista desbloqueada com o jogo dela (aba Conquistas). */
+export interface HighlightItem extends AchievementView {
+  gameId: number;
+}
+
+/** Lojas achadas neste PC (boas-vindas). `active` é a conta que a importação usa. */
+export interface StoreScan {
+  steam: { accounts: { id: number; name: string }[]; active: number | null } | null;
+  epic: boolean;
+  gog: boolean;
+}
+
+/** Resultado do download do Prisma na boas-vindas. */
+export type PrismaDownloadOutcome =
+  | { kind: "opened"; version: string }
+  | { kind: "incompatible"; tag: string }
+  | { kind: "badSignature" }
+  | { kind: "failed"; message: string };
+
+export interface AchievementHighlights {
+  recent: HighlightItem[];
+  rarest: HighlightItem[];
+}
+
+export type CaptureOrigin = "official" | "steam" | "game_bar" | "prisma" | "folder";
 export type CaptureKind = "image" | "video";
 
 export interface Capture {
@@ -270,7 +294,10 @@ export type CoreEvent =
   | { type: "launchTimedOut"; gameId: number }
   | { type: "prismaChanged"; status: PrismaStatus }
   | { type: "achievementsUpdated"; gameId: number }
-  | { type: "capturesUpdated"; gameId: number };
+  | { type: "achievementsProgress"; done: number; total: number }
+  | { type: "achievementsFinished"; updated: number; failed: number }
+  | { type: "capturesUpdated"; gameId: number }
+  | { type: "prismaDownloadProgress"; got: number; total: number };
 
 /**
  * Erro dos comandos. Códigos: `db`, `not_found` ({id}), `io`, `launch_failed`,

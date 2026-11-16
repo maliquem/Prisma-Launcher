@@ -8,6 +8,14 @@ use crate::sys::registry::{Hive, RegistryReader};
 
 const GAMES_KEY: &str = "SOFTWARE\\GOG.com\\Games";
 
+/// A GOG Galaxy está instalada: há jogos dela no registro ou a chave do cliente existe.
+pub fn galaxy_installed(reg: &dyn RegistryReader) -> bool {
+    !reg.subkeys(Hive::LocalMachine, GAMES_KEY).is_empty()
+        || reg
+            .string(Hive::LocalMachine, r"SOFTWARE\GOG.com\GalaxyClient\paths", "client")
+            .is_some()
+}
+
 pub struct GogSource {
     registry: Arc<dyn RegistryReader>,
 }

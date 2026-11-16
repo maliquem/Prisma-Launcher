@@ -56,24 +56,27 @@ function PlusIcon() {
   );
 }
 
+/** Tela do miolo: biblioteca (com as abas de filtro), Configurações ou a aba Conquistas. */
+export type ShellPage = "library" | "settings" | "achievements";
+
 export default function TopBar({
-  settingsOpen = false,
-  onCloseSettings,
+  page = "library",
+  onPage,
 }: {
-  settingsOpen?: boolean;
-  /** As abas também saem das Configurações. */
-  onCloseSettings?: () => void;
+  page?: ShellPage;
+  /** As abas também saem das Configurações e da aba Conquistas. */
+  onPage?: (p: ShellPage) => void;
 }) {
   const t = useT();
   const lib = useLibrary();
   const palette = useChromePalette();
   const screen = useScreenMode();
 
-  const current = settingsOpen ? null : activeNav(lib.state, SAVED_SORT);
+  const current = page !== "library" ? null : activeNav(lib.state, SAVED_SORT);
 
   /** Todo botão que leva a outra tela sai da atual: Configurações, Busca avançada e página do jogo. */
   function leave() {
-    if (settingsOpen) onCloseSettings?.();
+    if (page !== "library") onPage?.("library");
     if (lib.state.advanced) lib.closeAdvanced();
     if (lib.state.pageOpen) lib.closePage();
   }
@@ -114,6 +117,25 @@ export default function TopBar({
               )}
             </button>
           ))}
+          <button
+            type="button"
+            className="topnav-item"
+            aria-current={page === "achievements" ? "page" : undefined}
+            onClick={() => {
+              leave();
+              onPage?.("achievements");
+            }}
+          >
+            {t("nav.achievements")}
+            {page === "achievements" && (
+              <motion.span
+                layoutId="topnav-underline"
+                className="topnav-underline"
+                aria-hidden
+                transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
+              />
+            )}
+          </button>
         </nav>
 
         <div className="topbar-spacer" />
@@ -141,7 +163,7 @@ export default function TopBar({
             aria-label={t("advanced.title")}
             title={t("advanced.title")}
             onClick={() => {
-              if (settingsOpen) onCloseSettings?.();
+              if (page !== "library") onPage?.("library");
               lib.openAdvanced();
             }}
           >

@@ -33,6 +33,20 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
     case "achievementsUpdated":
       inv(keys.achievements(e.gameId));
       inv(keys.games);
+      inv(keys.achievementHighlights);
+      break;
+    case "achievementsProgress":
+      updateActivity((s) => ({
+        ...s,
+        achievements: { done: e.done, total: e.total },
+        achievementsFailed: e.done === 0 ? 0 : s.achievementsFailed,
+      }));
+      break;
+    case "achievementsFinished":
+      updateActivity((s) => ({ ...s, achievements: null, achievementsFailed: e.failed }));
+      break;
+    case "prismaDownloadProgress":
+      updateActivity((s) => ({ ...s, prismaDownload: { got: e.got, total: e.total } }));
       break;
     case "capturesUpdated":
       inv(keys.captures(e.gameId));

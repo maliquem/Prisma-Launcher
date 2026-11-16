@@ -14,6 +14,7 @@ pub mod metadata;
 pub mod paths;
 pub mod platform;
 pub mod prisma;
+pub mod prisma_download;
 pub mod sources;
 pub mod sys;
 
@@ -29,7 +30,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use achievements::steam::{STEAM_API_BASE_URL, SteamAchievements};
-use achievements::{AchievementSource, AchievementStore, AchievementsView};
+use achievements::{AchievementHighlights, AchievementSource, AchievementStore, AchievementsView};
 use captures::scan::{self, FileEntry};
 use captures::{Capture, CaptureKind, CaptureOrigin, mp4};
 use clock::Clock;
@@ -72,7 +73,12 @@ const CAPTURE_THUMB_WIDTH: u32 = 320;
 /// Largura máxima da prévia grande de uma captura.
 const CAPTURE_PREVIEW_WIDTH: u32 = 1920;
 /// Última resposta `CaptureDirs` do Prisma, em JSON (`{"shots": …, "replays": …}`).
+/// Quantos jogos e quantos ícones de um jogo a atualização de conquistas pede ao mesmo tempo.
+const ACH_GAMES_AT_ONCE: usize = 4;
+const ACH_ICONS_AT_ONCE: usize = 8;
 const PRISMA_CAPTURE_DIRS_KEY: &str = "prisma.capture_dirs";
+/// Pasta extra de capturas (Configurações e boas-vindas).
+const EXTRA_CAPTURE_DIR_KEY: &str = "captures.extra_dir";
 
 /// Chaves de credencial que o launcher aceita guardar.
 const CREDENTIAL_KEYS: [&str; 4] = [
@@ -266,6 +272,10 @@ pub struct Core {
     queue: MetadataQueue,
     tracker: Mutex<Tracker>,
     registry: Arc<dyn RegistryReader>,
+    /// Pasta de manifestos da Epic (detecção na boas-vindas).
+    epic_dir: PathBuf,
+    /// Onde o `Prisma.exe` baixado na boas-vindas fica (ao lado da pasta de mídia).
+    downloads_dir: PathBuf,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
@@ -589,6 +599,7 @@ impl Core {
             );
         }
         std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
+        let downloads_dir = paths.media.parent().unwrap_or(&paths.media).join("downloads");
 
         let CoreDeps {
             clock,
@@ -627,6 +638,7 @@ impl Core {
             Some(dir) => sources::epic::EpicSource::with_dir(dir),
             None => sources::epic::EpicSource::new(),
         };
+        let epic_dir = epic.dir().to_path_buf();
         let sources: Vec<Arc<dyn Source>> = vec![
             Arc::new(sources::steam::SteamSource::new(registry.clone())),
             Arc::new(epic),
@@ -672,6 +684,8 @@ impl Core {
             queue,
             tracker: Mutex::new(tracker),
             registry,
+            epic_dir,
+            downloads_dir,
             prisma,
             achievement_sources,
             media,
@@ -697,11 +711,19 @@ impl Core {
         Ok(AchievementStore::view(&self.db, id)?)
     }
 
-    /// Atualiza as conquistas de todos os jogos (ou só de `only`) que alguma fonte atende, um
-    /// jogo por vez, e baixa os ícones que faltam. Erro de fonte é registrado e a fonte é pulada.
-    /// Emite `AchievementsUpdated` por jogo que mudou. Devolve quantos jogos mudaram.
+    /// Destaques da aba Conquistas: as `limit` últimas e as `limit` mais raras desbloqueadas.
+    pub fn achievement_highlights(&self, limit: usize) -> Result<AchievementHighlights, CoreError> {
+        Ok(AchievementStore::highlights(&self.db, limit)?)
+    }
+
+    /// Atualiza as conquistas de todos os jogos (ou só de `only`) que alguma fonte atende, até
+    /// `ACH_GAMES_AT_ONCE` jogos ao mesmo tempo, e baixa os ícones que faltam. Erro de fonte é
+    /// registrado e a fonte é pulada. Emite `AchievementsUpdated` por jogo que mudou,
+    /// `AchievementsProgress` a cada jogo terminado e `AchievementsFinished` no fim.
+    /// Devolve quantos jogos mudaram.
     pub async fn refresh_achievements(&self, only: Option<i64>) -> usize {
-        let games = match only {
+        use futures::stream::{FuturesUnordered, StreamExt};
+        let games: Vec<Game> = match only {
             Some(id) => Games::get(&self.db, id)
                 .ok()
                 .flatten()
@@ -709,43 +731,68 @@ impl Core {
                 .collect(),
             None => Games::list(&self.db).unwrap_or_default(),
         };
+        let games: Vec<Game> = games
+            .into_iter()
+            .filter(|g| self.achievement_sources.iter().any(|s| s.handles(g)))
+            .collect();
         let lang = Settings::get(&self.db, "lang")
             .ok()
             .flatten()
             .filter(|l| !l.trim().is_empty())
             .unwrap_or_else(|| "en".to_string());
-        let mut updated = 0;
-        for game in games {
-            let mut changed = false;
-            let mut handled = false;
-            for source in self.achievement_sources.iter().filter(|s| s.handles(&game)) {
-                handled = true;
-                let set = match source.fetch(&game, &lang).await {
-                    Ok(Some(set)) => set,
-                    Ok(None) => continue,
-                    Err(e) => {
-                        tracing::warn!(game = game.id, source = source.name(), error = %e,
-                            "falha ao buscar conquistas");
-                        continue;
-                    }
-                };
-                match AchievementStore::save(&self.db, game.id, source.name(), &set) {
-                    Ok(c) => changed |= c,
-                    Err(e) => {
-                        tracing::warn!(game = game.id, error = %e, "falha ao gravar conquistas");
-                    }
-                }
+        let total = games.len() as u32;
+        (self.sink)(CoreEvent::AchievementsProgress { done: 0, total });
+        let (mut done, mut updated, mut failed) = (0u32, 0u32, 0u32);
+        // FuturesUnordered sem closures: `buffer_unordered` com closure que empresta `self`
+        // deixa o future sem `Send` "geral o bastante" para o `spawn` do Tauri.
+        let mut queue = games.iter();
+        let mut running = FuturesUnordered::new();
+        for game in queue.by_ref().take(ACH_GAMES_AT_ONCE) {
+            running.push(self.refresh_game_achievements(game, &lang));
+        }
+        while let Some((game_id, changed, ok)) = running.next().await {
+            if let Some(game) = queue.next() {
+                running.push(self.refresh_game_achievements(game, &lang));
             }
-            if !handled {
-                continue;
-            }
-            changed |= self.download_achievement_icons(game.id).await;
+            done += 1;
             if changed {
                 updated += 1;
-                (self.sink)(CoreEvent::AchievementsUpdated { game_id: game.id });
+                (self.sink)(CoreEvent::AchievementsUpdated { game_id });
+            }
+            if !ok {
+                failed += 1;
+            }
+            (self.sink)(CoreEvent::AchievementsProgress { done, total });
+        }
+        (self.sink)(CoreEvent::AchievementsFinished { updated, failed });
+        updated as usize
+    }
+
+    /// Um jogo: busca em cada fonte, grava e baixa os ícones. Devolve (id, mudou, sem falha).
+    async fn refresh_game_achievements(&self, game: &Game, lang: &str) -> (i64, bool, bool) {
+        let mut changed = false;
+        let mut ok = true;
+        for source in self.achievement_sources.iter().filter(|s| s.handles(game)) {
+            let set = match source.fetch(game, lang).await {
+                Ok(Some(set)) => set,
+                Ok(None) => continue,
+                Err(e) => {
+                    ok = false;
+                    tracing::warn!(game = game.id, source = source.name(), error = %e,
+                        "falha ao buscar conquistas");
+                    continue;
+                }
+            };
+            match AchievementStore::save(&self.db, game.id, source.name(), &set) {
+                Ok(c) => changed |= c,
+                Err(e) => {
+                    ok = false;
+                    tracing::warn!(game = game.id, error = %e, "falha ao gravar conquistas");
+                }
             }
         }
-        updated
+        changed |= self.download_achievement_icons(game.id).await;
+        (game.id, changed, ok)
     }
 
     /// Baixa os ícones sem arquivo; devolve se algum foi gravado.
@@ -757,39 +804,62 @@ impl Core {
                 return false;
             }
         };
+        use futures::stream::{FuturesUnordered, StreamExt};
+        let mut queue = missing.iter();
+        let mut running = FuturesUnordered::new();
+        for (source, api_name, url, locked) in queue.by_ref().take(ACH_ICONS_AT_ONCE) {
+            running.push(self.download_achievement_icon(game_id, source, api_name, url, *locked));
+        }
         let mut stored = false;
-        for (source, api_name, url, locked) in missing {
-            let bytes = match self.http.get_bytes(&url).await {
-                Ok(b) => b,
-                // Só "não existe" vira falha guardada; rede, 429 e 5xx tentam de novo depois.
-                Err(ProviderError::Http(404 | 410)) => {
-                    if let Err(e) =
-                        AchievementStore::mark_icon_failed(&self.db, &url, self.clock.now())
-                    {
-                        tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone ausente");
-                    }
-                    continue;
-                }
-                Err(e) => {
-                    tracing::warn!(game = game_id, api_name, error = %e,
-                        "falha ao baixar ícone de conquista");
-                    continue;
-                }
-            };
-            let path = match self.media.store_file(game_id, "ach", &bytes, url_ext(&url)) {
-                Ok(p) => p,
-                Err(e) => {
-                    tracing::warn!(game = game_id, api_name, error = %e,
-                        "falha ao gravar ícone de conquista");
-                    continue;
-                }
-            };
-            match AchievementStore::set_icon(&self.db, game_id, &source, &api_name, locked, &path) {
-                Ok(()) => stored = true,
-                Err(e) => tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone"),
+        while let Some(one) = running.next().await {
+            stored |= one;
+            if let Some((source, api_name, url, locked)) = queue.next() {
+                running.push(self.download_achievement_icon(game_id, source, api_name, url, *locked));
             }
         }
         stored
+    }
+
+    /// Um ícone: baixa, grava em mídia e registra. Devolve se gravou.
+    async fn download_achievement_icon(
+        &self,
+        game_id: i64,
+        source: &str,
+        api_name: &str,
+        url: &str,
+        locked: bool,
+    ) -> bool {
+        let bytes = match self.http.get_bytes(url).await {
+            Ok(b) => b,
+            // Só "não existe" vira falha guardada; rede, 429 e 5xx tentam de novo depois.
+            Err(ProviderError::Http(404 | 410)) => {
+                if let Err(e) = AchievementStore::mark_icon_failed(&self.db, url, self.clock.now())
+                {
+                    tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone ausente");
+                }
+                return false;
+            }
+            Err(e) => {
+                tracing::warn!(game = game_id, api_name, error = %e,
+                    "falha ao baixar ícone de conquista");
+                return false;
+            }
+        };
+        let path = match self.media.store_file(game_id, "ach", &bytes, url_ext(url)) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!(game = game_id, api_name, error = %e,
+                    "falha ao gravar ícone de conquista");
+                return false;
+            }
+        };
+        match AchievementStore::set_icon(&self.db, game_id, source, api_name, locked, &path) {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone");
+                false
+            }
+        }
     }
 
     // --- Capturas ---
@@ -975,7 +1045,8 @@ impl Core {
                 self.prisma_capture_dirs()
                     .into_iter()
                     .map(|d| (CaptureOrigin::Prisma, d)),
-            );
+            )
+            .chain(self.extra_capture_dir().map(|d| (CaptureOrigin::Folder, d)));
         for (origin, dir) in dirs {
             if !seen.insert(path_key(&dir)) {
                 continue;
@@ -984,6 +1055,13 @@ impl Core {
             out.extend(files.into_iter().map(|f| (origin, f)));
         }
         Ok(out)
+    }
+
+    /// Pasta extra de capturas escolhida nas Configurações; vazio é "nenhuma".
+    fn extra_capture_dir(&self) -> Option<PathBuf> {
+        let raw = Settings::get(&self.db, EXTRA_CAPTURE_DIR_KEY).ok().flatten()?;
+        let raw = raw.trim();
+        (!raw.is_empty()).then(|| PathBuf::from(raw))
     }
 
     /// Esta chave já falhou nesta execução?
@@ -1762,6 +1840,32 @@ impl Core {
             t.take_ended()
         };
         self.after_sessions(ended);
+    }
+
+    /// Chame por último ao sair: deixa o `library.db` completo sem o `-wal` (ver `Db::checkpoint`).
+    /// Lojas instaladas neste PC (boas-vindas).
+    pub fn detect_stores(&self) -> sources::StoreScan {
+        sources::detect_stores(self.registry.as_ref(), &self.epic_dir)
+    }
+
+    /// Baixa o Prisma do release oficial, confere a assinatura e abre o instalador dele.
+    /// Emite `PrismaDownloadProgress` a cada pedaço.
+    pub async fn download_prisma(&self) -> prisma_download::DownloadOutcome {
+        let sink = self.sink.clone();
+        prisma_download::download_and_open(
+            prisma_download::GITHUB_API,
+            &self.downloads_dir,
+            prisma_download::PRISMA_KEY,
+            self.shell.as_ref(),
+            &move |got, total| sink(CoreEvent::PrismaDownloadProgress { got, total }),
+        )
+        .await
+    }
+
+    pub fn flush_db(&self) {
+        if let Err(e) = self.db.checkpoint() {
+            tracing::warn!(erro = %e, "checkpoint do banco ao sair falhou");
+        }
     }
 
     /// Fim do acompanhamento: "depois de sair" (só se houve sessão) e fechamento dos companheiros.

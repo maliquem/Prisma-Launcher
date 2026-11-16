@@ -52,9 +52,24 @@ pub enum CoreEvent {
     AchievementsUpdated {
         game_id: i64,
     },
+    /// Atualização de conquistas em andamento: `done` de `total` jogos terminados.
+    AchievementsProgress {
+        done: u32,
+        total: u32,
+    },
+    /// Fim da atualização de conquistas: jogos que mudaram e jogos em que alguma fonte falhou.
+    AchievementsFinished {
+        updated: u32,
+        failed: u32,
+    },
     /// Capturas de um jogo ganharam arquivo ou miniatura.
     CapturesUpdated {
         game_id: i64,
+    },
+    /// Download do Prisma na boas-vindas: `got` de `total` bytes (`total` 0 = desconhecido).
+    PrismaDownloadProgress {
+        got: u64,
+        total: u64,
     },
 }
 

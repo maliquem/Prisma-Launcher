@@ -28,7 +28,10 @@ describe("handleCoreEvent: invalidações", () => {
     [{ type: "needsConfirmation", gameId: 4 }, [["games"], ["game", 4], ["candidates", 4]]],
     [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game", 4]]],
     [{ type: "sessionEnded", gameId: 4, seconds: 60 }, [["games"], ["game", 4]]],
-    [{ type: "achievementsUpdated", gameId: 4 }, [["achievements", 4], ["games"]]],
+    [
+      { type: "achievementsUpdated", gameId: 4 },
+      [["achievements", 4], ["games"], ["achievementHighlights"]],
+    ],
     [{ type: "capturesUpdated", gameId: 4 }, [["captures", 4]]],
     [{ type: "prismaChanged", status }, [["prisma"]]],
   ])("%j", (e, expected) => {
@@ -62,6 +65,20 @@ describe("handleCoreEvent: atividade", () => {
     expect(getActivity().importFailures.gog).toBe("io");
     handleCoreEvent(qc, { type: "refreshFinished" });
     expect(getActivity().refreshing).toBe(false);
+  });
+
+  it("acompanha o progresso das conquistas e zera as falhas ao recomeçar", () => {
+    const qc = new QueryClient();
+    handleCoreEvent(qc, { type: "achievementsProgress", done: 0, total: 3 });
+    handleCoreEvent(qc, { type: "achievementsProgress", done: 2, total: 3 });
+    expect(getActivity().achievements).toEqual({ done: 2, total: 3 });
+    handleCoreEvent(qc, { type: "prismaDownloadProgress", got: 5, total: 10 });
+    expect(getActivity().prismaDownload).toEqual({ got: 5, total: 10 });
+    handleCoreEvent(qc, { type: "achievementsFinished", updated: 1, failed: 1 });
+    expect(getActivity().achievements).toBeNull();
+    expect(getActivity().achievementsFailed).toBe(1);
+    handleCoreEvent(qc, { type: "achievementsProgress", done: 0, total: 3 });
+    expect(getActivity().achievementsFailed).toBe(0);
   });
 
   it("guarda o jogo cujo lançamento demorou, sem repetir", () => {

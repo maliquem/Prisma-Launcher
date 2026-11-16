@@ -9,6 +9,7 @@ const store = new Map<string, string>();
 const creds = new Set<string>();
 let prisma: PrismaStatus;
 let refreshGate: Promise<void> | null;
+let autostart = { enabled: false, minimized: false };
 
 vi.mock("../../data/api", () => ({
   listGames: vi.fn(async () => []),
@@ -31,6 +32,11 @@ vi.mock("../../data/api", () => ({
   }),
   prismaStatus: vi.fn(async () => prisma),
   prismaLearnMore: vi.fn(async () => {}),
+  pickFolder: vi.fn(async () => "D:/Capturas"),
+  getAutostart: vi.fn(async () => autostart),
+  setAutostart: vi.fn(async (s: { enabled: boolean; minimized: boolean }) => {
+    autostart = s;
+  }),
 }));
 
 import * as api from "../../data/api";
@@ -70,6 +76,39 @@ beforeEach(() => {
 });
 
 describe("Aparência", () => {
+  it("abrir com o Windows liga, e só então o escondido na bandeja", async () => {
+    autostart = { enabled: false, minimized: false };
+    renderPage();
+    const on = await screen.findByRole("checkbox", { name: "Abrir com o Windows" });
+    const hidden = screen.getByRole("checkbox", { name: "Abrir escondido na bandeja" });
+    expect(hidden).toBeDisabled();
+    fireEvent.click(on);
+    await waitFor(() => expect(autostart).toEqual({ enabled: true, minimized: false }));
+    expect(hidden).toBeEnabled();
+    fireEvent.click(hidden);
+    await waitFor(() => expect(autostart).toEqual({ enabled: true, minimized: true }));
+  });
+
+  it("pasta extra de capturas: Escolher grava o caminho e Limpar apaga", async () => {
+    renderPage();
+    expect(await screen.findByTestId("captures-folder")).toHaveTextContent("Nenhuma");
+    expect(screen.queryByRole("button", { name: "Limpar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Escolher" }));
+    await waitFor(() => expect(store.get("captures.extra_dir")).toBe("D:/Capturas"));
+    expect(screen.getByTestId("captures-folder")).toHaveTextContent("D:/Capturas");
+    fireEvent.click(screen.getByRole("button", { name: "Limpar" }));
+    await waitFor(() => expect(store.get("captures.extra_dir")).toBe(""));
+    expect(screen.getByTestId("captures-folder")).toHaveTextContent("Nenhuma");
+  });
+
+  it("reabre a boas-vindas e grava a busca automática de atualizações", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir a tela de boas-vindas" }));
+    await waitFor(() => expect(store.get("welcome.done")).toBe("false"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /atualizações automaticamente/ }));
+    await waitFor(() => expect(store.get("updates.auto_check")).toBe("false"));
+  });
+
   it("o tema grava ui.theme e aplica na hora", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("radio", { name: "Escuro" }));

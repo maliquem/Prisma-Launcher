@@ -24,6 +24,10 @@ impl EpicSource {
         )
     }
 
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// Pasta de manifestos fixa, para testes.
     pub fn with_dir(dir: PathBuf) -> Self {
         Self { dir }

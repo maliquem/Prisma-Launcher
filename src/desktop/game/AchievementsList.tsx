@@ -15,6 +15,16 @@ export default function AchievementsList({
   onClose: () => void;
 }) {
   const t = useT();
+  return (
+    <DialogFrame title={t("section.achievements")} onClose={onClose} wide>
+      <FilteredAchievements items={items} />
+    </DialogFrame>
+  );
+}
+
+/** Filtro todas/desbloqueadas/bloqueadas e a lista; usado no diálogo e na aba Conquistas. */
+export function FilteredAchievements({ items }: { items: AchievementView[] }) {
+  const t = useT();
   const [filter, setFilter] = useState<Filter>("all");
   const shown = items.filter(
     (a) =>
@@ -26,7 +36,7 @@ export default function AchievementsList({
     ["locked", t("achievements.locked")],
   ];
   return (
-    <DialogFrame title={t("section.achievements")} onClose={onClose} wide>
+    <>
     <div
       className="ach-filters"
       role="group"
@@ -49,6 +59,6 @@ export default function AchievementsList({
         <AchievementRow key={a.apiName} a={a} />
       ))}
     </ul>
-    </DialogFrame>
+    </>
   );
 }

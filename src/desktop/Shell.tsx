@@ -18,7 +18,9 @@ import SettingsPage from "./settings/SettingsPage";
 import StatusBar from "./StatusBar";
 import LibraryHeader from "./LibraryHeader";
 import AdvancedSearch from "./AdvancedSearch";
-import TopBar from "./TopBar";
+import TopBar, { type ShellPage } from "./TopBar";
+import UpdateWatcher from "./UpdateDialog";
+import AchievementsPage from "./achievements/AchievementsPage";
 import "./shell.css";
 
 /**
@@ -126,11 +128,11 @@ function Dialogs({
 }
 
 function ShellInner({
-  settingsOpen,
-  onCloseSettings,
+  page,
+  onPage,
 }: {
-  settingsOpen: boolean;
-  onCloseSettings: () => void;
+  page: ShellPage;
+  onPage: (p: ShellPage) => void;
 }) {
   const t = useT();
   const lib = useLibrary();
@@ -170,12 +172,21 @@ function ShellInner({
 
   return (
     <div className="shell" data-mode={lib.mode}>
-      <TopBar settingsOpen={settingsOpen} onCloseSettings={onCloseSettings} />
+      <TopBar page={page} onPage={onPage} />
       <div className="shell-body">
-        <ViewSwap view={settingsOpen ? "settings" : "library"}>
-          {settingsOpen ? (
+        <ViewSwap view={page}>
+          {page === "settings" ? (
             <main className="library-area" aria-label={t("settings.title")}>
-              <SettingsPage onBack={onCloseSettings} />
+              <SettingsPage onBack={() => onPage("library")} />
+            </main>
+          ) : page === "achievements" ? (
+            <main className="library-area" aria-label={t("nav.achievements")}>
+              <AchievementsPage
+                onOpenPage={(id) => {
+                  onPage("library");
+                  lib.openPage(id);
+                }}
+              />
             </main>
           ) : (
             <LibraryArea />
@@ -201,15 +212,14 @@ export default function Shell({
     candidates: null,
     add: false,
   });
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [page, setPage] = useState<ShellPage>("library");
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
   useCloseRequested(useCallback(() => setCloseAsk(true), []));
   const openSettings = useCallback(() => {
-    setSettingsOpen(true);
+    setPage("settings");
     onOpenSettings?.();
   }, [onOpenSettings]);
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const editGame = useCallback(
     (id: number) => {
       setDialogs((s) => ({ ...s, edit: id }));
@@ -234,8 +244,9 @@ export default function Shell({
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
         >
-          <ShellInner settingsOpen={settingsOpen} onCloseSettings={closeSettings} />
+          <ShellInner page={page} onPage={setPage} />
           <Dialogs state={dialogs} setState={setDialogs} />
+          <UpdateWatcher />
           <AnimatePresence>{closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}</AnimatePresence>
         </LibraryProvider>
       </ToastProvider>

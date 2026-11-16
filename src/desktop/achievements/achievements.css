@@ -1,0 +1,156 @@
+/* Aba Conquistas: as mesmas peças da página do jogo (.ach-*), mais totais, faixas e lista de jogos. */
+.achp {
+  width: min(960px, 100%);
+  margin: 0 auto;
+  padding: 32px 32px 48px;
+  box-sizing: border-box;
+}
+.achp-empty {
+  margin-top: 64px;
+  text-align: center;
+  color: var(--text-dim);
+}
+.achp-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 0 40px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+.achp-stat {
+  padding: 16px 18px;
+  background: var(--surface);
+}
+.achp-stat dt {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+.achp-stat dd {
+  margin: 6px 0 0;
+  font-size: 22px;
+  color: var(--text);
+}
+.achp-section {
+  margin-bottom: 40px;
+}
+.achp-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 240px;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 8px;
+  overflow-x: auto;
+  list-style: none;
+}
+.achp-card,
+.achp-row {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: var(--tx-color);
+}
+.achp-card:hover,
+.achp-row:hover,
+.achp-card:focus-visible,
+.achp-row:focus-visible {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+.achp-card {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  height: 100%;
+  padding: 10px 12px;
+}
+.achp-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+}
+.achp-card-text > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.achp-games {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.achp-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(80px, 200px) 64px;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+}
+.achp-row-icon {
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.achp-row-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.achp-row-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+.achp-row-name strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.achp-row-bar {
+  margin: 0;
+}
+.achp-row .ach-count {
+  text-align: right;
+}
+.achp-row.is-done .ach-count {
+  color: var(--primary);
+}
+.achp-game-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.achp-game-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.achp-game .ach-list {
+  max-height: none;
+}
+@media (max-width: 720px) {
+  .achp-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

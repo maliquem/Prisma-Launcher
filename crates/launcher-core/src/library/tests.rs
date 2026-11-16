@@ -565,3 +565,38 @@ fn edit_lists_roundtrip() {
     })
     .unwrap();
 }
+
+/// Causa provável da corrupção do Plano 4: o `.db` copiado ou restaurado sem o `-wal` dele.
+/// Depois do checkpoint de saída, o `.db` sozinho tem tudo e passa no `integrity_check`.
+#[test]
+fn checkpoint_leaves_db_complete_without_wal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    let db = Db::open(&path).unwrap();
+    db.with(|c| {
+        for i in 0..300 {
+            c.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)",
+                (format!("k{i}"), "x".repeat(200)),
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db.checkpoint().unwrap();
+    let wal = dir.path().join("library.db-wal");
+    assert_eq!(std::fs::metadata(&wal).map(|m| m.len()).unwrap_or(0), 0, "-wal zerado");
+
+    // Cópia só do `.db` com o banco ainda aberto, como no roteiro antigo.
+    let copy_dir = tempfile::tempdir().unwrap();
+    let copy = copy_dir.path().join("library.db");
+    std::fs::copy(&path, &copy).unwrap();
+    let c = Connection::open(&copy).unwrap();
+    let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(ok, "ok");
+    let n: i64 = c
+        .query_row("SELECT COUNT(*) FROM settings WHERE key LIKE 'k%'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 300);
+    assert_eq!(version(&copy), SCHEMA_VERSION);
+}

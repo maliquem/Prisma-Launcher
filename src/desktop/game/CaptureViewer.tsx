@@ -11,14 +11,16 @@ import { useFocusTrap } from "../../ui/focusTrap";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useToast } from "../../ui/Toast";
 
-const LABELS: Record<Exclude<CaptureOrigin, "official">, string> = {
+const LABELS: Record<Exclude<CaptureOrigin, "official" | "folder">, string> = {
   steam: "STEAM",
   game_bar: "GAME BAR",
   prisma: "PRISMA",
 };
 
 export function originLabel(o: CaptureOrigin): string {
-  return o === "official" ? tr("captures.officialBadge") : LABELS[o];
+  if (o === "official") return tr("captures.officialBadge");
+  if (o === "folder") return tr("captures.folderBadge");
+  return LABELS[o];
 }
 
 export function formatDuration(secs: number): string {

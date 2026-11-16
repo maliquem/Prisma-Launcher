@@ -59,6 +59,60 @@ pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<
     Ok(state.core.achievements(id)?)
 }
 
+#[tauri::command]
+pub async fn achievement_highlights(
+    state: State<'_, AppState>,
+    limit: usize,
+) -> CmdResult<launcher_core::achievements::AchievementHighlights> {
+    Ok(state.core.achievement_highlights(limit)?)
+}
+
+/// "Abrir com o Windows" e "abrir escondido na bandeja", lidos do valor em `Run`.
+#[tauri::command]
+pub fn get_autostart() -> launcher_core::sys::autostart::AutostartState {
+    #[cfg(windows)]
+    {
+        launcher_core::sys::autostart::state(&launcher_core::sys::autostart::WinAutostart)
+    }
+    #[cfg(not(windows))]
+    {
+        Default::default()
+    }
+}
+
+#[tauri::command]
+pub fn set_autostart(enabled: bool, minimized: bool) -> CmdResult<()> {
+    #[cfg(windows)]
+    {
+        use launcher_core::sys::autostart::{AutostartState, WinAutostart, apply};
+        let exe = std::env::current_exe().map_err(launcher_core::CoreError::Io)?;
+        apply(&WinAutostart, &exe, AutostartState { enabled, minimized })
+            .map_err(launcher_core::CoreError::Io)?;
+    }
+    #[cfg(not(windows))]
+    let _ = (enabled, minimized);
+    Ok(())
+}
+
+/// Baixa, confere e abre o Prisma (boas-vindas). O progresso vai pelo evento do core.
+#[tauri::command]
+pub async fn download_prisma(
+    state: State<'_, AppState>,
+) -> CmdResult<launcher_core::prisma_download::DownloadOutcome> {
+    Ok(state.core.download_prisma().await)
+}
+
+/// Lojas instaladas neste PC (boas-vindas). Lê registro e pastas: fora da thread da janela.
+#[tauri::command]
+pub async fn detect_stores(
+    state: State<'_, AppState>,
+) -> CmdResult<launcher_core::sources::StoreScan> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.detect_stores())
+        .await
+        .unwrap_or_default())
+}
+
 /// Devolve na hora; busca as conquistas (de um jogo ou de todos) em segundo plano e avisa
 /// pelo evento `achievementsUpdated`. Pedido de todos com uma busca completa em curso é
 /// ignorado: a que já roda dá a resposta.

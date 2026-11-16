@@ -35,6 +35,12 @@ pub fn wants_fullscreen(args: &[String]) -> bool {
     args.iter().any(|a| a == "--fullscreen")
 }
 
+/// Aberto pelo Windows com "abrir escondido": a janela fica na bandeja.
+pub fn wants_minimized(args: &[String]) -> bool {
+    args.iter()
+        .any(|a| a == launcher_core::sys::autostart::MINIMIZED_ARG)
+}
+
 /// `%APPDATA%\Prisma Launcher\library.db`; mídia e logs em `%LOCALAPPDATA%\Prisma Launcher`.
 pub fn resolve_paths(app: &AppHandle) -> Result<Paths, Box<dyn std::error::Error>> {
     let roaming = app.path().data_dir()?.join(APP_DIR);
@@ -269,6 +275,22 @@ mod tests {
         assert!(wants_fullscreen(&a(&["prisma.exe", "--fullscreen"])));
         assert!(wants_fullscreen(&a(&["prisma.exe", "--fullscreen", "x"])));
         assert!(!wants_fullscreen(&a(&["prisma.exe"])));
+    }
+
+    #[test]
+    fn wants_minimized_reads_the_flag_anywhere() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(wants_minimized(&a(&["prisma.exe", "--minimized"])));
+        assert!(!wants_minimized(&a(&["prisma.exe", "--fullscreen"])));
+    }
+
+    /// A janela nasce escondida (`visible: false`) e o `setup` a mostra, a não ser com
+    /// `--minimized`; sem isso ela pisca na tela antes de ir para a bandeja.
+    #[test]
+    fn main_window_starts_hidden() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["app"]["windows"][0]["visible"], serde_json::json!(false));
     }
 
     /// O escopo do protocolo `asset:` tem de usar uma variável que o Tauri conhece e apontar
