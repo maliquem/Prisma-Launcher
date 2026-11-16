@@ -26,6 +26,8 @@ pub struct AppState {
     pub return_mark: Arc<ReturnMark>,
     /// O app abriu com `--fullscreen`? O frontend lê e zera uma vez (`start_fullscreen`).
     pub start_fullscreen: AtomicBool,
+    /// A parte social (Plano 10), ligada ou não.
+    pub social: Arc<crate::social::SocialHub>,
     /// Mantém o log em arquivo vivo até o fim do programa.
     pub _log_guard: Option<WorkerGuard>,
 }

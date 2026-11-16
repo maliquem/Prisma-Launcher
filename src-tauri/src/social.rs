@@ -1,0 +1,515 @@
+//! Ligação da parte social (crate `social`) com o Tauri: comandos, eventos para todas as
+//! janelas, link do QR, janela de avisos e os convites do Prisma.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use launcher_core::Core;
+use launcher_core::prisma::PrismaSet;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use social::code::{FriendCode, PkarrDirectory};
+use social::link::{FriendLink, qr_svg};
+use social::node::RelayChoice;
+use social::service::{PresenceView, PrismaInvites};
+use social::store::{Conversation, Friend, MessageRow, Store};
+use social::{Identity, Social, SocialConfig, SocialError, SocialEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use crate::error::CommandError;
+use crate::state::AppState;
+
+type CmdResult<T> = Result<T, CommandError>;
+
+/// Rótulo da janela dos avisos do launcher (nunca os do Windows).
+pub const NOTICE_WINDOW: &str = "avisos";
+/// Até quando esperar o link do convite de jogo armado no Prisma.
+const INVITE_WAIT: Duration = Duration::from_secs(10 * 60);
+
+/// O serviço social, quando ligado, e o jogo aberto agora (para presença e convite).
+#[derive(Default)]
+pub struct SocialHub {
+    social: Mutex<Option<Arc<Social>>>,
+    game: Mutex<Option<i64>>,
+}
+
+impl SocialHub {
+    fn get(&self) -> CmdResult<Arc<Social>> {
+        self.social.lock().unwrap().clone().ok_or_else(|| err("social_disabled", ""))
+    }
+}
+
+fn err(code: &str, message: &str) -> CommandError {
+    CommandError { code: code.into(), params: json!({ "message": message }) }
+}
+
+impl From<SocialError> for CommandError {
+    fn from(e: SocialError) -> CommandError {
+        let code = match &e {
+            SocialError::Credentials(_) => "credentials",
+            SocialError::Db(_) => "db",
+            SocialError::Net(_) => "social_net",
+            SocialError::NotFriend => "social_not_friend",
+            SocialError::BadCode => "social_bad_code",
+            SocialError::Expired => "social_expired",
+            SocialError::TooLong => "social_too_long",
+            SocialError::NotFound => "not_found",
+            SocialError::NotOwner => "social_not_owner",
+        };
+        err(code, &e.to_string())
+    }
+}
+
+// ---------- Entrada de amigo ----------
+
+pub enum Add {
+    Code(FriendCode),
+    Link(FriendLink),
+}
+
+/// O que a pessoa colou: o código curto (`XXXX-XXXX`) ou o link do QR.
+pub fn parse_add_input(s: &str) -> Result<Add, CommandError> {
+    let s = s.trim();
+    if let Some(link) = FriendLink::parse(s) {
+        return Ok(Add::Link(link));
+    }
+    FriendCode::parse(s).map(Add::Code).map_err(|_| err("social_bad_code", s))
+}
+
+// ---------- Ligar e desligar ----------
+
+fn setting(core: &Core, key: &str) -> Option<String> {
+    core.get_setting(key).ok().flatten()
+}
+
+fn relay_choice(core: &Core) -> RelayChoice {
+    match setting(core, "social.relay").as_deref().map(str::trim) {
+        None | Some("") => RelayChoice::N0,
+        Some(url) => url.parse().map(RelayChoice::Custom).unwrap_or(RelayChoice::N0),
+    }
+}
+
+/// Sobe o serviço com o que está nas configurações e liga os eventos em todas as janelas.
+pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
+    let state = app.state::<AppState>();
+    let (core, hub) = (state.core.clone(), state.social.clone());
+    if let Some(s) = hub.social.lock().unwrap().clone() {
+        return Ok(s);
+    }
+    let (db, clock, creds) = core.social_parts();
+    let identity = Identity::load_or_create(&*creds)?;
+    let cfg = SocialConfig {
+        relay: relay_choice(&core),
+        me_name: setting(&core, "social.name").unwrap_or_default(),
+        show_game: setting(&core, "social.show_game").as_deref() != Some("0"),
+    };
+    let emit_app = app.clone();
+    let social = Social::start(
+        cfg,
+        identity,
+        Store::new(db),
+        Arc::new(PkarrDirectory),
+        clock,
+        Arc::new(move |e: SocialEvent| {
+            let _ = emit_app.emit("social-event", e);
+        }),
+    )
+    .await?;
+    social.set_prisma(Arc::new(TauriPrisma { core: core.clone(), hub: hub.clone() }));
+    let game = *hub.game.lock().unwrap();
+    if let Some(id) = game {
+        social.set_activity(game_name(&core, id)).await;
+    }
+    *hub.social.lock().unwrap() = Some(social.clone());
+    Ok(social)
+}
+
+async fn stop(hub: &SocialHub) {
+    let s = hub.social.lock().unwrap().take();
+    if let Some(s) = s {
+        s.shutdown().await;
+    }
+}
+
+/// Ao abrir o launcher: liga se estava ligado.
+pub fn start_if_enabled(app: &AppHandle) {
+    let enabled = setting(&app.state::<AppState>().core, "social.enabled").as_deref() == Some("1");
+    if enabled {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = start(&app).await {
+                tracing::error!("social não subiu: {}", e.code);
+            }
+        });
+    }
+}
+
+fn game_name(core: &Core, id: i64) -> Option<String> {
+    core.game_detail(id).ok().map(|d| d.game.name)
+}
+
+/// Jogo abriu ou fechou: a presença acompanha.
+pub fn on_session(app: &AppHandle, game: Option<i64>) {
+    let state = app.state::<AppState>();
+    let (core, hub) = (state.core.clone(), state.social.clone());
+    *hub.game.lock().unwrap() = game;
+    let Ok(s) = hub.get() else { return };
+    tauri::async_runtime::spawn(async move {
+        let name = game.and_then(|id| game_name(&core, id));
+        s.set_activity(name).await;
+    });
+}
+
+// ---------- Prisma ----------
+
+struct TauriPrisma {
+    core: Arc<Core>,
+    hub: Arc<SocialHub>,
+}
+
+#[async_trait::async_trait]
+impl PrismaInvites for TauriPrisma {
+    async fn invite_now(&self) -> Result<String, String> {
+        let core = self.core.clone();
+        tauri::async_runtime::spawn_blocking(move || core.prisma_share_invite())
+            .await
+            .map_err(|e| e.to_string())?
+            .map(|(_code, link)| link)
+            .map_err(|e| e.to_string())
+    }
+
+    /// `game_key` é o id do jogo na biblioteca. Arma o convite e espera o link nas opções.
+    async fn arm_for_game(&self, game_key: &str) -> Result<(), String> {
+        let id: i64 = game_key.parse().map_err(|_| "jogo inválido".to_string())?;
+        let core = self.core.clone();
+        tauri::async_runtime::spawn_blocking(move || core.prisma_set(id, PrismaSet::InviteForGame))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        let (core, hub) = (self.core.clone(), self.hub.clone());
+        tauri::async_runtime::spawn(async move {
+            let t = tokio::time::Instant::now();
+            while t.elapsed() < INVITE_WAIT {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                let c = core.clone();
+                let opts = tauri::async_runtime::spawn_blocking(move || c.prisma_options(id)).await;
+                let link = opts
+                    .ok()
+                    .and_then(Result::ok)
+                    .and_then(|o| o.game)
+                    .and_then(|g| g.invite)
+                    .map(|i| i.link)
+                    .filter(|l| !l.is_empty());
+                if let Some(link) = link {
+                    if let Ok(s) = hub.get() {
+                        s.invite_link_arrived(link).await;
+                    }
+                    return;
+                }
+            }
+        });
+        Ok(())
+    }
+}
+
+// ---------- Janela de avisos ----------
+
+/// A janela dos avisos: transparente, sem borda, no topo, sem roubar o foco, no canto
+/// inferior direito do monitor principal.
+pub fn ensure_notice_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    if let Some(w) = app.get_webview_window(NOTICE_WINDOW) {
+        return Ok(w);
+    }
+    let (w, h) = (380.0, 420.0);
+    let mut b = WebviewWindowBuilder::new(app, NOTICE_WINDOW, WebviewUrl::App("index.html".into()))
+        .title("Prisma Launcher")
+        .inner_size(w, h)
+        .transparent(true)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .shadow(false)
+        .resizable(false)
+        .visible(false);
+    if let Some(m) = app.primary_monitor()? {
+        let area = m.work_area();
+        let scale = m.scale_factor();
+        let x = (area.position.x as f64 + area.size.width as f64) / scale - w - 16.0;
+        let y = (area.position.y as f64 + area.size.height as f64) / scale - h - 16.0;
+        b = b.position(x, y);
+    }
+    b.build()
+}
+
+// ---------- Comandos ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialStatus {
+    enabled: bool,
+    node_id: Option<String>,
+    name: String,
+}
+
+#[tauri::command]
+pub async fn social_status(state: State<'_, AppState>) -> CmdResult<SocialStatus> {
+    let s = state.social.social.lock().unwrap().clone();
+    Ok(SocialStatus {
+        enabled: s.is_some(),
+        node_id: s.map(|s| s.node_id()),
+        name: setting(&state.core, "social.name").unwrap_or_default(),
+    })
+}
+
+#[tauri::command]
+pub async fn social_enable(app: AppHandle, state: State<'_, AppState>, name: String) -> CmdResult<()> {
+    let name: String = name.trim().chars().take(32).collect();
+    if name.is_empty() {
+        return Err(err("invalid_argument", "name"));
+    }
+    state.core.set_setting("social.name", &name)?;
+    state.core.set_setting("social.enabled", "1")?;
+    let s = start(&app).await?;
+    s.set_name(&name);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_disable(state: State<'_, AppState>) -> CmdResult<()> {
+    state.core.set_setting("social.enabled", "0")?;
+    stop(&state.social).await;
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyCode {
+    code: String,
+    expires_at: i64,
+    link: String,
+    qr_svg: String,
+}
+
+#[tauri::command]
+pub async fn social_my_code(state: State<'_, AppState>) -> CmdResult<MyCode> {
+    let s = state.social.get()?;
+    let (code, expires_at) = s.my_code().await?;
+    let link = s.my_link().to_string();
+    Ok(MyCode { code: code.to_string(), expires_at, qr_svg: qr_svg(&link), link })
+}
+
+#[tauri::command]
+pub async fn social_add(state: State<'_, AppState>, input: String) -> CmdResult<()> {
+    let s = state.social.get()?;
+    match parse_add_input(&input)? {
+        Add::Code(c) => s.add_by_code(&c.to_string()).await?,
+        Add::Link(l) => s.add_by_link(&l).await?,
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_answer(state: State<'_, AppState>, node_id: String, accept: bool) -> CmdResult<()> {
+    Ok(state.social.get()?.answer_request(&node_id, accept).await?)
+}
+
+#[tauri::command]
+pub async fn social_remove(state: State<'_, AppState>, node_id: String) -> CmdResult<()> {
+    Ok(state.social.get()?.remove_friend(&node_id).await?)
+}
+
+#[tauri::command]
+pub async fn social_block(state: State<'_, AppState>, node_id: String) -> CmdResult<()> {
+    Ok(state.social.get()?.block(&node_id).await?)
+}
+
+#[tauri::command]
+pub async fn social_friends(state: State<'_, AppState>) -> CmdResult<Vec<Friend>> {
+    Ok(state.social.get()?.friends()?)
+}
+
+#[tauri::command]
+pub async fn social_presence(state: State<'_, AppState>) -> CmdResult<HashMap<String, PresenceView>> {
+    Ok(state.social.get()?.presence().into_iter().collect())
+}
+
+#[tauri::command]
+pub async fn social_conversations(state: State<'_, AppState>) -> CmdResult<Vec<Conversation>> {
+    Ok(state.social.get()?.store().conversations().map_err(SocialError::from)?)
+}
+
+#[tauri::command]
+pub async fn social_messages(
+    state: State<'_, AppState>,
+    conv: String,
+    before: Option<i64>,
+    limit: Option<usize>,
+) -> CmdResult<Vec<MessageRow>> {
+    Ok(state.social.get()?.messages(&conv, before, limit.unwrap_or(50).min(200))?)
+}
+
+#[tauri::command]
+pub async fn social_send(state: State<'_, AppState>, conv: String, text: String) -> CmdResult<social::store::Message> {
+    Ok(state.social.get()?.send_text(&conv, &text).await?)
+}
+
+#[tauri::command]
+pub async fn social_typing(state: State<'_, AppState>, conv: String) -> CmdResult<()> {
+    state.social.get()?.typing(&conv).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_create_group(
+    state: State<'_, AppState>,
+    name: String,
+    members: Vec<String>,
+) -> CmdResult<Conversation> {
+    Ok(state.social.get()?.create_group(&name, &members).await?)
+}
+
+#[tauri::command]
+pub async fn social_invite_group(state: State<'_, AppState>, conv: String, node_id: String) -> CmdResult<()> {
+    Ok(state.social.get()?.invite_to_group(&conv, &node_id).await?)
+}
+
+#[tauri::command]
+pub async fn social_answer_group(state: State<'_, AppState>, conv: String, accept: bool) -> CmdResult<()> {
+    Ok(state.social.get()?.answer_group(&conv, accept).await?)
+}
+
+#[tauri::command]
+pub async fn social_remove_from_group(state: State<'_, AppState>, conv: String, node_id: String) -> CmdResult<()> {
+    Ok(state.social.get()?.remove_from_group(&conv, &node_id).await?)
+}
+
+#[tauri::command]
+pub async fn social_leave_group(state: State<'_, AppState>, conv: String) -> CmdResult<()> {
+    Ok(state.social.get()?.leave_group(&conv).await?)
+}
+
+/// Convida para o Prisma: com um jogo aberto, o convite é do jogo; sem, o da tela.
+#[tauri::command]
+pub async fn social_invite_prisma(state: State<'_, AppState>, conv: String) -> CmdResult<()> {
+    let s = state.social.get()?;
+    let game = *state.social.game.lock().unwrap();
+    let game = game.and_then(|id| game_name(&state.core, id).map(|n| (n, id.to_string())));
+    Ok(s.invite_prisma(&conv, game).await?)
+}
+
+/// Abre o link de um cartão de convite. Só links do Prisma ou da web: o texto veio de outra pessoa.
+#[tauri::command]
+pub async fn social_open_invite(app: AppHandle, link: String) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let ok = ["https://", "http://", "prisma://"].iter().any(|p| link.starts_with(p));
+    if !ok {
+        return Err(err("invalid_argument", "link"));
+    }
+    app.opener().open_url(link, None::<&str>).map_err(|e| err("io", &e.to_string()))
+}
+
+/// Mostra ou esconde a janela de avisos.
+#[tauri::command]
+pub async fn social_notices(app: AppHandle, show: bool) -> CmdResult<()> {
+    let w = ensure_notice_window(&app).map_err(|e| err("io", &e.to_string()))?;
+    let r = if show { w.show() } else { w.hide() };
+    r.map_err(|e| err("io", &e.to_string()))
+}
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialSettings {
+    /// Vazio: os relays públicos do n0.
+    relay: Option<String>,
+    show_game: Option<bool>,
+    name: Option<String>,
+    /// Tipos de aviso (`message`, `friendRequest`, `invite`, `group`...) ligados ou não.
+    notify: Option<HashMap<String, bool>>,
+    dnd: Option<bool>,
+}
+
+const NOTIFY_TYPES: [&str; 5] = ["message", "friendRequest", "invite", "group", "online"];
+
+#[tauri::command]
+pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<SocialSettings> {
+    let core = &state.core;
+    let flag = |k: &str, default: bool| setting(core, k).map_or(default, |v| v == "1");
+    Ok(SocialSettings {
+        relay: Some(setting(core, "social.relay").unwrap_or_default()),
+        show_game: Some(flag("social.show_game", true)),
+        name: Some(setting(core, "social.name").unwrap_or_default()),
+        notify: Some(NOTIFY_TYPES.iter().map(|t| (t.to_string(), flag(&format!("social.notify.{t}"), true))).collect()),
+        dnd: Some(flag("social.dnd", false)),
+    })
+}
+
+#[tauri::command]
+pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, settings: SocialSettings) -> CmdResult<()> {
+    let core = &state.core;
+    let b = |v: bool| if v { "1" } else { "0" };
+    let live = state.social.social.lock().unwrap().clone();
+    if let Some(v) = settings.show_game {
+        core.set_setting("social.show_game", b(v))?;
+        if let Some(s) = &live {
+            s.set_show_game(v).await;
+        }
+    }
+    if let Some(name) = settings.name {
+        let name: String = name.trim().chars().take(32).collect();
+        core.set_setting("social.name", &name)?;
+        if let Some(s) = &live {
+            s.set_name(&name);
+        }
+    }
+    for (t, on) in settings.notify.unwrap_or_default() {
+        if NOTIFY_TYPES.contains(&t.as_str()) {
+            core.set_setting(&format!("social.notify.{t}"), b(on))?;
+        }
+    }
+    if let Some(v) = settings.dnd {
+        core.set_setting("social.dnd", b(v))?;
+    }
+    if let Some(relay) = settings.relay {
+        let relay = relay.trim().to_string();
+        if !relay.is_empty() && !relay.starts_with("https://") && !relay.starts_with("http://") {
+            return Err(err("invalid_argument", "relay"));
+        }
+        if setting(core, "social.relay").unwrap_or_default() != relay {
+            core.set_setting("social.relay", &relay)?;
+            // O relay vale na subida do nó: reinicia se estiver ligado.
+            if live.is_some() {
+                stop(&state.social).await;
+                start(&app).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Link `prisma-launcher://amigo/...` chegou (QR ou segunda instância): mostra a janela e deixa
+/// a interface perguntar antes de mandar o pedido.
+pub fn open_link(app: &AppHandle, url: &str) {
+    if FriendLink::parse(url).is_some() {
+        crate::tray::show_main(app);
+        let _ = app.emit("social-open-link", url.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_add_input() {
+        let creds = launcher_core::sys::credentials::MemoryCredentials::default();
+        let id = Identity::load_or_create(&creds).unwrap().id();
+        assert!(matches!(super::parse_add_input(" 7k3m-q9px "), Ok(Add::Code(_))));
+        let link = format!("prisma-launcher://amigo/{id}?nome=Ana");
+        assert!(matches!(super::parse_add_input(&link), Ok(Add::Link(_))));
+        assert!(super::parse_add_input("lixo qualquer").is_err());
+        assert!(super::parse_add_input("https://exemplo.com/amigo").is_err());
+    }
+}

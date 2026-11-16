@@ -2015,6 +2015,11 @@ impl Core {
         Ok(self.credentials.get(credential_key(key)?).is_some())
     }
 
+    /// O que a parte social usa do núcleo: o banco, o relógio e o cofre de credenciais.
+    pub fn social_parts(&self) -> (Arc<Db>, Arc<dyn Clock>, Arc<dyn Credentials>) {
+        (self.db.clone(), self.clock.clone(), self.credentials.clone())
+    }
+
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, CoreError> {
         Ok(Settings::get(&self.db, non_blank(key, "setting key")?)?)
     }
