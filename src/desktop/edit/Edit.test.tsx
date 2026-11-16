@@ -387,18 +387,18 @@ describe("CandidatesDialog", () => {
     );
     // Na página do jogo, o botão da linha de ação abre os candidatos.
     // A Grade sai animada (ViewSwap): espera o cabeçalho dela sumir.
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Filtros/ })).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
-    const panel = await screen.findByLabelText("Filtros", { selector: "aside" });
-    fireEvent.click(within(panel).getByRole("button", { name: /^Precisa confirmar/ }));
-    expect(within(panel).getByRole("button", { name: /^Precisa confirmar/ })).toHaveTextContent(/1/);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Estado/ })).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: /^Estado/ }));
+    const panel = await screen.findByRole("listbox", { name: "Estado" });
+    fireEvent.click(within(panel).getByRole("option", { name: /^Precisa confirmar/ }));
+    expect(within(panel).getByRole("option", { name: /^Precisa confirmar/ })).toHaveTextContent(/1/);
     fireEvent.click(await screen.findByTestId("choose-metadata"));
     const rows = await screen.findAllByTestId("candidate");
     fireEvent.click(within(rows[0]).getByRole("button", { name: /ESCOLHER/ }));
     await waitFor(() => expect(api.chooseCandidate).toHaveBeenCalledWith(1, "igdb", "11"));
     await waitFor(() => expect(screen.queryByTestId("candidates-dialog")).toBeNull());
     await waitFor(() => expect(screen.queryByTestId("choose-metadata")).toBeNull());
-    expect(within(panel).getByRole("button", { name: /^Precisa confirmar/ })).toHaveTextContent(/0/);
+    expect(within(panel).getByRole("option", { name: /^Precisa confirmar/ })).toHaveTextContent(/0/);
   });
 });
 

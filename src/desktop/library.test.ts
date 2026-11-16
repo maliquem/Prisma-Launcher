@@ -93,18 +93,24 @@ describe("visibleGames", () => {
     expect(run({ needsConfirm: true })).toEqual(["B"]);
   });
 
-  it("tags também filtram e contam os gêneros dos metadados", () => {
+  it("gênero é OU, tags têm qualquer/todas, e os grupos se somam com E", () => {
     const gs = [
-      game({ name: "A", genres: ["RPG", "Ação"] }),
-      game({ name: "B", tags: ["RPG"], genres: ["RPG"] }),
-      game({ name: "C" }),
+      game({ name: "A", genres: ["RPG", "Ação"], tags: ["curto"] }),
+      game({ name: "B", genres: ["RPG"], tags: ["curto", "co-op"] }),
+      game({ name: "C", genres: ["Puzzle"], tags: ["co-op"] }),
     ];
     const sort = { key: "name", dir: "asc" } as const;
-    const run = (tags: string[]) =>
-      names(visibleGames(gs, state({ sort, filters: { ...emptyFilters(), tags } })));
-    expect(run(["RPG"])).toEqual(["A", "B"]);
-    expect(run(["Ação"])).toEqual(["A"]);
-    expect(filterCounts(gs).tags).toEqual({ RPG: 2, Ação: 1 });
+    const run = (over: Partial<ReturnType<typeof emptyFilters>>) =>
+      names(visibleGames(gs, state({ sort, filters: { ...emptyFilters(), ...over } })));
+    expect(run({ genres: ["Ação", "Puzzle"] })).toEqual(["A", "C"]);
+    expect(run({ tags: ["curto", "co-op"] })).toEqual(["B"]);
+    expect(run({ tags: ["curto", "co-op"], tagsMode: "any" })).toEqual(["A", "B", "C"]);
+    expect(run({ genres: ["RPG"], tags: ["co-op"], tagsMode: "any" })).toEqual(["B"]);
+    // Tag não casa com gênero.
+    expect(run({ tags: ["RPG"] })).toEqual([]);
+    const c = filterCounts(gs);
+    expect(c.genres).toEqual({ RPG: 2, Ação: 1, Puzzle: 1 });
+    expect(c.tags).toEqual({ curto: 2, "co-op": 2 });
   });
 
   it("plataforma filtra com OU e conta cada uma", () => {

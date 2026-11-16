@@ -14,7 +14,7 @@ import { keys } from "../data/keys";
 import { useGame, useGames, useSetSetting, useSetting } from "../data/queries";
 import { COLOR_CHROME_KEY, COLOR_MODE_KEY } from "../data/theme";
 import { useToast } from "../ui/Toast";
-import type { GameSummary, SourceId } from "../data/types";
+import type { GameSummary } from "../data/types";
 import {
   continueGame,
   emptyFilters,
@@ -48,11 +48,10 @@ export interface LibraryApi {
 
   setSearch: (s: string) => void;
   setSort: (s: Sort) => void;
-  toggleSource: (s: SourceId) => void;
   toggleFlag: (f: FlagFilter) => void;
-  toggleTag: (tag: string) => void;
-  toggleCollection: (id: number) => void;
   clearFilters: () => void;
+  /** Muda os filtros a partir dos atuais (menu de filtros). */
+  patchFilters: (f: (x: Filters) => Filters) => void;
 
   select: (id: number | null) => void;
   openPage: (id: number) => void;
@@ -92,10 +91,6 @@ export function useLibrary(): LibraryApi {
   const ctx = useContext(LibraryContext);
   if (!ctx) throw new Error("useLibrary fora do LibraryProvider");
   return ctx;
-}
-
-function toggle<T>(xs: readonly T[], x: T): T[] {
-  return xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x];
 }
 
 const noop = () => {};
@@ -179,14 +174,9 @@ export function LibraryProvider({
       setMode,
       setSearch: (search) => setState((s) => ({ ...s, search })),
       setSort: (sort) => setState((s) => ({ ...s, sort })),
-      toggleSource: (src) =>
-        patchFilters((f) => ({ ...f, sources: toggle(f.sources, src) })),
       toggleFlag: (flag) => patchFilters((f) => ({ ...f, [flag]: !f[flag] })),
-      toggleTag: (tag) =>
-        patchFilters((f) => ({ ...f, tags: toggle(f.tags, tag) })),
-      toggleCollection: (id) =>
-        patchFilters((f) => ({ ...f, collections: toggle(f.collections, id) })),
       clearFilters: () => patchFilters(emptyFilters),
+      patchFilters,
       select: (selectedId) => setState((s) => ({ ...s, selectedId })),
       openPage: (id) =>
         setState((s) => ({ ...s, selectedId: id, pageOpen: true })),

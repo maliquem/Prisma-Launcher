@@ -18,8 +18,11 @@ export interface Filters {
   favorites: boolean;
   /** Mostra só os jogos ocultos. */
   hidden: boolean;
-  /** O jogo precisa ter todas as tags marcadas (tags dela ou gêneros dos metadados). */
+  /** Gêneros dos metadados marcados (qualquer um serve). */
+  genres: string[];
+  /** Tags dela marcadas; `tagsMode` diz se basta uma ou se precisa de todas. */
   tags: string[];
+  tagsMode: "any" | "all";
   /** O jogo precisa estar em alguma das coleções marcadas. */
   collections: number[];
   needsConfirm: boolean;
@@ -59,7 +62,9 @@ export function emptyFilters(): Filters {
     installed: false,
     favorites: false,
     hidden: false,
+    genres: [],
     tags: [],
+    tagsMode: "all",
     collections: [],
     needsConfirm: false,
   };
@@ -79,6 +84,7 @@ export function activeFilterCount(f: Filters): number {
   return (
     f.sources.length +
     f.platforms.length +
+    f.genres.length +
     f.tags.length +
     f.collections.length +
     [f.installed, f.favorites, f.hidden, f.needsConfirm].filter(Boolean).length
@@ -135,7 +141,9 @@ function matches(g: GameSummary, q: string, f: Filters): boolean {
   if (f.installed && !g.installed) return false;
   if (f.favorites && !g.favorite) return false;
   if (f.needsConfirm && g.metadataState !== "needs_confirm") return false;
-  if (f.tags.length > 0 && !f.tags.every((t) => g.tags.includes(t) || g.genres.includes(t))) {
+  if (f.genres.length > 0 && !f.genres.some((x) => g.genres.includes(x))) return false;
+  const hasTag = (t: string) => g.tags.includes(t);
+  if (f.tags.length > 0 && !(f.tagsMode === "any" ? f.tags.some(hasTag) : f.tags.every(hasTag))) {
     return false;
   }
   if (
@@ -169,6 +177,7 @@ export interface FilterCounts {
   favorites: number;
   hidden: number;
   needsConfirm: number;
+  genres: Record<string, number>;
   tags: Record<string, number>;
   collections: Record<number, number>;
 }
@@ -182,6 +191,7 @@ export function filterCounts(games: readonly GameSummary[]): FilterCounts {
     favorites: 0,
     hidden: 0,
     needsConfirm: 0,
+    genres: {},
     tags: {},
     collections: {},
   };
@@ -195,7 +205,8 @@ export function filterCounts(games: readonly GameSummary[]): FilterCounts {
     if (g.installed) c.installed += 1;
     if (g.favorite) c.favorites += 1;
     if (g.metadataState === "needs_confirm") c.needsConfirm += 1;
-    for (const t of new Set([...g.tags, ...g.genres])) c.tags[t] = (c.tags[t] ?? 0) + 1;
+    for (const x of g.genres) c.genres[x] = (c.genres[x] ?? 0) + 1;
+    for (const t of g.tags) c.tags[t] = (c.tags[t] ?? 0) + 1;
     for (const id of g.collections) {
       c.collections[id] = (c.collections[id] ?? 0) + 1;
     }

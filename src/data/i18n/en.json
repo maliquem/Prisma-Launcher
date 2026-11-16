@@ -60,9 +60,8 @@
   "filters.hidden": "Hidden",
   "filters.tags": "Tags",
   "filters.collections": "Collections",
-  "filters.attention": "Attention",
   "filters.needsConfirm": "Needs confirmation",
-  "filters.clear": "Clear filters",
+  "filters.clear": "Clear all",
   "status.prisma": "Prisma",
   "status.connected": "connected",
   "status.disconnected": "disconnected",
@@ -296,5 +295,15 @@
   "edit.nameKeep": "KEEP THE EDITED NAME",
   "edit.nameRestoreNote": "The original name, {name}, will be used when you save.",
   "edit.platform": "Platform",
-  "edit.platformHint": "E.g. PS1, or PS1, PC. Leave empty to use recomp.json, IGDB, or PC for Steam, GOG and Epic games."
+  "edit.platformHint": "E.g. PS1, or PS1, PC. Leave empty to use recomp.json, IGDB, or PC for Steam, GOG and Epic games.",
+  "filters.platform": "Platform",
+  "filters.genre": "Genre",
+  "filters.searchIn": "Search {group}",
+  "filters.none": "Nothing found",
+  "filters.only": "Only these",
+  "filters.clearGroup": "Clear group",
+  "filters.remove": "Remove filter {name}",
+  "filters.tagsMode": "Selected tags",
+  "filters.tags_any": "Any",
+  "filters.tags_all": "All"
 }

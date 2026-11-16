@@ -279,55 +279,82 @@ body,
   color: var(--primary);
 }
 
-.filters {
-  width: 280px;
-  max-height: 64vh;
-  padding: 4px 2px;
-  overflow-y: auto;
+/* Pílulas de filtro (Plano 6 B). Na coluna do Detalhe, medidas escondidas quando viram "Filtros". */
+.filter-pills {
+  display: contents;
+}
+.library-header-side .filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 100%;
+}
+.filter-pills[data-measure] {
+  position: absolute;
+  inset-inline: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.library-header-side .chips {
+  position: relative;
 }
 
-.filter-group + .filter-group {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+.filter-menu {
+  width: 260px;
 }
-.filter-group h3 {
-  margin: 0 0 6px;
+.filter-search {
+  width: 100%;
+  height: 30px;
+  margin-bottom: 6px;
   padding: 0 10px;
-  font: 500 10px/1.4 var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  font: 400 13px/1 var(--font-sans);
+  color: var(--text);
 }
-.filter-row {
+.filter-search:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+}
+.filter-options {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.filter-option {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
+  gap: 10px;
   padding: 7px 10px;
-  border: 0;
   border-radius: var(--radius-xs);
-  background: none;
   font: 400 13px/1.2 var(--font-sans);
-  text-align: left;
   color: var(--text-2);
   cursor: pointer;
 }
-.filter-row:hover,
-.filter-row:focus-visible {
+.filter-option:hover,
+.filter-option:focus-visible {
   outline: none;
   background: var(--surface-2);
   color: var(--text);
 }
-.filter-row[data-active="true"] {
+.filter-option[aria-selected="true"] {
   color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.filter-box {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--text-dim);
+  border-radius: 3px;
+  transition: var(--tx-color);
+}
+.filter-option[aria-selected="true"] .filter-box {
+  border-color: var(--primary);
+  background: var(--primary);
+  box-shadow: inset 0 0 0 2px var(--surface);
 }
 .filter-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -337,56 +364,99 @@ body,
   font: 400 11px/1 var(--font-mono);
   color: var(--text-dim);
 }
-.filter-row[data-active="true"] .filter-count {
-  color: inherit;
+.filter-none {
+  margin: 0;
+  padding: 8px 10px;
+  font: 400 12px/1.4 var(--font-sans);
+  color: var(--text-dim);
 }
-.filter-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tertiary);
-}
-.filter-tags {
+.filter-foot {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 8px;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
 }
-.filter-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+.filter-link {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
   background: none;
-  font: 400 12px/1 var(--font-sans);
+  font: 500 12px/1 var(--font-sans);
   color: var(--text-2);
   cursor: pointer;
   transition: var(--tx-color);
 }
-.filter-tag:hover {
+.filter-link:hover,
+.filter-link:focus-visible {
+  outline: none;
   color: var(--text);
-  border-color: var(--text-dim);
+  background: var(--surface-2);
 }
-.filter-tag:focus-visible {
+.filter-mode {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.filter-mode-item {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: none;
+  font: 500 12px/1 var(--font-sans);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.filter-mode-item[aria-checked="true"] {
+  color: var(--text);
+  border-color: var(--text);
+}
+.filter-mode-item:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.filter-tag[aria-pressed="true"] {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
+.filter-stack {
+  max-height: 64vh;
+  overflow-y: auto;
 }
-.filter-tag .filter-count {
-  font-size: 10px;
-}
-.filter-clear {
-  width: 100%;
+.filter-stack section + section {
   margin-top: 10px;
-  padding: 8px 10px;
-  font-size: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.filter-stack h3 {
+  margin: 0 0 6px;
+  padding: 0 10px;
+  font: 500 10px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-2);
-  text-align: left;
+}
+
+/* Fileira dos filtros ativos. */
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.active-filters:not(:empty) {
+  margin-top: 10px;
+}
+.active-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  font: 400 12px/1 var(--font-sans);
+  color: var(--primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.active-chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }

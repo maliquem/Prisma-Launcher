@@ -133,26 +133,30 @@ describe("Shell", () => {
     );
   });
 
-  it("chip Instalados liga o filtro e fica marcado", async () => {
+  it("pílula Estado liga Instalados; o chip ativo remove e Limpar tudo zera", async () => {
     renderShell();
-    const chip = await screen.findByRole("button", { name: "Instalados" });
-    expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(chip);
-    expect(chip).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("button", { name: /^Filtros 1$/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Todos" }));
-    expect(chip).toHaveAttribute("aria-pressed", "false");
+    const pill = await screen.findByRole("button", { name: "Estado" });
+    fireEvent.click(pill);
+    fireEvent.click(await screen.findByRole("option", { name: /Instalados/ }));
+    expect(pill).toHaveTextContent("Estado: Instalados");
+    expect(pill).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Remover filtro Estado: Instalados" }));
+    expect(pill).toHaveTextContent(/^Estado$/);
+    fireEvent.click(screen.getByRole("option", { name: /Instalados/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Limpar tudo" }));
+    expect(pill).toHaveTextContent(/^Estado$/);
   });
 
   it("Precisa confirmar só aparece com counts.needsConfirm > 0", async () => {
     const { unmount } = renderShell();
-    await screen.findByRole("button", { name: "Instalados" });
-    expect(screen.queryByRole("button", { name: "Precisa confirmar" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Estado" }));
+    await screen.findByRole("option", { name: /Instalados/ });
+    expect(screen.queryByRole("option", { name: /Precisa confirmar/ })).toBeNull();
     unmount();
     games = [game({ id: 1, metadataState: "needs_confirm" })];
     renderShell();
-    expect(await screen.findByRole("button", { name: "Precisa confirmar" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Estado" }));
+    expect(await screen.findByRole("option", { name: /Precisa confirmar/ })).toBeInTheDocument();
   });
 
   it("chip Ordem abre as seis ordens e aplica a escolhida", async () => {
@@ -167,18 +171,18 @@ describe("Shell", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
-  it("Filtros abre o painel com fonte, tags e coleções", async () => {
+  it("as pílulas mostram só os grupos com opções; Esc fecha o menu", async () => {
     games = [game({ id: 1, tags: ["RPG"], collections: [3] })];
     vi.mocked(api.listCollections).mockResolvedValueOnce([{ id: 3, name: "Favoritos de sempre" } as never]);
     renderShell();
-    expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: /^Filtros/ }));
-    const panel = await screen.findByLabelText("Filtros", { selector: "aside" });
-    expect(within(panel).getByText("Fonte")).toBeInTheDocument();
-    expect(within(panel).getByText("Tags")).toBeInTheDocument();
-    expect(await within(panel).findByText("Coleções")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fonte" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tags" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Coleções" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gênero" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tags" }));
+    expect(await screen.findByRole("listbox", { name: "Tags" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   });
 
   it("Ctrl+, e Adicionar jogo chamam os pontos de entrada", async () => {
@@ -197,7 +201,7 @@ describe("Shell", () => {
     renderShell();
     fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));
     expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Estado" })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "← VOLTAR" }));
     // A tela sai com animação (ViewSwap).
     await waitFor(() => expect(screen.queryByTestId("settings-page")).toBeNull());

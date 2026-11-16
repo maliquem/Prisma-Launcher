@@ -60,9 +60,8 @@
   "filters.hidden": "Ocultos",
   "filters.tags": "Tags",
   "filters.collections": "Coleções",
-  "filters.attention": "Atenção",
   "filters.needsConfirm": "Precisa confirmar",
-  "filters.clear": "Limpar filtros",
+  "filters.clear": "Limpar tudo",
   "status.prisma": "Prisma",
   "status.connected": "conectado",
   "status.disconnected": "desconectado",
@@ -296,5 +295,15 @@
   "edit.nameKeep": "MANTER O NOME EDITADO",
   "edit.nameRestoreNote": "O nome original, {name}, será usado ao salvar.",
   "edit.platform": "Plataforma",
-  "edit.platformHint": "Ex.: PS1, ou PS1, PC. Vazio usa a do recomp.json, a do IGDB ou PC para jogos da Steam, GOG e Epic."
+  "edit.platformHint": "Ex.: PS1, ou PS1, PC. Vazio usa a do recomp.json, a do IGDB ou PC para jogos da Steam, GOG e Epic.",
+  "filters.platform": "Plataforma",
+  "filters.genre": "Gênero",
+  "filters.searchIn": "Buscar em {group}",
+  "filters.none": "Nada encontrado",
+  "filters.only": "Só estes",
+  "filters.clearGroup": "Limpar grupo",
+  "filters.remove": "Remover filtro {name}",
+  "filters.tagsMode": "Tags marcadas",
+  "filters.tags_any": "Qualquer uma",
+  "filters.tags_all": "Todas"
 }
