@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 10;
+pub const SCHEMA_VERSION: i64 = 11;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -111,6 +111,21 @@ INSERT INTO game_terms (game_id, field, term_id, ord)
 INSERT INTO game_overrides (game_id, key, value)
   SELECT DISTINCT game_id, 'terms.platform', '1' FROM game_terms WHERE field = 'platform';
 DELETE FROM game_overrides WHERE key = 'platform';
+";
+
+/// Social (Plano 10): amigos, conversas, mensagens e a fila de entrega por destinatário.
+const V11: &str = "
+CREATE TABLE IF NOT EXISTS social_friends (node_id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar BLOB, relay TEXT,
+  state TEXT NOT NULL, last_seen INTEGER);
+CREATE TABLE IF NOT EXISTS social_conversations (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+  owner TEXT);
+CREATE TABLE IF NOT EXISTS social_members (conv TEXT NOT NULL REFERENCES social_conversations(id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL, PRIMARY KEY(conv, node_id));
+CREATE TABLE IF NOT EXISTS social_messages (id TEXT PRIMARY KEY, conv TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL,
+  at INTEGER NOT NULL, kind TEXT NOT NULL, link TEXT, game TEXT);
+CREATE INDEX IF NOT EXISTS social_messages_conv ON social_messages(conv, at);
+CREATE TABLE IF NOT EXISTS social_delivery (msg_id TEXT NOT NULL REFERENCES social_messages(id) ON DELETE CASCADE,
+  peer TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(msg_id, peer));
 ";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {

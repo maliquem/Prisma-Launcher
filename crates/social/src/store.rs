@@ -1,0 +1,387 @@
+//! Amigos, conversas e mensagens no banco do launcher (tabelas `social_*`, migração V11).
+
+use std::sync::Arc;
+
+use launcher_core::library::{Db, DbError};
+use rusqlite::{OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FriendState {
+    RequestSent,
+    RequestReceived,
+    Friend,
+    Blocked,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Friend {
+    pub node_id: String,
+    pub name: String,
+    pub avatar: Option<Vec<u8>>,
+    pub relay: Option<String>,
+    pub state: FriendState,
+    pub last_seen: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConvKind {
+    Direct,
+    Group,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Conversation {
+    pub id: String,
+    pub kind: ConvKind,
+    pub name: String,
+    pub owner: Option<String>,
+    pub members: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Delivery {
+    Sent,
+    Queued,
+    Delivered,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum MsgKind {
+    Text,
+    Invite { link: String, game: Option<String> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Message {
+    pub id: String,
+    pub conv: String,
+    pub author: String,
+    pub text: String,
+    pub at: i64,
+    pub kind: MsgKind,
+}
+
+fn enum_str<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
+fn enum_from<T: for<'a> Deserialize<'a>>(s: String) -> rusqlite::Result<T> {
+    serde_json::from_value(serde_json::Value::String(s))
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e)))
+}
+
+/// O mesmo id dos dois lados: blake3 dos dois NodeIds em ordem.
+pub fn direct_conv_id(a: &str, b: &str) -> String {
+    let (x, y) = if a <= b { (a, b) } else { (b, a) };
+    let mut h = blake3::Hasher::new_derive_key("prisma-launcher/social/direct/1");
+    h.update(x.as_bytes());
+    h.update(b"\0");
+    h.update(y.as_bytes());
+    h.finalize().to_hex()[..32].to_string()
+}
+
+pub struct Store {
+    db: Arc<Db>,
+}
+
+const MSG_COLS: &str = "m.id, m.conv, m.author, m.text, m.at, m.kind, m.link, m.game";
+const FRIEND_COLS: &str = "node_id, name, avatar, relay, state, last_seen";
+
+fn message_row(r: &Row) -> rusqlite::Result<Message> {
+    let kind: String = r.get(5)?;
+    Ok(Message {
+        id: r.get(0)?,
+        conv: r.get(1)?,
+        author: r.get(2)?,
+        text: r.get(3)?,
+        at: r.get(4)?,
+        kind: if kind == "invite" {
+            MsgKind::Invite { link: r.get::<_, Option<String>>(6)?.unwrap_or_default(), game: r.get(7)? }
+        } else {
+            MsgKind::Text
+        },
+    })
+}
+
+fn friend_row(r: &Row) -> rusqlite::Result<Friend> {
+    Ok(Friend {
+        node_id: r.get(0)?,
+        name: r.get(1)?,
+        avatar: r.get(2)?,
+        relay: r.get(3)?,
+        state: enum_from(r.get(4)?)?,
+        last_seen: r.get(5)?,
+    })
+}
+
+impl Store {
+    pub fn new(db: Arc<Db>) -> Store {
+        Store { db }
+    }
+
+    pub fn upsert_friend(&self, f: &Friend) -> Result<(), DbError> {
+        self.db.with(|c| {
+            c.execute(
+                "INSERT INTO social_friends (node_id, name, avatar, relay, state, last_seen) VALUES (?1,?2,?3,?4,?5,?6)
+                 ON CONFLICT(node_id) DO UPDATE SET name=?2, avatar=?3, relay=?4, state=?5, last_seen=?6",
+                params![f.node_id, f.name, f.avatar, f.relay, enum_str(&f.state), f.last_seen],
+            )
+            .map(|_| ())
+        })
+    }
+
+    pub fn friend(&self, node_id: &str) -> Result<Option<Friend>, DbError> {
+        self.db.with(|c| {
+            c.query_row(&format!("SELECT {FRIEND_COLS} FROM social_friends WHERE node_id = ?1"), [node_id], friend_row)
+                .optional()
+        })
+    }
+
+    pub fn friends(&self) -> Result<Vec<Friend>, DbError> {
+        self.db.with(|c| {
+            c.prepare(&format!("SELECT {FRIEND_COLS} FROM social_friends ORDER BY name"))?
+                .query_map([], friend_row)?
+                .collect()
+        })
+    }
+
+    /// Apaga o amigo e o que estava na fila para ele.
+    pub fn remove_friend(&self, node_id: &str) -> Result<(), DbError> {
+        self.db.with(|c| {
+            c.execute("DELETE FROM social_delivery WHERE peer = ?1 AND state = 'queued'", [node_id])?;
+            c.execute("DELETE FROM social_friends WHERE node_id = ?1", [node_id]).map(|_| ())
+        })
+    }
+
+    pub fn upsert_conversation(&self, conv: &Conversation) -> Result<(), DbError> {
+        self.db.with(|c| {
+            c.execute(
+                "INSERT INTO social_conversations (id, kind, name, owner) VALUES (?1,?2,?3,?4)
+                 ON CONFLICT(id) DO UPDATE SET kind=?2, name=?3, owner=?4",
+                params![conv.id, enum_str(&conv.kind), conv.name, conv.owner],
+            )?;
+            c.execute("DELETE FROM social_members WHERE conv = ?1", [&conv.id])?;
+            for m in &conv.members {
+                c.execute("INSERT OR IGNORE INTO social_members (conv, node_id) VALUES (?1, ?2)", [&conv.id, m])?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn conversation(&self, id: &str) -> Result<Option<Conversation>, DbError> {
+        Ok(self.conversations()?.into_iter().find(|c| c.id == id))
+    }
+
+    pub fn conversations(&self) -> Result<Vec<Conversation>, DbError> {
+        self.db.with(|c| {
+            let mut convs: Vec<Conversation> = c
+                .prepare("SELECT id, kind, name, owner FROM social_conversations")?
+                .query_map([], |r| {
+                    Ok(Conversation {
+                        id: r.get(0)?,
+                        kind: enum_from(r.get(1)?)?,
+                        name: r.get(2)?,
+                        owner: r.get(3)?,
+                        members: Vec::new(),
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut st = c.prepare("SELECT node_id FROM social_members WHERE conv = ?1 ORDER BY node_id")?;
+            for conv in &mut convs {
+                conv.members = st.query_map([&conv.id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            }
+            Ok(convs)
+        })
+    }
+
+    pub fn delete_conversation(&self, id: &str) -> Result<(), DbError> {
+        self.db.with(|c| c.execute("DELETE FROM social_conversations WHERE id = ?1", [id]).map(|_| ()))
+    }
+
+    /// Guarda a mensagem e o estado por destinatário. `false` se o id já existia (chegou repetida).
+    pub fn insert_message(&self, m: &Message, recipients: &[(String, Delivery)]) -> Result<bool, DbError> {
+        let (kind, link, game) = match &m.kind {
+            MsgKind::Text => ("text", None, None),
+            MsgKind::Invite { link, game } => ("invite", Some(link.as_str()), game.as_deref()),
+        };
+        self.db.with(|c| {
+            let n = c.execute(
+                "INSERT OR IGNORE INTO social_messages (id, conv, author, text, at, kind, link, game)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                params![m.id, m.conv, m.author, m.text, m.at, kind, link, game],
+            )?;
+            if n == 0 {
+                return Ok(false);
+            }
+            for (peer, d) in recipients {
+                c.execute(
+                    "INSERT OR REPLACE INTO social_delivery (msg_id, peer, state) VALUES (?1,?2,?3)",
+                    params![m.id, peer, enum_str(d)],
+                )?;
+            }
+            Ok(true)
+        })
+    }
+
+    /// As `limit` mais recentes antes de `before` (exclusivo), em ordem de envio, com a entrega de cada uma.
+    pub fn messages(
+        &self,
+        conv: &str,
+        before: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<(Message, Vec<(String, Delivery)>)>, DbError> {
+        self.db.with(|c| {
+            let mut msgs: Vec<Message> = c
+                .prepare(&format!(
+                    "SELECT {MSG_COLS} FROM social_messages m WHERE m.conv = ?1 AND m.at < ?2
+                     ORDER BY m.at DESC, m.id DESC LIMIT ?3"
+                ))?
+                .query_map(params![conv, before.unwrap_or(i64::MAX), limit as i64], message_row)?
+                .collect::<rusqlite::Result<_>>()?;
+            msgs.reverse();
+            let mut st = c.prepare("SELECT peer, state FROM social_delivery WHERE msg_id = ?1 ORDER BY peer")?;
+            msgs.into_iter()
+                .map(|m| {
+                    let d = st
+                        .query_map([&m.id], |r| Ok((r.get(0)?, enum_from(r.get(1)?)?)))?
+                        .collect::<rusqlite::Result<_>>()?;
+                    Ok((m, d))
+                })
+                .collect()
+        })
+    }
+
+    pub fn queued_for(&self, peer: &str) -> Result<Vec<Message>, DbError> {
+        self.db.with(|c| {
+            c.prepare(&format!(
+                "SELECT {MSG_COLS} FROM social_messages m JOIN social_delivery d ON d.msg_id = m.id
+                 WHERE d.peer = ?1 AND d.state = 'queued' ORDER BY m.at, m.id"
+            ))?
+            .query_map([peer], message_row)?
+            .collect()
+        })
+    }
+
+    pub fn set_delivery(&self, msg_id: &str, peer: &str, d: Delivery) -> Result<(), DbError> {
+        self.db.with(|c| {
+            c.execute(
+                "UPDATE social_delivery SET state = ?3 WHERE msg_id = ?1 AND peer = ?2",
+                params![msg_id, peer, enum_str(&d)],
+            )
+            .map(|_| ())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store() -> (tempfile::TempDir, Store) {
+        let d = tempfile::tempdir().unwrap();
+        let db = Db::open(&d.path().join("l.db")).unwrap();
+        (d, Store::new(Arc::new(db)))
+    }
+
+    fn msg(id: &str, at: i64) -> Message {
+        Message { id: id.into(), conv: "c".into(), author: "A".into(), text: "oi".into(), at, kind: MsgKind::Text }
+    }
+
+    fn friend(id: &str) -> Friend {
+        Friend {
+            node_id: id.into(),
+            name: id.into(),
+            avatar: None,
+            relay: None,
+            state: FriendState::Friend,
+            last_seen: None,
+        }
+    }
+
+    #[test]
+    fn migrates_to_v11() {
+        let (_d, s) = store();
+        let (v, n): (i64, i64) = s
+            .db
+            .with(|c| {
+                Ok((
+                    c.pragma_query_value(None, "user_version", |r| r.get(0))?,
+                    c.query_row(
+                        "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'social_%' AND type = 'table'",
+                        [],
+                        |r| r.get(0),
+                    )?,
+                ))
+            })
+            .unwrap();
+        assert_eq!((v, n), (11, 5));
+    }
+
+    #[test]
+    fn insert_message_is_idempotent() {
+        let (_d, s) = store();
+        let r = [("B".to_string(), Delivery::Sent)];
+        assert!(s.insert_message(&msg("m1", 1), &r).unwrap());
+        assert!(!s.insert_message(&msg("m1", 1), &r).unwrap());
+        assert_eq!(s.messages("c", None, 50).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn queued_for_lists_only_pending() {
+        let (_d, s) = store();
+        s.insert_message(&msg("m1", 1), &[("B".into(), Delivery::Queued), ("C".into(), Delivery::Delivered)])
+            .unwrap();
+        assert_eq!(s.queued_for("B").unwrap().len(), 1);
+        assert_eq!(s.queued_for("C").unwrap().len(), 0);
+        s.set_delivery("m1", "B", Delivery::Delivered).unwrap();
+        assert!(s.queued_for("B").unwrap().is_empty());
+    }
+
+    #[test]
+    fn remove_friend_drops_queue() {
+        let (_d, s) = store();
+        s.upsert_friend(&friend("B")).unwrap();
+        s.insert_message(&msg("m1", 1), &[("B".into(), Delivery::Queued)]).unwrap();
+        s.remove_friend("B").unwrap();
+        assert!(s.friend("B").unwrap().is_none());
+        assert!(s.queued_for("B").unwrap().is_empty());
+    }
+
+    #[test]
+    fn direct_conv_id_is_symmetric() {
+        assert_eq!(direct_conv_id("a", "b"), direct_conv_id("b", "a"));
+        assert_ne!(direct_conv_id("a", "b"), direct_conv_id("a", "c"));
+    }
+
+    #[test]
+    fn messages_pages_in_send_order() {
+        let (_d, s) = store();
+        for i in 1..=5 {
+            s.insert_message(&msg(&format!("m{i}"), i), &[]).unwrap();
+        }
+        let page: Vec<i64> = s.messages("c", Some(5), 2).unwrap().into_iter().map(|(m, _)| m.at).collect();
+        assert_eq!(page, vec![3, 4]);
+    }
+
+    #[test]
+    fn conversation_roundtrip_with_members() {
+        let (_d, s) = store();
+        let c = Conversation {
+            id: "g".into(),
+            kind: ConvKind::Group,
+            name: "Turma".into(),
+            owner: Some("A".into()),
+            members: vec!["A".into(), "B".into()],
+        };
+        s.upsert_conversation(&c).unwrap();
+        assert_eq!(s.conversations().unwrap(), vec![c]);
+    }
+}
