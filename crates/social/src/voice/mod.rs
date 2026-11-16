@@ -4,6 +4,9 @@
 pub const RATE: u32 = 48_000;
 pub const FRAME: usize = 960;
 
+pub mod device;
+pub use device::VoiceError;
+
 #[cfg(test)]
 mod smoke {
     use super::*;
