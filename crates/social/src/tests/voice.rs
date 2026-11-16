@@ -82,6 +82,10 @@ async fn ninth_member_is_refused() {
     a.social.voice_join(&g).await.unwrap();
     b.social.voice_join(&g).await.unwrap();
     until("A e B juntos", || roster_len(&a) == 2 && roster_len(&b) == 2).await;
+    // O VoiceJoin que B mandou a C ao entrar abre conexão nova e pode chegar depois: espera assentar.
+    let bid = b.id().parse().unwrap();
+    until("B e C conectados", || c.social.node().is_connected(&bid)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
     c.social.voice_join(&g).await.unwrap();
     until("C recusado", || c.saw(|e| matches!(e, SocialEvent::VoiceError { code } if code == "full"))).await;
     assert_eq!(c.social.voice_conv(), None);
