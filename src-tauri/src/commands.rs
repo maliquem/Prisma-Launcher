@@ -270,6 +270,17 @@ pub async fn search_art(
     Ok(state.core.search_art(id, kind).await?)
 }
 
+/// O que as fontes trariam para cada campo, sem gravar. `picks`: fonte → candidato escolhido.
+#[tauri::command]
+pub async fn fetch_metadata_preview(
+    state: State<'_, AppState>,
+    id: i64,
+    sources: Vec<launcher_core::edit::MetadataSource>,
+    picks: std::collections::HashMap<launcher_core::edit::MetadataSource, String>,
+) -> CmdResult<launcher_core::edit::MetadataPreview> {
+    Ok(state.core.fetch_metadata_preview(id, &sources, &picks).await?)
+}
+
 /// `[largura, altura]` de uma imagem do disco.
 #[tauri::command]
 pub async fn art_info(state: State<'_, AppState>, path: String) -> CmdResult<(u32, u32)> {

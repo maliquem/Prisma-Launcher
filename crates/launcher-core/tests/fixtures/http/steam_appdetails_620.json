@@ -13,7 +13,13 @@
         { "id": "1", "description": "Action" },
         { "id": "25", "description": "Adventure" }
       ],
-      "release_date": { "coming_soon": false, "date": "18 Apr, 2011" }
+      "release_date": { "coming_soon": false, "date": "18 Apr, 2011" },
+      "metacritic": { "score": 95 },
+      "categories": [
+        { "id": 2, "description": "Single-player" },
+        { "id": 9, "description": "Co-op" }
+      ],
+      "required_age": 0
     }
   }
 }

@@ -1,4 +1,4 @@
-[{"id":72,"summary":"Sequel to the acclaimed Portal, with new puzzle mechanics.","first_release_date":1303171200,
+[{"id":72,"aggregated_rating":91.6,"collections":[{"id":5,"name":"Portal"}],"age_ratings":[{"organization":{"name":"ESRB"},"rating_category":{"rating":"E10+"}},{"organization":{"name":"PEGI"},"rating_category":{"rating":"12"}}],"websites":[{"url":"https://www.thinkwithportals.com/"},{"url":"ftp://bad"}],"summary":"Sequel to the acclaimed Portal, with new puzzle mechanics.","first_release_date":1303171200,
  "genres":[{"id":9,"name":"Puzzle"},{"id":31,"name":"Adventure"}],
  "involved_companies":[
   {"id":1,"developer":true,"publisher":false,"company":{"id":10,"name":"Valve"}},

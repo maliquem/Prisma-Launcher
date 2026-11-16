@@ -24,7 +24,7 @@ pub use queue::{MetadataQueue, QueueError};
 pub use steam_local::SteamLocalArt;
 pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
 pub use store_gog::{DEFAULT_BASE_URL as GOG_BASE_URL, GogStore};
-pub use store_steam::{DEFAULT_BASE_URL as STEAM_STORE_BASE_URL, SteamStore};
+pub use store_steam::{DEFAULT_BASE_URL as STEAM_STORE_BASE_URL, SteamStore, community_score};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -164,7 +164,6 @@ pub trait MetadataProvider: Send + Sync {
     async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError>;
 }
 
-/// Ordem padrão de preferência entre provedores de texto.
 /// Campos de texto que a tela de edição sobrescreve.
 const EDITABLE_TEXT: [Field; 5] = [
     Field::Description,
@@ -174,6 +173,7 @@ const EDITABLE_TEXT: [Field; 5] = [
     Field::Publisher,
 ];
 
+/// Ordem padrão de preferência entre provedores de texto.
 const DEFAULT_TEXT_ORDER: [&str; 3] = ["igdb", "steam", "gog"];
 
 pub struct MetadataStore;
@@ -201,8 +201,6 @@ impl MetadataStore {
         })
     }
 
-    /// Um valor por campo, do provedor preferido: o do override `pref.text`, depois
-    /// `igdb`, `steam`, `gog` e por fim os demais em ordem alfabética.
     /// O texto de cada campo com as edições aplicadas (descrição, data e as listas
     /// `terms.<campo>`). Um campo de lista editado e vazio some.
     pub fn text(db: &Db, game_id: i64) -> Result<HashMap<Field, String>, DbError> {
@@ -247,7 +245,9 @@ impl MetadataStore {
         })
     }
 
-    /// O texto dos provedores, sem edição (o "valor da fonte" da tela de edição).
+    /// O texto dos provedores, sem edição (o "valor da fonte" da tela de edição). Um valor por
+    /// campo, do provedor preferido: o do override `pref.text`, depois `igdb`, `steam`, `gog` e
+    /// por fim os demais em ordem alfabética.
     pub fn source_text(db: &Db, game_id: i64) -> Result<HashMap<Field, String>, DbError> {
         let preferred = Games::overrides(db, game_id)?.remove("pref.text");
         let rows: Vec<(String, String, String)> = db.with(|c| {
@@ -255,13 +255,12 @@ impl MetadataStore {
                 .query_map([game_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect()
         })?;
-        let rank = |provider: &str| text_rank(preferred.as_deref(), provider);
         let mut best: HashMap<Field, (usize, String, String)> = HashMap::new();
         for (field, provider, value) in rows {
             let Some(field) = Field::parse(&field) else {
                 continue;
             };
-            let key = (rank(&provider), provider);
+            let key = (field_rank(field, preferred.as_deref(), &provider), provider);
             let better = best
                 .get(&field)
                 .is_none_or(|(r, p, _)| key < (*r, p.clone()));
@@ -272,9 +271,8 @@ impl MetadataStore {
         Ok(best.into_iter().map(|(f, (_, _, v))| (f, v)).collect())
     }
 
-    /// O valor de `field` de cada jogo, do provedor que `text` escolheria. Uma consulta
-    /// para a biblioteca toda.
-    /// O valor de cada jogo no campo, com as edições aplicadas.
+    /// O valor de `field` de cada jogo, do provedor que `text` escolheria, com as edições
+    /// aplicadas. Uma consulta para a biblioteca toda.
     pub fn values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
         let mut values = Self::source_values_by_game(db, field)?;
         for (id, edited) in Self::edited_values(db, field)? {
@@ -298,7 +296,7 @@ impl MetadataStore {
         })?;
         let mut best: HashMap<i64, ((usize, String), String)> = HashMap::new();
         for (id, provider, value, preferred) in rows {
-            let key = (text_rank(preferred.as_deref(), &provider), provider);
+            let key = (field_rank(field, preferred.as_deref(), &provider), provider);
             if best.get(&id).is_none_or(|(k, _)| key < *k) {
                 best.insert(id, (key, value));
             }
@@ -322,6 +320,13 @@ impl MetadataStore {
             })
             .collect())
     }
+}
+
+/// Como `text_rank`, mas a nota da crítica da Steam (Metacritic) vence a do IGDB, que é só
+/// reserva.
+fn field_rank(field: Field, preferred: Option<&str>, provider: &str) -> usize {
+    let critic = matches!(field, Field::CriticScore | Field::CriticSource);
+    if critic && provider == "steam" { 0 } else { text_rank(preferred, provider) + 1 }
 }
 
 /// Ordem dos provedores de texto: o preferido do jogo, depois `DEFAULT_TEXT_ORDER`, depois o resto.
@@ -402,6 +407,19 @@ mod tests {
             MetadataStore::text(&db, id).unwrap()[&Field::Description],
             "da gog"
         );
+    }
+
+    #[test]
+    fn critic_score_prefers_steam_over_igdb() {
+        let (db, id) = db_with_game();
+        let critic = |n: &str| vec![(Field::CriticScore, n.to_string())];
+        MetadataStore::save_text(&db, id, "igdb", &critic("90"), 10).unwrap();
+        MetadataStore::save_text(&db, id, "steam", &critic("95"), 10).unwrap();
+        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::CriticScore], "95");
+        // A descrição continua com o IGDB na frente.
+        MetadataStore::save_text(&db, id, "steam", &desc("da steam"), 10).unwrap();
+        MetadataStore::save_text(&db, id, "igdb", &desc("do igdb"), 10).unwrap();
+        assert_eq!(MetadataStore::text(&db, id).unwrap()[&Field::Description], "do igdb");
     }
 
     #[test]

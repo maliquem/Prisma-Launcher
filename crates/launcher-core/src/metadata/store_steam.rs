@@ -26,6 +26,21 @@ impl SteamStore {
             base_url: base_url.into().trim_end_matches('/').to_string(),
         }
     }
+
+    /// Nota da comunidade pelo `appreviews`. Falha aqui não derruba o resto do texto.
+    async fn community(&self, appid: &str) -> Option<i64> {
+        let url = format!(
+            "{}/appreviews/{appid}?json=1&language=all&purchase_type=all&num_per_page=0",
+            self.base_url
+        );
+        match self.http.get_json::<Reviews>(&url, &[]).await {
+            Ok(r) => r.query_summary.and_then(|s| community_score(s.total_positive, s.total_reviews)),
+            Err(e) => {
+                tracing::debug!(appid, error = %e, "sem avaliações da Steam");
+                None
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -47,6 +62,48 @@ struct Details {
     publishers: Vec<String>,
     #[serde(default)]
     screenshots: Vec<Screenshot>,
+    metacritic: Option<Metacritic>,
+    /// Categorias da loja ("Single-player", "Steam Achievements"): viram recursos.
+    #[serde(default)]
+    categories: Vec<Genre>,
+    /// Idade mínima; a Steam manda número ou texto.
+    #[serde(default)]
+    required_age: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+struct Metacritic {
+    score: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct Reviews {
+    query_summary: Option<ReviewSummary>,
+}
+
+#[derive(Deserialize)]
+struct ReviewSummary {
+    #[serde(default)]
+    total_positive: u64,
+    #[serde(default)]
+    total_reviews: u64,
+}
+
+/// Abaixo disso a % de positivas não diz muito.
+const MIN_REVIEWS: u64 = 10;
+
+/// % de avaliações positivas, arredondada; vazia com menos de [`MIN_REVIEWS`].
+pub fn community_score(positive: u64, total: u64) -> Option<i64> {
+    (total >= MIN_REVIEWS).then(|| ((100 * positive + total / 2) / total) as i64)
+}
+
+fn age_of(v: &serde_json::Value) -> Option<i64> {
+    match v {
+        serde_json::Value::Number(n) => n.as_i64(),
+        serde_json::Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+    .filter(|a| *a > 0)
 }
 
 #[derive(Deserialize)]
@@ -81,6 +138,11 @@ impl MetadataProvider for SteamStore {
             Field::ReleaseDate,
             Field::Developer,
             Field::Publisher,
+            Field::CriticScore,
+            Field::CriticSource,
+            Field::CommunityScore,
+            Field::Features,
+            Field::AgeRating,
         ]
     }
 
@@ -131,6 +193,20 @@ impl MetadataProvider for SteamStore {
         }
         if let Some(v) = non_empty(d.publishers.into_iter().next()) {
             text.push((Field::Publisher, v));
+        }
+        if let Some(s) = d.metacritic.and_then(|m| m.score).filter(|s| (0..=100).contains(s)) {
+            text.push((Field::CriticScore, s.to_string()));
+            text.push((Field::CriticSource, "metacritic".into()));
+        }
+        let features: Vec<String> = d.categories.into_iter().map(|g| g.description).collect();
+        if !features.is_empty() {
+            text.push((Field::Features, features.join(", ")));
+        }
+        if let Some(age) = age_of(&d.required_age) {
+            text.push((Field::AgeRating, format!("{age}+")));
+        }
+        if let Some(s) = self.community(&c.provider_id).await {
+            text.push((Field::CommunityScore, s.to_string()));
         }
         let screenshots = d
             .screenshots

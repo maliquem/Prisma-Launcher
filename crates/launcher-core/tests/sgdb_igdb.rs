@@ -460,6 +460,14 @@ async fn igdb_builds_image_urls() {
     assert_eq!(text(Field::Publisher), Some("Valve Distribution"));
     // O lançamento mais antigo vem na frente; as sem data seguem a ordem do IGDB.
     assert_eq!(text(Field::Platforms), Some("PS3, PC, X360"));
+    assert_eq!(text(Field::CriticScore), Some("92"));
+    assert_eq!(text(Field::CriticSource), Some("igdb"));
+    assert_eq!(text(Field::Series), Some("Portal"));
+    assert_eq!(text(Field::AgeRating), Some("PEGI 12"));
+    assert_eq!(
+        text(Field::Links),
+        Some(r#"[{"name":"thinkwithportals.com","url":"https://www.thinkwithportals.com/"}]"#)
+    );
     assert_eq!(
         f.art,
         vec![
@@ -506,7 +514,12 @@ fn provider_capabilities() {
             Field::ReleaseDate,
             Field::Developer,
             Field::Publisher,
-            Field::Platforms
+            Field::Platforms,
+            Field::CriticScore,
+            Field::CriticSource,
+            Field::Series,
+            Field::AgeRating,
+            Field::Links,
         ]
     );
     assert_eq!(i.art(), &[ArtKind::Cover, ArtKind::Background]);

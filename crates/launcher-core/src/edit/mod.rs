@@ -292,3 +292,143 @@ impl GameEditPatch {
         Ok(())
     }
 }
+
+/// Fontes do "Baixar metadados".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MetadataSource {
+    #[serde(rename = "steam")]
+    Steam,
+    #[serde(rename = "steamgriddb")]
+    SteamGridDb,
+    #[serde(rename = "igdb")]
+    Igdb,
+}
+
+impl MetadataSource {
+    /// O nome do provedor na fila de metadados.
+    pub fn provider(self) -> &'static str {
+        match self {
+            MetadataSource::Steam => "steam",
+            MetadataSource::SteamGridDb => "steamgriddb",
+            MetadataSource::Igdb => "igdb",
+        }
+    }
+}
+
+/// Uma linha da prévia: `field` é o nome do campo no patch (`description`, `terms.genres`,
+/// `criticScore`, `links`, `art.cover`...). `checked` vem marcado se o atual está vazio e
+/// não há edição.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewRow {
+    pub field: String,
+    pub current: Option<String>,
+    pub incoming: String,
+    pub source: MetadataSource,
+    pub checked: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetadataPreview {
+    pub rows: Vec<PreviewRow>,
+    /// Fontes que acharam mais de um jogo possível: a tela abre a escolha de candidatos e
+    /// pede a prévia de novo com a escolha.
+    pub needs_candidate: Vec<MetadataSource>,
+}
+
+/// Data da loja em `AAAA-MM-DD`: aceita ISO, "18 Apr, 2011" e "Apr 18, 2011".
+pub fn to_iso_date(s: &str) -> Option<String> {
+    let s = s.trim();
+    if parse_iso_date(s).is_some() {
+        return Some(s.to_string());
+    }
+    const MONTHS: [&str; 12] =
+        ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    let parts: Vec<&str> = s.split([' ', ',']).filter(|p| !p.is_empty()).collect();
+    let [a, b, y] = parts[..] else { return None };
+    let month = |m: &str| {
+        let m = m.get(..3)?.to_ascii_lowercase();
+        MONTHS.iter().position(|x| *x == m).map(|i| i + 1)
+    };
+    let (m, d) = match (month(a), month(b)) {
+        (None, Some(m)) => (m, a),
+        (Some(m), None) => (m, b),
+        _ => return None,
+    };
+    let iso = format!("{:04}-{m:02}-{:02}", y.parse::<i32>().ok()?, d.parse::<u32>().ok()?);
+    parse_iso_date(&iso).map(|_| iso)
+}
+
+/// As linhas da prévia de uma fonte, comparando com o que a tela de edição mostra hoje.
+pub fn preview_rows(e: &GameEdit, source: MetadataSource, fetched: crate::metadata::Fetched) -> Vec<PreviewRow> {
+    use crate::metadata::Field;
+    let eff = |f: &FieldValue<String>| (f.edited.clone().or(f.source.clone()), f.edited.is_some());
+    let num = |f: &FieldValue<i64>| {
+        (f.edited.or(f.source).map(|n| n.to_string()), f.edited.is_some())
+    };
+    let term = |t: TermField| {
+        let f = &e.general.terms[&t];
+        let v = f.edited.clone().or(f.source.clone()).filter(|v| !v.is_empty());
+        (v.map(|v| v.join(", ")), f.edited.is_some())
+    };
+    let mut rows = Vec::new();
+    {
+        let mut push = |field: String, (current, edited): (Option<String>, bool), incoming: String| {
+            let checked = current.is_none() && !edited;
+            rows.push(PreviewRow { field, current, incoming, source, checked });
+        };
+        for (field, value) in fetched.text {
+            let (key, now, value) = match field {
+                Field::Description => ("description", eff(&e.general.description), value),
+                Field::ReleaseDate => match to_iso_date(&value) {
+                    Some(iso) => ("releaseDate", eff(&e.general.release_date), iso),
+                    None => continue,
+                },
+                Field::CriticScore => ("criticScore", num(&e.general.critic_score), value),
+                Field::CommunityScore => ("communityScore", num(&e.general.community_score), value),
+                Field::Links => {
+                    let has = !e.links.is_empty();
+                    let now = has.then(|| serde_json::to_string(&e.links).unwrap_or_default());
+                    ("links", (now, has), value)
+                }
+                Field::CriticSource => continue,
+                _ => {
+                    let t = match field {
+                        Field::Genres => TermField::Genres,
+                        Field::Developer => TermField::Developers,
+                        Field::Publisher => TermField::Publishers,
+                        Field::Platforms => TermField::Platform,
+                        Field::Series => TermField::Series,
+                        Field::AgeRating => TermField::AgeRating,
+                        Field::Features => TermField::Features,
+                        _ => continue,
+                    };
+                    push(format!("terms.{}", t.as_str()), term(t), value);
+                    continue;
+                }
+            };
+            push(key.to_string(), now, value);
+        }
+        for (kind, url) in fetched.art {
+            let now = e.media.art.get(&kind).map(|a| a.path.to_string_lossy().into_owned());
+            let user = e.media.user.contains(&kind);
+            push(format!("art.{}", kind.as_str()), (now, user), url);
+        }
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::to_iso_date;
+
+    #[test]
+    fn store_dates_become_iso() {
+        assert_eq!(to_iso_date("18 Apr, 2011").as_deref(), Some("2011-04-18"));
+        assert_eq!(to_iso_date("Apr 18, 2011").as_deref(), Some("2011-04-18"));
+        assert_eq!(to_iso_date("2011-04-18").as_deref(), Some("2011-04-18"));
+        assert_eq!(to_iso_date("Coming soon"), None);
+        assert_eq!(to_iso_date("31 Feb, 2011"), None);
+    }
+}

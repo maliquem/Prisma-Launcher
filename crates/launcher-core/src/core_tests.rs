@@ -2040,3 +2040,32 @@ fn set_art_file_recalculates_the_palette() {
     std::fs::write(&txt, "não é imagem").unwrap();
     assert_eq!(code(f.core.set_art_file(id, ArtKind::Cover, &txt)), "invalid_argument");
 }
+
+#[test]
+fn preview_checks_only_empty_fields_not_edited() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({ "description": "minha" })))
+        .unwrap();
+    let e = f.core.game_edit(id).unwrap();
+    let fetched = crate::metadata::Fetched {
+        text: vec![
+            (Field::Description, "da loja".into()),
+            (Field::ReleaseDate, "18 Apr, 2011".into()),
+            (Field::CriticScore, "95".into()),
+            (Field::CriticSource, "metacritic".into()),
+            (Field::Genres, "RPG, Ação".into()),
+        ],
+        ..Default::default()
+    };
+    let rows = edit::preview_rows(&e, edit::MetadataSource::Steam, fetched);
+    let row = |k: &str| rows.iter().find(|r| r.field == k).unwrap();
+    assert!(!row("description").checked);
+    assert_eq!(row("description").current.as_deref(), Some("minha"));
+    assert!(row("releaseDate").checked);
+    assert_eq!(row("releaseDate").incoming, "2011-04-18");
+    assert!(row("criticScore").checked);
+    assert!(row("terms.genres").checked);
+    assert!(rows.iter().all(|r| r.field != "criticSource"));
+}

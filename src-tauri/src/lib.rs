@@ -122,6 +122,7 @@ pub fn run() {
             commands::remove_art,
             commands::search_art,
             commands::art_info,
+            commands::fetch_metadata_preview,
             commands::open_media_folder,
             commands::add_manual_game,
             commands::scan_folder,

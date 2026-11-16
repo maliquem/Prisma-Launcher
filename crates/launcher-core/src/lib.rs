@@ -1342,6 +1342,27 @@ impl Core {
         self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
     }
 
+    /// O que as fontes escolhidas trariam, campo a campo, sem gravar nada. `picks` leva o
+    /// candidato escolhido (`provider_id`) das fontes que voltaram em `needs_candidate`.
+    pub async fn fetch_metadata_preview(
+        &self,
+        id: i64,
+        sources: &[edit::MetadataSource],
+        picks: &HashMap<edit::MetadataSource, String>,
+    ) -> Result<edit::MetadataPreview, CoreError> {
+        let e = self.game_edit(id)?;
+        let mut out = edit::MetadataPreview::default();
+        for &source in sources {
+            let pick = picks.get(&source).map(String::as_str);
+            match self.queue.preview(id, source.provider(), pick).await {
+                Ok(Some(fetched)) => out.rows.extend(edit::preview_rows(&e, source, fetched)),
+                Ok(None) => out.needs_candidate.push(source),
+                Err(err) => return Err(CoreError::from_queue(err, id)),
+            }
+        }
+        Ok(out)
+    }
+
     /// Tudo o que a tela "Editar jogo" mostra: o valor da fonte e o editado de cada campo.
     pub fn game_edit(&self, id: i64) -> Result<edit::GameEdit, CoreError> {
         use edit::FieldValue as F;
@@ -1377,6 +1398,9 @@ impl Core {
                     (!p.is_empty()).then(|| vec![p.join(", ")])
                 }
                 TermField::Origin => Some(vec![game.source.display_name().to_string()]),
+                TermField::Series => src(Field::Series).map(|v| vec![v]),
+                TermField::AgeRating => src(Field::AgeRating).map(|v| vec![v]),
+                TermField::Features => list(Field::Features),
                 _ => None,
             };
             terms.insert(field, F::new(source, edited));

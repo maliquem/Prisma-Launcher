@@ -407,6 +407,38 @@ impl MetadataQueue {
         Ok(all)
     }
 
+    /// O que `provider` traria para o jogo, sem gravar nada. Com `pick`, usa esse candidato;
+    /// sem ele, só o que a fila aplicaria sozinha. `None`: precisa que o usuário escolha.
+    pub async fn preview(
+        &self,
+        game_id: i64,
+        provider: &str,
+        pick: Option<&str>,
+    ) -> Result<Option<Fetched>, QueueError> {
+        let game = Games::get(&self.db, game_id)?.ok_or(QueueError::NotFound)?;
+        let game = crate::platform::search_game(&game).into_owned();
+        let Some(p) = self.providers.iter().find(|p| p.name() == provider) else {
+            return Ok(Some(Fetched::default()));
+        };
+        let cands = with_retry(|| p.find(&game)).await?;
+        let cand = match pick {
+            Some(id) => cands.into_iter().find(|c| c.provider_id == id).unwrap_or_else(|| Candidate {
+                provider: p.name(),
+                provider_id: id.to_string(),
+                name: game.name.clone(),
+                year: None,
+                cover_url: None,
+                confidence: 1.0,
+            }),
+            None => match decide(cands) {
+                Decision::Apply(c) => c,
+                Decision::Confirm(_) => return Ok(None),
+                Decision::Nothing => return Ok(Some(Fetched::default())),
+            },
+        };
+        Ok(Some(with_retry(|| p.fetch(&cand)).await?))
+    }
+
     /// Aplica o candidato escolhido pelo usuário e marca o jogo como `Done`.
     pub async fn choose(
         &self,
@@ -594,6 +626,20 @@ mod tests {
 
     fn state(e: &Env) -> MetadataState {
         Games::get(&e.db, e.id).unwrap().unwrap().metadata_state
+    }
+
+    #[tokio::test]
+    async fn preview_asks_for_a_candidate_when_unsure_and_writes_nothing() {
+        let unsure = vec![cand("fake", "1", 0.80), cand("fake", "2", 0.78)];
+        let p = Fake::new("fake", vec![Ok(unsure)], vec![Ok(text("oi"))]);
+        let e = env(vec![p.clone()]);
+        assert!(e.queue.preview(e.id, "fake", None).await.unwrap().is_none());
+        let got = e.queue.preview(e.id, "fake", Some("2")).await.unwrap().unwrap();
+        assert_eq!(got.text, vec![(Field::Description, "oi".to_string())]);
+        assert_eq!(*p.fetched_ids.lock().unwrap(), ["2"]);
+        assert!(MetadataStore::text(&e.db, e.id).unwrap().is_empty());
+        let none = e.queue.preview(e.id, "outro", None).await.unwrap().unwrap();
+        assert!(none.text.is_empty());
     }
 
     #[tokio::test]

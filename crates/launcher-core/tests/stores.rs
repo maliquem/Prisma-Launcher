@@ -98,6 +98,13 @@ async fn steam_store_parses_appdetails() {
         )
         .mount(&server)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/appreviews/620"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(fixture("steam_appreviews_620.json")),
+        )
+        .mount(&server)
+        .await;
     let store = SteamStore::new(Arc::new(Http::new(Duration::ZERO)), server.uri());
     let (_db, g) = game(SourceId::Steam, "620", "Portal 2");
     let cands = store.find(&g).await.unwrap();
@@ -116,6 +123,11 @@ async fn steam_store_parses_appdetails() {
     assert_eq!(get(Field::Developer), Some("Valve"));
     assert_eq!(get(Field::Publisher), Some("Valve"));
     assert_eq!(get(Field::ReleaseDate), Some("18 Apr, 2011"));
+    assert_eq!(get(Field::CriticScore), Some("95"));
+    assert_eq!(get(Field::CriticSource), Some("metacritic"));
+    assert_eq!(get(Field::CommunityScore), Some("82"));
+    assert_eq!(get(Field::Features), Some("Single-player, Co-op"));
+    assert_eq!(get(Field::AgeRating), None);
     assert!(
         get(Field::Description)
             .unwrap()
@@ -372,4 +384,10 @@ async fn steam_store_reads_screenshot_urls_capped_at_twelve() {
     assert_eq!(f.screenshots.len(), 12);
     assert_eq!(f.screenshots[0], "https://cdn.test/0.1920x1080.jpg");
     assert_eq!(f.screenshots[11], "https://cdn.test/11.1920x1080.jpg");
+}
+
+#[test]
+fn community_score_needs_ten_reviews() {
+    assert_eq!(launcher_core::metadata::community_score(1234, 1500), Some(82));
+    assert_eq!(launcher_core::metadata::community_score(9, 9), None);
 }

@@ -210,6 +210,63 @@ struct Detail {
     artworks: Vec<ImageRef>,
     #[serde(default)]
     screenshots: Vec<ImageRef>,
+    aggregated_rating: Option<f64>,
+    /// Séries (o antigo `collection`).
+    #[serde(default)]
+    collections: Vec<Named>,
+    #[serde(default)]
+    age_ratings: Vec<AgeRating>,
+    #[serde(default)]
+    websites: Vec<Website>,
+}
+
+#[derive(Deserialize)]
+struct AgeRating {
+    organization: Option<Named>,
+    rating_category: Option<RatingCategory>,
+}
+
+#[derive(Deserialize)]
+struct RatingCategory {
+    rating: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Website {
+    url: Option<String>,
+}
+
+/// "PEGI 18" de preferência; senão a primeira classificação que vier.
+fn age_rating(d: &Detail) -> Option<String> {
+    let all: Vec<(String, String)> = d
+        .age_ratings
+        .iter()
+        .filter_map(|a| {
+            let org = a.organization.as_ref()?.name.trim().to_string();
+            let r = a.rating_category.as_ref()?.rating.as_deref()?.trim().to_string();
+            (!r.is_empty()).then_some((org, r))
+        })
+        .collect();
+    let (org, r) = all.iter().find(|(o, _)| o == "PEGI").or(all.first())?;
+    Some(format!("{org} {r}").trim().to_string())
+}
+
+/// Links em JSON, `[{"name": host, "url": ...}]`, só http(s).
+fn links_json(d: &Detail) -> Option<String> {
+    let links: Vec<serde_json::Value> = d
+        .websites
+        .iter()
+        .filter_map(|w| {
+            let url = w.url.as_deref()?.trim();
+            let parsed = reqwest::Url::parse(url).ok()?;
+            if !matches!(parsed.scheme(), "http" | "https") {
+                return None;
+            }
+            let host = parsed.host_str()?.trim_start_matches("www.").to_string();
+            Some(serde_json::json!({ "name": host, "url": url }))
+        })
+        .collect();
+    (!links.is_empty()).then(|| serde_json::Value::Array(links).to_string())
 }
 
 #[derive(Deserialize)]
@@ -313,6 +370,11 @@ impl MetadataProvider for Igdb {
             Field::Developer,
             Field::Publisher,
             Field::Platforms,
+            Field::CriticScore,
+            Field::CriticSource,
+            Field::Series,
+            Field::AgeRating,
+            Field::Links,
         ]
     }
 
@@ -357,7 +419,9 @@ impl MetadataProvider for Igdb {
             "fields summary,genres.name,first_release_date,involved_companies.developer,\
              involved_companies.publisher,involved_companies.company.name,\
              platforms.abbreviation,release_dates.date,release_dates.platform.abbreviation,\
-             cover.image_id,artworks.image_id,screenshots.image_id; where id = {id};"
+             cover.image_id,artworks.image_id,screenshots.image_id,aggregated_rating,\
+             collections.name,age_ratings.organization.name,age_ratings.rating_category.rating,\
+             websites.url; where id = {id};"
         );
         let rows: Vec<Detail> = self.query("games", body).await?;
         let Some(d) = rows.into_iter().next() else {
@@ -391,6 +455,20 @@ impl MetadataProvider for Igdb {
         }
         if let Some(v) = company(|i| i.publisher) {
             text.push((Field::Publisher, v));
+        }
+        if let Some(r) = d.aggregated_rating.map(|r| r.round() as i64).filter(|r| (0..=100).contains(r)) {
+            text.push((Field::CriticScore, r.to_string()));
+            text.push((Field::CriticSource, "igdb".into()));
+        }
+        // A série é um valor só na tela de edição: fica a primeira.
+        if let Some(s) = non_empty(d.collections.first().map(|s| s.name.clone())) {
+            text.push((Field::Series, s));
+        }
+        if let Some(v) = age_rating(&d) {
+            text.push((Field::AgeRating, v));
+        }
+        if let Some(v) = links_json(&d) {
+            text.push((Field::Links, v));
         }
         let mut art = Vec::new();
         if let Some(id) = d.cover.and_then(|c| c.image_id) {
