@@ -94,9 +94,9 @@ button:focus-visible,.sw input:focus-visible+span{outline:2px solid var(--ac2);o
 
 <div class="ctl">
   <div class="btns">
-    <button id="bOpen">▶ Abertura (2,4 s)</button>
-    <button id="bIn">⤢ Entrar em tela cheia (1,4 s)</button>
-    <button id="bOut">⤡ Sair da tela cheia (1,4 s)</button>
+    <button id="bOpen">▶ Abertura (2 s)</button>
+    <button id="bIn">⤢ Entrar em tela cheia (1,2 s)</button>
+    <button id="bOut">⤡ Sair da tela cheia (1,1 s)</button>
   </div>
   <label class="sw"><input type="checkbox" id="slow"><span></span>Câmera lenta 0,25x</label>
   <label class="sw"><input type="checkbox" id="optOpen" checked><span></span>Animação de abertura</label>
@@ -165,8 +165,8 @@ for(let i=0;i<5;i++){const c=covs[(i*2+1)%6];$('tvrow').insertAdjacentHTML('befo
 
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let live=[],runId=0;
-// RITMO encurta tudo: os tempos nos comentários abaixo são os de antes (×0,8 = real)
-const RITMO=0.8,lento=()=>$('slow').checked?4:1,k=()=>lento()*RITMO;
+// RITMO encurta tudo: os tempos nos comentários abaixo são os de antes (×0,65 = real)
+const RITMO=0.65,lento=()=>$('slow').checked?4:1,k=()=>lento()*RITMO;
 // todas as durações em ms no tempo real (1x); a câmera lenta só multiplica
 function A(el,kf,dur,at=0,easing='linear'){const a=el.animate(kf,{duration:dur*k(),delay:at*k(),easing,fill:'forwards'});live.push(a);return a}
 const done=()=>Promise.all(live.map(a=>a.finished)).catch(()=>{});
