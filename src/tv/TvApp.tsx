@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useT } from "../data/i18n";
 import { useScreenMode } from "../data/screenMode";
 import { LibraryProvider } from "../desktop/LibraryContext";
@@ -7,7 +7,8 @@ import { FocusRing } from "./focus/FocusRing";
 import type { Action } from "./input/pad";
 import { InputProvider } from "./input/useInput";
 import { Stage } from "./Stage";
-import { HintBar } from "./ui/HintBar";
+import { Home } from "./screens/Home";
+import { ToastProvider } from "../ui/Toast";
 import "./tv.css";
 
 const DIRS = new Set<Action>(["up", "down", "left", "right"]);
@@ -23,6 +24,8 @@ function Tv() {
   const t = useT();
   const { exit } = useScreenMode();
   const focus = useFocus();
+  // shortcut: a página do jogo entra na Task 8; até lá abrir detalhes só guarda o id.
+  const [, setGameId] = useState<number | null>(null);
 
   // Ordem (ledger): handler do elemento em foco, depois direções no foco, depois a tela do topo.
   const onAction = useCallback(
@@ -38,9 +41,10 @@ function Tv() {
   return (
     <InputProvider onAction={onAction} onExitHold={() => void exit()}>
       <Stage>
-        <main className="tv-screen" aria-label={t("tv.home")} />
+        <main aria-label={t("tv.home")}>
+          <Home onOpenGame={setGameId} />
+        </main>
         <FocusRing />
-        <HintBar items={[["confirm", t("tv.home")]]} />
       </Stage>
     </InputProvider>
   );
@@ -49,10 +53,12 @@ function Tv() {
 /** Tela cheia para controle: biblioteca compartilhada com o desktop, entrada e foco próprios. */
 export default function TvApp() {
   return (
-    <LibraryProvider>
-      <FocusProvider>
-        <Tv />
-      </FocusProvider>
-    </LibraryProvider>
+    <ToastProvider>
+      <LibraryProvider>
+        <FocusProvider>
+          <Tv />
+        </FocusProvider>
+      </LibraryProvider>
+    </ToastProvider>
   );
 }

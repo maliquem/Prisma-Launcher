@@ -11,7 +11,7 @@ export interface FocusApi {
   pushLayer(root: HTMLElement): () => void;
   /** Liga um handler ao elemento; `true` consome a ação (o motor não move). Devolve o desligar. */
   registerAction(el: HTMLElement, fn: (a: Action) => boolean): () => void;
-  /** Entrega a ação ao handler do elemento em foco; `true` se ele consumiu. */
+  /** Entrega a ação ao elemento em foco e depois aos pais dele; `true` se alguém consumiu. */
   act(a: Action): boolean;
 }
 
@@ -157,9 +157,13 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       if (handlers.current.get(el) === fn) handlers.current.delete(el);
     };
   }, []);
+  // Como evento do DOM: do elemento em foco para os pais, até um handler consumir.
   const act = useCallback((a: Action) => {
     const el = cur.current;
-    return !!el?.isConnected && !!handlers.current.get(el)?.(a);
+    if (!el?.isConnected) return false;
+    for (let n: HTMLElement | null = el; n && n !== base.current; n = n.parentElement)
+      if (handlers.current.get(n)?.(a)) return true;
+    return false;
   }, []);
 
   const api = useMemo<FocusApi>(

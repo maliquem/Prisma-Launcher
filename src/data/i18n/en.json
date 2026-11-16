@@ -408,5 +408,18 @@
   "settings.startFullscreen.1": "Open in full screen",
   "tv.home": "Home",
   "tv.kb.space": "space",
-  "tv.kb.backspace": "backspace"
+  "tv.kb.backspace": "backspace",
+  "tv.home.empty": "No games here yet.",
+  "tv.row.continue": "Continue playing",
+  "tv.notInstalled": "not installed",
+  "tv.played": "{time} played",
+  "tv.play": "Play",
+  "tv.details": "Details",
+  "tv.filters": "Filters",
+  "tv.sections": "Sections",
+  "tv.menu": "Menu",
+  "tv.section.home": "Home",
+  "tv.section.library": "Library",
+  "tv.section.collections": "Collections",
+  "tv.section.captures": "Captures"
 }

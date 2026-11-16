@@ -408,5 +408,18 @@
   "settings.startFullscreen.1": "Abrir em tela cheia",
   "tv.home": "Início",
   "tv.kb.space": "espaço",
-  "tv.kb.backspace": "apagar"
+  "tv.kb.backspace": "apagar",
+  "tv.home.empty": "Nenhum jogo por aqui ainda.",
+  "tv.row.continue": "Continuar jogando",
+  "tv.notInstalled": "não instalado",
+  "tv.played": "{time} jogadas",
+  "tv.play": "Jogar",
+  "tv.details": "Detalhes",
+  "tv.filters": "Filtros",
+  "tv.sections": "Seções",
+  "tv.menu": "Menu",
+  "tv.section.home": "Início",
+  "tv.section.library": "Biblioteca",
+  "tv.section.collections": "Coleções",
+  "tv.section.captures": "Capturas"
 }

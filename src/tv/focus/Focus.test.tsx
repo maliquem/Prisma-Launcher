@@ -127,4 +127,28 @@ describe("foco", () => {
     expect(api.act("right")).toBe(true);
     expect(api.act("left")).toBe(false);
   });
+
+  test("ação sobe para o handler do contêiner", () => {
+    function Box() {
+      const ref = useRef<HTMLDivElement>(null);
+      const { registerAction } = useFocus();
+      useEffect(() => (ref.current ? registerAction(ref.current, (a) => a === "next") : undefined), [registerAction]);
+      return (
+        <div ref={ref}>
+          <button data-f data-x={0} data-y={0}>
+            Y
+          </button>
+        </div>
+      );
+    }
+    render(
+      <FocusProvider>
+        <Grab />
+        <Box />
+      </FocusProvider>,
+    );
+    act(() => api.setFocus(screen.getByText("Y")));
+    expect(api.act("next")).toBe(true);
+    expect(api.act("prev")).toBe(false);
+  });
 });
