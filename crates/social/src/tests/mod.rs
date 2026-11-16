@@ -2,3 +2,5 @@
 
 mod node;
 mod service;
+#[cfg(feature = "voz")]
+mod voice;

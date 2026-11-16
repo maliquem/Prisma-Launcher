@@ -4,11 +4,13 @@
 pub const RATE: u32 = 48_000;
 pub const FRAME: usize = 960;
 
+pub mod call;
 pub mod codec;
 pub mod device;
 pub mod dsp;
 pub mod jitter;
 pub mod level;
+pub mod session;
 pub use device::VoiceError;
 
 #[cfg(test)]

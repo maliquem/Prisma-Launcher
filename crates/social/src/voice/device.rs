@@ -91,43 +91,62 @@ impl Resampler {
 
 // ---------- falsos ----------
 
-/// Toca um vetor dado, em quadros de 20 ms, assim que começa.
+/// O microfone falso: o teste empurra amostras quando quiser.
+#[derive(Clone, Default)]
+pub struct FakeMic {
+    framer: Arc<Mutex<Framer>>,
+    sink: Arc<Mutex<Option<OnFrame>>>,
+}
+
+impl FakeMic {
+    pub fn push(&self, samples: &[f32]) {
+        let mut sink = self.sink.lock().unwrap();
+        if let Some(f) = sink.as_mut() {
+            self.framer.lock().unwrap().push(samples, |q| f(q));
+        }
+    }
+}
+
+/// Toca um vetor dado, em quadros de 20 ms, assim que começa; depois aceita mais pelo `FakeMic`.
 pub struct FakeIn {
     samples: Vec<f32>,
-    framer: Framer,
+    mic: FakeMic,
 }
 
 impl FakeIn {
     pub fn new(samples: Vec<f32>) -> Self {
-        Self { samples, framer: Framer::default() }
+        Self { samples, mic: FakeMic::default() }
+    }
+    pub fn with_mic(mic: FakeMic) -> Self {
+        Self { samples: Vec::new(), mic }
     }
     pub fn pending(&self) -> usize {
-        self.framer.pending()
+        self.mic.framer.lock().unwrap().pending()
     }
 }
 
 impl AudioIn for FakeIn {
-    fn start(&mut self, mut on_frame: OnFrame) -> Result<(), VoiceError> {
+    fn start(&mut self, on_frame: OnFrame) -> Result<(), VoiceError> {
+        *self.mic.sink.lock().unwrap() = Some(on_frame);
         let s = std::mem::take(&mut self.samples);
-        self.framer.push(&s, |f| on_frame(f));
+        self.mic.push(&s);
         Ok(())
     }
-    fn stop(&mut self) {}
+    fn stop(&mut self) {
+        *self.mic.sink.lock().unwrap() = None;
+    }
 }
 
-/// Grava o que a saída receberia; o teste chama `pump` para puxar amostras.
-#[derive(Default)]
-pub struct FakeOut {
-    pull: Option<Pull>,
+/// O alto-falante falso: o teste chama `pump` para puxar amostras e lê `heard`.
+#[derive(Clone, Default)]
+pub struct FakeSpeaker {
+    pull: Arc<Mutex<Option<Pull>>>,
     pub heard: Arc<Mutex<Vec<f32>>>,
 }
 
-impl FakeOut {
-    pub fn new() -> Self {
-        Self::default()
-    }
-    pub fn pump(&mut self, n: usize) {
-        if let Some(p) = self.pull.as_mut() {
+impl FakeSpeaker {
+    pub fn pump(&self, n: usize) {
+        if let Some(p) = self.pull.lock().unwrap().as_mut() {
             let mut buf = vec![0.0; n];
             p(&mut buf);
             self.heard.lock().unwrap().extend_from_slice(&buf);
@@ -135,13 +154,68 @@ impl FakeOut {
     }
 }
 
+#[derive(Default)]
+pub struct FakeOut {
+    pub speaker: FakeSpeaker,
+}
+
+impl FakeOut {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn pump(&mut self, n: usize) {
+        self.speaker.pump(n);
+    }
+}
+
 impl AudioOut for FakeOut {
     fn start(&mut self, pull: Pull) -> Result<(), VoiceError> {
-        self.pull = Some(pull);
+        *self.speaker.pull.lock().unwrap() = Some(pull);
         Ok(())
     }
     fn stop(&mut self) {
-        self.pull = None;
+        *self.speaker.pull.lock().unwrap() = None;
+    }
+}
+
+/// Quem cria a captura e a saída de cada chamada: `cpal` no app, falsos nos testes.
+pub trait AudioFactory: Send + Sync {
+    fn input(&self, on_error: OnError) -> Box<dyn AudioIn>;
+    fn output(&self, on_error: OnError) -> Box<dyn AudioOut>;
+}
+
+#[derive(Clone, Default)]
+pub struct FakeAudio {
+    pub mic: FakeMic,
+    pub speaker: FakeSpeaker,
+}
+
+impl AudioFactory for FakeAudio {
+    fn input(&self, _: OnError) -> Box<dyn AudioIn> {
+        Box::new(FakeIn::with_mic(self.mic.clone()))
+    }
+    fn output(&self, _: OnError) -> Box<dyn AudioOut> {
+        Box::new(FakeOut { speaker: self.speaker.clone() })
+    }
+}
+
+/// Os dispositivos escolhidos nas Configurações (`None` = o padrão do Windows).
+#[derive(Clone, Default)]
+pub struct CpalAudio {
+    pub input: Option<String>,
+    pub output: Option<String>,
+}
+
+impl AudioFactory for CpalAudio {
+    fn input(&self, on_error: OnError) -> Box<dyn AudioIn> {
+        let mut i = CpalIn::new(self.input.clone());
+        i.on_error(on_error);
+        Box::new(i)
+    }
+    fn output(&self, on_error: OnError) -> Box<dyn AudioOut> {
+        let mut o = CpalOut::new(self.output.clone());
+        o.on_error(on_error);
+        Box::new(o)
     }
 }
 
@@ -374,7 +448,7 @@ mod tests {
         let mut out = FakeOut::new();
         out.start(Box::new(|b| b.fill(0.25))).unwrap();
         out.pump(100);
-        assert_eq!(out.heard.lock().unwrap().len(), 100);
+        assert_eq!(out.speaker.heard.lock().unwrap().len(), 100);
     }
 
     #[test]

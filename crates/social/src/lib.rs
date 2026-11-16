@@ -36,4 +36,6 @@ pub enum SocialError {
     NotFound,
     #[error("só quem criou o grupo pode remover")]
     NotOwner,
+    #[error("voz: {0}")]
+    Voice(String),
 }

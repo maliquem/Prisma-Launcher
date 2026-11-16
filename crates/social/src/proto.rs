@@ -38,6 +38,14 @@ pub enum Frame {
     GroupInvite { conv: String, name: String, owner: String, members: Vec<String> },
     GroupMembers { conv: String, members: Vec<String> },
     GroupLeave { conv: String },
+    VoiceJoin { conv: String },
+    VoiceLeave { conv: String },
+    /// Resposta ao `VoiceJoin`: quem está na chamada.
+    VoiceRoster { conv: String, members: Vec<String> },
+    /// Resposta ao `VoiceJoin` quando a chamada já tem o limite.
+    VoiceFull { conv: String },
+    /// Mudo ou não; também é o sinal de vida da chamada, a cada 2 s.
+    VoiceMute { conv: String, muted: bool },
 }
 
 pub async fn write_frame<W: AsyncWrite + Unpin>(w: &mut W, f: &Frame) -> Result<(), SocialError> {
@@ -93,6 +101,11 @@ mod tests {
             Frame::GroupInvite { conv: "g".into(), name: "Turma".into(), owner: "A".into(), members: vec!["A".into()] },
             Frame::GroupMembers { conv: "g".into(), members: vec![] },
             Frame::GroupLeave { conv: "g".into() },
+            Frame::VoiceJoin { conv: "g".into() },
+            Frame::VoiceLeave { conv: "g".into() },
+            Frame::VoiceRoster { conv: "g".into(), members: vec!["A".into()] },
+            Frame::VoiceFull { conv: "g".into() },
+            Frame::VoiceMute { conv: "g".into(), muted: true },
         ]
     }
 

@@ -46,6 +46,8 @@ pub enum PathKind {
 }
 
 type Slot = Arc<tokio::sync::Mutex<Option<Connection>>>;
+/// Quem recebe os datagramas (a voz). Sem ninguém, eles são descartados.
+pub type DatagramSink = Arc<dyn Fn(EndpointId, &[u8]) + Send + Sync>;
 
 struct Inner {
     ep: Endpoint,
@@ -55,6 +57,9 @@ struct Inner {
     /// A última conexão aberta com cada amigo, para ler sem esperar um envio em andamento.
     live: Mutex<HashMap<EndpointId, Connection>>,
     opened: AtomicUsize,
+    dgram_sink: Mutex<Option<DatagramSink>>,
+    dgram_sent: AtomicUsize,
+    dgram_recv: AtomicUsize,
 }
 
 #[derive(Clone)]
@@ -83,7 +88,17 @@ impl Node {
             .bind()
             .await
             .map_err(|e| SocialError::Net(e.to_string()))?;
-        let inner = Arc::new(Inner { ep, gate, inbox, conns: Mutex::default(), live: Mutex::default(), opened: AtomicUsize::new(0) });
+        let inner = Arc::new(Inner {
+            ep,
+            gate,
+            inbox,
+            conns: Mutex::default(),
+            live: Mutex::default(),
+            opened: AtomicUsize::new(0),
+            dgram_sink: Mutex::default(),
+            dgram_sent: AtomicUsize::new(0),
+            dgram_recv: AtomicUsize::new(0),
+        });
         let accept = inner.clone();
         tokio::spawn(async move {
             while let Some(incoming) = accept.ep.accept().await {
@@ -98,6 +113,7 @@ impl Node {
                     let peer = conn.remote_id();
                     *me.slot(peer).lock().await = Some(conn.clone());
                     me.live.lock().unwrap().insert(peer, conn.clone());
+                    me.clone().spawn_datagrams(peer, conn.clone());
                     me.read_loop(peer, conn).await;
                 });
             }
@@ -135,6 +151,7 @@ impl Node {
                     self.inner.live.lock().unwrap().insert(to.id, c.clone());
                     let me = self.inner.clone();
                     let (peer, rc) = (to.id, c.clone());
+                    me.clone().spawn_datagrams(peer, rc.clone());
                     tokio::spawn(async move { me.read_loop(peer, rc).await });
                     c
                 }
@@ -185,6 +202,26 @@ impl Node {
         self.inner.opened.load(Ordering::Relaxed)
     }
 
+    /// Liga (ou desliga, com `None`) quem recebe os datagramas.
+    pub fn on_datagram(&self, sink: Option<DatagramSink>) {
+        *self.inner.dgram_sink.lock().unwrap() = sink;
+    }
+
+    /// Manda um datagrama pela conexão viva com o amigo; sem conexão, não manda.
+    pub fn send_datagram(&self, peer: &EndpointId, data: Vec<u8>) -> bool {
+        let Some(c) = self.conn(peer) else { return false };
+        let ok = c.send_datagram(data.into()).is_ok();
+        if ok {
+            self.inner.dgram_sent.fetch_add(1, Ordering::Relaxed);
+        }
+        ok
+    }
+
+    /// Datagramas (enviados, recebidos), para os testes.
+    pub fn datagrams(&self) -> (usize, usize) {
+        (self.inner.dgram_sent.load(Ordering::Relaxed), self.inner.dgram_recv.load(Ordering::Relaxed))
+    }
+
     pub async fn shutdown(&self) {
         self.inner.ep.close().await;
     }
@@ -199,6 +236,18 @@ async fn send_on(conn: &Connection, f: &Frame) -> Result<(), SocialError> {
 impl Inner {
     fn slot(&self, peer: EndpointId) -> Slot {
         self.conns.lock().unwrap().entry(peer).or_default().clone()
+    }
+
+    fn spawn_datagrams(self: Arc<Self>, peer: EndpointId, conn: Connection) {
+        tokio::spawn(async move {
+            while let Ok(d) = conn.read_datagram().await {
+                self.dgram_recv.fetch_add(1, Ordering::Relaxed);
+                let sink = self.dgram_sink.lock().unwrap().clone();
+                if let Some(f) = sink {
+                    f(peer, &d);
+                }
+            }
+        });
     }
 
     async fn read_loop(self: Arc<Self>, peer: EndpointId, conn: Connection) {

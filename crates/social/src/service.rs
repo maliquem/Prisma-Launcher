@@ -15,7 +15,7 @@ use crate::SocialError;
 use crate::code::{CODE_TTL, CodeDirectory, FriendCode};
 use crate::identity::Identity;
 use crate::link::FriendLink;
-use crate::node::{Gate, Node, NodeConfig, RelayChoice};
+use crate::node::{Gate, Node, NodeConfig, PathKind, RelayChoice};
 use crate::proto::{Frame, InviteBody, Status};
 use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Message, MessageRow, MsgKind, Store, direct_conv_id};
 
@@ -51,6 +51,28 @@ pub enum SocialEvent {
     ConversationsChanged,
     InviteReady { conv: String, msg_id: String },
     Error { code: String },
+    /// Quem está na chamada (eu primeiro); vazio quando saio.
+    VoiceRoster { conv: String, members: Vec<VoiceMember> },
+    /// Nível de voz de cada um, a cada 100 ms.
+    VoiceLevels { levels: Vec<VoiceLevel> },
+    /// `device` (microfone caiu), `output` (saída caiu) ou `full` (chamada cheia).
+    VoiceError { code: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceMember {
+    pub node_id: String,
+    pub muted: bool,
+    pub path: Option<PathKind>,
+    pub rtt_ms: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceLevel {
+    pub node_id: String,
+    pub level: f32,
 }
 
 pub type Emit = Arc<dyn Fn(SocialEvent) + Send + Sync>;
@@ -97,6 +119,8 @@ pub struct Social {
     state: Mutex<State>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     prisma: Mutex<Option<Arc<dyn PrismaInvites>>>,
+    #[cfg(feature = "voz")]
+    pub(crate) voice: crate::voice::session::Hub,
 }
 
 /// O Prisma visto pelo chat: o Tauri liga na ponte que já existe.
@@ -127,7 +151,12 @@ impl Gate for SocialGate {
                 Frame::Msg { conv, .. }
                 | Frame::Typing { conv }
                 | Frame::GroupMembers { conv, .. }
-                | Frame::GroupLeave { conv },
+                | Frame::GroupLeave { conv }
+                | Frame::VoiceJoin { conv }
+                | Frame::VoiceLeave { conv }
+                | Frame::VoiceRoster { conv, .. }
+                | Frame::VoiceFull { conv }
+                | Frame::VoiceMute { conv, .. },
             ) => self.co_member(conv, peer),
             (_, Frame::Ack { .. }) => {
                 let me = peer.to_string();
@@ -190,6 +219,8 @@ impl Social {
             }),
             tasks: Mutex::default(),
             prisma: Mutex::default(),
+            #[cfg(feature = "voz")]
+            voice: Default::default(),
         });
         let weak = Arc::downgrade(&social);
         let inbox = tokio::spawn(async move {
@@ -268,7 +299,12 @@ impl Social {
         self.node.send(&self.addr_of(id), f).await
     }
 
-    fn fire(&self, e: SocialEvent) {
+    #[cfg(feature = "voz")]
+    pub(crate) fn clock(&self) -> Arc<dyn Clock> {
+        self.clock.clone()
+    }
+
+    pub(crate) fn fire(&self, e: SocialEvent) {
         (self.emit)(e);
     }
 
@@ -391,6 +427,8 @@ impl Social {
     }
 
     pub async fn shutdown(&self) {
+        #[cfg(feature = "voz")]
+        self.voice_leave().await;
         for t in self.tasks.lock().unwrap().drain(..) {
             t.abort();
         }
@@ -513,6 +551,16 @@ impl Social {
                 self.store.remove_friend(&id)?;
                 self.node.disconnect(&peer);
                 self.fire(SocialEvent::FriendsChanged);
+            }
+            #[cfg(feature = "voz")]
+            Frame::VoiceJoin { ref conv }
+            | Frame::VoiceLeave { ref conv }
+            | Frame::VoiceRoster { ref conv, .. }
+            | Frame::VoiceFull { ref conv }
+            | Frame::VoiceMute { ref conv, .. } => {
+                if self.is_member(conv, &peer) {
+                    self.on_voice(peer, frame).await;
+                }
             }
             _ => {}
         }
@@ -685,7 +733,7 @@ impl Social {
     }
 
     /// Os outros membros da conversa.
-    fn others_in(&self, conv: &str) -> Vec<EndpointId> {
+    pub(crate) fn others_in(&self, conv: &str) -> Vec<EndpointId> {
         let me = self.node.id();
         self.store
             .conversation(conv)

@@ -56,6 +56,7 @@ impl From<SocialError> for CommandError {
             SocialError::TooLong => "social_too_long",
             SocialError::NotFound => "not_found",
             SocialError::NotOwner => "social_not_owner",
+            SocialError::Voice(_) => "social_voice",
         };
         err(code, &e.to_string())
     }

@@ -313,7 +313,7 @@ async fn too_long_is_error() {
 }
 
 /// A amigo de B e de C; B e C não são amigos. A cria o grupo e os dois aceitam.
-async fn group3() -> (World, Peer, Peer, Peer, String) {
+pub async fn group3() -> (World, Peer, Peer, Peer, String) {
     let w = World::new();
     let (a, b, c) = (w.peer("Ana").await, w.peer("Bia").await, w.peer("Caio").await);
     friends(&w, &a, &b).await;
