@@ -6,6 +6,7 @@ pub const FRAME: usize = 960;
 
 pub mod codec;
 pub mod device;
+pub mod dsp;
 pub mod jitter;
 pub mod level;
 pub use device::VoiceError;
