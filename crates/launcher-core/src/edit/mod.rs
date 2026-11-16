@@ -149,3 +149,146 @@ pub struct Scripts {
     pub post_start: Script,
     pub post_exit: Script,
 }
+
+/// Ausente: não mexe. `null`: volta ao original. Valor: grava.
+fn double<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
+/// O que a tela manda ao Salvar: só os campos mudados. Listas vêm inteiras.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GameEditPatch {
+    #[serde(default, deserialize_with = "double")]
+    pub name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub sort_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub release_date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub version: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub notes: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub manual: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub user_score: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "double")]
+    pub critic_score: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "double")]
+    pub community_score: Option<Option<i64>>,
+    /// Por campo: `null` volta à fonte; lista (mesmo vazia) é a edição.
+    #[serde(default)]
+    pub terms: Option<HashMap<TermField, Option<Vec<String>>>>,
+    #[serde(default)]
+    pub tags: Option<Vec<String>>,
+    #[serde(default)]
+    pub collections: Option<Vec<i64>>,
+    #[serde(default)]
+    pub hidden: Option<bool>,
+    #[serde(default)]
+    pub favorite: Option<bool>,
+    #[serde(default)]
+    pub hdr: Option<bool>,
+    #[serde(default, deserialize_with = "double")]
+    pub playtime_secs: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "double")]
+    pub session_count: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "double")]
+    pub last_played: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "double")]
+    pub added_at: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "double")]
+    pub install_dir: Option<Option<String>>,
+    /// `Some(None)` desmarca "Substituir estado de instalação".
+    #[serde(default, deserialize_with = "double")]
+    pub installed: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "double")]
+    pub install_size: Option<Option<u64>>,
+    #[serde(default, deserialize_with = "double")]
+    pub launch: Option<Option<LaunchSpec>>,
+    #[serde(default, deserialize_with = "double")]
+    pub pref_text: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double")]
+    pub pref_art: Option<Option<String>>,
+    #[serde(default)]
+    pub include_integration: Option<bool>,
+    #[serde(default)]
+    pub links: Option<Vec<Link>>,
+    #[serde(default)]
+    pub actions: Option<Vec<Action>>,
+    #[serde(default)]
+    pub companions: Option<Vec<Companion>>,
+    #[serde(default)]
+    pub scripts: Option<HashMap<crate::library::Stage, Script>>,
+}
+
+/// Erro de validação de um campo da tela; `field` é o nome em camelCase do patch.
+pub fn invalid(field: &str, message: impl Into<String>) -> crate::CoreError {
+    crate::CoreError::Invalid { field: field.to_string(), message: message.into() }
+}
+
+fn is_http(url: &str) -> bool {
+    let url = url.trim();
+    (url.starts_with("http://") || url.starts_with("https://")) && url.len() > "https://".len()
+}
+
+impl GameEditPatch {
+    /// Confere o que não depende do banco: URLs, caminhos, datas e notas.
+    pub fn validate(&self) -> Result<(), crate::CoreError> {
+        for (field, v) in [
+            ("userScore", self.user_score),
+            ("criticScore", self.critic_score),
+            ("communityScore", self.community_score),
+        ] {
+            if let Some(Some(n)) = v
+                && !(0..=100).contains(&n)
+            {
+                return Err(invalid(field, "0..=100"));
+            }
+        }
+        if let Some(Some(d)) = &self.release_date
+            && parse_iso_date(d).is_none()
+        {
+            return Err(invalid("releaseDate", "AAAA-MM-DD"));
+        }
+        for (field, v) in [("playtimeSecs", self.playtime_secs), ("sessionCount", self.session_count)] {
+            if let Some(Some(n)) = v
+                && n < 0
+            {
+                return Err(invalid(field, ">= 0"));
+            }
+        }
+        if let Some(Some(n)) = &self.name
+            && n.trim().is_empty()
+        {
+            return Err(invalid("name", "empty"));
+        }
+        for l in self.links.iter().flatten() {
+            if !is_http(&l.url) || l.name.trim().is_empty() {
+                return Err(invalid("links", format!("invalid link {}", l.url)));
+            }
+        }
+        for a in self.actions.iter().flatten() {
+            let bad_url = a.kind == crate::library::ActionKind::Url && !a.path.contains("://");
+            if a.path.trim().is_empty() || a.name.trim().is_empty() || bad_url {
+                return Err(invalid("actions", "empty path or name"));
+            }
+        }
+        if self.companions.iter().flatten().any(|c| c.path.trim().is_empty()) {
+            return Err(invalid("companions", "empty path"));
+        }
+        for (f, names) in self.terms.iter().flatten() {
+            if f.single() && names.as_ref().is_some_and(|n| n.len() > 1) {
+                return Err(invalid("terms", format!("{} takes one value", f.as_str())));
+            }
+        }
+        Ok(())
+    }
+}

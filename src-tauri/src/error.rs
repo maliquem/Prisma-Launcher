@@ -21,6 +21,7 @@ impl From<CoreError> for CommandError {
                 PrismaError::Unavailable | PrismaError::NoGame | PrismaError::NoExe,
             ) => json!({}),
             CoreError::Prisma(PrismaError::Failed(reason)) => json!({ "reason": reason }),
+            CoreError::Invalid { field, message } => json!({ "field": field, "message": message }),
             other => json!({ "message": other.to_string() }),
         };
         CommandError {

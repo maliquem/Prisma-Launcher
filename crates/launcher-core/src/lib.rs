@@ -101,6 +101,8 @@ pub enum CoreError {
     Credentials(String),
     #[error("{0}")]
     Prisma(PrismaError),
+    #[error("invalid {field}: {message}")]
+    Invalid { field: String, message: String },
 }
 
 impl CoreError {
@@ -116,6 +118,7 @@ impl CoreError {
             CoreError::Prisma(PrismaError::Failed(_)) => "prisma_failed",
             CoreError::Prisma(PrismaError::NoGame) => "prisma_no_game",
             CoreError::Prisma(PrismaError::NoExe) => "prisma_no_exe",
+            CoreError::Invalid { .. } => "invalid_field",
         }
     }
 
@@ -438,6 +441,58 @@ const TEXT_PROVIDERS: [&str; 3] = ["igdb", "steam", "gog"];
 const ART_PROVIDERS: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
 
 /// Só as chaves conhecidas, e para cada uma só valores que a biblioteca sabe usar.
+/// Os overrides de um patch: `(campo do patch, chave, valor)`. `Some(None)` apaga a chave.
+type OverrideEdit = (&'static str, &'static str, Option<Option<String>>);
+
+fn edit_overrides(p: &edit::GameEditPatch, now: i64) -> Result<Vec<OverrideEdit>, CoreError> {
+    let text = |v: &Option<Option<String>>| {
+        v.as_ref()
+            .map(|o| o.as_ref().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+    };
+    let num = |v: Option<Option<i64>>| v.map(|o| o.map(|n| n.to_string()));
+    let bit = |b: bool| if b { "1".to_string() } else { "0".to_string() };
+    let stat = |v: Option<Option<i64>>, key: &str| {
+        v.map(|o| o.map(|n| serde_json::json!({ key: n, "since": now }).to_string()))
+    };
+    let launch = match &p.launch {
+        Some(Some(spec)) => Some(Some(
+            serde_json::to_string(spec).map_err(|e| edit::invalid("launch", e.to_string()))?,
+        )),
+        Some(None) => Some(None),
+        None => None,
+    };
+    let mut ov: Vec<OverrideEdit> = vec![
+        ("name", "name", text(&p.name)),
+        ("sortName", "sort_name", text(&p.sort_name)),
+        ("releaseDate", "release_date", text(&p.release_date)),
+        ("description", "description", text(&p.description)),
+        ("version", "version", text(&p.version)),
+        ("notes", "notes", p.notes.clone().map(|o| o.filter(|s| !s.trim().is_empty()))),
+        ("manual", "manual", text(&p.manual)),
+        ("installDir", "install_dir", text(&p.install_dir)),
+        ("userScore", "user_score", num(p.user_score)),
+        ("criticScore", "critic_score", num(p.critic_score)),
+        ("communityScore", "community_score", num(p.community_score)),
+        ("addedAt", "added_at", num(p.added_at)),
+        ("installSize", "install_size", p.install_size.map(|o| o.map(|n| n.to_string()))),
+        ("installed", "installed", p.installed.map(|o| o.map(bit))),
+        ("launch", "launch", launch),
+        ("prefText", "pref.text", p.pref_text.clone()),
+        ("prefArt", "pref.art", p.pref_art.clone()),
+        ("playtimeSecs", "stats.playtime", stat(p.playtime_secs, "secs")),
+        ("sessionCount", "stats.sessions", stat(p.session_count, "count")),
+        ("lastPlayed", "stats.last_played", stat(p.last_played, "at")),
+    ];
+    // Desligado é o padrão do HDR; ligado é o padrão das ações da loja.
+    if let Some(b) = p.hdr {
+        ov.push(("hdr", "hdr", Some(b.then(|| bit(true)))));
+    }
+    if let Some(b) = p.include_integration {
+        ov.push(("includeIntegration", "actions.include_integration", Some((!b).then(|| bit(false)))));
+    }
+    Ok(ov)
+}
+
 fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
     let invalid = |msg: String| Err(CoreError::InvalidArgument(msg));
     let Some(v) = value else {
@@ -1140,6 +1195,86 @@ impl Core {
             Some(e) => (e.count + Sessions::count_since(&self.db, id, e.since)?, measured),
             None => (measured, measured),
         })
+    }
+
+    /// Grava a edição numa transação só. Um campo inválido devolve `CoreError::Invalid` e
+    /// nada é gravado. Patch vazio não toca nem em `modified_at`.
+    pub fn save_game_edit(&self, id: i64, patch: edit::GameEditPatch) -> Result<(), CoreError> {
+        use library::{Actions, Companions, Links, Scripts, Terms};
+        self.game(id)?;
+        if patch == edit::GameEditPatch::default() {
+            return Ok(());
+        }
+        patch.validate()?;
+        let now = self.clock.now();
+        let ov = edit_overrides(&patch, now)?;
+        for (field, key, v) in &ov {
+            if let Some(v) = v {
+                check_override(key, v.as_deref()).map_err(|e| edit::invalid(field, e.to_string()))?;
+            }
+        }
+        self.db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            for (_, key, v) in &ov {
+                if let Some(v) = v {
+                    Games::set_override_in(&tx, id, key, v.as_deref())?;
+                }
+            }
+            for (field, names) in patch.terms.iter().flatten() {
+                Terms::set(&tx, id, *field, names.as_deref().unwrap_or_default())?;
+                let marker = format!("terms.{}", field.as_str());
+                Games::set_override_in(&tx, id, &marker, names.as_ref().map(|_| "1"))?;
+            }
+            if let Some(tags) = &patch.tags {
+                tx.execute("DELETE FROM game_tags WHERE game_id = ?1", [id])?;
+                for t in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+                    tx.execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", [t])?;
+                    tx.execute(
+                        "INSERT OR IGNORE INTO game_tags (game_id, tag_id) SELECT ?1, id FROM tags WHERE name = ?2",
+                        rusqlite::params![id, t],
+                    )?;
+                }
+                tx.execute(
+                    "DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM game_tags WHERE tag_id = tags.id)",
+                    [],
+                )?;
+            }
+            if let Some(cols) = &patch.collections {
+                tx.execute("DELETE FROM collection_games WHERE game_id = ?1", [id])?;
+                for col in cols {
+                    tx.execute(
+                        "INSERT OR IGNORE INTO collection_games (collection_id, game_id)
+                         SELECT id, ?2 FROM collections WHERE id = ?1",
+                        rusqlite::params![col, id],
+                    )?;
+                }
+            }
+            if let Some(h) = patch.hidden {
+                tx.execute("UPDATE games SET hidden = ?2 WHERE id = ?1", rusqlite::params![id, h])?;
+            }
+            if let Some(f) = patch.favorite {
+                tx.execute("UPDATE games SET favorite = ?2 WHERE id = ?1", rusqlite::params![id, f])?;
+            }
+            if let Some(l) = &patch.links {
+                Links::replace(&tx, id, l)?;
+            }
+            if let Some(a) = &patch.actions {
+                Actions::replace(&tx, id, a)?;
+            }
+            if let Some(cmp) = &patch.companions {
+                Companions::replace(&tx, id, cmp)?;
+            }
+            for (stage, script) in patch.scripts.iter().flatten() {
+                Scripts::set(&tx, id, *stage, &script.body, script.run_global)?;
+            }
+            tx.execute("UPDATE games SET modified_at = ?2 WHERE id = ?1", rusqlite::params![id, now])?;
+            tx.commit()
+        })?;
+        Ok(())
+    }
+
+    pub fn list_terms(&self, field: library::TermField) -> Result<Vec<String>, CoreError> {
+        Ok(self.db.with(|c| library::Terms::suggest(c, field))?)
     }
 
     /// Tudo o que a tela "Editar jogo" mostra: o valor da fonte e o editado de cada campo.

@@ -1903,3 +1903,70 @@ fn sort_name_defaults_to_name() {
     Games::set_override(&f.core.db, id, "sort_name", Some("Um")).unwrap();
     assert_eq!(f.core.list_games().unwrap()[0].sort_name, "Um");
 }
+
+fn patch(json: serde_json::Value) -> edit::GameEditPatch {
+    serde_json::from_value(json).unwrap()
+}
+
+#[test]
+fn empty_patch_changes_nothing() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core.save_game_edit(id, patch(serde_json::json!({}))).unwrap();
+    assert_eq!(Games::modified_at(&f.core.db, id).unwrap(), None);
+}
+
+#[test]
+fn null_reverts_the_edit_and_stamps_modified_at() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core.save_game_edit(id, patch(serde_json::json!({ "name": "Outro", "userScore": 80 }))).unwrap();
+    assert_eq!(f.core.game_detail(id).unwrap().game.name, "Outro");
+    assert_eq!(Games::modified_at(&f.core.db, id).unwrap(), Some(1_000));
+    f.core.save_game_edit(id, patch(serde_json::json!({ "name": null }))).unwrap();
+    assert_eq!(f.core.game_detail(id).unwrap().game.name, "Game 1");
+    let e = f.core.game_edit(id).unwrap();
+    assert_eq!(e.general.user_score.edited, Some(80));
+}
+
+#[test]
+fn invalid_link_writes_nothing() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let r = f.core.save_game_edit(
+        id,
+        patch(serde_json::json!({ "name": "Outro", "links": [{ "name": "x", "url": "ftp://a" }] })),
+    );
+    match r {
+        Err(CoreError::Invalid { field, .. }) => assert_eq!(field, "links"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(f.core.game_detail(id).unwrap().game.name, "Game 1");
+    assert_eq!(Games::modified_at(&f.core.db, id).unwrap(), None);
+    let r = f.core.save_game_edit(id, patch(serde_json::json!({ "criticScore": 101 })));
+    assert_eq!(code(r), "invalid_field");
+}
+
+#[test]
+fn favorite_hidden_and_terms_write_their_places() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core
+        .save_game_edit(
+            id,
+            patch(serde_json::json!({
+                "favorite": true, "hidden": true,
+                "terms": { "genres": ["RPG"], "completion": ["Jogando"] },
+                "tags": ["a", "b"]
+            })),
+        )
+        .unwrap();
+    let g = f.core.game_detail(id).unwrap().game;
+    assert!(g.favorite && g.hidden);
+    let e = f.core.game_edit(id).unwrap();
+    let genres = &e.general.terms[&library::TermField::Genres];
+    assert_eq!(genres.edited.as_deref(), Some(&["RPG".to_string()][..]));
+    assert!(f.core.list_terms(library::TermField::Completion).unwrap().contains(&"Jogando".to_string()));
+    let r = f.core.save_game_edit(id, patch(serde_json::json!({ "terms": { "completion": ["A", "B"] } })));
+    assert_eq!(code(r), "invalid_field");
+}

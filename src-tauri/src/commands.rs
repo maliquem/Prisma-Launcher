@@ -207,6 +207,31 @@ pub async fn set_override(
 }
 
 #[tauri::command]
+pub async fn get_game_edit(
+    state: State<'_, AppState>,
+    id: i64,
+) -> CmdResult<launcher_core::edit::GameEdit> {
+    Ok(state.core.game_edit(id)?)
+}
+
+#[tauri::command]
+pub async fn save_game_edit(
+    state: State<'_, AppState>,
+    id: i64,
+    patch: launcher_core::edit::GameEditPatch,
+) -> CmdResult<()> {
+    Ok(state.core.save_game_edit(id, patch)?)
+}
+
+#[tauri::command]
+pub async fn list_terms(
+    state: State<'_, AppState>,
+    field: launcher_core::library::TermField,
+) -> CmdResult<Vec<String>> {
+    Ok(state.core.list_terms(field)?)
+}
+
+#[tauri::command]
 pub async fn add_manual_game(
     state: State<'_, AppState>,
     exe: String,
