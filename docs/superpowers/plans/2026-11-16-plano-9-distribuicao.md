@@ -93,6 +93,21 @@ spec (seção "Resultado").
 - [ ] Teste vitest com eventos falsos. `tradutor` para o `en.json`.
 - [ ] `npx vitest run src/desktop`, commit "rodapé: progresso das conquistas".
 
+### Task 3b: Aba Conquistas
+
+**Files:** `crates/launcher-core/src/achievements/mod.rs` (consulta dos destaques), `lib.rs`
+(`Core::achievement_highlights`), `src-tauri/src/commands.rs`, `src/data/api.ts`, `src/data/types.ts`,
+`src/desktop/TopBar.tsx`, `src/desktop/Shell.tsx`, `src/desktop/achievements/{AchievementsPage,GameAchievements}.tsx`
+(+ testes, css com os tokens do Plano 5), i18n.
+
+- [ ] `achievement_highlights(limit)` → `{ recent: [...], rarest: [...] }`, cada item com `gameId`, nome do
+  jogo, `apiName`, nome, ícone, `rarity`, `unlockedAt`. Teste com banco em memória.
+- [ ] Item "Conquistas" na barra do alto que troca a área principal pela página (não é filtro da biblioteca).
+- [ ] Página: totais, últimas, mais raras, lista com filtros e ordem; clique abre a lista do jogo com Voltar
+  e Abrir a página do jogo. Reaproveitar o componente de conquistas da página do jogo.
+- [ ] Atualiza com `achievementsUpdated`. Testes vitest com API falsa. `tradutor`.
+- [ ] Commit "aba Conquistas com todas as lojas".
+
 ### Task 4: Detecção das lojas
 
 **Files:** `crates/launcher-core/src/sources/mod.rs` (função `detect_stores`), `lib.rs`

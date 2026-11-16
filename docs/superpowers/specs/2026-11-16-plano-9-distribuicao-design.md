@@ -143,6 +143,24 @@ das seções 1 a 6. O que a autora marcar como falho vira correção neste plano
 Ficam fora (já têm plano próprio): conquistas do GOG, da Epic e RetroAchievements (depois da v1), ROMs e
 emuladores (Plano 12), How Long to Beat (Plano 17), tamanho no disco e notícias.
 
+## 8. Aba Conquistas
+
+Pedido da autora em 2026-11-16, durante a execução. Uma aba nova na barra do alto, ao lado de Biblioteca,
+Recentes e Favoritos (a aba Social do Plano 10 entra ao lado dela), que junta as conquistas de todas as lojas.
+Hoje só a Steam traz conquistas; GOG, Epic e RetroAchievements entram depois pela mesma tabela
+`achievements`, sem mudar a aba.
+
+- **Topo:** totais (conquistas desbloqueadas, jogos com 100% e a média de conclusão dos jogos com conquistas).
+- **Últimas desbloqueadas:** faixa com as mais recentes de todos os jogos (ícone, nome, jogo, data).
+- **Mais raras:** as desbloqueadas com a menor porcentagem global.
+- **Jogos:** lista com capa, nome, loja, barra de progresso e `x/y`; filtros **Todos**, **100%**,
+  **Em andamento** e **Nenhuma**; ordem por porcentagem, nome ou última conquista.
+- **Clique num jogo:** a lista completa das conquistas daquele jogo dentro da própria aba (o mesmo componente
+  da página do jogo), com **Voltar** e **Abrir a página do jogo**.
+- Núcleo: um comando `achievement_highlights` devolve as últimas e as mais raras de uma vez (uma consulta
+  cada, com nome do jogo). Totais e lista saem de `list_games`, que já traz `achievements { unlocked, total }`.
+- Na tela cheia, a aba fica para depois.
+
 ## Fora do escopo
 
 - Teste de controle e escolha de ícones na boas-vindas.
