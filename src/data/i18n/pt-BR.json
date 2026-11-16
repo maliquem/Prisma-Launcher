@@ -400,5 +400,6 @@
   "prisma.enableAsk": "Você quer habilitar as opções do Prisma para este jogo?",
   "prisma.enable": "Habilitar",
   "prisma.enablePick": "Qual é o executável do jogo?",
-  "prisma.enableNone": "Não achei o executável na pasta do jogo. Abra o jogo uma vez pelo launcher."
+  "prisma.enableNone": "Não achei o executável na pasta do jogo. Abra o jogo uma vez pelo launcher.",
+  "tv.pad": "Controle {name}"
 }

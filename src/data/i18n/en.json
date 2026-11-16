@@ -400,5 +400,6 @@
   "prisma.enableAsk": "Do you want to enable Prisma options for this game?",
   "prisma.enable": "Enable",
   "prisma.enablePick": "Which one is the game's executable?",
-  "prisma.enableNone": "Couldn't find the executable in the game's folder. Open the game once from the launcher."
+  "prisma.enableNone": "Couldn't find the executable in the game's folder. Open the game once from the launcher.",
+  "tv.pad": "{name} controller"
 }
