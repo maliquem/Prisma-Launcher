@@ -16,42 +16,19 @@
   overflow: hidden;
   color: var(--text);
   font-family: var(--font-sans);
-  /* Respiração do anel de foco: ciclo contínuo, não transição. */
-  --tv-breathe: 2.6s;
+  /* Foco: brilho e leve aumento, sem contorno. */
+  --tv-glow: 0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent),
+    0 0 36px color-mix(in oklab, var(--primary) 45%, transparent);
+}
+/* O palco foi desenhado com border-box: largura declarada inclui o padding. */
+.tv-stage,
+.tv-stage *,
+.tv-stage *::before,
+.tv-stage *::after {
+  box-sizing: border-box;
 }
 .tv-focus-root {
   display: contents;
-}
-
-/* Anel de foco */
-.tv-ring {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 70;
-  pointer-events: none;
-  border: 3px solid var(--primary);
-  border-radius: var(--rr, 8px);
-  opacity: 0;
-  transition:
-    var(--tx-color),
-    border-radius var(--duration-fast) var(--ease-smooth-out),
-    opacity var(--duration-quick) var(--ease-out),
-    border-width var(--duration-quick) var(--ease-out);
-  animation: tv-breathe var(--tv-breathe) var(--ease-in-out) infinite;
-}
-.tv-ring.vis {
-  opacity: 1;
-}
-.tv-ring.bar {
-  border-width: 0;
-  background: var(--primary);
-  border-radius: 3px;
-}
-@keyframes tv-breathe {
-  50% {
-    border-color: color-mix(in oklab, var(--primary) 70%, #fff);
-  }
 }
 
 /* Barra de dicas */
@@ -153,7 +130,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tv-ring,
   .tv-hint,
   .tv-who,
   .tv-gl {
@@ -175,6 +151,10 @@
   color: var(--text-2);
   border-radius: 8px;
   cursor: pointer;
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-smooth-out),
+    box-shadow var(--duration-fast) var(--ease-smooth-out);
 }
 .tv-opt:last-child {
   border-bottom: 0;
@@ -187,7 +167,10 @@
 }
 .tv-opt.is-f {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-2);
+  border-bottom-color: transparent;
+  box-shadow: var(--tv-glow);
+  transform: scale(1.015);
 }
 .tv-opt.off {
   opacity: 0.5;
@@ -262,8 +245,9 @@
 }
 .tv-kb button.is-f {
   color: var(--text);
-  transform: scale(1.06);
+  transform: scale(1.08);
   background: var(--surface-2);
+  box-shadow: var(--tv-glow);
 }
 
 /* Telas */
@@ -350,7 +334,8 @@
   cursor: pointer;
   transition:
     var(--tx-color),
-    transform var(--duration-fast) var(--ease-smooth-out);
+    transform var(--duration-fast) var(--ease-smooth-out),
+    box-shadow var(--duration-fast) var(--ease-smooth-out);
 }
 .tv-pill.full {
   background: var(--primary);
@@ -358,7 +343,9 @@
   color: #0b0d10;
 }
 .tv-pill.is-f {
-  transform: scale(1.05);
+  transform: scale(1.06);
+  border-color: var(--primary);
+  box-shadow: var(--tv-glow);
 }
 
 /* Herói */
@@ -452,6 +439,12 @@
 .tv-home.deep .tv-rows {
   top: 392px;
 }
+/* Folga no fim: a última fileira também sobe até o topo, sob o herói. */
+.tv-rows::after {
+  content: "";
+  display: block;
+  height: 100%;
+}
 .tv-row {
   padding-top: 18px;
 }
@@ -480,7 +473,8 @@
   background: var(--surface-2);
   transition:
     var(--tx-color),
-    transform var(--duration-glide) var(--ease-smooth-out);
+    transform var(--duration-glide) var(--ease-smooth-out),
+    box-shadow var(--duration-glide) var(--ease-smooth-out);
 }
 .tv-cover.wide {
   aspect-ratio: 16 / 9;
@@ -501,7 +495,8 @@
   letter-spacing: 0.06em;
 }
 .tv-card.is-f .tv-cover {
-  transform: scale(1.06);
+  transform: scale(1.08);
+  box-shadow: var(--tv-glow);
 }
 .tv-cn {
   font-size: 20px;
@@ -699,13 +694,28 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 16px 0;
+  padding: 16px;
   border-bottom: 1px solid var(--line);
   font-size: 21px;
   opacity: 0.55;
 }
 .tv-ach.got {
   opacity: 1;
+}
+.tv-ach {
+  border-radius: 10px;
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-smooth-out),
+    box-shadow var(--duration-fast) var(--ease-smooth-out),
+    opacity var(--duration-fast) var(--ease-smooth-out);
+}
+.tv-ach.is-f {
+  opacity: 1;
+  background: var(--surface-2);
+  border-bottom-color: transparent;
+  box-shadow: var(--tv-glow);
+  transform: scale(1.04);
 }
 .tv-bd {
   width: 64px;

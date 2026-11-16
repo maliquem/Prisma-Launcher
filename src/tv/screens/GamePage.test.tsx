@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AchievementsView, GameDetail } from "../../data/types";
@@ -16,6 +16,8 @@ vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1", caps: ["options"] })),
   prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: false, exeKnown: false, game: null })),
   prismaSet: vi.fn(async () => ({ on: null, level: null })),
+  prismaExeCandidates: vi.fn(async () => ["C:/Jogos/X/Jogo.exe", "C:/Jogos/X/Launcher.exe"]),
+  prismaSetExe: vi.fn(async () => {}),
 }));
 vi.mock("../../data/assets", () => ({
   assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
@@ -91,6 +93,7 @@ describe("GamePage", () => {
     mount();
     await screen.findByRole("heading", { name: "Breath of Fire IV" });
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    await screen.findByText("Habilitar");
     act(() => void focus.act("details"));
     const first = document.querySelector("#tv-opts .tv-opt");
     expect(first).toBeTruthy();
@@ -110,6 +113,15 @@ describe("GamePage", () => {
     await waitFor(() => expect(focus.focused?.textContent).toContain("Jogar"));
     act(() => void focus.act("right"));
     expect(focus.focused?.textContent).toBe("Editar jogo");
+  });
+
+  test("sem o exe do jogo: Habilitar, escolher o exe e as opções passam a valer", async () => {
+    mount();
+    const enable = (await screen.findByText("Habilitar")).closest<HTMLElement>("[data-f]")!;
+    fireEvent.click(enable);
+    await screen.findByText("Jogo.exe");
+    fireEvent.click(screen.getByText("Habilitar").closest<HTMLElement>("[data-f]")!);
+    await waitFor(() => expect(api.prismaSetExe).toHaveBeenCalledWith(7, "C:/Jogos/X/Jogo.exe"));
   });
 
   test("B volta", async () => {

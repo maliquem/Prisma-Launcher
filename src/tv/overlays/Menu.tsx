@@ -13,7 +13,7 @@ function Item({ label, i, onPress }: { label: string; i: number; onPress(): void
     return true;
   });
   return (
-    <li ref={ref} data-f data-ring="bar" style={{ "--k": i } as React.CSSProperties} onClick={onPress}>
+    <li ref={ref} data-f style={{ "--k": i } as React.CSSProperties} onClick={onPress}>
       {label}
     </li>
   );

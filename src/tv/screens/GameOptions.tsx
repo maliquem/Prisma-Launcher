@@ -1,12 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { usePrisma, usePrismaOptions } from "../../data/queries";
 import type { FpsLimit, GameOption, GameOptions as Opts, PrismaOptions } from "../../data/types";
+import { enableGameOptions } from "../../desktop/game/PrismaBar";
 import { useToast } from "../../ui/Toast";
 import { OptionRow } from "../ui/OptionRow";
+import { ActionRow } from "./Settings";
 
 const FPS = ["off", "auto", "30", "60", "120", "144"];
 const VOLUMES = ["none", "40", "60", "80", "100"];
@@ -28,6 +31,64 @@ const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "full
   audioOutId: "",
 };
 
+/**
+ * Jogo cujo exe o launcher não conhece (aberto pela Steam e nunca visto rodando): as opções ficam
+ * desligadas até ela habilitar. Como no desktop: o exe sai da pasta do jogo; com mais de um, ela escolhe.
+ */
+function Enable({ gameId, onDone }: { gameId: number; onDone(): void }) {
+  const t = useT();
+  const toast = useToast();
+  const [list, setList] = useState<string[] | null>(null);
+  const [pick, setPick] = useState("");
+  const [busy, setBusy] = useState(false);
+  const file = (p: string) => p.split(/[\/]/).pop() ?? p;
+
+  async function run(f: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      toast.show(errorText(e), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const enable = (exe: string) => run(async () => {
+    await enableGameOptions(gameId, exe);
+    onDone();
+  });
+  const start = () => run(async () => {
+    const found = await api.prismaExeCandidates(gameId);
+    if (found.length === 1) {
+      await enableGameOptions(gameId, found[0]);
+      return onDone();
+    }
+    setList(found);
+    setPick(found[0] ?? "");
+  });
+
+  if (list?.length === 0) return <p className="tv-note">{t("prisma.enableNone")}</p>;
+  return (
+    <>
+      {list && (
+        <OptionRow
+          kind="cycle"
+          label={t("prisma.enablePick")}
+          value={pick}
+          options={list.map((p) => ({ value: p, label: file(p) }))}
+          onChange={setPick}
+        />
+      )}
+      <ActionRow
+        label={t("prisma.enable")}
+        hint={list ? undefined : t("prisma.enableAsk")}
+        onPress={() => void (list ? enable(pick) : start())}
+      />
+    </>
+  );
+}
+
 /** Opções do Prisma para este jogo, as mesmas da barra do desktop, como linhas de controle. */
 export function GameOptions({ gameId }: { gameId: number }) {
   const t = useT();
@@ -39,13 +100,9 @@ export function GameOptions({ gameId }: { gameId: number }) {
   const g = opts?.game ?? null;
   const v = g ?? EMPTY;
   const off = !g;
-  const note = !connected
-    ? t("tv.options.needsPrisma")
-    : opts && !g
-      ? opts.exeKnown
-        ? t("prisma.needsUpdate")
-        : t("prisma.needsExe")
-      : null;
+  // Sem o exe, ela habilita aqui (como na barra do desktop); sem a capacidade, falta atualizar o Prisma.
+  const canEnable = connected && !!opts && !opts.exeKnown && !!prisma?.caps.includes("options");
+  const note = !connected ? t("tv.options.needsPrisma") : opts && !g && !canEnable ? t("prisma.needsUpdate") : null;
 
   const qk = [...keys.prismaOptions, gameId];
   async function set(value: GameOption, patch: Partial<Opts>) {
@@ -70,6 +127,9 @@ export function GameOptions({ gameId }: { gameId: number }) {
   return (
     <div className="tv-panel tv-opts">
       {note && <p className="tv-note">{note}</p>}
+      {canEnable && (
+        <Enable gameId={gameId} onDone={() => void qc.invalidateQueries({ queryKey: qk })} />
+      )}
       <OptionRow
         kind="cycle"
         label={t("tv.opt.meter")}

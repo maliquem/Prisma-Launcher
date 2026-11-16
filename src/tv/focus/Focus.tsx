@@ -34,6 +34,17 @@ const visible = (el: Element) => {
 const candidates = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>("[data-f]")].filter((e) => !e.closest("[inert]") && visible(e));
 
+/** Dentro da área visível de cada contêiner rolável acima dele (o que foi rolado para fora não conta). */
+const inView = (el: HTMLElement) => {
+  const r = el.getBoundingClientRect();
+  for (let c = el.parentElement?.closest<HTMLElement>("[data-sx],[data-sy]"); c; c = c.parentElement?.closest<HTMLElement>("[data-sx],[data-sy]")) {
+    const cr = c.getBoundingClientRect();
+    if (cr.width === 0 && cr.height === 0) continue;
+    if (r.right <= cr.left || r.left >= cr.right || r.bottom <= cr.top || r.top >= cr.bottom) return false;
+  }
+  return true;
+};
+
 /** Escala do palco (o `Stage` marca `data-stage`), para converter pixels de tela em CSS. */
 function stageScale(el: Element): number {
   const s = el.closest("[data-stage]");
@@ -42,7 +53,10 @@ function stageScale(el: Element): number {
   return w > 0 ? w / 1920 : 1;
 }
 
-/** Rola os contêineres `[data-sx]`/`[data-sy]` até `el` caber com a margem `data-pad`. */
+/**
+ * Rola os contêineres `[data-sx]`/`[data-sy]` até `el` caber com a margem `data-pad`.
+ * `data-sy="center"` centraliza; `data-sy="start"` põe o topo do bloco `[data-snap]` de `el` no topo.
+ */
 export function reveal(el: HTMLElement) {
   const k = stageScale(el);
   const r = el.getBoundingClientRect();
@@ -59,6 +73,7 @@ export function reveal(el: HTMLElement) {
       else if (r.right > cr.right - p) dx = r.right - cr.right + p;
     }
     if (sy === "center") dy = r.top + r.height / 2 - (cr.top + cr.height / 2);
+    else if (sy === "start") dy = (el.closest("[data-snap]") ?? el).getBoundingClientRect().top - cr.top - p;
     else if (sy !== undefined) {
       if (r.top < cr.top + p) dy = r.top - cr.top - p;
       else if (r.bottom > cr.bottom - p) dy = r.bottom - cr.bottom + p;
@@ -112,10 +127,19 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         setFocus(all[0]);
         return !!all[0];
       }
-      const i = pickNext(box(cur.current), all.map(box), d);
-      if (i === null) return false;
-      setFocus(all[i]);
-      return true;
+      const from = box(cur.current);
+      // Primeiro, a ordem do contêiner que rola nesse eixo (fileiras, blocos), mesmo o que está
+      // rolado para fora; só sem vizinho ali vale o resto da tela, e só o que está à vista.
+      const axis = d === "up" || d === "down" ? "[data-sy]" : "[data-sx]";
+      const scroller = cur.current.parentElement?.closest(axis);
+      const pools = scroller ? [all.filter((e) => scroller.contains(e)), all.filter(inView)] : [all.filter(inView)];
+      for (const pool of pools) {
+        const i = pickNext(from, pool.map(box), d);
+        if (i === null) continue;
+        setFocus(pool[i]);
+        return true;
+      }
+      return false;
     },
     [setFocus],
   );

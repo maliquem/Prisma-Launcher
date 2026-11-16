@@ -84,6 +84,16 @@ function Gate({ ok, note, children }: { ok: boolean; note: string | null; childr
   );
 }
 
+/** Grava o exe do jogo no Prisma e põe o jogo nas listas dele com o que já valia. */
+export async function enableGameOptions(gameId: number, exe: string) {
+  await api.prismaSetExe(gameId, exe);
+  const g = (await api.prismaOptions(gameId)).game;
+  if (!g) return;
+  const join: GameOption[] = [{ fullscreenizer: g.fullscreenizer }, { meter: g.meter }, { audio_out: g.audioOutId }];
+  // Cada lista é um pedido; uma que falhe (Prisma sem a capacidade) não impede as outras.
+  await Promise.allSettled(join.map((value) => api.prismaSet(gameId, { key: "game", value })));
+}
+
 /**
  * O launcher ainda não sabe o exe do jogo (aberto pela Steam e nunca visto rodando): pergunta se
  * ela quer habilitar as opções dele. O exe sai da pasta do jogo; com mais de um candidato, ela
@@ -100,17 +110,7 @@ function EnableGame({ gameId, onDone }: { gameId: number; onDone: () => void }) 
   async function enable(exe: string) {
     setBusy(true);
     try {
-      await api.prismaSetExe(gameId, exe);
-      const g = (await api.prismaOptions(gameId)).game;
-      if (g) {
-        const join: GameOption[] = [
-          { fullscreenizer: g.fullscreenizer },
-          { meter: g.meter },
-          { audio_out: g.audioOutId },
-        ];
-        // Cada lista é um pedido; uma que falhe (Prisma sem a capacidade) não impede as outras.
-        await Promise.allSettled(join.map((value) => api.prismaSet(gameId, { key: "game", value })));
-      }
+      await enableGameOptions(gameId, exe);
       onDone();
     } catch (e) {
       toast.show(errorText(e), { tone: "error" });

@@ -9,8 +9,9 @@ beforeEach(() => {
     const el = this as HTMLElement;
     const x = Number(el.dataset.x ?? 0),
       y = Number(el.dataset.y ?? 0);
-    const w = el.dataset.x === undefined ? 0 : 100;
-    return { left: x, top: y, right: x + w, bottom: y + w, width: w, height: w, x, y, toJSON() {} } as DOMRect;
+    const w = el.dataset.x === undefined ? 0 : Number(el.dataset.w ?? 100);
+    const h = el.dataset.x === undefined ? 0 : Number(el.dataset.h ?? w);
+    return { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h, x, y, toJSON() {} } as DOMRect;
   });
 });
 afterEach(() => vi.restoreAllMocks());
@@ -72,6 +73,69 @@ describe("foco", () => {
     expect(api.focused?.textContent).toBe("O2");
     act(() => screen.getByText("O1").click());
     expect(api.focused?.textContent).toBe("B1");
+  });
+
+  test("cima vai à fileira de cima do mesmo contêiner, mesmo rolada para fora", () => {
+    render(
+      <FocusProvider>
+        <Grab />
+        <button data-f data-x={0} data-y={200}>
+          herói
+        </button>
+        <div data-sy data-x={0} data-y={400} data-w={1000} data-h={300}>
+          <button data-f data-x={0} data-y={50}>
+            fileira 1
+          </button>
+          <button data-f data-x={0} data-y={450}>
+            fileira 2
+          </button>
+        </div>
+      </FocusProvider>,
+    );
+    act(() => api.setFocus(screen.getByText("fileira 2")));
+    act(() => void api.move("up"));
+    expect(api.focused?.textContent).toBe("fileira 1");
+  });
+
+  test("de fora do contêiner, item rolado para fora da vista não recebe foco", () => {
+    render(
+      <FocusProvider>
+        <Grab />
+        <button data-f data-x={0} data-y={150}>
+          herói
+        </button>
+        <div data-sy data-x={0} data-y={400} data-w={1000} data-h={300}>
+          <button data-f data-x={0} data-y={300}>
+            fileira 1
+          </button>
+          <button data-f data-x={0} data-y={450}>
+            fileira 2
+          </button>
+        </div>
+      </FocusProvider>,
+    );
+    act(() => api.setFocus(screen.getByText("herói")));
+    act(() => void api.move("down"));
+    expect(api.focused?.textContent).toBe("fileira 2");
+  });
+
+  test('data-sy="start" leva o topo da fileira (data-snap) ao topo do contêiner', () => {
+    render(
+      <FocusProvider>
+        <Grab />
+        <div data-testid="rows" data-sy="start" data-pad="0" data-x={0} data-y={400} data-w={1000} data-h={300}>
+          <section data-snap data-x={0} data-y={800} data-w={1000} data-h={200}>
+            <button data-f data-x={0} data-y={830}>
+              cartão
+            </button>
+          </section>
+        </div>
+      </FocusProvider>,
+    );
+    const rows = screen.getByTestId("rows");
+    rows.scrollBy = vi.fn();
+    act(() => api.setFocus(screen.getByText("cartão")));
+    expect(rows.scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: 400 }));
   });
 
   test("foco removido vai para o vizinho", async () => {

@@ -84,7 +84,7 @@ function RowView({
   children: React.ReactNode;
 }) {
   return (
-    <section className="tv-row" aria-label={label}>
+    <section className="tv-row" data-snap aria-label={label}>
       <div className="tv-lbl">
         <b>{pad(index + 1)}</b>
         {label}
@@ -256,6 +256,14 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
   }, [shape]);
 
   useFocusAction(root, (a) => {
+    // Da primeira fileira, cima vai ao botão principal do herói (Jogar), não ao vizinho mais perto.
+    if (a === "up") {
+      const cur = focusRef.current.focused;
+      const play = root.current?.querySelector<HTMLElement>(".tv-hero [data-f]");
+      if (!play || !cur || cur.closest(".tv-row") !== firstRow || !firstRow) return false;
+      focusRef.current.setFocus(play);
+      return true;
+    }
     if (a !== "prev" && a !== "next") return false;
     const i = SECTIONS.indexOf(section);
     setSection(SECTIONS[(i + (a === "next" ? 1 : -1) + SECTIONS.length) % SECTIONS.length]);
@@ -281,7 +289,7 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
         </div>
       </header>
       {!empty && <Hero id={heroId} label={heroLabel} onOpen={onOpenGame} />}
-      <div className="tv-rows" data-sy data-pad="0">
+      <div className="tv-rows" data-sy="start" data-pad="0">
         {empty && (
           // Focável: sem nada na tela, LB/RB e Y ainda precisam de um ponto de partida.
           <p className="tv-empty" data-f>

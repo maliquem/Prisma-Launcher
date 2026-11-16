@@ -5,7 +5,9 @@ import {
   useAddToCollection,
   useCollections,
   useGame,
+  useGameEdit,
   useRemoveFromCollection,
+  useSaveGameEdit,
   useSetFavorite,
   useSetHidden,
   useSetOverride,
@@ -13,6 +15,7 @@ import {
   useTags,
   useUntagGame,
 } from "../../data/queries";
+import type { FieldValue, GameEditPatch, TermField } from "../../data/types";
 import { ART_PROVIDERS, TEXT_PROVIDERS } from "../../desktop/edit/launchSpec";
 import { useToast } from "../../ui/Toast";
 import { useLayer } from "../overlays/layer";
@@ -64,6 +67,8 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
   const untag = useUntagGame();
   const add = useAddToCollection();
   const remove = useRemoveFromCollection();
+  const ge = useGameEdit(id).data;
+  const saveEdit = useSaveGameEdit();
   const root = useRef<HTMLDivElement>(null);
   const [entry, setEntry] = useState<Entry | null>(null);
   useRowsScreen(root, onBack, !!g);
@@ -72,6 +77,31 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
 
   const onError = (e: unknown) => toast.show(errorText(e), { tone: "error" });
   const over = (key: string, value: string | null) => setOverride.mutate({ id, key, value }, { onError });
+  const save = (patch: GameEditPatch) => saveEdit.mutate({ id, patch }, { onError });
+  const cut = (s: string) => (s.length > 70 ? `${s.slice(0, 70)}…` : s);
+  // Campo de texto dos metadados: mostra o editado ou o da fonte; vazio volta ao original.
+  const textRow = (label: string, value: string | null, patch: (v: string | null) => GameEditPatch) => (
+    <ActionRow
+      key={label}
+      label={label}
+      hint={value ? cut(value) : "—"}
+      onPress={() =>
+        setEntry({
+          label,
+          initial: value ?? "",
+          onDone: (v) => {
+            const x = v.trim();
+            if (x !== (value ?? "")) save(patch(x || null));
+          },
+        })
+      }
+    />
+  );
+  const val = <T,>(f: FieldValue<T> | undefined) => f?.edited ?? f?.source ?? null;
+  const termRow = (field: TermField, label: string) =>
+    textRow(label, val(ge?.general.terms[field])?.join(", ") || null, (v) => ({
+      terms: { [field]: v ? v.split(",").map((x) => x.trim()).filter(Boolean) : null },
+    }));
   const tags = [...new Set([...g.tags, ...allTags])];
   const prefOptions = (list: readonly string[]) => [
     { value: "", label: t("edit.prefAuto") },
@@ -138,7 +168,22 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
           )}
         </Section>
 
-        <Section n={2} title={t("edit.tags")}>
+        {ge && (
+          <Section n={2} title={t("tv.edit.meta")}>
+            <p className="tv-note">{t("tv.meta.hint")}</p>
+            {textRow(t("tv.meta.description"), val(ge.general.description), (v) => ({ description: v }))}
+            {textRow(t("tv.meta.releaseDate"), val(ge.general.releaseDate), (v) => ({ releaseDate: v }))}
+            {termRow("developers", t("tv.meta.developers"))}
+            {termRow("publishers", t("tv.meta.publishers"))}
+            {termRow("genres", t("tv.meta.genres"))}
+            {termRow("series", t("tv.meta.series"))}
+            {textRow(t("tv.meta.sortName"), val(ge.general.sortName), (v) => ({ sortName: v }))}
+            {textRow(t("tv.meta.version"), val(ge.advanced.version), (v) => ({ version: v }))}
+            {textRow(t("tv.meta.notes"), val(ge.advanced.notes), (v) => ({ notes: v }))}
+          </Section>
+        )}
+
+        <Section n={ge ? 3 : 2} title={t("edit.tags")}>
           {tags.map((name) => (
             <OptionRow
               key={name}
@@ -163,7 +208,7 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
         </Section>
 
         {cols.length > 0 && (
-          <Section n={3} title={t("edit.collections")}>
+          <Section n={ge ? 4 : 3} title={t("edit.collections")}>
             {cols.map((c) => (
               <OptionRow
                 key={c.id}
@@ -176,7 +221,7 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
           </Section>
         )}
 
-        <Section n={cols.length > 0 ? 4 : 3} title={t("tv.edit.artExe")}>
+        <Section n={(ge ? 4 : 3) + (cols.length > 0 ? 1 : 0)} title={t("tv.edit.artExe")}>
           <DesktopOnly />
         </Section>
       </div>
