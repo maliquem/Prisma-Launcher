@@ -549,5 +549,16 @@
   "settings.scripts": "Scripts",
   "settings.scriptsHint": "Run for every game, before the game's own script, when it allows.",
   "error.script_failed": "The \"before launch\" script failed and the game did not start. {output}",
-  "error.invalid_field": "Invalid value in the {field} field."
+  "error.invalid_field": "Invalid value in the {field} field.",
+  "gameEdit.meta.open": "DOWNLOAD METADATA",
+  "gameEdit.meta.title": "Download metadata",
+  "gameEdit.meta.fetch": "FETCH",
+  "gameEdit.meta.fetching": "FETCHING…",
+  "gameEdit.meta.error": "Could not fetch the metadata. Check your connection and the keys in settings.",
+  "gameEdit.meta.empty": "No source returned new data.",
+  "gameEdit.meta.field": "FIELD",
+  "gameEdit.meta.current": "CURRENT",
+  "gameEdit.meta.incoming": "NEW",
+  "gameEdit.meta.apply": "APPLY",
+  "gameEdit.media.logo": "Logo"
 }

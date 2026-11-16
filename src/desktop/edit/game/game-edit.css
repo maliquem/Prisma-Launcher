@@ -420,3 +420,31 @@ span.ge-label {
   font-size: 10px;
   color: var(--text-dim);
 }
+
+/* Baixar metadados: fontes e tabela atual × novo. */
+.ge-meta {
+  width: min(720px, 92%);
+  max-height: 86%;
+  overflow: auto;
+}
+.ge-meta-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ge-meta-table th {
+  text-align: left;
+  font-size: 10px;
+  color: var(--text-dim);
+  padding: 4px 6px;
+}
+.ge-meta-table td {
+  padding: 6px;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+.ge-meta-val {
+  max-width: 260px;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}

@@ -549,5 +549,16 @@
   "settings.scripts": "Scripts",
   "settings.scriptsHint": "Rodam em todo jogo, antes do script do próprio jogo, quando ele deixa.",
   "error.script_failed": "O script \"antes de iniciar\" falhou e o jogo não abriu. {output}",
-  "error.invalid_field": "Valor inválido no campo {field}."
+  "error.invalid_field": "Valor inválido no campo {field}.",
+  "gameEdit.meta.open": "BAIXAR METADADOS",
+  "gameEdit.meta.title": "Baixar metadados",
+  "gameEdit.meta.fetch": "BUSCAR",
+  "gameEdit.meta.fetching": "BUSCANDO…",
+  "gameEdit.meta.error": "Não deu para buscar os metadados. Confira a conexão e as chaves nas configurações.",
+  "gameEdit.meta.empty": "Nenhuma fonte trouxe dados novos.",
+  "gameEdit.meta.field": "CAMPO",
+  "gameEdit.meta.current": "ATUAL",
+  "gameEdit.meta.incoming": "NOVO",
+  "gameEdit.meta.apply": "APLICAR",
+  "gameEdit.media.logo": "Logo"
 }

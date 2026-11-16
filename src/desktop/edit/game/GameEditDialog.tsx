@@ -2,12 +2,14 @@ import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { errorText } from "../../../data/errors";
 import { useT } from "../../../data/i18n";
-import { useGame, useGameEdit, useSaveGameEdit, useSetOverride } from "../../../data/queries";
-import type { GameEdit } from "../../../data/types";
+import { setArtUrl } from "../../../data/api";
+import { useArtChange, useGame, useGameEdit, useSaveGameEdit, useSetOverride } from "../../../data/queries";
+import type { ArtKind, GameEdit } from "../../../data/types";
 import Button from "../../../ui/Button";
 import { DUR, EASE_SMOOTH } from "../../../ui/motion";
 import Skeleton from "../../../ui/Skeleton";
 import DialogFrame from "../DialogFrame";
+import MetadataDownload from "./MetadataDownload";
 import Advanced from "./tabs/Advanced";
 import General from "./tabs/General";
 import Install from "./tabs/Install";
@@ -65,7 +67,11 @@ function Editor({
   const sync = syncEdit ?? syncSaved;
   const syncChanged = syncSaved !== null && syncEdit !== null && syncEdit !== syncSaved;
   const setOverride = useSetOverride();
-  const dirty = draft.dirty || syncChanged;
+  // Arte vinda de "Baixar metadados": só baixa no Salvar.
+  const [pendingArt, setPendingArt] = useState<Partial<Record<ArtKind, string>>>({});
+  const artChange = useArtChange();
+  const [downloading, setDownloading] = useState(false);
+  const dirty = draft.dirty || syncChanged || Object.keys(pendingArt).length > 0;
   const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit });
   const tabs = TABS.filter((k) => views[k]);
 
@@ -88,6 +94,9 @@ function Editor({
     try {
       if (syncChanged) await setOverride.mutateAsync({ id, key: "steam.sync", value: syncEdit ? null : "off" });
       if (Object.keys(patch).length > 0) await save.mutateAsync({ id, patch });
+      for (const [kind, url] of Object.entries(pendingArt)) {
+        await artChange.mutateAsync({ id, run: () => setArtUrl(id, kind as ArtKind, url) });
+      }
       onClose();
     } catch (e) {
       onError(e);
@@ -148,9 +157,9 @@ function Editor({
         <Button
           variant="outline"
           className="edit-btn"
-          onClick={onChooseMetadata}
+          onClick={() => setDownloading(true)}
         >
-          {t("edit.chooseMetadata")}
+          {t("gameEdit.meta.open")}
         </Button>
         <span className="ge-bar-gap" />
         <Button variant="outline" className="edit-btn" onClick={() => (dirty ? setAsking(true) : onClose())}>
@@ -161,6 +170,19 @@ function Editor({
         </Button>
       </div>
 
+      <AnimatePresence>
+        {downloading && (
+          <MetadataDownload
+            key="meta"
+            id={id}
+            draft={draft}
+            steam={edit.advanced.source === "steam"}
+            onArt={(kind, url) => setPendingArt((a) => ({ ...a, [kind]: url }))}
+            onChooseCandidates={onChooseMetadata}
+            onClose={() => setDownloading(false)}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {asking && (
           <motion.div

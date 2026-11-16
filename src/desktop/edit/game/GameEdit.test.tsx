@@ -3,10 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../../data/i18n";
-import type { GameEdit } from "../../../data/types";
+import type { GameEdit, MetadataPreview } from "../../../data/types";
 import { makeEdit } from "./fixture";
 
 let edit: GameEdit;
+let preview: MetadataPreview = { rows: [], needsCandidate: [] };
 
 vi.mock("../../../data/api", () => ({
   getGameEdit: vi.fn(async () => edit),
@@ -27,6 +28,8 @@ vi.mock("../../../data/api", () => ({
   openMediaFolder: vi.fn(async () => {}),
   pickExe: vi.fn(async () => null),
   testScript: vi.fn(async () => ({ code: 0, output: "olá do script", timedOut: false })),
+  fetchMetadataPreview: vi.fn(async () => preview),
+  setArtUrl: vi.fn(async () => {}),
 }));
 
 vi.mock("../../../data/assets", () => ({ assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined) }));
@@ -313,5 +316,43 @@ describe("DescriptionEditor", () => {
     expect(screen.getByRole("textbox", { name: "Descrição" }).innerHTML).toBe(html);
     fireEvent.click(screen.getByRole("radio", { name: "HTML" }));
     expect(screen.getByRole("textbox", { name: "Descrição" })).toHaveValue(html);
+  });
+});
+
+describe("Baixar metadados", () => {
+  const rows: MetadataPreview["rows"] = [
+    { field: "terms.genres", current: null, incoming: "Ação, Aventura", source: "igdb", checked: true },
+    { field: "criticScore", current: null, incoming: "88", source: "igdb", checked: true },
+    { field: "description", current: "velha", incoming: "nova", source: "igdb", checked: false },
+  ];
+
+  async function openPanel(onChooseMetadata = () => {}) {
+    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={onChooseMetadata} />);
+    fireEvent.click(await screen.findByRole("button", { name: "BAIXAR METADADOS" }));
+    fireEvent.click(await screen.findByRole("button", { name: "BUSCAR" }));
+  }
+
+  it("Aplicar leva só as linhas marcadas para o rascunho", async () => {
+    preview = { rows, needsCandidate: [] };
+    await openPanel();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Nota da crítica (IGDB)" }));
+    fireEvent.click(screen.getByRole("button", { name: "APLICAR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { terms: { genres: ["Ação", "Aventura"] } }));
+  });
+
+  it("nada é gravado antes do Salvar", async () => {
+    preview = { rows, needsCandidate: [] };
+    await openPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "APLICAR" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Baixar metadados" })).toBeNull());
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+
+  it("fonte sem candidato abre a escolha de candidatos", async () => {
+    preview = { rows: [], needsCandidate: ["igdb"] };
+    const choose = vi.fn();
+    await openPanel(choose);
+    await waitFor(() => expect(choose).toHaveBeenCalledWith(1));
   });
 });
