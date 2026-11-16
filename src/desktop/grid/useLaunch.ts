@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
+import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
 
 // Lançamentos em voo, por jogo. Compartilhado por todos os pontos de lançamento (página, faixa
@@ -34,14 +35,14 @@ export function resetLaunches(): void {
  * Abre o jogo; se falhar, mostra o erro num aviso. A promessa termina com a resposta (nunca
  * rejeita). Um lançamento por jogo de cada vez: repetir antes da resposta não abre de novo.
  */
-export function useLaunch(): (id: number) => Promise<void> {
+export function useLaunch(): (id: number, action?: ActionRef) => Promise<void> {
   const toast = useToast();
   return useCallback(
-    (id: number) => {
+    (id: number, action?: ActionRef) => {
       const running = inFlight.get(id);
       if (running) return running;
-      const p = api
-        .launchGame(id)
+      // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
+      const p = (action === undefined ? api.launchGame(id) : api.launchGame(id, action))
         .catch((e: unknown) => {
           toast.show(errorText(e), { tone: "error" });
         })

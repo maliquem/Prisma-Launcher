@@ -12,6 +12,7 @@ let prisma: PrismaStatus;
 let options: PrismaOptions;
 let candidates: string[] = [];
 let launchImpl: () => Promise<void>;
+let playActions: { action: string; name: string; isDefault: boolean }[] = [];
 let inviteImpl: () => Promise<PrismaInvite>;
 
 vi.mock("../../data/api", () => ({
@@ -27,6 +28,7 @@ vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => prisma),
   prismaLearnMore: vi.fn(async () => {}),
   launchGame: vi.fn(() => launchImpl()),
+  listPlayActions: vi.fn(async () => playActions),
   setFavorite: vi.fn(async () => {}),
   prismaOpenPage: vi.fn(async () => {}),
   prismaSaveReplay: vi.fn(async () => {}),
@@ -145,6 +147,40 @@ describe("GamePage: jogar", () => {
     expect(api.launchGame).toHaveBeenCalledWith(1);
     await act(async () => done());
     await waitFor(() => expect(playButton()).not.toBeDisabled());
+  });
+
+  it("duas ações de jogar abrem o menu; uma joga direto", async () => {
+    launchImpl = async () => {};
+    playActions = [
+      { action: "integration", name: "", isDefault: false },
+      { action: "7", name: "Modo DX11", isDefault: true },
+    ];
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    await waitFor(() => expect(playButton()).toHaveAttribute("aria-haspopup", "menu"));
+    fireEvent.click(playButton());
+    expect(api.launchGame).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Modo DX11/ }));
+    expect(api.launchGame).toHaveBeenCalledWith(1, "7");
+    playActions = [{ action: "integration", name: "", isDefault: true }];
+  });
+
+  it("uma ação só: o Jogar joga direto", async () => {
+    launchImpl = async () => {};
+    playActions = [{ action: "integration", name: "", isDefault: true }];
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    expect(api.launchGame).toHaveBeenCalledWith(1);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("erro do pre aparece no toast", async () => {
+    launchImpl = () => Promise.reject({ code: "script_failed", params: { output: "falta o arquivo", code: 1, timedOut: false } });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    expect(await screen.findByText(/falta o arquivo/)).toBeInTheDocument();
   });
 
   it("falha mostra error.launch_failed traduzido e reabilita o botão", async () => {

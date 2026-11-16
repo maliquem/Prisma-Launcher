@@ -269,7 +269,7 @@ describe("GridView", () => {
     fireEvent.click(button);
     expect(api.launchGame).toHaveBeenCalledTimes(1);
     expect(button).toHaveAttribute("aria-busy", "true");
-    expect(button).toHaveTextContent("ABRINDO…");
+    expect(button).toHaveTextContent("PREPARANDO…");
     await act(async () => finish());
     await waitFor(() => expect(button).toHaveTextContent("▶ JOGAR"));
     fireEvent.click(button);

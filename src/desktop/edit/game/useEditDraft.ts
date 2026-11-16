@@ -72,6 +72,8 @@ export interface Draft {
   installDir: string | null;
   installed: boolean | null;
   launch: LaunchSpec | null;
+  /** Erro do formulário da ação da integração (código de `edit.launchError.*`); fica fora do patch. */
+  launchError: string | null;
   installSize: number | null;
   prefText: string | null;
   prefArt: string | null;
@@ -99,6 +101,7 @@ export function draftOf(e: GameEdit): Draft {
   ) as Pick<Draft, OverridableKey>;
   return {
     ...over,
+    launchError: null,
     installSize: e.install.installSize,
     prefText: e.advanced.prefText,
     prefArt: e.advanced.prefArt,
@@ -183,6 +186,7 @@ export function validate(d: Draft): Record<TabId, string[]> {
   d.actions.forEach((a, i) => {
     if (!a.name.trim() || !a.path.trim()) errors.actions.push(`action${i}`);
   });
+  if (d.launchError) errors.actions.push("launch");
   d.companions.forEach((c, i) => {
     if (!c.path.trim()) errors.actions.push(`companion${i}`);
   });

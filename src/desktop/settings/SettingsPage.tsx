@@ -6,6 +6,7 @@ import General from "./General";
 import Keys from "./Keys";
 import Library from "./Library";
 import PrismaSettings from "./PrismaSettings";
+import Scripts from "./Scripts";
 import "../edit/edit.css";
 import "./settings.css";
 
@@ -49,6 +50,7 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
         <Library />
         <Keys />
         <PrismaSettings />
+        <Scripts />
         <General />
       </div>
     </div>

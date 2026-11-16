@@ -1,9 +1,11 @@
+import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { useT } from "../../data/i18n";
-import { useSetFavorite } from "../../data/queries";
-import type { GameDetail } from "../../data/types";
+import { usePlayActions, useSetFavorite } from "../../data/queries";
+import type { ActionRef, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import { StarIcon } from "../../ui/icons";
+import Popover from "../../ui/Popover";
 import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
 
@@ -16,7 +18,8 @@ export default function ActionRow({
 }: {
   game: GameDetail;
   busy: boolean;
-  onPlay: () => void;
+  /** Sem ação: a padrão. Com o menu, a escolhida. */
+  onPlay: (action?: ActionRef) => void;
   /** No modo "cor do jogo" sem paleta extraída. */
   noPalette: boolean;
 }) {
@@ -26,16 +29,25 @@ export default function ActionRow({
 
   const fav = favorite.isPending && favorite.variables ? favorite.variables.on : game.favorite;
   const playText = busy ? t("page.busy") : t("grid.play");
+  // Mais de uma ação de jogar: o Jogar abre um menu para escolher.
+  const actions = usePlayActions(game.id).data ?? [];
+  const menu = actions.length > 1;
+  const [open, setOpen] = useState(false);
+  const playRef = useRef<HTMLButtonElement>(null);
 
   return (
     <div className="action-row">
+      <span className="chip-anchor">
       <Button
+        ref={playRef}
         className="play-button"
         data-testid="play-button"
         disabled={busy || !game.installed}
         aria-busy={busy}
+        aria-haspopup={menu ? "menu" : undefined}
+        aria-expanded={menu ? open : undefined}
         title={game.installed ? undefined : t("page.notInstalled")}
-        onClick={onPlay}
+        onClick={() => (menu ? setOpen((o) => !o) : onPlay())}
       >
         {/* A chave remonta o texto a cada troca: entra subindo 4px. */}
         <motion.span
@@ -48,6 +60,27 @@ export default function ActionRow({
           {playText}
         </motion.span>
       </Button>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={playRef}>
+        <div className="sort-menu" role="menu" aria-label={t("page.playMenu")}>
+          {actions.map((a) => (
+            <button
+              key={a.action}
+              type="button"
+              role="menuitem"
+              className="sort-item"
+              data-default={a.isDefault || undefined}
+              onClick={() => {
+                setOpen(false);
+                onPlay(a.action);
+              }}
+            >
+              {a.action === "integration" ? t("page.playIntegration") : a.name}
+              {a.isDefault && <span className="label" data-tone="dim"> · {t("page.playDefault")}</span>}
+            </button>
+          ))}
+        </div>
+      </Popover>
+      </span>
       <Button variant="outline" onClick={() => lib.editGame(game.id)}>
         {t("page.edit")}
       </Button>

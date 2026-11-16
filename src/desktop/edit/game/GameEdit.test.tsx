@@ -25,6 +25,8 @@ vi.mock("../../../data/api", () => ({
   artInfo: vi.fn(async (path: string) => (path.includes("icon") ? [256, 256] : [600, 900])),
   removeArt: vi.fn(async () => {}),
   openMediaFolder: vi.fn(async () => {}),
+  pickExe: vi.fn(async () => null),
+  testScript: vi.fn(async () => ({ code: 0, output: "olá do script", timedOut: false })),
 }));
 
 vi.mock("../../../data/assets", () => ({ assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined) }));
@@ -222,6 +224,56 @@ describe("abas Mídia e Links", () => {
     await openTab("Links");
     fireEvent.click(await screen.findByRole("button", { name: "ADICIONAR LINK" }));
     expect(screen.getByRole("tab", { name: /Links/ })).toContainElement(screen.getByLabelText("Esta aba tem erro"));
+  });
+});
+
+describe("abas Ações e Scripts", () => {
+  async function openTab(name: string) {
+    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    fireEvent.click(await screen.findByRole("tab", { name: new RegExp(name) }));
+  }
+  const action = (tracking: "none" | "default") => ({
+    id: 3, name: "Jogo", isPlay: true, kind: "file" as const, tracking, path: "C:/j/jogo.exe", args: "", workdir: "",
+  });
+  const withActions = (tracking: "none" | "default") => {
+    const base = makeEdit();
+    return makeEdit({
+      actions: { ...base.actions, list: [action(tracking)], companions: [{ path: "C:/t/trainer.exe", args: "", closeOnExit: true }] },
+    });
+  };
+
+  it("Testar script mostra código e saída", async () => {
+    await openTab("Scripts");
+    fireEvent.change(await screen.findByLabelText("Antes de iniciar"), { target: { value: "echo oi" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "TESTAR SCRIPT" })[0]);
+    expect(await screen.findByText("Código de saída: 0")).toBeInTheDocument();
+    expect(screen.getByText("olá do script")).toBeInTheDocument();
+    expect(api.testScript).toHaveBeenCalledWith(1, "pre", "echo oi");
+  });
+
+  it("rastreio Nenhum mostra o aviso ao lado de fechar ao sair", async () => {
+    edit = withActions("none");
+    await openTab("Ações");
+    expect(await screen.findByLabelText("Fechar ao sair do jogo")).toBeChecked();
+    expect(screen.getByRole("note")).toHaveTextContent("rastreio Nenhum");
+  });
+
+  it("com rastreio, sem aviso; mudar para Nenhum faz o aviso aparecer", async () => {
+    edit = withActions("default");
+    await openTab("Ações");
+    await screen.findByLabelText("Fechar ao sair do jogo");
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Rastreio da ação 1"), { target: { value: "none" } });
+    expect(screen.getByRole("note")).toBeInTheDocument();
+  });
+
+  it("comando da loja inválido marca a aba e não salva", async () => {
+    await openTab("Ações");
+    fireEvent.change(await screen.findByRole("textbox", { name: "URI" }), { target: { value: "" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Informe a URI.");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(screen.getByRole("tab", { name: /Ações/ })).toContainElement(screen.getByLabelText("Esta aba tem erro"));
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
   });
 });
 

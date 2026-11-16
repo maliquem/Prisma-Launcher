@@ -11,8 +11,10 @@ import DialogFrame from "../DialogFrame";
 import Advanced from "./tabs/Advanced";
 import General from "./tabs/General";
 import Install from "./tabs/Install";
+import Actions from "./tabs/Actions";
 import Links from "./tabs/Links";
 import Media from "./tabs/Media";
+import Scripts from "./tabs/Scripts";
 import { TABS, useEditDraft, type EditDraft, type TabId } from "./useEditDraft";
 import "./game-edit.css";
 
@@ -21,7 +23,7 @@ interface SteamSync {
   set(on: boolean): void;
 }
 
-/** As abas prontas; as outras entram nas próximas tasks. */
+/** O conteúdo de cada aba. */
 function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync): Partial<Record<TabId, ReactNode>> {
   return {
     general: <General draft={draft} onError={onError} />,
@@ -29,6 +31,8 @@ function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, s
     media: <Media id={id} media={draft.edit.media} onError={onError} />,
     links: <Links draft={draft} />,
     install: <Install draft={draft} onError={onError} />,
+    actions: <Actions draft={draft} onError={onError} />,
+    scripts: <Scripts id={id} draft={draft} onError={onError} />,
   };
 }
 

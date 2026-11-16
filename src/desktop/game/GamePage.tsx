@@ -4,6 +4,7 @@ import { isGamePalette } from "../../data/color";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useGame, useSetting } from "../../data/queries";
+import type { ActionRef } from "../../data/types";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import { modalOpen } from "../../ui/focusTrap";
 import { DUR } from "../../ui/motion";
@@ -51,9 +52,9 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
   const busy = useLaunching(id);
 
   /** Um lançamento por vez (a guarda fica em `useLaunch`): vale para o botão e para o Enter. */
-  const play = useCallback(() => {
+  const play = useCallback((action?: ActionRef) => {
     if (!installed) return;
-    void launch(id);
+    void launch(id, action);
   }, [id, installed, launch]);
 
   useEffect(() => {

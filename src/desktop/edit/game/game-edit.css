@@ -331,3 +331,92 @@ span.ge-label {
 .ge-list-row[data-invalid] input[aria-invalid] {
   border-color: var(--tertiary);
 }
+
+/* Ações e Scripts */
+.ge-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+.ge-actions > .ge-field,
+.ge-actions > .ge-list,
+.ge-actions > .ge-media-top {
+  width: 100%;
+}
+.ge-sub {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.ge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.ge-card[data-invalid] {
+  border-color: var(--tertiary);
+}
+.ge-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ge-card-row > input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.ge-launch-exe {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 8px;
+}
+.ge-warn {
+  font-size: 11px;
+  color: var(--tertiary);
+}
+.ge-code {
+  width: 100%;
+  font-size: 12px;
+  resize: vertical;
+}
+.ge-script-out {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background: var(--surface-2);
+}
+.ge-script-out p {
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: var(--tertiary);
+}
+.ge-script-out p[data-ok] {
+  color: var(--secondary);
+}
+.ge-script-out pre {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+.ge-help {
+  max-width: 340px;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+.ge-help ol,
+.ge-help ul {
+  margin: 4px 0 10px;
+  padding-left: 18px;
+}
+.ge-help-title {
+  margin: 0;
+  font-size: 10px;
+  color: var(--text-dim);
+}
