@@ -289,6 +289,8 @@
   "settings.language.en": "English",
   "settings.tray": "Ao iniciar o jogo, mandar o launcher para a bandeja",
   "settings.trayHint": "A janela some da barra de tarefas enquanto você joga.",
+  "settings.autostart": "Abrir com o Windows",
+  "settings.autostartMinimized": "Abrir escondido na bandeja",
   "settings.capturesFolder": "PASTA EXTRA DE CAPTURAS",
   "settings.capturesFolderNone": "Nenhuma",
   "settings.capturesFolderPick": "Escolher",

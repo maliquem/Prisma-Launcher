@@ -82,6 +82,19 @@ pub fn run() {
 
             let _ = core_cell.set(core.clone());
             tray::create(app.handle())?;
+            // Nasce escondida (tauri.conf.json); aberta pelo Windows com `--minimized` fica na bandeja.
+            if !state::wants_minimized(&std::env::args().collect::<Vec<_>>()) {
+                tray::show_main(app.handle());
+            }
+            #[cfg(windows)]
+            if let Ok(exe) = std::env::current_exe()
+                && let Err(e) = launcher_core::sys::autostart::refresh(
+                    &launcher_core::sys::autostart::WinAutostart,
+                    &exe,
+                )
+            {
+                tracing::warn!("abrir com o Windows: não regravou o caminho: {e}");
+            }
             state::spawn_tracker_loop(core.clone());
             let refreshing = Arc::new(AtomicBool::new(false));
             let achievements_refreshing = Arc::new(AtomicBool::new(false));
@@ -169,6 +182,8 @@ pub fn run() {
             commands::achievement_highlights,
             commands::refresh_achievements,
             commands::detect_stores,
+            commands::get_autostart,
+            commands::set_autostart,
             commands::get_captures,
             commands::prepare_captures,
             commands::open_capture,

@@ -2,6 +2,7 @@ import { getLang, LANGS, setLang, useT } from "../../data/i18n";
 import { useSetting } from "../../data/queries";
 import { START_FULLSCREEN_KEY } from "../../data/screenMode";
 import { ON_CLOSE_KEY, ON_CLOSE_VALUES, parseOnClose } from "../../data/window";
+import Autostart from "./Autostart";
 import CapturesFolder from "./CapturesFolder";
 import Choice from "./Choice";
 import { useSave } from "./useSave";
@@ -63,6 +64,8 @@ export default function General() {
         options={GENERAL_OPTIONS.startFullscreen.map((v) => ({ value: v, label: t(`settings.startFullscreen.${v}`) }))}
         onChange={(v) => save(START_FULLSCREEN_KEY, v, startTv ? "1" : "0")}
       />
+
+      <Autostart />
 
       <CapturesFolder />
     </section>

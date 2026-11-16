@@ -67,6 +67,33 @@ pub async fn achievement_highlights(
     Ok(state.core.achievement_highlights(limit)?)
 }
 
+/// "Abrir com o Windows" e "abrir escondido na bandeja", lidos do valor em `Run`.
+#[tauri::command]
+pub fn get_autostart() -> launcher_core::sys::autostart::AutostartState {
+    #[cfg(windows)]
+    {
+        launcher_core::sys::autostart::state(&launcher_core::sys::autostart::WinAutostart)
+    }
+    #[cfg(not(windows))]
+    {
+        Default::default()
+    }
+}
+
+#[tauri::command]
+pub fn set_autostart(enabled: bool, minimized: bool) -> CmdResult<()> {
+    #[cfg(windows)]
+    {
+        use launcher_core::sys::autostart::{AutostartState, WinAutostart, apply};
+        let exe = std::env::current_exe().map_err(launcher_core::CoreError::Io)?;
+        apply(&WinAutostart, &exe, AutostartState { enabled, minimized })
+            .map_err(launcher_core::CoreError::Io)?;
+    }
+    #[cfg(not(windows))]
+    let _ = (enabled, minimized);
+    Ok(())
+}
+
 /// Lojas instaladas neste PC (boas-vindas). Lê registro e pastas: fora da thread da janela.
 #[tauri::command]
 pub async fn detect_stores(

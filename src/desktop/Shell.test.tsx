@@ -33,6 +33,7 @@ vi.mock("../data/api", () => ({
   hasCredential: vi.fn(async () => false),
   refreshLibrary: vi.fn(async () => {}),
   refreshAchievements: vi.fn(async () => {}),
+  getAutostart: vi.fn(async () => ({ enabled: false, minimized: false })),
   achievementHighlights: vi.fn(async () => ({
     recent: [
       { gameId: 2, apiName: "a1", name: "Primeiro passo", description: "", hidden: false,

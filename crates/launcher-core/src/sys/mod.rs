@@ -1,3 +1,4 @@
+pub mod autostart;
 pub mod credentials;
 pub mod processes;
 pub mod registry;

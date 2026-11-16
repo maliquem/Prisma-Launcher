@@ -289,6 +289,8 @@
   "settings.language.en": "English",
   "settings.tray": "When a game starts, send the launcher to the tray",
   "settings.trayHint": "The window leaves the taskbar while you play.",
+  "settings.autostart": "Start with Windows",
+  "settings.autostartMinimized": "Start hidden in the tray",
   "settings.capturesFolder": "EXTRA CAPTURES FOLDER",
   "settings.capturesFolderNone": "None",
   "settings.capturesFolderPick": "Choose",

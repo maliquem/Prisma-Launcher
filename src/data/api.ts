@@ -120,6 +120,12 @@ export const getAchievements = (id: number) =>
   invoke<AchievementsView>("get_achievements", { id });
 export const achievementHighlights = (limit: number) =>
   invoke<AchievementHighlights>("achievement_highlights", { limit });
+export interface AutostartState {
+  enabled: boolean;
+  minimized: boolean;
+}
+export const getAutostart = () => invoke<AutostartState>("get_autostart");
+export const setAutostart = (s: AutostartState) => invoke<void>("set_autostart", { ...s });
 export const detectStores = () => invoke<StoreScan>("detect_stores");
 export const refreshAchievements = (id: number | null = null) =>
   invoke<void>("refresh_achievements", { id });
