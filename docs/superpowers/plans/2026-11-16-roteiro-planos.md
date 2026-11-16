@@ -1,0 +1,101 @@
+# Roteiro dos próximos planos
+
+Estado em 2026-11-16: os Planos 1 a 6 estão feitos no ramo `plano-4-interface`, sem push. Cada plano abaixo ganha
+spec e plano próprios antes de começar. A pesquisa técnica que embasa os Planos 10 e 11 está em
+`docs/research/2026-11-16-social-voz-overlay.md`, escrita por um subagente e ainda não revisada.
+
+## Para fechar a v1
+
+### Plano 7 · Editar jogo
+Parte B do Plano 5, já escrita em `2026-11-13-plano-5b-edicao.md`. Ela tem 14 tasks e nenhuma foi feita.
+Abas Geral, Avançado, Instalação, Mídia, Links, Ações e Scripts; arte do usuário; baixar metadados; scripts e
+companheiros ao abrir; HDR ao abrir. A migração dela é a V10. Também passa o campo `platform` do Plano 6 para
+os termos.
+
+### Plano 8 · Tela cheia
+- Paridade de recursos com o modo desktop: biblioteca, filtros, busca, listas, página do jogo, conquistas,
+  capturas, barra do Prisma, edição e configurações. Tudo alcançável só com o controle.
+- Foco espacial próprio; Gamepad API do WebView2. A abre, B volta, Y abre os filtros, Start abre o menu.
+- Ícones de botão de Xbox, PlayStation e Nintendo. O pacote Kenney Input Prompts é CC0. O ícone segue o último
+  controle que mandou entrada, e o tipo vem do fabricante (Microsoft 045e, Sony 054c, Nintendo 057e). O `id` da
+  Gamepad API não tem formato padrão, então isso precisa ser testado com controles reais.
+- O visual ainda vai ser definido, numa etapa de direção visual como a do Plano 5.
+- Entradas: botão no desktop, `--fullscreen` e a opção "abrir em tela cheia".
+
+### Plano 9 · Distribuição e pendências
+- Instalador NSIS e atualização assinada pelo plugin updater, com releases no GitHub.
+- Guia do usuário em inglês e português.
+- Atualização de conquistas em segundo plano, com progresso. Hoje leva cerca de 15 min para 84 jogos.
+- Achar a causa da corrupção do `library.db` vista no Plano 4.
+- Conferir na janela o que os roteiros dos Planos 3, 4 e 5 deixaram para depois.
+
+## Depois da v1
+
+### Plano 10 · Social
+- **Sem conta:** o código de amigo é a chave pública do iroh (NodeId), que o Prisma já usa. Ela autentica a
+  conexão por si. O NodeId é longo; a spec decide se mostra o código inteiro, um QR ou um convite curto.
+- **Lista de amigos e presença** (online, jogando o quê) pelo iroh-gossip.
+- **Mensagens de texto** diretas. Sem servidor não há caixa postal. A mensagem para um amigo offline fica na
+  fila de quem enviou e sai quando os dois estiverem online.
+- **Convites do Prisma:** assistir e jogar junto, usando as funções que o Prisma já tem.
+- **Voz P2P:** datagramas QUIC do iroh, mais Opus (`opus-codec`), `cpal` para o áudio e
+  `webrtc-audio-processing` para o cancelamento de eco. O exemplo de referência é o `callme` da n0, que usa
+  `iroh-roq` e é experimental, parado desde 2025. Não é preciso criar um protocolo.
+- **Grupos:** malha completa, em que cada um envia para todos. Em voz a banda não é o limite: 6 pessoas usam
+  cerca de 240 kbps de upload. Limite proposto: 6 a 8 pessoas. Acima disso, um participante mistura o áudio.
+- **Decisão pendente: relays.** Os relays públicos da n0 servem para desenvolvimento e teste, não para produção.
+  Para produção, é preciso o Shared Relays pago da n0 ou um relay próprio, que é de código aberto. É preciso
+  conferir o que o Prisma usa hoje.
+
+### Plano 11 · Overlay
+- Uma janela WebView2 transparente, sem borda e sempre no topo, aberta por atalho durante o jogo.
+- Funciona com jogos em janela sem borda. Não terá injeção de DLL nem hook de `Present`, que é como Steam,
+  Discord e NVIDIA fazem: isso exige muito trabalho, e anti-cheats como EAC bloqueiam overlays de terceiros.
+- **Aviso obrigatório ao jogador:** "Para o overlay funcionar, o jogo precisa abrir em modo janela ou em janela
+  sem borda (borderless)". Se o jogo estiver em modo janela e o Fullscreenizer do Prisma estiver ligado, ele
+  já vira borderless em tela cheia; o aviso e o manual devem sugerir isso. No Windows 11, as otimizações de
+  tela cheia fazem a maioria dos jogos DX11/DX12 em "tela cheia" se comportar como borderless. A tela cheia
+  exclusiva de verdade ainda existe em alguns casos, como em jogos DX9 antigos ou com essas otimizações
+  desligadas. O overlay deve detectar quando não consegue aparecer e mostrar o aviso.
+- **Conteúdo:**
+  - a parte social (amigos, mensagens, convites, voz);
+  - todas as opções da barra do Prisma, para mudar sem sair do jogo;
+  - um navegador, que é outra janela WebView2, a mesma do Tauri. Não é preciso um navegador em Rust: o Servo é
+    pré-1.0 e o Blitz é alpha.
+- **Outras funções sugeridas:**
+  - conquistas do jogo, com progresso;
+  - capturas e replays da sessão;
+  - tempo de jogo da sessão;
+  - anotações por jogo;
+  - mixer de volume do jogo e do chat.
+- **Problemas conhecidos:** clique passando para o jogo (`set_ignore_cursor_events` com polling), foco e
+  arrastar e soltar.
+
+### Plano 12 · Emuladores e ROMs
+Inclui as conquistas do RetroAchievements no modelo de conquistas que já existe.
+
+### Plano 13 · Xbox e Microsoft Store
+
+### Plano 14 · Recomps e decomps
+Os recomps de PS1 da autora primeiro, integrados ao Quiver Launcher e ao Recomp Launcher.
+
+### Plano 15 · Jogos comprados e não instalados
+Exige login em cada loja. Inclui as conquistas da Epic e do GOG.
+
+### Plano 16 · Metadados
+Ordem de preferência global e um proxy próprio para o IGDB.
+
+### Plano 17 · How Long to Beat
+- Opcional e desligado por padrão: duração estimada e porcentagem da campanha.
+- **Registro automático das sessões:** quando a pessoa ligar a integração, cada sessão de jogo (o tempo que o
+  launcher já mede, o mesmo do overlay) é enviada para o How Long to Beat dela.
+- Não há API oficial. A spec decide como ler os dados, como enviar as sessões (isso pode exigir login) e o que
+  fazer quando a página mudar.
+
+### Plano 18 · PCGamingWiki: melhorias e problemas
+- Uma seção nova na página do jogo, "Melhorias e problemas". Ela lista o que a página do jogo no PCGamingWiki
+  traz: correções, problemas conhecidos, ajustes e melhorias. Cada item tem o link para a seção dele, e há um
+  link para a página inteira.
+- O PCGamingWiki é um MediaWiki com API pública (`api.php`) e tabelas Cargo. Achar a página pelo AppID da
+  Steam ou pelo nome. A spec confere os termos de uso e como manter um cache para não pedir a página a cada
+  abertura.
