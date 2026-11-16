@@ -52,10 +52,30 @@ enum State {
     },
 }
 
+/// Como achar o processo do jogo: pela pasta (o padrão), pelo nome do `.exe` ou não acompanhar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Track {
+    Folder(PathBuf),
+    ExeName(String),
+    None,
+}
+
+impl Track {
+    fn matches(&self, exe: &Path) -> bool {
+        match self {
+            Track::Folder(dir) => belongs_to(exe, dir),
+            Track::ExeName(name) => exe
+                .file_name()
+                .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name)),
+            Track::None => false,
+        }
+    }
+}
+
 struct Watched {
     game_id: i64,
     name: String,
-    install_dir: PathBuf,
+    track: Track,
     state: State,
 }
 
@@ -105,16 +125,17 @@ impl Tracker {
         }
     }
 
-    /// Passa a acompanhar o jogo. Devolve `false` (e não acompanha) se a pasta de
-    /// instalação for ampla demais para identificar o processo; `true` se o jogo está
-    /// sendo acompanhado (inclusive se já estava).
-    pub fn watch(&mut self, game: &Game) -> bool {
-        if !trackable(&game.install_dir) {
-            tracing::warn!(
-                game = game.id,
-                dir = %game.install_dir.display(),
-                "pasta de instalação ampla demais; o tempo de jogo não será contado"
-            );
+    /// Passa a acompanhar o jogo. Devolve `false` (e não acompanha) com `Track::None`, nome
+    /// vazio ou pasta ampla demais para identificar o processo; `true` se o jogo está sendo
+    /// acompanhado (inclusive se já estava).
+    pub fn watch(&mut self, game: &Game, track: Track) -> bool {
+        let ok = match &track {
+            Track::Folder(dir) => trackable(dir),
+            Track::ExeName(name) => !name.trim().is_empty(),
+            Track::None => false,
+        };
+        if !ok {
+            tracing::warn!(game = game.id, ?track, "processo sem rastreio; o tempo de jogo não será contado");
             return false;
         }
         if self.watched.iter().any(|w| w.game_id == game.id) {
@@ -123,7 +144,7 @@ impl Tracker {
         self.watched.push(Watched {
             game_id: game.id,
             name: game.name.clone(),
-            install_dir: game.install_dir.clone(),
+            track,
             state: State::Waiting {
                 since: self.clock.now(),
             },
@@ -177,7 +198,7 @@ impl Tracker {
         self.watched.retain_mut(|w| {
             let matched = running
                 .iter()
-                .find(|(_, exe)| belongs_to(exe, &w.install_dir));
+                .find(|(_, exe)| w.track.matches(exe));
             let present = matched.is_some();
             match &mut w.state {
                 State::Waiting { since } => {
@@ -221,7 +242,7 @@ impl Tracker {
                         // do jogo passou a vez ao exe de verdade): o aviso passa a seguir o vivo.
                         let alive = running
                             .iter()
-                            .any(|(p, exe)| *p == *pid && belongs_to(exe, &w.install_dir));
+                            .any(|(p, exe)| *p == *pid && w.track.matches(exe));
                         if let (false, Some((new_pid, new_exe))) = (alive, matched) {
                             signals(GameSignal::Stopped { pid: *pid });
                             *pid = *new_pid;
@@ -303,7 +324,7 @@ mod tests {
             .added[0];
         let game = Games::get(&db, id).unwrap().unwrap();
         let mut tracker = Tracker::new(db.clone(), procs.clone(), clock.clone(), sink, signal_sink);
-        tracker.watch(&game);
+        tracker.watch(&game, Track::Folder(game.install_dir.clone()));
         Fixture {
             db,
             clock,
@@ -361,15 +382,36 @@ mod tests {
                 Arc::new(|_| {}),
                 Arc::new(|_| {}),
             );
-            let mut game = f.game.clone();
-            game.install_dir = PathBuf::from(dir);
-            assert!(!tracker.watch(&game), "{dir:?} must not be tracked");
+            assert!(
+                !tracker.watch(&f.game, Track::Folder(PathBuf::from(dir))),
+                "{dir:?} must not be tracked"
+            );
             assert!(!tracker.is_watching(), "{dir:?}");
         }
         assert!(trackable(Path::new(r"C:\Games\Hades")));
         assert!(trackable(Path::new(
             r"D:\SteamLibrary\steamapps\common\Hades"
         )));
+    }
+
+    #[test]
+    fn exe_name_finds_the_process_in_any_folder() {
+        let f = fixture(8);
+        let mut t = Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}), Arc::new(|_| {}));
+        assert!(t.watch(&f.game, Track::ExeName("hades.EXE".into())));
+        f.procs.set(vec![(7, PathBuf::from(r"D:\Outro\Lugar\Hades.exe"))]);
+        f.clock.advance(2);
+        t.tick();
+        assert!(t.is_active());
+    }
+
+    #[test]
+    fn track_none_opens_no_session() {
+        let f = fixture(8);
+        let mut t = Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}), Arc::new(|_| {}));
+        assert!(!t.watch(&f.game, Track::None));
+        assert!(!t.watch(&f.game, Track::ExeName(" ".into())));
+        assert!(!t.is_watching());
     }
 
     #[test]

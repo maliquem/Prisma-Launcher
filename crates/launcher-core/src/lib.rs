@@ -1653,17 +1653,65 @@ impl Core {
     // --- Abrir e acompanhar ---
 
     /// Abre o jogo e passa a acompanhar o processo.
-    pub fn launch_game(&self, id: i64) -> Result<(), CoreError> {
+    /// As ações do menu Jogar: a da loja (se incluída) e as do usuário marcadas como de jogar.
+    /// A padrão é a de `actions.last`, se ainda existir; senão, a primeira.
+    pub fn play_actions(&self, id: i64) -> Result<Vec<edit::PlayAction>, CoreError> {
+        use edit::{ActionRef, PlayAction};
+        self.game(id)?;
+        let ov = Games::overrides(&self.db, id)?;
+        let mut out = Vec::new();
+        if ov.get("actions.include_integration").is_none_or(|v| v == "1") {
+            out.push(PlayAction { action: ActionRef::Integration, name: String::new(), is_default: false });
+        }
+        for a in self.db.with(|c| library::Actions::list(c, id))? {
+            if let (true, Some(aid)) = (a.is_play, a.id) {
+                out.push(PlayAction { action: ActionRef::Id(aid), name: a.name, is_default: false });
+            }
+        }
+        let last = ov.get("actions.last").and_then(|v| ActionRef::try_from(v.clone()).ok());
+        let i = out.iter().position(|p| Some(p.action) == last).unwrap_or(0);
+        if let Some(p) = out.get_mut(i) {
+            p.is_default = true;
+        }
+        Ok(out)
+    }
+
+    /// Abre o jogo pela ação pedida (sem ela, a padrão de `play_actions`) e passa a
+    /// acompanhar o processo do jeito que a ação manda. Grava a ação em `actions.last`.
+    pub fn launch_game(&self, id: i64, action: Option<edit::ActionRef>) -> Result<(), CoreError> {
+        use edit::ActionRef;
         let game = self.game(id)?;
-        launch::start(self.shell.as_ref(), &game.launch).map_err(|e| {
+        let action = match action {
+            Some(a) => a,
+            None => self
+                .play_actions(id)?
+                .into_iter()
+                .find(|p| p.is_default)
+                .map(|p| p.action)
+                .ok_or_else(|| CoreError::InvalidArgument("no play action".into()))?,
+        };
+        let (spec, track) = match action {
+            ActionRef::Integration => (game.launch.clone(), launch::Track::Folder(game.install_dir.clone())),
+            ActionRef::Id(aid) => {
+                let a = self
+                    .db
+                    .with(|c| library::Actions::list(c, id))?
+                    .into_iter()
+                    .find(|a| a.id == Some(aid))
+                    .ok_or_else(|| CoreError::InvalidArgument(format!("unknown action {aid}")))?;
+                action_launch(&game, &a)
+            }
+        };
+        launch::start(self.shell.as_ref(), &spec).map_err(|e| {
             tracing::warn!(game = id, error = %e, "falha ao abrir o jogo");
             CoreError::Launch(e)
         })?;
-        // Se a pasta for ampla demais, o jogo abre sem contar o tempo (o Tracker avisa no log).
+        Games::set_override(&self.db, id, "actions.last", Some(&String::from(action)))?;
+        // Rastreio Nenhum ou pasta ampla demais: o jogo abre sem contar o tempo (o Tracker avisa no log).
         self.tracker
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .watch(&game);
+            .watch(&game, track);
         Ok(())
     }
 
@@ -1952,3 +2000,31 @@ impl Core {
 
 #[cfg(test)]
 mod core_tests;
+
+/// O lançamento e o rastreio de uma ação do usuário.
+fn action_launch(game: &Game, a: &library::Action) -> (sources::LaunchSpec, launch::Track) {
+    use library::{ActionKind, Tracking};
+    use launch::Track;
+    let path = PathBuf::from(a.path.trim());
+    let workdir = Some(a.workdir.trim())
+        .filter(|w| !w.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| path.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf));
+    let spec = match a.kind {
+        ActionKind::Url => sources::LaunchSpec::Uri { uri: a.path.trim().into() },
+        ActionKind::File => sources::LaunchSpec::Exe {
+            path: path.clone(),
+            args: sources::gog::split_args(&a.args),
+            workdir: workdir.clone(),
+        },
+    };
+    let track = match a.tracking {
+        Tracking::Default => Track::Folder(game.install_dir.clone()),
+        Tracking::Folder => workdir.map_or(Track::None, Track::Folder),
+        Tracking::Process => path
+            .file_name()
+            .map_or(Track::None, |f| Track::ExeName(f.to_string_lossy().into_owned())),
+        Tracking::None => Track::None,
+    };
+    (spec, track)
+}

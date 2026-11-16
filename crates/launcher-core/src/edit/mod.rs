@@ -419,6 +419,43 @@ pub fn preview_rows(e: &GameEdit, source: MetadataSource, fetched: crate::metada
     rows
 }
 
+/// Qual ação abrir: a da loja ou uma do usuário. Vai e volta como texto (`integration` ou o
+/// id), o mesmo formato do override `actions.last`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub enum ActionRef {
+    Integration,
+    Id(i64),
+}
+
+impl From<ActionRef> for String {
+    fn from(a: ActionRef) -> String {
+        match a {
+            ActionRef::Integration => "integration".into(),
+            ActionRef::Id(id) => id.to_string(),
+        }
+    }
+}
+
+impl TryFrom<String> for ActionRef {
+    type Error = String;
+    fn try_from(s: String) -> Result<Self, String> {
+        match s.as_str() {
+            "integration" => Ok(ActionRef::Integration),
+            n => n.parse().map(ActionRef::Id).map_err(|_| format!("invalid action: {s}")),
+        }
+    }
+}
+
+/// Uma ação do menu Jogar. `name` vazio na da loja: a tela põe o rótulo traduzido.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayAction {
+    pub action: ActionRef,
+    pub name: String,
+    pub is_default: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::to_iso_date;

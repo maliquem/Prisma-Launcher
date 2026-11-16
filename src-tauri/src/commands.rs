@@ -138,14 +138,28 @@ fn join_error(e: tauri::Error) -> CoreError {
 }
 
 #[tauri::command]
-pub async fn launch_game(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    state.core.launch_game(id)?;
+pub async fn launch_game(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    action: Option<launcher_core::edit::ActionRef>,
+) -> CmdResult<()> {
+    state.core.launch_game(id, action)?;
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
     let on_launch = state.core.get_setting("tray.on_launch").ok().flatten();
     if on_launch.as_deref().unwrap_or("true") == "true" {
         tray::hide_for_launch(&app);
     }
     Ok(())
+}
+
+/// As ações do menu Jogar, com a padrão marcada.
+#[tauri::command]
+pub fn list_play_actions(
+    state: State<'_, AppState>,
+    id: i64,
+) -> CmdResult<Vec<launcher_core::edit::PlayAction>> {
+    Ok(state.core.play_actions(id)?)
 }
 
 /// Grava `window.on_close` quando a usuária pediu para lembrar a escolha do diálogo.

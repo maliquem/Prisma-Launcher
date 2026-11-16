@@ -109,6 +109,7 @@ pub fn run() {
             commands::refresh_library,
             commands::library_activity,
             commands::launch_game,
+            commands::list_play_actions,
             commands::quit_launcher,
             commands::hide_to_tray,
             commands::set_favorite,

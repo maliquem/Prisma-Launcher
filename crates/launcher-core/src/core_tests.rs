@@ -99,7 +99,7 @@ fn unknown_ids_are_not_found() {
     assert_eq!(code(c.set_favorite(99, true)), "not_found");
     assert_eq!(code(c.set_hidden(99, true)), "not_found");
     assert_eq!(code(c.set_override(99, "name", Some("x"))), "not_found");
-    assert_eq!(code(c.launch_game(99)), "not_found");
+    assert_eq!(code(c.launch_game(99, None)), "not_found");
     assert_eq!(code(c.tag_game(99, "rpg")), "not_found");
     assert_eq!(code(c.delete_collection(5)), "not_found");
     assert_eq!(code(c.rename_collection(5, "x")), "not_found");
@@ -212,7 +212,7 @@ fn settings_round_trip() {
 fn launch_game_starts_then_tracks_the_session() {
     let f = fixture();
     let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
-    f.core.launch_game(id).unwrap();
+    f.core.launch_game(id, None).unwrap();
     assert_eq!(
         f.shell.calls(),
         vec![ShellCall::Uri("steam://rungameid/620".into())]
@@ -282,7 +282,7 @@ fn launch_failure_is_launch_failed_and_not_tracked() {
     let id = Games::reconcile(&core.db, clock.as_ref(), SourceId::Steam, &[g])
         .unwrap()
         .added[0];
-    assert_eq!(code(core.launch_game(id)), "launch_failed");
+    assert_eq!(code(core.launch_game(id, None)), "launch_failed");
     procs.set(vec![(1, PathBuf::from("C:/G/one/one.exe"))]);
     clock.advance(2);
     core.tick();
@@ -640,7 +640,7 @@ fn credential_changes_requeue_games_without_metadata() {
 fn launch_with_root_install_dir_opens_without_tracking() {
     let f = fixture();
     let id = add_game(&f, "9", "C:\\");
-    f.core.launch_game(id).unwrap();
+    f.core.launch_game(id, None).unwrap();
     assert_eq!(
         f.shell.calls(),
         vec![ShellCall::Uri("steam://rungameid/9".into())]
@@ -706,7 +706,7 @@ fn set_override_accepts_only_known_keys_and_values() {
 fn close_sessions_on_exit_ends_the_running_game_at_last_seen() {
     let f = fixture();
     let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
-    f.core.launch_game(id).unwrap();
+    f.core.launch_game(id, None).unwrap();
     f.procs.set(vec![(
         7,
         PathBuf::from("C:/Steam/common/Portal 2/portal2.exe"),
@@ -2068,4 +2068,52 @@ fn preview_checks_only_empty_fields_not_edited() {
     assert!(row("criticScore").checked);
     assert!(row("terms.genres").checked);
     assert!(rows.iter().all(|r| r.field != "criticSource"));
+}
+
+fn exe_action(name: &str, path: &str, tracking: &str) -> serde_json::Value {
+    serde_json::json!({ "name": name, "isPlay": true, "kind": "file", "tracking": tracking, "path": path })
+}
+
+#[test]
+fn without_include_integration_the_store_action_leaves_the_list() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    assert_eq!(f.core.play_actions(id).unwrap().len(), 1);
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({
+            "includeIntegration": false,
+            "actions": [exe_action("Mod", "D:/Mods/run.exe", "process")]
+        })))
+        .unwrap();
+    let list = f.core.play_actions(id).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].name, "Mod");
+    assert!(list[0].is_default);
+}
+
+#[test]
+fn actions_last_becomes_the_default_and_tracks_by_process() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({
+            "actions": [exe_action("Mod", "D:/Mods/run.exe", "process")]
+        })))
+        .unwrap();
+    let list = f.core.play_actions(id).unwrap();
+    assert_eq!(list[0].action, edit::ActionRef::Integration);
+    assert!(list[0].is_default);
+    let mod_ref = list[1].action;
+    f.core.launch_game(id, Some(mod_ref)).unwrap();
+    assert!(matches!(f.shell.calls().last(), Some(ShellCall::Spawn { exe, .. }) if exe == &PathBuf::from("D:/Mods/run.exe")));
+    let list = f.core.play_actions(id).unwrap();
+    assert!(list[1].is_default && !list[0].is_default);
+    // Rastreio por processo: acha o exe fora da pasta de instalação.
+    f.procs.set(vec![(9, PathBuf::from("E:/outra/run.exe"))]);
+    f.clock.advance(2);
+    f.core.tick();
+    assert!(f.events.lock().unwrap().contains(&CoreEvent::SessionStarted { game_id: id }));
+    // Sem ação: abre a padrão (a última usada).
+    f.core.launch_game(id, None).unwrap();
+    assert_eq!(f.shell.calls().iter().filter(|c| matches!(c, ShellCall::Spawn { .. })).count(), 2);
 }
