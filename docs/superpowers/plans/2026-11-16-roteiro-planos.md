@@ -57,6 +57,14 @@ os termos.
   tela cheia fazem a maioria dos jogos DX11/DX12 em "tela cheia" se comportar como borderless. A tela cheia
   exclusiva de verdade ainda existe em alguns casos, como em jogos DX9 antigos ou com essas otimizações
   desligadas. O overlay deve detectar quando não consegue aparecer e mostrar o aviso.
+- **Liga e desliga por jogo:** um toggle de overlay em cada jogo, como as opções do Prisma. O overlay é do
+  próprio launcher e não depende do Prisma.
+- **Jogos DirectX 9:** a versão do DirectX vem do PCGamingWiki (Plano 18). Jogos DX9 quase nunca têm janela sem
+  borda, mas costumam ter modo janela. Ao ligar o overlay num jogo DX9, o launcher avisa que o overlay só funciona
+  com o jogo em modo janela e sugere ligar o Fullscreenizer, para o jogo ficar em tela cheia com o overlay. Se a
+  pessoa disser sim, o launcher liga os dois de uma vez. O Fullscreenizer é do Prisma: se o Prisma não estiver
+  instalado, o aviso diz só para usar o modo janela.
+- Por isso, a parte do Plano 18 que lê o PCGamingWiki precisa vir antes deste plano, ou entrar nele.
 - **Conteúdo:**
   - a parte social (amigos, mensagens, convites, voz);
   - todas as opções da barra do Prisma, para mudar sem sair do jogo;
@@ -99,3 +107,9 @@ Ordem de preferência global e um proxy próprio para o IGDB.
 - O PCGamingWiki é um MediaWiki com API pública (`api.php`) e tabelas Cargo. Achar a página pelo AppID da
   Steam ou pelo nome. A spec confere os termos de uso e como manter um cache para não pedir a página a cada
   abertura.
+- **Dados técnicos na página de detalhes do jogo:** o PCGamingWiki sempre informa a API gráfica, por exemplo
+  DirectX 9, 11 ou 12, Vulkan ou OpenGL. Mostre isso e outros dados úteis dele, como o modo janela, a janela sem
+  borda, as resoluções widescreen e ultrawide, o HDR, o limite de FPS e o suporte a controle. A spec escolhe
+  quais dados entram.
+- A versão do DirectX alimenta o aviso do overlay para jogos DX9 (Plano 11). Guarde esse dado no banco, e não só
+  na tela.
