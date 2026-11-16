@@ -28,6 +28,29 @@ os termos.
 - Atualização de conquistas em segundo plano, com progresso. Hoje leva cerca de 15 min para 84 jogos.
 - Achar a causa da corrupção do `library.db` vista no Plano 4.
 - Conferir na janela o que os roteiros dos Planos 3, 4 e 5 deixaram para depois.
+- **Tela de boas-vindas, obrigatória antes do primeiro release público.** Ela abre na primeira execução, depois
+  da instalação, para a pessoa deixar tudo configurado antes de começar. Cada passo pode ser pulado, e a tela
+  pode ser reaberta nas Configurações. Os passos:
+  - **Idioma:** já vem o idioma do sistema, e a pessoa pode trocar. Hoje são inglês e português. A lista sai de
+    `LANGS`, para os idiomas novos entrarem sozinhos.
+  - **Prisma:** se não estiver instalado, explicar o que o Prisma é e quais funções ele traz ao launcher
+    (Medidor, HDR, Som, Fullscreenizer, Otimizar, Replay, Compartilhar e controle). Depois, perguntar se a
+    pessoa quer instalá-lo automaticamente. Se ela disser sim, baixar do release oficial no GitHub, conferir a
+    assinatura ou o hash e instalar, mostrando o progresso. Se o Prisma já estiver instalado, só mostrar a versão.
+  - **Lojas:** detectar Steam, Epic, GOG e as outras que o launcher suporta, mostrar quais achou e já começar o
+    scan automático. Quando houver mais de uma conta Steam, mostrar qual é a ativa. A pessoa pode acrescentar
+    pastas de jogos avulsos.
+  - **Chaves de API dos metadados**, como IGDB/Twitch e SteamGridDB: um link para onde se pega cada chave e um
+    campo para colar. A pessoa digita, e a chave vai para o Credential Manager. Os metadados e a arte começam a
+    baixar em segundo plano, para a biblioteca já aparecer completa no fim.
+  - **Comportamento:** abrir junto com o Windows (e se abre minimizado na bandeja), o que o botão fechar faz
+    (`OnClose`) e se o launcher abre em desktop ou em tela cheia (Plano 8).
+  - **Sugestões ainda a decidir:**
+    - importar as conquistas logo de início, com o aviso de que demora;
+    - escolher a pasta das capturas;
+    - testar o controle e escolher os ícones Xbox, PS ou Nintendo, para a tela cheia;
+    - receber atualizações automáticas;
+    - uma tela final com o resumo do que foi achado (jogos por loja), que leva à biblioteca já carregando.
 
 ## Depois da v1
 
