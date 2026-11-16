@@ -64,6 +64,18 @@ describe("handleCoreEvent: atividade", () => {
     expect(getActivity().refreshing).toBe(false);
   });
 
+  it("acompanha o progresso das conquistas e zera as falhas ao recomeçar", () => {
+    const qc = new QueryClient();
+    handleCoreEvent(qc, { type: "achievementsProgress", done: 0, total: 3 });
+    handleCoreEvent(qc, { type: "achievementsProgress", done: 2, total: 3 });
+    expect(getActivity().achievements).toEqual({ done: 2, total: 3 });
+    handleCoreEvent(qc, { type: "achievementsFinished", updated: 1, failed: 1 });
+    expect(getActivity().achievements).toBeNull();
+    expect(getActivity().achievementsFailed).toBe(1);
+    handleCoreEvent(qc, { type: "achievementsProgress", done: 0, total: 3 });
+    expect(getActivity().achievementsFailed).toBe(0);
+  });
+
   it("guarda o jogo cujo lançamento demorou, sem repetir", () => {
     const qc = new QueryClient();
     handleCoreEvent(qc, { type: "launchTimedOut", gameId: 4 });

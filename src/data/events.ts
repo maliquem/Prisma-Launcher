@@ -34,6 +34,16 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       inv(keys.achievements(e.gameId));
       inv(keys.games);
       break;
+    case "achievementsProgress":
+      updateActivity((s) => ({
+        ...s,
+        achievements: { done: e.done, total: e.total },
+        achievementsFailed: e.done === 0 ? 0 : s.achievementsFailed,
+      }));
+      break;
+    case "achievementsFinished":
+      updateActivity((s) => ({ ...s, achievements: null, achievementsFailed: e.failed }));
+      break;
     case "capturesUpdated":
       inv(keys.captures(e.gameId));
       break;

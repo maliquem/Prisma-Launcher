@@ -69,6 +69,8 @@
   "status.learnPrisma": "Get to know Prisma",
   "status.metadata": "Metadata",
   "status.refreshing": "Refreshing",
+  "status.achievements": "Achievements",
+  "status.achievementsFailed": "Achievements failed: {count}",
   "status.selectedPlay": "{name} · Enter plays",
   "status.selected": "{name}",
   "grid.label": "Game grid",

@@ -270,6 +270,8 @@ export type CoreEvent =
   | { type: "launchTimedOut"; gameId: number }
   | { type: "prismaChanged"; status: PrismaStatus }
   | { type: "achievementsUpdated"; gameId: number }
+  | { type: "achievementsProgress"; done: number; total: number }
+  | { type: "achievementsFinished"; updated: number; failed: number }
   | { type: "capturesUpdated"; gameId: number };
 
 /**

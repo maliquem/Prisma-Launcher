@@ -378,6 +378,16 @@ describe("Shell", () => {
     expect(screen.getByText(/Epic Games ✕/)).toBeInTheDocument();
   });
 
+  it("mostra o progresso das conquistas e as falhas no fim", async () => {
+    renderShell();
+    await screen.findByText("1/2");
+    act(() => updateActivity((s) => ({ ...s, achievements: { done: 12, total: 84 } })));
+    expect(screen.getByText("12/84")).toBeInTheDocument();
+    act(() => updateActivity((s) => ({ ...s, achievements: null, achievementsFailed: 2 })));
+    expect(screen.queryByText("12/84")).toBeNull();
+    expect(screen.getByText("Conquistas com falha: 2")).toBeInTheDocument();
+  });
+
   it("launchTimedOut vira um aviso e é dispensado", async () => {
     renderShell();
     await screen.findByText("1/2");

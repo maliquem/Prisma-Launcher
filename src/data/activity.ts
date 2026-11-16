@@ -12,6 +12,10 @@ export interface ActivityState {
   importCounts: Partial<Record<SourceId, number>>;
   /** Jogos cujo lançamento passou do tempo sem o processo aparecer. */
   launchTimedOut: number[];
+  /** Atualização de conquistas em andamento (`null` parada). */
+  achievements: { done: number; total: number } | null;
+  /** Jogos em que a última atualização de conquistas falhou. */
+  achievementsFailed: number;
 }
 
 const initial: ActivityState = {
@@ -20,6 +24,8 @@ const initial: ActivityState = {
   importFailures: {},
   importCounts: {},
   launchTimedOut: [],
+  achievements: null,
+  achievementsFailed: 0,
 };
 
 let state: ActivityState = initial;

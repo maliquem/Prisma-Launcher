@@ -65,6 +65,19 @@ export default function StatusBar() {
       </span>
 
       {activity.refreshing && <span className="label">{t("status.refreshing")}</span>}
+      {activity.achievements && (
+        <span className="label" data-tone="secondary">
+          {t("status.achievements")}{" "}
+          <b>
+            {formatCount(activity.achievements.done)}/{formatCount(activity.achievements.total)}
+          </b>
+        </span>
+      )}
+      {!activity.achievements && activity.achievementsFailed > 0 && (
+        <span className="label" data-tone="tertiary">
+          {t("status.achievementsFailed", { count: activity.achievementsFailed })}
+        </span>
+      )}
       {activity.importing.map((s) => (
         <span className="label" key={`i-${s}`} data-tone="secondary">
           {t("activity.importing", { source: t(`source.${s}`) })}

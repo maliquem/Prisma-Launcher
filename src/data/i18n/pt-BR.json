@@ -69,6 +69,8 @@
   "status.learnPrisma": "Conhecer o Prisma",
   "status.metadata": "Metadados",
   "status.refreshing": "Atualizando",
+  "status.achievements": "Conquistas",
+  "status.achievementsFailed": "Conquistas com falha: {count}",
   "status.selectedPlay": "{name} · Enter joga",
   "status.selected": "{name}",
   "grid.label": "Grade de jogos",
