@@ -1,0 +1,144 @@
+//! Scripts do usuário (PowerShell) em volta do lançamento.
+
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+/// Saída guardada de um script: o resto é lido e descartado.
+pub const MAX_OUTPUT: usize = 64 * 1024;
+/// Limite do "antes de iniciar": passou disso, o jogo não abre.
+pub const PRE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Limite dos scripts que rodam sem esperar (depois de iniciar e depois de sair).
+pub const BACKGROUND_TIMEOUT: Duration = Duration::from_secs(600);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptRun {
+    pub code: Option<i32>,
+    pub output: String,
+    pub timed_out: bool,
+}
+
+impl ScriptRun {
+    pub fn ok(&self) -> bool {
+        !self.timed_out && self.code == Some(0)
+    }
+}
+
+pub trait ScriptRunner: Send + Sync {
+    fn run(&self, body: &str, env: &[(String, String)], timeout: Duration) -> ScriptRun;
+}
+
+/// `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -`, com o corpo pela entrada padrão.
+pub struct PowerShellRunner;
+
+/// Lê tudo de `r` (para o processo não travar com o pipe cheio) e guarda até `MAX_OUTPUT`.
+fn drain(r: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut kept = Vec::new();
+        let Some(mut r) = r else { return kept };
+        let mut buf = [0u8; 8192];
+        while let Ok(n) = r.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            let room = MAX_OUTPUT.saturating_sub(kept.len());
+            kept.extend_from_slice(&buf[..n.min(room)]);
+        }
+        kept
+    })
+}
+
+impl ScriptRunner for PowerShellRunner {
+    fn run(&self, body: &str, env: &[(String, String)], timeout: Duration) -> ScriptRun {
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "-"])
+            .envs(env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => return ScriptRun { code: None, output: e.to_string(), timed_out: false },
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            // Com `-Command -` um bloco de várias linhas só fecha com uma linha vazia no fim.
+            let _ = stdin.write_all(format!("{body}\n\n").as_bytes());
+        }
+        let out = drain(child.stdout.take());
+        let err = drain(child.stderr.take());
+        let start = Instant::now();
+        let (code, timed_out) = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break (st.code(), false),
+                Ok(None) if start.elapsed() >= timeout => {
+                    super::companions::kill_tree(child.id());
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break (None, true);
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(50)),
+                Err(e) => break (None, { tracing::warn!("script: {e}"); false }),
+            }
+        };
+        let mut bytes = out.join().unwrap_or_default();
+        bytes.extend(err.join().unwrap_or_default());
+        bytes.truncate(MAX_OUTPUT);
+        ScriptRun { code, output: String::from_utf8_lossy(&bytes).into_owned(), timed_out }
+    }
+}
+
+#[cfg(test)]
+pub mod fake {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    /// Grava `script:<corpo>` no registro compartilhado. Corpo `fail` sai com 1; `slow`
+    /// estoura o tempo.
+    pub struct FakeScriptRunner {
+        pub log: Arc<Mutex<Vec<String>>>,
+        pub timeouts: Mutex<Vec<Duration>>,
+    }
+
+    impl FakeScriptRunner {
+        pub fn new(log: Arc<Mutex<Vec<String>>>) -> Self {
+            FakeScriptRunner { log, timeouts: Mutex::new(Vec::new()) }
+        }
+    }
+
+    impl ScriptRunner for FakeScriptRunner {
+        fn run(&self, body: &str, env: &[(String, String)], timeout: Duration) -> ScriptRun {
+            let stage = env.iter().find(|(k, _)| k == "PRISMA_STAGE").map(|(_, v)| v.as_str()).unwrap_or("");
+            self.log.lock().unwrap().push(format!("script:{stage}:{body}"));
+            self.timeouts.lock().unwrap().push(timeout);
+            match body {
+                "fail" => ScriptRun { code: Some(1), output: "deu ruim".into(), timed_out: false },
+                "slow" => ScriptRun { code: None, output: String::new(), timed_out: true },
+                _ => ScriptRun { code: Some(0), output: String::new(), timed_out: false },
+            }
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "abre o powershell.exe de verdade"]
+    fn powershell_reads_body_env_and_exit_code() {
+        let env = [("PRISMA_STAGE".to_string(), "pre".to_string())];
+        let r = PowerShellRunner.run("Write-Output $env:PRISMA_STAGE\nexit 3", &env, PRE_TIMEOUT);
+        assert_eq!(r.code, Some(3));
+        assert!(r.output.contains("pre"), "{r:?}");
+    }
+}

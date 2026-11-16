@@ -36,7 +36,7 @@ use clock::Clock;
 use events::{CoreEvent, EventSink};
 use launch::Tracker;
 use library::{
-    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings,
+    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings, Stage,
     SmartList, SmartLists,
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
@@ -103,6 +103,8 @@ pub enum CoreError {
     Prisma(PrismaError),
     #[error("invalid {field}: {message}")]
     Invalid { field: String, message: String },
+    #[error("script failed: {}", .0.output)]
+    Script(launch::scripts::ScriptRun),
 }
 
 impl CoreError {
@@ -119,6 +121,7 @@ impl CoreError {
             CoreError::Prisma(PrismaError::NoGame) => "prisma_no_game",
             CoreError::Prisma(PrismaError::NoExe) => "prisma_no_exe",
             CoreError::Invalid { .. } => "invalid_field",
+            CoreError::Script(_) => "script_failed",
         }
     }
 
@@ -212,6 +215,10 @@ pub struct CoreDeps {
     pub credentials: Arc<dyn Credentials>,
     pub shell: Arc<dyn Shell>,
     pub processes: Arc<dyn ProcessLister>,
+    /// Scripts do usuário em volta do lançamento.
+    pub scripts: Arc<dyn launch::scripts::ScriptRunner>,
+    /// Abre e fecha os `.exe` companheiros.
+    pub process_control: Arc<dyn launch::companions::ProcessControl>,
     /// Pasta de manifestos da Epic; `None` usa a padrão de `%ProgramData%`.
     pub epic_manifests: Option<PathBuf>,
     /// Pipe do Prisma; `None` deixa a ponte desligada.
@@ -231,6 +238,8 @@ impl CoreDeps {
             credentials: Arc::new(sys::credentials::WinCredentials),
             shell: Arc::new(sys::shell::WinShell),
             processes: Arc::new(sys::processes::SysinfoProcesses::new()),
+            scripts: Arc::new(launch::scripts::PowerShellRunner),
+            process_control: Arc::new(launch::companions::WinProcessControl),
             epic_manifests: None,
             prisma_pipe: prisma_link::default_pipe_name().ok(),
             thumbnailer: Arc::new(sys::thumbs::ShellThumbnailer),
@@ -245,6 +254,9 @@ pub struct Core {
     clock: Arc<dyn Clock>,
     credentials: Arc<dyn Credentials>,
     shell: Arc<dyn Shell>,
+    processes: Arc<dyn ProcessLister>,
+    scripts: Arc<dyn launch::scripts::ScriptRunner>,
+    process_control: Arc<dyn launch::companions::ProcessControl>,
     sink: EventSink,
     /// Serializa quem lê e reescreve o conjunto de jogos manuais (importação e
     /// `add_manual_game`): `reconcile` trata a lista recebida como o conjunto completo.
@@ -584,6 +596,8 @@ impl Core {
             credentials,
             shell,
             processes,
+            scripts,
+            process_control,
             epic_manifests,
             prisma_pipe,
             thumbnailer,
@@ -643,12 +657,15 @@ impl Core {
             }
             None => Arc::new(|_| {}),
         };
-        let tracker = Tracker::new(db.clone(), processes, clock.clone(), sink.clone(), signals);
-        Ok(Core {
+        let tracker = Tracker::new(db.clone(), processes.clone(), clock.clone(), sink.clone(), signals);
+        let core = Core {
             db,
             clock,
             credentials,
             shell,
+            processes,
+            scripts,
+            process_control,
             sink,
             library_lock: Mutex::new(()),
             sources,
@@ -662,7 +679,10 @@ impl Core {
             videos_dir,
             capture_failures: Mutex::new(HashSet::new()),
             http: shared_http,
-        })
+        };
+        // Companheiros de uma execução anterior: as sessões dela já foram fechadas acima.
+        core.close_companions(None);
+        Ok(core)
     }
 
     #[cfg(test)]
@@ -1366,7 +1386,7 @@ impl Core {
     /// Tudo o que a tela "Editar jogo" mostra: o valor da fonte e o editado de cada campo.
     pub fn game_edit(&self, id: i64) -> Result<edit::GameEdit, CoreError> {
         use edit::FieldValue as F;
-        use library::{Actions, Companions, Links, Scripts, Stage, TermField, Terms};
+        use library::{Actions, Companions, Links, Scripts, TermField, Terms};
         let game = self.game(id)?;
         let base = Games::get_base(&self.db, id)?.ok_or(CoreError::NotFound { id })?;
         let ov = Games::overrides(&self.db, id)?;
@@ -1702,10 +1722,22 @@ impl Core {
                 action_launch(&game, &a)
             }
         };
-        launch::start(self.shell.as_ref(), &spec).map_err(|e| {
+        // Spec §9: antes de iniciar (o global, depois o do jogo), companheiros, ação, depois de iniciar.
+        let env = script_env(&game, Stage::Pre);
+        for body in self.stage_bodies(id, Stage::Pre)? {
+            let run = self.scripts.run(&body, &env, launch::scripts::PRE_TIMEOUT);
+            if !run.ok() {
+                tracing::warn!(game = id, code = ?run.code, timed_out = run.timed_out, "script antes de iniciar falhou");
+                return Err(CoreError::Script(run));
+            }
+        }
+        self.start_companions(&game, track.usable())?;
+        if let Err(e) = launch::start(self.shell.as_ref(), &spec) {
             tracing::warn!(game = id, error = %e, "falha ao abrir o jogo");
-            CoreError::Launch(e)
-        })?;
+            self.close_companions(Some(id));
+            return Err(CoreError::Launch(e));
+        }
+        self.run_in_background(&game, Stage::PostStart);
         Games::set_override(&self.db, id, "actions.last", Some(&String::from(action)))?;
         // Rastreio Nenhum ou pasta ampla demais: o jogo abre sem contar o tempo (o Tracker avisa no log).
         self.tracker
@@ -1717,18 +1749,122 @@ impl Core {
 
     /// Uma verificação do `Tracker`; chame a cada `launch::POLL_SECS`.
     pub fn tick(&self) {
-        self.tracker
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .tick();
+        let ended = {
+            let mut t = self.tracker.lock().unwrap_or_else(|e| e.into_inner());
+            t.tick();
+            t.take_ended()
+        };
+        self.after_sessions(ended);
     }
 
     /// Chame ao sair do launcher: fecha as sessões em andamento no último `last_seen`.
     pub fn close_sessions(&self) {
-        self.tracker
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .close_all();
+        let ended = {
+            let mut t = self.tracker.lock().unwrap_or_else(|e| e.into_inner());
+            t.close_all();
+            t.take_ended()
+        };
+        self.after_sessions(ended);
+    }
+
+    /// Fim do acompanhamento: "depois de sair" (só se houve sessão) e fechamento dos companheiros.
+    fn after_sessions(&self, ended: Vec<(i64, bool)>) {
+        for (id, ran) in ended {
+            if ran && let Ok(game) = self.game(id) {
+                self.run_in_background(&game, Stage::PostExit);
+            }
+            self.close_companions(Some(id));
+        }
+    }
+
+    /// Corpos de uma etapa, na ordem: o global (se o script do jogo deixa) e o do jogo.
+    fn stage_bodies(&self, id: i64, stage: Stage) -> Result<Vec<String>, CoreError> {
+        let script = self.db.with(|c| library::Scripts::get(c, id, stage))?;
+        let mut out = Vec::new();
+        if script.run_global
+            && let Some(g) = Settings::get(&self.db, &format!("scripts.global.{}", stage.as_str()))?
+            && !g.trim().is_empty()
+        {
+            out.push(g);
+        }
+        if !script.body.trim().is_empty() {
+            out.push(script.body);
+        }
+        Ok(out)
+    }
+
+    /// Roda os scripts da etapa numa thread, sem esperar; falha só vai para o log.
+    fn run_in_background(&self, game: &Game, stage: Stage) {
+        let bodies = match self.stage_bodies(game.id, stage) {
+            Ok(b) if !b.is_empty() => b,
+            Ok(_) => return,
+            Err(e) => return tracing::warn!(game = game.id, "lendo scripts: {e}"),
+        };
+        let (runner, env, id) = (self.scripts.clone(), script_env(game, stage), game.id);
+        std::thread::spawn(move || {
+            for body in bodies {
+                let run = runner.run(&body, &env, launch::scripts::BACKGROUND_TIMEOUT);
+                if !run.ok() {
+                    tracing::warn!(game = id, stage = stage.as_str(), code = ?run.code, timed_out = run.timed_out,
+                        output = %run.output, "script falhou");
+                }
+            }
+        });
+    }
+
+    /// Abre os companheiros em ordem, sem esperar. Guarda o pid dos marcados para fechar no
+    /// fim da sessão, mas só se o jogo for acompanhado (sem sessão não haveria fim).
+    fn start_companions(&self, game: &Game, tracked: bool) -> Result<(), CoreError> {
+        let list = self.db.with(|c| library::Companions::list(c, game.id))?;
+        for c in list {
+            let path = PathBuf::from(c.path.trim());
+            let workdir = path.parent().filter(|p| !p.as_os_str().is_empty());
+            match self.process_control.spawn(&path, &sources::gog::split_args(&c.args), workdir) {
+                Ok(pid) if c.close_on_exit && tracked => {
+                    let exe = path.to_string_lossy();
+                    let now = self.clock.now();
+                    if let Err(e) = self.db.with(|conn| library::CompanionRuns::add(conn, game.id, pid, &exe, now)) {
+                        tracing::warn!(game = game.id, "guardando companheiro: {e}");
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!(game = game.id, path = %path.display(), "companheiro não abriu: {e}"),
+            }
+        }
+        Ok(())
+    }
+
+    /// Fecha os companheiros guardados (de um jogo ou todos). Só mata o pid se o processo
+    /// ainda tiver o mesmo exe: outro programa pode ter herdado o número.
+    fn close_companions(&self, only: Option<i64>) {
+        let runs = self.db.with(|c| match only {
+            Some(id) => library::CompanionRuns::list(c, id),
+            None => library::CompanionRuns::all(c),
+        });
+        let runs = match runs {
+            Ok(r) if !r.is_empty() => r,
+            Ok(_) => return,
+            Err(e) => return tracing::warn!("lendo companheiros: {e}"),
+        };
+        let norm = |p: &str| p.replace('/', "\\").to_lowercase();
+        let running = self.processes.running();
+        for r in runs {
+            let same = running
+                .iter()
+                .any(|(pid, exe)| *pid == r.pid && norm(&exe.to_string_lossy()) == norm(&r.exe));
+            if same {
+                self.process_control.kill_tree(r.pid);
+            }
+            if let Err(e) = self.db.with(|c| library::CompanionRuns::remove(c, r.game_id, r.pid)) {
+                tracing::warn!("apagando companheiro: {e}");
+            }
+        }
+    }
+
+    /// Roda um script da tela de edição agora, com as variáveis do jogo.
+    pub fn test_script(&self, id: i64, stage: Stage, body: &str) -> Result<launch::scripts::ScriptRun, CoreError> {
+        let game = self.game(id)?;
+        Ok(self.scripts.run(body, &script_env(&game, stage), launch::scripts::PRE_TIMEOUT))
     }
 
     /// Há um jogo sendo acompanhado (esperando abrir ou em sessão)? Fechar a janela nesse
@@ -2027,4 +2163,14 @@ fn action_launch(game: &Game, a: &library::Action) -> (sources::LaunchSpec, laun
         Tracking::None => Track::None,
     };
     (spec, track)
+}
+
+/// As variáveis que todo script recebe.
+fn script_env(game: &Game, stage: Stage) -> Vec<(String, String)> {
+    vec![
+        ("PRISMA_GAME_ID".into(), game.id.to_string()),
+        ("PRISMA_GAME_NAME".into(), game.name.clone()),
+        ("PRISMA_INSTALL_DIR".into(), game.install_dir.to_string_lossy().into_owned()),
+        ("PRISMA_STAGE".into(), stage.as_str().into()),
+    ]
 }

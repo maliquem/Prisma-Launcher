@@ -17,6 +17,8 @@ struct Fixture {
     shell: Arc<RecordingShell>,
     procs: Arc<FakeProcesses>,
     events: Arc<Mutex<Vec<CoreEvent>>>,
+    /// Scripts e companheiros, na ordem em que rodaram.
+    log: Arc<Mutex<Vec<String>>>,
 }
 
 fn paths(dir: &Path) -> Paths {
@@ -39,6 +41,8 @@ fn deps_with(
         credentials: Arc::new(MemoryCredentials::default()),
         shell,
         processes: procs.clone(),
+        scripts: Arc::new(crate::launch::scripts::fake::FakeScriptRunner::new(Default::default())),
+        process_control: Arc::new(crate::launch::companions::fake::FakeProcessControl::new(Default::default())),
         epic_manifests: Some(epic),
         prisma_pipe: None,
         thumbnailer: Arc::new(FakeThumbnailer::new()),
@@ -54,8 +58,8 @@ fn fixture() -> Fixture {
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
     let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
-    let deps = deps_with(&clock, shell.clone(), &procs, dir.path().join("epic"));
-    let core = Core::with_deps(paths(dir.path()), sink, deps).unwrap();
+    let log: Arc<Mutex<Vec<String>>> = Default::default();
+    let core = core_with_log(dir.path(), sink, &clock, shell.clone(), &procs, &log);
     Fixture {
         dir,
         core,
@@ -63,7 +67,22 @@ fn fixture() -> Fixture {
         shell,
         procs,
         events,
+        log,
     }
+}
+
+fn core_with_log(
+    dir: &Path,
+    sink: EventSink,
+    clock: &Arc<FakeClock>,
+    shell: Arc<dyn Shell>,
+    procs: &Arc<FakeProcesses>,
+    log: &Arc<Mutex<Vec<String>>>,
+) -> Core {
+    let mut deps = deps_with(clock, shell, procs, dir.join("epic"));
+    deps.scripts = Arc::new(crate::launch::scripts::fake::FakeScriptRunner::new(log.clone()));
+    deps.process_control = Arc::new(crate::launch::companions::fake::FakeProcessControl::new(log.clone()));
+    Core::with_deps(paths(dir), sink, deps).unwrap()
 }
 
 fn sink() -> EventSink {
@@ -1170,6 +1189,7 @@ fn cap_fixture() -> CapFixture {
             shell,
             procs,
             events,
+            log: Default::default(),
         },
         thumbs,
         gamebar,
@@ -2116,4 +2136,116 @@ fn actions_last_becomes_the_default_and_tracks_by_process() {
     // Sem ação: abre a padrão (a última usada).
     f.core.launch_game(id, None).unwrap();
     assert_eq!(f.shell.calls().iter().filter(|c| matches!(c, ShellCall::Spawn { .. })).count(), 2);
+}
+
+/// Espera o registro ter `entry` (os scripts sem espera rodam numa thread).
+fn wait_for(log: &Arc<Mutex<Vec<String>>>, entry: &str) {
+    for _ in 0..200 {
+        if log.lock().unwrap().iter().any(|e| e == entry) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{entry} never ran: {:?}", log.lock().unwrap());
+}
+
+fn scripted_game(f: &Fixture, scripts: serde_json::Value) -> i64 {
+    let id = add_game(f, "620", "C:/Steam/common/Portal 2");
+    f.core.set_setting("scripts.global.pre", "gpre").unwrap();
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({
+            "scripts": scripts,
+            "companions": [
+                { "path": "C:/Tools/a.exe", "closeOnExit": true },
+                { "path": "C:/Tools/b.exe", "closeOnExit": false }
+            ]
+        })))
+        .unwrap();
+    id
+}
+
+#[test]
+fn launch_order_is_global_pre_game_pre_companions_action_post_start() {
+    let f = fixture();
+    let id = scripted_game(&f, serde_json::json!({
+        "pre": { "body": "jpre", "runGlobal": true },
+        "post_start": { "body": "jpost", "runGlobal": true }
+    }));
+    f.core.launch_game(id, None).unwrap();
+    assert_eq!(
+        f.log.lock().unwrap()[..4],
+        ["script:pre:gpre", "script:pre:jpre", "spawn:C:/Tools/a.exe", "spawn:C:/Tools/b.exe"]
+    );
+    assert_eq!(f.shell.calls(), vec![ShellCall::Uri("steam://rungameid/620".into())]);
+    wait_for(&f.log, "script:post_start:jpost");
+}
+
+#[test]
+fn failing_pre_script_cancels_the_launch_with_its_output() {
+    let f = fixture();
+    let id = scripted_game(&f, serde_json::json!({ "pre": { "body": "fail", "runGlobal": true } }));
+    match f.core.launch_game(id, None) {
+        Err(CoreError::Script(run)) => assert_eq!(run.output, "deu ruim"),
+        other => panic!("{other:?}"),
+    }
+    assert!(f.shell.calls().is_empty());
+    assert!(!f.log.lock().unwrap().iter().any(|e| e.starts_with("spawn:")));
+}
+
+#[test]
+fn pre_script_past_sixty_seconds_cancels() {
+    let f = fixture();
+    let id = scripted_game(&f, serde_json::json!({ "pre": { "body": "slow", "runGlobal": false } }));
+    assert_eq!(code(f.core.launch_game(id, None)), "script_failed");
+    assert!(f.shell.calls().is_empty());
+}
+
+#[test]
+fn unchecked_run_global_skips_the_global_script() {
+    let f = fixture();
+    let id = scripted_game(&f, serde_json::json!({ "pre": { "body": "jpre", "runGlobal": false } }));
+    f.core.launch_game(id, None).unwrap();
+    let log = f.log.lock().unwrap();
+    assert!(log.contains(&"script:pre:jpre".to_string()));
+    assert!(!log.contains(&"script:pre:gpre".to_string()));
+}
+
+#[test]
+fn session_end_runs_post_exit_and_closes_only_marked_companions() {
+    let f = fixture();
+    let id = scripted_game(&f, serde_json::json!({ "post_exit": { "body": "jexit", "runGlobal": true } }));
+    f.core.launch_game(id, None).unwrap();
+    let a = (101, PathBuf::from(r"C:\Tools\a.exe"));
+    let b = (102, PathBuf::from(r"C:\Tools\b.exe"));
+    f.procs.set(vec![(7, PathBuf::from("C:/Steam/common/Portal 2/portal2.exe")), a.clone(), b.clone()]);
+    f.clock.advance(2);
+    f.core.tick();
+    f.procs.set(vec![a, b]);
+    f.clock.advance(6);
+    f.core.tick();
+    wait_for(&f.log, "script:post_exit:jexit");
+    let log = f.log.lock().unwrap();
+    assert!(log.contains(&"kill:101".to_string()), "{log:?}");
+    assert!(!log.contains(&"kill:102".to_string()), "{log:?}");
+}
+
+#[test]
+fn recovery_closes_same_exe_companions_and_spares_reused_pids() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core
+        .db
+        .with(|c| {
+            library::CompanionRuns::add(c, id, 201, "C:/Tools/a.exe", 1)?;
+            library::CompanionRuns::add(c, id, 202, "C:/Tools/b.exe", 1)
+        })
+        .unwrap();
+    f.procs.set(vec![
+        (201, PathBuf::from(r"C:\Tools\a.exe")),
+        (202, PathBuf::from(r"C:\Outro\programa.exe")),
+    ]);
+    let log: Arc<Mutex<Vec<String>>> = Default::default();
+    let core = core_with_log(f.dir.path(), sink(), &f.clock, f.shell.clone(), &f.procs, &log);
+    assert_eq!(*log.lock().unwrap(), ["kill:201"]);
+    assert!(core.db.with(|c| library::CompanionRuns::all(c)).unwrap().is_empty());
 }

@@ -61,6 +61,15 @@ pub enum Track {
 }
 
 impl Track {
+    /// Dá para achar o processo assim? Pasta ampla demais, nome vazio e `None` não dão.
+    pub fn usable(&self) -> bool {
+        match self {
+            Track::Folder(dir) => trackable(dir),
+            Track::ExeName(name) => !name.trim().is_empty(),
+            Track::None => false,
+        }
+    }
+
     fn matches(&self, exe: &Path) -> bool {
         match self {
             Track::Folder(dir) => belongs_to(exe, dir),
@@ -87,6 +96,8 @@ pub struct Tracker {
     sink: EventSink,
     signals: GameSignalSink,
     watched: Vec<Watched>,
+    /// Jogos que saíram do acompanhamento desde o último `take_ended`: `(id, houve sessão)`.
+    ended: Vec<(i64, bool)>,
 }
 
 /// O exe pertence à pasta se estiver dentro dela, comparando por componentes
@@ -122,6 +133,7 @@ impl Tracker {
             sink,
             signals,
             watched: Vec::new(),
+            ended: Vec::new(),
         }
     }
 
@@ -129,12 +141,7 @@ impl Tracker {
     /// vazio ou pasta ampla demais para identificar o processo; `true` se o jogo está sendo
     /// acompanhado (inclusive se já estava).
     pub fn watch(&mut self, game: &Game, track: Track) -> bool {
-        let ok = match &track {
-            Track::Folder(dir) => trackable(dir),
-            Track::ExeName(name) => !name.trim().is_empty(),
-            Track::None => false,
-        };
-        if !ok {
+        if !track.usable() {
             tracing::warn!(game = game.id, ?track, "processo sem rastreio; o tempo de jogo não será contado");
             return false;
         }
@@ -169,6 +176,7 @@ impl Tracker {
     /// processo são descartadas sem evento.
     pub fn close_all(&mut self) {
         for w in self.watched.drain(..) {
+            self.ended.push((w.game_id, matches!(w.state, State::Running { .. })));
             if let State::Running {
                 session_id,
                 started_at,
@@ -195,6 +203,7 @@ impl Tracker {
         let db = self.db.clone();
         let sink = self.sink.clone();
         let signals = self.signals.clone();
+        let mut ended = Vec::new();
         self.watched.retain_mut(|w| {
             let matched = running
                 .iter()
@@ -225,6 +234,7 @@ impl Tracker {
                         true
                     } else if now - *since >= START_TIMEOUT_SECS {
                         sink(CoreEvent::LaunchTimedOut { game_id: w.game_id });
+                        ended.push((w.game_id, false));
                         false
                     } else {
                         true
@@ -270,6 +280,7 @@ impl Tracker {
                             seconds: *last_seen - *started_at,
                         });
                         signals(GameSignal::Stopped { pid: *pid });
+                        ended.push((w.game_id, true));
                         false
                     } else {
                         true
@@ -277,6 +288,12 @@ impl Tracker {
                 }
             }
         });
+        self.ended.extend(ended);
+    }
+
+    /// Os jogos que pararam de ser acompanhados desde a última chamada.
+    pub fn take_ended(&mut self) -> Vec<(i64, bool)> {
+        std::mem::take(&mut self.ended)
     }
 }
 
@@ -403,6 +420,17 @@ mod tests {
         f.clock.advance(2);
         t.tick();
         assert!(t.is_active());
+    }
+
+    #[test]
+    fn ended_games_are_reported_once() {
+        let mut f = fixture(8);
+        f.game_running(true);
+        f.run_to(20);
+        f.game_running(false);
+        f.run_to(30);
+        assert_eq!(f.tracker.take_ended(), [(f.game.id, true)]);
+        assert!(f.tracker.take_ended().is_empty());
     }
 
     #[test]

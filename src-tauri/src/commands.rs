@@ -144,13 +144,31 @@ pub async fn launch_game(
     id: i64,
     action: Option<launcher_core::edit::ActionRef>,
 ) -> CmdResult<()> {
-    state.core.launch_game(id, action)?;
+    // Os scripts "antes de iniciar" podem levar até 60 s: fora da thread principal.
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action))
+        .await
+        .map_err(join_error)??;
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
     let on_launch = state.core.get_setting("tray.on_launch").ok().flatten();
     if on_launch.as_deref().unwrap_or("true") == "true" {
         tray::hide_for_launch(&app);
     }
     Ok(())
+}
+
+/// Roda o script da tela de edição agora e devolve o código e a saída.
+#[tauri::command]
+pub async fn test_script(
+    state: State<'_, AppState>,
+    id: i64,
+    stage: launcher_core::library::Stage,
+    body: String,
+) -> CmdResult<launcher_core::launch::scripts::ScriptRun> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.test_script(id, stage, &body))
+        .await
+        .map_err(join_error)??)
 }
 
 /// As ações do menu Jogar, com a padrão marcada.

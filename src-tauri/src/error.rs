@@ -22,6 +22,7 @@ impl From<CoreError> for CommandError {
             ) => json!({}),
             CoreError::Prisma(PrismaError::Failed(reason)) => json!({ "reason": reason }),
             CoreError::Invalid { field, message } => json!({ "field": field, "message": message }),
+            CoreError::Script(run) => json!({ "output": run.output, "code": run.code, "timedOut": run.timed_out }),
             other => json!({ "message": other.to_string() }),
         };
         CommandError {

@@ -1,6 +1,8 @@
 //! Abrir jogos e contar o tempo de jogo.
 
 mod command;
+pub mod companions;
+pub mod scripts;
 mod tracker;
 
 pub use command::start;
