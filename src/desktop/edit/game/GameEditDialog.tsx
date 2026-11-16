@@ -11,6 +11,8 @@ import DialogFrame from "../DialogFrame";
 import Advanced from "./tabs/Advanced";
 import General from "./tabs/General";
 import Install from "./tabs/Install";
+import Links from "./tabs/Links";
+import Media from "./tabs/Media";
 import { TABS, useEditDraft, type EditDraft, type TabId } from "./useEditDraft";
 import "./game-edit.css";
 
@@ -20,10 +22,12 @@ interface SteamSync {
 }
 
 /** As abas prontas; as outras entram nas próximas tasks. */
-function tabViews(draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync): Partial<Record<TabId, ReactNode>> {
+function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync): Partial<Record<TabId, ReactNode>> {
   return {
     general: <General draft={draft} onError={onError} />,
     advanced: <Advanced draft={draft} steamSync={sync.value} onSteamSync={sync.set} />,
+    media: <Media id={id} media={draft.edit.media} onError={onError} />,
+    links: <Links draft={draft} />,
     install: <Install draft={draft} onError={onError} />,
   };
 }
@@ -58,7 +62,7 @@ function Editor({
   const syncChanged = syncSaved !== null && syncEdit !== null && syncEdit !== syncSaved;
   const setOverride = useSetOverride();
   const dirty = draft.dirty || syncChanged;
-  const views = tabViews(draft, onError, { value: sync, set: setSyncEdit });
+  const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit });
   const tabs = TABS.filter((k) => views[k]);
 
   // Esc, ✕ e o fundo chegam aqui: com alterações, pergunta antes de fechar.

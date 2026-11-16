@@ -22,7 +22,12 @@ vi.mock("../../../data/api", () => ({
   pickFolder: vi.fn(async () => null),
   measureInstallSize: vi.fn(async () => 1536),
   cancelMeasureInstallSize: vi.fn(async () => {}),
+  artInfo: vi.fn(async (path: string) => (path.includes("icon") ? [256, 256] : [600, 900])),
+  removeArt: vi.fn(async () => {}),
+  openMediaFolder: vi.fn(async () => {}),
 }));
+
+vi.mock("../../../data/assets", () => ({ assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined) }));
 
 import * as api from "../../../data/api";
 import DescriptionEditor from "./DescriptionEditor";
@@ -170,6 +175,53 @@ describe("abas Avançado e Instalação", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(api.setOverride).toHaveBeenCalledWith(1, "steam.sync", "off"));
     expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+});
+
+describe("abas Mídia e Links", () => {
+  const twoLinks = [
+    { name: "Site", url: "https://a.example" },
+    { name: "Wiki", url: "https://b.example" },
+  ];
+  async function openTab(name: string) {
+    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    fireEvent.click(await screen.findByRole("tab", { name: new RegExp(name) }));
+  }
+
+  it("ícone 256x256 mostra a resolução em vermelho; 512x512 não", async () => {
+    edit = makeEdit({
+      media: {
+        art: { icon: { path: "C:/m/icon.png", thumbPath: null }, cover: { path: "C:/m/cover.png", thumbPath: null } },
+        user: [],
+        hidden: [],
+      },
+    });
+    await openTab("Mídia");
+    expect(await screen.findByText("256x256")).toHaveAttribute("data-low", "true");
+    expect(await screen.findByText("600x900")).not.toHaveAttribute("data-low");
+  });
+
+  it("subir troca a ordem no rascunho", async () => {
+    edit = makeEdit({ links: twoLinks });
+    await openTab("Links");
+    fireEvent.click(await screen.findByRole("button", { name: "Subir o link 2" }));
+    expect(screen.getByLabelText("Nome do link 1")).toHaveValue("Wiki");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { links: [twoLinks[1], twoLinks[0]] }));
+  });
+
+  it("remover link sai do patch", async () => {
+    edit = makeEdit({ links: twoLinks });
+    await openTab("Links");
+    fireEvent.click(await screen.findByRole("button", { name: "Remover o link 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { links: [twoLinks[1]] }));
+  });
+
+  it("link sem endereço marca erro na aba", async () => {
+    await openTab("Links");
+    fireEvent.click(await screen.findByRole("button", { name: "ADICIONAR LINK" }));
+    expect(screen.getByRole("tab", { name: /Links/ })).toContainElement(screen.getByLabelText("Esta aba tem erro"));
   });
 });
 

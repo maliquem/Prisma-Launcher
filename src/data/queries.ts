@@ -316,3 +316,24 @@ export const usePlayActions = (id: number | null) =>
     queryFn: () => api.listPlayActions(id as number),
     enabled: id !== null,
   });
+
+/** Arte da tela de edição: aplica na hora (não espera o Salvar) e recarrega jogo, lista e edição. */
+export function useArtChange() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; run: () => Promise<void> }) => v.run(),
+    onSuccess: (_d, v) => {
+      gameAndList(qc, v.id);
+      void qc.invalidateQueries({ queryKey: keys.gameEdit(v.id) });
+    },
+  });
+}
+
+/** Largura e altura de uma imagem local. */
+export const useArtInfo = (path: string | null) =>
+  useQuery({
+    queryKey: ["artInfo", path],
+    queryFn: () => api.artInfo(path!),
+    enabled: !!path,
+    staleTime: Infinity,
+  });

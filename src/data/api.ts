@@ -139,6 +139,16 @@ export async function pickExe(): Promise<string | null> {
   return typeof r === "string" ? r : null;
 }
 
+/** Diálogo de arquivo: escolhe uma imagem. `null` se a usuária cancelar. */
+export async function pickImage(): Promise<string | null> {
+  const r = await open({
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Imagem", extensions: ["png", "jpg", "jpeg", "webp", "ico", "bmp"] }],
+  });
+  return typeof r === "string" ? r : null;
+}
+
 /** Diálogo de arquivo: escolhe uma pasta. `null` se a usuária cancelar. */
 export async function pickFolder(): Promise<string | null> {
   const r = await open({ multiple: false, directory: true });
