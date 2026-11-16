@@ -406,5 +406,7 @@
   "settings.startFullscreen": "Ao abrir o launcher",
   "settings.startFullscreen.0": "Abrir na janela",
   "settings.startFullscreen.1": "Abrir em tela cheia",
-  "tv.home": "Início"
+  "tv.home": "Início",
+  "tv.kb.space": "espaço",
+  "tv.kb.backspace": "apagar"
 }

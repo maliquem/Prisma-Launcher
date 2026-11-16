@@ -105,4 +105,26 @@ describe("foco", () => {
     expect(api.focused?.textContent).toBe("Voltar");
     expect(api.focused).toHaveClass("is-f");
   });
+
+  test("ação do elemento em foco é consumida antes do motor", () => {
+    function Btn() {
+      const ref = useRef<HTMLButtonElement>(null);
+      const { registerAction } = useFocus();
+      useEffect(() => (ref.current ? registerAction(ref.current, (a) => a === "right") : undefined), [registerAction]);
+      return (
+        <button ref={ref} data-f data-x={0} data-y={0}>
+          X
+        </button>
+      );
+    }
+    render(
+      <FocusProvider>
+        <Grab />
+        <Btn />
+      </FocusProvider>,
+    );
+    act(() => api.setFocus(screen.getByText("X")));
+    expect(api.act("right")).toBe(true);
+    expect(api.act("left")).toBe(false);
+  });
 });

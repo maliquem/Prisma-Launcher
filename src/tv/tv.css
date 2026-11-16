@@ -160,3 +160,108 @@
     animation: none;
   }
 }
+
+/* Linha de opção */
+.tv-opt {
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 18px;
+  margin: 0 -18px;
+  font-size: 22px;
+  color: var(--text-2);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tv-opt:last-child {
+  border-bottom: 0;
+}
+.tv-opt small {
+  display: block;
+  font-size: 16px;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+.tv-opt.is-f {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.03);
+}
+.tv-opt.off {
+  opacity: 0.5;
+}
+.tv-val {
+  font: 500 20px var(--font-sans);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.tv-val i {
+  font-style: normal;
+  color: var(--text-dim);
+}
+.tv-val b {
+  font-weight: 500;
+  display: inline-block;
+}
+.tv-toggle {
+  width: 56px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  position: relative;
+  flex: none;
+}
+.tv-toggle::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition:
+    var(--tx-color),
+    transform var(--duration-glide) var(--ease-smooth-out);
+}
+.on > .tv-toggle {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.on > .tv-toggle::after {
+  transform: translateX(24px);
+  background: #0b0d10;
+}
+
+/* Teclado na tela */
+.tv-kb {
+  display: grid;
+  grid-template-columns: repeat(9, 84px);
+  gap: 10px;
+}
+.tv-kb button {
+  height: 72px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: none;
+  display: grid;
+  place-items: center;
+  font: 500 26px var(--font-sans);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    var(--tx-color),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+.tv-kb button.wide {
+  grid-column: span 3;
+}
+.tv-kb button.is-f {
+  color: var(--text);
+  transform: scale(1.06);
+  background: var(--surface-2);
+}

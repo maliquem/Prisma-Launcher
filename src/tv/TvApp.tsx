@@ -27,6 +27,7 @@ function Tv() {
   // Ordem (ledger): handler do elemento em foco, depois direções no foco, depois a tela do topo.
   const onAction = useCallback(
     (a: Action) => {
+      if (focus.act(a)) return;
       if (DIRS.has(a)) {
         if (!focus.move(a as "up" | "down" | "left" | "right")) bump(focus.focused);
       }

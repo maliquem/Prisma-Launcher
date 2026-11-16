@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Action } from "../input/pad";
 import { nearest, pickNext, type Box, type Dir } from "./engine";
 
 export interface FocusApi {
@@ -8,6 +9,10 @@ export interface FocusApi {
   move(d: Dir): boolean;
   /** Prende o foco em `root` até chamar a função devolvida, que devolve o foco anterior. */
   pushLayer(root: HTMLElement): () => void;
+  /** Liga um handler ao elemento; `true` consome a ação (o motor não move). Devolve o desligar. */
+  registerAction(el: HTMLElement, fn: (a: Action) => boolean): () => void;
+  /** Entrega a ação ao handler do elemento em foco; `true` se ele consumiu. */
+  act(a: Action): boolean;
 }
 
 const Ctx = createContext<FocusApi | null>(null);
@@ -62,12 +67,24 @@ export function reveal(el: HTMLElement) {
   }
 }
 
+/** `registerAction` com o handler mais recente, sem religar a cada render. */
+export function useFocusAction(ref: React.RefObject<HTMLElement | null>, fn: (a: Action) => boolean) {
+  const { registerAction } = useFocus();
+  const latest = useRef(fn);
+  latest.current = fn;
+  useEffect(() => {
+    const el = ref.current;
+    return el ? registerAction(el, (a) => latest.current(a)) : undefined;
+  }, [ref, registerAction]);
+}
+
 export function FocusProvider({ children }: { children: ReactNode }) {
   const base = useRef<HTMLDivElement>(null);
   const layers = useRef<{ root: HTMLElement; ret: HTMLElement | null }[]>([]);
   const cur = useRef<HTMLElement | null>(null);
   const last = useRef<Box | null>(null);
   const [focused, setFocused] = useState<HTMLElement | null>(null);
+  const handlers = useRef(new WeakMap<HTMLElement, (a: Action) => boolean>());
 
   const top = () => layers.current.at(-1)?.root ?? base.current;
 
@@ -134,7 +151,21 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return () => mo.disconnect();
   }, [setFocus]);
 
-  const api = useMemo<FocusApi>(() => ({ focused, setFocus, move, pushLayer }), [focused, setFocus, move, pushLayer]);
+  const registerAction = useCallback((el: HTMLElement, fn: (a: Action) => boolean) => {
+    handlers.current.set(el, fn);
+    return () => {
+      if (handlers.current.get(el) === fn) handlers.current.delete(el);
+    };
+  }, []);
+  const act = useCallback((a: Action) => {
+    const el = cur.current;
+    return !!el?.isConnected && !!handlers.current.get(el)?.(a);
+  }, []);
+
+  const api = useMemo<FocusApi>(
+    () => ({ focused, setFocus, move, pushLayer, registerAction, act }),
+    [focused, setFocus, move, pushLayer, registerAction, act],
+  );
   return (
     <Ctx.Provider value={api}>
       <div ref={base} className="tv-focus-root">

@@ -406,5 +406,7 @@
   "settings.startFullscreen": "When the launcher opens",
   "settings.startFullscreen.0": "Open in a window",
   "settings.startFullscreen.1": "Open in full screen",
-  "tv.home": "Home"
+  "tv.home": "Home",
+  "tv.kb.space": "space",
+  "tv.kb.backspace": "backspace"
 }
