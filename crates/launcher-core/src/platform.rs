@@ -1,6 +1,6 @@
 //! Plataforma de cada jogo ("PS1", "PC"...), para filtrar a biblioteca (Plano 6, Parte C).
 //!
-//! Ordem: a edição manual (`platform`), a marca `recomp.json` do recomp, a plataforma do
+//! Ordem: a edição manual (termo `platform`, Plano 7), a marca `recomp.json` do recomp, a plataforma do
 //! primeiro lançamento no IGDB para um recomp sem marca, a lista do IGDB e, sem nada disso,
 //! "PC" para Steam, GOG e Epic.
 
@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::library::{Db, DbError, Game};
+use crate::library::{Db, DbError, Game, TermField, Terms};
 use crate::metadata::{Field, MetadataStore};
 use crate::sources::SourceId;
 
@@ -168,11 +168,7 @@ pub fn resolve(
 // shortcut: lê o recomp.json dos jogos manuais a cada chamada; são poucos e o arquivo é
 // pequeno. Se a lista ficar lenta com muitos manuais, guardar a marca ao importar.
 pub fn platforms_by_game(db: &Db, games: &[Game]) -> Result<HashMap<i64, Vec<String>>, DbError> {
-    let edited: HashMap<i64, String> = db.with(|c| {
-        c.prepare("SELECT game_id, value FROM game_overrides WHERE key = 'platform'")?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect()
-    })?;
+    let edited = db.with(|c| Terms::first_by_game(c, TermField::Platform))?;
     let metadata = MetadataStore::values_by_game(db, Field::Platforms)?;
     Ok(games
         .iter()
@@ -271,7 +267,7 @@ mod tests {
         assert_eq!(p[&c], ["PC"]);
         assert!(p[&d].is_empty());
 
-        Games::set_override(&db, a, "platform", Some("ps2")).unwrap();
+        db.with(|c| Terms::set(c, a, TermField::Platform, &["ps2".to_string()])).unwrap();
         save(c, "PC, Switch");
         let p = platforms_by_game(&db, &Games::list(&db).unwrap()).unwrap();
         assert_eq!(p[&a], ["PS2"]);

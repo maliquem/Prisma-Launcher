@@ -281,20 +281,28 @@ impl Games {
 
     /// `value = None` remove a edição.
     pub fn set_override(db: &Db, id: i64, key: &str, value: Option<&str>) -> Result<(), DbError> {
-        db.with(|c| {
-            match value {
-                Some(v) => c.execute(
-                    "INSERT INTO game_overrides (game_id, key, value) VALUES (?1, ?2, ?3)
-                     ON CONFLICT(game_id, key) DO UPDATE SET value = excluded.value",
-                    params![id, key, v],
-                )?,
-                None => c.execute(
-                    "DELETE FROM game_overrides WHERE game_id = ?1 AND key = ?2",
-                    params![id, key],
-                )?,
-            };
-            Ok(())
-        })
+        db.with(|c| Games::set_override_in(c, id, key, value))
+    }
+
+    /// Como `set_override`, numa conexão (ou transação) já aberta.
+    pub fn set_override_in(
+        c: &Connection,
+        id: i64,
+        key: &str,
+        value: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        match value {
+            Some(v) => c.execute(
+                "INSERT INTO game_overrides (game_id, key, value) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(game_id, key) DO UPDATE SET value = excluded.value",
+                params![id, key, v],
+            )?,
+            None => c.execute(
+                "DELETE FROM game_overrides WHERE game_id = ?1 AND key = ?2",
+                params![id, key],
+            )?,
+        };
+        Ok(())
     }
 
     pub fn overrides(db: &Db, id: i64) -> Result<HashMap<String, String>, DbError> {

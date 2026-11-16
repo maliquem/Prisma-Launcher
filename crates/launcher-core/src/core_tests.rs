@@ -1767,3 +1767,26 @@ fn prisma_exe_candidates_biggest_first_and_set_checks_the_list() {
     f.core.prisma_set_exe(id, &c[0]).unwrap();
     assert_eq!(f.core.game_exe(id).unwrap().as_deref(), Some(c[0].as_str()));
 }
+
+#[test]
+fn check_override_accepts_user_score_0_to_100_and_refuses_101_and_minus_1() {
+    for ok in ["0", "50", "100"] {
+        check_override("user_score", Some(ok)).unwrap();
+    }
+    for bad in ["101", "-1", "x", "7.5"] {
+        assert!(check_override("user_score", Some(bad)).is_err(), "{bad}");
+    }
+    check_override("terms.genres", Some("1")).unwrap();
+    check_override("art.hidden.cover", Some("1")).unwrap();
+    assert!(check_override("terms.evil", Some("1")).is_err());
+    check_override("stats.playtime", Some(r#"{"secs":10,"since":5}"#)).unwrap();
+    assert!(check_override("stats.playtime", Some("10")).is_err());
+}
+
+#[test]
+fn check_override_refuses_release_date_outside_iso() {
+    check_override("release_date", Some("2024-02-29")).unwrap();
+    for bad in ["2023-02-29", "2024-13-01", "24-01-01", "2024/01/01", "2024-1-1"] {
+        assert!(check_override("release_date", Some(bad)).is_err(), "{bad}");
+    }
+}

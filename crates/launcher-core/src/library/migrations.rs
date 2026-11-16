@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 9;
+pub const SCHEMA_VERSION: i64 = 10;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -80,6 +80,37 @@ CREATE TABLE smart_lists (
     sort TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+";
+
+/// Edição de jogo (Plano 7): listas de termos, links, ações, companheiros, scripts e os
+/// companheiros abertos. A plataforma editada (override `platform`, texto livre) vira termo.
+const V10: &str = "
+ALTER TABLE games ADD COLUMN modified_at INTEGER;
+CREATE TABLE terms (id INTEGER PRIMARY KEY, field TEXT NOT NULL, name TEXT NOT NULL, UNIQUE(field, name));
+CREATE TABLE game_terms (game_id INTEGER NOT NULL REFERENCES games(id), field TEXT NOT NULL,
+  term_id INTEGER NOT NULL REFERENCES terms(id), ord INTEGER NOT NULL, PRIMARY KEY(game_id, field, term_id));
+CREATE TABLE game_links (game_id INTEGER NOT NULL REFERENCES games(id), ord INTEGER NOT NULL,
+  name TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY(game_id, ord));
+CREATE TABLE game_actions (id INTEGER PRIMARY KEY, game_id INTEGER NOT NULL REFERENCES games(id), ord INTEGER NOT NULL,
+  name TEXT NOT NULL, is_play INTEGER NOT NULL, kind TEXT NOT NULL, tracking TEXT NOT NULL,
+  path TEXT NOT NULL, args TEXT NOT NULL DEFAULT '', workdir TEXT NOT NULL DEFAULT '');
+CREATE TABLE game_companions (game_id INTEGER NOT NULL REFERENCES games(id), ord INTEGER NOT NULL,
+  path TEXT NOT NULL, args TEXT NOT NULL DEFAULT '', close_on_exit INTEGER NOT NULL, PRIMARY KEY(game_id, ord));
+CREATE TABLE game_scripts (game_id INTEGER NOT NULL REFERENCES games(id), stage TEXT NOT NULL,
+  body TEXT NOT NULL, run_global INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(game_id, stage));
+CREATE TABLE companion_runs (game_id INTEGER NOT NULL REFERENCES games(id), pid INTEGER NOT NULL,
+  exe TEXT NOT NULL, started_at INTEGER NOT NULL, PRIMARY KEY(game_id, pid));
+INSERT INTO terms (field, name) VALUES ('completion', 'Não jogado'), ('completion', 'Jogando'),
+  ('completion', 'Pausado'), ('completion', 'Concluído'), ('completion', '100%'),
+  ('completion', 'Abandonado'), ('completion', 'Planejado');
+INSERT OR IGNORE INTO terms (field, name)
+  SELECT 'platform', TRIM(value) FROM game_overrides WHERE key = 'platform' AND TRIM(value) <> '';
+INSERT INTO game_terms (game_id, field, term_id, ord)
+  SELECT o.game_id, 'platform', t.id, 0 FROM game_overrides o
+  JOIN terms t ON t.field = 'platform' AND t.name = TRIM(o.value) WHERE o.key = 'platform';
+INSERT INTO game_overrides (game_id, key, value)
+  SELECT DISTINCT game_id, 'terms.platform', '1' FROM game_terms WHERE field = 'platform';
+DELETE FROM game_overrides WHERE key = 'platform';
 ";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {

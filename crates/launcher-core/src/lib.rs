@@ -4,6 +4,7 @@
 pub mod achievements;
 pub mod captures;
 pub mod clock;
+pub mod edit;
 pub mod events;
 pub mod launch;
 pub mod library;
@@ -439,29 +440,59 @@ const ART_PROVIDERS: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
 /// Só as chaves conhecidas, e para cada uma só valores que a biblioteca sabe usar.
 fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
     let invalid = |msg: String| Err(CoreError::InvalidArgument(msg));
-    let allowed: Option<&[&str]> = match key {
-        "name" => None,
+    let Some(v) = value else {
+        return if override_key_known(key) {
+            Ok(())
+        } else {
+            invalid(format!("unknown override key {key}"))
+        };
+    };
+    let ok = match key {
+        "name" | "sort_name" | "description" | "version" | "notes" | "manual" | "install_dir" => true,
         "launch" => {
-            if let Some(v) = value
-                && let Err(e) = serde_json::from_str::<sources::LaunchSpec>(v)
-            {
+            if let Err(e) = serde_json::from_str::<sources::LaunchSpec>(v) {
                 return invalid(format!("launch override is not a valid launch spec: {e}"));
             }
-            None
+            true
         }
-        "pref.text" => Some(&TEXT_PROVIDERS),
-        "pref.art" => Some(&ART_PROVIDERS),
-        "steam.sync" => Some(&["off"]),
-        // Texto livre ("PS1, PC"); o nome curto sai de `platform::alias` na leitura.
-        "platform" => None,
+        "pref.text" => TEXT_PROVIDERS.contains(&v),
+        "pref.art" => ART_PROVIDERS.contains(&v),
+        "steam.sync" => v == "off",
+        "user_score" | "critic_score" | "community_score" => {
+            v.parse::<i64>().is_ok_and(|n| (0..=100).contains(&n))
+        }
+        "release_date" => edit::parse_iso_date(v).is_some(),
+        "installed" | "hdr" | "actions.include_integration" => v == "0" || v == "1",
+        "install_size" => v.parse::<u64>().is_ok(),
+        "added_at" | "stats.last_played" => v.parse::<i64>().is_ok(),
+        "stats.playtime" => serde_json::from_str::<edit::EditedPlaytime>(v).is_ok(),
+        "stats.sessions" => serde_json::from_str::<edit::EditedSessions>(v).is_ok(),
+        "actions.last" => v == "integration" || v.parse::<i64>().is_ok(),
+        _ if override_key_known(key) => v == "1",
         _ => return invalid(format!("unknown override key {key}")),
     };
-    match (allowed, value) {
-        (Some(list), Some(v)) if !list.contains(&v) => {
-            invalid(format!("{v} is not a valid value for {key}"))
-        }
-        _ => Ok(()),
+    if ok {
+        Ok(())
+    } else {
+        invalid(format!("{v} is not a valid value for {key}"))
     }
+}
+
+/// Chaves aceitas em `game_overrides` (spec do Plano 7, §5).
+fn override_key_known(key: &str) -> bool {
+    const KEYS: &[&str] = &[
+        "name", "launch", "pref.text", "pref.art", "steam.sync", "sort_name", "release_date",
+        "description", "user_score", "critic_score", "community_score", "version", "notes",
+        "manual", "install_dir", "installed", "install_size", "hdr", "actions.include_integration",
+        "stats.playtime", "stats.sessions", "stats.last_played", "added_at", "actions.last",
+    ];
+    KEYS.contains(&key)
+        || key
+            .strip_prefix("terms.")
+            .is_some_and(|f| library::TermField::parse(f).is_some())
+        || key
+            .strip_prefix("art.hidden.")
+            .is_some_and(|k| ["icon", "cover", "background", "logo"].contains(&k))
 }
 
 fn name_is_free(all: &[Collection], name: &str, except: Option<i64>) -> Result<(), CoreError> {
@@ -1177,6 +1208,18 @@ impl Core {
     /// `value = None` remove a edição.
     pub fn set_override(&self, id: i64, key: &str, value: Option<&str>) -> Result<(), CoreError> {
         let key = non_blank(key, "override key")?;
+        // shortcut: o EditDialog antigo ainda grava a plataforma como override; até a tela nova
+        // (Task 22) substituí-lo, ela vai para o termo.
+        if key == "platform" {
+            self.game(id)?;
+            let names: Vec<String> = value.map(|v| vec![v.to_string()]).unwrap_or_default();
+            self.db.with(|c| {
+                library::Terms::set(c, id, library::TermField::Platform, &names)?;
+                let marker = if names.is_empty() { None } else { Some("1") };
+                Games::set_override_in(c, id, "terms.platform", marker)
+            })?;
+            return Ok(());
+        }
         check_override(key, value)?;
         self.game(id)?;
         Games::set_override(&self.db, id, key, value)?;

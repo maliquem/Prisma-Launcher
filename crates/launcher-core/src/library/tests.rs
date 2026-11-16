@@ -251,7 +251,7 @@ fn v3_resets_empty_palettes_to_null() {
              DROP TABLE IF EXISTS art_attempts;
              DROP TABLE IF EXISTS ach_icon_failures;
              ALTER TABLE games DROP COLUMN steam_playtime_secs;
-             DROP TABLE IF EXISTS smart_lists;
+             DROP TABLE IF EXISTS smart_lists; DROP TABLE IF EXISTS companion_runs; DROP TABLE IF EXISTS game_scripts; DROP TABLE IF EXISTS game_companions; DROP TABLE IF EXISTS game_actions; DROP TABLE IF EXISTS game_links; DROP TABLE IF EXISTS game_terms; DROP TABLE IF EXISTS terms; ALTER TABLE games DROP COLUMN modified_at;
              PRAGMA user_version = 2;",
         )
         .unwrap();
@@ -283,7 +283,7 @@ fn v3_db_with_palettes(path: &std::path::Path) {
          DROP TABLE IF EXISTS art_attempts;
          DROP TABLE IF EXISTS ach_icon_failures;
          ALTER TABLE games DROP COLUMN steam_playtime_secs;
-             DROP TABLE IF EXISTS smart_lists;
+             DROP TABLE IF EXISTS smart_lists; DROP TABLE IF EXISTS companion_runs; DROP TABLE IF EXISTS game_scripts; DROP TABLE IF EXISTS game_companions; DROP TABLE IF EXISTS game_actions; DROP TABLE IF EXISTS game_links; DROP TABLE IF EXISTS game_terms; DROP TABLE IF EXISTS terms; ALTER TABLE games DROP COLUMN modified_at;
              PRAGMA user_version = 3;",
     )
     .unwrap();
@@ -410,7 +410,7 @@ fn v9_creates_smart_lists_on_a_v8_db_keeping_games() {
         c.execute_batch(
             "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
                VALUES ('steam', '1', 'Halo', 'C:/Halo', '{}', 1);
-             DROP TABLE smart_lists;
+             DROP TABLE smart_lists; DROP TABLE IF EXISTS companion_runs; DROP TABLE IF EXISTS game_scripts; DROP TABLE IF EXISTS game_companions; DROP TABLE IF EXISTS game_actions; DROP TABLE IF EXISTS game_links; DROP TABLE IF EXISTS game_terms; DROP TABLE IF EXISTS terms; ALTER TABLE games DROP COLUMN modified_at;
              PRAGMA user_version = 8;",
         )
         .unwrap();
@@ -422,4 +422,146 @@ fn v9_creates_smart_lists_on_a_v8_db_keeping_games() {
     assert_eq!((all[0].id, all[0].name.as_str(), all[0].created_at), (id, "JRPGs", 5));
     let games: i64 = db.with(|c| c.query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0))).unwrap();
     assert_eq!(games, 1);
+}
+
+#[test]
+fn v10_migrates_a_v9_db_with_games_and_backs_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "DROP TABLE companion_runs; DROP TABLE game_scripts; DROP TABLE game_companions;
+             DROP TABLE game_actions; DROP TABLE game_links; DROP TABLE game_terms; DROP TABLE terms;
+             ALTER TABLE games DROP COLUMN modified_at;
+             INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
+               VALUES ('manual', 'a', 'BoF4', 'C:/BoF4', '{}', 1), ('steam', '1', 'Halo', 'C:/Halo', '{}', 1);
+             INSERT INTO game_overrides (game_id, key, value) VALUES (1, 'platform', ' ps1 ');
+             PRAGMA user_version = 9;",
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    assert!(dir.path().join("library.db.bak").exists(), "backup antes de migrar");
+    let (platform, completion) = db
+        .with(|c| {
+            Ok((
+                Terms::get(c, 1, TermField::Platform)?,
+                Terms::suggest(c, TermField::Completion)?,
+            ))
+        })
+        .unwrap();
+    assert_eq!(platform, ["ps1"], "override platform vira termo");
+    assert_eq!(completion.len(), 7);
+    let ov = crate::library::Games::overrides(&db, 1).unwrap();
+    assert_eq!(ov.get("terms.platform").map(String::as_str), Some("1"));
+    assert!(!ov.contains_key("platform"));
+    let games: i64 = db.with(|c| c.query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0))).unwrap();
+    assert_eq!(games, 2);
+}
+
+fn db_with_game() -> Db {
+    let db = Db::open_in_memory().unwrap();
+    db.with(|c| {
+        c.execute_batch(
+            "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
+               VALUES ('steam', '1', 'Halo', 'C:/Halo', '{}', 1), ('steam', '2', 'Doom', 'C:/Doom', '{}', 1);",
+        )
+    })
+    .unwrap();
+    db
+}
+
+fn names(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn terms_single_refuses_two_values() {
+    let db = db_with_game();
+    db.with(|c| {
+        assert!(Terms::set(c, 1, TermField::Series, &names(&["Halo", "Outra"])).is_err());
+        Terms::set(c, 1, TermField::Genres, &names(&["FPS", "Ação"]))?;
+        assert_eq!(Terms::get(c, 1, TermField::Genres)?, ["FPS", "Ação"], "na ordem dada");
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn terms_remove_orphans() {
+    let db = db_with_game();
+    db.with(|c| {
+        Terms::set(c, 1, TermField::Genres, &names(&["FPS", "RPG"]))?;
+        Terms::set(c, 2, TermField::Genres, &names(&["FPS"]))?;
+        Terms::set(c, 1, TermField::Genres, &names(&["FPS"]))?;
+        assert_eq!(Terms::suggest(c, TermField::Genres)?, ["FPS"]);
+        Terms::set(c, 1, TermField::Genres, &[])?;
+        Terms::set(c, 2, TermField::Genres, &[])?;
+        assert!(Terms::suggest(c, TermField::Genres)?.is_empty());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn completion_starts_with_seven_terms() {
+    let db = db_with_game();
+    db.with(|c| {
+        let all = Terms::suggest(c, TermField::Completion)?;
+        assert_eq!(all.len(), 7);
+        assert!(all.contains(&"Não jogado".to_string()));
+        Terms::set(c, 1, TermField::Completion, &names(&["Jogando"]))?;
+        Terms::set(c, 1, TermField::Completion, &[])?;
+        assert_eq!(Terms::suggest(c, TermField::Completion)?.len(), 7, "não são órfãos");
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn edit_lists_roundtrip() {
+    let db = db_with_game();
+    db.with(|c| {
+        let link = Link { name: "Wiki".into(), url: "https://wiki".into() };
+        Links::replace(c, 1, &[link.clone()])?;
+        assert_eq!(Links::list(c, 1)?, [link]);
+
+        let a = Action {
+            id: None,
+            name: "Mods".into(),
+            is_play: true,
+            kind: ActionKind::File,
+            tracking: Tracking::Process,
+            path: "C:/Halo/mod.exe".into(),
+            args: String::new(),
+            workdir: String::new(),
+        };
+        Actions::replace(c, 1, &[a.clone()])?;
+        let saved = Actions::list(c, 1)?;
+        let id = saved[0].id.unwrap();
+        let renamed = Action { id: Some(id), name: "Mods 2".into(), ..a.clone() };
+        Actions::replace(c, 1, &[a.clone(), renamed])?;
+        let saved = Actions::list(c, 1)?;
+        assert_eq!(saved[1].id, Some(id), "id mantido");
+        assert_eq!(saved[1].name, "Mods 2");
+        assert_eq!(saved[1].tracking, Tracking::Process);
+
+        let comp = Companion { path: "C:/x.exe".into(), args: String::new(), close_on_exit: true };
+        Companions::replace(c, 1, &[comp.clone()])?;
+        assert_eq!(Companions::list(c, 1)?, [comp]);
+
+        assert_eq!(Scripts::get(c, 1, Stage::Pre)?, Script::default());
+        Scripts::set(c, 1, Stage::Pre, "exit 1", false)?;
+        assert_eq!(Scripts::get(c, 1, Stage::Pre)?, Script { body: "exit 1".into(), run_global: false });
+
+        CompanionRuns::add(c, 1, 42, "x.exe", 10)?;
+        assert_eq!(CompanionRuns::all(c)?.len(), 1);
+        CompanionRuns::remove(c, 1, 42)?;
+        assert!(CompanionRuns::list(c, 1)?.is_empty());
+        Ok(())
+    })
+    .unwrap();
 }
