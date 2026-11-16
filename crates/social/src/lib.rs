@@ -1,0 +1,19 @@
+//! Parte social do launcher (Plano 10): amigos, presença, mensagens e voz, sobre o iroh.
+
+pub mod identity;
+
+pub use identity::Identity;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SocialError {
+    #[error("cofre de credenciais: {0}")]
+    Credentials(String),
+    #[error(transparent)]
+    Db(#[from] launcher_core::library::DbError),
+    #[error("rede: {0}")]
+    Net(String),
+    #[error("não é amigo")]
+    NotFriend,
+    #[error("o convite venceu")]
+    Expired,
+}
