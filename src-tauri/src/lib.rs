@@ -184,6 +184,7 @@ pub fn run() {
                 // Saindo: as sessões fechadas aqui não trazem a janela de volta.
                 state.return_mark.clear();
                 state.core.close_sessions();
+                state.core.flush_db();
             }
         });
 }

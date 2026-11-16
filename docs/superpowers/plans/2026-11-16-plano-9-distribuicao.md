@@ -16,7 +16,7 @@ TypeScript, Vitest, wiremock, SQLite (rusqlite).
 
 - Um commit por task, em português, sem linha de atribuição. Sem push, tag, release ou merge.
 - Não mexer em `K:\src\Prisma` nem em `K:\src\Prisma-link` (ler pode). Não mexer nos arquivos da autora em
-  `%LOCALAPPDATA%\Prisma Launcher`: investigação só sobre cópias no scratchpad.
+  `%APPDATA%\Prisma Launcher`: investigação só sobre cópias no scratchpad.
 - Nenhum segredo no repositório. A chave privada do updater e a senha são da autora.
 - Testes sem rede real, sem registro do Windows, sem pastas da autora. `cargo test -j 2`, `npx tsc --noEmit`,
   `npx vitest run`. Saída longa para arquivo.
@@ -234,7 +234,7 @@ via `winreg` em `HKCU\...\Run`, `MemoryAutostart` para testes), `src-tauri/src/s
 
 - [ ] Roteiro com: o que testar das Tasks 1 a 12 na janela; pendências do Plano 4 (itens 4, 5, 6, 8, 12,
   METADADOS 78/84) e do Plano 3 (comparação com a Steam, chaves, paleta). Primeiro passo: fechar o launcher e
-  copiar `%LOCALAPPDATA%\Prisma Launcher`; para ver a boas-vindas sem perder a biblioteca, apagar só a linha
+  copiar `%APPDATA%\Prisma Launcher`; para ver a boas-vindas sem perder a biblioteca, apagar só a linha
   `welcome.done` da cópia em uso, ou usar o botão nas Configurações.
 - [ ] `cargo test -j 2`, `npx tsc --noEmit`, `npx vitest run`, saída em arquivo. Tudo verde.
 - [ ] Commit "roteiro do Plano 9". As falhas que a autora achar na janela viram tasks novas aqui.

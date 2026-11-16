@@ -1764,6 +1764,13 @@ impl Core {
         self.after_sessions(ended);
     }
 
+    /// Chame por último ao sair: deixa o `library.db` completo sem o `-wal` (ver `Db::checkpoint`).
+    pub fn flush_db(&self) {
+        if let Err(e) = self.db.checkpoint() {
+            tracing::warn!(erro = %e, "checkpoint do banco ao sair falhou");
+        }
+    }
+
     /// Fim do acompanhamento: "depois de sair" (só se houve sessão) e fechamento dos companheiros.
     fn after_sessions(&self, ended: Vec<(i64, bool)>) {
         for (id, ran) in ended {

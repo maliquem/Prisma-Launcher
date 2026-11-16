@@ -77,6 +77,13 @@ impl Db {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         Ok(f(&conn)?)
     }
+
+    /// Passa o `-wal` inteiro para o `.db` e zera o `-wal`. Chame ao sair: com o launcher
+    /// fechado, o `.db` sozinho fica completo, e uma cópia da pasta (ou do `.db` só) não
+    /// carrega páginas pela metade.
+    pub fn checkpoint(&self) -> Result<(), DbError> {
+        self.with(|c| c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())))
+    }
 }
 
 /// Quanto uma escrita espera se outra conexão (outra instância) estiver com o banco travado.

@@ -22,7 +22,7 @@ Escopo do roteiro: `docs/superpowers/plans/2026-11-16-roteiro-planos.md`, seçã
   administrador, e a atualização também não pede.
 - Idiomas do instalador: inglês e português do Brasil, escolhidos pelo sistema.
 - WebView2: o padrão do Tauri (baixa o bootstrapper se faltar).
-- Desinstalar não apaga `%LOCALAPPDATA%\Prisma Launcher` (biblioteca, mídia, logs) nem o Credential Manager.
+- Desinstalar não apaga `%APPDATA%\Prisma Launcher` (biblioteca) nem `%LOCALAPPDATA%\Prisma Launcher` (mídia, logs) nem o Credential Manager.
   O guia explica onde ficam, para quem quiser limpar.
 - A primeira execução depois de instalar abre a boas-vindas (seção 4), porque `welcome.done` ainda não existe.
 
@@ -113,7 +113,7 @@ Hoje `Core::refresh_achievements` passa jogo a jogo, e cada jogo faz a lista, a 
 O que se sabe: na rodada 1 do Plano 4 o banco apareceu com páginas de referência dupla depois de duas execuções
 em dev, sem erro no log. 8e458ec explicou a recaída (um `-wal` órfão aplicado num banco trocado) e passou a
 tirar o banco do caminho junto com `-wal` e `-shm`. A causa da primeira vez segue aberta. A cópia ruim
-continua em `%LOCALAPPDATA%\Prisma Launcher\library.db.corrompido`.
+continua em `%APPDATA%\Prisma Launcher\library.db.corrompido`.
 
 Investigação (só sobre cópias, nunca sobre os arquivos dela):
 - `PRAGMA integrity_check` e o mapa de páginas da cópia: quais tabelas, se as páginas duplicadas batem com a
@@ -161,3 +161,21 @@ emuladores (Plano 12), How Long to Beat (Plano 17), tamanho no disco e notícias
   rodapé de conquistas; diálogo de atualização com o plugin falso.
 - Nada usa a rede real, o registro do Windows nem as pastas da autora. O valor no `Run` passa por uma trait
   com versão em memória nos testes.
+
+## Resultado da investigação da corrupção (Task 1, 2026-11-16)
+
+- A cópia ruim (`%APPDATA%\Prisma Launcher\library.db.corrompido`, 11/11 15:40) tem `user_version = 2`, mas o
+  código daquela hora já migrava para a V3 (5d88c8e, 13:20). A V3 só existia no `-wal`: o arquivo é um `.db`
+  separado do `-wal` dele.
+- `integrity_check` mostra o padrão de páginas de dois momentos misturados: "2nd reference to page", "rowid
+  out of order" e dezenas de páginas "never used" em `games` e nas tabelas vizinhas. É o que sai quando o
+  `.db` é copiado durante um checkpoint ou quando um `-wal` de outro momento é aplicado sobre ele.
+- O roteiro do Plano 4 mandava copiar a pasta inteira antes de abrir o app e restaurar o backup depois, com
+  sessões de `tauri dev` reiniciando no meio. Nenhum código do launcher abre o arquivo por outro caminho: só
+  `Db::open` (uma conexão atrás de `Mutex`), o `backup` pela API de backup do SQLite e o `set_aside`.
+- Conclusão: a causa mais provável é cópia ou restauração do `.db` sem o `-wal` correspondente (ou com um
+  `-wal` de outro momento), não um defeito do launcher. Não foi possível reproduzir byte a byte.
+- Correção: ao sair, `Db::checkpoint()` (`wal_checkpoint(TRUNCATE)`) deixa o `.db` completo e o `-wal`
+  vazio; teste `checkpoint_leaves_db_complete_without_wal`. Os roteiros mandam fechar o launcher antes de
+  copiar e copiar/restaurar `.db`, `-wal` e `-shm` juntos. O `quick_check` na abertura (8e458ec) continua
+  como rede de segurança.
