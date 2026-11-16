@@ -2,19 +2,30 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AchievementsView,
+  ActionRef,
+  ArtCandidate,
+  ArtKind,
   Candidate,
   Capture,
   Collection,
   GameDetail,
+  GameEdit,
+  GameEditPatch,
   GameSummary,
   LibraryActivity,
+  MetadataPreview,
+  MetadataSource,
+  PlayAction,
   PrismaInvite,
   PrismaOptions,
   PrismaSet,
   PrismaSetReply,
   PrismaPage,
   PrismaStatus,
+  ScriptRun,
   SmartList,
+  Stage,
+  TermField,
 } from "./types";
 
 // Os argumentos seguem os nomes do Tauri: camelCase (game_id -> gameId).
@@ -24,7 +35,8 @@ export const getGame = (id: number) => invoke<GameDetail>("get_game", { id });
 export const refreshLibrary = () => invoke<void>("refresh_library");
 export const getLibraryActivity = () =>
   invoke<LibraryActivity>("library_activity");
-export const launchGame = (id: number) => invoke<void>("launch_game", { id });
+export const launchGame = (id: number, action: ActionRef | null = null) =>
+  invoke<void>("launch_game", { id, action });
 export const setFavorite = (id: number, on: boolean) =>
   invoke<void>("set_favorite", { id, on });
 export const setHidden = (id: number, on: boolean) =>
@@ -131,3 +143,30 @@ export async function pickFolder(): Promise<string | null> {
   const r = await open({ multiple: false, directory: true });
   return typeof r === "string" ? r : null;
 }
+
+// ---- Editar jogo ----
+
+export const getGameEdit = (id: number) => invoke<GameEdit>("get_game_edit", { id });
+export const saveGameEdit = (id: number, patch: GameEditPatch) =>
+  invoke<void>("save_game_edit", { id, patch });
+export const listTerms = (field: TermField) => invoke<string[]>("list_terms", { field });
+export const setArtFile = (id: number, kind: ArtKind, path: string) =>
+  invoke<void>("set_art_file", { id, kind, path });
+export const setArtUrl = (id: number, kind: ArtKind, url: string) =>
+  invoke<void>("set_art_url", { id, kind, url });
+export const removeArt = (id: number, kind: ArtKind) =>
+  invoke<void>("remove_art", { id, kind });
+export const searchArt = (id: number, kind: ArtKind) =>
+  invoke<ArtCandidate[]>("search_art", { id, kind });
+/** Largura e altura de uma imagem local. */
+export const artInfo = (path: string) => invoke<[number, number]>("art_info", { path });
+export const openMediaFolder = (id: number) => invoke<void>("open_media_folder", { id });
+export const fetchMetadataPreview = (
+  id: number,
+  sources: MetadataSource[],
+  picks: Partial<Record<MetadataSource, string>> = {},
+) => invoke<MetadataPreview>("fetch_metadata_preview", { id, sources, picks });
+export const listPlayActions = (id: number) =>
+  invoke<PlayAction[]>("list_play_actions", { id });
+export const testScript = (id: number, stage: Stage, body: string) =>
+  invoke<ScriptRun>("test_script", { id, stage, body });

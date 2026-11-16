@@ -7,10 +7,11 @@ vi.mock("./api", () => ({
   setCredential: vi.fn(async () => {}),
   clearCredential: vi.fn(async () => {}),
   metadataCandidates: vi.fn(async () => []),
+  saveGameEdit: vi.fn(async () => {}),
 }));
 
 import * as api from "./api";
-import { useCandidates, useClearCredential, useSetCredential } from "./queries";
+import { useCandidates, useClearCredential, useSaveGameEdit, useSetCredential } from "./queries";
 
 function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -43,5 +44,21 @@ describe("candidatos depois de mudar uma chave", () => {
       await hook.result.current.mutateAsync("igdb.client_secret");
     });
     expect(qc.getQueryState(["candidates", 9])?.isInvalidated).toBe(true);
+  });
+});
+
+describe("editar jogo", () => {
+  it("useSaveGameEdit invalida jogo, lista e edição", async () => {
+    const { qc, wrapper } = setup();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    const hook = renderHook(() => useSaveGameEdit(), { wrapper });
+    await act(async () => {
+      await hook.result.current.mutateAsync({ id: 3, patch: { name: "X" } });
+    });
+    expect(api.saveGameEdit).toHaveBeenCalledWith(3, { name: "X" });
+    const invalidated = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    expect(invalidated).toEqual(
+      expect.arrayContaining(['["games"]', '["game",3]', '["gameEdit",3]']),
+    );
   });
 });

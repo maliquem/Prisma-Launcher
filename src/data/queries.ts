@@ -6,6 +6,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import * as api from "./api";
+import type { ArtKind, GameEditPatch, MetadataSource, TermField } from "./types";
 import { keys } from "./keys";
 
 // ---- Consultas ----
@@ -260,3 +261,58 @@ export function useClearCredential() {
     onSuccess: (_d, key) => credentialChanged(qc, key),
   });
 }
+
+// ---- Editar jogo ----
+
+export const useGameEdit = (id: number | null) =>
+  useQuery({
+    queryKey: keys.gameEdit(id ?? -1),
+    queryFn: () => api.getGameEdit(id as number),
+    enabled: id !== null,
+    // O rascunho parte desta leitura: não relê por baixo da edição.
+    staleTime: Infinity,
+  });
+
+/** Salva o rascunho; relê o jogo, a lista, a edição, as ações e os termos (podem ter surgido novos). */
+export function useSaveGameEdit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; patch: GameEditPatch }) => api.saveGameEdit(v.id, v.patch),
+    onSuccess: (_d, v) => {
+      gameAndList(qc, v.id);
+      void qc.invalidateQueries({ queryKey: keys.gameEdit(v.id) });
+      void qc.invalidateQueries({ queryKey: keys.playActions(v.id) });
+      void qc.invalidateQueries({ queryKey: keys.termsAll });
+      void qc.invalidateQueries({ queryKey: keys.tags });
+      void qc.invalidateQueries({ queryKey: keys.collections });
+    },
+  });
+}
+
+export const useTerms = (field: TermField) =>
+  useQuery({ queryKey: keys.terms(field), queryFn: () => api.listTerms(field) });
+
+/** Prévia de "Baixar metadados": só lê, nada é gravado. */
+export const useMetadataPreview = () =>
+  useMutation({
+    mutationFn: (v: {
+      id: number;
+      sources: MetadataSource[];
+      picks?: Partial<Record<MetadataSource, string>>;
+    }) => api.fetchMetadataPreview(v.id, v.sources, v.picks),
+  });
+
+export const useArtSearch = (id: number, kind: ArtKind, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.artSearch(id, kind),
+    queryFn: () => api.searchArt(id, kind),
+    enabled,
+    staleTime: Infinity,
+  });
+
+export const usePlayActions = (id: number | null) =>
+  useQuery({
+    queryKey: keys.playActions(id ?? -1),
+    queryFn: () => api.listPlayActions(id as number),
+    enabled: id !== null,
+  });

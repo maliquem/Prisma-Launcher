@@ -288,3 +288,201 @@ export interface LibraryActivity {
   refreshing: boolean;
   achievementsRefreshing: boolean;
 }
+
+// ---- Editar jogo (spec 5B) ----
+
+/** Valor da integração (`source`) e o editado pela usuária (`edited`, que vence). */
+export interface FieldValue<T> {
+  source: T | null;
+  edited: T | null;
+}
+
+export type TermField =
+  | "platform"
+  | "series"
+  | "age_rating"
+  | "genres"
+  | "region"
+  | "developers"
+  | "origin"
+  | "publishers"
+  | "completion"
+  | "categories"
+  | "features";
+
+export interface Link {
+  name: string;
+  url: string;
+}
+
+export interface GeneralEdit {
+  name: FieldValue<string>;
+  sortName: FieldValue<string>;
+  releaseDate: FieldValue<string>;
+  description: FieldValue<string>;
+  terms: Partial<Record<TermField, FieldValue<string[]>>>;
+  userScore: FieldValue<number>;
+  criticScore: FieldValue<number>;
+  criticSource: string | null;
+  communityScore: FieldValue<number>;
+  tags: string[];
+  collections: number[];
+}
+
+export interface AdvancedEdit {
+  lastPlayed: FieldValue<number>;
+  playtimeSecs: FieldValue<number>;
+  sessionCount: FieldValue<number>;
+  version: FieldValue<string>;
+  manual: FieldValue<string>;
+  notes: FieldValue<string>;
+  addedAt: FieldValue<number>;
+  modifiedAt: number | null;
+  hidden: boolean;
+  favorite: boolean;
+  hdr: boolean;
+  id: number;
+  source: SourceId;
+  sourceId: string;
+  prefText: string | null;
+  prefArt: string | null;
+}
+
+export interface MediaEdit {
+  art: Partial<Record<ArtKind, ArtFile>>;
+  /** Artes escolhidas pela usuária. */
+  user: ArtKind[];
+  /** Artes removidas pela usuária. */
+  hidden: ArtKind[];
+}
+
+export interface InstallEdit {
+  installDir: FieldValue<string>;
+  installed: FieldValue<boolean>;
+  installSize: number | null;
+}
+
+export type ActionKind = "file" | "url";
+export type Tracking = "default" | "folder" | "process" | "none";
+
+export interface Action {
+  id: number | null;
+  name: string;
+  isPlay: boolean;
+  kind: ActionKind;
+  tracking: Tracking;
+  path: string;
+  args: string;
+  workdir: string;
+}
+
+export interface Companion {
+  path: string;
+  args: string;
+  closeOnExit: boolean;
+}
+
+export interface ActionsEdit {
+  includeIntegration: boolean;
+  integration: FieldValue<LaunchSpec>;
+  list: Action[];
+  companions: Companion[];
+}
+
+export interface Script {
+  body: string;
+  runGlobal: boolean;
+}
+
+export type Stage = "pre" | "post_start" | "post_exit";
+
+export interface ScriptsEdit {
+  pre: Script;
+  postStart: Script;
+  postExit: Script;
+}
+
+/** `get_game_edit`: tudo o que a tela "Editar jogo" mostra. */
+export interface GameEdit {
+  general: GeneralEdit;
+  advanced: AdvancedEdit;
+  media: MediaEdit;
+  links: Link[];
+  install: InstallEdit;
+  actions: ActionsEdit;
+  scripts: ScriptsEdit;
+}
+
+/** Campo ausente não muda; `null` volta ao original; valor grava. */
+export interface GameEditPatch {
+  name?: string | null;
+  sortName?: string | null;
+  releaseDate?: string | null;
+  description?: string | null;
+  version?: string | null;
+  notes?: string | null;
+  manual?: string | null;
+  userScore?: number | null;
+  criticScore?: number | null;
+  communityScore?: number | null;
+  terms?: Partial<Record<TermField, string[] | null>>;
+  tags?: string[];
+  collections?: number[];
+  hidden?: boolean;
+  favorite?: boolean;
+  hdr?: boolean;
+  playtimeSecs?: number | null;
+  sessionCount?: number | null;
+  lastPlayed?: number | null;
+  addedAt?: number | null;
+  installDir?: string | null;
+  installed?: boolean | null;
+  installSize?: number | null;
+  launch?: LaunchSpec | null;
+  prefText?: string | null;
+  prefArt?: string | null;
+  includeIntegration?: boolean;
+  links?: Link[];
+  actions?: Action[];
+  companions?: Companion[];
+  scripts?: Partial<Record<Stage, Script>>;
+}
+
+export type MetadataSource = "steam" | "steamgriddb" | "igdb";
+
+export interface PreviewRow {
+  field: string;
+  current: string | null;
+  incoming: string;
+  source: MetadataSource;
+  checked: boolean;
+}
+
+export interface MetadataPreview {
+  rows: PreviewRow[];
+  /** Fontes com mais de um jogo possível: abrir a escolha de candidatos. */
+  needsCandidate: MetadataSource[];
+}
+
+export interface ArtCandidate {
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+}
+
+/** `"integration"` (a da loja) ou o id da ação da usuária. */
+export type ActionRef = "integration" | string;
+
+export interface PlayAction {
+  action: ActionRef;
+  /** Vazio na ação da loja. */
+  name: string;
+  isDefault: boolean;
+}
+
+export interface ScriptRun {
+  code: number | null;
+  output: string;
+  timedOut: boolean;
+}
