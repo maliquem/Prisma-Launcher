@@ -46,7 +46,7 @@ pub enum SocialEvent {
     GroupInvite { conv: String, name: String, from: String },
     Presence { node_id: String, online: bool, game: Option<String>, since: Option<i64>, voice: Option<String> },
     Typing { conv: String, node_id: String },
-    Message { conv: String, id: String },
+    Message { conv: String, id: String, author: String },
     Delivery { id: String, peer: String, state: Delivery },
     ConversationsChanged,
     InviteReady { conv: String, msg_id: String },
@@ -473,9 +473,9 @@ impl Social {
                     Some(InviteBody { link, game }) => MsgKind::Invite { link, game },
                     None => MsgKind::Text,
                 };
-                let m = Message { id: msg_id.clone(), conv: conv.clone(), author: id, text, at, kind };
+                let m = Message { id: msg_id.clone(), conv: conv.clone(), author: id.clone(), text, at, kind };
                 if self.store.insert_message(&m, &[])? {
-                    self.fire(SocialEvent::Message { conv, id: msg_id.clone() });
+                    self.fire(SocialEvent::Message { conv, id: msg_id.clone(), author: id });
                 }
                 // Sempre confirma, mesmo repetida: o outro lado pode não ter visto o primeiro Ack.
                 self.send_to(peer, &Frame::Ack { id: msg_id }).await?;
@@ -876,7 +876,7 @@ impl Social {
         let others = self.others_in(conv);
         let rcpt: Vec<_> = others.iter().map(|p| (p.to_string(), Delivery::Queued)).collect();
         self.store.insert_message(&m, &rcpt)?;
-        self.fire(SocialEvent::Message { conv: m.conv.clone(), id: m.id.clone() });
+        self.fire(SocialEvent::Message { conv: m.conv.clone(), id: m.id.clone(), author: m.author.clone() });
         self.deliver(others).await;
         Ok(m)
     }
@@ -930,7 +930,7 @@ impl Social {
                 };
                 self.store.insert_message(&m, &[])?;
                 self.state.lock().unwrap().pending_invite = Some((m.conv.clone(), m.id.clone()));
-                self.fire(SocialEvent::Message { conv: m.conv, id: m.id });
+                self.fire(SocialEvent::Message { conv: m.conv, id: m.id, author: m.author });
             }
         }
         Ok(())

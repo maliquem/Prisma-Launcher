@@ -6,6 +6,7 @@ import { ScreenModeProvider, useScreenMode } from "./data/screenMode";
 import Shell from "./desktop/Shell";
 import TvApp from "./tv/TvApp";
 import ErrorBoundary from "./ui/ErrorBoundary";
+import { useSocial } from "./data/social/useSocial";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -15,6 +16,12 @@ const queryClient = new QueryClient({
 function Appearance({ children }: { children: React.ReactNode }) {
   useAppearance();
   return <>{children}</>;
+}
+
+/** Ouve o social na janela principal. */
+function SocialEvents() {
+  useSocial();
+  return null;
 }
 
 function Screen() {
@@ -46,6 +53,7 @@ export default function App() {
       <QueryClientProvider client={client}>
         <Appearance>
           <ScreenModeProvider>
+            <SocialEvents />
             <Screen />
           </ScreenModeProvider>
         </Appearance>

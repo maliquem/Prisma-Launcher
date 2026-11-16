@@ -231,7 +231,7 @@ async fn online_message_is_delivered() {
     let m = a.social.send_text(&conv, "oi").await.unwrap();
     until("entregue", || delivery_of(&a, &conv, &m.id) == Some(crate::store::Delivery::Delivered)).await;
     assert!(has_msg(&b, &conv, &m.id));
-    assert!(b.saw(|e| matches!(e, SocialEvent::Message { id, .. } if *id == m.id)));
+    assert!(b.saw(|e| matches!(e, SocialEvent::Message { id, author, .. } if *id == m.id && *author == a.id())));
 }
 
 #[tokio::test(flavor = "multi_thread")]

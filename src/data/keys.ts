@@ -21,4 +21,15 @@ export const keys = {
   termsAll: ["terms"] as const,
   artSearch: (id: number, kind: string) => ["artSearch", id, kind] as const,
   playActions: (id: number) => ["playActions", id] as const,
+  social: {
+    /** Prefixo de tudo do social. */
+    all: ["social"] as const,
+    status: ["social", "status"] as const,
+    friends: ["social", "friends"] as const,
+    presence: ["social", "presence"] as const,
+    conversations: ["social", "conversations"] as const,
+    messagesAll: ["social", "messages"] as const,
+    messages: (conv: string) => ["social", "messages", conv] as const,
+    settings: ["social", "settings"] as const,
+  },
 };
