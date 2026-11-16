@@ -1750,3 +1750,20 @@ fn capture_preview_is_cached() {
     assert_eq!(first, second);
     assert_eq!(c.thumbs.calls(), vec![p]);
 }
+
+#[test]
+fn prisma_exe_candidates_biggest_first_and_set_checks_the_list() {
+    let f = fixture();
+    let install = f.dir.path().join("Jogo");
+    std::fs::create_dir_all(install.join("bin")).unwrap();
+    std::fs::write(install.join("bin").join("Jogo.exe"), vec![0u8; 4096]).unwrap();
+    std::fs::write(install.join("Launcher.exe"), b"x").unwrap();
+    std::fs::write(install.join("unins000.exe"), vec![0u8; 9000]).unwrap();
+    let id = add_game(&f, "77", &install.to_string_lossy());
+    let c = f.core.prisma_exe_candidates(id).unwrap();
+    let names: Vec<_> = c.iter().map(|p| Path::new(p).file_name().unwrap().to_owned()).collect();
+    assert_eq!(names, ["Jogo.exe", "Launcher.exe"]);
+    assert_eq!(code(f.core.prisma_set_exe(id, r"C:\outro.exe")), "invalid_argument");
+    f.core.prisma_set_exe(id, &c[0]).unwrap();
+    assert_eq!(f.core.game_exe(id).unwrap().as_deref(), Some(c[0].as_str()));
+}

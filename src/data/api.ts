@@ -95,6 +95,10 @@ export const prismaOptions = (gameId: number) =>
   invoke<PrismaOptions>("prisma_options", { gameId });
 export const prismaSet = (gameId: number, change: PrismaSet) =>
   invoke<PrismaSetReply>("prisma_set", { gameId, change });
+export const prismaExeCandidates = (gameId: number) =>
+  invoke<string[]>("prisma_exe_candidates", { gameId });
+export const prismaSetExe = (gameId: number, exe: string) =>
+  invoke<void>("prisma_set_exe", { gameId, exe });
 export const prismaLearnMore = () => invoke<void>("prisma_learn_more");
 
 export const getAchievements = (id: number) =>

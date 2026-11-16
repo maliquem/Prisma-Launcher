@@ -384,7 +384,7 @@
   "prisma.on": "Ligado",
   "prisma.fpsRange": "O limite de FPS vai de {min} a {max}.",
   "prisma.gameVolume": "Volume fixo do jogo",
-  "prisma.needsExe": "Abra o jogo uma vez pelo launcher para ajustar as opções dele.",
+  "prisma.needsExe": "Habilite as opções deste jogo na barra do Prisma.",
   "prisma.inviteArmed": "Esperando o jogo abrir para criar o convite.",
   "prisma.inviteCreating": "Criando o convite…",
   "prisma.inviteCancel": "Cancelar convite",
@@ -396,5 +396,9 @@
   "prisma.record": "Gravar",
   "prisma.recordStart": "Começar gravação",
   "prisma.recordStop": "Parar gravação",
-  "error.prisma_no_exe": "Abra o jogo uma vez pelo launcher para ajustar as opções dele."
+  "error.prisma_no_exe": "Habilite as opções deste jogo na barra do Prisma.",
+  "prisma.enableAsk": "Você quer habilitar as opções do Prisma para este jogo?",
+  "prisma.enable": "Habilitar",
+  "prisma.enablePick": "Qual é o executável do jogo?",
+  "prisma.enableNone": "Não achei o executável na pasta do jogo. Abra o jogo uma vez pelo launcher."
 }

@@ -85,6 +85,90 @@ function Gate({ ok, note, children }: { ok: boolean; note: string | null; childr
 }
 
 /**
+ * O launcher ainda não sabe o exe do jogo (aberto pela Steam e nunca visto rodando): pergunta se
+ * ela quer habilitar as opções dele. O exe sai da pasta do jogo; com mais de um candidato, ela
+ * escolhe. Depois, o jogo entra nas listas do Prisma (Fullscreenizer, Medidor, Som) com o que
+ * já valia, sem precisar abrir o jogo.
+ */
+function EnableGame({ gameId, onDone }: { gameId: number; onDone: () => void }) {
+  const t = useT();
+  const toast = useToast();
+  const [list, setList] = useState<string[] | null>(null);
+  const [pick, setPick] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function enable(exe: string) {
+    setBusy(true);
+    try {
+      await api.prismaSetExe(gameId, exe);
+      const g = (await api.prismaOptions(gameId)).game;
+      if (g) {
+        const join: GameOption[] = [
+          { fullscreenizer: g.fullscreenizer },
+          { meter: g.meter },
+          { audio_out: g.audioOutId },
+        ];
+        // Cada lista é um pedido; uma que falhe (Prisma sem a capacidade) não impede as outras.
+        await Promise.allSettled(join.map((value) => api.prismaSet(gameId, { key: "game", value })));
+      }
+      onDone();
+    } catch (e) {
+      toast.show(errorText(e), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function start() {
+    setBusy(true);
+    try {
+      const found = await api.prismaExeCandidates(gameId);
+      if (found.length === 1) return void (await enable(found[0]));
+      setList(found);
+      setPick(found[0] ?? "");
+    } catch (e) {
+      toast.show(errorText(e), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const file = (p: string) => p.split(/[\\/]/).pop() ?? p;
+
+  return (
+    <div className="prisma-enable" role="group" aria-label={t("prisma.enableAsk")}>
+      {list === null ? (
+        <>
+          <span className="prisma-enable-text">{t("prisma.enableAsk")}</span>
+          <button type="button" className="pmenu-action" disabled={busy} onClick={start}>
+            {t("prisma.enable")}
+          </button>
+        </>
+      ) : list.length === 0 ? (
+        <span className="prisma-enable-text">{t("prisma.enableNone")}</span>
+      ) : (
+        <>
+          <span className="prisma-enable-text">{t("prisma.enablePick")}</span>
+          <select
+            className="field pmenu-select"
+            aria-label={t("prisma.enablePick")}
+            value={pick}
+            onChange={(e) => setPick(e.target.value)}
+          >
+            {list.map((p) => (
+              <option key={p} value={p} title={p}>
+                {file(p)}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="pmenu-action" disabled={busy || !pick} onClick={() => enable(pick)}>
+            {t("prisma.enable")}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
  * Barra do Prisma: só conectado. Sete itens na ordem pedida; os cinco primeiros abrem um menu logo
  * abaixo deles, os dois últimos são chaves. As opções são do jogo da página: o Prisma as guarda
  * pelo exe e as aplica quando ele abre. Com um menu aberto ou um convite esperando, a barra relê o
@@ -572,6 +656,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         disabled={!gameOk || !has("optimize")}
         onChange={(on) => void game({ optimize: on })}
       />
+      {opts && has("options") && !opts.exeKnown && <EnableGame gameId={gameId} onDone={refresh} />}
     </div>
   );
 }

@@ -384,7 +384,7 @@
   "prisma.on": "On",
   "prisma.fpsRange": "The FPS limit goes from {min} to {max}.",
   "prisma.gameVolume": "Fixed game volume",
-  "prisma.needsExe": "Open the game once from the launcher to adjust its options.",
+  "prisma.needsExe": "Enable this game's options in the Prisma bar.",
   "prisma.inviteArmed": "Waiting for the game to open to create the invite.",
   "prisma.inviteCreating": "Creating the invite…",
   "prisma.inviteCancel": "Cancel invite",
@@ -396,5 +396,9 @@
   "prisma.record": "Record",
   "prisma.recordStart": "Start recording",
   "prisma.recordStop": "Stop recording",
-  "error.prisma_no_exe": "Open the game once from the launcher to adjust its options."
+  "error.prisma_no_exe": "Enable this game's options in the Prisma bar.",
+  "prisma.enableAsk": "Do you want to enable Prisma options for this game?",
+  "prisma.enable": "Enable",
+  "prisma.enablePick": "Which one is the game's executable?",
+  "prisma.enableNone": "Couldn't find the executable in the game's folder. Open the game once from the launcher."
 }

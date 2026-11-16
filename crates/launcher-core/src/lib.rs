@@ -1334,6 +1334,34 @@ impl Core {
         })
     }
 
+    /// Exes que podem ser o do jogo, para habilitar as opções do Prisma sem abri-lo: o do atalho,
+    /// senão os da pasta de instalação, do maior para o menor (o do jogo costuma ser o maior).
+    pub fn prisma_exe_candidates(&self, game_id: i64) -> Result<Vec<String>, CoreError> {
+        let game = self.game(game_id)?;
+        if let sources::LaunchSpec::Exe { path, .. } = &game.launch {
+            return Ok(vec![path.to_string_lossy().into_owned()]);
+        }
+        if game.install_dir.as_os_str().is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut found = scan_folder(&game.install_dir);
+        found.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).map_or(0, |m| m.len())));
+        found.truncate(20);
+        Ok(found
+            .into_iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect())
+    }
+
+    /// Guarda o exe do jogo escolhido entre os candidatos; as opções do Prisma passam a valer.
+    pub fn prisma_set_exe(&self, game_id: i64, exe: &str) -> Result<(), CoreError> {
+        if !self.prisma_exe_candidates(game_id)?.iter().any(|c| c == exe) {
+            return Err(CoreError::InvalidArgument(format!("not a game exe: {exe}")));
+        }
+        Settings::set(&self.db, &launch::exe_key(game_id), exe)?;
+        Ok(())
+    }
+
     /// Opções da barra do Prisma para o jogo; pergunta energia, perfis e opções do jogo (até 10 s
     /// cada: chame fora da interface).
     pub fn prisma_options(&self, game_id: i64) -> Result<prisma::PrismaOptions, CoreError> {

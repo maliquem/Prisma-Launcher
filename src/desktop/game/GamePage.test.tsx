@@ -10,6 +10,7 @@ const store = new Map<string, string>();
 let detail: GameDetail;
 let prisma: PrismaStatus;
 let options: PrismaOptions;
+let candidates: string[] = [];
 let launchImpl: () => Promise<void>;
 let inviteImpl: () => Promise<PrismaInvite>;
 
@@ -32,6 +33,10 @@ vi.mock("../../data/api", () => ({
   prismaShareInvite: vi.fn(() => inviteImpl()),
   prismaOptions: vi.fn(async () => options),
   prismaSet: vi.fn(async () => ({ on: true, level: null })),
+  prismaExeCandidates: vi.fn(async () => candidates),
+  prismaSetExe: vi.fn(async () => {
+    options = { ...options, exeKnown: true, game: gameOptions({ fullscreenizer: true }) };
+  }),
 }));
 
 vi.mock("../../data/assets", () => ({
@@ -320,9 +325,28 @@ describe("GamePage: barra do Prisma", () => {
     fireEvent.click(await screen.findByRole("button", { name: /MEDIDOR/ }));
     const menu = await screen.findByRole("dialog", { name: "MEDIDOR" });
     expect(
-      await within(menu).findByText("Abra o jogo uma vez pelo launcher para ajustar as opções dele."),
+      await within(menu).findByText("Habilite as opções deste jogo na barra do Prisma."),
     ).toBeInTheDocument();
     expect(within(menu).getByRole("switch", { name: "Medidor ao abrir o jogo" })).toBeDisabled();
+  });
+
+  it("habilitar as opções: ela escolhe o exe e o jogo entra nas listas do Prisma", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "fullscreenizer"] };
+    options = { ...options, exeKnown: false };
+    candidates = [String.raw`C:\Jogos\X\Jogo.exe`, String.raw`C:\Jogos\X\Launcher.exe`];
+    renderPage();
+    const bar = await screen.findByTestId("prisma-bar");
+    expect(within(bar).getByRole("switch", { name: "OTIMIZAR" })).toBeDisabled();
+    fireEvent.click(await within(bar).findByRole("button", { name: "Habilitar" }));
+    const pick = await within(bar).findByRole("combobox", { name: "Qual é o executável do jogo?" });
+    expect(within(pick).getByRole("option", { name: "Jogo.exe" })).toBeInTheDocument();
+    fireEvent.click(within(bar).getByRole("button", { name: "Habilitar" }));
+    await waitFor(() => expect(api.prismaSetExe).toHaveBeenCalledWith(1, candidates[0]));
+    await waitFor(() =>
+      expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { fullscreenizer: true } }),
+    );
+    await waitFor(() => expect(within(bar).getByRole("switch", { name: "FULLSCREENIZER" })).toBeEnabled());
+    expect(within(bar).queryByRole("button", { name: "Habilitar" })).toBeNull();
   });
 
   it("Som: volume fixo do jogo e aparelho de saída", async () => {

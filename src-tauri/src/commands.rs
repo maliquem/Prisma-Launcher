@@ -422,6 +422,34 @@ pub async fn prisma_set(
     )
 }
 
+/// Exes que podem ser o do jogo (lê a pasta de instalação).
+#[tauri::command]
+pub async fn prisma_exe_candidates(
+    state: State<'_, AppState>,
+    game_id: i64,
+) -> CmdResult<Vec<String>> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_exe_candidates(game_id))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
+#[tauri::command]
+pub async fn prisma_set_exe(
+    state: State<'_, AppState>,
+    game_id: i64,
+    exe: String,
+) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_set_exe(game_id, &exe))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
 #[tauri::command]
 pub async fn prisma_learn_more(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_learn_more()?)

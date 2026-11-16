@@ -350,6 +350,18 @@
   gap: 8px;
   margin-bottom: 32px;
 }
+.prisma-enable {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.prisma-enable-text {
+  font-size: 13px;
+  color: var(--secondary);
+}
 .prisma-bar-title {
   margin-right: 6px;
   font-size: 11px;
