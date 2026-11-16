@@ -1,0 +1,46 @@
+import type { CSSProperties } from "react";
+import { fromOklch } from "../data/color";
+import { initials } from "../ui/GeneratedCover";
+import "./social.css";
+
+export type PresenceDot = "on" | "game" | "off";
+
+function hue(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
+
+/** Cores do gradiente, sempre as mesmas para o mesmo NodeId. */
+export function avatarColors(id: string): [string, string] {
+  const h = hue(id);
+  return [fromOklch(0.62, 0.15, h), fromOklch(0.42, 0.13, (h + 40) % 360)];
+}
+
+type Props = {
+  id: string;
+  name: string;
+  /** URL ou data URL da foto; sem ela, a inicial no gradiente. */
+  photo?: string | null;
+  size?: number;
+  presence?: PresenceDot;
+  className?: string;
+};
+
+/** Fotinha redonda: foto ou inicial num gradiente, com a bolinha de presença opcional. */
+export function Avatar({ id, name, photo, size = 36, presence, className }: Props) {
+  const [a1, a2] = avatarColors(id);
+  const style = { "--sz": `${size}px`, "--a1": a1, "--a2": a2 } as CSSProperties;
+  return (
+    <span
+      className={["av", className].filter(Boolean).join(" ")}
+      style={style}
+      data-p={presence}
+      data-id={id}
+      role="img"
+      aria-label={name}
+    >
+      {photo ? <img src={photo} alt="" /> : initials(name).slice(0, 1)}
+    </span>
+  );
+}

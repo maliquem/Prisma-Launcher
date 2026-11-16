@@ -1,0 +1,29 @@
+[package]
+name = "social"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+launcher-core = { path = "../launcher-core" }
+iroh = { version = "1.4.1", default-features = false, features = ["tls-ring", "portmapper"] }
+iroh-dns = { version = "1.4.1", default-features = false }
+data-encoding = "2"
+url = "2"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+blake3 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+rusqlite = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-util"] }
+cpal = { version = "0.18", optional = true }
+opus = { version = "0.4", optional = true }
+
+[features]
+voz = ["dep:cpal", "dep:opus"]
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

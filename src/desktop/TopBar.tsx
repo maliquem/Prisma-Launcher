@@ -5,6 +5,7 @@ import { GameColorScope } from "../data/theme";
 import { useChromePalette, useLibrary } from "./LibraryContext";
 import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
+import { FriendsNavButton } from "./friends/FriendsNav";
 import Segmented from "../ui/Segmented";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
 
@@ -57,7 +58,7 @@ function PlusIcon() {
 }
 
 /** Tela do miolo: biblioteca (com as abas de filtro), Configurações ou a aba Conquistas. */
-export type ShellPage = "library" | "settings" | "achievements";
+export type ShellPage = "library" | "settings" | "achievements" | "friends";
 
 export default function TopBar({
   page = "library",
@@ -136,6 +137,15 @@ export default function TopBar({
               />
             )}
           </button>
+          {onPage && (
+            <FriendsNavButton
+              active={page === "friends"}
+              onClick={() => {
+                leave();
+                onPage("friends");
+              }}
+            />
+          )}
         </nav>
 
         <div className="topbar-spacer" />

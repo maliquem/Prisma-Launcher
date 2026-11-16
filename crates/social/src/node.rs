@@ -1,0 +1,279 @@
+//! O nó iroh da parte social: uma conexão por amigo, um stream unidirecional por quadro, e um
+//! `Gate` que decide, quadro a quadro, o que entra.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use iroh::endpoint::{Connection, QuicTransportConfig, presets};
+use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey, TransportAddr};
+use tokio::sync::mpsc;
+use url::Url;
+
+use crate::SocialError;
+use crate::proto::{ALPN, Frame, read_frame, write_frame};
+
+const CONNECT_WAIT: Duration = Duration::from_secs(10);
+const READ_WAIT: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RelayChoice {
+    /// Os relés públicos da n0 (padrão).
+    N0,
+    /// Um relé próprio; todo o grupo de amigos precisa usar o mesmo.
+    Custom(Url),
+    /// Sem relé nem descoberta: só para testes locais.
+    Disabled,
+}
+
+pub struct NodeConfig {
+    pub secret: SecretKey,
+    pub relay: RelayChoice,
+}
+
+/// Decide se um quadro de `peer` entra. Quadro barrado é descartado; se for o primeiro da
+/// conexão, ela fecha.
+pub trait Gate: Send + Sync {
+    fn allow(&self, peer: &EndpointId, frame: &Frame) -> bool;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PathKind {
+    Direct,
+    Relay,
+}
+
+type Slot = Arc<tokio::sync::Mutex<Option<Connection>>>;
+/// Quem recebe os datagramas (a voz). Sem ninguém, eles são descartados.
+pub type DatagramSink = Arc<dyn Fn(EndpointId, &[u8]) + Send + Sync>;
+
+struct Inner {
+    ep: Endpoint,
+    gate: Arc<dyn Gate>,
+    inbox: mpsc::Sender<(EndpointId, Frame)>,
+    conns: Mutex<HashMap<EndpointId, Slot>>,
+    /// A última conexão aberta com cada amigo, para ler sem esperar um envio em andamento.
+    live: Mutex<HashMap<EndpointId, Connection>>,
+    opened: AtomicUsize,
+    dgram_sink: Mutex<Option<DatagramSink>>,
+    dgram_sent: AtomicUsize,
+    dgram_recv: AtomicUsize,
+}
+
+#[derive(Clone)]
+pub struct Node {
+    inner: Arc<Inner>,
+}
+
+impl Node {
+    pub async fn start(
+        cfg: NodeConfig,
+        gate: Arc<dyn Gate>,
+        inbox: mpsc::Sender<(EndpointId, Frame)>,
+    ) -> Result<Node, SocialError> {
+        let transport = QuicTransportConfig::builder().keep_alive_interval(Duration::from_secs(5)).build();
+        let b = match &cfg.relay {
+            RelayChoice::N0 => Endpoint::builder(presets::N0),
+            RelayChoice::Custom(u) => Endpoint::builder(presets::N0).relay_mode(RelayMode::Custom(
+                iroh::RelayUrl::from(u.clone()).into(),
+            )),
+            RelayChoice::Disabled => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
+        };
+        let ep = b
+            .secret_key(cfg.secret)
+            .alpns(vec![ALPN.to_vec()])
+            .transport_config(transport)
+            .bind()
+            .await
+            .map_err(|e| SocialError::Net(e.to_string()))?;
+        let inner = Arc::new(Inner {
+            ep,
+            gate,
+            inbox,
+            conns: Mutex::default(),
+            live: Mutex::default(),
+            opened: AtomicUsize::new(0),
+            dgram_sink: Mutex::default(),
+            dgram_sent: AtomicUsize::new(0),
+            dgram_recv: AtomicUsize::new(0),
+        });
+        let accept = inner.clone();
+        tokio::spawn(async move {
+            while let Some(incoming) = accept.ep.accept().await {
+                let me = accept.clone();
+                tokio::spawn(async move {
+                    let Ok(conn) = async { incoming.accept()?.await.map_err(Into::into) }
+                        .await
+                        .map_err(|e: Box<dyn std::error::Error + Send + Sync>| tracing::debug!("conexão recusada: {e}"))
+                    else {
+                        return;
+                    };
+                    let peer = conn.remote_id();
+                    *me.slot(peer).lock().await = Some(conn.clone());
+                    me.live.lock().unwrap().insert(peer, conn.clone());
+                    me.clone().spawn_datagrams(peer, conn.clone());
+                    me.read_loop(peer, conn).await;
+                });
+            }
+        });
+        Ok(Node { inner })
+    }
+
+    pub fn id(&self) -> EndpointId {
+        self.inner.ep.id()
+    }
+
+    pub fn addr(&self) -> EndpointAddr {
+        self.inner.ep.addr()
+    }
+
+    /// Espera o endereço ter relé ou IP, para o convite levar um endereço que funcione.
+    pub async fn online(&self, wait: Duration) {
+        let _ = tokio::time::timeout(wait, self.inner.ep.online()).await;
+    }
+
+    /// Manda um quadro, reusando a conexão aberta com o amigo (ou abrindo uma).
+    pub async fn send(&self, to: &EndpointAddr, f: &Frame) -> Result<(), SocialError> {
+        let slot = self.inner.slot(to.id);
+        let mut guard = slot.lock().await;
+        for attempt in 0..2 {
+            let conn = match guard.as_ref().filter(|c| c.close_reason().is_none()) {
+                Some(c) => c.clone(),
+                None => {
+                    let c = tokio::time::timeout(CONNECT_WAIT, self.inner.ep.connect(to.clone(), ALPN))
+                        .await
+                        .map_err(|_| SocialError::Net("sem resposta".into()))?
+                        .map_err(|e| SocialError::Net(e.to_string()))?;
+                    self.inner.opened.fetch_add(1, Ordering::Relaxed);
+                    *guard = Some(c.clone());
+                    self.inner.live.lock().unwrap().insert(to.id, c.clone());
+                    let me = self.inner.clone();
+                    let (peer, rc) = (to.id, c.clone());
+                    me.clone().spawn_datagrams(peer, rc.clone());
+                    tokio::spawn(async move { me.read_loop(peer, rc).await });
+                    c
+                }
+            };
+            match send_on(&conn, f).await {
+                Ok(()) => return Ok(()),
+                // A conexão guardada morreu sem a gente saber: abre outra uma vez.
+                Err(e) if attempt == 0 => {
+                    tracing::debug!("conexão velha com {}: {e}", to.id.fmt_short());
+                    *guard = None;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        unreachable!()
+    }
+
+    pub fn is_connected(&self, peer: &EndpointId) -> bool {
+        self.conn(peer).is_some()
+    }
+
+    /// O caminho escolhido agora e a latência dele.
+    pub fn path(&self, peer: &EndpointId) -> Option<(PathKind, Duration)> {
+        let conn = self.conn(peer)?;
+        conn.paths().iter().find(|p| p.is_selected()).map(|p| {
+            let kind = match p.remote_addr() {
+                TransportAddr::Relay(_) => PathKind::Relay,
+                _ => PathKind::Direct,
+            };
+            (kind, p.rtt())
+        })
+    }
+
+    /// A conexão viva com o amigo, se houver (a voz manda datagramas por ela).
+    pub fn conn(&self, peer: &EndpointId) -> Option<Connection> {
+        self.inner.live.lock().unwrap().get(peer).filter(|c| c.close_reason().is_none()).cloned()
+    }
+
+    pub fn disconnect(&self, peer: &EndpointId) {
+        if let Some(c) = self.conn(peer) {
+            c.close(0u32.into(), b"tchau");
+        }
+        self.inner.live.lock().unwrap().remove(peer);
+    }
+
+    /// Quantas conexões este nó abriu (para os testes conferirem o reuso).
+    pub fn opened(&self) -> usize {
+        self.inner.opened.load(Ordering::Relaxed)
+    }
+
+    /// Liga (ou desliga, com `None`) quem recebe os datagramas.
+    pub fn on_datagram(&self, sink: Option<DatagramSink>) {
+        *self.inner.dgram_sink.lock().unwrap() = sink;
+    }
+
+    /// Manda um datagrama pela conexão viva com o amigo; sem conexão, não manda.
+    pub fn send_datagram(&self, peer: &EndpointId, data: Vec<u8>) -> bool {
+        let Some(c) = self.conn(peer) else { return false };
+        let ok = c.send_datagram(data.into()).is_ok();
+        if ok {
+            self.inner.dgram_sent.fetch_add(1, Ordering::Relaxed);
+        }
+        ok
+    }
+
+    /// Datagramas (enviados, recebidos), para os testes.
+    pub fn datagrams(&self) -> (usize, usize) {
+        (self.inner.dgram_sent.load(Ordering::Relaxed), self.inner.dgram_recv.load(Ordering::Relaxed))
+    }
+
+    pub async fn shutdown(&self) {
+        self.inner.ep.close().await;
+    }
+}
+
+async fn send_on(conn: &Connection, f: &Frame) -> Result<(), SocialError> {
+    let mut s = conn.open_uni().await.map_err(|e| SocialError::Net(e.to_string()))?;
+    write_frame(&mut s, f).await?;
+    s.finish().map_err(|e| SocialError::Net(e.to_string()))
+}
+
+impl Inner {
+    fn slot(&self, peer: EndpointId) -> Slot {
+        self.conns.lock().unwrap().entry(peer).or_default().clone()
+    }
+
+    fn spawn_datagrams(self: Arc<Self>, peer: EndpointId, conn: Connection) {
+        tokio::spawn(async move {
+            while let Ok(d) = conn.read_datagram().await {
+                self.dgram_recv.fetch_add(1, Ordering::Relaxed);
+                let sink = self.dgram_sink.lock().unwrap().clone();
+                if let Some(f) = sink {
+                    f(peer, &d);
+                }
+            }
+        });
+    }
+
+    async fn read_loop(self: Arc<Self>, peer: EndpointId, conn: Connection) {
+        let mut first = true;
+        while let Ok(mut r) = conn.accept_uni().await {
+            let frame = match tokio::time::timeout(READ_WAIT, read_frame(&mut r)).await {
+                Ok(Ok(Some(f))) => f,
+                Ok(Ok(None)) => continue,
+                Ok(Err(e)) => {
+                    tracing::warn!("quadro inválido de {}: {e}", peer.fmt_short());
+                    continue;
+                }
+                Err(_) => continue,
+            };
+            if !self.gate.allow(&peer, &frame) {
+                tracing::warn!("quadro barrado de {}", peer.fmt_short());
+                if first {
+                    conn.close(1u32.into(), b"recusado");
+                    return;
+                }
+                continue;
+            }
+            first = false;
+            if self.inbox.send((peer, frame)).await.is_err() {
+                return;
+            }
+        }
+    }
+}

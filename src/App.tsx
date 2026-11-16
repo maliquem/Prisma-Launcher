@@ -10,6 +10,12 @@ import Welcome from "./desktop/welcome/Welcome";
 import TvApp from "./tv/TvApp";
 import ErrorBoundary from "./ui/ErrorBoundary";
 import { ToastProvider } from "./ui/Toast";
+import { useSocial } from "./data/social/useSocial";
+import { useQueryClient } from "@tanstack/react-query";
+import { onNoticeOpen } from "./data/social/noticeBus";
+import { requestOpen } from "./data/social/notices";
+import { NotificationCenter } from "./social/notify/NotificationCenter";
+import { notifyFor, seedPresence } from "./social/notify/feed";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -19,6 +25,18 @@ const queryClient = new QueryClient({
 function Appearance({ children }: { children: React.ReactNode }) {
   useAppearance();
   return <>{children}</>;
+}
+
+/** Ouve o social na janela principal, monta os avisos e abre o destino de um aviso clicado. */
+function SocialEvents() {
+  const qc = useQueryClient();
+  const tv = useScreenMode().mode === "tv";
+  useSocial((e) => void notifyFor(qc, e));
+  useEffect(() => {
+    void seedPresence();
+    return onNoticeOpen(requestOpen);
+  }, []);
+  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={requestOpen} />;
 }
 
 function Screen() {
@@ -61,6 +79,7 @@ export default function App() {
       <QueryClientProvider client={client}>
         <Appearance>
           <ScreenModeProvider>
+            <SocialEvents />
             <Screen />
           </ScreenModeProvider>
         </Appearance>

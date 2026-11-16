@@ -13,6 +13,8 @@ import { Edit } from "./screens/Edit";
 import { GamePage } from "./screens/GamePage";
 import { Home } from "./screens/Home";
 import { Settings } from "./screens/Settings";
+import { Friends } from "./screens/Friends";
+import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
 import { ToastProvider } from "../ui/Toast";
 import "./tv.css";
 
@@ -36,6 +38,19 @@ function Tv() {
   // Telas de linhas por cima: cada uma é uma camada de foco, e ao sair o foco volta a quem a abriu.
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Amigos: tela de cima; `conv` é a conversa que abre (aviso clicado).
+  const [friends, setFriends] = useState<{ conv: string | null } | null>(null);
+  const openReq = useOpenRequest();
+  useEffect(() => {
+    if (!openReq) return;
+    opener.current = null;
+    setOv(null);
+    setEditing(false);
+    setGameId(null);
+    setSettings(false);
+    setFriends({ conv: openReq.target?.kind === "conv" ? openReq.target.conv : null });
+    clearOpenRequest();
+  }, [openReq]);
   // O Início fica montado (inerte) sob a página do jogo; ao voltar, o foco volta a quem a abriu.
   const opener = useRef<HTMLElement | null>(null);
   const open = useCallback(
@@ -66,15 +81,15 @@ function Tv() {
       if (DIRS.has(a)) {
         if (!focus.move(a as "up" | "down" | "left" | "right")) bump(focus.focused);
       } else if (a === "menu" && !ov) setOv("menu");
-      else if (a === "filters" && !ov && gameId === null && !settings) setOv("filters");
+      else if (a === "filters" && !ov && gameId === null && !settings && !friends) setOv("filters");
     },
-    [focus, ov, gameId, settings],
+    [focus, ov, gameId, settings, friends],
   );
 
   return (
     <InputProvider onAction={onAction} onExitHold={() => void exit()}>
       <Stage>
-        <main aria-label={t("tv.home")} inert={gameId !== null || settings} hidden={gameId !== null || settings}>
+        <main aria-label={t("tv.home")} inert={gameId !== null || settings || !!friends} hidden={gameId !== null || settings || !!friends}>
           <Home onOpenGame={open} />
         </main>
         {gameId !== null && (
@@ -84,6 +99,7 @@ function Tv() {
         )}
         {gameId !== null && editing && <Edit id={gameId} onBack={() => setEditing(false)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
+        {friends && <Friends key={friends.conv ?? ""} initialConv={friends.conv} onBack={() => setFriends(null)} />}
         {ov === "filters" && <Filters onClose={closeOv} />}
         {ov === "menu" && (
           <Menu
@@ -94,7 +110,16 @@ function Tv() {
               setEditing(false);
               setOv(null);
               setGameId(null);
+              setFriends(null);
               setSettings(true);
+            }}
+            onFriends={() => {
+              opener.current = null;
+              setEditing(false);
+              setOv(null);
+              setGameId(null);
+              setSettings(false);
+              setFriends({ conv: null });
             }}
             onExit={() => void exit()}
           />

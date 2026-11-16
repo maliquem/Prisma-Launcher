@@ -1,0 +1,36 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { keys } from "../keys";
+import * as api from "./api";
+import { setSelf } from "./events";
+
+const k = keys.social;
+
+/** Ligado ou não, meu NodeId e apelido. Também diz ao estado de não lidas quem sou eu. */
+export function useSocialStatus() {
+  const q = useQuery({ queryKey: k.status, queryFn: api.socialStatus });
+  const me = q.data?.nodeId ?? null;
+  useEffect(() => setSelf(me), [me]);
+  return q;
+}
+
+export const useFriends = (enabled = true) =>
+  useQuery({ queryKey: k.friends, queryFn: api.socialFriends, enabled });
+export const usePresence = (enabled = true) =>
+  useQuery({ queryKey: k.presence, queryFn: api.socialPresence, enabled });
+export const useConversations = (enabled = true) =>
+  useQuery({ queryKey: k.conversations, queryFn: api.socialConversations, enabled });
+export const useAudioDevices = () =>
+  useQuery({ queryKey: k.audio, queryFn: api.socialAudioDevices, staleTime: 60_000 });
+export const useSocialSettings = (enabled = true) =>
+  useQuery({ queryKey: k.settings, queryFn: api.socialSettingsGet, enabled });
+
+/** O código vale 30 min; pede outro um pouco antes de vencer. */
+export const useMyCode = (enabled = true) =>
+  useQuery({
+    queryKey: [...k.all, "myCode"],
+    queryFn: api.socialMyCode,
+    enabled,
+    staleTime: 25 * 60 * 1000,
+    refetchInterval: 25 * 60 * 1000,
+  });

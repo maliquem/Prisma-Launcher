@@ -136,7 +136,7 @@ describe("menu", () => {
       <QueryClientProvider client={qc}>
         <LibraryProvider>
           <FocusProvider>
-            <Menu onClose={vi.fn()} onSearch={vi.fn()} onSettings={vi.fn()} onExit={onExit} />
+            <Menu onClose={vi.fn()} onSearch={vi.fn()} onSettings={vi.fn()} onFriends={vi.fn()} onExit={onExit} />
           </FocusProvider>
         </LibraryProvider>
       </QueryClientProvider>,

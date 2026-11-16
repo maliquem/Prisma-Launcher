@@ -5,6 +5,7 @@ import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
 import ViewSwap from "../ui/ViewSwap";
 import { useCloseRequested } from "../data/window";
+import { useOpenRequest } from "../data/social/notices";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
@@ -21,6 +22,8 @@ import AdvancedSearch from "./AdvancedSearch";
 import TopBar, { type ShellPage } from "./TopBar";
 import UpdateWatcher from "./UpdateDialog";
 import AchievementsPage from "./achievements/AchievementsPage";
+import FriendsPage from "./friends/FriendsPage";
+import { PushToTalk } from "../social/voice/usePushToTalk";
 import "./shell.css";
 
 /**
@@ -188,6 +191,10 @@ function ShellInner({
                 }}
               />
             </main>
+          ) : page === "friends" ? (
+            <main className="library-area" aria-label={t("nav.friends")}>
+              <FriendsPage />
+            </main>
           ) : (
             <LibraryArea />
           )}
@@ -213,6 +220,11 @@ export default function Shell({
     add: false,
   });
   const [page, setPage] = useState<ShellPage>("library");
+  // Aviso clicado: vai para Amigos (a página abre a conversa).
+  const openReq = useOpenRequest();
+  useEffect(() => {
+    if (openReq) setPage("friends");
+  }, [openReq]);
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
   useCloseRequested(useCallback(() => setCloseAsk(true), []));
@@ -245,6 +257,7 @@ export default function Shell({
           onChooseMetadata={chooseMetadata}
         >
           <ShellInner page={page} onPage={setPage} />
+          <PushToTalk />
           <Dialogs state={dialogs} setState={setDialogs} />
           <UpdateWatcher />
           <AnimatePresence>{closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}</AnimatePresence>

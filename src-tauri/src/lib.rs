@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod social;
 mod state;
 mod tray;
 mod window;
@@ -20,10 +21,14 @@ pub fn run() {
         // para a frente e sai, sem abrir o banco.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             tray::show_main(app);
+            for a in &args {
+                social::open_link(app, a);
+            }
             if state::wants_fullscreen(&args) {
                 let _ = app.emit("enter-fullscreen", ());
             }
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -69,6 +74,11 @@ pub fn run() {
                 if let (Some(work), Some(core)) = (state::follow_up(&event), sink_core.get()) {
                     state::spawn_follow_up(core.clone(), work);
                 }
+                match &event {
+                    CoreEvent::SessionStarted { game_id } => social::on_session(&handle, Some(*game_id)),
+                    CoreEvent::SessionEnded { .. } => social::on_session(&handle, None),
+                    _ => {}
+                }
                 state::emit_core_event(&handle, event);
             });
             let core = match Core::new(paths, sink) {
@@ -105,6 +115,7 @@ pub fn run() {
                 refreshing: refreshing.clone(),
                 achievements_refreshing: achievements_refreshing.clone(),
                 return_mark,
+                social: Arc::default(),
                 start_fullscreen: AtomicBool::new(state::wants_fullscreen(
                     &std::env::args().collect::<Vec<_>>(),
                 )),
@@ -112,6 +123,26 @@ pub fn run() {
             });
             // Spec §4: a importação roda quando o app abre.
             state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
+            social::start_if_enabled(app.handle());
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // O instalador registra o esquema; aqui só cobre o modo de desenvolvimento.
+                #[cfg(debug_assertions)]
+                if let Err(e) = app.deep_link().register_all() {
+                    tracing::warn!("esquema prisma-launcher não registrado: {e}");
+                }
+                let h = app.handle().clone();
+                app.deep_link().on_open_url(move |ev| {
+                    for u in ev.urls() {
+                        social::open_link(&h, u.as_str());
+                    }
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for u in urls {
+                        social::open_link(app.handle(), u.as_str());
+                    }
+                }
+            }
             Ok(())
         })
         .on_window_event(|win, event| {
@@ -192,6 +223,37 @@ pub fn run() {
             commands::open_capture,
             commands::capture_preview,
             commands::start_fullscreen,
+            social::social_status,
+            social::social_enable,
+            social::social_disable,
+            social::social_my_code,
+            social::social_add,
+            social::social_answer,
+            social::social_remove,
+            social::social_block,
+            social::social_friends,
+            social::social_presence,
+            social::social_conversations,
+            social::social_messages,
+            social::social_send,
+            social::social_typing,
+            social::social_create_group,
+            social::social_invite_group,
+            social::social_answer_group,
+            social::social_remove_from_group,
+            social::social_leave_group,
+            social::social_invite_prisma,
+            social::social_open_invite,
+            social::social_notices,
+            social::social_notice,
+            social::social_notice_open,
+            social::social_settings_get,
+            social::social_settings_set,
+            social::social_voice_join,
+            social::social_voice_leave,
+            social::social_voice_mute,
+            social::social_voice_deafen,
+            social::social_audio_devices,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

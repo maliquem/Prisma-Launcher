@@ -55,6 +55,11 @@
       "pubkey": "",
       "endpoints": ["https://github.com/maliquem/Prisma-Launcher/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": ["prisma-launcher"]
+      }
     }
   }
 }

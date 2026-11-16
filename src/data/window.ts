@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "./api";
 import { keys } from "./keys";
@@ -53,4 +54,13 @@ export function useCloseChoice() {
       if (v.remember) void qc.invalidateQueries({ queryKey: keys.setting(ON_CLOSE_KEY) });
     },
   });
+}
+
+/** Rótulo desta janela no Tauri; fora do Tauri (vite no navegador), `main`. */
+export function windowLabel(): string {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return "main";
+  }
 }
