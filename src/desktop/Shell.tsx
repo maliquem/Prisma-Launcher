@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
 import { modalOpen } from "../ui/focusTrap";
@@ -17,6 +17,7 @@ import { LibraryProvider, useLibrary } from "./LibraryContext";
 import SettingsPage from "./settings/SettingsPage";
 import StatusBar from "./StatusBar";
 import LibraryHeader from "./LibraryHeader";
+import AdvancedSearch from "./AdvancedSearch";
 import TopBar from "./TopBar";
 import "./shell.css";
 
@@ -29,17 +30,22 @@ function LibraryArea() {
   const { closePage } = lib;
   const selectedId = lib.state.selectedId;
   let body;
-  let header = true;
+  let header: ReactNode = <LibraryHeader />;
   let view = "grid";
-  if (lib.mode === "detail") {
+  const advanced = lib.state.advanced;
+  if (lib.mode === "detail" && !advanced) {
     view = "detail";
     // O cabeçalho vai para a coluna da lista; a página do jogo sobe até o topo.
     body = <DetailView />;
-    header = false;
+    header = null;
   } else if (lib.state.pageOpen && selectedId !== null) {
     body = <GamePage id={selectedId} onBack={closePage} />;
-    header = false;
+    header = null;
     view = "page";
+  } else if (advanced) {
+    header = <AdvancedSearch />;
+    body = <GridView />;
+    view = "advanced";
   } else {
     body = <GridView />;
   }
@@ -50,7 +56,7 @@ function LibraryArea() {
       aria-label={t("library.area")}
     >
       <ViewSwap view={view}>
-        {header && <LibraryHeader />}
+        {header}
         <div className="library-body">{body}</div>
       </ViewSwap>
     </main>

@@ -21,6 +21,7 @@ vi.mock("../../data/api", () => ({
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
   setSetting: vi.fn(async () => {}),
   listCollections: vi.fn(async () => []),
+  listSmartLists: vi.fn(async () => []),
   prismaStatus: vi.fn(async () => prisma),
   prismaLearnMore: vi.fn(async () => {}),
   launchGame: vi.fn(() => launchImpl()),
@@ -70,7 +71,7 @@ function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [] };
+  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [], year: null, developer: null };
 }
 
 function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => void } = {}) {

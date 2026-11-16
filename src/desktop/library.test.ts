@@ -6,8 +6,12 @@ import {
   activeNav,
   emptyFilters,
   initialLibraryState,
+  filtersToRules,
+  matchRules,
   navTarget,
+  rulesToFilters,
   visibleGames,
+  type Rules,
   type Sort,
   type LibraryState,
 } from "./library";
@@ -31,7 +35,7 @@ function game(p: Partial<GameSummary>): GameSummary {
     tags: [],
     collections: [],
     coverThumb: null,
-    iconThumb: null, genres: [], platforms: [],
+    iconThumb: null, genres: [], platforms: [], year: null, developer: null,
     ...p,
   };
 }
@@ -255,5 +259,99 @@ describe("navTarget", () => {
   it("Favoritos liga só favoritos e mantém a ordem", () => {
     const cur: Sort = { key: "playtime", dir: "desc" };
     expect(navTarget("favorites", byName, cur)).toEqual({ filters: { ...emptyFilters(), favorites: true }, sort: cur });
+  });
+});
+
+describe("matchRules", () => {
+  const NOW = 1_000_000;
+  const g = game({
+    name: "Breath of Fire IV",
+    developer: "Capcom",
+    genres: ["RPG"],
+    platforms: ["PS1"],
+    tags: ["jrpg", "classico"],
+    collections: [7],
+    favorite: true,
+    year: 2000,
+    playtimeSecs: 5 * 3600,
+    lastPlayed: NOW - 3 * 86400,
+  });
+  const cases: [string, Rules, boolean][] = [
+    ["vazio", { v: 1 }, true],
+    ["texto no nome", { v: 1, text: "breath" }, true],
+    ["texto na desenvolvedora", { v: 1, text: "CAPCOM" }, true],
+    ["texto no gênero", { v: 1, text: "rpg" }, true],
+    ["texto que não está", { v: 1, text: "zelda" }, false],
+    ["plataforma qualquer", { v: 1, groups: { platform: { any: ["PS2", "PS1"] } } }, true],
+    ["plataforma errada", { v: 1, groups: { platform: { any: ["PC"] } } }, false],
+    ["tags todas", { v: 1, groups: { tag: { all: ["jrpg", "classico"] } } }, true],
+    ["tags todas falta uma", { v: 1, groups: { tag: { all: ["jrpg", "x"] } } }, false],
+    ["tags qualquer", { v: 1, groups: { tag: { any: ["jrpg", "x"] } } }, true],
+    ["coleção", { v: 1, groups: { collection: { any: [7] } } }, true],
+    ["estado favorito e jogado", { v: 1, groups: { state: { all: ["favorites", "played"] } } }, true],
+    ["estado precisa confirmar", { v: 1, groups: { state: { all: ["needsConfirm"] } } }, false],
+    ["horas 4 a 6", { v: 1, playtime: [4, 6] }, true],
+    ["horas mais de 10", { v: 1, playtime: [10, null] }, false],
+    ["ano até 2000", { v: 1, year: [null, 2000] }, true],
+    ["ano depois de 2001", { v: 1, year: [2001, null] }, false],
+    ["jogado nos últimos 7 dias", { v: 1, playedWithinDays: 7 }, true],
+    ["jogado nos últimos 2 dias", { v: 1, playedWithinDays: 2 }, false],
+    ["só ocultos", { v: 1, hidden: "only" }, false],
+  ];
+  it.each(cases)("%s", (_n, r, want) => {
+    expect(matchRules(g, r, NOW)).toBe(want);
+  });
+
+  it("ocultos: fora por padrão, dentro com include", () => {
+    const h = game({ hidden: true });
+    expect(matchRules(h, { v: 1 }, NOW)).toBe(false);
+    expect(matchRules(h, { v: 1, hidden: "include" }, NOW)).toBe(true);
+    expect(matchRules(h, { v: 1, hidden: "only" }, NOW)).toBe(true);
+  });
+
+  it("sem ano não entra numa faixa de ano", () => {
+    expect(matchRules(game({ year: null }), { v: 1, year: [1990, null] }, NOW)).toBe(false);
+  });
+
+  it("filtros viram regras e voltam iguais", () => {
+    const f = {
+      ...emptyFilters(),
+      platforms: ["PS1"],
+      tags: ["jrpg"],
+      tagsMode: "any" as const,
+      favorites: true,
+      played: true,
+      showHidden: true,
+      year: [1995, null] as [number, null],
+    };
+    const r = filtersToRules("  fire ", f);
+    expect(r).toEqual({
+      v: 1,
+      text: "fire",
+      groups: { platform: { any: ["PS1"] }, tag: { any: ["jrpg"] }, state: { all: ["favorites", "played"] } },
+      hidden: "include",
+      year: [1995, null],
+    });
+    expect(rulesToFilters(r)).toEqual({ search: "fire", filters: f });
+    expect(filtersToRules("", emptyFilters())).toEqual({ v: 1 });
+  });
+
+  it("listas marcadas somam (OU) e os filtros valem por cima", () => {
+    const a = game({ name: "A", platforms: ["PS1"] });
+    const b = game({ name: "B", genres: ["RPG"], installed: false });
+    const c = game({ name: "C" });
+    const lists: Rules[] = [
+      { v: 1, groups: { platform: { any: ["PS1"] } } },
+      { v: 1, groups: { genre: { any: ["RPG"] } } },
+    ];
+    const s = state({ sort: { key: "name", dir: "asc" } });
+    expect(names(visibleGames([a, b, c], s, lists, NOW))).toEqual(["A", "B"]);
+    const inst = state({ sort: { key: "name", dir: "asc" }, filters: { ...emptyFilters(), installed: true } });
+    expect(names(visibleGames([a, b, c], inst, lists, NOW))).toEqual(["A"]);
+  });
+
+  it("ordem por adicionado", () => {
+    const gs = [game({ name: "Velho", addedAt: 1 }), game({ name: "Novo", addedAt: 9 })];
+    expect(names(visibleGames(gs, state({ sort: { key: "added", dir: "desc" } })))).toEqual(["Novo", "Velho"]);
   });
 });

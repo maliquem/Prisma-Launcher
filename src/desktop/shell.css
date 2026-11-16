@@ -152,6 +152,34 @@ body,
 .search[data-open="true"] input {
   opacity: 1;
 }
+/* Botão da Busca avançada (lupa com +), dentro da pílula aberta. */
+.search-adv {
+  position: relative;
+  display: none;
+  align-items: center;
+  gap: 1px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-dim);
+  font: 600 12px/1 var(--font-sans);
+  cursor: pointer;
+}
+.search-adv svg {
+  width: 13px;
+  height: 13px;
+}
+.search[data-open="true"] .search-adv {
+  display: inline-flex;
+}
+.search-adv:hover,
+.search-adv:focus-visible {
+  outline: none;
+  color: var(--text);
+  background: var(--surface-2);
+}
 
 .icon-button {
   display: inline-grid;
@@ -459,4 +487,174 @@ body,
 .active-chip:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Busca avançada (Plano 6 D). */
+.adv {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.adv-top {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  align-self: stretch;
+}
+.adv-title {
+  margin: 0;
+  font: 200 32px/1.1 var(--font-display);
+  color: var(--text);
+}
+.adv-search {
+  width: min(640px, 100%);
+  height: 52px;
+  padding: 0 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text);
+  font: 300 20px/1 var(--font-sans);
+  outline: none;
+  transition: var(--tx-color);
+}
+.adv-search:focus-visible {
+  border-color: var(--primary);
+}
+.adv-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.adv-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.adv-knob {
+  position: relative;
+  width: 22px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  transition: var(--tx-color);
+}
+.adv-knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-smooth-out);
+}
+.adv-switch[aria-checked="true"] {
+  color: var(--text);
+  border-color: var(--text);
+}
+.adv-switch[aria-checked="true"] .adv-knob {
+  background: var(--primary);
+}
+.adv-switch[aria-checked="true"] .adv-knob::after {
+  background: var(--surface);
+  transform: translateX(10px);
+}
+.adv-more,
+.adv-save {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 240px;
+  padding: 4px;
+}
+.adv-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: 400 12px/1.3 var(--font-sans);
+  color: var(--text-2);
+}
+.adv-range legend {
+  float: left;
+  min-width: 96px;
+}
+.adv-range .field-num {
+  width: 72px;
+}
+.adv-save label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 400 12px/1.3 var(--font-sans);
+  color: var(--text-2);
+}
+.adv-hint {
+  margin: 0;
+  font: 400 12px/1.3 var(--font-sans);
+  color: var(--text-dim);
+}
+.adv-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.adv-count {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font: 400 14px/1 var(--font-sans);
+  color: var(--text-2);
+}
+
+/* Dropdown Listas. */
+.lists-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+}
+.lists-empty {
+  margin: 4px 10px;
+  font: 400 13px/1.3 var(--font-sans);
+  color: var(--text-dim);
+}
+.lists-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 13px/1 var(--font-sans);
+  color: var(--text-2);
+}
+.lists-row[data-on="true"] {
+  color: var(--text);
+}
+.lists-toggle {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.lists-toggle[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--surface);
+}
+.lists-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

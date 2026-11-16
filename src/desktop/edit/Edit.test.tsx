@@ -21,6 +21,7 @@ vi.mock("../../data/api", () => ({
     store.set(key, value);
   }),
   listCollections: vi.fn(async () => collections),
+  listSmartLists: vi.fn(async () => []),
   listTags: vi.fn(async () => ["rpg", "indie"]),
   prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
   prismaLearnMore: vi.fn(async () => {}),
@@ -86,7 +87,7 @@ function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [] };
+  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [], year: null, developer: null };
 }
 
 function wrap(ui: React.ReactNode) {

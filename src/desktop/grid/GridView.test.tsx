@@ -13,6 +13,7 @@ vi.mock("../../data/api", () => ({
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
   setSetting: vi.fn(async () => {}),
   listCollections: vi.fn(async () => []),
+  listSmartLists: vi.fn(async () => []),
   launchGame: vi.fn(async () => {}),
   getGame: vi.fn(async (id: number) => ({ id, palette: ["#3d8bff", "#e0527a", "#c9a227"] })),
   refreshLibrary: vi.fn(async () => {}),
@@ -47,7 +48,7 @@ function game(p: Partial<GameSummary>): GameSummary {
     tags: [],
     collections: [],
     coverThumb: null,
-    iconThumb: null, genres: [], platforms: [],
+    iconThumb: null, genres: [], platforms: [], year: null, developer: null,
     ...p,
   };
 }

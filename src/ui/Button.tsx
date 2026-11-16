@@ -1,9 +1,10 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import "./button.css";
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "solid" | "outline" | "ghost" | "icon";
   size?: "md" | "sm";
+  ref?: Ref<HTMLButtonElement>;
 };
 
 /** Botão em pílula da direção Noite editorial. O foco aparece por `:focus-visible`. */

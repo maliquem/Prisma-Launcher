@@ -1,7 +1,7 @@
 import type { GameSummary, SourceId } from "../data/types";
 
 export type LibraryMode = "grid" | "detail";
-export type SortKey = "name" | "last_played" | "playtime";
+export type SortKey = "name" | "last_played" | "playtime" | "added";
 export type SortDir = "asc" | "desc";
 
 export interface Sort {
@@ -26,6 +26,35 @@ export interface Filters {
   /** O jogo precisa estar em alguma das coleções marcadas. */
   collections: number[];
   needsConfirm: boolean;
+  /** Só os jogos com tempo jogado. */
+  played: boolean;
+  /** Inclui os ocultos junto dos outros (`hidden` mostra só eles). */
+  showHidden: boolean;
+  /** Faixas em horas e em ano; `null` na ponta = sem limite. */
+  playtime: Range;
+  year: Range;
+  playedWithinDays: number | null;
+}
+
+export type Range = [number | null, number | null];
+export type StateFlag = "installed" | "favorites" | "needsConfirm" | "played";
+
+/** Regras de uma lista inteligente (formato `v: 1`, validado no núcleo). */
+export interface Rules {
+  v: 1;
+  text?: string;
+  groups?: {
+    platform?: { any: string[] };
+    genre?: { any: string[] };
+    tag?: { all: string[] } | { any: string[] };
+    source?: { any: SourceId[] };
+    collection?: { any: number[] };
+    state?: { all: StateFlag[] };
+  };
+  hidden?: "include" | "only";
+  playtime?: Range;
+  year?: Range;
+  playedWithinDays?: number;
 }
 
 /** Estado da biblioteca (o modo e a visibilidade dos filtros ficam nas configurações). */
@@ -36,6 +65,9 @@ export interface LibraryState {
   selectedId: number | null;
   /** A página do jogo está aberta (na Grade, no lugar da grade). */
   pageOpen: boolean;
+  /** A tela Busca avançada está aberta; `editingList` é a lista sendo editada nela. */
+  advanced: boolean;
+  editingList: number | null;
 }
 
 export const SOURCES: readonly SourceId[] = ["steam", "epic", "gog", "manual"];
@@ -50,10 +82,17 @@ export const SORTS: Sort[] = [
   { key: "name", dir: "desc" },
   { key: "playtime", dir: "desc" },
   { key: "playtime", dir: "asc" },
+  { key: "added", dir: "desc" },
+  { key: "added", dir: "asc" },
 ];
 
 /** Chave da ordem nos textos (`sort.<chave>`). */
 export const sortValue = (s: Sort) => `${s.key}_${s.dir}`;
+
+/** O inverso de `sortValue`; valor desconhecido vira a ordem padrão. */
+export function parseSort(v: string): Sort {
+  return SORTS.find((s) => sortValue(s) === v) ?? { ...DEFAULT_SORT };
+}
 
 export function emptyFilters(): Filters {
   return {
@@ -67,6 +106,11 @@ export function emptyFilters(): Filters {
     tagsMode: "all",
     collections: [],
     needsConfirm: false,
+    played: false,
+    showHidden: false,
+    playtime: [null, null],
+    year: [null, null],
+    playedWithinDays: null,
   };
 }
 
@@ -77,6 +121,8 @@ export function initialLibraryState(): LibraryState {
     filters: emptyFilters(),
     selectedId: null,
     pageOpen: false,
+    advanced: false,
+    editingList: null,
   };
 }
 
@@ -87,11 +133,13 @@ export function activeFilterCount(f: Filters): number {
     f.genres.length +
     f.tags.length +
     f.collections.length +
-    [f.installed, f.favorites, f.hidden, f.needsConfirm].filter(Boolean).length
+    [f.installed, f.favorites, f.hidden, f.needsConfirm, f.played, f.showHidden].filter(Boolean).length +
+    [rangeSet(f.playtime), rangeSet(f.year), f.playedWithinDays !== null].filter(Boolean).length
   );
 }
 
-/** Minúsculas e sem acento, para a busca. */
+const rangeSet = (r: Range) => r[0] !== null || r[1] !== null;
+
 /** Itens do menu da barra superior: atalhos para estados da biblioteca, não telas. */
 export type NavItem = "library" | "recent" | "favorites";
 
@@ -112,6 +160,7 @@ export function navTarget(item: NavItem, savedSort: Sort, current: Sort): { filt
   return { filters: emptyFilters(), sort: { ...(item === "recent" ? RECENT_SORT : savedSort) } };
 }
 
+/** Minúsculas e sem acento, para a busca. */
 export function normalize(s: string): string {
   return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
 }
@@ -123,6 +172,8 @@ function compare(a: GameSummary, b: GameSummary, sort: Sort): number {
       return sign * normalize(a.name).localeCompare(normalize(b.name));
     case "playtime":
       return sign * (a.playtimeSecs - b.playtimeSecs);
+    case "added":
+      return sign * (a.addedAt - b.addedAt);
     case "last_played": {
       // Nunca jogado vai sempre para o fim, em qualquer direção.
       if (a.lastPlayed === null && b.lastPlayed === null) return 0;
@@ -133,35 +184,106 @@ function compare(a: GameSummary, b: GameSummary, sort: Sort): number {
   }
 }
 
-function matches(g: GameSummary, q: string, f: Filters): boolean {
-  if (f.hidden ? !g.hidden : g.hidden) return false;
-  if (q && !normalize(g.name).includes(q)) return false;
-  if (f.sources.length > 0 && !f.sources.includes(g.source)) return false;
-  if (f.platforms.length > 0 && !f.platforms.some((p) => g.platforms.includes(p))) return false;
-  if (f.installed && !g.installed) return false;
-  if (f.favorites && !g.favorite) return false;
-  if (f.needsConfirm && g.metadataState !== "needs_confirm") return false;
-  if (f.genres.length > 0 && !f.genres.some((x) => g.genres.includes(x))) return false;
-  const hasTag = (t: string) => g.tags.includes(t);
-  if (f.tags.length > 0 && !(f.tagsMode === "any" ? f.tags.some(hasTag) : f.tags.every(hasTag))) {
-    return false;
+/** Os filtros rápidos e a busca como regras sem nome (só o que está ligado). */
+export function filtersToRules(search: string, f: Filters): Rules {
+  const r: Rules = { v: 1 };
+  const g: NonNullable<Rules["groups"]> = {};
+  if (search.trim()) r.text = search.trim();
+  if (f.platforms.length) g.platform = { any: f.platforms };
+  if (f.genres.length) g.genre = { any: f.genres };
+  if (f.tags.length) g.tag = f.tagsMode === "any" ? { any: f.tags } : { all: f.tags };
+  if (f.sources.length) g.source = { any: f.sources };
+  if (f.collections.length) g.collection = { any: f.collections };
+  const state = (["installed", "favorites", "needsConfirm", "played"] as const).filter((k) => f[k]);
+  if (state.length) g.state = { all: state };
+  if (Object.keys(g).length) r.groups = g;
+  if (f.hidden) r.hidden = "only";
+  else if (f.showHidden) r.hidden = "include";
+  if (rangeSet(f.playtime)) r.playtime = f.playtime;
+  if (rangeSet(f.year)) r.year = f.year;
+  if (f.playedWithinDays !== null) r.playedWithinDays = f.playedWithinDays;
+  return r;
+}
+
+/** O inverso de `filtersToRules`, para reabrir uma lista na Busca avançada. */
+export function rulesToFilters(r: Rules): { search: string; filters: Filters } {
+  const g = r.groups ?? {};
+  const state = g.state?.all ?? [];
+  const tag = g.tag;
+  return {
+    search: r.text ?? "",
+    filters: {
+      ...emptyFilters(),
+      sources: g.source?.any ?? [],
+      platforms: g.platform?.any ?? [],
+      genres: g.genre?.any ?? [],
+      tags: tag ? ("any" in tag ? tag.any : tag.all) : [],
+      tagsMode: tag && "any" in tag ? "any" : "all",
+      collections: g.collection?.any ?? [],
+      installed: state.includes("installed"),
+      favorites: state.includes("favorites"),
+      needsConfirm: state.includes("needsConfirm"),
+      played: state.includes("played"),
+      hidden: r.hidden === "only",
+      showHidden: r.hidden === "include",
+      playtime: r.playtime ?? [null, null],
+      year: r.year ?? [null, null],
+      playedWithinDays: r.playedWithinDays ?? null,
+    },
+  };
+}
+
+const inRange = (x: number | null, [lo, hi]: Range) =>
+  x !== null && (lo === null || x >= lo) && (hi === null || x <= hi);
+const anyOf = <T,>(want: readonly T[] | undefined, has: readonly T[]) =>
+  !want?.length || want.some((x) => has.includes(x));
+
+/** O jogo combina com as regras? `now` em segundos (para "jogado nos últimos dias"). */
+export function matchRules(g: GameSummary, r: Rules, now: number): boolean {
+  if (r.hidden === "only" ? !g.hidden : r.hidden !== "include" && g.hidden) return false;
+  if (r.text) {
+    const q = normalize(r.text);
+    const hay = [g.name, g.developer ?? "", ...g.genres].map(normalize);
+    if (!hay.some((h) => h.includes(q))) return false;
   }
-  if (
-    f.collections.length > 0 &&
-    !f.collections.some((c) => g.collections.includes(c))
-  ) {
-    return false;
+  const gr = r.groups ?? {};
+  if (!anyOf(gr.source?.any, [g.source])) return false;
+  if (!anyOf(gr.platform?.any, g.platforms)) return false;
+  if (!anyOf(gr.genre?.any, g.genres)) return false;
+  if (!anyOf(gr.collection?.any, g.collections)) return false;
+  if (gr.tag) {
+    const ok = "any" in gr.tag ? anyOf(gr.tag.any, g.tags) : gr.tag.all.every((t) => g.tags.includes(t));
+    if (!ok) return false;
+  }
+  const flag: Record<StateFlag, boolean> = {
+    installed: g.installed,
+    favorites: g.favorite,
+    needsConfirm: g.metadataState === "needs_confirm",
+    played: g.playtimeSecs > 0 || g.lastPlayed !== null,
+  };
+  if (gr.state && !gr.state.all.every((k) => flag[k])) return false;
+  if (r.playtime && !inRange(g.playtimeSecs / 3600, r.playtime)) return false;
+  if (r.year && !inRange(g.year, r.year)) return false;
+  if (r.playedWithinDays !== undefined) {
+    if (g.lastPlayed === null || now - g.lastPlayed > r.playedWithinDays * 86400) return false;
   }
   return true;
 }
 
-/** Aplica busca, filtros e ordem. Esconde `hidden`, a não ser com o filtro "ocultos". */
+/**
+ * Aplica busca, filtros e ordem. Esconde `hidden`, a não ser com "ocultos". `lists`: as listas
+ * marcadas na Biblioteca; o jogo precisa estar em alguma delas (vazio = todas).
+ */
 export function visibleGames(
   games: readonly GameSummary[],
   state: Pick<LibraryState, "search" | "sort" | "filters">,
+  lists: readonly Rules[] = [],
+  now = Date.now() / 1000,
 ): GameSummary[] {
-  const q = normalize(state.search.trim());
-  const out = games.filter((g) => matches(g, q, state.filters));
+  const rules = filtersToRules(state.search, state.filters);
+  const out = games.filter(
+    (g) => matchRules(g, rules, now) && (lists.length === 0 || lists.some((l) => matchRules(g, l, now))),
+  );
   // Empate: nome, para a ordem ficar estável entre atualizações.
   return out.sort(
     (a, b) =>

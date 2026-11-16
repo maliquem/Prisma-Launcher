@@ -48,6 +48,9 @@ export const useTags = () =>
 export const useCollections = () =>
   useQuery({ queryKey: keys.collections, queryFn: api.listCollections });
 
+export const useSmartLists = () =>
+  useQuery({ queryKey: keys.smartLists, queryFn: api.listSmartLists });
+
 export const useCandidates = (id: number | null, enabled = true) =>
   useQuery({
     queryKey: keys.candidates(id ?? -1),
@@ -162,6 +165,18 @@ export function useChooseCandidate() {
     onSuccess: (_d, v) => gameAndList(qc, v.id),
   });
 }
+
+const smartLists = (qc: QueryClient) => void qc.invalidateQueries({ queryKey: keys.smartLists });
+
+export const useSaveSmartList = () =>
+  useCoreMutation(
+    (v: { id: number | null; name: string; rules: string; sort: string }) =>
+      api.saveSmartList(v.id, v.name, v.rules, v.sort),
+    smartLists,
+  );
+
+export const useDeleteSmartList = () =>
+  useCoreMutation((id: number) => api.deleteSmartList(id), smartLists);
 
 export const useCreateCollection = () =>
   useCoreMutation((name: string) => api.createCollection(name), collections);

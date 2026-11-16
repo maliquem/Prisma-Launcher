@@ -21,7 +21,7 @@ const FLAGS: FlagFilter[] = ["installed", "favorites", "hidden", "needsConfirm"]
 const byLabel = (a: FilterOption, b: FilterOption) => a.label.localeCompare(b.label);
 
 /** Os grupos do menu de filtros, só com as opções que têm jogo ou estão marcadas. */
-function useGroups(): Group[] {
+export function useGroups(): Group[] {
   const t = useT();
   const lib = useLibrary();
   const collections = useCollections().data ?? [];

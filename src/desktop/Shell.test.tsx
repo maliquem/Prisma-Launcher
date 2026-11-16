@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameSummary, PrismaStatus } from "../data/types";
+import type { GameSummary, PrismaStatus, SmartList } from "../data/types";
 import { resetActivity, updateActivity } from "../data/activity";
 import { setLang } from "../data/i18n";
 
 const store = new Map<string, string>();
 let games: GameSummary[] = [];
+let lists: SmartList[] = [];
 let prisma: PrismaStatus = { installed: true, connected: true, appVersion: "0.14", caps: [] };
 
 vi.mock("../data/api", () => ({
@@ -16,6 +17,17 @@ vi.mock("../data/api", () => ({
     store.set(key, value);
   }),
   listCollections: vi.fn(async () => []),
+  createCollection: vi.fn(async () => 40),
+  addToCollection: vi.fn(async () => {}),
+  listSmartLists: vi.fn(async () => lists),
+  saveSmartList: vi.fn(async (id: number | null, name: string, rules: string, sort: string) => {
+    const nid = id ?? lists.length + 10;
+    lists = [...lists.filter((l) => l.id !== nid), { id: nid, name: name.trim(), rules, sort, createdAt: 0 }];
+    return nid;
+  }),
+  deleteSmartList: vi.fn(async (id: number) => {
+    lists = lists.filter((l) => l.id !== id);
+  }),
   prismaStatus: vi.fn(async () => prisma),
   prismaLearnMore: vi.fn(async () => {}),
   hasCredential: vi.fn(async () => false),
@@ -44,7 +56,7 @@ function game(p: Partial<GameSummary>): GameSummary {
     tags: [],
     collections: [],
     coverThumb: null,
-    iconThumb: null, genres: [], platforms: [],
+    iconThumb: null, genres: [], platforms: [], year: null, developer: null,
     ...p,
   };
 }
@@ -66,6 +78,7 @@ beforeEach(() => {
   resetActivity();
   vi.mocked(api.setSetting).mockClear();
   prisma = { installed: true, connected: true, appVersion: "0.14", caps: [] };
+  lists = [];
   games = [
     game({ id: 1, name: "Hollow Tide", metadataState: "pending" }),
     game({ id: 2, name: "Celeste", installed: false }),
@@ -159,13 +172,58 @@ describe("Shell", () => {
     expect(await screen.findByRole("option", { name: /Precisa confirmar/ })).toBeInTheDocument();
   });
 
-  it("chip Ordem abre as seis ordens e aplica a escolhida", async () => {
+  it("Busca avançada: monta, salva como lista marcada e reabre para editar", async () => {
+    games = [
+      game({ id: 1, name: "Breath of Fire IV", platforms: ["PS1"], developer: "Capcom" }),
+      game({ id: 2, name: "Celeste", platforms: ["PC"], installed: false }),
+      game({ id: 3, name: "Chrono Cross", platforms: ["PS1"], favorite: true }),
+    ];
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Busca avançada" }));
+    expect(await screen.findByRole("heading", { name: "Busca avançada" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Plataforma" }));
+    fireEvent.click(await screen.findByRole("option", { name: /PS1/ }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("switch", { name: "Já jogado" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Já jogado" }));
+    fireEvent.click(screen.getByRole("radio", { name: "A a Z" }));
+    await waitFor(() => expect(screen.queryByText("Celeste")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Salvar como lista" }));
+    fireEvent.change(await screen.findByLabelText("Nome da lista"), { target: { value: "JRPGs de PS1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() =>
+      expect(api.saveSmartList).toHaveBeenCalledWith(
+        null,
+        "JRPGs de PS1",
+        JSON.stringify({ v: 1, groups: { platform: { any: ["PS1"] } } }),
+        "name_asc",
+      ),
+    );
+    // Volta à Biblioteca com a lista marcada: título e contagem são os dela.
+    const title = await screen.findByRole("heading", { level: 1, name: /JRPGs de PS1/ });
+    expect(title).toHaveTextContent("2 jogos");
+    expect(store.get("ui.library_lists")).toBe("[10]");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Listas/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Editar JRPGs de PS1" }));
+    expect(await screen.findByRole("heading", { name: "JRPGs de PS1" })).toBeInTheDocument();
+    // A Biblioteca ainda sai em animação; espera ficar só a Busca avançada.
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Plataforma: PS1" })).toHaveLength(1));
+    expect(screen.getByRole("radio", { name: "A a Z" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("button", { name: "← VOLTAR" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Listas/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mostrar JRPGs de PS1" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /^Biblioteca/ })).toHaveTextContent("3 jogos");
+  });
+
+  it("chip Ordem abre as oito ordens e aplica a escolhida", async () => {
     renderShell();
     const chip = await screen.findByRole("button", { name: /^Ordem/ });
     expect(chip).toHaveTextContent("último jogado ↓");
     fireEvent.click(chip);
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(6);
+    expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(8);
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "nome ↑" }));
     expect(chip).toHaveTextContent("nome ↑");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());

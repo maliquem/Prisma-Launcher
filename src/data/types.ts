@@ -36,6 +36,19 @@ export interface GameSummary extends Game {
   genres: string[];
   /** Plataformas em nome curto ("PS1", "PC"): edição, recomp.json, IGDB ou "PC" das lojas. */
   platforms: string[];
+  /** Ano do lançamento e desenvolvedora, dos metadados. */
+  year: number | null;
+  developer: string | null;
+}
+
+/** Lista inteligente: guarda as regras da Busca avançada (JSON), não os jogos. */
+export interface SmartList {
+  id: number;
+  name: string;
+  rules: string;
+  /** `<chave>_<direção>`, como `sortValue`. */
+  sort: string;
+  createdAt: number;
 }
 
 export type Field =

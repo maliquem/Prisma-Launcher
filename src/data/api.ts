@@ -11,6 +11,7 @@ import type {
   PrismaInvite,
   PrismaPage,
   PrismaStatus,
+  SmartList,
 } from "./types";
 
 // Os argumentos seguem os nomes do Tauri: camelCase (game_id -> gameId).
@@ -65,6 +66,10 @@ export const untagGame = (id: number, name: string) =>
   invoke<void>("untag_game", { id, name });
 export const listTags = () => invoke<string[]>("list_tags");
 
+export const listSmartLists = () => invoke<SmartList[]>("list_smart_lists");
+export const saveSmartList = (id: number | null, name: string, rules: string, sort: string) =>
+  invoke<number>("save_smart_list", { id, name, rules, sort });
+export const deleteSmartList = (id: number) => invoke<void>("delete_smart_list", { id });
 export const listCollections = () => invoke<Collection[]>("list_collections");
 export const createCollection = (name: string) =>
   invoke<number>("create_collection", { name });

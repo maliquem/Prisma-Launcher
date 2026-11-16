@@ -66,6 +66,7 @@ export default function TopBar({
 
   function go(item: NavItem) {
     if (settingsOpen) onCloseSettings?.();
+    if (lib.state.advanced) lib.closeAdvanced();
     const target = navTarget(item, SAVED_SORT, lib.state.sort);
     lib.clearFilters();
     if (target.filters.favorites) lib.toggleFlag("favorites");
@@ -104,7 +105,15 @@ export default function TopBar({
 
         <div className="topbar-spacer" />
 
-        <label className="search" data-open={searchOpen} title={`${t("topbar.search")} (/)`}>
+        <label
+          className="search"
+          data-open={searchOpen}
+          title={`${t("topbar.search")} (/)`}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setSearchFocused(false);
+          }}
+        >
           <span className="search-bg" aria-hidden />
           <input
             ref={lib.searchRef}
@@ -114,8 +123,6 @@ export default function TopBar({
             aria-label={t("topbar.searchLabel")}
             spellCheck={false}
             onChange={(e) => lib.setSearch(e.target.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
             onKeyDown={(e) => {
               if (e.key !== "Escape") return;
               e.stopPropagation();
@@ -123,6 +130,17 @@ export default function TopBar({
               else e.currentTarget.blur();
             }}
           />
+          <button
+            type="button"
+            className="search-adv tx-color"
+            aria-label={t("advanced.title")}
+            title={t("advanced.title")}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => lib.openAdvanced()}
+          >
+            <SearchIcon />
+            <span aria-hidden>+</span>
+          </button>
           <span className="search-icon">
             <SearchIcon />
           </span>

@@ -9,6 +9,7 @@ export const keys = {
   prisma: ["prisma"] as const,
   tags: ["tags"] as const,
   collections: ["collections"] as const,
+  smartLists: ["smartLists"] as const,
   setting: (key: string) => ["setting", key] as const,
   credential: (key: string) => ["credential", key] as const,
   /** Prefixo de todas as listas de candidatos. */

@@ -27,6 +27,7 @@ vi.mock("../../data/api", () => ({
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
   setSetting: vi.fn(async () => {}),
   listCollections: vi.fn(async () => []),
+  listSmartLists: vi.fn(async () => []),
   prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
   launchGame: vi.fn(() => new Promise<void>(() => {})),
   refreshLibrary: vi.fn(async () => {}),
@@ -71,7 +72,7 @@ function makeDetail(p: Partial<GameDetail>): GameDetail {
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [] };
+  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [], year: null, developer: null };
 }
 
 /** Troca a seleção como a lista faria. */
