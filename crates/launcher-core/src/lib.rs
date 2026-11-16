@@ -29,7 +29,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use achievements::steam::{STEAM_API_BASE_URL, SteamAchievements};
-use achievements::{AchievementSource, AchievementStore, AchievementsView};
+use achievements::{AchievementHighlights, AchievementSource, AchievementStore, AchievementsView};
 use captures::scan::{self, FileEntry};
 use captures::{Capture, CaptureKind, CaptureOrigin, mp4};
 use clock::Clock;
@@ -698,6 +698,11 @@ impl Core {
     pub fn achievements(&self, id: i64) -> Result<AchievementsView, CoreError> {
         self.game(id)?;
         Ok(AchievementStore::view(&self.db, id)?)
+    }
+
+    /// Destaques da aba Conquistas: as `limit` últimas e as `limit` mais raras desbloqueadas.
+    pub fn achievement_highlights(&self, limit: usize) -> Result<AchievementHighlights, CoreError> {
+        Ok(AchievementStore::highlights(&self.db, limit)?)
     }
 
     /// Atualiza as conquistas de todos os jogos (ou só de `only`) que alguma fonte atende, até

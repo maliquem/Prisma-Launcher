@@ -166,6 +166,7 @@ pub fn run() {
             commands::prisma_set,
             commands::prisma_learn_more,
             commands::get_achievements,
+            commands::achievement_highlights,
             commands::refresh_achievements,
             commands::get_captures,
             commands::prepare_captures,

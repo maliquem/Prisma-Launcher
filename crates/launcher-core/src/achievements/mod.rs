@@ -64,6 +64,23 @@ pub struct AchievementsView {
     pub items: Vec<AchievementView>,
 }
 
+/// Uma conquista desbloqueada com o jogo dela, para a aba Conquistas.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HighlightItem {
+    pub game_id: i64,
+    #[serde(flatten)]
+    pub achievement: AchievementView,
+}
+
+/// Destaques de todos os jogos: as últimas desbloqueadas e as mais raras desbloqueadas.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AchievementHighlights {
+    pub recent: Vec<HighlightItem>,
+    pub rarest: Vec<HighlightItem>,
+}
+
 pub struct AchievementStore;
 
 /// (ord, definição) de uma linha de `achievements`.
@@ -249,6 +266,45 @@ impl AchievementStore {
         })
     }
 
+    /// As `limit` últimas desbloqueadas e as `limit` mais raras desbloqueadas (com raridade
+    /// conhecida), de todos os jogos e de todas as fontes.
+    pub fn highlights(db: &Db, limit: usize) -> Result<AchievementHighlights, DbError> {
+        let query = |order: &str| -> Result<Vec<HighlightItem>, DbError> {
+            db.with(|c| {
+                c.prepare(&format!(
+                    "SELECT a.game_id, a.api_name, a.name, a.description, a.hidden, a.icon_path,
+                            a.icon_locked_path, a.rarity, u.unlocked_at
+                     FROM achievements a
+                     JOIN achievement_unlocks u
+                       ON u.game_id = a.game_id AND u.source = a.source AND u.api_name = a.api_name
+                     {order} LIMIT ?1"
+                ))?
+                .query_map(params![limit as i64], |r| {
+                    Ok(HighlightItem {
+                        game_id: r.get(0)?,
+                        achievement: AchievementView {
+                            api_name: r.get(1)?,
+                            name: r.get(2)?,
+                            description: r.get(3)?,
+                            hidden: r.get::<_, i64>(4)? != 0,
+                            icon_path: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
+                            icon_locked_path: r.get::<_, Option<String>>(6)?.map(PathBuf::from),
+                            rarity: r.get::<_, Option<f64>>(7)?.map(|v| v as f32),
+                            unlocked_at: r.get(8)?,
+                        },
+                    })
+                })?
+                .collect()
+            })
+        };
+        Ok(AchievementHighlights {
+            recent: query("ORDER BY u.unlocked_at DESC, a.game_id, a.api_name")?,
+            rarest: query(
+                "WHERE a.rarity IS NOT NULL ORDER BY a.rarity ASC, u.unlocked_at DESC, a.api_name",
+            )?,
+        })
+    }
+
     /// (source, api_name, url, locked) dos ícones ainda sem arquivo.
     pub fn missing_icons(
         db: &Db,
@@ -383,6 +439,25 @@ mod tests {
             AchievementStore::counts(&db).unwrap()[&g],
             AchievementCount { unlocked: 1, total: 3 }
         );
+    }
+
+    #[test]
+    fn highlights_list_recent_and_rarest_unlocked() {
+        let db = Db::open_in_memory().unwrap();
+        let g = game(&db);
+        let mut s = set(&["A", "B", "C", "D"], &[("A", 10), ("B", 30), ("C", 20)]);
+        for (d, r) in s.defs.iter_mut().zip([Some(50.0), Some(2.5), None, Some(0.1)]) {
+            d.rarity = r;
+        }
+        AchievementStore::save(&db, g, "steam", &s).unwrap();
+        let h = AchievementStore::highlights(&db, 2).unwrap();
+        let api = |v: &[HighlightItem]| -> Vec<String> {
+            v.iter().map(|i| i.achievement.api_name.clone()).collect()
+        };
+        assert_eq!(api(&h.recent), ["B", "C"]);
+        // D é a mais rara, mas não foi desbloqueada; C não tem raridade.
+        assert_eq!(api(&h.rarest), ["B", "A"]);
+        assert!(h.recent.iter().all(|i| i.game_id == g));
     }
 
     #[test]

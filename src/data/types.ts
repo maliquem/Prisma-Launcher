@@ -113,6 +113,16 @@ export interface AchievementsView {
   items: AchievementView[];
 }
 
+/** Conquista desbloqueada com o jogo dela (aba Conquistas). */
+export interface HighlightItem extends AchievementView {
+  gameId: number;
+}
+
+export interface AchievementHighlights {
+  recent: HighlightItem[];
+  rarest: HighlightItem[];
+}
+
 export type CaptureOrigin = "official" | "steam" | "game_bar" | "prisma";
 export type CaptureKind = "image" | "video";
 

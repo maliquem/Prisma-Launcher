@@ -33,6 +33,12 @@ export const useAchievements = (id: number | null) =>
     enabled: id !== null,
   });
 
+export const useAchievementHighlights = (limit: number) =>
+  useQuery({
+    queryKey: keys.achievementHighlights,
+    queryFn: () => api.achievementHighlights(limit),
+  });
+
 export const useCaptures = (id: number | null) =>
   useQuery({
     queryKey: keys.captures(id ?? -1),

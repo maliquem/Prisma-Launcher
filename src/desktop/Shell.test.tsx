@@ -33,6 +33,23 @@ vi.mock("../data/api", () => ({
   hasCredential: vi.fn(async () => false),
   refreshLibrary: vi.fn(async () => {}),
   refreshAchievements: vi.fn(async () => {}),
+  achievementHighlights: vi.fn(async () => ({
+    recent: [
+      { gameId: 2, apiName: "a1", name: "Primeiro passo", description: "", hidden: false,
+        iconPath: null, iconLockedPath: null, rarity: 3.2, unlockedAt: 1_700_000_000 },
+    ],
+    rarest: [],
+  })),
+  getAchievements: vi.fn(async () => ({
+    total: 2,
+    unlocked: 1,
+    items: [
+      { apiName: "a1", name: "Primeiro passo", description: "d", hidden: false,
+        iconPath: null, iconLockedPath: null, rarity: 3.2, unlockedAt: 1_700_000_000 },
+      { apiName: "a2", name: "Fim", description: "d", hidden: false,
+        iconPath: null, iconLockedPath: null, rarity: 40, unlockedAt: null },
+    ],
+  })),
 }));
 
 import * as api from "../data/api";
@@ -311,6 +328,35 @@ describe("Shell", () => {
     // A tela sai com animação (ViewSwap).
     await waitFor(() => expect(screen.queryByTestId("settings-page")).toBeNull());
     expect(within(nav).getByRole("button", { name: "Favoritos" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("aba Conquistas: totais, filtro 100%, jogo aberto na aba e Voltar", async () => {
+    games = [
+      game({ id: 1, name: "Completo", achievements: { unlocked: 10, total: 10 } }),
+      game({ id: 2, name: "Pela metade", achievements: { unlocked: 1, total: 2 } }),
+      game({ id: 3, name: "Sem conquistas" }),
+    ];
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Navegação" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Conquistas" }));
+    expect(await screen.findByText("11/12")).toBeInTheDocument();
+    expect(within(nav).getByRole("button", { name: "Conquistas" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: "Biblioteca" })).not.toHaveAttribute("aria-current");
+    expect(await screen.findByText("Primeiro passo")).toBeInTheDocument();
+    expect(screen.queryByText("Sem conquistas")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "100%" }));
+    expect(screen.queryByRole("button", { name: /^Pela metade/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "TODOS" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /^Pela metade/ }));
+    expect(await screen.findByRole("heading", { name: "Pela metade" })).toBeInTheDocument();
+    expect(await screen.findByText("Fim")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Pela metade" })).toBeNull());
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Biblioteca" }));
+    await waitFor(() => expect(screen.queryByText("11/12")).toBeNull());
   });
 
   it("a barra de status mostra Prisma e metadados prontos", async () => {

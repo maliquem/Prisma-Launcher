@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+  AchievementHighlights,
   AchievementsView,
   ActionRef,
   ArtCandidate,
@@ -116,6 +117,8 @@ export const prismaLearnMore = () => invoke<void>("prisma_learn_more");
 
 export const getAchievements = (id: number) =>
   invoke<AchievementsView>("get_achievements", { id });
+export const achievementHighlights = (limit: number) =>
+  invoke<AchievementHighlights>("achievement_highlights", { limit });
 export const refreshAchievements = (id: number | null = null) =>
   invoke<void>("refresh_achievements", { id });
 

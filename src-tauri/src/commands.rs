@@ -59,6 +59,14 @@ pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<
     Ok(state.core.achievements(id)?)
 }
 
+#[tauri::command]
+pub async fn achievement_highlights(
+    state: State<'_, AppState>,
+    limit: usize,
+) -> CmdResult<launcher_core::achievements::AchievementHighlights> {
+    Ok(state.core.achievement_highlights(limit)?)
+}
+
 /// Devolve na hora; busca as conquistas (de um jogo ou de todos) em segundo plano e avisa
 /// pelo evento `achievementsUpdated`. Pedido de todos com uma busca completa em curso é
 /// ignorado: a que já roda dá a resposta.

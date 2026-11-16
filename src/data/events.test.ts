@@ -28,7 +28,10 @@ describe("handleCoreEvent: invalidações", () => {
     [{ type: "needsConfirmation", gameId: 4 }, [["games"], ["game", 4], ["candidates", 4]]],
     [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game", 4]]],
     [{ type: "sessionEnded", gameId: 4, seconds: 60 }, [["games"], ["game", 4]]],
-    [{ type: "achievementsUpdated", gameId: 4 }, [["achievements", 4], ["games"]]],
+    [
+      { type: "achievementsUpdated", gameId: 4 },
+      [["achievements", 4], ["games"], ["achievementHighlights"]],
+    ],
     [{ type: "capturesUpdated", gameId: 4 }, [["captures", 4]]],
     [{ type: "prismaChanged", status }, [["prisma"]]],
   ])("%j", (e, expected) => {

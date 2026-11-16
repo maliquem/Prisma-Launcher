@@ -33,6 +33,7 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
     case "achievementsUpdated":
       inv(keys.achievements(e.gameId));
       inv(keys.games);
+      inv(keys.achievementHighlights);
       break;
     case "achievementsProgress":
       updateActivity((s) => ({
