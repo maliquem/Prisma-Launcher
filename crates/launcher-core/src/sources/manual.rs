@@ -128,6 +128,7 @@ mod tests {
             id: 1,
             source: g.source,
             source_id: g.source_id,
+            sort_name: g.name.clone(),
             name: g.name,
             install_dir: g.install_dir,
             launch: g.launch,

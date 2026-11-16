@@ -202,6 +202,16 @@ impl MediaStore {
     }
 
     /// Paleta do jogo: a do melhor fundo; se ele não tem, a da melhor capa.
+    /// Tipos de arte que o usuário trocou (provedor `user`).
+    pub fn user_kinds(db: &Db, game_id: i64) -> Result<Vec<ArtKind>, DbError> {
+        let kinds: Vec<String> = db.with(|c| {
+            c.prepare("SELECT kind FROM media WHERE game_id = ?1 AND provider = 'user' ORDER BY kind")?
+                .query_map([game_id], |r| r.get(0))?
+                .collect()
+        })?;
+        Ok(kinds.iter().filter_map(|k| ArtKind::parse(k)).collect())
+    }
+
     pub fn palette_of(db: &Db, game_id: i64) -> Result<Option<Palette>, DbError> {
         for kind in [ArtKind::Background, ArtKind::Cover] {
             if let Some(p) = Self::best(db, game_id, kind)?.and_then(|m| m.palette) {

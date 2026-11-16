@@ -464,7 +464,8 @@ fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
         "release_date" => edit::parse_iso_date(v).is_some(),
         "installed" | "hdr" | "actions.include_integration" => v == "0" || v == "1",
         "install_size" => v.parse::<u64>().is_ok(),
-        "added_at" | "stats.last_played" => v.parse::<i64>().is_ok(),
+        "added_at" => v.parse::<i64>().is_ok(),
+        "stats.last_played" => serde_json::from_str::<edit::EditedLastPlayed>(v).is_ok(),
         "stats.playtime" => serde_json::from_str::<edit::EditedPlaytime>(v).is_ok(),
         "stats.sessions" => serde_json::from_str::<edit::EditedSessions>(v).is_ok(),
         "actions.last" => v == "integration" || v.parse::<i64>().is_ok(),
@@ -1123,9 +1124,138 @@ impl Core {
                 self.clock.now() - SESSION_WINDOW_SECS,
                 RECENT_SESSIONS,
             )?,
-            session_count: Sessions::count(&self.db, id)?,
+            session_count: self.session_count(id)?.0,
             overrides: Games::overrides(&self.db, id)?,
             imported_name: Games::imported_name(&self.db, id)?.unwrap_or_default(),
+        })
+    }
+
+    /// Partidas do jogo: `(efetiva, medida)`. A editada soma as sessões depois do Salvar.
+    fn session_count(&self, id: i64) -> Result<(i64, i64), CoreError> {
+        let measured = Sessions::count(&self.db, id)?;
+        let edited = Games::overrides(&self.db, id)?
+            .get("stats.sessions")
+            .and_then(|v| serde_json::from_str::<edit::EditedSessions>(v).ok());
+        Ok(match edited {
+            Some(e) => (e.count + Sessions::count_since(&self.db, id, e.since)?, measured),
+            None => (measured, measured),
+        })
+    }
+
+    /// Tudo o que a tela "Editar jogo" mostra: o valor da fonte e o editado de cada campo.
+    pub fn game_edit(&self, id: i64) -> Result<edit::GameEdit, CoreError> {
+        use edit::FieldValue as F;
+        use library::{Actions, Companions, Links, Scripts, Stage, TermField, Terms};
+        let game = self.game(id)?;
+        let base = Games::get_base(&self.db, id)?.ok_or(CoreError::NotFound { id })?;
+        let ov = Games::overrides(&self.db, id)?;
+        let text = MetadataStore::source_text(&self.db, id)?;
+        let s = |k: &str| ov.get(k).cloned();
+        let n = |k: &str| ov.get(k).and_then(|v| v.parse::<i64>().ok());
+        let src = |f: Field| text.get(&f).cloned();
+        let list = |f: Field| {
+            text.get(&f).map(|v| {
+                v.split([',', ';']).map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect::<Vec<_>>()
+            })
+        };
+
+        let mut terms = HashMap::new();
+        for field in TermField::ALL {
+            let edited = ov
+                .contains_key(&format!("terms.{}", field.as_str()))
+                .then(|| self.db.with(|c| Terms::get(c, id, field)))
+                .transpose()?;
+            let source = match field {
+                TermField::Genres => list(Field::Genres),
+                TermField::Developers => list(Field::Developer),
+                TermField::Publishers => list(Field::Publisher),
+                TermField::Platform => {
+                    let mark = (game.source == SourceId::Manual)
+                        .then(|| platform::recomp_mark(&game.install_dir))
+                        .flatten();
+                    let p = platform::resolve(&game, None, mark.as_ref(), src(Field::Platforms).as_deref());
+                    (!p.is_empty()).then(|| vec![p.join(", ")])
+                }
+                TermField::Origin => Some(vec![game.source.display_name().to_string()]),
+                _ => None,
+            };
+            terms.insert(field, F::new(source, edited));
+        }
+
+        let mut art = HashMap::new();
+        for kind in [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon] {
+            if let Some(m) = MediaStore::best(&self.db, id, kind)? {
+                art.insert(kind, ArtFile { path: m.path, thumb_path: m.thumb_path });
+            }
+        }
+        let user = MediaStore::user_kinds(&self.db, id)?;
+        let hidden = [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon]
+            .into_iter()
+            .filter(|k| ov.contains_key(&format!("art.hidden.{}", k.as_str())))
+            .collect();
+        let (sessions, measured_sessions) = self.session_count(id)?;
+        let (links, actions, companions, scripts) = self.db.with(|c| {
+            Ok((
+                Links::list(c, id)?,
+                Actions::list(c, id)?,
+                Companions::list(c, id)?,
+                [Scripts::get(c, id, Stage::Pre)?, Scripts::get(c, id, Stage::PostStart)?, Scripts::get(c, id, Stage::PostExit)?],
+            ))
+        })?;
+        let [pre, post_start, post_exit] = scripts;
+        let edited_launch = ov
+            .get("launch")
+            .and_then(|v| serde_json::from_str::<sources::LaunchSpec>(v).ok());
+
+        Ok(edit::GameEdit {
+            general: edit::General {
+                name: F::new(Some(base.name.clone()), s("name")),
+                sort_name: F::new(None, s("sort_name")),
+                release_date: F::new(src(Field::ReleaseDate), s("release_date")),
+                description: F::new(src(Field::Description), s("description")),
+                terms,
+                user_score: F::new(None, n("user_score")),
+                critic_score: F::new(src(Field::CriticScore).and_then(|v| v.parse().ok()), n("critic_score")),
+                critic_source: src(Field::CriticSource),
+                community_score: F::new(
+                    src(Field::CommunityScore).and_then(|v| v.parse().ok()),
+                    n("community_score"),
+                ),
+                tags: game.tags.clone(),
+                collections: game.collections.clone(),
+            },
+            advanced: edit::Advanced {
+                last_played: F::new(base.last_played, ov.contains_key("stats.last_played").then_some(game.last_played).flatten()),
+                playtime_secs: F::new(Some(base.playtime_secs), ov.contains_key("stats.playtime").then_some(game.playtime_secs)),
+                session_count: F::new(Some(measured_sessions), ov.contains_key("stats.sessions").then_some(sessions)),
+                version: F::new(None, s("version")),
+                manual: F::new(None, s("manual")),
+                notes: F::new(None, s("notes")),
+                added_at: F::new(Some(base.added_at), n("added_at")),
+                modified_at: Games::modified_at(&self.db, id)?,
+                hidden: game.hidden,
+                favorite: game.favorite,
+                hdr: ov.get("hdr").is_some_and(|v| v == "1"),
+                id,
+                source: game.source,
+                source_id: game.source_id.clone(),
+                pref_text: s("pref.text"),
+                pref_art: s("pref.art"),
+            },
+            media: edit::Media { art, user, hidden },
+            links,
+            install: edit::Install {
+                install_dir: F::new(Some(base.install_dir.to_string_lossy().into_owned()), s("install_dir")),
+                installed: F::new(Some(base.installed), ov.get("installed").map(|v| v == "1")),
+                install_size: ov.get("install_size").and_then(|v| v.parse().ok()),
+            },
+            actions: edit::Actions {
+                include_integration: ov.get("actions.include_integration").is_none_or(|v| v == "1"),
+                integration: F::new(Some(base.launch.clone()), edited_launch),
+                list: actions,
+                companions,
+            },
+            scripts: edit::Scripts { pre, post_start, post_exit },
         })
     }
 

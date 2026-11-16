@@ -114,6 +114,17 @@ impl Sessions {
         })
     }
 
+    /// Sessões começadas depois de `since`.
+    pub fn count_since(db: &Db, game_id: i64, since: i64) -> Result<i64, DbError> {
+        db.with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM play_sessions WHERE game_id = ?1 AND started_at > ?2",
+                params![game_id, since],
+                |r| r.get(0),
+            )
+        })
+    }
+
     /// Janelas `(início, fim)` de todas as sessões do jogo; a aberta termina em `now`.
     pub fn windows(db: &Db, game_id: i64, now: i64) -> Result<Vec<(i64, i64)>, DbError> {
         db.with(|c| {

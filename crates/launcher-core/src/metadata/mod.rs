@@ -36,6 +36,17 @@ pub enum Field {
     Publisher,
     /// Plataformas, a do primeiro lançamento na frente ("PS1, PC").
     Platforms,
+    /// Nota da crítica (0 a 100) e de onde veio (`metacritic` ou `igdb`).
+    CriticScore,
+    CriticSource,
+    /// % de avaliações positivas na Steam (0 a 100).
+    CommunityScore,
+    Series,
+    AgeRating,
+    /// Recursos ("Conquistas", "Nuvem"), separados por vírgula.
+    Features,
+    /// Links em JSON: `[{"name": ..., "url": ...}]`.
+    Links,
 }
 
 impl Field {
@@ -47,6 +58,13 @@ impl Field {
             Field::Developer => "developer",
             Field::Publisher => "publisher",
             Field::Platforms => "platforms",
+            Field::CriticScore => "critic_score",
+            Field::CriticSource => "critic_source",
+            Field::CommunityScore => "community_score",
+            Field::Series => "series",
+            Field::AgeRating => "age_rating",
+            Field::Features => "features",
+            Field::Links => "links",
         }
     }
 
@@ -58,6 +76,13 @@ impl Field {
             "developer" => Field::Developer,
             "publisher" => Field::Publisher,
             "platforms" => Field::Platforms,
+            "critic_score" => Field::CriticScore,
+            "critic_source" => Field::CriticSource,
+            "community_score" => Field::CommunityScore,
+            "series" => Field::Series,
+            "age_rating" => Field::AgeRating,
+            "features" => Field::Features,
+            "links" => Field::Links,
             _ => return None,
         })
     }
@@ -140,6 +165,15 @@ pub trait MetadataProvider: Send + Sync {
 }
 
 /// Ordem padrão de preferência entre provedores de texto.
+/// Campos de texto que a tela de edição sobrescreve.
+const EDITABLE_TEXT: [Field; 5] = [
+    Field::Description,
+    Field::ReleaseDate,
+    Field::Genres,
+    Field::Developer,
+    Field::Publisher,
+];
+
 const DEFAULT_TEXT_ORDER: [&str; 3] = ["igdb", "steam", "gog"];
 
 pub struct MetadataStore;
@@ -169,7 +203,52 @@ impl MetadataStore {
 
     /// Um valor por campo, do provedor preferido: o do override `pref.text`, depois
     /// `igdb`, `steam`, `gog` e por fim os demais em ordem alfabética.
+    /// O texto de cada campo com as edições aplicadas (descrição, data e as listas
+    /// `terms.<campo>`). Um campo de lista editado e vazio some.
     pub fn text(db: &Db, game_id: i64) -> Result<HashMap<Field, String>, DbError> {
+        let mut text = Self::source_text(db, game_id)?;
+        for field in EDITABLE_TEXT {
+            if let Some(edited) = Self::edited_values(db, field)?.remove(&game_id) {
+                match edited {
+                    Some(v) => text.insert(field, v),
+                    None => text.remove(&field),
+                };
+            }
+        }
+        Ok(text)
+    }
+
+    /// Valor editado de um campo de texto em cada jogo editado: `None` é lista editada vazia.
+    pub fn edited_values(db: &Db, field: Field) -> Result<HashMap<i64, Option<String>>, DbError> {
+        let sql = match field {
+            Field::Description | Field::ReleaseDate => {
+                "SELECT game_id, value FROM game_overrides WHERE key = ?1"
+            }
+            Field::Genres | Field::Developer | Field::Publisher => {
+                "SELECT o.game_id, (SELECT group_concat(name, ', ') FROM (
+                     SELECT t.name FROM game_terms gt JOIN terms t ON t.id = gt.term_id
+                     WHERE gt.game_id = o.game_id AND gt.field = substr(?1, 7) ORDER BY gt.ord))
+                 FROM game_overrides o WHERE o.key = ?1"
+            }
+            _ => return Ok(HashMap::new()),
+        };
+        let key = match field {
+            Field::Description => "description",
+            Field::ReleaseDate => "release_date",
+            Field::Genres => "terms.genres",
+            Field::Developer => "terms.developers",
+            Field::Publisher => "terms.publishers",
+            _ => unreachable!(),
+        };
+        db.with(|c| {
+            c.prepare(sql)?
+                .query_map([key], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })
+    }
+
+    /// O texto dos provedores, sem edição (o "valor da fonte" da tela de edição).
+    pub fn source_text(db: &Db, game_id: i64) -> Result<HashMap<Field, String>, DbError> {
         let preferred = Games::overrides(db, game_id)?.remove("pref.text");
         let rows: Vec<(String, String, String)> = db.with(|c| {
             c.prepare("SELECT field, provider, value FROM metadata WHERE game_id = ?1")?
@@ -195,7 +274,19 @@ impl MetadataStore {
 
     /// O valor de `field` de cada jogo, do provedor que `text` escolheria. Uma consulta
     /// para a biblioteca toda.
+    /// O valor de cada jogo no campo, com as edições aplicadas.
     pub fn values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
+        let mut values = Self::source_values_by_game(db, field)?;
+        for (id, edited) in Self::edited_values(db, field)? {
+            match edited {
+                Some(v) => values.insert(id, v),
+                None => values.remove(&id),
+            };
+        }
+        Ok(values)
+    }
+
+    fn source_values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
         let rows: Vec<(i64, String, String, Option<String>)> = db.with(|c| {
             c.prepare(
                 "SELECT m.game_id, m.provider, m.value, o.value FROM metadata m

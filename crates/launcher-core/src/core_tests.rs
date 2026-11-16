@@ -1790,3 +1790,116 @@ fn check_override_refuses_release_date_outside_iso() {
         assert!(check_override("release_date", Some(bad)).is_err(), "{bad}");
     }
 }
+
+fn add_session(f: &Fixture, id: i64, start: i64, end: i64) {
+    f.core
+        .db
+        .with(|c| {
+            c.execute(
+                "INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (?1, ?2, ?3, ?3)",
+                rusqlite::params![id, start, end],
+            )?;
+            c.execute("UPDATE games SET last_played = ?2 WHERE id = ?1", rusqlite::params![id, end])
+        })
+        .unwrap();
+}
+
+#[test]
+fn edited_playtime_sums_only_sessions_after_t() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    add_session(&f, id, 100, 200);
+    Games::set_override(&f.core.db, id, "stats.playtime", Some(r#"{"secs":144000,"since":500}"#)).unwrap();
+    Games::set_override(&f.core.db, id, "stats.sessions", Some(r#"{"count":10,"since":500}"#)).unwrap();
+    assert_eq!(f.core.game_detail(id).unwrap().game.playtime_secs, 144000, "sessão antes de T não conta");
+    add_session(&f, id, 600, 660);
+    let d = f.core.game_detail(id).unwrap();
+    assert_eq!(d.game.playtime_secs, 144060);
+    assert_eq!(d.session_count, 11);
+    let e = f.core.game_edit(id).unwrap();
+    assert_eq!(e.advanced.playtime_secs.source, Some(160));
+    assert_eq!(e.advanced.playtime_secs.edited, Some(144060));
+    assert_eq!(e.advanced.session_count.source, Some(2));
+}
+
+#[test]
+fn edited_last_played_goes_away_when_a_newer_session_exists() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    add_session(&f, id, 100, 200);
+    Games::set_override(&f.core.db, id, "stats.last_played", Some(r#"{"at":50,"since":500}"#)).unwrap();
+    assert_eq!(f.core.game_detail(id).unwrap().game.last_played, Some(50));
+    add_session(&f, id, 600, 700);
+    assert_eq!(f.core.game_detail(id).unwrap().game.last_played, Some(700));
+}
+
+#[test]
+fn reimport_does_not_change_edited_install_dir() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    Games::set_override(&f.core.db, id, "install_dir", Some("D:/Jogos/one")).unwrap();
+    add_game_dir_again(&f, "1", "E:/Steam/one");
+    let g = f.core.game_detail(id).unwrap().game;
+    assert_eq!(g.install_dir, PathBuf::from("D:/Jogos/one"));
+    let e = f.core.game_edit(id).unwrap();
+    assert_eq!(e.install.install_dir.source.as_deref(), Some("E:/Steam/one"));
+}
+
+fn add_game_dir_again(f: &Fixture, sid: &str, install: &str) {
+    let g = ImportedGame {
+        source: SourceId::Steam,
+        source_id: sid.into(),
+        name: format!("Game {sid}"),
+        install_dir: PathBuf::from(install),
+        launch: sources::LaunchSpec::Uri { uri: format!("steam://rungameid/{sid}") },
+    };
+    Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Steam, &[g]).unwrap();
+}
+
+#[test]
+fn metadata_queue_does_not_overwrite_edited_description() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    Games::set_override(&f.core.db, id, "description", Some("<p>Minha</p>")).unwrap();
+    MetadataStore::save_text(&f.core.db, id, "steam", &[(Field::Description, "Da loja".into())], 1).unwrap();
+    assert_eq!(f.core.game_detail(id).unwrap().text[&Field::Description], "<p>Minha</p>");
+    let e = f.core.game_edit(id).unwrap();
+    assert_eq!(e.general.description.source.as_deref(), Some("Da loja"));
+    assert_eq!(e.general.description.edited.as_deref(), Some("<p>Minha</p>"));
+}
+
+#[test]
+fn terms_genres_marker_with_empty_list_shows_no_genres() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    MetadataStore::save_text(&f.core.db, id, "steam", &[(Field::Genres, "RPG, Ação".into())], 1).unwrap();
+    Games::set_override(&f.core.db, id, "terms.genres", Some("1")).unwrap();
+    assert!(!f.core.game_detail(id).unwrap().text.contains_key(&Field::Genres));
+    let s = f.core.list_games().unwrap();
+    assert!(s[0].genres.is_empty());
+    let e = f.core.game_edit(id).unwrap();
+    let g = &e.general.terms[&library::TermField::Genres];
+    assert_eq!(g.source.as_deref(), Some(&["RPG".to_string(), "Ação".to_string()][..]));
+    assert_eq!(g.edited.as_deref(), Some(&[][..]));
+}
+
+#[test]
+fn installed_only_counts_with_the_override_present() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core.db.with(|c| c.execute("UPDATE games SET installed = 0 WHERE id = ?1", [id])).unwrap();
+    assert!(!f.core.game_detail(id).unwrap().game.installed);
+    Games::set_override(&f.core.db, id, "installed", Some("1")).unwrap();
+    assert!(f.core.game_detail(id).unwrap().game.installed);
+    Games::set_override(&f.core.db, id, "installed", None).unwrap();
+    assert!(!f.core.game_detail(id).unwrap().game.installed);
+}
+
+#[test]
+fn sort_name_defaults_to_name() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    assert_eq!(f.core.list_games().unwrap()[0].sort_name, "Game 1");
+    Games::set_override(&f.core.db, id, "sort_name", Some("Um")).unwrap();
+    assert_eq!(f.core.list_games().unwrap()[0].sort_name, "Um");
+}

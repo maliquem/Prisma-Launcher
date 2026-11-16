@@ -52,6 +52,8 @@ pub struct Game {
     pub source: SourceId,
     pub source_id: String,
     pub name: String,
+    /// Nome para ordenar: o editado (`sort_name`) ou o próprio nome.
+    pub sort_name: String,
     pub install_dir: PathBuf,
     pub launch: LaunchSpec,
     pub installed: bool,
@@ -80,24 +82,35 @@ pub struct Games;
 const SELECT: &str = "SELECT g.id, g.source, g.source_id, g.name, g.install_dir, g.launch,
     g.installed, g.hidden, g.favorite, g.added_at, g.last_played, g.metadata_state,
     MAX(g.steam_playtime_secs,
-        COALESCE((SELECT SUM(s.last_seen_at - s.started_at) FROM play_sessions s WHERE s.game_id = g.id), 0))
+        COALESCE((SELECT SUM(s.last_seen_at - s.started_at) FROM play_sessions s WHERE s.game_id = g.id), 0)),
+    (SELECT json_extract(o.value, '$.secs') + COALESCE((SELECT SUM(s.last_seen_at - s.started_at)
+        FROM play_sessions s WHERE s.game_id = g.id AND s.started_at > json_extract(o.value, '$.since')), 0)
+     FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'stats.playtime'),
+    (SELECT CASE WHEN EXISTS (SELECT 1 FROM play_sessions s WHERE s.game_id = g.id
+                              AND s.started_at > json_extract(o.value, '$.since'))
+            THEN NULL ELSE json_extract(o.value, '$.at') END
+     FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'stats.last_played')
     FROM games g";
 
 fn bad(col: usize, msg: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(col, Type::Text, msg.into())
 }
 
-fn base_row(r: &rusqlite::Row) -> rusqlite::Result<Game> {
+/// O jogo com os valores importados, mais o tempo e a última partida editados (colunas 13 e
+/// 14, já com as sessões novas somadas; `None` sem edição ou com sessão mais nova).
+fn base_row(r: &rusqlite::Row) -> rusqlite::Result<(Game, Option<i64>, Option<i64>)> {
     let source: String = r.get(1)?;
     let launch: String = r.get(5)?;
     let state: String = r.get(11)?;
     let install_dir: String = r.get(4)?;
-    Ok(Game {
+    let name: String = r.get(3)?;
+    let game = Game {
         id: r.get(0)?,
         source: SourceId::parse(&source)
             .ok_or_else(|| bad(1, format!("unknown source {source}")))?,
         source_id: r.get(2)?,
-        name: r.get(3)?,
+        sort_name: name.clone(),
+        name,
         install_dir: PathBuf::from(install_dir),
         launch: serde_json::from_str(&launch).map_err(|e| bad(5, e.to_string()))?,
         installed: r.get(6)?,
@@ -110,7 +123,8 @@ fn base_row(r: &rusqlite::Row) -> rusqlite::Result<Game> {
         playtime_secs: r.get(12)?,
         tags: Vec::new(),
         collections: Vec::new(),
-    })
+    };
+    Ok((game, r.get(13)?, r.get(14)?))
 }
 
 /// Carrega jogos filtrados por `filter` (usa `?1..` de `args`), com tags e coleções.
@@ -122,10 +136,16 @@ fn query_games(
     apply_overrides: bool,
 ) -> rusqlite::Result<Vec<Game>> {
     let sql = format!("{SELECT} {filter} ORDER BY g.id");
-    let mut games: Vec<Game> = c
+    let rows: Vec<(Game, Option<i64>, Option<i64>)> = c
         .prepare(&sql)?
         .query_map(args, base_row)?
         .collect::<rusqlite::Result<_>>()?;
+    let mut edited_stats = HashMap::new();
+    let mut games: Vec<Game> = Vec::with_capacity(rows.len());
+    for (g, playtime, last) in rows {
+        edited_stats.insert(g.id, (playtime, last));
+        games.push(g);
+    }
     let ids = format!("SELECT g.id FROM games g {filter}");
 
     let mut tags: HashMap<i64, Vec<String>> = HashMap::new();
@@ -170,9 +190,22 @@ fn query_games(
     for g in &mut games {
         g.tags = tags.remove(&g.id).unwrap_or_default();
         g.collections = cols.remove(&g.id).unwrap_or_default();
+        if apply_overrides && let Some((playtime, last)) = edited_stats.remove(&g.id) {
+            if let Some(p) = playtime {
+                g.playtime_secs = p;
+            }
+            if last.is_some() {
+                g.last_played = last;
+            }
+        }
+        let mut sort_name = None;
         for (k, v) in overrides.remove(&g.id).unwrap_or_default() {
             match k.as_str() {
                 "name" => g.name = v,
+                "sort_name" => sort_name = Some(v),
+                "install_dir" => g.install_dir = PathBuf::from(v),
+                "installed" => g.installed = v == "1",
+                "added_at" => g.added_at = v.parse().unwrap_or(g.added_at),
                 // Edição ilegível não derruba a biblioteca: vale o valor importado.
                 "launch" => match serde_json::from_str(&v) {
                     Ok(spec) => g.launch = spec,
@@ -183,6 +216,7 @@ fn query_games(
                 _ => {}
             }
         }
+        g.sort_name = sort_name.unwrap_or_else(|| g.name.clone());
     }
     Ok(games)
 }
@@ -269,6 +303,19 @@ impl Games {
     pub fn by_source(db: &Db, source: SourceId) -> Result<Vec<Game>, DbError> {
         let s = source.as_str();
         db.with(|c| query_games(c, "WHERE g.source = ?1", &[&s], false))
+    }
+
+    /// Um jogo com os valores importados e medidos, sem nenhuma edição.
+    pub fn get_base(db: &Db, id: i64) -> Result<Option<Game>, DbError> {
+        db.with(|c| Ok(query_games(c, "WHERE g.id = ?1", &[&id], false)?.pop()))
+    }
+
+    pub fn modified_at(db: &Db, id: i64) -> Result<Option<i64>, DbError> {
+        db.with(|c| {
+            c.query_row("SELECT modified_at FROM games WHERE id = ?1", [id], |r| r.get(0))
+                .optional()
+                .map(Option::flatten)
+        })
     }
 
     /// Nome importado (coluna `name`), sem aplicar a edição do usuário.

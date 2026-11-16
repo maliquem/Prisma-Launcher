@@ -24,6 +24,16 @@ impl SourceId {
         }
     }
 
+    /// Nome da loja para mostrar ("Steam", "GOG").
+    pub fn display_name(self) -> &'static str {
+        match self {
+            SourceId::Steam => "Steam",
+            SourceId::Epic => "Epic",
+            SourceId::Gog => "GOG",
+            SourceId::Manual => "Manual",
+        }
+    }
+
     pub fn parse(s: &str) -> Option<SourceId> {
         match s {
             "steam" => Some(SourceId::Steam),
