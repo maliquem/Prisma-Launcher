@@ -199,11 +199,13 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
   const root = useRef<HTMLDivElement>(null);
 
   const rows = useMemo<Row[]>(() => {
-    const games = lib.games.filter((g) => !g.hidden);
+    // Os filtros (Y) valem em todas as seções: tudo sai de `visible`.
+    const games = lib.visible;
     if (section === "home") {
       const now = Date.now();
+      const shown = new Set(games.map((g) => g.id));
       return [
-        { key: "continue", label: t("tv.row.continue"), games: lib.continueGames, wide: true },
+        { key: "continue", label: t("tv.row.continue"), games: lib.continueGames.filter((g) => shown.has(g.id)), wide: true },
         { key: "fav", label: t("nav.favorites"), games: games.filter((g) => g.favorite) },
         ...lib.lists.map((l) => ({ key: `list-${l.id}`, label: l.name, games: listGames(games, l, now) })),
       ].filter((r) => r.games.length > 0);
@@ -238,8 +240,9 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
   // Ao abrir ou trocar de seção, o foco vai para o primeiro cartão (ou para o herói).
   useEffect(() => {
     const el = focus.focused;
-    if (root.current?.closest("[inert]")) return; // coberto pela página do jogo
-    if (el?.isConnected && root.current?.contains(el) && !el.closest(".tv-hero")) return;
+    // Foco em outra camada (página do jogo, gaveta): não roubar.
+    if (el?.isConnected && !root.current?.contains(el)) return;
+    if (el?.isConnected && !el.closest(".tv-hero")) return;
     const pick =
       root.current?.querySelector<HTMLElement>(".tv-rows [data-f]") ??
       root.current?.querySelector<HTMLElement>("[data-f]");

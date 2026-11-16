@@ -815,3 +815,152 @@
   height: 60px;
   padding: 0;
 }
+
+/* Camadas: filtros, menu e busca */
+.tv-ov {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}
+.tv-dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(6 10 15 / 0.74);
+  animation: tv-fade var(--duration-slow) var(--ease-smooth-out);
+}
+@keyframes tv-fade {
+  from {
+    opacity: 0;
+  }
+}
+.tv-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 84px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+}
+.tv-drawer.right {
+  right: 0;
+  width: 720px;
+  border-left: 1px solid var(--line);
+  padding: 64px 72px 0;
+  animation: tv-slideR var(--duration-slow) var(--ease-smooth-out);
+}
+.tv-drawer.left {
+  left: 0;
+  width: 620px;
+  border-right: 1px solid var(--line);
+  padding: 64px 72px;
+  gap: 6px;
+  animation: tv-slideL var(--duration-slow) var(--ease-smooth-out);
+}
+@keyframes tv-slideR {
+  from {
+    translate: 60px 0;
+    opacity: 0;
+  }
+}
+@keyframes tv-slideL {
+  from {
+    translate: -60px 0;
+    opacity: 0;
+  }
+}
+.tv-drawer h2 {
+  font: 200 60px/1 var(--font-display);
+  margin: 0 0 6px;
+  letter-spacing: -0.02em;
+}
+.tv-sub {
+  font-size: 19px;
+  color: var(--text-dim);
+  margin-bottom: 24px;
+}
+.tv-dbody {
+  flex: 1;
+  overflow: hidden;
+  margin: 0 -72px;
+  padding: 0 72px 40px;
+}
+.tv-dbody .tv-lbl {
+  margin: 34px 0 8px;
+}
+.tv-menu .tv-brand {
+  margin-bottom: 44px;
+}
+.tv-menu ul {
+  margin: 0;
+  padding: 0;
+}
+.tv-menu li {
+  list-style: none;
+  height: 74px;
+  display: flex;
+  align-items: center;
+  font: 300 34px var(--font-display);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    var(--tx-color),
+    transform var(--duration-slow) var(--ease-smooth-out);
+}
+.tv-menu li.is-f {
+  color: var(--text);
+  transform: translateX(10px);
+}
+.tv-menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 18px 0;
+  width: 100%;
+}
+.tv-bgx {
+  position: absolute;
+  inset: 0;
+  background: rgb(12 19 27 / 0.97);
+  animation: tv-fade var(--duration-slow) var(--ease-smooth-out);
+}
+.tv-swrap {
+  position: absolute;
+  inset: 0 0 84px;
+  padding: 90px 96px;
+}
+.tv-field {
+  margin-top: 22px;
+  font: 200 84px/1.1 var(--font-display);
+  height: 104px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  white-space: pre;
+}
+.tv-ph {
+  color: var(--text-dim);
+}
+.tv-field i {
+  width: 3px;
+  height: 70px;
+  background: var(--primary);
+  margin-left: 6px;
+}
+.tv-search .tv-kb {
+  position: absolute;
+  left: 96px;
+  top: 300px;
+}
+.tv-res {
+  position: absolute;
+  left: 1040px;
+  right: 96px;
+  top: 300px;
+}
+.tv-resg {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 28px;
+}
+.tv-resg .tv-card {
+  width: auto;
+}

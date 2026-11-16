@@ -452,5 +452,17 @@
   "tv.game.sessions": "sessões",
   "tv.game.exe": "Executável",
   "tv.game.added": "Adicionado",
-  "tv.game.edit": "Editar jogo"
+  "tv.game.edit": "Editar jogo",
+  "tv.menu.search": "Buscar",
+  "tv.menu.library": "Biblioteca",
+  "tv.menu.settings": "Configurações",
+  "tv.menu.desktop": "Voltar ao desktop",
+  "tv.menu.quit": "Sair do Prisma",
+  "tv.close": "Fechar",
+  "tv.filters.clear": "Limpar",
+  "tv.filters.sort": "Ordem",
+  "tv.filters.lists": "Listas",
+  "tv.filters.showing": "Mostrando {n} de {total} jogos",
+  "tv.search.placeholder": "Nome do jogo",
+  "tv.search.none": "Nenhum jogo encontrado."
 }
