@@ -2259,3 +2259,57 @@ fn open_manual_opens_the_saved_manual() {
     f.core.open_manual(id).unwrap();
     assert_eq!(f.shell.calls(), vec![ShellCall::Uri("C:/Jogos/manual.pdf".into())]);
 }
+
+/// Fonte que demora 200 ms por jogo: mostra se a atualização roda jogos ao mesmo tempo.
+struct SlowAchievements;
+
+#[async_trait::async_trait]
+impl AchievementSource for SlowAchievements {
+    fn name(&self) -> &'static str {
+        "slow"
+    }
+    fn handles(&self, _: &Game) -> bool {
+        true
+    }
+    async fn fetch(&self, game: &Game, _: &str) -> Result<Option<AchievementSet>, ProviderError> {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        if game.source_id == "bad" {
+            return Err(ProviderError::Network("down".into()));
+        }
+        Ok(Some(ach_set("A", None)))
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn refresh_runs_games_in_parallel_and_reports_progress() {
+    let mut f = fixture();
+    for i in 0..7 {
+        add_game(&f, &i.to_string(), &format!("C:/G/{i}"));
+    }
+    add_game(&f, "bad", "C:/G/bad");
+    f.core.set_achievement_sources(vec![Arc::new(SlowAchievements)]);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(f.core.refresh_achievements(None).await, 7);
+    let took = start.elapsed();
+    assert!(
+        took < std::time::Duration::from_millis(800),
+        "8 jogos de 200 ms em sequência levariam 1,6 s; levou {took:?}"
+    );
+
+    let events = f.events.lock().unwrap();
+    let progress: Vec<(u32, u32)> = events
+        .iter()
+        .filter_map(|e| match e {
+            CoreEvent::AchievementsProgress { done, total } => Some((*done, *total)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(progress.first(), Some(&(0, 8)));
+    assert_eq!(progress.last(), Some(&(8, 8)), "o progresso chega ao total mesmo com falha");
+    assert_eq!(progress.len(), 9);
+    assert!(matches!(
+        events.last(),
+        Some(CoreEvent::AchievementsFinished { updated: 7, failed: 1 })
+    ));
+}
