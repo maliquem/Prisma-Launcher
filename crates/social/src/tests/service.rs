@@ -212,3 +212,102 @@ async fn disconnect_marks_offline() {
     until("offline", || a.social.presence().iter().any(|(id, p)| *id == b_id && !p.online)).await;
     assert!(a.social.store().friend(&b_id).unwrap().unwrap().last_seen.is_some());
 }
+
+fn delivery_of(p: &Peer, conv: &str, msg: &str) -> Option<crate::store::Delivery> {
+    let all = p.social.messages(conv, None, 100).unwrap();
+    all.into_iter().find(|(m, _)| m.id == msg).and_then(|(_, d)| d.first().map(|(_, s)| *s))
+}
+
+fn has_msg(p: &Peer, conv: &str, msg: &str) -> bool {
+    p.social.messages(conv, None, 100).unwrap().iter().any(|(m, _)| m.id == msg)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn online_message_is_delivered() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    let m = a.social.send_text(&conv, "oi").await.unwrap();
+    until("entregue", || delivery_of(&a, &conv, &m.id) == Some(crate::store::Delivery::Delivered)).await;
+    assert!(has_msg(&b, &conv, &m.id));
+    assert!(b.saw(|e| matches!(e, SocialEvent::Message { id, .. } if *id == m.id)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn offline_message_waits_then_delivers() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    let (dir, creds) = b.stop().await;
+    until("A vê B offline", || !a.social.node().is_connected(&dir_id(&a, &conv))).await;
+    let m = a.social.send_text(&conv, "tá aí?").await.unwrap();
+    assert_eq!(delivery_of(&a, &conv, &m.id), Some(crate::store::Delivery::Queued));
+    let b = w.start("Bia", dir, creds).await;
+    a.social.learn_addr(b.social.node().addr());
+    b.social.learn_addr(a.social.node().addr());
+    b.social.reconnect_all().await;
+    until("entregue", || delivery_of(&a, &conv, &m.id) == Some(crate::store::Delivery::Delivered)).await;
+    assert!(has_msg(&b, &conv, &m.id));
+}
+
+/// O outro membro da conversa em dupla, visto por `p`.
+fn dir_id(p: &Peer, conv: &str) -> iroh::EndpointId {
+    let c = p.social.store().conversation(conv).unwrap().unwrap();
+    c.members.iter().find(|m| **m != p.id()).unwrap().parse().unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn queue_survives_restart() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    let (bdir, bcreds) = b.stop().await;
+    until("A vê B offline", || !a.social.node().is_connected(&dir_id(&a, &conv))).await;
+    let m = a.social.send_text(&conv, "guardada").await.unwrap();
+    let (adir, acreds) = a.stop().await;
+    let a = w.start("Ana", adir, acreds).await;
+    assert_eq!(delivery_of(&a, &conv, &m.id), Some(crate::store::Delivery::Queued));
+    let b = w.start("Bia", bdir, bcreds).await;
+    a.social.learn_addr(b.social.node().addr());
+    b.social.learn_addr(a.social.node().addr());
+    b.social.reconnect_all().await;
+    until("entregue", || delivery_of(&a, &conv, &m.id) == Some(crate::store::Delivery::Delivered)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let n = b.events.lock().unwrap().iter().filter(|e| matches!(e, SocialEvent::Message { .. })).count();
+    assert_eq!(n, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn duplicate_is_ignored() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    let m = a.social.send_text(&conv, "uma vez").await.unwrap();
+    until("entregue", || delivery_of(&a, &conv, &m.id) == Some(crate::store::Delivery::Delivered)).await;
+    let again = crate::proto::Frame::Msg { id: m.id.clone(), conv: conv.clone(), at: m.at, text: m.text.clone(), invite: None };
+    a.social.node().send(&b.social.node().addr(), &again).await.unwrap();
+    let acks = || {
+        a.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| matches!(e, SocialEvent::Delivery { state: crate::store::Delivery::Delivered, .. }))
+            .count()
+    };
+    until("2 confirmações", || acks() == 2).await;
+    assert_eq!(b.social.messages(&conv, None, 100).unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn too_long_is_error() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    assert!(a.social.send_text(&conv, &"x".repeat(4001)).await.is_err());
+    assert!(a.social.send_text(&conv, &"é".repeat(4000)).await.is_ok());
+}

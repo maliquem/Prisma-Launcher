@@ -28,4 +28,6 @@ pub enum SocialError {
     BadCode,
     #[error("o convite venceu")]
     Expired,
+    #[error("mensagem longa demais")]
+    TooLong,
 }

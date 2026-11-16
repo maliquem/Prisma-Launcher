@@ -16,13 +16,15 @@ use crate::code::{CODE_TTL, CodeDirectory, FriendCode};
 use crate::identity::Identity;
 use crate::link::FriendLink;
 use crate::node::{Gate, Node, NodeConfig, RelayChoice};
-use crate::proto::{Frame, Status};
-use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Store, direct_conv_id};
+use crate::proto::{Frame, InviteBody, Status};
+use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Message, MsgKind, Store, direct_conv_id};
 
 /// Quantos pedidos de amizade esperando resposta cabem de uma vez.
 pub const MAX_PENDING_REQUESTS: usize = 20;
 /// O sinal de "escrevendo" sai no máximo a cada tanto (segundos).
 const TYPING_EVERY: i64 = 3;
+/// Tamanho máximo de uma mensagem de texto, em caracteres.
+pub const MAX_TEXT: usize = 4000;
 /// De quanto em quanto o serviço tenta achar os amigos offline e confere quem caiu.
 const RECONNECT_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_millis(500);
@@ -398,12 +400,34 @@ impl Social {
                 self.fire_presence(peer, &view);
                 if !was_online {
                     self.on_friend_online(peer).await;
+                } else {
+                    // Caiu e voltou antes de o vigia notar: a fila ainda precisa sair.
+                    self.flush_queue(peer).await;
                 }
             }
             Frame::Typing { conv } => {
                 if self.is_member(&conv, &peer) {
                     self.fire(SocialEvent::Typing { conv, node_id: id });
                 }
+            }
+            Frame::Msg { id: msg_id, conv, at, text, invite } => {
+                if !self.is_member(&conv, &peer) || text.chars().count() > MAX_TEXT {
+                    return Ok(());
+                }
+                let kind = match invite {
+                    Some(InviteBody { link, game }) => MsgKind::Invite { link, game },
+                    None => MsgKind::Text,
+                };
+                let m = Message { id: msg_id.clone(), conv: conv.clone(), author: id, text, at, kind };
+                if self.store.insert_message(&m, &[])? {
+                    self.fire(SocialEvent::Message { conv, id: msg_id.clone() });
+                }
+                // Sempre confirma, mesmo repetida: o outro lado pode não ter visto o primeiro Ack.
+                self.send_to(peer, &Frame::Ack { id: msg_id }).await?;
+            }
+            Frame::Ack { id: msg_id } => {
+                self.store.set_delivery(&msg_id, &id, Delivery::Delivered)?;
+                self.fire(SocialEvent::Delivery { id: msg_id, peer: id, state: Delivery::Delivered });
             }
             Frame::FriendRemove => {
                 self.store.remove_friend(&id)?;
@@ -591,7 +615,60 @@ impl Social {
         self.flush_queue(peer).await;
     }
 
-    async fn flush_queue(&self, _peer: EndpointId) {}
+    /// Manda, em ordem, o que ficou na fila para esse amigo.
+    async fn flush_queue(&self, peer: EndpointId) {
+        let id = peer.to_string();
+        for m in self.store.queued_for(&id).unwrap_or_default() {
+            // Sent antes de mandar: o Ack pode chegar antes de o envio voltar.
+            let _ = self.store.set_delivery(&m.id, &id, Delivery::Sent);
+            if self.send_to(peer, &msg_frame(&m)).await.is_err() {
+                let _ = self.store.set_delivery(&m.id, &id, Delivery::Queued);
+                break;
+            }
+            self.fire(SocialEvent::Delivery { id: m.id, peer: id.clone(), state: Delivery::Sent });
+        }
+    }
+
+    // ---------- Mensagens ----------
+
+    /// Grava e manda a mensagem a cada membro; quem está offline fica na fila.
+    pub async fn send_text(&self, conv: &str, text: &str) -> Result<Message, SocialError> {
+        if text.chars().count() > MAX_TEXT {
+            return Err(SocialError::TooLong);
+        }
+        self.send_message(conv, text.to_string(), MsgKind::Text).await
+    }
+
+    pub(crate) async fn send_message(&self, conv: &str, text: String, kind: MsgKind) -> Result<Message, SocialError> {
+        if !self.is_member(conv, &self.node.id()) {
+            return Err(SocialError::NotFriend);
+        }
+        let m = Message { id: new_msg_id(&self.node_id()), conv: conv.into(), author: self.node_id(), text, at: self.clock.now(), kind };
+        let others = self.others_in(conv);
+        let rcpt: Vec<_> = others
+            .iter()
+            .map(|p| (p.to_string(), if self.node.is_connected(p) { Delivery::Sent } else { Delivery::Queued }))
+            .collect();
+        self.store.insert_message(&m, &rcpt)?;
+        self.fire(SocialEvent::Message { conv: m.conv.clone(), id: m.id.clone() });
+        let f = msg_frame(&m);
+        for (p, (pid, d)) in others.iter().zip(&rcpt) {
+            if *d == Delivery::Sent && self.send_to(*p, &f).await.is_err() {
+                self.store.set_delivery(&m.id, pid, Delivery::Queued)?;
+                self.fire(SocialEvent::Delivery { id: m.id.clone(), peer: pid.clone(), state: Delivery::Queued });
+            }
+        }
+        Ok(m)
+    }
+
+    pub fn messages(
+        &self,
+        conv: &str,
+        before: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<(Message, Vec<(String, Delivery)>)>, SocialError> {
+        Ok(self.store.messages(conv, before, limit)?)
+    }
 }
 
 fn clean_name(s: &str) -> String {
@@ -600,4 +677,24 @@ fn clean_name(s: &str) -> String {
 
 pub(crate) fn parse_id(node: &str) -> Result<EndpointId, SocialError> {
     node.parse().map_err(|_| SocialError::NotFriend)
+}
+
+fn msg_frame(m: &Message) -> Frame {
+    let invite = match &m.kind {
+        MsgKind::Invite { link, game } => Some(InviteBody { link: link.clone(), game: game.clone() }),
+        MsgKind::Text => None,
+    };
+    Frame::Msg { id: m.id.clone(), conv: m.conv.clone(), at: m.at, text: m.text.clone(), invite }
+}
+
+/// Id único da mensagem: meu nó + hora fina + contador (não precisa ser secreto).
+fn new_msg_id(me: &str) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let mut h = blake3::Hasher::new();
+    h.update(me.as_bytes());
+    h.update(&nanos.to_le_bytes());
+    h.update(&N.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+    h.finalize().to_hex()[..32].to_string()
 }
