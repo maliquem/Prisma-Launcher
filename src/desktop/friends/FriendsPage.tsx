@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "../../data/i18n";
 import { setOpenConversation } from "../../data/social/events";
+import { clearOpenRequest, useOpenRequest } from "../../data/social/notices";
 import {
   useConversations,
   useFriends,
@@ -27,6 +28,13 @@ export default function FriendsPage() {
   const presence = usePresence(on);
   const convs = useConversations(on);
   const [right, setRight] = useState<Right>({ kind: "none" });
+
+  const openReq = useOpenRequest();
+  useEffect(() => {
+    if (!openReq) return;
+    if (openReq.target?.kind === "conv") setRight({ kind: "conv", id: openReq.target.conv });
+    clearOpenRequest();
+  }, [openReq]);
 
   const openId = right.kind === "conv" ? right.id : null;
   useEffect(() => {

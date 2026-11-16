@@ -5,6 +5,8 @@ import type {
   Message,
   MessageRow,
   MyCode,
+  Notice,
+  NoticeTarget,
   PresenceView,
   SocialSettings,
   SocialStatus,
@@ -50,6 +52,10 @@ export const socialInvitePrisma = (conv: string) =>
 export const socialOpenInvite = (link: string) => invoke<void>("social_open_invite", { link });
 
 export const socialNotices = (show: boolean) => invoke<void>("social_notices", { show });
+/** Pede ao Rust onde mostrar o aviso; na janela própria ele já vai junto. */
+export const socialNotice = (notice: Notice) => invoke<"inApp" | "window">("social_notice", { notice });
+export const socialNoticeOpen = (target: NoticeTarget | null) =>
+  invoke<void>("social_notice_open", { target });
 export const socialSettingsGet = () => invoke<SocialSettings>("social_settings_get");
 export const socialSettingsSet = (settings: SocialSettings) =>
   invoke<void>("social_settings_set", { settings });

@@ -225,6 +225,8 @@ pub fn run() {
             social::social_invite_prisma,
             social::social_open_invite,
             social::social_notices,
+            social::social_notice,
+            social::social_notice_open,
             social::social_settings_get,
             social::social_settings_set,
         ])

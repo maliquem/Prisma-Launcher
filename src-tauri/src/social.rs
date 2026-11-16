@@ -122,6 +122,8 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
         social.set_activity(game_name(&core, id)).await;
     }
     *hub.social.lock().unwrap() = Some(social.clone());
+    // A janela dos avisos sobe escondida já agora: um evento emitido logo depois de criá-la se perderia.
+    let _ = ensure_notice_window(app);
     Ok(social)
 }
 
@@ -242,6 +244,22 @@ pub fn ensure_notice_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         b = b.position(x, y);
     }
     b.build()
+}
+
+/// Onde o aviso aparece: dentro do launcher se ele está na frente, senão na janela própria.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Target {
+    InApp,
+    Window,
+}
+
+pub fn notice_target(main_focused: bool, main_visible: bool) -> Target {
+    if main_focused && main_visible {
+        Target::InApp
+    } else {
+        Target::Window
+    }
 }
 
 // ---------- Comandos ----------
@@ -419,6 +437,30 @@ pub async fn social_notices(app: AppHandle, show: bool) -> CmdResult<()> {
     r.map_err(|e| err("io", &e.to_string()))
 }
 
+/// A `main` montou o aviso; aqui se decide onde ele aparece. Na janela própria, ela é mostrada sem
+/// foco e recebe o aviso; dentro do launcher, a `main` mesma desenha.
+#[tauri::command]
+pub async fn social_notice(app: AppHandle, notice: serde_json::Value) -> CmdResult<Target> {
+    let (focused, visible) = app
+        .get_webview_window("main")
+        .map(|w| (w.is_focused().unwrap_or(false), w.is_visible().unwrap_or(false)))
+        .unwrap_or((false, false));
+    let target = notice_target(focused, visible);
+    if target == Target::Window {
+        let w = ensure_notice_window(&app).map_err(|e| err("io", &e.to_string()))?;
+        w.show().map_err(|e| err("io", &e.to_string()))?;
+        app.emit_to(NOTICE_WINDOW, "notice", notice).map_err(|e| err("io", &e.to_string()))?;
+    }
+    Ok(target)
+}
+
+/// Clique num aviso da janela própria: traz a `main` para a frente e manda abrir o destino.
+#[tauri::command]
+pub async fn social_notice_open(app: AppHandle, target: serde_json::Value) -> CmdResult<()> {
+    crate::tray::show_main(&app);
+    app.emit_to("main", "notice-open", target).map_err(|e| err("io", &e.to_string()))
+}
+
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SocialSettings {
@@ -501,6 +543,14 @@ pub fn open_link(app: &AppHandle, url: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notice_target_matrix() {
+        assert_eq!(notice_target(true, true), Target::InApp);
+        assert_eq!(notice_target(false, true), Target::Window);
+        assert_eq!(notice_target(true, false), Target::Window);
+        assert_eq!(notice_target(false, false), Target::Window);
+    }
 
     #[test]
     fn parse_add_input() {

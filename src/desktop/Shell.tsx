@@ -5,6 +5,7 @@ import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
 import ViewSwap from "../ui/ViewSwap";
 import { useCloseRequested } from "../data/window";
+import { useOpenRequest } from "../data/social/notices";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
@@ -211,6 +212,11 @@ export default function Shell({
     add: false,
   });
   const [page, setPage] = useState<Page>("library");
+  // Aviso clicado: vai para Amigos (a página abre a conversa).
+  const openReq = useOpenRequest();
+  useEffect(() => {
+    if (openReq) setPage("friends");
+  }, [openReq]);
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
   useCloseRequested(useCallback(() => setCloseAsk(true), []));

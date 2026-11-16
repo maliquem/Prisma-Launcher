@@ -63,7 +63,7 @@ export function useTypers(conv: string): string[] {
 // ---------- Não lidas e convites de grupo ----------
 
 /** Pequeno store observável: valor imutável trocado a cada mudança. */
-function cell<T>(initial: T) {
+export function cell<T>(initial: T) {
   let value = initial;
   const subs = new Set<() => void>();
   return {
@@ -102,6 +102,9 @@ export function setOpenConversation(conv: string | null): void {
     unread.set(rest);
   }
 }
+
+/** A conversa aberta agora (os avisos não repetem o que já está na tela). */
+export const openConversation = (): string | null => openConv;
 
 export function useUnread(): Record<string, number> {
   return useSyncExternalStore(unread.subscribe, unread.get);

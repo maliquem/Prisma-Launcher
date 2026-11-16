@@ -80,3 +80,21 @@ export interface SocialSettings {
   notify?: Partial<Record<NoticeType, boolean>> | null;
   dnd?: boolean | null;
 }
+
+/** Para onde um aviso leva ao ser clicado. */
+export type NoticeTarget = { kind: "conv"; conv: string } | { kind: "requests" };
+
+export type NoticeKind = "message" | "request" | "online" | "playing" | "invite" | "voice" | "delivered";
+
+/** Aviso próprio do launcher (nunca o do Windows). */
+export interface Notice {
+  id: string;
+  kind: NoticeKind;
+  title: string;
+  body: string;
+  /** NodeId (ou conversa) que dá a cor da fotinha. */
+  avatarOf: string;
+  /** Nome para a inicial da fotinha. */
+  avatarName: string;
+  target: NoticeTarget | null;
+}
