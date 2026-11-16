@@ -238,6 +238,7 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
   // Ao abrir ou trocar de seção, o foco vai para o primeiro cartão (ou para o herói).
   useEffect(() => {
     const el = focus.focused;
+    if (root.current?.closest("[inert]")) return; // coberto pela página do jogo
     if (el?.isConnected && root.current?.contains(el) && !el.closest(".tv-hero")) return;
     const pick =
       root.current?.querySelector<HTMLElement>(".tv-rows [data-f]") ??

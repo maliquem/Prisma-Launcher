@@ -1,0 +1,82 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { GameSummary } from "../data/types";
+
+const summary = (id: number, name: string) =>
+  ({
+    id,
+    name,
+    source: "steam",
+    sourceId: String(id),
+    installDir: "",
+    launch: { kind: "uri", uri: "" },
+    installed: true,
+    hidden: false,
+    favorite: true,
+    addedAt: 0,
+    lastPlayed: 100 - id,
+    metadataState: "done",
+    playtimeSecs: 0,
+    tags: [],
+    collections: [],
+    coverThumb: null,
+    iconThumb: null,
+    genres: [],
+    platforms: [],
+    year: null,
+    developer: null,
+  }) as GameSummary;
+const games = [summary(1, "Alpha"), summary(2, "Beta")];
+
+vi.mock("../data/api", () => ({
+  listGames: vi.fn(async () => games),
+  getGame: vi.fn(async (id: number) => ({ ...games[id - 1], text: {}, art: {}, sessionCount: 0 })),
+  getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
+  getCaptures: vi.fn(async () => []),
+  prepareCaptures: vi.fn(async () => {}),
+  getSetting: vi.fn(async () => null),
+  setSetting: vi.fn(async () => {}),
+  listCollections: vi.fn(async () => []),
+  listSmartLists: vi.fn(async () => []),
+  launchGame: vi.fn(async () => {}),
+  prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
+}));
+vi.mock("../data/assets", () => ({ assetUrl: () => undefined }));
+
+import { setLang } from "../data/i18n";
+import TvApp from "./TvApp";
+
+const key = (k: string) => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: k })));
+const focused = () => document.querySelector<HTMLElement>(".is-f");
+
+beforeEach(() => {
+  setLang("pt-BR");
+  // Caixas falsas: cartões lado a lado numa fileira; o resto no alto da tela.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const g = this.dataset.g ? Number(this.dataset.g) : 0;
+    const x = g * 300;
+    const top = g ? 500 : 100;
+    return { left: x, top, right: x + 200, bottom: top + 300, width: 200, height: 300, x, y: top, toJSON() {} } as DOMRect;
+  });
+});
+
+test("X abre a página e B devolve o foco ao cartão que a abriu", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <TvApp />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  // vai para o segundo cartão, para o retorno não acertar por cair no primeiro
+  key("ArrowRight");
+  expect(focused()?.dataset.g).toBe("2");
+  const id = "2";
+  key("x");
+  await screen.findByRole("region", { name: "Opções do jogo" });
+  key("Backspace");
+  await waitFor(() => expect(focused()?.dataset.g).toBe(id));
+  expect(focused()?.closest(".tv-home")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Opções do jogo" })).toBeNull();
+});
