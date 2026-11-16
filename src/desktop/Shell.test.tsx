@@ -290,6 +290,18 @@ describe("Shell", () => {
     expect(nav.querySelector("[aria-current]")).toBeNull();
   });
 
+  it("trocar Grade/Detalhe sai da Busca avançada e das configurações", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Busca avançada" }));
+    await screen.findByRole("heading", { name: "Busca avançada" });
+    fireEvent.click(screen.getByRole("radio", { name: "Detalhe" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Busca avançada" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Configurações" }));
+    await screen.findByTestId("settings-page");
+    fireEvent.click(screen.getAllByRole("radio", { name: "Grade" })[0]);
+    await waitFor(() => expect(screen.queryByTestId("settings-page")).toBeNull());
+  });
+
   it("clicar numa aba do menu sai das configurações", async () => {
     renderShell();
     fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));

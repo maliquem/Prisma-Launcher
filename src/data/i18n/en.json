@@ -342,5 +342,8 @@
   "lists.edit": "Edit {name}",
   "lists.delete": "Delete {name}",
   "sort.added_desc": "added ↓",
-  "sort.added_asc": "added ↑"
+  "sort.added_asc": "added ↑",
+  "grid.coverSize": "Cover size",
+  "grid.playGame": "Play {name}",
+  "grid.showGame": "Show {name}"
 }

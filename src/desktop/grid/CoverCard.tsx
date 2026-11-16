@@ -7,14 +7,17 @@ import type { GameSummary } from "../../data/types";
 import GeneratedCover from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { morphItem, STILL, type Morph } from "../../ui/useMorph";
+import { useLaunching } from "./useLaunch";
 
 interface Props {
   game: GameSummary;
   selected: boolean;
   width: number;
   height: number;
-  onSelect: (id: number) => void;
+  /** Clique na capa: abre a página do jogo. */
   onOpen: (id: number) => void;
+  /** Botão Play que aparece no hover. */
+  onPlay?: (id: number) => void;
   /** Variáveis da cor do jogo (só na capa selecionada, no modo "cor do jogo"). */
   colorStyle?: CSSProperties;
   /** Posição na entrada escalonada da primeira tela; `null` entra sem animação. */
@@ -33,8 +36,8 @@ function CoverCardBase({
   selected,
   width,
   height,
-  onSelect,
   onOpen,
+  onPlay,
   colorStyle,
   enterIndex = null,
   top,
@@ -47,6 +50,7 @@ function CoverCardBase({
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [game.coverThumb]);
   const m = morphItem(morph ?? STILL, game.id);
+  const busy = useLaunching(onPlay ? game.id : null);
   return (
     <motion.div
       {...m}
@@ -66,8 +70,7 @@ function CoverCardBase({
       style={{ ...colorStyle, width, top, left, "--cover-h": `${height}px` } as CSSProperties}
       role="gridcell"
       aria-selected={selected}
-      onClick={() => onSelect(game.id)}
-      onDoubleClick={() => onOpen(game.id)}
+      onClick={() => onOpen(game.id)}
     >
       <span className="cover-ring" aria-hidden />
       <motion.div
@@ -87,6 +90,25 @@ function CoverCardBase({
           <GeneratedCover name={game.name} />
         )}
         {!game.installed && <div className="cover-veil" data-testid="cover-veil" />}
+        {onPlay && (
+          // Fora da ordem do Tab: na grade o teclado joga com Ctrl+Enter.
+          <button
+            type="button"
+            tabIndex={-1}
+            className="cover-play"
+            data-busy={busy}
+            aria-label={t("grid.playGame", { name: game.name })}
+            title={t("grid.playGame", { name: game.name })}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(game.id);
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+            </svg>
+          </button>
+        )}
       </motion.div>
       <div className="cover-name tx-color" data-selected={selected} title={game.name}>
         {game.name}

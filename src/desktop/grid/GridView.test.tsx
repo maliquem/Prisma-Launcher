@@ -318,4 +318,35 @@ describe("GridView", () => {
     expect(screen.getByTestId("cover-card")).toHaveAttribute("data-game-color", "off");
     expect(api.getGame).not.toHaveBeenCalled();
   });
+
+  it("o Play da capa joga sem abrir nada", async () => {
+    games = [game({ id: 4, name: "Quatro" })];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    fireEvent.click(screen.getByRole("button", { name: "Jogar Quatro" }));
+    expect(api.launchGame).toHaveBeenCalledWith(4);
+  });
+
+  it("o destaque traz os últimos jogados, o mais novo primeiro, e os pontos trocam o jogo", async () => {
+    games = [
+      game({ id: 1, name: "Velho", lastPlayed: 100 }),
+      game({ id: 2, name: "Novo", lastPlayed: 900 }),
+      game({ id: 3, name: "Nunca", lastPlayed: null }),
+    ];
+    renderGrid();
+    const strip = await screen.findByTestId("continue-strip");
+    expect(strip).toHaveTextContent("Novo");
+    expect(screen.queryByRole("button", { name: "Mostrar Nunca" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar Velho" }));
+    await waitFor(() => expect(strip).toHaveTextContent("Velho"));
+    expect(screen.getByRole("button", { name: "Mostrar Velho" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("o slider muda o tamanho das capas e grava a escolha", async () => {
+    games = [game({ id: 1 })];
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    fireEvent.change(screen.getByRole("slider", { name: "Tamanho das capas" }), { target: { value: "200" } });
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.cover_size", "200"));
+  });
 });

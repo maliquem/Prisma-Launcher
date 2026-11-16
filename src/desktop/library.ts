@@ -336,6 +336,14 @@ export function filterCounts(games: readonly GameSummary[]): FilterCounts {
   return c;
 }
 
+/** Os jogos instalados (e não ocultos) jogados mais recentemente, do mais novo ao mais velho. */
+export function recentlyPlayed(games: readonly GameSummary[], n = 5): GameSummary[] {
+  return games
+    .filter((g) => g.installed && !g.hidden && g.lastPlayed !== null)
+    .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0))
+    .slice(0, n);
+}
+
 /** O jogo instalado com o `lastPlayed` mais recente, ou `null`. */
 export function continueGame(
   games: readonly GameSummary[],

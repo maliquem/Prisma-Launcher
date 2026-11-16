@@ -179,6 +179,15 @@
   letter-spacing: 0.12em;
   color: var(--primary);
 }
+.continue-logo {
+  display: block;
+  max-width: min(420px, 100%);
+  max-height: 120px;
+  margin: 14px 0 12px;
+  object-fit: contain;
+  object-position: left center;
+  filter: drop-shadow(0 2px 12px rgb(0 0 0 / 0.45));
+}
 .continue-name {
   margin: 14px 0 12px;
   overflow: hidden;
@@ -232,4 +241,163 @@
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
+}
+
+/* Pontos do destaque: o atual enche enquanto o tempo dele corre. */
+.continue-dots {
+  position: absolute;
+  right: 28px;
+  bottom: 22px;
+  display: flex;
+  gap: 8px;
+}
+.continue-dot {
+  position: relative;
+  width: 22px;
+  height: 4px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 25%, transparent);
+  cursor: pointer;
+  transition:
+    var(--tx-color),
+    width var(--duration-fast) var(--ease-smooth-out);
+}
+.continue-dot[aria-current="true"] {
+  width: 40px;
+}
+.continue-dot:hover {
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+.continue-dot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.continue-dot-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--text);
+  transform-origin: left center;
+}
+
+/* Botão Play da capa: aparece no hover, sobe e cresce um pouco. */
+.cover-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.4);
+  cursor: pointer;
+  opacity: 0;
+  transform: translate(-50%, -40%) scale(0.8);
+  transition:
+    var(--tx-color),
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-smooth-out);
+}
+.cover-play svg {
+  width: 24px;
+  height: 24px;
+  margin-left: 3px;
+}
+.cover-card:hover .cover-play,
+.cover-play[data-busy="true"] {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.cover-play:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+.cover-play:active {
+  transform: translate(-50%, -50%) scale(0.94);
+}
+.cover-play[data-busy="true"] {
+  animation: cover-pulse var(--duration-sheen) var(--ease-out) infinite alternate;
+}
+@keyframes cover-pulse {
+  to {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+}
+.cover-card:hover .cover-art img {
+  transform: scale(1.04);
+}
+.cover-art img {
+  transition:
+    var(--tx-color),
+    transform var(--duration-medium) var(--ease-smooth-out);
+}
+
+/* Linha "Todos os jogos" com o controle de tamanho das capas à direita. */
+.grid-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.grid-section-row .grid-section {
+  flex: 1;
+}
+.cover-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.cover-size-small,
+.cover-size-big {
+  border: 1.5px solid var(--text-dim);
+  border-radius: 2px;
+}
+.cover-size-small {
+  width: 7px;
+  height: 10px;
+}
+.cover-size-big {
+  width: 11px;
+  height: 16px;
+}
+.cover-size input {
+  width: 140px;
+  height: 16px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+.cover-size input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--primary) var(--fill), var(--line) var(--fill));
+}
+.cover-size input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-smooth-out);
+}
+.cover-size input:hover::-webkit-slider-thumb,
+.cover-size input:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+.cover-size input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: var(--radius-pill);
 }

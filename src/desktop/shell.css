@@ -91,12 +91,12 @@ body,
   background: var(--primary);
 }
 
-/* Busca: um ícone que abre numa pílula. O campo fica sempre no DOM para a tecla / funcionar. */
+/* Busca: pílula sempre aberta; à direita, o botão da Busca avançada (lupa com +). */
 .search {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 220px;
+  width: 240px;
   height: 36px;
   cursor: text;
 }
@@ -106,13 +106,13 @@ body,
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--bg);
-  transform-origin: right center;
-  transform: scaleX(0.16);
-  opacity: 0;
-  transition:
-    var(--tx-color),
-    transform var(--duration-medium) var(--ease-smooth-out),
-    opacity var(--duration-fast) var(--ease-out);
+  transition: var(--tx-color);
+}
+.search:hover .search-bg {
+  border-color: var(--text-dim);
+}
+.search:focus-within .search-bg {
+  border-color: var(--primary);
 }
 .search input {
   position: relative;
@@ -124,61 +124,42 @@ body,
   outline: none;
   color: var(--text);
   font: 400 13px/1 var(--font-sans);
-  opacity: 0;
-  transition:
-    var(--tx-color),
-    opacity var(--duration-fast) var(--ease-out);
+  transition: var(--tx-color);
 }
 .search input::placeholder {
   color: var(--text-dim);
 }
-.search-icon {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  color: var(--text-dim);
-  transition: var(--tx-color);
-}
-.search:hover .search-icon,
-.search[data-open="true"] .search-icon {
-  color: var(--text);
-}
-.search[data-open="true"] .search-bg {
-  transform: scaleX(1);
-  opacity: 1;
-}
-.search[data-open="true"] input {
-  opacity: 1;
-}
-/* Botão da Busca avançada (lupa com +), dentro da pílula aberta. */
+
 .search-adv {
   position: relative;
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: 1px;
-  height: 26px;
-  padding: 0 8px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
-  color: var(--text-dim);
-  font: 600 12px/1 var(--font-sans);
+  color: var(--text-2);
+  font: 600 13px/1 var(--font-sans);
   cursor: pointer;
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-smooth-out);
 }
 .search-adv svg {
-  width: 13px;
-  height: 13px;
-}
-.search[data-open="true"] .search-adv {
-  display: inline-flex;
+  width: 14px;
+  height: 14px;
 }
 .search-adv:hover,
 .search-adv:focus-visible {
   outline: none;
   color: var(--text);
   background: var(--surface-2);
+}
+.search-adv:active {
+  transform: scale(0.94);
 }
 
 .icon-button {

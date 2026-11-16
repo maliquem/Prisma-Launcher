@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type RefObject,
 } from "react";
@@ -14,16 +15,17 @@ import { AnimatePresence, motion } from "motion/react";
 import { useActivity } from "../../data/activity";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useGame, useRefreshLibrary, useSetting } from "../../data/queries";
+import { useGame, useRefreshLibrary, useSetSetting, useSetting } from "../../data/queries";
 import { COLOR_MODE_KEY, useGameColorStyle } from "../../data/theme";
 import EmptyLibrary from "../../ui/EmptyLibrary";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
+import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useMorph } from "../../ui/useMorph";
 import { useLibrary } from "../LibraryContext";
 import ContinueStrip from "./ContinueStrip";
 import CoverCard from "./CoverCard";
-import { GAP_X, gridLayout, PAD } from "./layout";
+import { COVER_SIZES, GAP_X, gridLayout, MIN_COVER, PAD } from "./layout";
 import { useLaunch } from "./useLaunch";
 import "./grid.css";
 
@@ -43,6 +45,21 @@ function useContentWidth(ref: RefObject<HTMLDivElement | null>): number {
     return () => ro.disconnect();
   }, [ref]);
   return width;
+}
+
+export const COVER_SIZE_KEY = "ui.cover_size";
+
+/** Tamanho das capas: vale na hora ao arrastar e é gravado quando o arraste para. */
+function useCoverSize(): [number, (n: number) => void] {
+  const saved = Number(useSetting(COVER_SIZE_KEY, String(MIN_COVER)).value) || MIN_COVER;
+  const { mutate } = useSetSetting();
+  const [size, setSize] = useState<number | null>(null);
+  useEffect(() => {
+    if (size === null || size === saved) return;
+    const id = setTimeout(() => mutate({ key: COVER_SIZE_KEY, value: String(size) }), 300);
+    return () => clearTimeout(id);
+  }, [size, saved, mutate]);
+  return [size ?? saved, setSize];
 }
 
 function SkeletonGrid() {
@@ -79,7 +96,8 @@ export default function GridView() {
   const selectedStyle = useGameColorStyle(palette, gameColor);
 
   const contentWidth = useContentWidth(scrollRef);
-  const layout = useMemo(() => gridLayout(contentWidth), [contentWidth]);
+  const [coverSize, setCoverSize] = useCoverSize();
+  const layout = useMemo(() => gridLayout(contentWidth, coverSize), [contentWidth, coverSize]);
   const { cols } = layout;
   const rows = Math.ceil(visible.length / cols);
 
@@ -228,8 +246,8 @@ export default function GridView() {
                 top={row.start - scrollMargin}
                 left={j * (layout.cardW + GAP_X)}
                 morph={morph}
-                onSelect={select}
                 onOpen={openPage}
+                onPlay={launch}
                 colorStyle={g.id === selectedId ? selectedStyle : undefined}
                 enterIndex={stagger.current ? Math.min(row.index * cols + j, 6) : null}
               />
@@ -244,10 +262,38 @@ export default function GridView() {
     <div className="grid-view">
       {/* layoutScroll: o deslize das capas mede certo mesmo com a grade rolada. */}
       <motion.div ref={scrollRef} className="grid-scroll" layoutScroll>
-        {lib.continueGame && (
-          <ContinueStrip game={lib.continueGame} onPlay={launch} onDetails={openPage} />
+        {/* Na Busca avançada o destaque sai: lá só importa o resultado. */}
+        <AnimatePresence initial={false}>
+          {!lib.state.advanced && lib.continueGames.length > 0 && (
+            <motion.div
+              key="continue"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto", transition: { duration: DUR.medium, ease: EASE_SMOOTH } }}
+              exit={{ opacity: 0, height: 0, transition: { duration: DUR.exit, ease: EASE_SMOOTH } }}
+            >
+              <ContinueStrip games={lib.continueGames} onPlay={launch} onDetails={openPage} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {visible.length > 0 && (
+          <div className="grid-section-row">
+            <h2 className="grid-section mono">{t("grid.all")}</h2>
+            <label className="cover-size" title={t("grid.coverSize")}>
+              <span aria-hidden className="cover-size-small" />
+              <input
+                type="range"
+                min={COVER_SIZES.min}
+                max={COVER_SIZES.max}
+                step={COVER_SIZES.step}
+                value={coverSize}
+                aria-label={t("grid.coverSize")}
+                style={{ "--fill": `${((coverSize - COVER_SIZES.min) / (COVER_SIZES.max - COVER_SIZES.min)) * 100}%` } as CSSProperties}
+                onChange={(e) => setCoverSize(Number(e.target.value))}
+              />
+              <span aria-hidden className="cover-size-big" />
+            </label>
+          </div>
         )}
-        {visible.length > 0 && <h2 className="grid-section mono">{t("grid.all")}</h2>}
         {body}
       </motion.div>
     </div>

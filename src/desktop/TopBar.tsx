@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { motion } from "motion/react";
 import { useT } from "../data/i18n";
 import { GameColorScope } from "../data/theme";
@@ -58,15 +57,19 @@ export default function TopBar({
 }) {
   const t = useT();
   const lib = useLibrary();
-  const [searchFocused, setSearchFocused] = useState(false);
   const palette = useChromePalette();
 
   const current = settingsOpen ? null : activeNav(lib.state, SAVED_SORT);
-  const searchOpen = searchFocused || lib.state.search !== "";
 
-  function go(item: NavItem) {
+  /** Todo botão que leva a outra tela sai da atual: Configurações, Busca avançada e página do jogo. */
+  function leave() {
     if (settingsOpen) onCloseSettings?.();
     if (lib.state.advanced) lib.closeAdvanced();
+    if (lib.state.pageOpen) lib.closePage();
+  }
+
+  function go(item: NavItem) {
+    leave();
     const target = navTarget(item, SAVED_SORT, lib.state.sort);
     lib.clearFilters();
     if (target.filters.favorites) lib.toggleFlag("favorites");
@@ -105,15 +108,7 @@ export default function TopBar({
 
         <div className="topbar-spacer" />
 
-        <label
-          className="search"
-          data-open={searchOpen}
-          title={`${t("topbar.search")} (/)`}
-          onFocus={() => setSearchFocused(true)}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) setSearchFocused(false);
-          }}
-        >
+        <label className="search" title={`${t("topbar.search")} (/)`}>
           <span className="search-bg" aria-hidden />
           <input
             ref={lib.searchRef}
@@ -135,21 +130,23 @@ export default function TopBar({
             className="search-adv tx-color"
             aria-label={t("advanced.title")}
             title={t("advanced.title")}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => lib.openAdvanced()}
+            onClick={() => {
+              if (settingsOpen) onCloseSettings?.();
+              lib.openAdvanced();
+            }}
           >
             <SearchIcon />
             <span aria-hidden>+</span>
           </button>
-          <span className="search-icon">
-            <SearchIcon />
-          </span>
         </label>
 
         <Segmented
           label={t("topbar.mode.label")}
           value={lib.mode}
-          onChange={lib.setMode}
+          onChange={(m) => {
+            leave();
+            lib.setMode(m);
+          }}
           options={[
             { value: "grid", label: t("topbar.mode.grid") },
             { value: "detail", label: t("topbar.mode.detail") },

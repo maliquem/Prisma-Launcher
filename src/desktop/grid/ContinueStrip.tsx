@@ -1,61 +1,145 @@
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
+import { useGame } from "../../data/queries";
 import type { GameSummary } from "../../data/types";
 import Button from "../../ui/Button";
+import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useLaunching } from "./useLaunch";
 
-/** Destaque "continuar jogando": o jogo instalado jogado mais recentemente, com a arte à direita. */
+/** Tempo de cada jogo no destaque antes de passar para o próximo. */
+export const ROTATE_MS = 8000;
+
+/**
+ * Destaque "continuar jogando": gira entre os últimos jogos jogados (até 5), com a arte de fundo
+ * à direita e o logo no lugar do nome quando houver. Para enquanto o mouse ou o foco estão nele.
+ */
 export default function ContinueStrip({
-  game,
+  games,
   onPlay,
   onDetails,
 }: {
-  game: GameSummary;
+  games: GameSummary[];
   onPlay: (id: number) => void;
   onDetails: (id: number) => void;
 }) {
   const t = useT();
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const i = index % games.length;
+  const game = games[i];
   const busy = useLaunching(game.id);
-  const art = assetUrl(game.coverThumb);
+  const detail = useGame(game.id, { keepPrevious: true }).data;
+  const art = detail?.id === game.id ? detail.art : undefined;
+  const bg = assetUrl(art?.background?.path ?? art?.background?.thumbPath) ?? assetUrl(game.coverThumb);
+  const logo = assetUrl(art?.logo?.path ?? art?.logo?.thumbPath);
+  const [logoBroken, setLogoBroken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (paused || games.length < 2) return;
+    const id = setTimeout(() => setIndex((n) => (n + 1) % games.length), ROTATE_MS);
+    return () => clearTimeout(id);
+  }, [paused, games.length, index]);
+
   const when =
     game.lastPlayed === null
       ? t("format.never")
       : formatRelativeDay(game.lastPlayed, Math.floor(Date.now() / 1000));
+  const fade = {
+    initial: { opacity: 0 },
+    animate: { opacity: 1, transition: { duration: DUR.slow, ease: EASE_SMOOTH } },
+    exit: { opacity: 0, transition: { duration: DUR.medium, ease: EASE_SMOOTH } },
+  };
+  const slide = {
+    initial: { opacity: 0, y: 12 },
+    animate: { opacity: 1, y: 0, transition: { duration: DUR.medium, ease: EASE_SMOOTH } },
+    exit: { opacity: 0, y: -8, transition: { duration: DUR.exit, ease: EASE_SMOOTH } },
+  };
   return (
-    <div className="continue-strip" data-testid="continue-strip">
-      {art && (
-        <div
-          className="continue-art"
-          style={{ backgroundImage: `url("${art}")` }}
-          aria-hidden
-        />
+    <section
+      className="continue-strip"
+      data-testid="continue-strip"
+      aria-roledescription="carousel"
+      aria-label={t("grid.continue")}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false);
+      }}
+    >
+      <AnimatePresence initial={false}>
+        {bg && (
+          <motion.div
+            key={`${game.id}:${bg}`}
+            {...fade}
+            className="continue-art"
+            style={{ backgroundImage: `url("${bg}")` }}
+            aria-hidden
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={game.id} {...slide} className="continue-text">
+          <div className="continue-label mono">{t("grid.continue")}</div>
+          {logo && logoBroken !== logo ? (
+            <img
+              className="continue-logo"
+              src={logo}
+              alt={game.name}
+              title={game.name}
+              draggable={false}
+              onError={() => setLogoBroken(logo)}
+            />
+          ) : (
+            <div className="continue-name" title={game.name}>
+              {game.name}
+            </div>
+          )}
+          <div className="continue-readout mono">
+            {t("grid.continueReadout", { time: formatPlaytime(game.playtimeSecs), when })}
+          </div>
+          <div className="continue-actions">
+            <Button
+              className="continue-play"
+              aria-busy={busy}
+              aria-disabled={busy}
+              onClick={() => onPlay(game.id)}
+            >
+              {busy ? t("page.busy") : t("grid.play")}
+            </Button>
+            <Button variant="outline" onClick={() => onDetails(game.id)}>
+              {t("grid.details")}
+            </Button>
+          </div>
+        </motion.div>
+      </AnimatePresence>
+      {games.length > 1 && (
+        <div className="continue-dots">
+          {games.map((g, n) => (
+            <button
+              key={g.id}
+              type="button"
+              className="continue-dot"
+              aria-label={t("grid.showGame", { name: g.name })}
+              aria-current={n === i || undefined}
+              onClick={() => setIndex(n)}
+            >
+              {n === i && (
+                <motion.span
+                  key={`${index}:${paused}`}
+                  className="continue-dot-fill"
+                  initial={{ scaleX: paused ? 1 : 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={paused ? { duration: 0 } : { duration: ROTATE_MS / 1000, ease: "linear" }}
+                />
+              )}
+            </button>
+          ))}
+        </div>
       )}
-      <div className="continue-text">
-        <div className="continue-label mono">{t("grid.continue")}</div>
-        <div className="continue-name" title={game.name}>
-          {game.name}
-        </div>
-        <div className="continue-readout mono">
-          {t("grid.continueReadout", {
-            time: formatPlaytime(game.playtimeSecs),
-            when,
-          })}
-        </div>
-        <div className="continue-actions">
-          <Button
-            className="continue-play"
-            aria-busy={busy}
-            aria-disabled={busy}
-            onClick={() => onPlay(game.id)}
-          >
-            {busy ? t("page.busy") : t("grid.play")}
-          </Button>
-          <Button variant="outline" onClick={() => onDetails(game.id)}>
-            {t("grid.details")}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </section>
   );
 }

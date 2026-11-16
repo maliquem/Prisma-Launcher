@@ -31,7 +31,7 @@ const game: GameSummary = {
 describe("CoverCard", () => {
   it("cai na capa gerada quando a miniatura falha ao carregar", () => {
     const { container } = render(
-      <CoverCard game={game} selected={false} width={120} height={180} onSelect={() => {}} onOpen={() => {}} />,
+      <CoverCard game={game} selected={false} width={120} height={180} onOpen={() => {}} />,
     );
     const img = container.querySelector("img");
     expect(img).not.toBeNull();
@@ -43,7 +43,7 @@ describe("CoverCard", () => {
 
   it("instalado mostra o ponto na secundária e não há tarja", () => {
     const { container } = render(
-      <CoverCard game={game} selected={false} width={120} height={180} onSelect={() => {}} onOpen={() => {}} />,
+      <CoverCard game={game} selected={false} width={120} height={180} onOpen={() => {}} />,
     );
     expect(container.querySelector(".cover-dot")).toHaveAttribute("data-installed", "true");
     expect(container.querySelector(".cover-badge")).toBeNull();
@@ -57,7 +57,7 @@ describe("CoverCard", () => {
         selected={false}
         width={120}
         height={180}
-        onSelect={() => {}}
+       
         onOpen={() => {}}
       />,
     );

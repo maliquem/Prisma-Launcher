@@ -16,11 +16,11 @@ import { COLOR_CHROME_KEY, COLOR_MODE_KEY } from "../data/theme";
 import { useToast } from "../ui/Toast";
 import type { GameSummary, SmartList } from "../data/types";
 import {
-  continueGame,
   emptyFilters,
   filterCounts,
   initialLibraryState,
   parseSort,
+  recentlyPlayed,
   rulesToFilters,
   visibleGames,
   type FilterCounts,
@@ -52,7 +52,8 @@ export interface LibraryApi {
   /** Jogos depois da busca, dos filtros e da ordem. */
   visible: GameSummary[];
   counts: FilterCounts;
-  continueGame: GameSummary | null;
+  /** Os últimos jogos jogados, que giram no destaque da Grade. */
+  continueGames: GameSummary[];
   selectedGame: GameSummary | null;
   state: LibraryState;
 
@@ -159,7 +160,7 @@ export function LibraryProvider({
     [games, state, markedRules],
   );
   const counts = useMemo(() => filterCounts(games), [games]);
-  const cont = useMemo(() => continueGame(games), [games]);
+  const cont = useMemo(() => recentlyPlayed(games), [games]);
   const selectedGame = useMemo(
     () => games.find((g) => g.id === state.selectedId) ?? null,
     [games, state.selectedId],
@@ -240,7 +241,7 @@ export function LibraryProvider({
       isLoading: gamesQuery.isPending,
       visible,
       counts,
-      continueGame: cont,
+      continueGames: cont,
       selectedGame,
       state,
       mode,
