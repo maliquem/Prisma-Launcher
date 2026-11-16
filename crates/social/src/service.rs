@@ -293,9 +293,10 @@ impl Social {
             return Ok(());
         }
         f.state = FriendState::Friend;
-        self.store.upsert_friend(&f)?;
         let id = parse_id(node)?;
+        // A conversa antes do estado: quem vê "amigo" já pode escrever.
         self.ensure_direct(id)?;
+        self.store.upsert_friend(&f)?;
         self.fire(SocialEvent::FriendsChanged);
         self.send_to(id, &Frame::FriendAccept { name: self.name() }).await?;
         self.on_friend_online(id).await;
@@ -446,8 +447,8 @@ impl Social {
         if !name.is_empty() {
             f.name = name;
         }
-        self.store.upsert_friend(&f)?;
         self.ensure_direct(peer)?;
+        self.store.upsert_friend(&f)?;
         self.fire(SocialEvent::FriendsChanged);
         self.on_friend_online(peer).await;
         Ok(())
