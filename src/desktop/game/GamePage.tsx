@@ -6,7 +6,7 @@ import { useT } from "../../data/i18n";
 import { useGame, useSetting } from "../../data/queries";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import { modalOpen } from "../../ui/focusTrap";
-import { DUR, EASE_SMOOTH } from "../../ui/motion";
+import { DUR } from "../../ui/motion";
 import Skeleton from "../../ui/Skeleton";
 import { useLaunch, useLaunching } from "../grid/useLaunch";
 import { useLibrary } from "../LibraryContext";
@@ -86,7 +86,6 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
   }, [id]);
 
   const fade = reduce ? { duration: 0 } : { duration: DUR.quick };
-  const enter = reduce ? { duration: 0 } : { duration: DUR.fast, ease: EASE_SMOOTH };
   const coverThumb = lib.games.find((g) => g.id === id)?.coverThumb ?? null;
 
   let body;
@@ -102,12 +101,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
         <Hero game={detail} coverThumb={coverThumb} onBack={onBack}>
           <ActionRow game={detail} noPalette={noPalette} busy={busy} onPlay={play} />
         </Hero>
-        <motion.div
-          className="page-body"
-          initial={{ opacity: 0, y: 8, filter: "blur(3px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          transition={enter}
-        >
+        <div className="page-body">
           <PrismaBar />
           <StatBlocks game={detail} />
           <div className="page-columns">
@@ -126,7 +120,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
           </div>
           <AchievementsSection id={id} />
           <CapturesSection id={id} />
-        </motion.div>
+        </div>
       </>
     );
   }

@@ -31,16 +31,15 @@
   width: 100%;
   outline: none;
 }
+/* Linhas só para a acessibilidade (aria-owns); as capas ficam soltas, em top/left. */
 .grid-row {
   position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
+  width: 0;
+  height: 0;
 }
 
 .cover-card {
-  position: relative;
-  flex: none;
+  position: absolute;
   cursor: pointer;
 }
 /* Contorno de seleção: 2px, afastado 3px da capa. */

@@ -276,6 +276,22 @@
 .page-body {
   padding: 0 40px 40px;
 }
+/* Os blocos da página entram subindo, um depois do outro (Plano 6, Parte A). `backwards`, não
+   `both`: no fim não fica transform, que prenderia os elementos fixos (visualizador de capturas). */
+@keyframes page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.page-body > * {
+  animation: page-rise var(--duration-enter) var(--ease-smooth-out) backwards;
+}
+.page-body > :nth-child(2) { animation-delay: var(--duration-stagger); }
+.page-body > :nth-child(3) { animation-delay: calc(var(--duration-stagger) * 2); }
+.page-body > :nth-child(4) { animation-delay: calc(var(--duration-stagger) * 3); }
+.page-body > :nth-child(5) { animation-delay: calc(var(--duration-stagger) * 4); }
+.page-body > :nth-child(n + 6) { animation-delay: calc(var(--duration-stagger) * 5); }
 
 .action-row {
   display: flex;

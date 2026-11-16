@@ -6,6 +6,7 @@ import { useT } from "../../data/i18n";
 import type { GameSummary } from "../../data/types";
 import GeneratedCover from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
+import { morphItem, STILL, type Morph } from "../../ui/useMorph";
 
 interface Props {
   game: GameSummary;
@@ -18,25 +19,51 @@ interface Props {
   colorStyle?: CSSProperties;
   /** Posição na entrada escalonada da primeira tela; `null` entra sem animação. */
   enterIndex?: number | null;
+  /** Posição na grade achatada (cada capa fica sozinha, para poder deslizar ao filtrar). */
+  top?: number;
+  left?: number;
+  /** Como a lista mudou: entra, sai ou desliza (Plano 6, Parte A). */
+  morph?: Morph;
+  /** Id da célula, para a linha da grade apontar para ela (`aria-owns`). */
+  cellId?: string;
 }
 
-function CoverCardBase({ game, selected, width, height, onSelect, onOpen, colorStyle, enterIndex = null }: Props) {
+function CoverCardBase({
+  game,
+  selected,
+  width,
+  height,
+  onSelect,
+  onOpen,
+  colorStyle,
+  enterIndex = null,
+  top,
+  left,
+  morph,
+  cellId,
+}: Props) {
   const t = useT();
   // Miniatura que não carrega (arquivo sumiu, corrompido): cai na capa gerada.
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [game.coverThumb]);
+  const m = morphItem(morph ?? STILL, game.id);
   return (
     <motion.div
+      {...m}
+      {...(enterIndex === null
+        ? null
+        : {
+            initial: { opacity: 0, y: 8 },
+            transition: { duration: DUR.medium, ease: EASE_SMOOTH, delay: enterIndex * DUR.stagger },
+          })}
+      id={cellId}
       className="cover-card"
       data-testid="cover-card"
       data-enter={enterIndex ?? "none"}
-      initial={enterIndex === null ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: DUR.medium, ease: EASE_SMOOTH, delay: (enterIndex ?? 0) * DUR.stagger }}
       data-selected={selected}
       data-installed={game.installed}
       data-game-color={colorStyle ? "on" : "off"}
-      style={{ ...colorStyle, width, "--cover-h": `${height}px` } as CSSProperties}
+      style={{ ...colorStyle, width, top, left, "--cover-h": `${height}px` } as CSSProperties}
       role="gridcell"
       aria-selected={selected}
       onClick={() => onSelect(game.id)}

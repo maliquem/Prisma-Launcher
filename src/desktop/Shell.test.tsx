@@ -199,11 +199,13 @@ describe("Shell", () => {
     expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
     expect(screen.queryByLabelText("Filtros", { selector: "aside" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "← VOLTAR" }));
-    expect(screen.queryByTestId("settings-page")).toBeNull();
+    // A tela sai com animação (ViewSwap).
+    await waitFor(() => expect(screen.queryByTestId("settings-page")).toBeNull());
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });
     expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByTestId("settings-page")).toBeNull();
+    // A tela sai com animação (ViewSwap).
+    await waitFor(() => expect(screen.queryByTestId("settings-page")).toBeNull());
   });
 
   it("o menu marca o item derivado do estado; Favoritos liga o filtro", async () => {
@@ -232,7 +234,8 @@ describe("Shell", () => {
     await screen.findByTestId("settings-page");
     const nav = screen.getByRole("navigation", { name: "Navegação" });
     fireEvent.click(within(nav).getByRole("button", { name: "Favoritos" }));
-    expect(screen.queryByTestId("settings-page")).toBeNull();
+    // A tela sai com animação (ViewSwap).
+    await waitFor(() => expect(screen.queryByTestId("settings-page")).toBeNull());
     expect(within(nav).getByRole("button", { name: "Favoritos" })).toHaveAttribute("aria-current", "page");
   });
 

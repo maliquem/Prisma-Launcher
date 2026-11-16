@@ -386,6 +386,8 @@ describe("CandidatesDialog", () => {
       expect(screen.getByRole("radio", { name: "Detalhe" })).toHaveAttribute("aria-checked", "true"),
     );
     // Na página do jogo, o botão da linha de ação abre os candidatos.
+    // A Grade sai animada (ViewSwap): espera o cabeçalho dela sumir.
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Filtros/ })).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
     const panel = await screen.findByLabelText("Filtros", { selector: "aside" });
     fireEvent.click(within(panel).getByRole("button", { name: /^Precisa confirmar/ }));

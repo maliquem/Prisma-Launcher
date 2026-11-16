@@ -3,6 +3,7 @@ import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
 import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
+import ViewSwap from "../ui/ViewSwap";
 import { useCloseRequested } from "../data/window";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
@@ -29,13 +30,16 @@ function LibraryArea() {
   const selectedId = lib.state.selectedId;
   let body;
   let header = true;
+  let view = "grid";
   if (lib.mode === "detail") {
+    view = "detail";
     // O cabeçalho vai para a coluna da lista; a página do jogo sobe até o topo.
     body = <DetailView />;
     header = false;
   } else if (lib.state.pageOpen && selectedId !== null) {
     body = <GamePage id={selectedId} onBack={closePage} />;
     header = false;
+    view = "page";
   } else {
     body = <GridView />;
   }
@@ -45,8 +49,10 @@ function LibraryArea() {
       data-mode={lib.mode}
       aria-label={t("library.area")}
     >
-      {header && <LibraryHeader />}
-      <div className="library-body">{body}</div>
+      <ViewSwap view={view}>
+        {header && <LibraryHeader />}
+        <div className="library-body">{body}</div>
+      </ViewSwap>
     </main>
   );
 }
@@ -160,13 +166,15 @@ function ShellInner({
     <div className="shell" data-mode={lib.mode}>
       <TopBar settingsOpen={settingsOpen} onCloseSettings={onCloseSettings} />
       <div className="shell-body">
-        {settingsOpen ? (
-          <main className="library-area" aria-label={t("settings.title")}>
-            <SettingsPage onBack={onCloseSettings} />
-          </main>
-        ) : (
-          <LibraryArea />
-        )}
+        <ViewSwap view={settingsOpen ? "settings" : "library"}>
+          {settingsOpen ? (
+            <main className="library-area" aria-label={t("settings.title")}>
+              <SettingsPage onBack={onCloseSettings} />
+            </main>
+          ) : (
+            <LibraryArea />
+          )}
+        </ViewSwap>
       </div>
       <StatusBar />
     </div>

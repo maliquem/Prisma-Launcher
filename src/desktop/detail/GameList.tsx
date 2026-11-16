@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, type KeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
@@ -8,6 +8,7 @@ import { GameColorScope } from "../../data/theme";
 import type { GameSummary } from "../../data/types";
 import { initials } from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
+import { morphItem, useMorph } from "../../ui/useMorph";
 import { useChromePalette, useLibrary } from "../LibraryContext";
 
 type Row =
@@ -53,6 +54,9 @@ export default function GameList() {
     return { rows, ordered: [...inst, ...not] };
   }, [lib.visible, t]);
 
+  const ids = useMemo(() => ordered.map((g) => g.id), [ordered]);
+  const morph = useMorph(ids);
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -81,8 +85,9 @@ export default function GameList() {
 
   return (
     <GameColorScope palette={palette}>
-      <div
+      <motion.div
         ref={scrollRef}
+        layoutScroll
         className="game-list"
         role="listbox"
         tabIndex={0}
@@ -90,22 +95,30 @@ export default function GameList() {
         onKeyDown={onKeyDown}
       >
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          <AnimatePresence custom={morph}>
           {virtualizer.getVirtualItems().map((v) => {
             const row = rows[v.index];
-            const style = { height: v.size, transform: `translateY(${v.start}px)` };
+            // `top` em vez de transform: o deslize do motion usa o transform.
+            const style = { height: v.size, top: v.start };
             if (row.kind === "header") {
               return (
-                <div key={row.key} className="list-header mono" style={style}>
+                <motion.div
+                  key={row.key}
+                  {...morphItem(morph, row.key === "h-inst" ? -1 : -2)}
+                  className="list-header mono"
+                  style={style}
+                >
                   <span>{row.label}</span>
                   <span>{row.count}</span>
-                </div>
+                </motion.div>
               );
             }
             const g = row.game;
             const selected = g.id === selectedId;
             return (
-              <div
+              <motion.div
                 key={row.key}
+                {...morphItem(morph, g.id)}
                 className="list-row tx-color"
                 role="option"
                 aria-selected={selected}
@@ -127,11 +140,12 @@ export default function GameList() {
                 <Icon game={g} />
                 <span className="list-name">{g.name}</span>
                 <span className="list-hours mono">{formatPlaytime(g.playtimeSecs)}</span>
-              </div>
+              </motion.div>
             );
           })}
+          </AnimatePresence>
         </div>
-      </div>
+      </motion.div>
     </GameColorScope>
   );
 }

@@ -36,6 +36,10 @@ const MOTION_TOKENS: [string, string][] = [
   ["--duration-medium", "350ms"],
   ["--duration-slow", "400ms"],
   ["--duration-very-slow", "500ms"],
+  ["--duration-exit", "160ms"],
+  ["--duration-enter", "280ms"],
+  ["--duration-glide", "300ms"],
+  ["--stagger-step", "14ms"],
   ["--ease-smooth-out", "cubic-bezier(0.22, 1, 0.36, 1)"],
   ["--ease-in-out", "ease-in-out"],
   ["--ease-out", "ease-out"],
@@ -82,7 +86,7 @@ describe("tokens de movimento (Plano 5, spec 7)", () => {
   it("reduced motion zera todas as durações", () => {
     const block = tokens().match(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*:root\s*\{([^}]*)\}/);
     expect(block).not.toBeNull();
-    for (const [name] of MOTION_TOKENS.filter(([n]) => n.startsWith("--duration-"))) {
+    for (const [name] of MOTION_TOKENS.filter(([n]) => n.startsWith("--duration-") || n === "--stagger-step")) {
       expect(block![1], name).toMatch(new RegExp(`${name}:\\s*0ms;`));
     }
   });

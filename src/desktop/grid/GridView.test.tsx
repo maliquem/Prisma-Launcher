@@ -192,7 +192,8 @@ describe("GridView", () => {
     scroller.scrollTop = 20000;
     fireEvent.scroll(scroller);
     await waitFor(() => expect(Object.values(enter())).toContain("none"));
-    expect(Object.values(enter())).not.toContain("0");
+    // As capas que rolaram para fora saem num quadro (saída de duração zero).
+    await waitFor(() => expect(Object.values(enter())).not.toContain("0"));
   });
 
   it("a faixa some sem jogo jogado e o JOGAR chama launchGame", async () => {

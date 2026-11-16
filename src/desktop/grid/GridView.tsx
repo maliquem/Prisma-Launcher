@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { AnimatePresence, motion } from "motion/react";
 import { useActivity } from "../../data/activity";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
@@ -17,10 +19,11 @@ import { COLOR_MODE_KEY, useGameColorStyle } from "../../data/theme";
 import EmptyLibrary from "../../ui/EmptyLibrary";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
+import { useMorph } from "../../ui/useMorph";
 import { useLibrary } from "../LibraryContext";
 import ContinueStrip from "./ContinueStrip";
 import CoverCard from "./CoverCard";
-import { GAP_X, GAP_Y, gridLayout, PAD } from "./layout";
+import { GAP_X, gridLayout, PAD } from "./layout";
 import { useLaunch } from "./useLaunch";
 import "./grid.css";
 
@@ -66,6 +69,9 @@ export default function GridView() {
   const [scrollMargin, setScrollMargin] = useState(0);
 
   const { visible, select, openPage } = lib;
+  const cellBase = useId();
+  const ids = useMemo(() => visible.map((g) => g.id), [visible]);
+  const morph = useMorph(ids);
   const selectedId = lib.state.selectedId;
   // Spec visual §3: no modo "cor do jogo", as cantoneiras da capa selecionada usam a cor dela.
   const gameColor = useSetting(COLOR_MODE_KEY, "mine").value === "game";
@@ -198,44 +204,52 @@ export default function GridView() {
         style={{ height: virtualizer.getTotalSize() }}
       >
         {virtualizer.getVirtualItems().map((row) => (
+          // A linha só existe para a acessibilidade: as capas ficam soltas, para deslizarem ao filtrar.
           <div
             key={row.key}
             className="grid-row"
             role="row"
-            style={{
-              height: layout.rowH - GAP_Y,
-              transform: `translateY(${row.start - scrollMargin}px)`,
-              gap: GAP_X,
-            }}
-          >
-            {visible.slice(row.index * cols, row.index * cols + cols).map((g, j) => (
+            aria-owns={visible
+              .slice(row.index * cols, row.index * cols + cols)
+              .map((g) => `${cellBase}-${g.id}`)
+              .join(" ")}
+          />
+        ))}
+        <AnimatePresence custom={morph}>
+          {virtualizer.getVirtualItems().flatMap((row) =>
+            visible.slice(row.index * cols, row.index * cols + cols).map((g, j) => (
               <CoverCard
                 key={g.id}
+                cellId={`${cellBase}-${g.id}`}
                 game={g}
                 selected={g.id === selectedId}
                 width={layout.cardW}
                 height={layout.coverH}
+                top={row.start - scrollMargin}
+                left={j * (layout.cardW + GAP_X)}
+                morph={morph}
                 onSelect={select}
                 onOpen={openPage}
                 colorStyle={g.id === selectedId ? selectedStyle : undefined}
                 enterIndex={stagger.current ? Math.min(row.index * cols + j, 6) : null}
               />
-            ))}
-          </div>
-        ))}
+            )),
+          )}
+        </AnimatePresence>
       </div>
     );
   }
 
   return (
     <div className="grid-view">
-      <div ref={scrollRef} className="grid-scroll">
+      {/* layoutScroll: o deslize das capas mede certo mesmo com a grade rolada. */}
+      <motion.div ref={scrollRef} className="grid-scroll" layoutScroll>
         {lib.continueGame && (
           <ContinueStrip game={lib.continueGame} onPlay={launch} onDetails={openPage} />
         )}
         {visible.length > 0 && <h2 className="grid-section mono">{t("grid.all")}</h2>}
         {body}
-      </div>
+      </motion.div>
     </div>
   );
 }
