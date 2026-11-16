@@ -18,6 +18,11 @@ tracing = { workspace = true }
 async-trait = { workspace = true }
 rusqlite = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-util"] }
+cpal = { version = "0.18", optional = true }
+opus = { version = "0.4", optional = true }
+
+[features]
+voz = ["dep:cpal", "dep:opus"]
 
 [dev-dependencies]
 tempfile = { workspace = true }

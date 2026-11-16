@@ -47,6 +47,9 @@ pelo processador de áudio.
 - [ ] Se o `webrtc-audio-processing` não compilar, tirar ele da feature, anotar o erro no plano e seguir sem
   cancelamento de eco. Se o Opus não compilar, **parar** e reportar à autora com o erro e as alternativas.
 - [ ] Commit `voz: bibliotecas de áudio e prova de compilação`.
+- **Resultado (2026-11-16):** `opus` 0.4 (`opusic-sys`, CMake) e `cpal` 0.18 compilam. `webrtc-audio-processing` 2.1
+  (`bundled`) não: pede `meson` e, com ele, o `build.rs` passa a flag de GCC `-Wno-unused-parameter` ao `cl.exe`
+  (`D8021`). Saiu da feature; a voz segue sem cancelamento de eco e com o aviso "Use fone de ouvido".
 
 ### Task 2: Captura e saída atrás de traits
 

@@ -7,6 +7,8 @@ pub mod node;
 pub mod proto;
 pub mod service;
 pub mod store;
+#[cfg(feature = "voz")]
+pub mod voice;
 
 #[cfg(test)]
 mod tests;
