@@ -21,6 +21,7 @@ const DIRS = new Set<Action>(["up", "down", "left", "right"]);
 
 /** Tranco curto quando não há para onde ir. */
 function bump(el: HTMLElement | null) {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   el?.animate?.([{ translate: "0" }, { translate: "6px" }, { translate: "-4px" }, { translate: "0" }], {
     duration: 220,
   });

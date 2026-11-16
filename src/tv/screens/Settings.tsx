@@ -48,7 +48,7 @@ export function ActionRow({ label, hint, onPress }: { label: string; hint?: stri
 /** Seção numerada de uma tela de linhas. */
 export function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
-    <section className="tv-sec" aria-label={title}>
+    <section className="tv-sec" aria-label={title} style={{ "--k": n - 1 } as React.CSSProperties}>
       <div className="tv-lbl">
         <b>{String(n).padStart(2, "0")}</b>
         {title}

@@ -9,6 +9,7 @@ import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
+import AnimatedNumber from "../../ui/AnimatedNumber";
 import { GameOptions } from "./GameOptions";
 
 const META_KEY: Record<MetadataState, string> = {
@@ -232,7 +233,7 @@ export function GamePage({ id, onBack, onEdit }: { id: number; onBack(): void; o
         <h3>{t("tv.game.yours")}</h3>
         <div className="tv-big2">
           <div>
-            <b>{hours > 0 ? hours : formatPlaytime(g.playtimeSecs)}</b>
+            <b>{hours > 0 ? <AnimatedNumber value={hours} /> : formatPlaytime(g.playtimeSecs)}</b>
             <small>{hours > 0 ? t("tv.game.hours") : t("tv.game.played")}</small>
           </div>
           <div>
@@ -243,7 +244,7 @@ export function GamePage({ id, onBack, onEdit }: { id: number; onBack(): void; o
         <div className="tv-prog">
           <div className="tv-pt">
             {t("tv.game.achievements")}
-            <b>{pct === null ? "—" : `${pct}%`}</b>
+            <b>{pct === null ? "—" : <AnimatedNumber value={pct} format={(n) => `${n}%`} />}</b>
           </div>
           <div className="tv-bar2">
             <i style={{ width: `${pct ?? 0}%` }} />

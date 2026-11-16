@@ -1003,3 +1003,26 @@
   font-size: 30px;
   color: var(--text-dim);
 }
+
+/* Cascata: itens de menu e seções entram um a um (--k é a ordem). */
+.tv-menu li,
+.tv-sec {
+  animation: tv-rise var(--duration-slow) var(--ease-smooth-out) backwards;
+  animation-delay: calc(var(--k, 0) * var(--duration-stagger));
+}
+@keyframes tv-rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+/* Volta ao Início: a tela entra pela esquerda, o sentido do B. */
+.tv-home {
+  animation: tv-screenBack var(--duration-slow) var(--ease-smooth-out);
+}
+@keyframes tv-screenBack {
+  from {
+    opacity: 0;
+    translate: -48px 0;
+  }
+}
