@@ -5,7 +5,6 @@ import { useT } from "../../data/i18n";
 import type { PrismaInvite } from "../../data/types";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
-import DialogFrame from "../edit/DialogFrame";
 
 type State =
   | { kind: "waiting" }
@@ -42,8 +41,11 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Pede um convite ao Prisma (até 30 s). Pode ser fechado durante a espera; a resposta tardia é descartada. */
-export default function InviteDialog({ onClose }: { onClose: () => void }) {
+/**
+ * Pede um convite ao Prisma (até 30 s) assim que aparece, dentro do menu Compartilhar. Se o menu
+ * fechar durante a espera, a resposta tardia é descartada.
+ */
+export default function InvitePanel() {
   const t = useT();
   const [state, setState] = useState<State>({ kind: "waiting" });
 
@@ -59,23 +61,23 @@ export default function InviteDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <DialogFrame title={t("invite.title")} onClose={onClose}>
-    {state.kind === "waiting" && (
-      <p className="dialog-note mono" role="status">
-        {t("invite.waiting")}
-      </p>
-    )}
-    {state.kind === "failed" && (
-      <p className="dialog-note dialog-error" role="alert">
-        {state.message}
-      </p>
-    )}
-    {state.kind === "ready" && (
-      <>
-        <CopyRow label={t("invite.code")} value={state.invite.code} />
-        <CopyRow label={t("invite.link")} value={state.invite.link} />
-      </>
-    )}
-    </DialogFrame>
+    <div className="invite-panel">
+      {state.kind === "waiting" && (
+        <p className="pmenu-note mono" role="status">
+          {t("invite.waiting")}
+        </p>
+      )}
+      {state.kind === "failed" && (
+        <p className="pmenu-note pmenu-error" role="alert">
+          {state.message}
+        </p>
+      )}
+      {state.kind === "ready" && (
+        <>
+          <CopyRow label={t("invite.code")} value={state.invite.code} />
+          <CopyRow label={t("invite.link")} value={state.invite.link} />
+        </>
+      )}
+    </div>
   );
 }

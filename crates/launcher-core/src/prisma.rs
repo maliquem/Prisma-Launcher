@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use prisma_link::{Page, Request, cap};
-use serde::Serialize;
+use prisma_link::{MeterView, Page, Reply, Request, VolumeChange, cap};
+use serde::{Deserialize, Serialize};
 
 use crate::events::{CoreEvent, EventSink};
 use crate::launch::GameSignal;
@@ -22,12 +22,15 @@ pub const RELEASES_URL: &str = "https://github.com/maliquem/Prisma/releases";
 const INVITE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Quanto quem pergunta as pastas de captura espera pela resposta do Prisma.
 const CAPTURE_DIRS_TIMEOUT: Duration = Duration::from_secs(5);
+/// Pedidos de opção (HDR, energia, volume...): o HDR do Windows pode levar uns segundos.
+const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Prazos de resposta dos pedidos que esperam o Prisma (os testes usam prazos curtos).
 #[derive(Clone, Copy)]
 struct Timeouts {
     invite: Duration,
     capture_dirs: Duration,
+    ask: Duration,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -52,21 +55,88 @@ pub enum PrismaError {
     Unavailable,
     #[error("prisma failed: {0}")]
     Failed(String),
+    /// A opção age sobre a janela ou o som do jogo, e nenhum jogo do launcher está aberto.
+    #[error("no game running")]
+    NoGame,
+}
+
+/// O que a barra do Prisma mostra: o que este Prisma deixa mudar daqui e o estado que ele conta.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrismaOptions {
+    pub meter_view: bool,
+    pub hdr: bool,
+    pub volume: bool,
+    pub fullscreen: bool,
+    pub power: Option<PowerOptions>,
+    pub pad: Option<PadOptions>,
+    /// Há um jogo do launcher aberto (volume e Fullscreenizer agem nele).
+    pub game_running: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PowerOptions {
+    pub plans: Vec<PowerPlanView>,
+    pub active: String,
+    /// Plano fixo; vazio com a troca automática.
+    pub fixed: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PowerPlanView {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PadOptions {
+    pub profiles: Vec<String>,
+    /// Perfil em uso; vazio com o mapeamento desligado.
+    pub active: String,
+    /// O controle como teclado e mouse está ligado.
+    pub mapping: bool,
+}
+
+/// Uma mudança pedida pela barra do Prisma.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "key", content = "value", rename_all = "snake_case")]
+pub enum PrismaSet {
+    MeterView(MeterView),
+    Hdr(bool),
+    /// Vazio volta à troca automática.
+    PowerPlan(String),
+    PadProfile(String),
+    /// 0 a 100, no jogo aberto.
+    Volume(u32),
+    /// Alterna sem bordas na janela do jogo aberto.
+    Fullscreen,
+}
+
+/// O estado que o Prisma devolve depois da mudança, quando devolve.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct PrismaSetReply {
+    pub on: Option<bool>,
+    pub level: Option<u32>,
 }
 
 type InviteResult = Result<(String, String), PrismaError>;
 type CaptureDirsResult = Result<(PathBuf, PathBuf), PrismaError>;
+type AskResult = Result<Reply, PrismaError>;
 
 enum Cmd {
     Send(Request),
     Invite(mpsc::Sender<InviteResult>),
     CaptureDirs(mpsc::Sender<CaptureDirsResult>),
+    /// Pedido que sempre tem resposta (protocolo 1.0 em diante): a primeira que chegar.
+    Ask(Request, mpsc::Sender<AskResult>),
 }
 
 pub struct PrismaBridge {
     tx: mpsc::Sender<Cmd>,
     status: Arc<Mutex<PrismaStatus>>,
     timeouts: Timeouts,
+    /// pid do jogo aberto pelo launcher, dos sinais de início e fim.
+    game: Mutex<Option<u32>>,
 }
 
 impl PrismaBridge {
@@ -80,6 +150,7 @@ impl PrismaBridge {
         let timeouts = Timeouts {
             invite: INVITE_TIMEOUT,
             capture_dirs: CAPTURE_DIRS_TIMEOUT,
+            ask: ASK_TIMEOUT,
         };
         Self::start_with(pipe, app_version, retry, timeouts, sink)
     }
@@ -95,6 +166,7 @@ impl PrismaBridge {
         let timeouts = Timeouts {
             invite: INVITE_TIMEOUT,
             capture_dirs,
+            ask: ASK_TIMEOUT,
         };
         Self::start_with(pipe, "0.1.0".into(), retry, timeouts, sink)
     }
@@ -118,6 +190,7 @@ impl PrismaBridge {
             tx,
             status,
             timeouts,
+            game: Mutex::new(None),
         })
     }
 
@@ -136,6 +209,14 @@ impl PrismaBridge {
     /// Repassa início e fim de jogo se o Prisma anunciou `game_events`; senão descarta.
     /// Nunca bloqueia: só põe na fila da thread.
     pub fn signal(&self, s: GameSignal) {
+        {
+            let mut g = self.game.lock().unwrap_or_else(|e| e.into_inner());
+            match &s {
+                GameSignal::Started { pid, .. } => *g = Some(*pid),
+                GameSignal::Stopped { pid } if *g == Some(*pid) => *g = None,
+                GameSignal::Stopped { .. } => {}
+            }
+        }
         if !self.has(cap::GAME_EVENTS) {
             return;
         }
@@ -217,6 +298,110 @@ impl PrismaBridge {
     pub fn save_replay(&self) -> Result<(), PrismaError> {
         self.send(cap::SAVE_REPLAY, Request::SaveReplay)
     }
+
+    /// Manda um pedido que sempre tem resposta e espera por ela; `Reply::Failed` vira erro.
+    fn ask(&self, needed: &str, req: Request) -> Result<Reply, PrismaError> {
+        if !self.has(needed) {
+            return Err(PrismaError::Unavailable);
+        }
+        let (otx, orx) = mpsc::channel();
+        self.tx
+            .send(Cmd::Ask(req, otx))
+            .map_err(|_| PrismaError::Unavailable)?;
+        match orx.recv_timeout(self.timeouts.ask + Duration::from_secs(1)) {
+            Ok(r) => r,
+            Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
+            Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
+        }
+    }
+
+    fn game_pid(&self) -> Result<u32, PrismaError> {
+        self.game
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .ok_or(PrismaError::NoGame)
+    }
+
+    /// O que dá para mudar daqui, com energia e perfis do controle já perguntados ao Prisma.
+    /// Uma pergunta que falha só tira aquela parte da barra.
+    pub fn options(&self) -> PrismaOptions {
+        let power = match self.ask(cap::POWER_PLAN, Request::PowerPlans) {
+            Ok(Reply::PowerPlans {
+                plans,
+                active,
+                fixed,
+                ..
+            }) => Some(PowerOptions {
+                plans: plans
+                    .into_iter()
+                    .map(|p| PowerPlanView {
+                        id: p.id,
+                        name: p.name,
+                    })
+                    .collect(),
+                active,
+                fixed,
+            }),
+            _ => None,
+        };
+        let pad = match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles) {
+            Ok(Reply::PadProfiles {
+                profiles,
+                active,
+                mapping,
+                ..
+            }) => Some(PadOptions {
+                profiles,
+                active,
+                mapping,
+            }),
+            _ => None,
+        };
+        PrismaOptions {
+            meter_view: self.has(cap::METER_VIEW),
+            hdr: self.has(cap::HDR),
+            volume: self.has(cap::SOUND_VOLUME),
+            fullscreen: self.has(cap::FULLSCREEN),
+            power,
+            pad,
+            game_running: self.game_pid().is_ok(),
+        }
+    }
+
+    pub fn set(&self, s: PrismaSet) -> Result<PrismaSetReply, PrismaError> {
+        let (needed, req) = match s {
+            PrismaSet::MeterView(view) => (cap::METER_VIEW, Request::MeterView { view }),
+            PrismaSet::Hdr(on) => (cap::HDR, Request::Hdr { on: Some(on) }),
+            PrismaSet::PowerPlan(id) => (cap::POWER_PLAN, Request::SetPowerPlan { id }),
+            PrismaSet::PadProfile(name) => {
+                (cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })
+            }
+            PrismaSet::Volume(level) => (
+                cap::SOUND_VOLUME,
+                Request::Volume {
+                    pid: self.game_pid()?,
+                    change: VolumeChange::Set(level.min(100)),
+                },
+            ),
+            PrismaSet::Fullscreen => (
+                cap::FULLSCREEN,
+                Request::Fullscreen {
+                    pid: self.game_pid()?,
+                },
+            ),
+        };
+        Ok(match self.ask(needed, req)? {
+            Reply::Toggled { on } => PrismaSetReply {
+                on: Some(on),
+                level: None,
+            },
+            Reply::Volume { level, muted } => PrismaSetReply {
+                on: Some(!muted),
+                level: Some(level),
+            },
+            _ => PrismaSetReply::default(),
+        })
+    }
 }
 
 /// Grava o status novo e emite `PrismaChanged` se ele mudou.
@@ -248,6 +433,9 @@ fn refuse(cmd: Cmd) {
             let _ = reply.send(Err(PrismaError::Unavailable));
         }
         Cmd::CaptureDirs(reply) => {
+            let _ = reply.send(Err(PrismaError::Unavailable));
+        }
+        Cmd::Ask(_, reply) => {
             let _ = reply.send(Err(PrismaError::Unavailable));
         }
         Cmd::Send(_) => {}
@@ -332,7 +520,6 @@ fn serve_connection(
     timeouts: Timeouts,
     rx: &mpsc::Receiver<Cmd>,
 ) -> bool {
-    use prisma_link::Reply;
     use std::io::ErrorKind;
     use std::time::Instant;
 
@@ -390,6 +577,29 @@ fn serve_connection(
                     // inesperada (o Prisma responde na hora, não há o que esperar).
                     Ok(_) => {
                         let _ = reply.send(Err(PrismaError::Failed("unexpected reply".into())));
+                    }
+                    // Sem resposta no prazo: larga a conexão, como no convite.
+                    Err(e) if e.kind() == ErrorKind::TimedOut => {
+                        let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                        return true;
+                    }
+                    Err(_) => {
+                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        return true;
+                    }
+                }
+            }
+            Ok(Cmd::Ask(req, reply)) => {
+                if client.send(&req).is_err() {
+                    let _ = reply.send(Err(PrismaError::Unavailable));
+                    return true;
+                }
+                match client.recv_timeout(timeouts.ask) {
+                    Ok(Reply::Failed { reason, .. }) => {
+                        let _ = reply.send(Err(PrismaError::Failed(reason)));
+                    }
+                    Ok(r) => {
+                        let _ = reply.send(Ok(r));
                     }
                     // Sem resposta no prazo: larga a conexão, como no convite.
                     Err(e) if e.kind() == ErrorKind::TimedOut => {
@@ -492,6 +702,7 @@ mod tests {
             Timeouts {
                 invite: invite_timeout,
                 capture_dirs: capture_timeout,
+                ask: capture_timeout,
             },
             sink,
         );
@@ -727,6 +938,70 @@ mod tests {
             ))
         );
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::CaptureDirs);
+    }
+
+    #[test]
+    fn options_and_set_round_trip() {
+        let caps = ["power.plan", "controllers.mapping", "hdr", "sound.volume", "game_events"];
+        let (name, rx) = spawn_server(&caps, |req| match req {
+            Request::PowerPlans => Some(Reply::PowerPlans {
+                plans: vec![prisma_link::PowerPlan {
+                    id: "a".into(),
+                    name: "Equilibrado".into(),
+                }],
+                active: "a".into(),
+                fixed: String::new(),
+                auto: true,
+            }),
+            Request::PadProfiles => Some(Reply::Failed {
+                code: "busy".into(),
+                reason: "ocupado".into(),
+            }),
+            Request::Hdr { .. } => Some(Reply::Toggled { on: true }),
+            Request::Volume { .. } => Some(Reply::Volume {
+                level: 40,
+                muted: false,
+            }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let o = b.options();
+        assert_eq!(o.power.unwrap().plans[0].name, "Equilibrado");
+        // Pergunta que falha só some da barra.
+        assert_eq!(o.pad, None);
+        assert!(o.hdr && o.volume && !o.fullscreen && !o.game_running);
+
+        assert_eq!(
+            b.set(PrismaSet::Hdr(true)),
+            Ok(PrismaSetReply {
+                on: Some(true),
+                level: None
+            })
+        );
+        // Volume sem jogo aberto nem chega ao Prisma.
+        assert_eq!(b.set(PrismaSet::Volume(40)), Err(PrismaError::NoGame));
+        b.signal(GameSignal::Started {
+            pid: 77,
+            exe: PathBuf::from("jogo.exe"),
+            name: "Jogo".into(),
+        });
+        assert_eq!(b.set(PrismaSet::Volume(140)).unwrap().level, Some(40));
+        let sent: Vec<Request> = rx.try_iter().collect();
+        assert!(sent.contains(&Request::Volume {
+            pid: 77,
+            change: VolumeChange::Set(100)
+        }));
+        b.signal(GameSignal::Stopped { pid: 77 });
+        assert!(!b.options().game_running);
+    }
+
+    #[test]
+    fn set_parses_from_the_interface() {
+        let s: PrismaSet = serde_json::from_str(r#"{"key":"meter_view","value":"compact"}"#).unwrap();
+        assert_eq!(s, PrismaSet::MeterView(MeterView::Compact));
+        let s: PrismaSet = serde_json::from_str(r#"{"key":"fullscreen"}"#).unwrap();
+        assert_eq!(s, PrismaSet::Fullscreen);
     }
 
     #[test]

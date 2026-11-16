@@ -162,7 +162,35 @@ export type PrismaPage =
   | "sound"
   | "hdr"
   | "nvidia"
-  | "capture";
+  | "capture"
+  | "controllers";
+
+/** O que a barra do Prisma deixa mudar daqui (`prisma_options`). */
+export interface PrismaOptions {
+  meterView: boolean;
+  hdr: boolean;
+  volume: boolean;
+  fullscreen: boolean;
+  power: { plans: { id: string; name: string }[]; active: string; fixed: string } | null;
+  pad: { profiles: string[]; active: string; mapping: boolean } | null;
+  gameRunning: boolean;
+}
+
+export type MeterView = "off" | "compact" | "full";
+
+/** Uma mudança da barra do Prisma (serde: tag `key`, conteúdo `value`). */
+export type PrismaSet =
+  | { key: "meter_view"; value: MeterView }
+  | { key: "hdr"; value: boolean }
+  | { key: "power_plan"; value: string }
+  | { key: "pad_profile"; value: string }
+  | { key: "volume"; value: number }
+  | { key: "fullscreen" };
+
+export interface PrismaSetReply {
+  on: boolean | null;
+  level: number | null;
+}
 
 /** Evento `core-event` (serde: tag "type", camelCase). */
 export type CoreEvent =

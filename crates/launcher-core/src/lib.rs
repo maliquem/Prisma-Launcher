@@ -113,6 +113,7 @@ impl CoreError {
             CoreError::Credentials(_) => "credentials",
             CoreError::Prisma(PrismaError::Unavailable) => "prisma_unavailable",
             CoreError::Prisma(PrismaError::Failed(_)) => "prisma_failed",
+            CoreError::Prisma(PrismaError::NoGame) => "prisma_no_game",
         }
     }
 
@@ -1307,6 +1308,15 @@ impl Core {
 
     pub fn prisma_save_replay(&self) -> Result<(), CoreError> {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
+    }
+
+    /// Opções da barra do Prisma; pergunta energia e perfis (até 10 s cada: chame fora da interface).
+    pub fn prisma_options(&self) -> Result<prisma::PrismaOptions, CoreError> {
+        Ok(self.bridge()?.options())
+    }
+
+    pub fn prisma_set(&self, s: prisma::PrismaSet) -> Result<prisma::PrismaSetReply, CoreError> {
+        self.bridge()?.set(s).map_err(CoreError::Prisma)
     }
 
     /// Abre a página de downloads do Prisma.

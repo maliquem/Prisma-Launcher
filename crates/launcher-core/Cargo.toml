@@ -19,7 +19,7 @@ reqwest = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 image = { workspace = true }
 sysinfo = { workspace = true }
-prisma-link = { git = "https://github.com/maliquem/Prisma", tag = "v0.16.0" }
+prisma-link = { git = "https://github.com/maliquem/Prisma", tag = "v1.0.0" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

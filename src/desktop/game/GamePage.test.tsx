@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameDetail, GameSummary, PrismaInvite, PrismaStatus } from "../../data/types";
+import type { GameDetail, GameSummary, PrismaInvite, PrismaOptions, PrismaStatus } from "../../data/types";
 import { resetActivity, updateActivity } from "../../data/activity";
 import { setLang } from "../../data/i18n";
 import { resetLaunches } from "../grid/useLaunch";
@@ -9,6 +9,7 @@ import { resetLaunches } from "../grid/useLaunch";
 const store = new Map<string, string>();
 let detail: GameDetail;
 let prisma: PrismaStatus;
+let options: PrismaOptions;
 let launchImpl: () => Promise<void>;
 let inviteImpl: () => Promise<PrismaInvite>;
 
@@ -29,6 +30,8 @@ vi.mock("../../data/api", () => ({
   prismaOpenPage: vi.fn(async () => {}),
   prismaSaveReplay: vi.fn(async () => {}),
   prismaShareInvite: vi.fn(() => inviteImpl()),
+  prismaOptions: vi.fn(async () => options),
+  prismaSet: vi.fn(async () => ({ on: true, level: null })),
 }));
 
 vi.mock("../../data/assets", () => ({
@@ -95,6 +98,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   detail = makeDetail();
   prisma = { installed: true, connected: true, appVersion: "0.16", caps: [] };
+  options = {
+    meterView: false,
+    hdr: false,
+    volume: false,
+    fullscreen: false,
+    power: null,
+    pad: null,
+    gameRunning: false,
+  };
   launchImpl = async () => {};
   inviteImpl = async () => ({ code: "ABC-123", link: "https://prisma.example/i/abc" });
 });
@@ -241,25 +253,45 @@ describe("GamePage: barra do Prisma", () => {
     expect(screen.queryByTestId("prisma-bar")).toBeNull();
   });
 
-  it("mostra só os botões das capacidades anunciadas", async () => {
-    prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["page.meter", "save_replay"] };
+  it("sete itens na ordem; o menu abre logo abaixo, sem diálogo", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.0", caps: ["meter.view", "power.plan", "save_replay"] };
+    options = {
+      ...options,
+      meterView: true,
+      power: { plans: [{ id: "a", name: "Equilibrado" }], active: "a", fixed: "" },
+    };
     renderPage();
-    expect(await screen.findByRole("button", { name: /MEDIDOR/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /REPLAY/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /COMPARTILHAR/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /PERFIL/ })).toBeNull();
+    const bar = await screen.findByTestId("prisma-bar");
+    const names = within(bar)
+      .getAllByRole("button")
+      .concat(within(bar).getAllByRole("switch"))
+      .map((b) => b.textContent);
+    expect(names).toEqual(["MEDIDOR", "CONTROLE", "SOM", "COMPARTILHAR", "REPLAY", "FULLSCREENIZER", "OTIMIZAR"]);
+    expect(within(bar).getByRole("switch", { name: "OTIMIZAR" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: /MEDIDOR/ }));
-    expect(api.prismaOpenPage).toHaveBeenCalledWith("meter");
-    fireEvent.click(screen.getByRole("button", { name: /REPLAY/ }));
-    expect(api.prismaSaveReplay).toHaveBeenCalled();
+    fireEvent.click(within(bar).getByRole("button", { name: /MEDIDOR/ }));
+    const menu = await screen.findByRole("dialog", { name: "MEDIDOR" });
+    expect(menu.closest(".chip-anchor")).not.toBeNull();
+    fireEvent.click(within(menu).getByRole("switch", { name: "Medidor ligado" }));
+    expect(api.prismaSet).toHaveBeenCalledWith({ key: "meter_view", value: "compact" });
+    await within(menu).findByRole("option", { name: "Equilibrado" });
+    fireEvent.change(within(menu).getByRole("combobox", { name: "Energia" }), { target: { value: "a" } });
+    expect(api.prismaSet).toHaveBeenCalledWith({ key: "power_plan", value: "a" });
+    // O que o Prisma ainda não tem fica desligado.
+    expect(within(menu).getByRole("switch", { name: "Auto HDR" })).toBeDisabled();
+
+    fireEvent.click(within(bar).getByRole("button", { name: /REPLAY/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "MEDIDOR" })).toBeNull());
+    fireEvent.click(await screen.findByRole("button", { name: "Salvar replay" }));
+    await waitFor(() => expect(api.prismaSaveReplay).toHaveBeenCalled());
   });
 
-  it("perfil abre game_profile", async () => {
-    prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["page.game_profile"] };
+  it("Controle: Novo perfil abre a tela Controles do Prisma", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.0", caps: ["page.controllers"] };
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /PERFIL/ }));
-    expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile");
+    fireEvent.click(await screen.findByRole("button", { name: /CONTROLE/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Novo perfil" }));
+    expect(api.prismaOpenPage).toHaveBeenCalledWith("controllers");
   });
 });
 
@@ -268,11 +300,16 @@ describe("GamePage: convite", () => {
     prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["share_invite"] };
   });
 
+  async function openInvite() {
+    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar convite" }));
+  }
+
   it("mostra o código e o link, com botão de copiar", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    await openInvite();
     expect(await screen.findByText("ABC-123")).toBeInTheDocument();
     expect(screen.getByText("https://prisma.example/i/abc")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "COPIAR Link" }));
@@ -286,7 +323,7 @@ describe("GamePage: convite", () => {
       value: { writeText: vi.fn(async () => Promise.reject(new Error("no"))) },
     });
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    await openInvite();
     fireEvent.click(await screen.findByRole("button", { name: "COPIAR Código" }));
     expect(await screen.findByText("Não foi possível copiar.")).toBeInTheDocument();
   });
@@ -294,18 +331,17 @@ describe("GamePage: convite", () => {
   it("prisma_failed mostra o motivo traduzido", async () => {
     inviteImpl = () => Promise.reject({ code: "prisma_failed", params: { reason: "timeout" } });
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    await openInvite();
     expect(await screen.findByText("O Prisma falhou: timeout")).toBeInTheDocument();
   });
 
   it("pode ser fechado durante a espera", async () => {
     inviteImpl = () => new Promise<PrismaInvite>(() => {});
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await openInvite();
     expect(screen.getByText(/Gerando o convite/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText(/Gerando o convite/)).toBeNull());
   });
 });
 

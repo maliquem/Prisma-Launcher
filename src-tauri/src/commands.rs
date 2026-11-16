@@ -5,7 +5,7 @@ use launcher_core::achievements::AchievementsView;
 use launcher_core::captures::Capture;
 use launcher_core::library::{Collection, SmartList};
 use launcher_core::metadata::Candidate;
-use launcher_core::prisma::PrismaStatus;
+use launcher_core::prisma::{PrismaOptions, PrismaSet, PrismaSetReply, PrismaStatus};
 use launcher_core::{CoreError, GameDetail, Page};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -358,6 +358,7 @@ fn parse_page(name: &str) -> Result<Page, CoreError> {
         "hdr" => Ok(Page::Hdr),
         "nvidia" => Ok(Page::Nvidia),
         "capture" => Ok(Page::Capture),
+        "controllers" => Ok(Page::Controllers),
         other => Err(CoreError::InvalidArgument(format!(
             "unknown prisma page: {other}"
         ))),
@@ -395,6 +396,24 @@ pub async fn prisma_save_replay(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_save_replay()?)
 }
 
+/// Pergunta energia e perfis ao Prisma (até 10 s cada), por isso roda fora do executor async.
+#[tauri::command]
+pub async fn prisma_options(state: State<'_, AppState>) -> CmdResult<PrismaOptions> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.prisma_options())
+        .await
+        .map_err(join_error)??)
+}
+
+/// Uma mudança da barra do Prisma; o HDR pode levar uns segundos.
+#[tauri::command]
+pub async fn prisma_set(state: State<'_, AppState>, change: PrismaSet) -> CmdResult<PrismaSetReply> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.prisma_set(change))
+        .await
+        .map_err(join_error)??)
+}
+
 #[tauri::command]
 pub async fn prisma_learn_more(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_learn_more()?)
@@ -415,7 +434,7 @@ mod tests {
         assert!(matches!(parse_page("hdr"), Ok(Page::Hdr)));
         assert!(matches!(parse_page("nvidia"), Ok(Page::Nvidia)));
         assert!(matches!(parse_page("capture"), Ok(Page::Capture)));
-        assert!(parse_page("controllers").is_err());
+        assert!(matches!(parse_page("controllers"), Ok(Page::Controllers)));
         let e = parse_page("x").unwrap_err();
         assert_eq!(e.code(), "invalid_argument");
     }

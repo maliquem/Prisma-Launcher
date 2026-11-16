@@ -42,6 +42,10 @@ export const useCaptures = (id: number | null) =>
 export const usePrisma = () =>
   useQuery({ queryKey: keys.prisma, queryFn: api.prismaStatus });
 
+/** Opções da barra do Prisma; só pergunta conectado (cada pergunta pode levar alguns segundos). */
+export const usePrismaOptions = (enabled: boolean) =>
+  useQuery({ queryKey: keys.prismaOptions, queryFn: () => api.prismaOptions(), enabled });
+
 export const useTags = () =>
   useQuery({ queryKey: keys.tags, queryFn: api.listTags });
 

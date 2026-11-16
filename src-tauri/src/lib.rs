@@ -139,6 +139,8 @@ pub fn run() {
             commands::prisma_open_page,
             commands::prisma_share_invite,
             commands::prisma_save_replay,
+            commands::prisma_options,
+            commands::prisma_set,
             commands::prisma_learn_more,
             commands::get_achievements,
             commands::refresh_achievements,

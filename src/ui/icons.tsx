@@ -52,9 +52,30 @@ export const ReplayIcon = () => (
     <path d="M7 1L5 3l2 2" />
   </Svg>
 );
-export const ProfileIcon = () => (
+export const PadIcon = () => (
   <Svg>
-    <circle cx="8" cy="5.5" r="2.5" />
-    <path d="M3 14c.5-3 2.5-4 5-4s4.5 1 5 4" />
+    <path d="M4.5 4.5h7a3 3 0 012.9 3.6l-.6 3a1.8 1.8 0 01-3.1.8L9.6 10.5H6.4l-1.1 1.4a1.8 1.8 0 01-3.1-.8l-.6-3A3 3 0 014.5 4.5z" />
+    <path d="M5 7v2M4 8h2" />
+  </Svg>
+);
+export const SoundIcon = () => (
+  <Svg>
+    <path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z" />
+    <path d="M11 5.5a3.5 3.5 0 010 5M12.8 3.8a6 6 0 010 8.4" />
+  </Svg>
+);
+export const FullscreenIcon = () => (
+  <Svg>
+    <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+  </Svg>
+);
+export const BoltIcon = () => (
+  <Svg>
+    <path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z" />
+  </Svg>
+);
+export const ChevronIcon = () => (
+  <Svg size={10}>
+    <path d="M4 6l4 4 4-4" />
   </Svg>
 );
