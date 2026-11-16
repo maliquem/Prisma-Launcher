@@ -1,6 +1,8 @@
 //! Parte social do launcher (Plano 10): amigos, presença, mensagens e voz, sobre o iroh.
 
+pub mod code;
 pub mod identity;
+pub mod link;
 pub mod store;
 
 pub use identity::Identity;

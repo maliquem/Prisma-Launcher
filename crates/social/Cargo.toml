@@ -9,6 +9,7 @@ iroh = { version = "1.4.1", default-features = false, features = ["tls-ring", "p
 iroh-dns = { version = "1.4.1", default-features = false }
 data-encoding = "2"
 url = "2"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 blake3 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
