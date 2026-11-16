@@ -1,31 +1,18 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import type { GameDetail } from "../../data/types";
+import type { GameDetail, GameEdit } from "../../data/types";
+import { makeEdit } from "../../desktop/edit/game/fixture";
 
 let detail: GameDetail;
+let edit: GameEdit;
 vi.mock("../../data/api", () => ({
   getGame: vi.fn(async () => detail),
   listGames: vi.fn(async () => []),
   listTags: vi.fn(async () => ["rpg", "coop"]),
   listCollections: vi.fn(async () => [{ id: 3, name: "Clássicos", gameCount: 0 }]),
   setOverride: vi.fn(async () => {}),
-  getGameEdit: vi.fn(async () => ({
-    general: {
-      name: { source: "Breath of Fire IV", edited: null },
-      sortName: { source: null, edited: null },
-      releaseDate: { source: "2000-04-27", edited: null },
-      description: { source: "Um RPG.", edited: null },
-      terms: { developers: { source: ["Capcom"], edited: null } },
-      userScore: { source: null, edited: null },
-      criticScore: { source: null, edited: null },
-      criticSource: null,
-      communityScore: { source: null, edited: null },
-      tags: [],
-      collections: [],
-    },
-    advanced: { version: { source: null, edited: null }, notes: { source: null, edited: null } },
-  })),
+  getGameEdit: vi.fn(async () => edit),
   saveGameEdit: vi.fn(async () => {}),
   setHidden: vi.fn(async () => {}),
   setFavorite: vi.fn(async () => {}),
@@ -40,6 +27,13 @@ import { setLang } from "../../data/i18n";
 import { ToastProvider } from "../../ui/Toast";
 import { FocusProvider } from "../focus/Focus";
 import { Edit } from "./Edit";
+
+/** Abre a linha, aperta as teclas na ordem e OK. */
+async function type(label: string, keys: string[]) {
+  fireEvent.click(await row(label));
+  const kb = await waitFor(() => document.querySelector<HTMLElement>(".tv-kb")!);
+  for (const k of [...keys, "OK"]) fireEvent.click([...kb.querySelectorAll("button")].find((b) => b.textContent === k)!);
+}
 
 const row = async (label: string) => (await screen.findByText(label)).closest<HTMLElement>("[data-f]")!;
 
@@ -60,6 +54,8 @@ function mount(onBack = vi.fn()) {
 beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
+  edit = makeEdit();
+  edit.general.terms.developers = { source: ["Capcom"], edited: null };
   detail = {
     id: 7,
     name: "Breath of Fire IV",
@@ -87,37 +83,53 @@ beforeEach(() => {
 });
 
 describe("Edit (tela cheia)", () => {
-  test("editar nome chama setOverride(id,'name',v)", async () => {
+  test("nenhuma chave de tradução aparece crua", async () => {
     mount();
-    fireEvent.click(await row("Nome"));
-    const kb = await waitFor(() => document.querySelector<HTMLElement>(".tv-kb")!);
-    const key = (label: string) => [...kb.querySelectorAll("button")].find((b) => b.textContent === label)!;
-    fireEvent.click(key("apagar"));
-    fireEvent.click(key("OK"));
-    await waitFor(() => expect(api.setOverride).toHaveBeenCalledWith(7, "name", "Breath of Fire I"));
+    await row("Desenvolvedoras");
+    expect(document.body.textContent).not.toMatch(/(edit|gameEdit|tv).[a-zA-Z]/);
+  });
+
+  test("editar o nome grava pelo patch", async () => {
+    mount();
+    await type("Nome", ["apagar"]);
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(7, { name: "Hollow Tide Ed" }));
+  });
+
+  test("plataforma é um termo e mostra o valor", async () => {
+    mount();
+    expect((await row("Plataforma")).textContent).toContain("PC");
   });
 
   test("editar a desenvolvedora grava a lista pelos termos", async () => {
     mount();
-    fireEvent.click(await row("Desenvolvedora"));
-    const kb = await waitFor(() => document.querySelector<HTMLElement>(".tv-kb")!);
-    const key = (label: string) => [...kb.querySelectorAll("button")].find((b) => b.textContent === label)!;
-    fireEvent.click(key(","));
-    fireEvent.click(key("X"));
-    fireEvent.click(key("OK"));
-    await waitFor(() =>
-      expect(api.saveGameEdit).toHaveBeenCalledWith(7, { terms: { developers: ["Capcom", "x"] } }),
-    );
+    await type("Desenvolvedoras", [",", "X"]);
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(7, { terms: { developers: ["Capcom", "x"] } }));
   });
 
   test("apagar a descrição volta ao original", async () => {
     mount();
-    fireEvent.click(await row("Descrição"));
-    const kb = await waitFor(() => document.querySelector<HTMLElement>(".tv-kb")!);
-    const del = [...kb.querySelectorAll("button")].find((b) => b.textContent === "apagar")!;
-    for (let i = 0; i < 7; i++) fireEvent.click(del);
-    fireEvent.click([...kb.querySelectorAll("button")].find((b) => b.textContent === "OK")!);
+    await type("Descrição", Array(7).fill("apagar"));
     await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(7, { description: null }));
+  });
+
+  test("nota da crítica vira número", async () => {
+    mount();
+    await type("Nota da crítica", ["apagar", "apagar", "8", "0"]);
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(7, { criticScore: 80 }));
+  });
+
+  test("tempo de jogo em h:mm", async () => {
+    mount();
+    await type("Tempo de jogo", ["apagar", "apagar", "apagar", "apagar", "1", "2", ":", "3", "0"]);
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(7, { playtimeSecs: 45000 }));
+  });
+
+  test("adicionar link pede nome e endereço", async () => {
+    mount();
+    await type("Adicionar link", ["W", "I", "K", "I"]);
+    const kb = await waitFor(() => document.querySelector<HTMLElement>(".tv-kb")!);
+    for (const k of ["A", "OK"]) fireEvent.click([...kb.querySelectorAll("button")].find((b) => b.textContent === k)!);
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(7, { links: [{ name: "wiki", url: "a" }] }));
   });
 
   test("marcar coleção chama addToCollection", async () => {

@@ -994,14 +994,15 @@
   letter-spacing: -0.02em;
   margin: 0;
 }
+/* Folga lateral (48px) para a linha focada crescer e brilhar sem ser aparada pela rolagem. */
 .tv-rbody {
   position: absolute;
   top: 210px;
   bottom: 0;
-  left: 96px;
-  width: 1100px;
+  left: 48px;
+  width: 1196px;
   overflow: hidden;
-  padding: 24px 0 140px;
+  padding: 24px 48px 140px;
 }
 .tv-sec {
   margin-bottom: 48px;

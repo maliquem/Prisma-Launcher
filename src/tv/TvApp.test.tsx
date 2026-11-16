@@ -31,6 +31,7 @@ let games = [summary(1, "Alpha"), summary(2, "Beta")];
 
 vi.mock("../data/api", () => ({
   listGames: vi.fn(async () => games),
+  getGameEdit: vi.fn(async () => (await import("../desktop/edit/game/fixture")).makeEdit()),
   getGame: vi.fn(async (id: number) => ({ ...games[id - 1], text: {}, art: {}, sessionCount: 0, overrides: {} })),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
   getCaptures: vi.fn(async () => []),
