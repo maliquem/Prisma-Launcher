@@ -17,7 +17,7 @@ use crate::identity::Identity;
 use crate::link::FriendLink;
 use crate::node::{Gate, Node, NodeConfig, RelayChoice};
 use crate::proto::{Frame, InviteBody, Status};
-use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Message, MsgKind, Store, direct_conv_id};
+use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Message, MessageRow, MsgKind, Store, direct_conv_id};
 
 /// Quantos pedidos de amizade esperando resposta cabem de uma vez.
 pub const MAX_PENDING_REQUESTS: usize = 20;
@@ -74,6 +74,8 @@ struct State {
     last_typing: HashMap<String, i64>,
     /// Convites de grupo recebidos, esperando a resposta (só em memória: quem convidou pode mandar de novo).
     group_invites: HashMap<String, GroupInviteIn>,
+    /// Convite de jogo esperando o link do Prisma: (conversa, mensagem local).
+    pending_invite: Option<(String, String)>,
     /// Convites de grupo que mandei: a resposta do convidado ainda não está na lista.
     sent_invites: HashSet<(String, EndpointId)>,
 }
@@ -94,6 +96,16 @@ pub struct Social {
     relay: RelayChoice,
     state: Mutex<State>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
+    prisma: Mutex<Option<Arc<dyn PrismaInvites>>>,
+}
+
+/// O Prisma visto pelo chat: o Tauri liga na ponte que já existe.
+#[async_trait::async_trait]
+pub trait PrismaInvites: Send + Sync {
+    /// Pede um convite agora e devolve o link.
+    async fn invite_now(&self) -> Result<String, String>;
+    /// Arma o convite do jogo; o link chega depois por `invite_link_arrived`.
+    async fn arm_for_game(&self, exe: &str) -> Result<(), String>;
 }
 
 /// O filtro de quem entra: pedido de amizade de qualquer um (com limite), o resto só de amigos.
@@ -173,9 +185,11 @@ impl Social {
                 presence: HashMap::new(),
                 last_typing: HashMap::new(),
                 group_invites: HashMap::new(),
+                pending_invite: None,
                 sent_invites: HashSet::new(),
             }),
             tasks: Mutex::default(),
+            prisma: Mutex::default(),
         });
         let weak = Arc::downgrade(&social);
         let inbox = tokio::spawn(async move {
@@ -863,15 +877,75 @@ impl Social {
         let rcpt: Vec<_> = others.iter().map(|p| (p.to_string(), Delivery::Queued)).collect();
         self.store.insert_message(&m, &rcpt)?;
         self.fire(SocialEvent::Message { conv: m.conv.clone(), id: m.id.clone() });
-        // Tudo entra na fila e sai por ela: a ordem por pessoa fica a do banco.
-        for p in others {
+        self.deliver(others).await;
+        Ok(m)
+    }
+
+    /// Tudo entra na fila e sai por ela: a ordem por pessoa fica a do banco.
+    async fn deliver(self: &Arc<Self>, to: Vec<EndpointId>) {
+        for p in to {
             if self.node.is_connected(&p) {
                 self.flush_queue(p).await;
             } else {
                 self.flush_later(p);
             }
         }
-        Ok(m)
+    }
+
+    // ---------- Convites do Prisma ----------
+
+    pub fn set_prisma(&self, p: Arc<dyn PrismaInvites>) {
+        *self.prisma.lock().unwrap() = Some(p);
+    }
+
+    fn prisma_failed(&self, why: String) -> SocialError {
+        self.fire(SocialEvent::Error { code: "prisma_invite".into() });
+        SocialError::Net(format!("prisma: {why}"))
+    }
+
+    /// Sem jogo: pede o link e manda o cartão. Com jogo (nome, exe): arma o convite e deixa
+    /// um cartão "Preparando convite…" só aqui, até o link chegar.
+    pub async fn invite_prisma(self: &Arc<Self>, conv: &str, game: Option<(String, String)>) -> Result<(), SocialError> {
+        if !self.is_member(conv, &self.node.id()) {
+            return Err(SocialError::NotFound);
+        }
+        let Some(prisma) = self.prisma.lock().unwrap().clone() else {
+            return Err(self.prisma_failed("não instalado".into()));
+        };
+        match game {
+            None => {
+                let link = prisma.invite_now().await.map_err(|e| self.prisma_failed(e))?;
+                self.send_message(conv, String::new(), MsgKind::Invite { link, game: None }).await?;
+            }
+            Some((name, exe)) => {
+                prisma.arm_for_game(&exe).await.map_err(|e| self.prisma_failed(e))?;
+                let me = self.node_id();
+                let m = Message {
+                    id: new_msg_id(&me),
+                    conv: conv.into(),
+                    author: me,
+                    text: String::new(),
+                    at: self.clock.now(),
+                    kind: MsgKind::Invite { link: String::new(), game: Some(name) },
+                };
+                self.store.insert_message(&m, &[])?;
+                self.state.lock().unwrap().pending_invite = Some((m.conv.clone(), m.id.clone()));
+                self.fire(SocialEvent::Message { conv: m.conv, id: m.id });
+            }
+        }
+        Ok(())
+    }
+
+    /// O link do convite de jogo chegou: o cartão local ganha o link e sai para a conversa.
+    pub async fn invite_link_arrived(self: &Arc<Self>, link: String) {
+        let Some((conv, msg_id)) = self.state.lock().unwrap().pending_invite.take() else { return };
+        let others = self.others_in(&conv);
+        let peers: Vec<String> = others.iter().map(|p| p.to_string()).collect();
+        if self.store.attach_invite(&msg_id, &link, &peers).is_err() {
+            return;
+        }
+        self.fire(SocialEvent::InviteReady { conv, msg_id });
+        self.deliver(others).await;
     }
 
     pub fn messages(
@@ -879,7 +953,7 @@ impl Social {
         conv: &str,
         before: Option<i64>,
         limit: usize,
-    ) -> Result<Vec<(Message, Vec<(String, Delivery)>)>, SocialError> {
+    ) -> Result<Vec<MessageRow>, SocialError> {
         Ok(self.store.messages(conv, before, limit)?)
     }
 }

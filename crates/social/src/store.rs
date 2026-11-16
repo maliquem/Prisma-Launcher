@@ -58,6 +58,9 @@ pub enum MsgKind {
     Invite { link: String, game: Option<String> },
 }
 
+/// A mensagem com a entrega de cada destinatário.
+pub type MessageRow = (Message, Vec<(String, Delivery)>);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
@@ -238,7 +241,7 @@ impl Store {
         conv: &str,
         before: Option<i64>,
         limit: usize,
-    ) -> Result<Vec<(Message, Vec<(String, Delivery)>)>, DbError> {
+    ) -> Result<Vec<MessageRow>, DbError> {
         self.db.with(|c| {
             let mut msgs: Vec<Message> = c
                 .prepare(&format!(
@@ -268,6 +271,20 @@ impl Store {
             ))?
             .query_map([peer], message_row)?
             .collect()
+        })
+    }
+
+    /// Dá o link ao cartão de convite local e põe os destinatários na fila.
+    pub fn attach_invite(&self, msg_id: &str, link: &str, recipients: &[String]) -> Result<(), DbError> {
+        self.db.with(|c| {
+            c.execute("UPDATE social_messages SET link = ?2 WHERE id = ?1", params![msg_id, link])?;
+            for peer in recipients {
+                c.execute(
+                    "INSERT OR IGNORE INTO social_delivery (msg_id, peer, state) VALUES (?1, ?2, 'queued')",
+                    params![msg_id, peer],
+                )?;
+            }
+            Ok(())
         })
     }
 

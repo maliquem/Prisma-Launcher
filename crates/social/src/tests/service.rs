@@ -379,3 +379,75 @@ async fn only_owner_removes() {
     assert!(b.social.remove_from_group(&g, &c.id()).await.is_err());
     assert_eq!(a.social.store().conversation(&g).unwrap().unwrap().members.len(), 3);
 }
+
+struct FakePrisma {
+    fail: bool,
+    armed: Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl crate::service::PrismaInvites for FakePrisma {
+    async fn invite_now(&self) -> Result<String, String> {
+        if self.fail { Err("sem Prisma".into()) } else { Ok("prisma://convite/agora".into()) }
+    }
+    async fn arm_for_game(&self, exe: &str) -> Result<(), String> {
+        if self.fail {
+            return Err("sem Prisma".into());
+        }
+        self.armed.lock().unwrap().push(exe.into());
+        Ok(())
+    }
+}
+
+fn fake(fail: bool) -> Arc<FakePrisma> {
+    Arc::new(FakePrisma { fail, armed: Mutex::new(Vec::new()) })
+}
+
+fn invite_in(p: &Peer, conv: &str) -> Option<(String, Option<String>)> {
+    p.social.messages(conv, None, 10).unwrap().into_iter().find_map(|(m, _)| match m.kind {
+        crate::store::MsgKind::Invite { link, game } => Some((link, game)),
+        _ => None,
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invite_without_game_sends_card() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    a.social.set_prisma(fake(false));
+    a.social.invite_prisma(&conv, None).await.unwrap();
+    until("cartão chega", || invite_in(&b, &conv).is_some()).await;
+    assert_eq!(invite_in(&b, &conv), Some(("prisma://convite/agora".into(), None)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invite_with_game_waits_for_link() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    let p = fake(false);
+    a.social.set_prisma(p.clone());
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "hades.exe".into()))).await.unwrap();
+    assert_eq!(*p.armed.lock().unwrap(), vec!["hades.exe".to_string()]);
+    assert_eq!(invite_in(&a, &conv), Some((String::new(), Some("Hades II".into()))));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(invite_in(&b, &conv).is_none());
+    a.social.invite_link_arrived("prisma://convite/jogo".into()).await;
+    until("cartão chega", || invite_in(&b, &conv).is_some()).await;
+    assert_eq!(invite_in(&b, &conv), Some(("prisma://convite/jogo".into(), Some("Hades II".into()))));
+    assert!(a.saw(|e| matches!(e, SocialEvent::InviteReady { .. })));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn prisma_failure_emits_error() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    a.social.set_prisma(fake(true));
+    assert!(a.social.invite_prisma(&conv, None).await.is_err());
+    assert!(a.saw(|e| matches!(e, SocialEvent::Error { code } if code == "prisma_invite")));
+}
