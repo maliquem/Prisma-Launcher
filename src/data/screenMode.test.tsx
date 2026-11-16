@@ -57,4 +57,29 @@ describe("modo de tela", () => {
     expect(win.setFullscreen).toHaveBeenLastCalledWith(false);
     expect(sm.mode).toBe("desktop");
   });
+
+  test("com animação, o hexágono cobre a troca e a tela muda no meio dele", async () => {
+    api.getSetting.mockResolvedValue(null);
+    const animate = vi.fn(() => ({ cancel() {} }));
+    Element.prototype.animate = animate as unknown as Element["animate"];
+    try {
+      mount();
+      void sm.enter();
+      await waitFor(() => expect(document.querySelector(".lm[data-kind=enter]")).not.toBeNull());
+      expect(sm.mode).toBe("desktop");
+      await waitFor(() => expect(sm.mode).toBe("tv"), { timeout: 3000 });
+      expect(animate).toHaveBeenCalled();
+      await waitFor(() => expect(document.querySelector(".lm")).toBeNull(), { timeout: 3000 });
+    } finally {
+      delete (Element.prototype as { animate?: unknown }).animate;
+    }
+  });
+
+  test("com as transições desligadas a troca é direta, sem o hexágono", async () => {
+    api.getSetting.mockImplementation(async (k) => (k === "ui.anim_transitions" ? "false" : null));
+    mount();
+    await act(async () => sm.enter());
+    expect(sm.mode).toBe("tv");
+    expect(document.querySelector(".lm")).toBeNull();
+  });
 });

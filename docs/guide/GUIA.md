@@ -70,6 +70,7 @@ O launcher já lê as capturas da Steam, da Barra de Jogo do Windows e do Prisma
 - **Abrir com o Windows**: o launcher abre junto com o Windows. Com **Abrir escondido na bandeja**, ele entra direto na bandeja, sem janela.
 - **Ao fechar a janela**: **Perguntar** (o launcher pergunta o que fazer), **Ir para a bandeja** ou **Fechar o launcher**. Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando.
 - **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
+- **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: o hexágono do Prisma se desenha ao abrir o launcher e ao trocar de tela. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
 - **Procurar atualizações automaticamente**: liga ou desliga a busca diária.
 
 ### Conquistas
@@ -347,6 +348,7 @@ Mostra o estado da conexão com o Prisma e os recursos que ele informou. Veja [O
 - **Ao iniciar o jogo, mandar o launcher para a bandeja**: a janela some da barra de tarefas enquanto você joga, e volta quando o jogo fecha.
 - **Ao fechar a janela**: **Perguntar**, **Ir para a bandeja** ou **Fechar o launcher**. Ao aparecer a pergunta, a opção **Lembrar minha escolha** guarda a resposta. Dá para mudar depois nesta mesma seção.
 - **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
+- **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: o hexágono do Prisma se desenha ao abrir o launcher e ao trocar de tela. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
 - **Abrir com o Windows** e **Abrir escondido na bandeja**.
 - **Procurar atualizações automaticamente** e **Procurar agora**.
 - **PASTA EXTRA DE CAPTURAS**: escolha ou limpe a pasta extra. Veja [Capturas](#capturas).
