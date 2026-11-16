@@ -45,6 +45,9 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
     case "achievementsFinished":
       updateActivity((s) => ({ ...s, achievements: null, achievementsFailed: e.failed }));
       break;
+    case "prismaDownloadProgress":
+      updateActivity((s) => ({ ...s, prismaDownload: { got: e.got, total: e.total } }));
+      break;
     case "capturesUpdated":
       inv(keys.captures(e.gameId));
       break;

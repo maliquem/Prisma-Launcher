@@ -72,6 +72,8 @@ describe("handleCoreEvent: atividade", () => {
     handleCoreEvent(qc, { type: "achievementsProgress", done: 0, total: 3 });
     handleCoreEvent(qc, { type: "achievementsProgress", done: 2, total: 3 });
     expect(getActivity().achievements).toEqual({ done: 2, total: 3 });
+    handleCoreEvent(qc, { type: "prismaDownloadProgress", got: 5, total: 10 });
+    expect(getActivity().prismaDownload).toEqual({ got: 5, total: 10 });
     handleCoreEvent(qc, { type: "achievementsFinished", updated: 1, failed: 1 });
     expect(getActivity().achievements).toBeNull();
     expect(getActivity().achievementsFailed).toBe(1);

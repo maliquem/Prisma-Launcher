@@ -1,4 +1,5 @@
 import { useState } from "react";
+import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useClearCredential, useHasCredential, useSetCredential } from "../../data/queries";
@@ -7,13 +8,33 @@ import { useToast } from "../../ui/Toast";
 
 /** Chaves do cofre (constantes de `sys/credentials.rs`) com o texto do passo a passo. */
 export const CREDENTIALS = [
-  { key: "steamgriddb.key", name: "settings.key.steamgriddb", steps: "settings.key.steamgriddb.steps" },
-  { key: "igdb.client_id", name: "settings.key.igdbId", steps: "settings.key.igdbId.steps" },
-  { key: "igdb.client_secret", name: "settings.key.igdbSecret", steps: "settings.key.igdbSecret.steps" },
-  { key: "steam.web_api_key", name: "settings.key.steamWeb", steps: "settings.key.steamWeb.steps" },
+  {
+    key: "steamgriddb.key",
+    name: "settings.key.steamgriddb",
+    steps: "settings.key.steamgriddb.steps",
+    url: "https://www.steamgriddb.com/profile/preferences/api",
+  },
+  {
+    key: "igdb.client_id",
+    name: "settings.key.igdbId",
+    steps: "settings.key.igdbId.steps",
+    url: "https://dev.twitch.tv/console/apps",
+  },
+  {
+    key: "igdb.client_secret",
+    name: "settings.key.igdbSecret",
+    steps: "settings.key.igdbSecret.steps",
+    url: "https://dev.twitch.tv/console/apps",
+  },
+  {
+    key: "steam.web_api_key",
+    name: "settings.key.steamWeb",
+    steps: "settings.key.steamWeb.steps",
+    url: "https://steamcommunity.com/dev/apikey",
+  },
 ] as const;
 
-function KeyRow({ credKey, name, steps }: { credKey: string; name: string; steps: string }) {
+function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; steps: string; url: string }) {
   const t = useT();
   const toast = useToast();
   const has = useHasCredential(credKey);
@@ -119,7 +140,10 @@ function KeyRow({ credKey, name, steps }: { credKey: string; name: string; steps
       </div>
       <p className="set-hint">
         <span className="mono">{t("settings.key.stepsTitle")}: </span>
-        {t(steps)}
+        {t(steps)}{" "}
+        <button type="button" className="set-link" onClick={() => void api.openExternal(url)}>
+          {t("settings.key.openPage")}
+        </button>
       </p>
     </div>
   );
@@ -134,7 +158,7 @@ export default function Keys() {
       </h2>
       <p className="set-hint">{t("settings.keysIntro")}</p>
       {CREDENTIALS.map((c) => (
-        <KeyRow key={c.key} credKey={c.key} name={c.name} steps={c.steps} />
+        <KeyRow key={c.key} credKey={c.key} name={c.name} steps={c.steps} url={c.url} />
       ))}
     </section>
   );

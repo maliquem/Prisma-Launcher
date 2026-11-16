@@ -194,3 +194,13 @@
   opacity: 0.5;
   cursor: default;
 }
+.set-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  transition: var(--tx-color);
+}
