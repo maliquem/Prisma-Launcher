@@ -1,0 +1,145 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { nearest, pickNext, type Box, type Dir } from "./engine";
+
+export interface FocusApi {
+  focused: HTMLElement | null;
+  setFocus(el: HTMLElement | null | undefined): void;
+  /** `false` quando não há candidato na direção (quem chama faz o tranco). */
+  move(d: Dir): boolean;
+  /** Prende o foco em `root` até chamar a função devolvida, que devolve o foco anterior. */
+  pushLayer(root: HTMLElement): () => void;
+}
+
+const Ctx = createContext<FocusApi | null>(null);
+
+export function useFocus(): FocusApi {
+  const api = useContext(Ctx);
+  if (!api) throw new Error("useFocus fora do FocusProvider");
+  return api;
+}
+
+const box = (el: Element): Box => {
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+};
+const visible = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 || r.height > 0;
+};
+const candidates = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>("[data-f]")].filter((e) => !e.closest("[inert]") && visible(e));
+
+/** Escala do palco (o `Stage` marca `data-stage`), para converter pixels de tela em CSS. */
+function stageScale(el: Element): number {
+  const s = el.closest("[data-stage]");
+  if (!s) return 1;
+  const w = s.getBoundingClientRect().width;
+  return w > 0 ? w / 1920 : 1;
+}
+
+/** Rola os contêineres `[data-sx]`/`[data-sy]` até `el` caber com a margem `data-pad`. */
+export function reveal(el: HTMLElement) {
+  const k = stageScale(el);
+  const r = el.getBoundingClientRect();
+  for (let c = el.parentElement; c; c = c.parentElement) {
+    const sx = c.dataset.sx,
+      sy = c.dataset.sy;
+    if (sx === undefined && sy === undefined) continue;
+    const cr = c.getBoundingClientRect();
+    const p = Number(c.dataset.pad ?? 60) * k;
+    let dx = 0,
+      dy = 0;
+    if (sx !== undefined) {
+      if (r.left < cr.left + p) dx = r.left - cr.left - p;
+      else if (r.right > cr.right - p) dx = r.right - cr.right + p;
+    }
+    if (sy === "center") dy = r.top + r.height / 2 - (cr.top + cr.height / 2);
+    else if (sy !== undefined) {
+      if (r.top < cr.top + p) dy = r.top - cr.top - p;
+      else if (r.bottom > cr.bottom - p) dy = r.bottom - cr.bottom + p;
+    }
+    if (dx || dy) c.scrollBy?.({ left: dx / k, top: dy / k, behavior: "smooth" });
+  }
+}
+
+export function FocusProvider({ children }: { children: ReactNode }) {
+  const base = useRef<HTMLDivElement>(null);
+  const layers = useRef<{ root: HTMLElement; ret: HTMLElement | null }[]>([]);
+  const cur = useRef<HTMLElement | null>(null);
+  const last = useRef<Box | null>(null);
+  const [focused, setFocused] = useState<HTMLElement | null>(null);
+
+  const top = () => layers.current.at(-1)?.root ?? base.current;
+
+  const setFocus = useCallback((el: HTMLElement | null | undefined) => {
+    if (!el || el === cur.current) return;
+    cur.current?.classList.remove("is-f");
+    el.classList.add("is-f");
+    cur.current = el;
+    last.current = box(el);
+    setFocused(el);
+    reveal(el);
+  }, []);
+
+  const move = useCallback(
+    (d: Dir) => {
+      const root = top();
+      if (!root) return false;
+      const all = candidates(root).filter((e) => e !== cur.current);
+      if (!cur.current || !cur.current.isConnected || !root.contains(cur.current)) {
+        setFocus(all[0]);
+        return !!all[0];
+      }
+      const i = pickNext(box(cur.current), all.map(box), d);
+      if (i === null) return false;
+      setFocus(all[i]);
+      return true;
+    },
+    [setFocus],
+  );
+
+  const pushLayer = useCallback(
+    (root: HTMLElement) => {
+      const entry = { root, ret: cur.current };
+      layers.current.push(entry);
+      setFocus(root.querySelector<HTMLElement>("[data-f].on, [data-f]") ?? undefined);
+      return () => {
+        layers.current = layers.current.filter((l) => l !== entry);
+        const back = entry.ret?.isConnected ? entry.ret : top()?.querySelector<HTMLElement>("[data-f]");
+        if (back) {
+          cur.current = null; // força a troca mesmo se for o mesmo elemento
+          setFocus(back);
+        }
+      };
+    },
+    [setFocus],
+  );
+
+  // Se o elemento em foco sair do DOM, o foco vai para o vizinho mais próximo de onde ele estava.
+  useEffect(() => {
+    const root = base.current;
+    if (!root) return;
+    const mo = new MutationObserver(() => {
+      const el = cur.current;
+      if (!el || el.isConnected || !last.current) return;
+      const layer = top();
+      if (!layer) return;
+      const all = candidates(layer);
+      const i = nearest(last.current, all.map(box));
+      cur.current = null;
+      if (i !== null) setFocus(all[i]);
+      else setFocused(null);
+    });
+    mo.observe(root, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [setFocus]);
+
+  const api = useMemo<FocusApi>(() => ({ focused, setFocus, move, pushLayer }), [focused, setFocus, move, pushLayer]);
+  return (
+    <Ctx.Provider value={api}>
+      <div ref={base} className="tv-focus-root">
+        {children}
+      </div>
+    </Ctx.Provider>
+  );
+}
