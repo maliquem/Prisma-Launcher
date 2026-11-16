@@ -8,7 +8,7 @@ import { useCloseRequested } from "../data/window";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
-import EditDialog from "./edit/EditDialog";
+import GameEditDialog from "./edit/game/GameEditDialog";
 import DetailView from "./detail/DetailView";
 import GamePage from "./game/GamePage";
 import GridView from "./grid/GridView";
@@ -92,7 +92,7 @@ function Dialogs({
     <>
       <AnimatePresence>
       {state.edit !== null && (
-        <EditDialog
+        <GameEditDialog
           key={state.edit}
           id={state.edit}
           onClose={() => setState((s) => ({ ...s, edit: null }))}

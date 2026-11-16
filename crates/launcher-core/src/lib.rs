@@ -1582,18 +1582,6 @@ impl Core {
     /// `value = None` remove a edição.
     pub fn set_override(&self, id: i64, key: &str, value: Option<&str>) -> Result<(), CoreError> {
         let key = non_blank(key, "override key")?;
-        // shortcut: o EditDialog antigo ainda grava a plataforma como override; até a tela nova
-        // (Task 22) substituí-lo, ela vai para o termo.
-        if key == "platform" {
-            self.game(id)?;
-            let names: Vec<String> = value.map(|v| vec![v.to_string()]).unwrap_or_default();
-            self.db.with(|c| {
-                library::Terms::set(c, id, library::TermField::Platform, &names)?;
-                let marker = if names.is_empty() { None } else { Some("1") };
-                Games::set_override_in(c, id, "terms.platform", marker)
-            })?;
-            return Ok(());
-        }
         check_override(key, value)?;
         self.game(id)?;
         Games::set_override(&self.db, id, key, value)?;

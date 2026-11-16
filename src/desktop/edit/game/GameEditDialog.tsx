@@ -1,0 +1,205 @@
+import { useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { errorText } from "../../../data/errors";
+import { useT } from "../../../data/i18n";
+import { useGameEdit, useSaveGameEdit } from "../../../data/queries";
+import type { GameEdit } from "../../../data/types";
+import Button from "../../../ui/Button";
+import { DUR, EASE_SMOOTH } from "../../../ui/motion";
+import Skeleton from "../../../ui/Skeleton";
+import DialogFrame from "../DialogFrame";
+import General from "./tabs/General";
+import { TABS, useEditDraft, type EditDraft, type TabId } from "./useEditDraft";
+import "./game-edit.css";
+
+/** As abas prontas; as outras entram nas próximas tasks. */
+function tabViews(draft: EditDraft, onError: (e: unknown) => void): Partial<Record<TabId, ReactNode>> {
+  return {
+    general: <General draft={draft} onError={onError} />,
+  };
+}
+
+function Editor({
+  id,
+  edit,
+  onClose,
+  onChooseMetadata,
+  closeRequest,
+}: {
+  id: number;
+  edit: GameEdit;
+  onClose: () => void;
+  onChooseMetadata: () => void;
+  closeRequest: number;
+}) {
+  const t = useT();
+  const draft = useEditDraft(edit);
+  const save = useSaveGameEdit();
+  const [tab, setTab] = useState<TabId>("general");
+  const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
+  const [asking, setAsking] = useState(false);
+  const [seenClose, setSeenClose] = useState(closeRequest);
+  const onError = (e: unknown) => setError(errorText(e));
+  const views = tabViews(draft, onError);
+  const tabs = TABS.filter((k) => views[k]);
+
+  // Esc, ✕ e o fundo chegam aqui: com alterações, pergunta antes de fechar.
+  if (closeRequest !== seenClose) {
+    setSeenClose(closeRequest);
+    if (draft.dirty) setAsking(true);
+    else onClose();
+  }
+
+  async function submit() {
+    setError(null);
+    const bad = tabs.find((k) => draft.errors[k].length > 0);
+    if (bad) {
+      setTab(bad);
+      setShake((n) => n + 1);
+      return;
+    }
+    const patch = draft.toPatch();
+    if (Object.keys(patch).length === 0) return onClose();
+    try {
+      await save.mutateAsync({ id, patch });
+      onClose();
+    } catch (e) {
+      onError(e);
+    }
+  }
+
+  return (
+    <form
+      className="ge-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="ge-tabs" role="tablist" aria-label={t("edit.title")}>
+        {tabs.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            id={`ge-tab-${k}`}
+            aria-selected={tab === k}
+            aria-controls="ge-panel"
+            className="ge-tab mono"
+            onClick={() => setTab(k)}
+          >
+            {t(`gameEdit.tab.${k}`)}
+            {draft.errors[k].length > 0 && <span className="ge-dot" aria-label={t("gameEdit.tabHasError")} />}
+            {tab === k && <motion.span layoutId="ge-underline" className="ge-underline" transition={{ duration: DUR.fast, ease: EASE_SMOOTH }} />}
+          </button>
+        ))}
+      </div>
+      <div className="ge-panel-wrap">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={tab}
+            id="ge-panel"
+            role="tabpanel"
+            aria-labelledby={`ge-tab-${tab}`}
+            className={`ge-panel${shake ? " ge-shake" : ""}`}
+            data-shake={shake}
+            initial={{ opacity: 0, x: 8, filter: "blur(3px)" }}
+            animate={{ opacity: 1, x: 0, filter: "blur(0px)", transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
+            exit={{ opacity: 0, x: -8, filter: "blur(3px)", transition: { duration: DUR.quick } }}
+            onAnimationEnd={() => setShake(0)}
+          >
+            {views[tab]}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {error && (
+        <p className="dialog-error" role="alert" data-testid="edit-error">
+          {error}
+        </p>
+      )}
+      <div className="ge-bar">
+        <Button
+          variant="outline"
+          className="edit-btn"
+          onClick={onChooseMetadata}
+        >
+          {t("edit.chooseMetadata")}
+        </Button>
+        <span className="ge-bar-gap" />
+        <Button variant="outline" className="edit-btn" onClick={() => (draft.dirty ? setAsking(true) : onClose())}>
+          {t("common.cancel")}
+        </Button>
+        <Button type="submit" className="edit-btn edit-primary" disabled={save.isPending}>
+          {t("common.save")}
+        </Button>
+      </div>
+
+      <AnimatePresence>
+        {asking && (
+          <motion.div
+            className="ge-confirm"
+            role="alertdialog"
+            aria-label={t("gameEdit.discardTitle")}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: DUR.quick } }}
+            exit={{ opacity: 0, transition: { duration: DUR.quick } }}
+          >
+            <div className="ge-confirm-box">
+              <p>{t("gameEdit.discardTitle")}</p>
+              <div className="edit-inline">
+                <Button variant="outline" className="edit-btn" data-autofocus onClick={() => setAsking(false)}>
+                  {t("gameEdit.keepEditing")}
+                </Button>
+                <Button className="edit-btn" onClick={onClose}>
+                  {t("gameEdit.discard")}
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </form>
+  );
+}
+
+/** Editar jogo: abas, rascunho e Salvar (spec 5B §10). */
+export default function GameEditDialog({
+  id,
+  onClose,
+  onChooseMetadata,
+}: {
+  id: number;
+  onClose: () => void;
+  onChooseMetadata: (id: number) => void;
+}) {
+  const t = useT();
+  const edit = useGameEdit(id);
+  const [closeRequest, setCloseRequest] = useState(0);
+  return (
+    <DialogFrame
+      title={t("edit.title")}
+      onClose={() => (edit.data ? setCloseRequest((n) => n + 1) : onClose())}
+      className="ge-dialog"
+      ready={!!edit.data}
+      testId="edit-dialog"
+    >
+      {edit.data ? (
+        <Editor
+          id={id}
+          edit={edit.data}
+          onClose={onClose}
+          onChooseMetadata={() => onChooseMetadata(id)}
+          closeRequest={closeRequest}
+        />
+      ) : edit.isPending ? (
+        <Skeleton height={160} />
+      ) : (
+        <p className="dialog-error" role="alert">
+          {errorText(edit.error)}
+        </p>
+      )}
+    </DialogFrame>
+  );
+}

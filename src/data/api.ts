@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   AchievementsView,
   ActionRef,
@@ -145,6 +146,9 @@ export async function pickFolder(): Promise<string | null> {
 }
 
 // ---- Editar jogo ----
+
+/** Abre no navegador do sistema (links da descrição e da página do jogo). */
+export const openExternal = (url: string) => openUrl(url);
 
 export const getGameEdit = (id: number) => invoke<GameEdit>("get_game_edit", { id });
 export const saveGameEdit = (id: number, patch: GameEditPatch) =>

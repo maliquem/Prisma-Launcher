@@ -638,7 +638,18 @@
   margin: 0;
   font-size: 13px;
   line-height: 1.55;
-  white-space: pre-line;
+}
+.about-text > :first-child {
+  margin-top: 0;
+}
+.about-text > :last-child {
+  margin-bottom: 0;
+}
+.about-text a {
+  color: var(--primary);
+}
+.about-text img {
+  max-width: 100%;
 }
 .about-empty {
   color: var(--text-dim);

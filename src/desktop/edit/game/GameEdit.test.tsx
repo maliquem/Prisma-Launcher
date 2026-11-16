@@ -1,0 +1,149 @@
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLang } from "../../../data/i18n";
+import type { GameEdit } from "../../../data/types";
+import { makeEdit } from "./fixture";
+
+let edit: GameEdit;
+
+vi.mock("../../../data/api", () => ({
+  getGameEdit: vi.fn(async () => edit),
+  saveGameEdit: vi.fn(async () => {}),
+  listTerms: vi.fn(async (field: string) => (field === "platform" ? ["PC", "PS1"] : [])),
+  listTags: vi.fn(async () => ["rpg", "indie"]),
+  listCollections: vi.fn(async () => []),
+  createCollection: vi.fn(async () => 9),
+  renameCollection: vi.fn(async () => {}),
+  deleteCollection: vi.fn(async () => {}),
+}));
+
+import * as api from "../../../data/api";
+import DescriptionEditor from "./DescriptionEditor";
+import GameEditDialog from "./GameEditDialog";
+import TermPicker from "./TermPicker";
+import { buildPatch, draftOf, useEditDraft } from "./useEditDraft";
+
+function wrap(ui: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+beforeEach(() => {
+  setLang("pt-BR");
+  edit = makeEdit();
+  for (const f of Object.values(api)) if (vi.isMockFunction(f)) f.mockClear();
+});
+
+describe("useEditDraft", () => {
+  it("o patch leva só os campos mudados e null para Voltar ao original", () => {
+    const { result } = renderHook(() => useEditDraft(edit));
+    expect(result.current.dirty).toBe(false);
+    act(() => result.current.set("sortName", "Tide"));
+    act(() => result.current.reset("name"));
+    act(() => result.current.set("terms.genres", ["RPG", "Ação"]));
+    expect(result.current.draft.name).toBe("Hollow Tide");
+    expect(result.current.toPatch()).toEqual({
+      name: null,
+      sortName: "Tide",
+      terms: { genres: ["RPG", "Ação"] },
+    });
+  });
+
+  it("voltar ao original sem edição gravada não manda nada", () => {
+    expect(buildPatch(edit, draftOf(edit), new Set(["sortName"]))).toEqual({});
+  });
+
+  it("a descrição vai saneada", () => {
+    const d = { ...draftOf(edit), description: '<p onclick="x">oi</p><script>1</script>' };
+    expect(buildPatch(edit, d, new Set()).description).toBe("<p>oi</p>");
+  });
+});
+
+describe("GameEditDialog", () => {
+  it("fechar com alterações pergunta e Continuar editando mantém o texto", async () => {
+    const onClose = vi.fn();
+    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    const name = await screen.findByLabelText("Nome");
+    fireEvent.change(name, { target: { value: "Outro nome" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Descartar alterações?");
+    fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Nome")).toHaveValue("Outro nome");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+
+  it("sem alterações, fechar não pergunta", async () => {
+    const onClose = vi.fn();
+    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    await screen.findByLabelText("Nome");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Salvar com erro vai para a primeira aba com erro", async () => {
+    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    const score = await screen.findByLabelText("Nota da usuária");
+    fireEvent.change(score, { target: { value: "150" } });
+    expect(screen.getByRole("tab", { name: /Geral/ })).toContainElement(
+      screen.getByLabelText("Esta aba tem erro"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(screen.getByRole("tab", { name: /Geral/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Nota da usuária").closest("[data-invalid]")).not.toBeNull();
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+
+  it("Salvar manda o patch e fecha", async () => {
+    const onClose = vi.fn();
+    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Voltar ao original: Nome$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.saveGameEdit).toHaveBeenCalledWith(1, { name: null });
+  });
+});
+
+function Picker({ single }: { single?: boolean }) {
+  const [v, setV] = useState<string[]>(["PC"]);
+  return <TermPicker label="Plataforma" suggestions={["PC", "PS1"]} single={single} value={v} onChange={setV} />;
+}
+
+describe("TermPicker", () => {
+  it("+ cria e seleciona", () => {
+    render(<Picker />);
+    fireEvent.change(screen.getByLabelText("Plataforma"), { target: { value: "Switch" } });
+    fireEvent.click(screen.getByRole("button", { name: /Criar/ }));
+    expect(screen.getByText("Switch")).toBeInTheDocument();
+    expect(screen.getByText("PC")).toBeInTheDocument();
+  });
+
+  it("lista de um valor troca em vez de somar", async () => {
+    render(<Picker single />);
+    fireEvent.change(screen.getByLabelText("Plataforma"), { target: { value: "PS1" } });
+    expect(screen.getByText("PS1")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("PC")).not.toBeInTheDocument());
+  });
+});
+
+describe("DescriptionEditor", () => {
+  it("alternar HTML ↔ Formatado preserva o conteúdo", () => {
+    function Host() {
+      const [v, setV] = useState("");
+      return <DescriptionEditor id="d" label="Descrição" value={v} onChange={setV} />;
+    }
+    render(<Host />);
+    const html = "<p><b>oi</b> mundo</p>";
+    fireEvent.click(screen.getByRole("radio", { name: "HTML" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Descrição" }), { target: { value: html } });
+    fireEvent.click(screen.getByRole("radio", { name: "Formatado" }));
+    expect(screen.getByRole("textbox", { name: "Descrição" }).innerHTML).toBe(html);
+    fireEvent.click(screen.getByRole("radio", { name: "HTML" }));
+    expect(screen.getByRole("textbox", { name: "Descrição" })).toHaveValue(html);
+  });
+});

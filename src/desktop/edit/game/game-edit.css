@@ -1,0 +1,208 @@
+/* Editar jogo (spec 5B §10): 1100x720, abas no topo, barra fixa embaixo. */
+
+.ge-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 48px));
+}
+.ge-dialog .dialog-body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  padding-right: 0;
+}
+.ge-form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 12px;
+}
+
+.ge-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.ge-tab {
+  position: relative;
+  padding: 8px 12px 10px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.ge-tab:hover,
+.ge-tab[aria-selected="true"] {
+  color: var(--text);
+}
+.ge-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.ge-underline {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  background: var(--primary);
+  border-radius: var(--radius-pill);
+}
+.ge-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: var(--tertiary);
+  border-radius: 50%;
+}
+
+.ge-panel-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.ge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px 18px;
+  align-items: start;
+}
+.ge-wide {
+  grid-column: 1 / -1;
+}
+.ge-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ge-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ge-label > label {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.ge-label .edit-link {
+  align-self: auto;
+}
+.ge-field[data-invalid] input,
+.ge-field[data-invalid] textarea {
+  border-color: var(--tertiary);
+}
+.ge-shake .ge-field[data-invalid] {
+  animation: shake calc(var(--duration-micro) * 4) var(--ease-in-out);
+}
+.ge-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.ge-plus {
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+  color: var(--primary);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ge-plus:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.term-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.desc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.desc-tools {
+  display: flex;
+  gap: 10px;
+}
+.desc-preview-btn {
+  margin-left: auto;
+}
+.desc-area {
+  box-sizing: border-box;
+  min-height: 180px;
+  max-height: 320px;
+  padding: 10px 14px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.55;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.desc-area:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+}
+textarea.desc-area {
+  width: 100%;
+  resize: vertical;
+  font-size: 12px;
+}
+.desc-area img {
+  max-width: 100%;
+}
+
+.ge-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ge-bar-gap {
+  flex: 1;
+}
+
+.ge-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  border-radius: var(--radius-sm);
+}
+.ge-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.ge-confirm-box p {
+  margin: 0;
+  font-weight: 600;
+}

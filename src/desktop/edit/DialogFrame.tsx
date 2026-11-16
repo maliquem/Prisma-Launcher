@@ -15,6 +15,7 @@ export default function DialogFrame({
   title,
   onClose,
   wide,
+  className,
   children,
   testId,
   ready = true,
@@ -22,6 +23,8 @@ export default function DialogFrame({
   title: string;
   onClose: () => void;
   wide?: boolean;
+  /** Classe extra da caixa (ex.: o tamanho do "Editar jogo"). */
+  className?: string;
   children: ReactNode;
   testId?: string;
   /** Falso enquanto o conteúdo carrega: o foco inicial espera. */
@@ -76,7 +79,7 @@ export default function DialogFrame({
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
         exit={{ opacity: 0, scale: 0.98, transition: { duration: DUR.quick, ease: "easeOut" } }}
-        className={`dialog edit-dialog${wide ? " dialog-wide" : ""}`}
+        className={`dialog edit-dialog${wide ? " dialog-wide" : ""}${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
