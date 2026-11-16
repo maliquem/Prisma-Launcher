@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prisma · abertura e transições</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --pg:#070b10; --pg-tx:#e6eaf0; --pg-mu:#8791a1; --pg-ln:#18202b; --pg-pn:#0e141c;
+  --bg:#0c131b; --s1:#121b25; --s2:#16202b; --s3:#1b2734; --ln:#1c2733; --ln2:#273445;
+  --tx:#e6eaf0; --tx2:#aeb8c5; --mu:#748194;
+  --ac:#ff5a1f; --ac2:#2fb8a6; --ac3:#f2c14e;
+  --eso:cubic-bezier(0.22,1,0.36,1);
+  --ui:"Geist",system-ui,sans-serif; --dis:"Sora",var(--ui); --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{background:var(--pg);color:var(--pg-tx);font-family:var(--ui);margin:0;padding:32px 16px 64px}
+main{max-width:1040px;margin:0 auto}
+h1{font:300 28px var(--dis);margin:0 0 6px;letter-spacing:-.01em}
+h2{font:600 13px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--pg-mu);margin:40px 0 14px}
+p.lead{color:var(--pg-mu);margin:0 0 24px;max-width:70ch;line-height:1.5}
+svg.mk{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+
+/* ---------- controles ---------- */
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:500 13px var(--ui);color:var(--tx);background:var(--s2);border:1px solid var(--ln2);border-radius:8px;padding:8px 14px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s var(--eso)}
+button:hover{background:var(--s3);border-color:var(--ac)}
+button:active{transform:scale(.97)}
+button:focus-visible,.sw input:focus-visible+span{outline:2px solid var(--ac2);outline-offset:2px}
+.sw{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tx2);cursor:pointer;user-select:none}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw span{width:34px;height:20px;border-radius:10px;background:var(--s3);border:1px solid var(--ln2);position:relative;transition:background .2s}
+.sw span::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mu);transition:transform .25s var(--eso),background .2s}
+.sw input:checked+span{background:color-mix(in oklab,var(--ac2) 35%,var(--s2));border-color:var(--ac2)}
+.sw input:checked+span::after{transform:translateX(14px);background:var(--tx)}
+.read{font:12px var(--mono);color:var(--pg-mu);min-height:1.4em;margin-top:8px}
+.read b{color:var(--ac2);font-weight:500}
+
+/* ---------- palco (janela do launcher) ---------- */
+.stage{position:relative;aspect-ratio:16/10;background:var(--bg);border:1px solid var(--ln2);border-radius:12px;overflow:hidden;
+  box-shadow:0 30px 80px -30px #000}
+.layer{position:absolute;inset:0}
+.stage[data-scene=lib] .tv,.stage[data-scene=tv] .lib{visibility:hidden}
+
+/* biblioteca (desktop) */
+.lib{display:flex;flex-direction:column}
+.bar{height:44px;display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--ln);background:var(--s1);flex:none}
+.brand{display:flex;gap:8px;align-items:center;color:var(--tx);font:600 14px var(--dis)}
+.brand svg{width:20px;height:20px}
+.tab{font-size:12px;color:var(--mu)}.tab.on{color:var(--tx);box-shadow:inset 0 -2px var(--ac);padding:13px 0}
+.bar .sp{flex:1}.bar .pill{width:120px;height:22px;border-radius:6px;background:var(--s2);border:1px solid var(--ln)}
+.grid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);gap:12px;padding:16px;align-content:start}
+.cov{aspect-ratio:3/4;border-radius:6px;border:1px solid var(--ln);background:linear-gradient(160deg,var(--c1),var(--c2))}
+
+/* tela inicial da TV */
+.tv{background:radial-gradient(120% 90% at 70% 0%,#1b2a3a,var(--bg) 60%);padding:4% 5%;display:flex;flex-direction:column;gap:4%}
+.tvbar{display:flex;align-items:center;justify-content:space-between}
+.tvbar .brand{font-size:clamp(14px,2.4vw,24px);gap:12px}.tvbar .brand svg{width:1.4em;height:1.4em}
+.clock{font:300 clamp(14px,2.4vw,24px) var(--dis);color:var(--tx2)}
+.hero{flex:1;border-radius:14px;background:linear-gradient(120deg,#3a1e14,#14212e 70%);border:1px solid var(--ln2);display:flex;align-items:flex-end;padding:4%}
+.hero b{font:600 clamp(16px,3.2vw,34px) var(--dis)}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:2.4%;height:24%}
+.row .cov{aspect-ratio:auto}.row .cov:first-child{outline:3px solid var(--ac);outline-offset:3px}
+
+/* sobreposição com o logo */
+.ov{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;opacity:0;pointer-events:none;color:var(--tx)}
+.ov svg{width:min(26%,180px);overflow:visible}
+.ov svg .ln{stroke-width:1.25;stroke-dasharray:1}
+.ov .dot{opacity:0;fill:var(--ac);stroke:none;transform-box:fill-box;transform-origin:center}
+.ov .wm{font-size:clamp(20px,3.6vw,40px)}
+
+/* ---------- logotipos ---------- */
+.wm{display:flex;align-items:baseline;white-space:nowrap;color:var(--tx)}
+.wmA .p{font:600 1em var(--dis);letter-spacing:-.02em}
+.wmA .l{font:200 1em var(--dis);letter-spacing:.01em;margin-left:.28em;color:var(--tx2)}
+.wmB{flex-direction:column;align-items:flex-start;gap:.35em}
+.wmB .p{font:300 1em var(--dis);letter-spacing:.34em;text-transform:uppercase}
+.wmB .l{font:500 .34em var(--mono);letter-spacing:.42em;text-transform:uppercase;color:var(--ac2);margin-left:.15em}
+.wmC .p{font:600 1em var(--dis);letter-spacing:-.03em;text-transform:lowercase}
+.wmC .p i{font-style:normal;color:var(--ac)}
+.wmC .l{font:400 .62em var(--ui);color:var(--mu);margin-left:.45em;letter-spacing:.02em}
+.vars{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.card{background:var(--pg-pn);border:1px solid var(--pg-ln);border-radius:12px;padding:28px 22px 16px;display:flex;flex-direction:column;gap:22px;transition:border-color .2s}
+.card.pick{border-color:var(--ac)}
+.lock{display:flex;align-items:center;gap:14px;font-size:26px;min-height:64px}
+.lock svg{width:1.7em;height:1.7em;flex:none}
+.card small{font-size:12px;color:var(--pg-mu);line-height:1.5}
+.card small b{color:var(--ac);font-weight:600}
+@media (max-width:640px){.grid{grid-template-columns:repeat(4,1fr)}.lock{font-size:21px}}
+</style></head>
+<body><main>
+<h1>Abertura e transições</h1>
+<p class="lead">Mockup das três animações do hexágono e do logotipo "Prisma Launcher". A janela abaixo simula o launcher. As duas chaves são as futuras opções das Configurações; desligadas, a troca de tela é um corte direto. Com <i>prefers-reduced-motion</i> ligado no sistema, tudo vira um fade curto.</p>
+
+<div class="ctl">
+  <div class="btns">
+    <button id="bOpen">▶ Abertura (3 s)</button>
+    <button id="bIn">⤢ Entrar em tela cheia (1,8 s)</button>
+    <button id="bOut">⤡ Sair da tela cheia (1,7 s)</button>
+  </div>
+  <label class="sw"><input type="checkbox" id="slow"><span></span>Câmera lenta 0,25x</label>
+  <label class="sw"><input type="checkbox" id="optOpen" checked><span></span>Animação de abertura</label>
+  <label class="sw"><input type="checkbox" id="optTr" checked><span></span>Animações de transição</label>
+</div>
+
+<div class="stage" id="stage" data-scene="lib">
+  <div class="layer lib" id="lib">
+    <div class="bar">
+      <span class="brand"><svg class="mk"><use href="#mark"/></svg>Prisma</span>
+      <span class="tab on">Biblioteca</span><span class="tab">Coleções</span><span class="tab">Amigos</span><span class="tab">Capturas</span>
+      <span class="sp"></span><span class="pill"></span>
+    </div>
+    <div class="grid" id="covers"></div>
+  </div>
+  <div class="layer tv" id="tv">
+    <div class="tvbar"><span class="brand"><svg class="mk"><use href="#mark"/></svg>Prisma</span><span class="clock">21:40</span></div>
+    <div class="hero"><b>Continuar jogando</b></div>
+    <div class="row" id="tvrow"></div>
+  </div>
+  <div class="layer ov" id="ov">
+    <svg class="mk" viewBox="0 0 24 24" aria-hidden="true">
+      <g class="edges">
+        <line class="ln e" x1="12" y1="2.5" x2="20.5" y2="7.5" pathLength="1"/>
+        <line class="ln e" x1="20.5" y1="7.5" x2="20.5" y2="16.5" pathLength="1"/>
+        <line class="ln e" x1="20.5" y1="16.5" x2="12" y2="21.5" pathLength="1"/>
+        <line class="ln e" x1="12" y1="21.5" x2="3.5" y2="16.5" pathLength="1"/>
+        <line class="ln e" x1="3.5" y1="16.5" x2="3.5" y2="7.5" pathLength="1"/>
+        <line class="ln e" x1="3.5" y1="7.5" x2="12" y2="2.5" pathLength="1"/>
+      </g>
+      <!-- cada traço do centro vira duas metades que saem do meio -->
+      <g opacity=".5">
+        <line class="ln s" x1="12" y1="12" x2="12" y2="2.5" pathLength="1"/>
+        <line class="ln s" x1="12" y1="12" x2="12" y2="21.5" pathLength="1"/>
+        <line class="ln s" x1="12" y1="12" x2="3.5" y2="7.5" pathLength="1"/>
+        <line class="ln s" x1="12" y1="12" x2="20.5" y2="16.5" pathLength="1"/>
+        <line class="ln s" x1="12" y1="12" x2="20.5" y2="7.5" pathLength="1"/>
+        <line class="ln s" x1="12" y1="12" x2="3.5" y2="16.5" pathLength="1"/>
+      </g>
+      <circle class="dot" cx="12" cy="12" r="1.1"/>
+    </svg>
+    <div class="wm wmA" id="wm"><span class="p">Prisma</span><span class="l">Launcher</span></div>
+  </div>
+</div>
+<div class="read" id="read">Pronto. Clique numa animação.</div>
+
+<h2>Logotipo · variações</h2>
+<div class="vars">
+  <div class="card pick"><div class="lock"><svg class="mk" viewBox="0 0 24 24"><use href="#mark"/></svg><div class="wm wmA"><span class="p">Prisma</span><span class="l">Launcher</span></div></div>
+    <small><b>A · escolhida (usada na abertura).</b> Sora 600 + Sora 200. "Prisma" cheio como na barra superior de hoje; "Launcher" fino e mais claro, no mesmo peso de traço do hexágono.</small></div>
+  <div class="card"><div class="lock"><svg class="mk" viewBox="0 0 24 24"><use href="#mark"/></svg><div class="wm wmB"><span class="p">Prisma</span><span class="l">Launcher</span></div></div>
+    <small>B · Sora 300 em caixa alta espaçada, "Launcher" em mono turquesa embaixo. Mais "marca de console", pede espaço na horizontal.</small></div>
+  <div class="card"><div class="lock"><svg class="mk" viewBox="0 0 24 24"><use href="#mark"/></svg><div class="wm wmC"><span class="p">prism<i>a</i></span><span class="l">launcher</span></div></div>
+    <small>C · minúsculas compactas com o "a" no laranja do acento, "launcher" em Geist pequeno. Mais casual, combina com o ponto laranja da animação.</small></div>
+</div>
+
+<svg width="0" height="0" style="position:absolute"><symbol id="mark" viewBox="0 0 24 24"><path d="M12 2.5l8.5 5v9L12 21.5l-8.5-5v-9z"/><path d="M12 2.5v19M3.5 7.5l17 9M20.5 7.5l-17 9" opacity=".5"/></symbol></svg>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const stage=$('stage'),lib=$('lib'),tv=$('tv'),ov=$('ov'),wm=$('wm'),read=$('read');
+const edges=[...ov.querySelectorAll('.e')],spokes=[...ov.querySelectorAll('.s')],dot=ov.querySelector('.dot');
+const covs=[['#ff5a1f','#3a1408'],['#2fb8a6','#0b2b2a'],['#f2c14e','#3b2a07'],['#6c7bff','#151a40'],['#e5484d','#3a0e10'],['#8fd16a','#18300e']];
+for(let i=0;i<12;i++){const c=covs[(i*5)%6];$('covers').insertAdjacentHTML('beforeend',`<div class="cov" style="--c1:${c[0]}88;--c2:${c[1]}"></div>`)}
+for(let i=0;i<5;i++){const c=covs[(i*2+1)%6];$('tvrow').insertAdjacentHTML('beforeend',`<div class="cov" style="--c1:${c[0]}88;--c2:${c[1]}"></div>`)}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let live=[],runId=0;
+const k=()=>$('slow').checked?4:1;
+// todas as durações em ms no tempo real (1x); a câmera lenta só multiplica
+function A(el,kf,dur,at=0,easing='linear'){const a=el.animate(kf,{duration:dur*k(),delay:at*k(),easing,fill:'forwards'});live.push(a);return a}
+const done=()=>Promise.all(live.map(a=>a.finished)).catch(()=>{});
+function reset(){live.forEach(a=>a.cancel());live=[]}
+function finish(scene,label,t0){reset();stage.dataset.scene=scene;
+  read.innerHTML=`${label}: <b>${Math.round((performance.now()-t0)/k())} ms</b> (tempo real${k()>1?', medido em câmera lenta ÷ 4':''}) → tela: ${scene==='tv'?'tela cheia':'biblioteca'}`}
+
+const DRAW=[{strokeDashoffset:1},{strokeDashoffset:0}],UNDRAW=[{strokeDashoffset:0},{strokeDashoffset:1}];
+const hidden=()=>{edges.concat(spokes).forEach(l=>A(l,[{strokeDashoffset:1},{strokeDashoffset:1}],1));A(wm,[{opacity:0},{opacity:0}],1)};
+// bordas uma a uma, depois o ponto, depois os traços do centro saindo do meio
+function draw(at,edge,dotDur,spoke){
+  edges.forEach((e,i)=>A(e,DRAW,edge,at+i*edge));
+  let t=at+6*edge;
+  A(dot,[{opacity:0,transform:'scale(0)'},{opacity:1,transform:'scale(1.5)',offset:.5},{opacity:1,transform:'scale(1)'}],dotDur,t,'ease-out');
+  t+=dotDur;
+  spokes.forEach(s=>A(s,DRAW,spoke,t,'cubic-bezier(0.22,1,0.36,1)'));
+  A(dot,[{opacity:1},{opacity:0}],spoke,t,'ease-in');
+  return t+spoke;
+}
+// inverso: o centro volta ao ponto, depois as bordas somem da última para a primeira
+function undraw(at,spoke,dotDur,edge){
+  edges.forEach(e=>A(e,[{strokeDashoffset:0},{strokeDashoffset:0}],1));
+  spokes.forEach(s=>A(s,UNDRAW,spoke,at,'cubic-bezier(0.64,0,0.78,0)'));
+  A(dot,[{opacity:0,transform:'scale(1)'},{opacity:1,transform:'scale(1)'}],spoke,at,'ease-out');
+  let t=at+spoke;
+  A(dot,[{opacity:1,transform:'scale(1)'},{opacity:1,transform:'scale(1.5)',offset:.4},{opacity:0,transform:'scale(0)'}],dotDur,t,'ease-in');
+  t+=dotDur;
+  [...edges].reverse().forEach((e,i)=>A(e,UNDRAW,edge,t+i*edge));
+  return t+6*edge;
+}
+function fadeCut(from,to,scene,label,t0){ // reduced-motion: fade curto
+  stage.dataset.scene='both';[lib,tv].forEach(l=>l.style.visibility='visible');
+  A(from,[{opacity:1},{opacity:0}],180);A(to,[{opacity:0},{opacity:1}],180);
+  return done().then(()=>{[lib,tv].forEach(l=>l.style.visibility='');finish(scene,label,t0)});
+}
+
+async function opening(){
+  reset();const id=++runId,t0=performance.now();
+  if(!$('optOpen').checked){finish('lib','Abertura (desligada, corte direto)',t0);return}
+  if(reduce.matches){stage.dataset.scene='lib';A(lib,[{opacity:0},{opacity:1}],200);await done();if(id===runId)finish('lib','Abertura (movimento reduzido)',t0);return}
+  stage.dataset.scene='lib';wm.hidden=false;
+  A(lib,[{opacity:0},{opacity:0}],2550);
+  A(ov,[{opacity:1,background:'#0c131b'},{opacity:1,background:'#0c131b'}],2550);
+  hidden();
+  // 0,15–1,35 bordas (6 × 200) · 1,35–1,50 ponto · 1,50–1,95 centro
+  const t=draw(150,200,150,450);
+  // 1,95–2,22 logotipo entra rápido
+  A(wm,[{opacity:0,transform:'translateY(8px)',filter:'blur(6px)',clipPath:'inset(0 100% 0 0)'},{opacity:1,transform:'none',filter:'blur(0)',clipPath:'inset(0 0 0 0)'}],270,t,'cubic-bezier(0.22,1,0.36,1)');
+  // 2,55–3,00 sai para a biblioteca
+  A(ov,[{opacity:1,transform:'scale(1)',background:'#0c131b'},{opacity:0,transform:'scale(.92)',background:'#0c131b'}],450,2550,'cubic-bezier(0.64,0,0.78,0)');
+  A(lib,[{opacity:0,transform:'scale(1.03)'},{opacity:1,transform:'none'}],450,2550,'cubic-bezier(0.22,1,0.36,1)');
+  await done();if(id===runId)finish('lib','Abertura',t0);
+}
+
+async function enterFull(){
+  reset();const id=++runId,t0=performance.now();stage.dataset.scene='lib';
+  if(!$('optTr').checked){finish('tv','Entrar (transição desligada, corte direto)',t0);return}
+  if(reduce.matches){await fadeCut(lib,tv,'tv','Entrar (movimento reduzido)',t0);return}
+  hidden();wm.hidden=true;
+  // 0–0,25 desktop borrado e escurecido
+  A(lib,[{filter:'blur(0) brightness(1)'},{filter:'blur(14px) brightness(.45)'}],250,0,'ease-out');
+  A(ov,[{opacity:0},{opacity:1}],200);
+  // 0,20–0,80 bordas (6 × 100) · 0,80–0,90 ponto · 0,90–1,20 centro
+  const t=draw(200,100,100,300);
+  // 1,30–1,80 o logo cresce e some, a TV entra
+  A(ov,[{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.6)'}],500,t+100,'cubic-bezier(0.64,0,0.78,0)');
+  tv.style.visibility='visible';
+  A(tv,[{opacity:0,transform:'scale(.96)'},{opacity:0,transform:'scale(.96)'}],1,0);
+  A(tv,[{opacity:0,transform:'scale(.96)'},{opacity:1,transform:'none'}],500,t+100,'cubic-bezier(0.22,1,0.36,1)');
+  A(lib,[{filter:'blur(14px) brightness(.45)',opacity:1},{filter:'blur(14px) brightness(.45)',opacity:0}],400,t+100);
+  await done();tv.style.visibility='';if(id===runId)finish('tv','Entrar em tela cheia',t0);
+}
+
+async function exitFull(){
+  reset();const id=++runId,t0=performance.now();stage.dataset.scene='tv';
+  if(!$('optTr').checked){finish('lib','Sair (transição desligada, corte direto)',t0);return}
+  if(reduce.matches){await fadeCut(tv,lib,'lib','Sair (movimento reduzido)',t0);return}
+  wm.hidden=true;
+  // 0–0,20 TV borra, o logo aparece já desenhado
+  A(tv,[{filter:'blur(0) brightness(1)'},{filter:'blur(14px) brightness(.45)'}],200,0,'ease-out');
+  A(ov,[{opacity:0,transform:'scale(1.15)'},{opacity:1,transform:'scale(1)'}],200,0,'cubic-bezier(0.22,1,0.36,1)');
+  // 0,25–0,55 centro volta ao ponto · 0,55–0,65 ponto some · 0,65–1,25 bordas ao contrário (6 × 100)
+  const t=undraw(250,300,100,100);
+  // 1,20–1,70 volta ao desktop
+  lib.style.visibility='visible';
+  A(lib,[{opacity:0,filter:'blur(14px)'},{opacity:0,filter:'blur(14px)'}],1,0);
+  A(lib,[{opacity:0,filter:'blur(14px)',transform:'scale(1.03)'},{opacity:1,filter:'blur(0)',transform:'none'}],500,t-50,'cubic-bezier(0.22,1,0.36,1)');
+  A(tv,[{opacity:1,filter:'blur(14px) brightness(.45)'},{opacity:0,filter:'blur(14px) brightness(.45)'}],350,t-50);
+  A(ov,[{opacity:1},{opacity:0}],200,t-50);
+  await done();lib.style.visibility='';if(id===runId)finish('lib','Sair da tela cheia',t0);
+}
+$('bOpen').onclick=opening;$('bIn').onclick=enterFull;$('bOut').onclick=exitFull;
+</script>
+</body></html>
