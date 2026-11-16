@@ -2249,3 +2249,13 @@ fn recovery_closes_same_exe_companions_and_spares_reused_pids() {
     assert_eq!(*log.lock().unwrap(), ["kill:201"]);
     assert!(core.db.with(|c| library::CompanionRuns::all(c)).unwrap().is_empty());
 }
+
+#[test]
+fn open_manual_opens_the_saved_manual() {
+    let f = fixture();
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert_eq!(code(f.core.open_manual(id)), "not_found");
+    f.core.set_override(id, "manual", Some("C:/Jogos/manual.pdf")).unwrap();
+    f.core.open_manual(id).unwrap();
+    assert_eq!(f.shell.calls(), vec![ShellCall::Uri("C:/Jogos/manual.pdf".into())]);
+}

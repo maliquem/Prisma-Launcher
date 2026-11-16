@@ -340,6 +340,11 @@ pub async fn art_info(state: State<'_, AppState>, path: String) -> CmdResult<(u3
 }
 
 #[tauri::command]
+pub async fn open_manual(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.open_manual(id)?)
+}
+
+#[tauri::command]
 pub async fn open_media_folder(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     Ok(state.core.open_media_folder(id)?)
 }

@@ -1,11 +1,14 @@
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
+import { openManual } from "../../data/api";
+import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { usePlayActions, useSetFavorite } from "../../data/queries";
 import type { ActionRef, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import { StarIcon } from "../../ui/icons";
 import Popover from "../../ui/Popover";
+import { useToast } from "../../ui/Toast";
 import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
 
@@ -26,6 +29,7 @@ export default function ActionRow({
   const t = useT();
   const lib = useLibrary();
   const favorite = useSetFavorite();
+  const toast = useToast();
 
   const fav = favorite.isPending && favorite.variables ? favorite.variables.on : game.favorite;
   const playText = busy ? t("page.busy") : t("grid.play");
@@ -103,6 +107,15 @@ export default function ActionRow({
           <StarIcon filled={fav} />
         </motion.span>
       </Button>
+      {game.overrides.manual && (
+        <Button
+          variant="outline"
+          className="confirm-meta"
+          onClick={() => openManual(game.id).catch((e) => toast.show(errorText(e), { tone: "error" }))}
+        >
+          {t("page.manual")}
+        </Button>
+      )}
       {game.metadataState === "needs_confirm" && (
         <Button
           variant="outline"

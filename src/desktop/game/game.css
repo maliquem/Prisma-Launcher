@@ -1004,3 +1004,17 @@
   color: var(--text);
   background: color-mix(in srgb, var(--bg) 70%, transparent);
 }
+
+.data-link {
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 10px;
+  color: var(--text);
+  cursor: pointer;
+}
+.data-link:hover {
+  color: var(--primary);
+}
+.about-chips {
+  margin-top: 12px;
+}

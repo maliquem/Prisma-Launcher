@@ -14,6 +14,8 @@ export interface Game {
   source: SourceId;
   sourceId: string;
   name: string;
+  /** O nome de ordenação editado ou o próprio nome; opcional só para os dados de teste. */
+  sortName?: string;
   installDir: string;
   launch: LaunchSpec;
   installed: boolean;

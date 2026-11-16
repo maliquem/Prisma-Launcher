@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { openExternal } from "../../data/api";
 import { useT } from "../../data/i18n";
-import type { GameDetail, MetadataState } from "../../data/types";
+import type { FieldValue, GameDetail, GameEdit, MetadataState, TermField } from "../../data/types";
+import { formatBytes } from "../edit/game/tabs/Install";
 import SectionTitle from "./SectionTitle";
 
 const META_KEY: Record<MetadataState, string> = {
@@ -9,6 +11,12 @@ const META_KEY: Record<MetadataState, string> = {
   pending: "data.metaPending",
   none: "data.metaNone",
 };
+
+const CRITIC: Record<string, string> = { metacritic: "Metacritic", igdb: "IGDB" };
+
+/** O valor que vale: o editado, se houver. */
+export const eff = <T,>(f: FieldValue<T> | undefined): T | null => (f ? (f.edited ?? f.source) : null);
+export const termList = (edit: GameEdit | undefined, f: TermField) => eff(edit?.general.terms[f]) ?? [];
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -23,7 +31,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * `03 DADOS`. O núcleo não informa o provedor por campo, só o estado de confirmação;
  * por isso "metadados" mostra só esse estado.
  */
-export default function DataBlock({ game }: { game: GameDetail }) {
+export default function DataBlock({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
   const t = useT();
   const tone =
     game.metadataState === "done"
@@ -33,8 +41,37 @@ export default function DataBlock({ game }: { game: GameDetail }) {
         : "dim";
   const rows: { key: string; label: string; value: ReactNode }[] = [];
   const add = (key: string, label: string, value: ReactNode) => rows.push({ key, label, value });
-  if (game.text.developer) add("dev", t("data.studio"), game.text.developer);
-  if (game.text.release_date) add("rel", t("data.release"), game.text.release_date);
+  const g = edit?.general;
+  const terms = (f: TermField) => termList(edit, f).join(", ");
+  const dev = edit ? terms("developers") : game.text.developer;
+  if (dev) add("dev", t("data.studio"), dev);
+  const release = eff(g?.releaseDate) ?? game.text.release_date;
+  if (release) add("rel", t("data.release"), release);
+  const termRows = [
+    ["platform", "data.platform"],
+    ["series", "data.series"],
+    ["region", "data.region"],
+    ["completion", "data.completion"],
+  ] as const;
+  for (const [f, key] of termRows) {
+    const v = terms(f);
+    if (v) add(f, t(key), v);
+  }
+  const version = eff(edit?.advanced.version);
+  if (version) add("ver", t("data.version"), version);
+  const critic = g?.criticSource ? (CRITIC[g.criticSource] ?? g.criticSource) : null;
+  const scores = [
+    ["user", "data.userScore", eff(g?.userScore)],
+    ["critic", "data.criticScore", eff(g?.criticScore)],
+    ["community", "data.communityScore", eff(g?.communityScore)],
+  ] as const;
+  for (const [key, label, v] of scores) {
+    if (v === null) continue;
+    const shown = key === "critic" && critic ? t("data.scoreFrom", { score: String(v), source: critic }) : String(v);
+    add(key, t(label), <span className="mono">{shown}</span>);
+  }
+  const size = edit?.install.installSize;
+  if (size != null) add("size", t("data.size"), <span className="mono">{formatBytes(size)}</span>);
   add("src", t("data.source"), <span className="mono">{t(`source.${game.source}`)}</span>);
   add(
     "meta",
@@ -52,6 +89,19 @@ export default function DataBlock({ game }: { game: GameDetail }) {
           <span key={tag} className="data-tag mono">
             {tag}
           </span>
+        ))}
+      </span>,
+    );
+  }
+  if (edit && edit.links.length > 0) {
+    add(
+      "links",
+      t("data.links"),
+      <span className="data-tags">
+        {edit.links.map((l) => (
+          <button key={l.url} type="button" className="data-tag data-link mono" title={l.url} onClick={() => void openExternal(l.url)}>
+            {l.name}
+          </button>
         ))}
       </span>,
     );

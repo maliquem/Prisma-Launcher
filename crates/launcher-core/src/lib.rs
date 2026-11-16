@@ -1362,6 +1362,15 @@ impl Core {
         self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
     }
 
+    /// Abre o manual do jogo (link ou arquivo) no programa padrão do Windows.
+    pub fn open_manual(&self, id: i64) -> Result<(), CoreError> {
+        self.game(id)?;
+        let manual = Games::overrides(&self.db, id)?
+            .remove("manual")
+            .ok_or(CoreError::NotFound { id })?;
+        self.shell.open_uri(&manual).map_err(CoreError::Io)
+    }
+
     /// O que as fontes escolhidas trariam, campo a campo, sem gravar nada. `picks` leva o
     /// candidato escolhido (`provider_id`) das fontes que voltaram em `needs_candidate`.
     pub async fn fetch_metadata_preview(

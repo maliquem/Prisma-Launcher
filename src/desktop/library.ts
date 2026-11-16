@@ -169,7 +169,7 @@ function compare(a: GameSummary, b: GameSummary, sort: Sort): number {
   const sign = sort.dir === "asc" ? 1 : -1;
   switch (sort.key) {
     case "name":
-      return sign * normalize(a.name).localeCompare(normalize(b.name));
+      return sign * normalize(a.sortName ?? a.name).localeCompare(normalize(b.sortName ?? b.name));
     case "playtime":
       return sign * (a.playtimeSecs - b.playtimeSecs);
     case "added":

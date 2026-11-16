@@ -1,13 +1,14 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameDetail, GameSummary, GameOptions, PrismaInvite, PrismaOptions, PrismaStatus } from "../../data/types";
+import type { GameDetail, GameEdit, GameSummary, GameOptions, PrismaInvite, PrismaOptions, PrismaStatus } from "../../data/types";
 import { resetActivity, updateActivity } from "../../data/activity";
 import { setLang } from "../../data/i18n";
 import { resetLaunches } from "../grid/useLaunch";
 
 const store = new Map<string, string>();
 let detail: GameDetail;
+let editData: GameEdit;
 let prisma: PrismaStatus;
 let options: PrismaOptions;
 let candidates: string[] = [];
@@ -18,6 +19,9 @@ let inviteImpl: () => Promise<PrismaInvite>;
 vi.mock("../../data/api", () => ({
   listGames: vi.fn(async () => [summary(detail)]),
   getGame: vi.fn(async () => detail),
+  getGameEdit: vi.fn(async () => editData),
+  openExternal: vi.fn(async () => {}),
+  openManual: vi.fn(async () => {}),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
   getCaptures: vi.fn(async () => []),
   prepareCaptures: vi.fn(async () => {}),
@@ -50,6 +54,7 @@ import Shell from "../Shell";
 import { ToastProvider } from "../../ui/Toast";
 import { LibraryProvider } from "../LibraryContext";
 import GamePage from "./GamePage";
+import { makeEdit } from "../edit/game/fixture";
 import { useLibrary, type LibraryApi } from "../LibraryContext";
 
 function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
@@ -80,6 +85,21 @@ function makeDetail(p: Partial<GameDetail> = {}): GameDetail {
   };
 }
 
+const fv = <T,>(source: T | null = null, edited: T | null = null) => ({ source, edited });
+
+/** A edição que combina com `makeDetail`, mais os campos pedidos. */
+function editOf(general: Partial<GameEdit["general"]> = {}, p: Partial<GameEdit> = {}): GameEdit {
+  const e = makeEdit(p);
+  e.general = {
+    ...e.general,
+    description: fv("Um mar escuro."),
+    releaseDate: fv("2021-05-04"),
+    terms: { developers: fv(["Estúdio X"]) },
+    ...general,
+  };
+  return e;
+}
+
 function summary(d: GameDetail): GameSummary {
   return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [], year: null, developer: null };
 }
@@ -104,6 +124,7 @@ beforeEach(() => {
   resetLaunches();
   vi.clearAllMocks();
   detail = makeDetail();
+  editData = editOf();
   prisma = { installed: true, connected: true, appVersion: "0.16", caps: [] };
   options = { power: null, pad: null, gameRunning: false, exeKnown: true, game: null };
   launchImpl = async () => {};
@@ -623,6 +644,7 @@ describe("GamePage: favorito e dados", () => {
 
   it("seções sem itens somem: sobre, sessões e linhas sem valor de dados", async () => {
     detail = makeDetail({ text: {}, tags: [], installDir: "", sessionCount: 0 });
+    editData = editOf({ description: fv(), releaseDate: fv(), terms: {} });
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
     expect(screen.queryByText("SOBRE")).toBeNull();
@@ -642,5 +664,39 @@ describe("GamePage: favorito e dados", () => {
     await screen.findByRole("heading", { name: "Hollow Tide" });
     expect(screen.getByText("ÚLTIMA SESSÃO · hoje")).toBeInTheDocument();
     expect(screen.queryByText(/NUNCA/)).toBeNull();
+  });
+});
+
+describe("GamePage: campos da edição", () => {
+  it("Dados mostram plataforma, série, conclusão e as três notas com a fonte da crítica", async () => {
+    editData = editOf({
+      terms: { platform: fv(["PS1"]), series: fv(["Maré"]), completion: fv(null, ["Zerado"]) },
+      userScore: fv(null, 77),
+    });
+    renderPage();
+    expect(await screen.findByText("PS1")).toBeInTheDocument();
+    expect(screen.getByText("Maré")).toBeInTheDocument();
+    expect(screen.getByText("Zerado")).toBeInTheDocument();
+    expect(screen.getByText("77")).toBeInTheDocument();
+    expect(screen.getByText("91 · Metacritic")).toBeInTheDocument();
+    expect(screen.getByText("82")).toBeInTheDocument();
+  });
+
+  it("links viram chips", async () => {
+    editData = editOf({}, { links: [{ name: "Wiki", url: "https://wiki.example" }] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Wiki" }));
+    expect(api.openExternal).toHaveBeenCalledWith("https://wiki.example");
+  });
+
+  it("manual mostra o botão", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.queryByRole("button", { name: "MANUAL" })).toBeNull();
+    detail = makeDetail({ overrides: { manual: "C:/Jogos/manual.pdf" } });
+    cleanup();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "MANUAL" }));
+    expect(api.openManual).toHaveBeenCalledWith(1);
   });
 });
