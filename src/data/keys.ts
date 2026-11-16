@@ -31,5 +31,6 @@ export const keys = {
     messagesAll: ["social", "messages"] as const,
     messages: (conv: string) => ["social", "messages", conv] as const,
     settings: ["social", "settings"] as const,
+    audio: ["social", "audio"] as const,
   },
 };

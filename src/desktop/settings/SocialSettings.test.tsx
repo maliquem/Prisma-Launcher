@@ -7,6 +7,8 @@ vi.mock("../../data/social/api", () => ({
   socialSettingsGet: vi.fn(async () => ({ relay: "", showGame: true, name: "Eu", notify: {}, dnd: false })),
   socialSettingsSet: vi.fn(async () => {}),
   socialDisable: vi.fn(async () => {}),
+  socialFriends: vi.fn(async () => []),
+  socialAudioDevices: vi.fn(async () => ({ inputs: [], outputs: [], echoCancel: true })),
 }));
 
 import * as api from "../../data/social/api";

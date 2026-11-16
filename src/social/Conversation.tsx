@@ -7,7 +7,8 @@ import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
 import { Typing } from "./Typing";
-import { PadIcon } from "./icons";
+import { joinVoice, useVoiceCall } from "../data/social/voice";
+import { MicIcon, PadIcon } from "./icons";
 
 type Props = {
   conv: Conv;
@@ -15,13 +16,23 @@ type Props = {
   friends: Friend[];
   presence: Record<string, PresenceView>;
   names: Record<string, string>;
+  /** Mostra a chamada desta conversa no painel. */
+  onVoice?(): void;
 };
 
+/** Nome da conversa: o do grupo ou o do amigo. */
+export function convTitle(conv: Conv, me: string, names: Record<string, string>, unknown: string): string {
+  if (conv.kind === "group") return conv.name;
+  const peer = conv.members.find((m) => m !== me);
+  return names[peer ?? ""] ?? unknown;
+}
+
 /** Painel da direita: cabeçalho, mensagens, "escrevendo" e a caixa de texto. */
-export function Conversation({ conv, me, friends, presence, names }: Props) {
+export function Conversation({ conv, me, friends, presence, names, onVoice }: Props) {
   const t = useT();
   const typers = useTypers(conv.id).map((nodeId) => ({ nodeId, name: names[nodeId] ?? t("social.unknown") }));
   const [inviting, setInviting] = useState(false);
+  const inVoice = useVoiceCall()?.conv === conv.id;
   const peer = conv.kind === "direct" ? conv.members.find((m) => m !== me) : undefined;
   const friend = peer ? friends.find((f) => f.nodeId === peer) : undefined;
   const title = conv.kind === "group" ? conv.name : (friend?.name ?? names[peer ?? ""] ?? t("social.unknown"));
@@ -55,6 +66,19 @@ export function Conversation({ conv, me, friends, presence, names }: Props) {
           <PadIcon />
           {t("social.conv.invite")}
         </button>
+        {onVoice && (
+          <button
+            type="button"
+            className="pill"
+            onClick={() => {
+              if (!inVoice) void joinVoice(conv.id).catch(() => {});
+              onVoice();
+            }}
+          >
+            <MicIcon />
+            {t(inVoice ? "social.voice.show" : "social.voice.join")}
+          </button>
+        )}
       </header>
       <MessageList conv={conv.id} me={me} names={names} />
       <Typing typers={typers} />

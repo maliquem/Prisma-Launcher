@@ -27,3 +27,22 @@ export const PadIcon = () => (
     <path d="M8 11v3M6.5 12.5h3" />
   </I>
 );
+export const MicIcon = () => (
+  <I>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </I>
+);
+export const MicOffIcon = () => (
+  <I>
+    <path d="M15 10V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5M5 11a7 7 0 0 0 11.3 5.5M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18" />
+  </I>
+);
+export const HeadIcon = () => (
+  <I>
+    <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
+    <rect x="3" y="14" width="4" height="6" rx="1.5" />
+    <rect x="17" y="14" width="4" height="6" rx="1.5" />
+  </I>
+);
+export const LeaveIcon = () => <I><path d="M4 14c3-3 13-3 16 0l-2 3-3-1v-2c-2-.6-4-.6-6 0v2l-3 1z" /></I>;

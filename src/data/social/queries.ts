@@ -20,8 +20,10 @@ export const usePresence = (enabled = true) =>
   useQuery({ queryKey: k.presence, queryFn: api.socialPresence, enabled });
 export const useConversations = (enabled = true) =>
   useQuery({ queryKey: k.conversations, queryFn: api.socialConversations, enabled });
-export const useSocialSettings = () =>
-  useQuery({ queryKey: k.settings, queryFn: api.socialSettingsGet });
+export const useAudioDevices = () =>
+  useQuery({ queryKey: k.audio, queryFn: api.socialAudioDevices, staleTime: 60_000 });
+export const useSocialSettings = (enabled = true) =>
+  useQuery({ queryKey: k.settings, queryFn: api.socialSettingsGet, enabled });
 
 /** O código vale 30 min; pede outro um pouco antes de vencer. */
 export const useMyCode = (enabled = true) =>

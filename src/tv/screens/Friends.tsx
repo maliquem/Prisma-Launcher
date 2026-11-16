@@ -11,6 +11,8 @@ import { Avatar } from "../../social/Avatar";
 import { directWith, groupFriends } from "../../social/FriendList";
 import { MessageList } from "../../social/MessageList";
 import { Typing } from "../../social/Typing";
+import { VoiceTile } from "../../social/voice/VoiceTile";
+import { toggleVoice, useVoiceCall } from "../../data/social/voice";
 import "../../social/social.css";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
@@ -101,6 +103,7 @@ export function Friends({ onBack, initialConv }: { onBack(): void; initialConv?:
   const [adding, setAdding] = useState(false);
   const [kb, setKb] = useState(false);
   const [err, setErr] = useState("");
+  const call = useVoiceCall();
 
   const names: Record<string, string> = { [me]: status.data?.name ?? "" };
   for (const f of friends) names[f.nodeId] = f.name;
@@ -161,6 +164,10 @@ export function Friends({ onBack, initialConv }: { onBack(): void; initialConv?:
     if (a === "filters" && (!on || cur || adding)) setKb(true);
     else if (a === "prev" && on) step(-1);
     else if (a === "next" && on) step(1);
+    else if (a === "details" && on && curId && !adding) {
+      setErr("");
+      void toggleVoice(curId).catch((e) => setErr(errorText(e)));
+    }
     else return false;
     return true;
   });
@@ -218,6 +225,19 @@ export function Friends({ onBack, initialConv }: { onBack(): void; initialConv?:
             <small>{cur.sub}</small>
           </div>
         </header>
+        {call?.conv === cur.id && (
+          <div className="tvf-voice">
+            {call.members.map((m, i) => (
+              <VoiceTile
+                key={m.nodeId}
+                member={m}
+                me={i === 0}
+                name={names[m.nodeId] ?? t("social.unknown")}
+                size={88}
+              />
+            ))}
+          </div>
+        )}
         <MessageList conv={cur.id} me={me} names={names} size="tv" />
         <Typing typers={typers} size="tv" />
         <div className="tvf-quick">
@@ -315,6 +335,9 @@ export function Friends({ onBack, initialConv }: { onBack(): void; initialConv?:
         items={[
           ["confirm", t("tv.select")],
           ["filters", t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")],
+          ...(on && cur && !adding
+            ? [["details", t(call?.conv === cur.id ? "social.tv.voiceLeave" : "social.tv.voiceJoin")] as ["details", string]]
+            : []),
           ["lbrb", t("social.tv.switch")],
           ["back", t("tv.back")],
         ]}

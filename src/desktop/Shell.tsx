@@ -21,6 +21,7 @@ import LibraryHeader from "./LibraryHeader";
 import AdvancedSearch from "./AdvancedSearch";
 import TopBar from "./TopBar";
 import FriendsPage from "./friends/FriendsPage";
+import { PushToTalk } from "../social/voice/usePushToTalk";
 import "./shell.css";
 
 /**
@@ -249,6 +250,7 @@ export default function Shell({
           onChooseMetadata={chooseMetadata}
         >
           <ShellInner page={page} setPage={setPage} />
+          <PushToTalk />
           <Dialogs state={dialogs} setState={setDialogs} />
           <AnimatePresence>{closeAsk && <CloseDialog onClose={() => setCloseAsk(false)} />}</AnimatePresence>
         </LibraryProvider>

@@ -13,6 +13,7 @@ use social::code::{FriendCode, PkarrDirectory};
 use social::link::{FriendLink, qr_svg};
 use social::node::RelayChoice;
 use social::service::{PresenceView, PrismaInvites};
+use social::voice::device::CpalAudio;
 use social::store::{Conversation, Friend, MessageRow, Store};
 use social::{Identity, Social, SocialConfig, SocialError, SocialEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -118,6 +119,7 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
     )
     .await?;
     social.set_prisma(Arc::new(TauriPrisma { core: core.clone(), hub: hub.clone() }));
+    apply_voice_settings(&core, &social);
     let game = *hub.game.lock().unwrap();
     if let Some(id) = game {
         social.set_activity(game_name(&core, id)).await;
@@ -472,6 +474,32 @@ pub struct SocialSettings {
     /// Tipos de aviso (`message`, `friendRequest`, `invite`, `group`...) ligados ou não.
     notify: Option<HashMap<String, bool>>,
     dnd: Option<bool>,
+    /// Microfone e saída pelo nome (vazio: o padrão do Windows).
+    mic: Option<String>,
+    speaker: Option<String>,
+    /// Tecla do aperte-para-falar (`KeyboardEvent.code`); vazio: voz contínua.
+    ptt_key: Option<String>,
+    /// Volume de cada amigo na voz (0 a 2), por NodeId.
+    volumes: Option<HashMap<String, f32>>,
+}
+
+fn vol_key(node: &str) -> String {
+    format!("social.voice.vol.{node}")
+}
+
+fn audio_of(core: &Core) -> CpalAudio {
+    let pick = |k: &str| setting(core, k).filter(|v| !v.is_empty());
+    CpalAudio { input: pick("social.voice.mic"), output: pick("social.voice.speaker") }
+}
+
+/// Dispositivos e volumes gravados valem para o serviço que acabou de subir.
+fn apply_voice_settings(core: &Core, s: &Social) {
+    s.set_audio(Arc::new(audio_of(core)));
+    for f in s.friends().unwrap_or_default() {
+        if let Some(v) = setting(core, &vol_key(&f.node_id)).and_then(|v| v.parse().ok()) {
+            s.voice_set_volume(&f.node_id, v);
+        }
+    }
 }
 
 const NOTIFY_TYPES: [&str; 5] = ["message", "friendRequest", "invite", "group", "online"];
@@ -486,6 +514,20 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
         name: Some(setting(core, "social.name").unwrap_or_default()),
         notify: Some(NOTIFY_TYPES.iter().map(|t| (t.to_string(), flag(&format!("social.notify.{t}"), true))).collect()),
         dnd: Some(flag("social.dnd", false)),
+        mic: Some(setting(core, "social.voice.mic").unwrap_or_default()),
+        speaker: Some(setting(core, "social.voice.speaker").unwrap_or_default()),
+        ptt_key: Some(setting(core, "social.voice.ptt").unwrap_or_default()),
+        volumes: Some(
+            state
+                .social
+                .get()
+                .ok()
+                .and_then(|s| s.friends().ok())
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|f| Some((f.node_id.clone(), setting(core, &vol_key(&f.node_id))?.parse().ok()?)))
+                .collect(),
+        ),
     })
 }
 
@@ -515,6 +557,28 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     if let Some(v) = settings.dnd {
         core.set_setting("social.dnd", b(v))?;
     }
+    if settings.mic.is_some() || settings.speaker.is_some() {
+        if let Some(v) = settings.mic {
+            core.set_setting("social.voice.mic", v.trim())?;
+        }
+        if let Some(v) = settings.speaker {
+            core.set_setting("social.voice.speaker", v.trim())?;
+        }
+        // Vale na próxima chamada.
+        if let Some(s) = &live {
+            s.set_audio(Arc::new(audio_of(core)));
+        }
+    }
+    if let Some(v) = settings.ptt_key {
+        core.set_setting("social.voice.ptt", v.trim())?;
+    }
+    for (node, v) in settings.volumes.unwrap_or_default() {
+        let v = v.clamp(0.0, 2.0);
+        core.set_setting(&vol_key(&node), &v.to_string())?;
+        if let Some(s) = &live {
+            s.voice_set_volume(&node, v);
+        }
+    }
     if let Some(relay) = settings.relay {
         let relay = relay.trim().to_string();
         // O iroh só fala com relay por TLS.
@@ -531,6 +595,48 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
         }
     }
     Ok(())
+}
+
+// ---------- Voz ----------
+
+#[tauri::command]
+pub async fn social_voice_join(state: State<'_, AppState>, conv: String) -> CmdResult<()> {
+    Ok(state.social.get()?.voice_join(&conv).await?)
+}
+
+#[tauri::command]
+pub async fn social_voice_leave(state: State<'_, AppState>) -> CmdResult<()> {
+    state.social.get()?.voice_leave().await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_voice_mute(state: State<'_, AppState>, muted: bool) -> CmdResult<()> {
+    state.social.get()?.voice_mute(muted).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_voice_deafen(state: State<'_, AppState>, deaf: bool) -> CmdResult<()> {
+    state.social.get()?.voice_deafen(deaf).await;
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioDevices {
+    inputs: Vec<String>,
+    outputs: Vec<String>,
+    /// Sem cancelamento de eco, a tela pede fone de ouvido.
+    echo_cancel: bool,
+}
+
+#[tauri::command]
+pub async fn social_audio_devices() -> CmdResult<AudioDevices> {
+    let (inputs, outputs) = tauri::async_runtime::spawn_blocking(social::voice::device::list_devices)
+        .await
+        .map_err(|e| err("io", &e.to_string()))?;
+    Ok(AudioDevices { inputs, outputs, echo_cancel: social::voice::dsp::has_echo_cancel() })
 }
 
 /// Link `prisma-launcher://amigo/...` chegou (QR ou segunda instância): mostra a janela e deixa

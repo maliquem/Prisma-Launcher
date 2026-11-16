@@ -9,15 +9,22 @@ import {
   useSocialStatus,
 } from "../../data/social/queries";
 import { AddFriend } from "../../social/AddFriend";
-import { Conversation } from "../../social/Conversation";
+import { Conversation, convTitle } from "../../social/Conversation";
 import { FirstRun } from "../../social/FirstRun";
 import { FriendList } from "../../social/FriendList";
 import { NewGroup } from "../../social/NewGroup";
 import { Requests } from "../../social/Requests";
+import { VoiceDock } from "../../social/voice/VoiceDock";
+import { VoicePane } from "../../social/voice/VoicePane";
 import ViewSwap from "../../ui/ViewSwap";
 import "../../social/social.css";
 
-type Right = { kind: "conv"; id: string } | { kind: "add" } | { kind: "group" } | { kind: "none" };
+type Right =
+  | { kind: "conv"; id: string }
+  | { kind: "voice"; id: string }
+  | { kind: "add" }
+  | { kind: "group" }
+  | { kind: "none" };
 
 /** Amigos: a lista à esquerda e a conversa (ou adicionar amigo, ou novo grupo) à direita. */
 export default function FriendsPage() {
@@ -36,7 +43,7 @@ export default function FriendsPage() {
     clearOpenRequest();
   }, [openReq]);
 
-  const openId = right.kind === "conv" ? right.id : null;
+  const openId = right.kind === "conv" || right.kind === "voice" ? right.id : null;
   useEffect(() => {
     setOpenConversation(openId);
     return () => setOpenConversation(null);
@@ -66,8 +73,27 @@ export default function FriendsPage() {
   if (right.kind === "add") body = <AddFriend />;
   else if (right.kind === "group")
     body = <NewGroup friends={list} onCreated={(id) => setRight({ kind: "conv", id })} />;
-  else if (conv) {
-    body = <Conversation conv={conv} me={me.nodeId} friends={list} presence={pres} names={names} />;
+  else if (conv && right.kind === "voice") {
+    body = (
+      <VoicePane
+        conv={conv.id}
+        title={convTitle(conv, me.nodeId, names, t("social.unknown"))}
+        names={names}
+        onChat={() => setRight({ kind: "conv", id: conv.id })}
+      />
+    );
+    view = `voice-${conv.id}`;
+  } else if (conv) {
+    body = (
+      <Conversation
+        conv={conv}
+        me={me.nodeId}
+        friends={list}
+        presence={pres}
+        names={names}
+        onVoice={() => setRight({ kind: "voice", id: conv.id })}
+      />
+    );
     view = conv.id;
   } else {
     body = (
@@ -91,6 +117,13 @@ export default function FriendsPage() {
           onOpen={(id) => setRight({ kind: "conv", id })}
           onAdd={() => setRight({ kind: "add" })}
           onNewGroup={() => setRight({ kind: "group" })}
+        />
+        <VoiceDock
+          title={(id) => {
+            const c = cs.find((x) => x.id === id);
+            return c ? convTitle(c, me.nodeId, names, t("social.unknown")) : t("social.unknown");
+          }}
+          onOpen={(id) => setRight({ kind: "voice", id })}
         />
       </div>
       <section className="panes">

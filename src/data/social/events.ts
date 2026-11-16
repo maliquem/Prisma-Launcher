@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { keys } from "../keys";
 import type { SocialEvent } from "./types";
+import { onVoiceEvent } from "./voice";
 
 /** Quanto o "escrevendo" fica de pé sem sinal novo (o outro lado manda a cada 3 s). */
 export const TYPING_TTL_MS = 5000;
@@ -182,6 +183,11 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       break;
     case "error":
       // Só os avisos usam; nada guardado muda.
+      break;
+    case "voiceRoster":
+    case "voiceLevels":
+    case "voiceError":
+      onVoiceEvent(e);
       break;
   }
 }

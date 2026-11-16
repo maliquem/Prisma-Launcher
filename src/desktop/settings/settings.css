@@ -194,3 +194,14 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Voz (dentro da seção Social) */
+.set-sub {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text);
+}
+.vol-row { display: grid; grid-template-columns: minmax(8em, 14em) minmax(120px, 260px) 4.5em; align-items: center; gap: 12px; }
+.vol-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

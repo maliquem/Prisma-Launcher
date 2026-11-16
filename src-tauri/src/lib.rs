@@ -229,6 +229,11 @@ pub fn run() {
             social::social_notice_open,
             social::social_settings_get,
             social::social_settings_set,
+            social::social_voice_join,
+            social::social_voice_leave,
+            social::social_voice_mute,
+            social::social_voice_deafen,
+            social::social_audio_devices,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

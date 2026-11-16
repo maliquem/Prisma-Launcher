@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AudioDevices,
   Conversation,
   Friend,
   Message,
@@ -59,3 +60,9 @@ export const socialNoticeOpen = (target: NoticeTarget | null) =>
 export const socialSettingsGet = () => invoke<SocialSettings>("social_settings_get");
 export const socialSettingsSet = (settings: SocialSettings) =>
   invoke<void>("social_settings_set", { settings });
+
+export const socialVoiceJoin = (conv: string) => invoke<void>("social_voice_join", { conv });
+export const socialVoiceLeave = () => invoke<void>("social_voice_leave");
+export const socialVoiceMute = (muted: boolean) => invoke<void>("social_voice_mute", { muted });
+export const socialVoiceDeafen = (deaf: boolean) => invoke<void>("social_voice_deafen", { deaf });
+export const socialAudioDevices = () => invoke<AudioDevices>("social_audio_devices");

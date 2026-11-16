@@ -21,6 +21,11 @@ const api = vi.hoisted(() => ({
   socialInvitePrisma: vi.fn(),
   socialOpenInvite: vi.fn(),
   socialCreateGroup: vi.fn(),
+  socialVoiceJoin: vi.fn(async () => {}),
+  socialVoiceLeave: vi.fn(async () => {}),
+  socialVoiceMute: vi.fn(async () => {}),
+  socialVoiceDeafen: vi.fn(async () => {}),
+  socialAudioDevices: vi.fn(async () => ({ inputs: [], outputs: [], echoCancel: true })),
 }));
 vi.mock("../../data/social/api", () => api);
 vi.mock("../../data/queries", () => ({ usePrisma: () => ({ data: { installed: false } }) }));

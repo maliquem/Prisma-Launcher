@@ -8,6 +8,7 @@ import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import type { NoticeType, SocialSettings as S } from "../../data/social/types";
 import Button from "../../ui/Button";
 import Choice from "./Choice";
+import { VoiceSettings } from "./VoiceSettings";
 
 /** Relay próprio: só https (o iroh exige TLS). */
 export function isRelayUrl(v: string): boolean {
@@ -170,6 +171,8 @@ export default function SocialSettings() {
         </label>
         <p className="set-hint">{t("social.set.dndHint")}</p>
       </div>
+
+      {on && <VoiceSettings fail={fail} />}
 
       {on && (
         <div className="set-field">

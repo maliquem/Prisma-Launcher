@@ -56,7 +56,31 @@ export type SocialEvent =
   | { type: "delivery"; id: string; peer: string; state: Delivery }
   | { type: "conversationsChanged" }
   | { type: "inviteReady"; conv: string; msgId: string }
-  | { type: "error"; code: string };
+  | { type: "error"; code: string }
+  | { type: "voiceRoster"; conv: string; members: VoiceMember[] }
+  | { type: "voiceLevels"; levels: VoiceLevel[] }
+  | { type: "voiceError"; code: "device" | "output" | "full" };
+
+/** Quem está na chamada; eu sou sempre o primeiro (sem caminho nem latência). */
+export interface VoiceMember {
+  nodeId: string;
+  muted: boolean;
+  path: "direct" | "relay" | null;
+  rttMs: number | null;
+}
+
+export interface VoiceLevel {
+  nodeId: string;
+  /** 0 a 1. */
+  level: number;
+}
+
+export interface AudioDevices {
+  inputs: string[];
+  outputs: string[];
+  /** Sem cancelamento de eco, a tela pede fone de ouvido. */
+  echoCancel: boolean;
+}
 
 export interface SocialStatus {
   enabled: boolean;
@@ -79,6 +103,13 @@ export interface SocialSettings {
   name?: string | null;
   notify?: Partial<Record<NoticeType, boolean>> | null;
   dnd?: boolean | null;
+  /** Nome do dispositivo; vazio é o padrão do Windows. */
+  mic?: string | null;
+  speaker?: string | null;
+  /** `KeyboardEvent.code` do aperte-para-falar; vazio é voz contínua. */
+  pttKey?: string | null;
+  /** Volume de cada amigo (0 a 2), por NodeId. */
+  volumes?: Record<string, number> | null;
 }
 
 /** Para onde um aviso leva ao ser clicado. */
