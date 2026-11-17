@@ -389,11 +389,11 @@ Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de 
 - Se nada aparece, confira a conexão e as chaves de API em Configurações > Chaves de API. Depois, em **Editar**, use **BAIXAR METADADOS**.
 - Para voltar ao que veio da loja, use **VOLTAR AO ORIGINAL**.
 
-### A biblioteca diz que o banco de dados é inválido
+### A biblioteca abriu vazia, com um aviso de arquivo estragado
 
-O launcher guardou o banco danificado com um nome como `library.db.corrompido-` seguido de números, na mesma pasta de dados, e criou uma biblioteca nova. Rode **ATUALIZAR BIBLIOTECA** para trazer os jogos das lojas de novo. Jogos avulsos, listas e coleções podem precisar ser adicionados de novo. O arquivo antigo fica guardado, se você quiser conferi-lo.
+O aviso mostra onde o arquivo antigo ficou. O launcher guardou o banco danificado com um nome como `library.db.corrompido-` seguido de números, na mesma pasta de dados, e criou uma biblioteca nova. Rode **ATUALIZAR BIBLIOTECA** para trazer os jogos das lojas de novo. Jogos avulsos, listas e coleções podem precisar ser adicionados de novo. O arquivo antigo fica guardado, se você quiser conferi-lo.
 
-Para evitar isso, feche o launcher antes de copiar a pasta de dados.
+Para evitar isso, feche o launcher antes de copiar a pasta de dados. Se o arquivo só estiver travado por outro programa, como um antivírus ou um backup, o launcher não o troca: ele mostra um erro, e basta abrir de novo depois.
 
 ### A mensagem diz que o banco foi criado por uma versão mais nova
 

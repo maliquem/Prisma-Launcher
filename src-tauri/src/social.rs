@@ -34,6 +34,8 @@ const INVITE_WAIT: Duration = Duration::from_secs(10 * 60);
 pub struct SocialHub {
     social: Mutex<Option<Arc<Social>>>,
     game: Mutex<Option<i64>>,
+    /// Link de amigo que chegou antes de a interface ouvir (abertura pelo QR); ela pega uma vez.
+    pending_link: Mutex<Option<String>>,
 }
 
 impl SocialHub {
@@ -742,10 +744,20 @@ pub async fn social_audio_devices() -> CmdResult<AudioDevices> {
 /// Link `prisma-launcher://amigo/...` chegou (QR ou segunda instância): mostra a janela e deixa
 /// a interface perguntar antes de mandar o pedido.
 pub fn open_link(app: &AppHandle, url: &str) {
-    if FriendLink::parse(url).is_some() {
-        crate::tray::show_main(app);
-        let _ = app.emit("social-open-link", url.to_string());
+    if FriendLink::parse(url).is_none() {
+        return;
     }
+    if let Some(state) = app.try_state::<AppState>() {
+        *state.social.pending_link.lock().unwrap() = Some(url.to_string());
+    }
+    crate::tray::show_main(app);
+    let _ = app.emit("social-open-link", ());
+}
+
+/// O link de amigo que espera a interface, devolvido uma vez.
+#[tauri::command]
+pub fn social_take_link(state: State<'_, AppState>) -> Option<String> {
+    state.social.pending_link.lock().unwrap().take()
 }
 
 #[cfg(test)]

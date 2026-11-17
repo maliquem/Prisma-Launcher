@@ -14,6 +14,7 @@ import { useSocial } from "./data/social/useSocial";
 import { useQueryClient } from "@tanstack/react-query";
 import { onNoticeOpen } from "./data/social/noticeBus";
 import { requestOpen } from "./data/social/notices";
+import { onFriendLink } from "./data/social/api";
 import { NotificationCenter } from "./social/notify/NotificationCenter";
 import { notifyFor, seedPresence } from "./social/notify/feed";
 
@@ -36,6 +37,8 @@ function SocialEvents() {
     void seedPresence();
     return onNoticeOpen(requestOpen);
   }, []);
+  // Link de amigo: abre Amigos com a tela de adicionar preenchida.
+  useEffect(() => onFriendLink((link) => requestOpen({ kind: "add", link })), []);
   return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={requestOpen} />;
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { descriptionHtml, sanitizeHtml } from "./sanitize";
 
 describe("sanitizeHtml", () => {
-  it("remove script, on*, javascript: e img sem https", () => {
+  it("remove script, on*, javascript: e img", () => {
     const out = sanitizeHtml(
       '<p onclick="x()">oi<script>alert(1)</script></p><a href="javascript:alert(1)">ruim</a><img src="http://a/b.png"><img src="data:image/png;base64,AA">',
     );
@@ -10,8 +10,8 @@ describe("sanitizeHtml", () => {
   });
 
   it("mantém p, b, ul e a[href^=http]", () => {
-    const html = '<p><b>forte</b></p><ul><li>um</li></ul><a href="https://x.com">x</a><img src="https://x.com/a.png" alt="a">';
-    expect(sanitizeHtml(html)).toBe(html);
+    const html = '<p><b>forte</b></p><ul><li>um</li></ul><a href="https://x.com">x</a>';
+    expect(sanitizeHtml(html + '<img src="https://x.com/a.png" alt="a">')).toBe(html);
   });
 
   it("tag desconhecida sai e deixa o texto", () => {

@@ -244,6 +244,7 @@ pub fn run() {
             social::social_leave_group,
             social::social_invite_prisma,
             social::social_open_invite,
+            social::social_take_link,
             social::social_notices,
             social::social_notice,
             social::social_notice_open,

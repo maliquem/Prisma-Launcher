@@ -86,7 +86,15 @@ function KbLayer({ label, onDone, onClose }: { label: string; onDone(v: string):
 type Item = { id: string; name: string; av: string; sub: string; off: boolean };
 
 /** Amigos na tela cheia: lista à esquerda, conversa à direita, respostas rápidas, Y escreve, LB/RB troca. */
-export function Friends({ onBack, initialConv }: { onBack(): void; initialConv?: string | null }) {
+export function Friends({
+  onBack,
+  initialConv,
+  initialLink,
+}: {
+  onBack(): void;
+  initialConv?: string | null;
+  initialLink?: string;
+}) {
   const t = useT();
   const qc = useQueryClient();
   const focus = useFocus();
@@ -100,7 +108,7 @@ export function Friends({ onBack, initialConv }: { onBack(): void; initialConv?:
   const invites = useGroupInvites();
   const root = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(initialConv ?? null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(!!initialLink);
   const [kb, setKb] = useState(false);
   const [err, setErr] = useState("");
   const call = useVoiceCall();
@@ -212,7 +220,7 @@ export function Friends({ onBack, initialConv }: { onBack(): void; initialConv?:
   } else if (adding) {
     right = (
       <div className="tvf-add">
-        <AddFriend />
+        <AddFriend initial={initialLink} />
       </div>
     );
   } else if (cur) {

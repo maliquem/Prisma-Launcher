@@ -389,11 +389,11 @@ Do not delete `library.db` while the launcher is open. If you need to copy the d
 - If nothing shows up, check your connection and the API keys in Settings > API keys. Then, in **Edit**, use **DOWNLOAD METADATA**.
 - To go back to what came from the store, use **REVERT TO ORIGINAL**.
 
-### The library says the database is invalid
+### The library opened empty, with a notice about a damaged file
 
-The launcher saved the damaged database as a file named `library.db.corrompido-` followed by numbers, in the same data folder. Then it created a new library. Run **REFRESH LIBRARY** to bring back the games from the stores. Standalone games, lists, and collections may need to be added again. The old file is kept, in case you want to check it.
+The notice shows where the old file was kept. The launcher saved the damaged database as a file named `library.db.corrompido-` followed by numbers, in the same data folder. Then it created a new library. Run **REFRESH LIBRARY** to bring back the games from the stores. Standalone games, lists, and collections may need to be added again. The old file is kept, in case you want to check it.
 
-To avoid this, close the launcher before copying the data folder.
+To avoid this, close the launcher before copying the data folder. If the file is only locked by another program, such as an antivirus or a backup tool, the launcher does not replace it: it shows an error, and you can open it again later.
 
 ### The message says the database was created by a newer version
 

@@ -70,6 +70,7 @@
   "topbar.settings": "Configurações",
   "topbar.add": "Adicionar jogo",
   "library.count": "{games} jogos",
+  "library.recovered": "O arquivo da sua biblioteca estava estragado, e o launcher começou um novo. O arquivo antigo foi guardado aqui: {path}",
   "library.all": "Todos",
   "topbar.sortLabel": "Ordem:",
   "sort.name_asc": "nome ↑",

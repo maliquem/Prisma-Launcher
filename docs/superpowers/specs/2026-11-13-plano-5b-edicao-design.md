@@ -167,7 +167,7 @@ mesmos botões de hoje valem para ícone, capa e fundo. A resolução sai em ver
   Alternar converte o conteúdo sem perder nada.
 - Um botão "Prévia" mostra o texto como ele vai aparecer na página do jogo.
 - **Saneamento:** um saneador por lista de permissões (`p`, `br`, `b`, `strong`, `i`, `em`, `u`, `h2`, `h3`, `ul`,
-  `ol`, `li`, `a[href^=http]`, `img[src^=https]`) roda ao salvar e ao mostrar na página do jogo. Isso vale também para
+  `ol`, `li`, `a[href^=http]`; `img` saiu na auditoria de 2026-11-16, porque a CSP bloqueia imagem das lojas) roda ao salvar e ao mostrar na página do jogo. Isso vale também para
   o HTML que vem das lojas. Links abrem no navegador do sistema. O saneador é uma função TypeScript (`DOMParser` com
   lista de permissões, sem dependência nova). Toda descrição é mostrada só no webview, então ele roda ali: ao salvar
   (antes de mandar para o núcleo) e ao mostrar.

@@ -55,6 +55,19 @@ async fn stranger_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn silent_stranger_is_dropped() {
+    let (b, _rb) = node(Arc::new(ListGate::default())).await;
+    let ep = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+        .relay_mode(iroh::RelayMode::Disabled)
+        .bind()
+        .await
+        .unwrap();
+    let conn = ep.connect(b.addr(), crate::proto::ALPN).await.unwrap();
+    // Não manda nada: o outro lado fecha depois do prazo do primeiro quadro (1 s nos testes).
+    tokio::time::timeout(Duration::from_secs(5), conn.closed()).await.expect("a conexão calada fecha");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn send_reuses_connection() {
     let gb = Arc::new(ListGate::default());
     let (a, _ra) = node(Arc::new(ListGate::default())).await;

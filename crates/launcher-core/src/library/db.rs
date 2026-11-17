@@ -30,14 +30,18 @@ impl Db {
             std::fs::create_dir_all(parent)?;
         }
         let mut conn = Connection::open(path)?;
-        if !quick_check_ok(&conn) {
+        // Espera a trava de outro programa antes de julgar o arquivo: travado não é corrompido.
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        let mut kept = None;
+        if !quick_check_ok(&conn)? {
             drop(conn);
-            let kept = set_aside(path)?;
+            let to = set_aside(path)?;
             tracing::error!(
                 banco = %path.display(),
-                guardado = %kept.display(),
+                guardado = %to.display(),
                 "banco corrompido; guardado de lado e recriado do zero"
             );
+            kept = Some(to);
             conn = Connection::open(path)?;
         }
         let version = migrations::current_version(&conn)?;
@@ -55,6 +59,13 @@ impl Db {
         }
         configure(&conn)?;
         migrations::migrate(&mut conn)?;
+        if let Some(kept) = kept {
+            // A interface lê esta chave, avisa onde ficou o banco antigo e a apaga.
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                [RECOVERED_KEY, &kept.display().to_string()],
+            )?;
+        }
         Ok(Db {
             conn: Mutex::new(conn),
         })
@@ -86,6 +97,9 @@ impl Db {
     }
 }
 
+/// Configuração com o caminho do banco corrompido guardado de lado na última abertura.
+pub const RECOVERED_KEY: &str = "library.recovered_from";
+
 /// Quanto uma escrita espera se outra conexão (outra instância) estiver com o banco travado.
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -98,13 +112,19 @@ fn configure(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// `PRAGMA quick_check`: barato e suficiente para pegar página solta ou árvore quebrada.
-/// Banco novo ou vazio passa; só um arquivo estragado reprova.
-fn quick_check_ok(conn: &Connection) -> bool {
+/// Banco novo ou vazio passa; só um arquivo estragado reprova. Outro erro (arquivo travado
+/// por antivírus ou backup, disco sem acesso) sobe como erro e o banco fica onde está.
+fn quick_check_ok(conn: &Connection) -> Result<bool, DbError> {
     match conn.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0)) {
-        Ok(s) => s == "ok",
-        // Arquivo ilegível a ponto de nem responder ao pragma também é banco perdido.
-        Err(_) => false,
+        Ok(s) => Ok(s == "ok"),
+        Err(e) if is_corruption(&e) => Ok(false),
+        Err(e) => Err(e.into()),
     }
+}
+
+fn is_corruption(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    matches!(e.sqlite_error_code(), Some(DatabaseCorrupt | NotADatabase))
 }
 
 /// Guarda o banco corrompido com um sufixo único e devolve para onde ele foi. Leva junto
@@ -174,6 +194,29 @@ mod set_aside_tests {
             nome.push(side);
             assert!(PathBuf::from(nome).is_file(), "{side} não foi guardado");
         }
+    }
+
+    #[test]
+    fn only_corruption_sets_the_database_aside() {
+        let err = |code| rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
+        assert!(is_corruption(&err(rusqlite::ffi::SQLITE_CORRUPT)));
+        assert!(is_corruption(&err(rusqlite::ffi::SQLITE_NOTADB)));
+        assert!(!is_corruption(&err(rusqlite::ffi::SQLITE_BUSY)));
+        assert!(!is_corruption(&err(rusqlite::ffi::SQLITE_CANTOPEN)));
+        assert!(!is_corruption(&err(rusqlite::ffi::SQLITE_IOERR)));
+    }
+
+    #[test]
+    fn garbage_file_is_set_aside_and_noted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        std::fs::write(&path, vec![7u8; 8192]).unwrap();
+        let db = Db::open(&path).unwrap();
+        let noted = db
+            .with(|c| c.query_row("SELECT value FROM settings WHERE key = ?1", [RECOVERED_KEY], |r| r.get::<_, String>(0)))
+            .unwrap();
+        assert!(noted.contains(".corrompido-"), "{noted}");
+        assert!(std::path::Path::new(&noted).is_file());
     }
 
     #[test]

@@ -14,6 +14,8 @@ use crate::sys::shell::Shell;
 pub const GITHUB_API: &str = "https://api.github.com";
 const REPO: &str = "maliquem/Prisma";
 const ASSET: &str = "Prisma.exe";
+/// Teto do download na memória: o Prisma tem poucos MB; muito acima disso não é ele.
+const MAX_EXE: u64 = 256 << 20;
 /// A ponte é prisma-link v1: outro major não conversa com o launcher.
 const MAJOR: &str = "1";
 
@@ -159,9 +161,12 @@ async fn fetch(
         .map_err(net)?;
     let total = resp.content_length().unwrap_or(0);
     // Fica na memória até conferir: nada que não passou na assinatura chega ao disco.
-    let mut data = Vec::with_capacity(total as usize);
+    let mut data = Vec::with_capacity(total.min(MAX_EXE) as usize);
     progress(0, total);
     while let Some(chunk) = resp.chunk().await.map_err(net)? {
+        if (data.len() + chunk.len()) as u64 > MAX_EXE {
+            return Err(format!("o Prisma baixado passa de {} MB", MAX_EXE >> 20));
+        }
         data.extend_from_slice(&chunk);
         progress(data.len() as u64, total);
     }

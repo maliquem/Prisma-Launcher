@@ -1,6 +1,7 @@
 // Saneador da descrição (spec §8): lista de permissões com DOMParser, sem dependência nova.
 
-const KEEP = new Set(["p", "br", "b", "strong", "i", "em", "u", "h2", "h3", "ul", "ol", "li", "a", "img"]);
+const KEEP = new Set(["p", "br", "b", "strong", "i", "em", "u", "h2", "h3", "ul", "ol", "li", "a"]);
+// Sem `img`: a CSP só deixa carregar imagem local e do IGDB, e a das lojas viraria ícone quebrado.
 /** Saem com o conteúdo; o resto das tags desconhecidas sai e deixa o texto. */
 const DROP = new Set(["script", "style", "iframe", "object", "embed", "noscript", "template", "svg", "math", "head", "title"]);
 
@@ -12,15 +13,6 @@ function clean(node: Node, doc: Document): Node[] {
   if (DROP.has(tag)) return [];
   const kids = () => Array.from(el.childNodes).flatMap((c) => clean(c, doc));
   if (!KEEP.has(tag)) return kids();
-  if (tag === "img") {
-    const src = el.getAttribute("src")?.trim() ?? "";
-    if (!/^https:\/\//i.test(src)) return [];
-    const img = doc.createElement("img");
-    img.setAttribute("src", src);
-    const alt = el.getAttribute("alt");
-    if (alt) img.setAttribute("alt", alt);
-    return [img];
-  }
   if (tag === "a") {
     const href = el.getAttribute("href")?.trim() ?? "";
     // Link sem http(s) vira só o texto.
@@ -35,7 +27,7 @@ function clean(node: Node, doc: Document): Node[] {
   return [out];
 }
 
-/** Mantém só as tags da spec §8, sem atributos além de `a[href^=http]` e `img[src^=https]`. */
+/** Mantém só as tags da spec §8, sem atributos além de `a[href^=http]`. */
 export function sanitizeHtml(html: string): string {
   const src = new DOMParser().parseFromString(html, "text/html");
   const doc = document.implementation.createHTMLDocument("");

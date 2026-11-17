@@ -71,6 +71,7 @@
   "topbar.settings": "Settings",
   "topbar.add": "Add game",
   "library.count": "{games} games",
+  "library.recovered": "Your library file was damaged, so the launcher started a new one. The old file was kept here: {path}",
   "library.all": "All",
   "topbar.sortLabel": "Order:",
   "sort.name_asc": "name ↑",

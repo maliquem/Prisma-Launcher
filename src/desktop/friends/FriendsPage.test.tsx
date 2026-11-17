@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +33,7 @@ vi.mock("../../data/queries", () => ({ usePrisma: () => ({ data: { installed: fa
 import FriendsPage from "./FriendsPage";
 import { FriendsNavButton } from "./FriendsNav";
 import { AddFriend } from "../../social/AddFriend";
+import { requestOpen } from "../../data/social/notices";
 
 const friend = (nodeId: string, name: string, lastSeen: number | null = null): Friend => ({
   nodeId,
@@ -100,6 +101,18 @@ describe("página Amigos", () => {
       await waitFor(() => expect(api.socialAdd).toHaveBeenLastCalledWith(input));
     }
     expect(api.socialAdd).toHaveBeenCalledTimes(2);
+  });
+
+  it("friend_link_opens_add_filled_and_waits_for_click", async () => {
+    wrap(<FriendsPage />);
+    await screen.findByText("Ana");
+    const link = "prisma-launcher://amigo/abc?nome=Bia";
+    act(() => requestOpen({ kind: "add", link }));
+    const box = await screen.findByRole("textbox", { name: /code or link/i });
+    expect((box as HTMLInputElement).value).toBe(link);
+    expect(api.socialAdd).not.toHaveBeenCalled();
+    fireEvent.click(within(box.closest(".addf") as HTMLElement).getByRole("button", { name: /^add$/i }));
+    await waitFor(() => expect(api.socialAdd).toHaveBeenCalledWith(link));
   });
 
   it("first_run_asks_name", async () => {

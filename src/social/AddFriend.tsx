@@ -23,12 +23,13 @@ function useNow(everyMs: number): number {
 }
 
 /** Meu código curto com QR e link, e o campo para colar o código ou link de outra pessoa. */
-export function AddFriend() {
+export function AddFriend({ initial = "" }: { initial?: string }) {
   const t = useT();
   const qc = useQueryClient();
   const code = useMyCode();
   const now = useNow(1000);
-  const [text, setText] = useState("");
+  // Link vindo do QR: fica no campo e só vai quando a pessoa confirmar.
+  const [text, setText] = useState(initial);
   const [copied, setCopied] = useState(false);
   const add = useMutation({
     mutationFn: (s: string) => socialAdd(s),

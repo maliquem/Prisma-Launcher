@@ -27,6 +27,8 @@ const TYPING_EVERY: i64 = 3;
 pub const MAX_TEXT: usize = 4000;
 /// Máximo de pessoas num grupo, contando comigo (o mesmo da chamada de voz).
 pub const MAX_GROUP: usize = 8;
+/// Convites de grupo esperando resposta, no máximo.
+const MAX_GROUP_INVITES: usize = 32;
 /// De quanto em quanto o serviço tenta achar os amigos offline e confere quem caiu.
 const RECONNECT_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_millis(500);
@@ -520,6 +522,8 @@ impl Social {
                     // Link de fora do Prisma vira texto: o cartão não abre página que outra pessoa escolheu.
                     _ => MsgKind::Text,
                 };
+                // A hora vem do relógio do outro: adiantada, a mensagem ficaria presa no fim da conversa.
+                let at = at.min(self.clock.now());
                 let m = Message { id: msg_id.clone(), conv: conv.clone(), author: id.clone(), text, at, kind };
                 if self.store.insert_message(&m, &[])? {
                     self.fire(SocialEvent::Message { conv, id: msg_id.clone(), author: id });
@@ -537,11 +541,14 @@ impl Social {
                 }
                 let name = clean_name(&name);
                 let owner = Some(owner).filter(|o| !o.is_empty());
-                self.state
-                    .lock()
-                    .unwrap()
-                    .group_invites
-                    .insert(conv.clone(), GroupInviteIn { from: peer, name: name.clone(), owner, members });
+                {
+                    let mut st = self.state.lock().unwrap();
+                    // Um amigo com defeito (ou de má-fé) não enche a memória de convites.
+                    if st.group_invites.len() >= MAX_GROUP_INVITES && !st.group_invites.contains_key(&conv) {
+                        return Ok(());
+                    }
+                    st.group_invites.insert(conv.clone(), GroupInviteIn { from: peer, name: name.clone(), owner, members });
+                }
                 self.fire(SocialEvent::GroupInvite { conv, name, from: id });
             }
             Frame::GroupMembers { conv, members } => self.on_group_members(peer, conv, members).await?,
@@ -1069,9 +1076,14 @@ where
     }
 }
 
-/// Convite do Prisma: só o esquema dele, e curto.
+/// Convite do Prisma: só as duas formas que ele cria (`prisma://parear/CODIGO` e a página
+/// `https://prismashare.github.io/c/#CODIGO`), com um código curto de letras, números e hífen.
+/// O texto veio de outra pessoa e vai para o Windows abrir.
 pub fn is_invite_link(link: &str) -> bool {
-    link.starts_with("prisma://") && link.len() <= 512
+    let code = ["prisma://parear/", "https://prismashare.github.io/c/#"]
+        .iter()
+        .find_map(|p| link.strip_prefix(p));
+    code.is_some_and(|c| (1..=16).contains(&c.len()) && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'))
 }
 
 fn clean_name(s: &str) -> String {

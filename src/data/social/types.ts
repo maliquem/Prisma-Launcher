@@ -118,7 +118,11 @@ export interface SocialSettings {
 }
 
 /** Para onde um aviso leva ao ser clicado. */
-export type NoticeTarget = { kind: "conv"; conv: string } | { kind: "requests" };
+export type NoticeTarget =
+  | { kind: "conv"; conv: string }
+  | { kind: "requests" }
+  /** Link de amigo aberto pelo QR: a tela de adicionar já vem preenchida. */
+  | { kind: "add"; link: string };
 
 export type NoticeKind = "message" | "request" | "online" | "playing" | "invite" | "voice" | "delivered";
 

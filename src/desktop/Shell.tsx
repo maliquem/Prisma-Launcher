@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { useT } from "../data/i18n";
+import { useRecoveredNotice } from "../ui/useRecoveredNotice";
 import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
 import ViewSwap from "../ui/ViewSwap";
@@ -141,6 +142,7 @@ function ShellInner({
   const lib = useLibrary();
   const toast = useToast();
   const activity = useActivity();
+  useRecoveredNotice();
   const { searchRef, openSettings } = lib;
 
   useEffect(() => {

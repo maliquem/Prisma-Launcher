@@ -22,7 +22,7 @@ import "../../social/social.css";
 type Right =
   | { kind: "conv"; id: string }
   | { kind: "voice"; id: string }
-  | { kind: "add" }
+  | { kind: "add"; link?: string }
   | { kind: "group" }
   | { kind: "none" };
 
@@ -40,6 +40,7 @@ export default function FriendsPage() {
   useEffect(() => {
     if (!openReq) return;
     if (openReq.target?.kind === "conv") setRight({ kind: "conv", id: openReq.target.conv });
+    if (openReq.target?.kind === "add") setRight({ kind: "add", link: openReq.target.link });
     clearOpenRequest();
   }, [openReq]);
 
@@ -70,7 +71,7 @@ export default function FriendsPage() {
 
   let body;
   let view: string = right.kind;
-  if (right.kind === "add") body = <AddFriend />;
+  if (right.kind === "add") body = <AddFriend key={right.link} initial={right.link} />;
   else if (right.kind === "group")
     body = <NewGroup friends={list} onCreated={(id) => setRight({ kind: "conv", id })} />;
   else if (conv && right.kind === "voice") {

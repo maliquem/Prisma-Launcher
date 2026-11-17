@@ -16,6 +16,7 @@ import { Settings } from "./screens/Settings";
 import { Friends } from "./screens/Friends";
 import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
 import { ToastProvider } from "../ui/Toast";
+import { useRecoveredNotice } from "../ui/useRecoveredNotice";
 import "./tv.css";
 
 const DIRS = new Set<Action>(["up", "down", "left", "right"]);
@@ -30,6 +31,7 @@ function bump(el: HTMLElement | null) {
 
 function Tv() {
   const t = useT();
+  useRecoveredNotice();
   const { exit } = useScreenMode();
   const focus = useFocus();
   const [gameId, setGameId] = useState<number | null>(null);
@@ -39,7 +41,7 @@ function Tv() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
   // Amigos: tela de cima; `conv` é a conversa que abre (aviso clicado).
-  const [friends, setFriends] = useState<{ conv: string | null } | null>(null);
+  const [friends, setFriends] = useState<{ conv: string | null; link?: string } | null>(null);
   const openReq = useOpenRequest();
   useEffect(() => {
     if (!openReq) return;
@@ -48,7 +50,11 @@ function Tv() {
     setEditing(false);
     setGameId(null);
     setSettings(false);
-    setFriends({ conv: openReq.target?.kind === "conv" ? openReq.target.conv : null });
+    const target = openReq.target;
+    setFriends({
+      conv: target?.kind === "conv" ? target.conv : null,
+      link: target?.kind === "add" ? target.link : undefined,
+    });
     clearOpenRequest();
   }, [openReq]);
   // O Início fica montado (inerte) sob a página do jogo; ao voltar, o foco volta a quem a abriu.
@@ -99,7 +105,7 @@ function Tv() {
         )}
         {gameId !== null && editing && <Edit id={gameId} onBack={() => setEditing(false)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
-        {friends && <Friends key={friends.conv ?? ""} initialConv={friends.conv} onBack={() => setFriends(null)} />}
+        {friends && <Friends key={friends.link ?? friends.conv ?? ""} initialConv={friends.conv} initialLink={friends.link} onBack={() => setFriends(null)} />}
         {ov === "filters" && <Filters onClose={closeOv} />}
         {ov === "menu" && (
           <Menu

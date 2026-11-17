@@ -16,6 +16,8 @@ use crate::proto::{ALPN, Frame, read_frame, write_frame};
 
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const READ_WAIT: Duration = Duration::from_secs(10);
+/// Quem me liga manda logo um quadro; calado até aqui, a conexão fecha (estranho segurando vaga).
+const FIRST_WAIT: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(10) };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelayChoice {
@@ -114,7 +116,7 @@ impl Node {
                     *me.slot(peer).lock().await = Some(conn.clone());
                     me.live.lock().unwrap().insert(peer, conn.clone());
                     me.clone().spawn_datagrams(peer, conn.clone());
-                    me.read_loop(peer, conn).await;
+                    me.read_loop(peer, conn, Some(FIRST_WAIT)).await;
                 });
             }
         });
@@ -152,7 +154,7 @@ impl Node {
                     let me = self.inner.clone();
                     let (peer, rc) = (to.id, c.clone());
                     me.clone().spawn_datagrams(peer, rc.clone());
-                    tokio::spawn(async move { me.read_loop(peer, rc).await });
+                    tokio::spawn(async move { me.read_loop(peer, rc, None).await });
                     c
                 }
             };
@@ -250,9 +252,22 @@ impl Inner {
         });
     }
 
-    async fn read_loop(self: Arc<Self>, peer: EndpointId, conn: Connection) {
+    /// `first_wait`: prazo para o primeiro quadro aceito, nas conexões que chegam.
+    async fn read_loop(self: Arc<Self>, peer: EndpointId, conn: Connection, first_wait: Option<Duration>) {
         let mut first = true;
-        while let Ok(mut r) = conn.accept_uni().await {
+        let deadline = first_wait.map(|w| tokio::time::Instant::now() + w);
+        loop {
+            let next = match deadline.filter(|_| first) {
+                Some(d) => match tokio::time::timeout_at(d, conn.accept_uni()).await {
+                    Ok(r) => r,
+                    Err(_) => {
+                        conn.close(1u32.into(), b"calado");
+                        return;
+                    }
+                },
+                None => conn.accept_uni().await,
+            };
+            let Ok(mut r) = next else { break };
             let frame = match tokio::time::timeout(READ_WAIT, read_frame(&mut r)).await {
                 Ok(Ok(Some(f))) => f,
                 Ok(Ok(None)) => continue,

@@ -388,7 +388,7 @@ struct FakePrisma {
 #[async_trait::async_trait]
 impl crate::service::PrismaInvites for FakePrisma {
     async fn invite_now(&self) -> Result<String, String> {
-        if self.fail { Err("sem Prisma".into()) } else { Ok("prisma://convite/agora".into()) }
+        if self.fail { Err("sem Prisma".into()) } else { Ok("prisma://parear/K7M2-QX9P".into()) }
     }
     async fn arm_for_game(&self, exe: &str) -> Result<(), String> {
         if self.fail {
@@ -419,7 +419,7 @@ async fn invite_without_game_sends_card() {
     a.social.set_prisma(fake(false));
     a.social.invite_prisma(&conv, None).await.unwrap();
     until("cartão chega", || invite_in(&b, &conv).is_some()).await;
-    assert_eq!(invite_in(&b, &conv), Some(("prisma://convite/agora".into(), None)));
+    assert_eq!(invite_in(&b, &conv), Some(("prisma://parear/K7M2-QX9P".into(), None)));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -435,9 +435,9 @@ async fn invite_with_game_waits_for_link() {
     assert_eq!(invite_in(&a, &conv), Some((String::new(), Some("Hades II".into()))));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(invite_in(&b, &conv).is_none());
-    a.social.invite_link_arrived("prisma://convite/jogo".into()).await;
+    a.social.invite_link_arrived("https://prismashare.github.io/c/#K7Q-2PX".into()).await;
     until("cartão chega", || invite_in(&b, &conv).is_some()).await;
-    assert_eq!(invite_in(&b, &conv), Some(("prisma://convite/jogo".into(), Some("Hades II".into()))));
+    assert_eq!(invite_in(&b, &conv), Some(("https://prismashare.github.io/c/#K7Q-2PX".into(), Some("Hades II".into()))));
     assert!(a.saw(|e| matches!(e, SocialEvent::InviteReady { .. })));
 }
 
@@ -514,7 +514,7 @@ async fn received_invite_link_must_be_prisma() {
     friends(&w, &a, &b).await;
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
     let body = |link: &str| Some(crate::proto::InviteBody { link: link.into(), game: None });
-    for (id, link) in [("x1", "https://phish.example/login"), ("x2", "prisma://convite/abc")] {
+    for (id, link) in [("x1", "https://phish.example/login"), ("x2", "prisma://parear/K7M2-QX9P")] {
         let f = crate::proto::Frame::Msg { id: id.into(), conv: conv.clone(), at: 1, text: String::new(), invite: body(link) };
         a.social.node().send(&b.social.node().addr(), &f).await.unwrap();
     }
@@ -547,4 +547,22 @@ async fn slow_peer_does_not_hold_others() {
     tx.send((slow, f())).await.unwrap();
     tx.send((quick, f())).await.unwrap();
     until("o rápido passa", || seen.lock().unwrap().contains(&quick)).await;
+}
+
+#[test]
+fn invite_link_only_in_prisma_shapes() {
+    use crate::service::is_invite_link;
+    assert!(is_invite_link("prisma://parear/K7M2-QX9P"));
+    assert!(is_invite_link("https://prismashare.github.io/c/#K7Q-2PX"));
+    for bad in [
+        "prisma://",
+        "prisma://parear/",
+        "prisma://abrir?exe=C:/x.exe",
+        "prisma://parear/K7M2 --flag",
+        "prisma://parear/K7M2/../../x",
+        "https://prismashare.github.io/c/#K7Q-2PX&x=1",
+        "https://phish.example/c/#K7Q",
+    ] {
+        assert!(!is_invite_link(bad), "{bad}");
+    }
 }

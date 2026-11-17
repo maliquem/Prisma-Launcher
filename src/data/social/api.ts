@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type {
   AudioDevices,
   Conversation,
@@ -22,6 +23,19 @@ export const socialDisable = () => invoke<void>("social_disable");
 export const socialMyCode = () => invoke<MyCode>("social_my_code");
 /** Código curto (`7k3m-q9px`) ou link `prisma-launcher://amigo/...`. */
 export const socialAdd = (input: string) => invoke<void>("social_add", { input });
+/**
+ * Link de amigo (QR ou segunda instância): entrega o que já chegou antes de a tela ouvir e o que
+ * chegar depois. Devolve a função que para de ouvir.
+ */
+export function onFriendLink(cb: (link: string) => void): () => void {
+  const take = () =>
+    void invoke<string | null>("social_take_link")
+      .then((link) => link && cb(link))
+      .catch(() => undefined);
+  take();
+  const off = listen("social-open-link", take).catch(() => undefined);
+  return () => void off.then((u) => u?.());
+}
 export const socialAnswer = (nodeId: string, accept: boolean) =>
   invoke<void>("social_answer", { nodeId, accept });
 export const socialRemove = (nodeId: string) => invoke<void>("social_remove", { nodeId });

@@ -12,6 +12,8 @@ use tokio::time::Instant;
 use super::ProviderError;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// Maior arte aceita (as animadas do SteamGridDB passam de 10 MB); acima disso, recusa.
+const MAX_BYTES: usize = 64 << 20;
 
 pub struct Http {
     client: reqwest::Client,
@@ -104,11 +106,18 @@ impl Http {
     }
 
     pub async fn get_bytes(&self, url: &str) -> Result<Vec<u8>, ProviderError> {
-        let resp = self.send(self.client.get(url), &[]).await?;
-        let bytes = resp
-            .bytes()
+        let mut resp = self.send(self.client.get(url), &[]).await?;
+        let mut data = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
             .await
-            .map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
-        Ok(bytes.to_vec())
+            .map_err(|e| ProviderError::Network(e.without_url().to_string()))?
+        {
+            if data.len() + chunk.len() > MAX_BYTES {
+                return Err(ProviderError::Parse(format!("file larger than {} MB", MAX_BYTES >> 20)));
+            }
+            data.extend_from_slice(&chunk);
+        }
+        Ok(data)
     }
 }
