@@ -16,7 +16,7 @@ telas do overlay reaproveitam as do modo tela cheia (Plano 8), que já são nave
 | Clique | Overlay aberto pega todo clique; clicar fora dos painéis fecha. Não há modo "preso na tela" com clique passando |
 | Steam | `OverlayAppEnable = 0` só quando a Steam está fechada na hora de abrir o jogo, com diário para devolver. Steam já aberta: não mexe, só avisa (ver §6) |
 | Prisma | Não depende do Prisma. Com ele conectado, **todas** as opções da barra do Prisma entram no overlay |
-| Conteúdo | Aba Agora (ações rápidas: gravar, salvar replay, convite de tela, medidor, limite de FPS, volume, saída de som), Prisma (tudo), Social, Conquistas, Capturas, Navegador |
+| Conteúdo | Abas Principal (ações rápidas: gravar, salvar replay, convite de tela, medidor, limite de FPS, volume, saída de som), Social, Prisma (tudo), Conquistas, Capturas, Navegador; as abas dão a volta (depois da última vem a primeira e vice-versa) |
 | Um overlay só | O mesmo no desktop e na tela cheia. Mouse, teclado e controle ao mesmo tempo; com controle aparecem os ícones dos botões e o foco fica maior, sem mudar o layout |
 | Animação | Abrir: o jogo borra e escurece enquanto os painéis entram (~260 ms). Fechar: o contrário, mais rápido (~180 ms) |
 
@@ -122,25 +122,25 @@ Alternativa descartada: fechar e reabrir a Steam para valer na hora. Derruba dow
 ## 7. Conteúdo
 
 Barra de cima fixa: logo do jogo, tempo da sessão, hora, amigos online, indicador de gravação/replay e a dica de
-como fechar. Abaixo, abas (LB/RB no controle, Q/E ou clique no mouse e teclado). Tudo que é do Prisma usa o que
+como fechar. Abaixo, abas (LB/RB no controle, Q/E ou clique no mouse e teclado), nesta ordem: Principal, Social, Prisma, Conquistas, Capturas, Navegador. A troca dá a volta: avançar na última vai para a primeira, voltar na primeira vai para a última (também com o direcional sobre as abas). Tudo que é do Prisma usa o que
 o launcher já pede pelo prisma-link (`prisma_set`, `save_replay`, `record`, `invite_for_game`), sem nada novo no
 Prisma.
 
 | Aba | O que mostra |
 |---|---|
-| **Agora** (abre nela) | Ações rápidas em blocos grandes: **Gravar** (liga e desliga, com o tempo correndo), **Salvar replay** (os últimos N s; desabilitado com o replay desligado, com atalho para ligar), **Convite de tela** (cria o convite de compartilhamento do jogo e mostra código e link para copiar ou mandar a um amigo), **Medidor** (desligado/compacto/completo), **Limite de FPS** (desligado/auto/valor), **Volume do jogo** (barra + mudo) e **Saída de som** (lista dos dispositivos). Ao lado: sessão (tempo, capturas desta sessão), progresso das conquistas e amigos online |
-| **Prisma** | Todas as opções da barra do Prisma para este jogo, agrupadas como no desktop: Desempenho (medidor ao abrir, modo do medidor, limite de FPS, plano de energia, otimizar), Imagem (HDR ao abrir, Auto HDR, Fullscreenizer), Som (saída, entrada, volume), Captura (o que compartilhar, replay: ligar, duração, alvo, resolução, HDR; gravar), Controle (perfil) |
+| **Principal** (abre nela) | Ações rápidas em blocos grandes: **Gravar** (liga e desliga, com o tempo correndo), **Salvar replay** (os últimos N s; desabilitado com o replay desligado, com atalho para ligar), **Convite de tela** (cria o convite de compartilhamento do jogo e mostra código e link para copiar ou mandar a um amigo), **Medidor** (desligado/compacto/completo), **Limite de FPS** (desligado/auto/valor), **Volume do jogo** (barra + mudo) e **Saída de som** (lista dos dispositivos). Ao lado: sessão (tempo, capturas desta sessão), progresso das conquistas e amigos online |
 | **Social** | Amigos, conversas, convites, entrar e sair da voz (`src/social`) |
+| **Prisma** | Todas as opções da barra do Prisma para este jogo, agrupadas como no desktop: Desempenho (medidor ao abrir, modo do medidor, limite de FPS, plano de energia, otimizar), Imagem (HDR ao abrir, Auto HDR, Fullscreenizer), Som (saída, entrada, volume), Captura (o que compartilhar, replay: ligar, duração, alvo, resolução, HDR; gravar), Controle (perfil) |
 | **Conquistas** | Progresso e lista do jogo atual (a tela de conquistas da TV) |
 | **Capturas** | As desta sessão primeiro, depois as do jogo (`captures::list_dir`) |
 | **Navegador** | Campo de endereço, voltar, avançar, recarregar e fechar; a página abre em outra janela (abaixo) |
 
-Sem o Prisma conectado, a aba Prisma e os blocos dele na Agora somem; no lugar, um cartão "Instale ou abra o
+Sem o Prisma conectado, a aba Prisma e os blocos dele na Principal somem; no lugar, um cartão "Instale ou abra o
 Prisma para gravar, medir FPS e trocar o som".
 
 **Mouse, teclado e controle no mesmo overlay.** O layout é o mesmo para os três. O overlay troca de modo pela
 última entrada: mexer o mouse ou teclar = modo mouse (hover, foco fino, rodapé com teclas); apertar algo no
-controle = modo controle (foco grande e animado no item, ícones dos botões nas abas e no rodapé, no estilo do
+controle = modo controle (o item em foco ganha destaque e cresce um pouco, sem contorno, igual à seleção da tela cheia; a seleção do mouse e teclado fica como está; ícones dos botões nas abas e no rodapé, no estilo do
 controle em uso, como na TV). A troca é instantânea e não mexe na posição de nada. Navegação por setas,
 direcional e analógico com o mesmo foco espacial da TV.
 
@@ -155,7 +155,7 @@ launcher não vale para ela (é outra origem). Fecha junto com o jogo.
   devolve com a chave ausente e presente, não devolve com a Steam aberta, sobrevive a um "fechou no meio") com
   `localconfig.vdf` em pasta temporária; a classificação DX9 a partir de uma lista de módulos.
 - TS: o toggle e os avisos da página do jogo (com e sem Prisma, DX9 e não); `pickRoot("overlay")`; as abas do
-  overlay e o B/Esc fechando; a aba Prisma e os blocos dele somem sem o Prisma; cada bloco da Agora chama o
+  overlay e o B/Esc fechando; a aba Prisma e os blocos dele somem sem o Prisma; cada bloco da Principal chama o
   `prismaSet`/`saveReplay`/`record` certo; a troca de modo mouse ↔ controle pela última entrada.
 - Nada de rede, registro ou pasta do usuário nos testes. Janela, foco, `SHQueryUserNotificationState` e a Steam de
   verdade ficam para a conferência no app.
