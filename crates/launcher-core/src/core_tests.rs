@@ -475,7 +475,8 @@ fn import_library_emits_events_and_keeps_manual_games() {
             SourceId::Steam,
             SourceId::Epic,
             SourceId::Gog,
-            SourceId::Manual
+            SourceId::Manual,
+            SourceId::Emulator
         ]
     );
     assert!(
@@ -2342,4 +2343,51 @@ async fn refresh_runs_games_in_parallel_and_reports_progress() {
         events.last(),
         Some(CoreEvent::AchievementsFinished { updated: 7, failed: 1 })
     ));
+}
+
+#[test]
+fn rom_folder_imports_and_plays_through_the_default_profile() {
+    use crate::emulators::{self, presets, Emulators, RomFolder, RomFolders, ScanMode};
+    let f = fixture();
+    let roms = f.dir.path().join("roms");
+    std::fs::create_dir_all(roms.join("snes")).unwrap();
+    std::fs::write(roms.join("snes").join("Chrono Trigger (USA).sfc"), b"").unwrap();
+    let ra_dir = f.dir.path().join("RetroArch");
+    std::fs::create_dir_all(ra_dir.join("cores")).unwrap();
+    std::fs::write(ra_dir.join("cores").join("snes9x_libretro.dll"), b"").unwrap();
+    let ra = presets::build(presets::RETROARCH, &ra_dir.join("retroarch.exe")).unwrap();
+    Emulators::save(&f.core.db, &ra).unwrap();
+    let folder = RomFolder { id: None, path: roms.to_string_lossy().into_owned(), platform: None, profile_id: None, scan: ScanMode::Manual, last_scan: None };
+    let fid = RomFolders::save(&f.core.db, &folder).unwrap();
+
+    f.core.import_library();
+    assert!(Games::by_source(&f.core.db, SourceId::Emulator).unwrap().is_empty(), "pasta manual espera o pedido");
+    f.core.scan_roms(Some(vec![fid])).unwrap();
+    let games = Games::by_source(&f.core.db, SourceId::Emulator).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].name, "Chrono Trigger");
+
+    // Outra varredura sem essa pasta mantém o jogo.
+    f.core.import_library();
+    assert!(Games::by_source(&f.core.db, SourceId::Emulator).unwrap()[0].installed);
+
+    f.core.launch_game(games[0].id, None).unwrap();
+    match f.shell.calls().last() {
+        Some(ShellCall::Spawn { exe, args, workdir }) => {
+            assert_eq!(exe, &ra_dir.join("retroarch.exe"));
+            assert!(args[1].ends_with(r"cores\snes9x_libretro.dll"), "{args:?}");
+            assert!(args.last().unwrap().ends_with("Chrono Trigger (USA).sfc"));
+            assert_eq!(workdir.as_deref(), Some(ra_dir.as_path()));
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // Sem perfil ativo para a plataforma: erro próprio, nada abre.
+    let mut all = Emulators::list(&f.core.db).unwrap();
+    all[0].profiles.iter_mut().for_each(|p| p.enabled = false);
+    Emulators::save(&f.core.db, &all[0]).unwrap();
+    emulators::set_default_profile(&f.core.db, "SNES", None).unwrap();
+    let before = f.shell.calls().len();
+    assert_eq!(code(f.core.launch_game(games[0].id, None)), "no_emulator");
+    assert_eq!(f.shell.calls().len(), before);
 }

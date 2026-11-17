@@ -538,6 +538,7 @@ fn edit_lists_roundtrip() {
             path: "C:/Halo/mod.exe".into(),
             args: String::new(),
             workdir: String::new(),
+            profile_id: None,
         };
         Actions::replace(c, 1, &[a.clone()])?;
         let saved = Actions::list(c, 1)?;

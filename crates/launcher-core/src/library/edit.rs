@@ -168,6 +168,8 @@ impl Links {
 pub enum ActionKind {
     File,
     Url,
+    /// A ROM do jogo (ou `path`) aberta pelo perfil `profile_id`; `args` vão depois dos do perfil.
+    Emulator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +211,8 @@ pub struct Action {
     pub args: String,
     #[serde(default)]
     pub workdir: String,
+    #[serde(default)]
+    pub profile_id: Option<i64>,
 }
 
 pub struct Actions;
@@ -228,11 +232,12 @@ impl Actions {
             // Id de outro jogo (ou inexistente) vira ação nova.
             let id = a.id.filter(|id| existing.contains(id));
             conn.execute(
-                "INSERT INTO game_actions (id, game_id, ord, name, is_play, kind, tracking, path, args, workdir)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                "INSERT INTO game_actions (id, game_id, ord, name, is_play, kind, tracking, path, args, workdir, profile_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(id) DO UPDATE SET ord = excluded.ord, name = excluded.name,
                    is_play = excluded.is_play, kind = excluded.kind, tracking = excluded.tracking,
-                   path = excluded.path, args = excluded.args, workdir = excluded.workdir",
+                   path = excluded.path, args = excluded.args, workdir = excluded.workdir,
+                   profile_id = excluded.profile_id",
                 params![
                     id,
                     game_id,
@@ -243,7 +248,8 @@ impl Actions {
                     enum_str(&a.tracking),
                     a.path,
                     a.args,
-                    a.workdir
+                    a.workdir,
+                    a.profile_id
                 ],
             )?;
         }
@@ -252,7 +258,7 @@ impl Actions {
 
     pub fn list(conn: &Connection, game_id: i64) -> Result<Vec<Action>> {
         conn.prepare(
-            "SELECT id, name, is_play, kind, tracking, path, args, workdir FROM game_actions
+            "SELECT id, name, is_play, kind, tracking, path, args, workdir, profile_id FROM game_actions
              WHERE game_id = ?1 ORDER BY ord",
         )?
         .query_map([game_id], |r| {
@@ -265,6 +271,7 @@ impl Actions {
                 path: r.get(5)?,
                 args: r.get(6)?,
                 workdir: r.get(7)?,
+                profile_id: r.get(8)?,
             })
         })?
         .collect()

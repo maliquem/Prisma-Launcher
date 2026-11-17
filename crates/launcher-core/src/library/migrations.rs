@@ -131,12 +131,12 @@ CREATE TABLE IF NOT EXISTS social_delivery (msg_id TEXT NOT NULL REFERENCES soci
 /// Emuladores (Plano 12): emuladores, perfis (um por core no RetroArch), pastas de ROMs e o perfil das
 /// ações do tipo Emulador. `platforms` e `extensions` são listas em JSON; `preset_key` liga ao preset.
 const V12: &str = "
-CREATE TABLE emulators (id INTEGER PRIMARY KEY, name TEXT NOT NULL, preset TEXT, exe TEXT NOT NULL DEFAULT '');
-CREATE TABLE emulator_profiles (id INTEGER PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS emulators (id INTEGER PRIMARY KEY, name TEXT NOT NULL, preset TEXT, exe TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS emulator_profiles (id INTEGER PRIMARY KEY,
   emulator_id INTEGER NOT NULL REFERENCES emulators(id) ON DELETE CASCADE, name TEXT NOT NULL,
   platforms TEXT NOT NULL DEFAULT '[]', args TEXT NOT NULL DEFAULT '', extensions TEXT NOT NULL DEFAULT '[]',
   workdir TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1, preset_key TEXT);
-CREATE TABLE rom_folders (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, platform TEXT,
+CREATE TABLE IF NOT EXISTS rom_folders (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, platform TEXT,
   profile_id INTEGER REFERENCES emulator_profiles(id) ON DELETE SET NULL, scan TEXT NOT NULL DEFAULT 'startup',
   last_scan INTEGER);
 ALTER TABLE game_actions ADD COLUMN profile_id INTEGER;
