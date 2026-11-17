@@ -11,6 +11,8 @@ pub fn start(shell: &dyn Shell, launch: &LaunchSpec) -> io::Result<()> {
             args,
             workdir,
         } => shell.spawn(path, args, workdir.as_deref()),
+        // O núcleo troca pelo exe do emulador antes; chegar aqui é erro de quem chamou.
+        LaunchSpec::Emulator { .. } => Err(io::Error::other("no_emulator")),
     }
 }
 

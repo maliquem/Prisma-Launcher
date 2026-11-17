@@ -65,6 +65,42 @@ const ALIASES: &[(&str, &str)] = &[
     ("x360", "Xbox 360"),
     ("xone", "Xbox One"),
     ("arcade", "Arcade"),
+    ("xbox 360", "Xbox 360"),
+    ("megadrive", "Mega Drive"),
+    ("md", "Mega Drive"),
+    ("sms", "Master System"),
+    ("master system", "Master System"),
+    ("gg", "Game Gear"),
+    ("game gear", "Game Gear"),
+    ("segacd", "Sega CD"),
+    ("sega cd", "Sega CD"),
+    ("megacd", "Sega CD"),
+    ("32x", "32X"),
+    ("pce", "PC Engine"),
+    ("pc engine", "PC Engine"),
+    ("tg16", "PC Engine"),
+    ("turbografx-16", "PC Engine"),
+    ("neogeo", "Neo Geo"),
+    ("neo geo", "Neo Geo"),
+    ("neocd", "Neo Geo CD"),
+    ("neo geo cd", "Neo Geo CD"),
+    ("ngp", "Neo Geo Pocket"),
+    ("neo geo pocket", "Neo Geo Pocket"),
+    ("2600", "Atari 2600"),
+    ("atari 2600", "Atari 2600"),
+    ("7800", "Atari 7800"),
+    ("atari 7800", "Atari 7800"),
+    ("lynx", "Lynx"),
+    ("jaguar", "Jaguar"),
+    ("ws", "WonderSwan"),
+    ("wonderswan", "WonderSwan"),
+    ("vb", "Virtual Boy"),
+    ("virtual boy", "Virtual Boy"),
+    ("msx", "MSX"),
+    ("coleco", "ColecoVision"),
+    ("colecovision", "ColecoVision"),
+    ("intellivision", "Intellivision"),
+    ("3do", "3DO"),
 ];
 
 /// O nome curto de uma plataforma ("playstation" → "PS1"); sem apelido, o texto como veio.
@@ -151,6 +187,11 @@ pub fn resolve(
     if let Some(p) = mark.and_then(|m| m.platform.as_deref()).map(split).filter(|v| !v.is_empty()) {
         return p;
     }
+    if let crate::sources::LaunchSpec::Emulator { platform, .. } = &game.launch {
+        if !platform.is_empty() {
+            return vec![alias(platform)];
+        }
+    }
     if let Some(list) = metadata.map(split).filter(|v| !v.is_empty()) {
         return if looks_like_recomp(game) {
             list.into_iter().take(1).collect()
@@ -160,7 +201,7 @@ pub fn resolve(
     }
     match game.source {
         SourceId::Steam | SourceId::Gog | SourceId::Epic => vec!["PC".to_string()],
-        SourceId::Manual => Vec::new(),
+        SourceId::Manual | SourceId::Emulator => Vec::new(),
     }
 }
 
@@ -272,5 +313,21 @@ mod tests {
         let p = platforms_by_game(&db, &Games::list(&db).unwrap()).unwrap();
         assert_eq!(p[&a], ["PS2"]);
         assert_eq!(p[&c], ["PC", "Switch"]);
+    }
+
+    #[test]
+    fn rom_folder_platform_after_edit_before_igdb() {
+        let db = Db::open_in_memory().unwrap();
+        let rom = ImportedGame {
+            source: SourceId::Emulator,
+            source_id: "abc".into(),
+            name: "Chrono Trigger".into(),
+            install_dir: "C:/roms/snes".into(),
+            launch: LaunchSpec::Emulator { rom: "C:/roms/snes/ct.sfc".into(), profile: None, platform: "snes".into() },
+        };
+        let id = Games::reconcile(&db, &FakeClock::new(0), SourceId::Emulator, &[rom]).unwrap().added[0];
+        let g = Games::get(&db, id).unwrap().unwrap();
+        assert_eq!(resolve(&g, None, None, Some("PC, Switch")), ["SNES"]);
+        assert_eq!(resolve(&g, Some("Super Famicom"), None, None), ["Super Famicom"]);
     }
 }

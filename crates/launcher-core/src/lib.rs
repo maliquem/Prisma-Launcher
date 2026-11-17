@@ -5,6 +5,7 @@ pub mod achievements;
 pub mod captures;
 pub mod clock;
 pub mod edit;
+pub mod emulators;
 pub mod events;
 pub mod launch;
 pub mod library;
@@ -2012,7 +2013,7 @@ impl Core {
         }
         Ok(match self.game(id)?.launch {
             sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
-            sources::LaunchSpec::Uri { .. } => None,
+            sources::LaunchSpec::Uri { .. } | sources::LaunchSpec::Emulator { .. } => None,
         })
     }
 
