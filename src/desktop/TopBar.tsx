@@ -51,15 +51,18 @@ function PlusIcon() {
 }
 
 /** Tela do miolo: biblioteca (com as abas de filtro), Configurações ou a aba Conquistas. */
-export type ShellPage = "library" | "settings" | "achievements" | "friends";
+export type ShellPage = "library" | "settings" | "achievements";
 
 export default function TopBar({
   page = "library",
   onPage,
+  onOpenFriends,
 }: {
   page?: ShellPage;
   /** As abas também saem das Configurações e da aba Conquistas. */
   onPage?: (p: ShellPage) => void;
+  /** Abre a janela de Amigos (a tela atual fica como está). */
+  onOpenFriends?: () => void;
 }) {
   const t = useT();
   const lib = useLibrary();
@@ -132,14 +135,8 @@ export default function TopBar({
               />
             )}
           </button>
-          {onPage && (
-            <FriendsNavButton
-              active={page === "friends"}
-              onClick={() => {
-                leave();
-                onPage("friends");
-              }}
-            />
+          {onOpenFriends && (
+            <FriendsNavButton onClick={onOpenFriends} />
           )}
         </nav>
 

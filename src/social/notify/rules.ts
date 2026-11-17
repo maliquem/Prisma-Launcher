@@ -20,8 +20,10 @@ export type NoticeCtx = {
 let seq = 0;
 const nid = () => `n${Date.now()}-${++seq}`;
 
-const allowed = (s: SocialSettings | undefined, type: NoticeType) =>
-  !s?.dnd && s?.notify?.[type] !== false;
+/** Não perturbe e Ocupado calam tudo. */
+export const quiet = (s: SocialSettings | undefined) => !!s?.dnd || s?.status === "busy";
+
+const allowed = (s: SocialSettings | undefined, type: NoticeType) => !quiet(s) && s?.notify?.[type] !== false;
 
 /** O aviso para um evento, ou `null` se esse tipo está desligado, com Não perturbe ou já visível. */
 export function noticeFor(e: SocialEvent, ctx: NoticeCtx, t: typeof T): Notice | null {

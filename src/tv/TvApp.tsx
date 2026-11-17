@@ -11,7 +11,7 @@ import { Menu } from "./overlays/Menu";
 import { Search } from "./overlays/Search";
 import { Edit } from "./screens/Edit";
 import { GamePage } from "./screens/GamePage";
-import { Home } from "./screens/Home";
+import { Home, stepSection, type Section } from "./screens/Home";
 import { Settings } from "./screens/Settings";
 import { Friends } from "./screens/Friends";
 import { Achievements } from "./screens/Achievements";
@@ -43,7 +43,26 @@ function Tv() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
   // Amigos: tela de cima; `conv` é a conversa que abre (aviso clicado).
-  const [friends, setFriends] = useState<{ conv: string | null; link?: string } | null>(null);
+  // Amigos é a aba "friends": a tela de cima; `conv` é a conversa que abre (aviso clicado).
+  const [section, setSection] = useState<Section>("home");
+  // `n` sobe a cada pedido: o mesmo aviso clicado de novo remonta e volta à conversa.
+  const [friendsReq, setFriendsReq] = useState<{ conv: string | null; link?: string; n: number }>({ conv: null, n: 0 });
+  const friends = section === "friends";
+  // B nos Amigos volta à seção de onde veio.
+  const before = useRef<Section>("home");
+  const goSection = useCallback((s: Section) => {
+    setSection((cur) => {
+      if (s === "friends" && cur !== "friends") before.current = cur;
+      return s;
+    });
+  }, []);
+  const openFriends = useCallback(
+    (conv: string | null, link?: string) => {
+      setFriendsReq((r) => ({ conv, link, n: r.n + 1 }));
+      goSection("friends");
+    },
+    [goSection],
+  );
   // Conquistas: tela de cima; `start` é o jogo quando aberta pela página dele (aí B volta a ela).
   const [ach, setAch] = useState<{ start: number | null } | null>(null);
   const openReq = useOpenRequest();
@@ -56,12 +75,9 @@ function Tv() {
     setSettings(false);
     setAch(null);
     const target = openReq.target;
-    setFriends({
-      conv: target?.kind === "conv" ? target.conv : null,
-      link: target?.kind === "add" ? target.link : undefined,
-    });
+    openFriends(target?.kind === "conv" ? target.conv : null, target?.kind === "add" ? target.link : undefined);
     clearOpenRequest();
-  }, [openReq]);
+  }, [openReq, openFriends]);
   // O Início fica montado (inerte) sob a página do jogo; ao voltar, o foco volta a quem a abriu.
   const opener = useRef<HTMLElement | null>(null);
   const open = useCallback(
@@ -102,10 +118,10 @@ function Tv() {
       <Stage>
         <main
           aria-label={t("tv.home")}
-          inert={gameId !== null || settings || !!friends || !!ach}
-          hidden={gameId !== null || settings || !!friends || !!ach}
+          inert={gameId !== null || settings || friends || !!ach}
+          hidden={gameId !== null || settings || friends || !!ach}
         >
-          <Home onOpenGame={open} onOpenAchievements={(id) => setAch({ start: id })} />
+          <Home onOpenGame={open} onOpenAchievements={(id) => setAch({ start: id })} section={section} onSection={goSection} />
         </main>
         {gameId !== null && (
           <div className="tv-under" inert={editing || !!ach} hidden={editing || !!ach}>
@@ -121,7 +137,15 @@ function Tv() {
         {gameId !== null && editing && <Edit id={gameId} onBack={() => setEditing(false)} />}
         {ach && <Achievements startGame={ach.start} onBack={() => setAch(null)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
-        {friends && <Friends key={friends.link ?? friends.conv ?? ""} initialConv={friends.conv} initialLink={friends.link} onBack={() => setFriends(null)} />}
+        {friends && (
+          <Friends
+            key={friendsReq.n}
+            initialConv={friendsReq.conv}
+            initialLink={friendsReq.link}
+            onBack={() => setSection(before.current)}
+            onSection={(d) => goSection(stepSection("friends", d))}
+          />
+        )}
         {ov === "filters" && <Filters onClose={closeOv} />}
         {ov === "menu" && (
           <Menu
@@ -132,8 +156,8 @@ function Tv() {
               setEditing(false);
               setOv(null);
               setGameId(null);
-              setFriends(null);
               setAch(null);
+              if (friends) setSection(before.current);
               setSettings(true);
             }}
             onFriends={() => {
@@ -143,7 +167,7 @@ function Tv() {
               setGameId(null);
               setSettings(false);
               setAch(null);
-              setFriends({ conv: null });
+              openFriends(null);
             }}
             onAchievements={() => {
               opener.current = null;
@@ -151,7 +175,7 @@ function Tv() {
               setOv(null);
               setGameId(null);
               setSettings(false);
-              setFriends(null);
+              if (friends) setSection(before.current);
               setAch({ start: null });
             }}
             onExit={() => void exit()}

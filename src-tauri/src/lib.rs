@@ -157,6 +157,7 @@ pub fn run() {
             );
             state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
             social::start_if_enabled(app.handle());
+            social::spawn_idle_watch(app.handle());
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 // O instalador registra o esquema; aqui só cobre o modo de desenvolvimento.
@@ -179,6 +180,22 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|win, event| {
+            // Amigos: o X só esconde; o social segue por trás.
+            if win.label() == social::FRIENDS_WINDOW {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        social::save_friends_geometry(win);
+                        let _ = win.hide();
+                        let _ = win.app_handle().emit("social-open-conv", Option::<String>::None);
+                    }
+                    WindowEvent::Destroyed => {
+                        let _ = win.app_handle().emit("social-open-conv", Option::<String>::None);
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // O X: com um jogo em andamento vai para a bandeja (a contagem do tempo precisa do
             // launcher vivo); fora disso vale `window.on_close` (perguntar, bandeja ou sair).
             if let WindowEvent::CloseRequested { api, .. } = event
@@ -301,6 +318,9 @@ pub fn run() {
             social::social_notices,
             social::social_notice,
             social::social_notice_open,
+            social::social_open_friends,
+            social::social_show_main,
+            social::social_input_activity,
             social::social_settings_get,
             social::social_settings_set,
             social::social_voice_join,

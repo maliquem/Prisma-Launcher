@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startCoreEvents } from "./data/events";
 import { useAppearance } from "./data/settings";
@@ -13,9 +13,11 @@ import ErrorBoundary from "./ui/ErrorBoundary";
 import { ToastProvider } from "./ui/Toast";
 import { useSocial } from "./data/social/useSocial";
 import { useQueryClient } from "@tanstack/react-query";
-import { onNoticeOpen } from "./data/social/noticeBus";
+import { onNoticeOpen, onSharedConversation } from "./data/social/noticeBus";
 import { requestOpen } from "./data/social/notices";
-import { onFriendLink } from "./data/social/api";
+import { onFriendLink, socialOpenFriends, socialShowMain } from "./data/social/api";
+import { setRemoteConversation, shareSocialState } from "./data/social/events";
+import type { NoticeTarget } from "./data/social/types";
 import { NotificationCenter } from "./social/notify/NotificationCenter";
 import { notifyFor, seedPresence } from "./social/notify/feed";
 
@@ -34,13 +36,38 @@ function SocialEvents() {
   const qc = useQueryClient();
   const tv = useScreenMode().mode === "tv";
   useSocial((e) => void notifyFor(qc, e));
+  const tvRef = useRef(tv);
+  tvRef.current = tv;
+  // Desktop: o destino abre na janela de Amigos. Tela cheia: a principal volta e abre lá dentro.
+  const open = useCallback((t: NoticeTarget | null) => {
+    if (tvRef.current) {
+      void socialShowMain().catch(() => {});
+      requestOpen(t);
+    } else {
+      void socialOpenFriends(t?.kind === "conv" ? t.conv : null).catch(() => {});
+    }
+  }, []);
   useEffect(() => {
     void seedPresence();
-    return onNoticeOpen(requestOpen);
-  }, []);
-  // Link de amigo: abre Amigos com a tela de adicionar preenchida.
-  useEffect(() => onFriendLink((link) => requestOpen({ kind: "add", link })), []);
-  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={requestOpen} />;
+    const a = onNoticeOpen(open);
+    const b = onSharedConversation(setRemoteConversation);
+    const c = shareSocialState(qc);
+    return () => {
+      a();
+      b();
+      c();
+    };
+  }, [open, qc]);
+  // Link de amigo: abre Adicionar preenchido (na tela cheia aqui; no desktop, na janela de Amigos).
+  useEffect(
+    () =>
+      onFriendLink((link) => {
+        if (tvRef.current) requestOpen({ kind: "add", link });
+        else void socialOpenFriends(null, link).catch(() => {});
+      }),
+    [],
+  );
+  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={open} />;
 }
 
 function Screen() {

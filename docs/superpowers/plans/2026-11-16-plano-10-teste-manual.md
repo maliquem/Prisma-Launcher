@@ -218,8 +218,92 @@ Use fone de ouvido em A e em B, salvo no caso 3. Os dois precisam de microfone.
 
 Observação: o limite de 8 pessoas precisa de 9 launchers. Sem eles, esse passo do caso 5 não é testado. O relay forçado precisa de um PC em rede de celular ou de um firewall que bloqueie UDP.
 
-## Fora desta etapa
+## 10C — Amigos numa janela própria, perfil e status
 
-Estes itens ainda não existem neste plano. Não testar agora:
+Este bloco testa a janela Amigos, o perfil (foto, apelido, status, recado) e a tela cheia. Use os dois launchers, A e B, como nas seções anteriores.
 
-- [ ] Foto de perfil. Não testar.
+### Desktop
+
+1. [ ] Clicar em **Amigos** na barra de cima.
+   - Deve: abre uma janela própria (o título dela é "Prisma Launcher"; o nome Amigos aparece só no botão e na janela por dentro). O launcher não troca de tela.
+   - Deve: a janela pode ser redimensionada, com as bordas do Windows.
+2. [ ] Fechar a janela **Amigos** com o X. Como B, mandar uma mensagem para A.
+   - Deve: a janela some, mas o social continua.
+   - Deve: o aviso da mensagem continua aparecendo.
+3. [ ] Clicar no aviso da mensagem.
+   - Deve: a janela Amigos abre na conversa com B.
+4. [ ] Fechar a janela Amigos de novo. Com um terceiro launcher (C), que ainda não é amigo de A, mandar um pedido de amizade para A. Clicar no aviso do pedido.
+   - Deve: a janela Amigos abre, sem conversa aberta.
+5. [ ] Com a janela Amigos em foco e a conversa com B aberta em A, mandar uma mensagem de B.
+   - Deve: nenhum aviso aparece.
+   - Deve: a conversa com B não ganha contador de não lidas.
+6. [ ] Tirar o foco da janela Amigos (clicar em outra janela). Mandar uma mensagem de B.
+   - Deve: aparece aviso.
+   - Deve: o contador de não lidas da conversa com B sobe.
+7. [ ] Clicar no cartão do próprio A (foto, nome e status), no topo da lista.
+   - Deve: abre o editor de perfil no painel da direita.
+8. [ ] Clicar em **Escolher foto** e escolher uma imagem PNG, JPG, WebP ou GIF.
+   - Deve: a foto aparece recortada no meio, em 128×128.
+9. [ ] Clicar em **Escolher foto** e escolher uma imagem ruim (por exemplo, um .png corrompido).
+   - Deve: aparece a mensagem "Não deu para usar essa imagem. Tente outra (PNG, JPG, WebP ou GIF)." e a foto anterior fica.
+   - Obs.: depois de ter foto, aparece também o botão **Tirar foto**, que remove a foto (testar: o avatar volta às iniciais).
+10. [ ] No campo **Apelido**, digitar um apelido de até 32 caracteres e sair do campo (clicar fora ou apertar Enter).
+    - Deve: o novo apelido aparece no cartão do topo da lista.
+11. [ ] Apagar o apelido inteiro e sair do campo.
+    - Deve: o apelido volta ao anterior.
+12. [ ] No campo **Status** (4 botões em fila), clicar em cada uma das 4 opções: Disponível, Ausente, Ocupado, Invisível.
+    - Deve: o cartão do topo mostra a opção escolhida, em cada caso (Invisível aparece com a bolinha de offline). Ocupado e Invisível mostram uma frase de ajuda embaixo.
+13. [ ] No campo **Recado**, digitar um recado de até 60 caracteres. Sair do campo (clicar fora ou Enter) para gravar. Depois, esvaziar o campo e sair de novo.
+    - Deve: o recado é aceito, e também o campo vazio (o recado é opcional).
+14. [ ] Em A, escolher **Ocupado**. Como B, mandar uma mensagem.
+    - Deve: nenhum aviso aparece em A (o Ocupado silencia os avisos, como o Não perturbe).
+15. [ ] Em A, escolher **Invisível**. Olhar a lista de B.
+    - Deve: A aparece como offline em B.
+16. [ ] Com A em **Invisível**, mandar uma mensagem de B.
+    - Deve: A recebe a mensagem na conversa.
+17. [ ] Em A, voltar para **Disponível**. Olhar a lista de B.
+    - Deve: A aparece como Online em B.
+18. [ ] Em A, deixar o status em **Disponível** e não mexer no mouse nem no teclado por 10 min, sem jogo aberto.
+    - Deve: o status de A vira Ausente sozinho (a checagem é de 30 em 30 s). Com um jogo em andamento, não vira.
+19. [ ] Mexer no mouse ou no teclado de A.
+    - Deve: o status volta a Disponível.
+20. [ ] Em A, escolher **Ocupado** e não mexer no mouse nem no teclado por 10 min.
+    - Deve: o status continua Ocupado. Não vira Ausente.
+21. [ ] Em A, deixar o status em **Ausente**. Olhar a lista de B.
+    - Deve: a bolinha de A fica cinza apagada.
+22. [ ] Em A, escolher **Ocupado**. Olhar a lista de B.
+    - Deve: a bolinha de A fica na cor principal.
+23. [ ] Em A, escolher **Ocupado** e escrever o recado "em reunião". Olhar a lista de B e o topo da conversa com A.
+    - Deve: aparece "Ocupado · em reunião" na lista e no topo da conversa.
+    - Obs.: com A em Disponível e um recado, a lista mostra "No launcher · recado" e a conversa, "Online · recado".
+24. [ ] Em A, trocar a foto (passo 8). Olhar a lista de B e a conversa com A.
+    - Deve: B vê a foto nova.
+25. [ ] Abrir **Configurações > Social** em A.
+    - Deve: o campo **Nome** não aparece mais. Ele fica no editor de perfil.
+
+### Tela cheia (controle)
+
+1. [ ] Com a aba **Capturas** aberta, apertar RB.
+   - Deve: abre a aba Amigos. A ordem das abas é Início, Biblioteca, Coleções, Capturas, Amigos.
+2. [ ] Com a aba **Coleções** aberta, apertar RB até **Amigos**. Apertar **B**.
+   - Deve: volta para Coleções, de onde veio.
+3. [ ] Dentro de **Amigos**, apertar LB e RB.
+   - Deve: a aba troca (por exemplo, para Capturas). A conversa aberta não muda.
+4. [ ] Dentro de **Amigos**, andar na lista com o direcional.
+   - Deve: a conversa do contato em foco já abre.
+5. [ ] Com o primeiro item da lista (o seu próprio nome e foto) em foco, apertar **A**.
+   - Deve: abre o perfil.
+6. [ ] No perfil, apertar **A** em **Apelido**.
+   - Deve: abre o teclado, já com o apelido atual escrito.
+7. [ ] No perfil, apertar **A** em **Recado**.
+   - Deve: abre o teclado, já com o recado atual escrito.
+8. [ ] No perfil, apertar cada um dos 4 botões de **Status**: Disponível, Ausente, Ocupado, Invisível.
+   - Deve: cada botão muda o status para a opção escolhida.
+9. [ ] Com um recado preenchido e o campo Recado em foco, apertar **X** (a barra de baixo mostra "Apagar recado").
+   - Deve: o recado é apagado.
+10. [ ] No perfil, tentar trocar a foto.
+    - Deve: não há botão de foto na tela cheia; aparece o texto "A foto se troca no modo desktop."
+11. [ ] Abrir o menu (botão Start) e escolher **Amigos**.
+    - Deve: abre a aba Amigos.
+12. [ ] Com B mandando mensagem para A, abrir o aviso da mensagem com o controle.
+    - Deve: a aba Amigos abre.

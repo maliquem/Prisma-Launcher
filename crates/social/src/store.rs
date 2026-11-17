@@ -20,6 +20,8 @@ pub enum FriendState {
 pub struct Friend {
     pub node_id: String,
     pub name: String,
+    /// PNG; no JSON da tela vai em base64.
+    #[serde(with = "b64")]
     pub avatar: Option<Vec<u8>>,
     pub relay: Option<String>,
     pub state: FriendState,
@@ -433,5 +435,23 @@ mod tests {
         };
         s.upsert_conversation(&c).unwrap();
         assert_eq!(s.conversations().unwrap(), vec![c]);
+    }
+}
+
+/// `Option<Vec<u8>>` como base64 no JSON (a tela monta a `data:` URL).
+mod b64 {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(b) => s.serialize_some(&data_encoding::BASE64.encode(b)),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|t| data_encoding::BASE64.decode(t.as_bytes()).map_err(serde::de::Error::custom))
+            .transpose()
     }
 }

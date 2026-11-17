@@ -4,6 +4,7 @@ import { socialInvitePrisma } from "../data/social/api";
 import { useTypers } from "../data/social/events";
 import type { Conversation as Conv, Friend, PresenceView } from "../data/social/types";
 import { Avatar } from "./Avatar";
+import { dotOf, photoOf, statusText } from "./presence";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
 import { Typing } from "./Typing";
@@ -41,11 +42,9 @@ export function Conversation({ conv, me, friends, presence, names, onVoice }: Pr
   const sub =
     conv.kind === "group"
       ? t("social.conv.groupSub", { n: conv.members.length, on: online })
-      : p?.game
-        ? t("social.list.playing", { game: p.game })
-        : p?.online
-          ? t("social.list.online")
-          : t("social.list.offline");
+      : p?.online
+        ? statusText(p, t("social.list.online"), t)
+        : t("social.list.offline");
 
   const invite = () => {
     setInviting(true);
@@ -57,7 +56,7 @@ export function Conversation({ conv, me, friends, presence, names, onVoice }: Pr
   return (
     <div className="pane">
       <header className="chead">
-        {peer && <Avatar id={peer} name={title} size={40} presence={p?.game ? "game" : p?.online ? "on" : "off"} />}
+        {peer && <Avatar id={peer} name={title} photo={photoOf(friend?.avatar)} size={40} presence={dotOf(p)} />}
         <div className="tt">
           <h2>{title}</h2>
           <small>{sub}</small>

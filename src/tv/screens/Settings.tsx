@@ -105,7 +105,7 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
         <br />
         {t("social.set.relayWarn")}
       </p>
-      <DesktopOnly what={`${t("social.set.name")} · ${t("social.set.relay")}`} />
+      <DesktopOnly what={t("social.set.relay")} />
       <OptionRow kind="toggle" label={t("social.set.showGame")} value={s.showGame ?? true} onChange={(v) => set({ showGame: v })} />
       {NOTICE_TYPES.map((k) => (
         <OptionRow

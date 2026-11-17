@@ -17,8 +17,12 @@ import { PrismaMark } from "../../ui/icons";
 import { SwapText } from "../ui/SwapText";
 import { Overview as AchOverview } from "./Achievements";
 
-export const SECTIONS = ["home", "library", "collections", "achievements", "captures"] as const;
-type Section = (typeof SECTIONS)[number];
+export const SECTIONS = ["home", "library", "collections", "achievements", "captures", "friends"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** A seção ao lado (LB = -1, RB = +1), dando a volta. */
+export const stepSection = (s: Section, d: 1 | -1): Section =>
+  SECTIONS[(SECTIONS.indexOf(s) + d + SECTIONS.length) % SECTIONS.length];
 
 type Row = { key: string; label: string; games: GameSummary[]; wide?: boolean };
 
@@ -206,15 +210,22 @@ function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(
 export function Home({
   onOpenGame,
   onOpenAchievements,
+  section: shown,
+  onSection,
 }: {
   onOpenGame(id: number): void;
   onOpenAchievements(id: number): void;
+  /** Quem controla a seção (o TvApp, que abre Amigos na aba "friends"). */
+  section?: Section;
+  onSection?(s: Section): void;
 }) {
   const t = useT();
   const lib = useLibrary();
   const focus = useFocus();
   const collections = useCollections().data;
-  const [section, setSection] = useState<Section>("home");
+  const [own, setOwn] = useState<Section>("home");
+  const section = shown ?? own;
+  const setSection = onSection ?? setOwn;
   const root = useRef<HTMLDivElement>(null);
   useParallax(root);
 
@@ -285,8 +296,7 @@ export function Home({
       return true;
     }
     if (a !== "prev" && a !== "next") return false;
-    const i = SECTIONS.indexOf(section);
-    setSection(SECTIONS[(i + (a === "next" ? 1 : -1) + SECTIONS.length) % SECTIONS.length]);
+    setSection(stepSection(section, a === "next" ? 1 : -1));
     setHero(null);
     return true;
   });

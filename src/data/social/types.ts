@@ -5,14 +5,21 @@ export type FriendState = "requestSent" | "requestReceived" | "friend" | "blocke
 export interface Friend {
   nodeId: string;
   name: string;
-  avatar: number[] | null;
+  /** Foto PNG em base64 (ou nenhuma). */
+  avatar: string | null;
   relay: string | null;
   state: FriendState;
   lastSeen: number | null;
 }
 
+/** Disponível, ausente, ocupado (sem avisos) ou invisível (aparece offline). */
+export type Status = "online" | "away" | "busy" | "invisible";
+
 export interface PresenceView {
   online: boolean;
+  status: Status;
+  /** Recado curto (até 60 letras). */
+  note: string | null;
   game: string | null;
   since: number | null;
   voice: string | null;
@@ -103,6 +110,11 @@ export interface SocialSettings {
   relay?: string | null;
   showGame?: boolean | null;
   name?: string | null;
+  status?: Status | null;
+  /** Recado (vazio = nenhum). */
+  note?: string | null;
+  /** Minha foto, PNG em base64 (vazio = nenhuma). */
+  avatar?: string | null;
   notify?: Partial<Record<NoticeType, boolean>> | null;
   dnd?: boolean | null;
   /** Nome do dispositivo; vazio é o padrão do Windows. */

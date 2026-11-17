@@ -10,10 +10,10 @@ import {
   socialSettingsGet,
   socialStatus,
 } from "../../data/social/api";
-import { openConversation } from "../../data/social/events";
+import { openConversation, remoteConversation } from "../../data/social/events";
 import { pushNotice } from "../../data/social/notices";
 import type { Notice, SocialEvent } from "../../data/social/types";
-import { noticeFor } from "./rules";
+import { noticeFor, quiet } from "./rules";
 
 /** Último estado de cada amigo, para saber quem acabou de entrar. */
 const seen = new Map<string, { online: boolean; game: string | null }>();
@@ -61,7 +61,8 @@ export async function notifyFor(qc: QueryClient, e: SocialEvent): Promise<void> 
   if (!["message", "friendRequest", "groupInvite", "presence"].includes(e.type)) return;
   try {
     const [settings, status, friends, convs] = await Promise.all([
-      qc.ensureQueryData({ queryKey: k.settings, queryFn: socialSettingsGet }),
+      // Sempre do Rust: o status pode ter mudado na janela de Amigos (outro cache).
+      qc.fetchQuery({ queryKey: k.settings, queryFn: socialSettingsGet, staleTime: 0 }),
       qc.ensureQueryData({ queryKey: k.status, queryFn: socialStatus }),
       qc.ensureQueryData({ queryKey: k.friends, queryFn: socialFriends }),
       qc.ensureQueryData({ queryKey: k.conversations, queryFn: socialConversations }),
@@ -73,15 +74,16 @@ export async function notifyFor(qc: QueryClient, e: SocialEvent): Promise<void> 
         names: Object.fromEntries(friends.map((f) => [f.nodeId, f.name])),
         groups: Object.fromEntries(convs.filter((c) => c.kind === "group").map((c) => [c.id, c.name])),
         me: status.nodeId,
-        openConv: openConversation(),
-        focused: focused(),
+        // Conversa na frente da janela de Amigos vale como aberta e com foco.
+        openConv: remoteConversation() ?? openConversation(),
+        focused: remoteConversation() !== null || focused(),
         wasOnline: () => (was ? was.online : seeded ? false : undefined),
         wasGame: () => was?.game ?? null,
       },
       t,
     );
     if (n && e.type === "message") {
-      n = await enrich(n, e, !settings.dnd && settings.notify?.invite !== false);
+      n = await enrich(n, e, !quiet(settings) && settings.notify?.invite !== false);
     }
     if (!n) return;
     const where = await socialNotice(n).catch(() => "inApp" as const);

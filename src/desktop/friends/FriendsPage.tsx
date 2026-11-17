@@ -6,6 +6,7 @@ import {
   useConversations,
   useFriends,
   usePresence,
+  useSocialSettings,
   useSocialStatus,
 } from "../../data/social/queries";
 import { AddFriend } from "../../social/AddFriend";
@@ -13,6 +14,7 @@ import { Conversation, convTitle } from "../../social/Conversation";
 import { FirstRun } from "../../social/FirstRun";
 import { FriendList } from "../../social/FriendList";
 import { NewGroup } from "../../social/NewGroup";
+import { ProfileEditor } from "../../social/ProfileEditor";
 import { Requests } from "../../social/Requests";
 import { VoiceDock } from "../../social/voice/VoiceDock";
 import { VoicePane } from "../../social/voice/VoicePane";
@@ -24,16 +26,18 @@ type Right =
   | { kind: "voice"; id: string }
   | { kind: "add"; link?: string }
   | { kind: "group" }
+  | { kind: "profile" }
   | { kind: "none" };
 
 /** Amigos: a lista à esquerda e a conversa (ou adicionar amigo, ou novo grupo) à direita. */
-export default function FriendsPage() {
+export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string | null) => void } = {}) {
   const t = useT();
   const status = useSocialStatus();
   const on = status.data?.enabled ?? false;
   const friends = useFriends(on);
   const presence = usePresence(on);
   const convs = useConversations(on);
+  const mine = useSocialSettings(on).data;
   const [right, setRight] = useState<Right>({ kind: "none" });
 
   const openReq = useOpenRequest();
@@ -47,8 +51,9 @@ export default function FriendsPage() {
   const openId = right.kind === "conv" || right.kind === "voice" ? right.id : null;
   useEffect(() => {
     setOpenConversation(openId);
+    onOpenConv?.(openId);
     return () => setOpenConversation(null);
-  }, [openId]);
+  }, [openId, onOpenConv]);
 
   if (!status.data) return null;
   if (!on || !status.data.nodeId) {
@@ -59,7 +64,13 @@ export default function FriendsPage() {
     );
   }
 
-  const me = { nodeId: status.data.nodeId, name: status.data.name };
+  const me = {
+    nodeId: status.data.nodeId,
+    name: status.data.name,
+    status: mine?.status,
+    note: mine?.note,
+    avatar: mine?.avatar,
+  };
   const list = friends.data ?? [];
   const pres = presence.data ?? {};
   const cs = convs.data ?? [];
@@ -72,6 +83,7 @@ export default function FriendsPage() {
   let body;
   let view: string = right.kind;
   if (right.kind === "add") body = <AddFriend key={right.link} initial={right.link} />;
+  else if (right.kind === "profile") body = <ProfileEditor />;
   else if (right.kind === "group")
     body = <NewGroup friends={list} onCreated={(id) => setRight({ kind: "conv", id })} />;
   else if (conv && right.kind === "voice") {
@@ -118,6 +130,7 @@ export default function FriendsPage() {
           onOpen={(id) => setRight({ kind: "conv", id })}
           onAdd={() => setRight({ kind: "add" })}
           onNewGroup={() => setRight({ kind: "group" })}
+          onProfile={() => setRight({ kind: "profile" })}
         />
         <VoiceDock
           title={(id) => {

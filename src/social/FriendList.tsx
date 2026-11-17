@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { formatRelativeDay } from "../data/format";
 import { useT } from "../data/i18n";
 import { useUnread } from "../data/social/events";
-import type { Conversation, Friend, PresenceView } from "../data/social/types";
+import type { Conversation, Friend, PresenceView, Status } from "../data/social/types";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
 import { Avatar } from "./Avatar";
 import { PlusIcon } from "./icons";
+import { dotOf, myDot, photoOf, statusText } from "./presence";
 
 type Presence = Record<string, PresenceView>;
 
@@ -47,7 +48,7 @@ function usePulse(online: string[]): Set<string> {
 }
 
 type Props = {
-  me: { nodeId: string; name: string };
+  me: { nodeId: string; name: string; status?: Status | null; note?: string | null; avatar?: string | null };
   friends: Friend[];
   presence: Presence;
   convs: Conversation[];
@@ -55,18 +56,21 @@ type Props = {
   onOpen: (conv: string) => void;
   onAdd: () => void;
   onNewGroup: () => void;
+  /** Abre o editor do meu perfil. */
+  onProfile?: () => void;
 };
 
 const layout = { duration: DUR.medium, ease: EASE_SMOOTH };
 
 /** Coluna da esquerda: eu, grupos, online e offline. A lista desliza quando alguém muda de seção. */
-export function FriendList({ me, friends, presence, convs, selected, onOpen, onAdd, onNewGroup }: Props) {
+export function FriendList({ me, friends, presence, convs, selected, onOpen, onAdd, onNewGroup, onProfile }: Props) {
   const t = useT();
   const unread = useUnread();
   const { online, offline } = groupFriends(friends, presence);
   const pulse = usePulse(online.map((f) => f.nodeId));
   const groups = convs.filter((c) => c.kind === "group");
   const names: Record<string, string> = Object.fromEntries(friends.map((f) => [f.nodeId, f.name]));
+  const avatars = Object.fromEntries(friends.map((f) => [f.nodeId, f.avatar]));
   const now = Date.now() / 1000;
 
   const count = (conv?: string) =>
@@ -74,8 +78,9 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
 
   const sub = (f: Friend) => {
     const p = presence[f.nodeId];
-    if (p?.game) return <small className="g">{t("social.list.playing", { game: p.game })}</small>;
-    if (p?.online) return <small>{t("social.list.inLauncher")}</small>;
+    if (p?.online) {
+      return <small className={p.game ? "g" : undefined}>{statusText(p, t("social.list.inLauncher"), t)}</small>;
+    }
     return (
       <small>
         {f.lastSeen ? t("social.list.seen", { when: formatRelativeDay(f.lastSeen, now) }) : t("social.list.offline")}
@@ -98,8 +103,9 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
         <Avatar
           id={f.nodeId}
           name={f.name}
+          photo={photoOf(f.avatar)}
           size={36}
-          presence={presence[f.nodeId]?.game ? "game" : off ? "off" : "on"}
+          presence={dotOf(presence[f.nodeId])}
           className={pulse.has(f.nodeId) ? "pulse" : undefined}
         />
         <span className="nm">
@@ -114,11 +120,22 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
   return (
     <aside className="side">
       <div className="mecard">
-        <Avatar id={me.nodeId} name={me.name} size={40} presence="on" />
-        <div className="nm">
-          <b>{me.name}</b>
-          <small>{t("social.list.online")}</small>
-        </div>
+        <button
+          type="button"
+          className="me-btn"
+          onClick={onProfile}
+          aria-label={t("social.profile.edit")}
+          title={t("social.profile.edit")}
+        >
+          <Avatar id={me.nodeId} name={me.name} photo={photoOf(me.avatar)} size={40} presence={myDot(me.status)} />
+          <span className="nm">
+            <b>{me.name}</b>
+            <small>
+              {t(`social.status.${me.status ?? "online"}`)}
+              {me.note ? ` · ${me.note}` : ""}
+            </small>
+          </span>
+        </button>
         <button type="button" className="pill" onClick={onAdd}>
           <PlusIcon />
           {t("social.add.short")}
@@ -147,7 +164,7 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
                   .filter((m) => m !== me.nodeId)
                   .slice(0, 3)
                   .map((m) => (
-                    <Avatar key={m} id={m} name={names[m] ?? "?"} size={26} />
+                    <Avatar key={m} id={m} name={names[m] ?? "?"} photo={photoOf(avatars[m])} size={26} />
                   ))}
               </span>
               <span className="nm">

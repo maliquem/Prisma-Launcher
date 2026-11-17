@@ -19,9 +19,10 @@ const READ_WAIT: Duration = Duration::from_secs(10);
 /// Quem me liga manda logo um quadro; calado até aqui, a conexão fecha (estranho segurando vaga).
 const FIRST_WAIT: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(10) };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RelayChoice {
     /// Os relés públicos da n0 (padrão).
+    #[default]
     N0,
     /// Um relé próprio; todo o grupo de amigos precisa usar o mesmo.
     Custom(Url),

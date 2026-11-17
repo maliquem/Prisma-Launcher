@@ -2,15 +2,14 @@ import { useT } from "../../data/i18n";
 import { useUnreadTotal } from "../../data/social/events";
 import { NavIcon } from "../../ui/NavIcon";
 
-/** Item "Amigos" da barra de cima, com a contagem de não lidas. */
-export function FriendsNavButton({ active, onClick }: { active: boolean; onClick: () => void }) {
+/** Item "Amigos" da barra de cima, com a contagem de não lidas; abre a janela própria. */
+export function FriendsNavButton({ onClick }: { onClick: () => void }) {
   const t = useT();
   const n = useUnreadTotal();
   return (
     <button
       type="button"
       className="topnav-item"
-      aria-current={active ? "page" : undefined}
       onClick={onClick}
     >
       <NavIcon name="friends" />

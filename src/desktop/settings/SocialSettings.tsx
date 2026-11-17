@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import { socialDisable, socialSettingsSet } from "../../data/social/api";
-import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
-import type { NoticeType, SocialSettings as S } from "../../data/social/types";
+import { socialDisable } from "../../data/social/api";
+import { useSocialSave, useSocialSettings, useSocialStatus } from "../../data/social/queries";
+import type { NoticeType } from "../../data/social/types";
 import Button from "../../ui/Button";
 import Choice from "./Choice";
 import { VoiceSettings } from "./VoiceSettings";
@@ -23,14 +23,9 @@ export function isRelayUrl(v: string): boolean {
 /** Tipos de aviso, na ordem da tela (desktop e tela cheia). */
 export const NOTICE_TYPES: NoticeType[] = ["message", "friendRequest", "invite", "group", "online"];
 
-/** Grava parte das configurações do social e recarrega o que depende delas. */
-export function useSocialSave() {
-  const qc = useQueryClient();
-  return (s: S) =>
-    socialSettingsSet(s).then(() => qc.invalidateQueries({ queryKey: keys.social.all }));
-}
+export { useSocialSave } from "../../data/social/queries";
 
-/** Seção Social: apelido, relay (com o aviso fixo), o que mostro, avisos e desligar. */
+/** Seção Social: relay (com o aviso fixo), o que mostro, avisos e desligar. */
 export default function SocialSettings() {
   const t = useT();
   const qc = useQueryClient();
@@ -39,18 +34,15 @@ export default function SocialSettings() {
   const s = useSocialSettings().data;
   const [custom, setCustom] = useState(false);
   const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
   const [err, setErr] = useState("");
 
   // Só quando o valor gravado muda: recarregar outra opção não desfaz o que está sendo editado.
   const relay = s?.relay;
-  const savedName = s?.name;
   useEffect(() => {
     if (relay === undefined) return;
     setCustom(!!relay);
     setUrl(relay ?? "");
   }, [relay]);
-  useEffect(() => setName(savedName ?? ""), [savedName]);
 
   const fail = (e: unknown) => setErr(errorText(e));
   const on = status?.enabled ?? false;
@@ -82,23 +74,6 @@ export default function SocialSettings() {
     <section className="set-section" aria-labelledby="set-social">
       {title}
       {!on && <p className="set-hint">{t("social.set.off")}</p>}
-
-      {on && (
-        <div className="set-field">
-          <label className="set-label mono" htmlFor="social-name">
-            {t("social.set.name")}
-          </label>
-          <div className="set-row">
-            <input
-              id="social-name"
-              value={name}
-              maxLength={32}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={() => name.trim() && name.trim() !== s?.name && save({ name: name.trim() }).catch(fail)}
-            />
-          </div>
-        </div>
-      )}
 
       <Choice
         label={t("social.set.relay")}

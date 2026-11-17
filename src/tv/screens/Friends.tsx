@@ -5,11 +5,21 @@ import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { socialAdd, socialAnswer, socialAnswerGroup, socialEnable, socialSend } from "../../data/social/api";
 import { dropGroupInvite, setOpenConversation, useGroupInvites, useTypers, useUnread } from "../../data/social/events";
-import { useConversations, useFriends, usePresence, useSocialStatus } from "../../data/social/queries";
+import {
+  useConversations,
+  useFriends,
+  usePresence,
+  useSocialSave,
+  useSocialSettings,
+  useSocialStatus,
+} from "../../data/social/queries";
+import type { Status } from "../../data/social/types";
 import { AddFriend } from "../../social/AddFriend";
-import { Avatar } from "../../social/Avatar";
+import { Avatar, type PresenceDot } from "../../social/Avatar";
 import { directWith, groupFriends } from "../../social/FriendList";
 import { MessageList } from "../../social/MessageList";
+import { dotOf, myDot, photoOf, statusText } from "../../social/presence";
+import { STATUSES } from "../../social/ProfileEditor";
 import { Typing } from "../../social/Typing";
 import { VoiceTile } from "../../social/voice/VoiceTile";
 import { toggleVoice, useVoiceCall } from "../../data/social/voice";
@@ -64,9 +74,19 @@ function Pressable({
 }
 
 /** Teclado por cima da tela: B fecha sem fazer nada, OK entrega o texto. */
-function KbLayer({ label, onDone, onClose }: { label: string; onDone(v: string): void; onClose(): void }) {
+function KbLayer({
+  label,
+  initial = "",
+  onDone,
+  onClose,
+}: {
+  label: string;
+  initial?: string;
+  onDone(v: string): void;
+  onClose(): void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const [v, setV] = useState("");
+  const [v, setV] = useState(initial);
   useLayer(ref, onClose);
   return (
     <div ref={ref} className="tv-ov tv-search">
@@ -83,17 +103,23 @@ function KbLayer({ label, onDone, onClose }: { label: string; onDone(v: string):
   );
 }
 
-type Item = { id: string; name: string; av: string; sub: string; off: boolean };
+type Item = { id: string; name: string; av: string; photo: string | null; dot?: PresenceDot; sub: string; off: boolean };
 
-/** Amigos na tela cheia: lista à esquerda, conversa à direita, respostas rápidas, Y escreve, LB/RB troca. */
+const NAME_MAX = 32;
+const NOTE_MAX = 60;
+
+/** Amigos na tela cheia (a aba Amigos): lista à esquerda, conversa ou perfil à direita, Y escreve, LB/RB troca de aba. */
 export function Friends({
   onBack,
   initialConv,
   initialLink,
+  onSection,
 }: {
   onBack(): void;
   initialConv?: string | null;
   initialLink?: string;
+  /** LB/RB: a aba ao lado. */
+  onSection?(d: 1 | -1): void;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -108,8 +134,13 @@ export function Friends({
   const invites = useGroupInvites();
   const root = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(initialConv ?? null);
-  const [adding, setAdding] = useState(!!initialLink);
-  const [kb, setKb] = useState(false);
+  const [mode, setMode] = useState<"conv" | "add" | "profile">(initialLink ? "add" : "conv");
+  const adding = mode === "add";
+  const profile = mode === "profile";
+  // O teclado escreve na conversa ("text") ou num campo do perfil.
+  const [kb, setKb] = useState<"text" | "name" | "note" | null>(null);
+  const mine = useSocialSettings(on).data;
+  const save = useSocialSave();
   const [err, setErr] = useState("");
   const call = useVoiceCall();
 
@@ -124,6 +155,7 @@ export function Friends({
         id: c.id,
         name: c.name,
         av: c.id,
+        photo: null,
         sub: t("social.conv.groupSub", {
           n: c.members.length,
           on: c.members.filter((m) => m !== me && pres[m]?.online).length,
@@ -134,15 +166,13 @@ export function Friends({
       const c = directWith(convs, f.nodeId);
       if (!c) return [];
       const p = pres[f.nodeId];
-      const sub = p?.game
-        ? t("social.list.playing", { game: p.game })
-        : t(p?.online ? "social.list.online" : "social.list.offline");
-      return [{ id: c.id, name: f.name, av: f.nodeId, sub, off: !p?.online }];
+      const sub = p?.online ? statusText(p, t("social.list.online"), t) : t("social.list.offline");
+      return [{ id: c.id, name: f.name, av: f.nodeId, photo: photoOf(f.avatar), dot: dotOf(p), sub, off: !p?.online }];
     });
     return [...groups, ...people];
   }, [friends, pres, convs, me, t]);
 
-  const cur = adding ? null : (items.find((i) => i.id === sel) ?? items[0] ?? null);
+  const cur = mode !== "conv" ? null : (items.find((i) => i.id === sel) ?? items[0] ?? null);
   const curId = cur?.id ?? null;
   useEffect(() => {
     setOpenConversation(curId);
@@ -151,28 +181,35 @@ export function Friends({
 
   // Primeiro foco quando a lista chega.
   const ready = status.isSuccess;
+  // A conversa do aviso ganha o foco quando aparece na lista (as conversas podem chegar depois).
+  const convFocused = useRef(!initialConv);
   useEffect(() => {
-    if (ready && !root.current?.contains(focus.focused)) {
+    if (!ready) return;
+    const conv = convFocused.current
+      ? null
+      : root.current?.querySelector<HTMLElement>(`[data-conv="${CSS.escape(initialConv ?? "")}"]`);
+    if (conv) {
+      convFocused.current = true;
+      focus.setFocus(conv);
+    } else if (!root.current?.contains(focus.focused)) {
       focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, items.length]);
 
-  const step = (d: 1 | -1) => {
-    if (!items.length) return;
-    const i = cur ? items.indexOf(cur) : -1;
-    const next = items[(i + d + items.length) % items.length];
-    setAdding(false);
-    setSel(next.id);
-    focus.setFocus(root.current?.querySelector<HTMLElement>(`[data-conv="${next.id}"]`));
-  };
+  // A conversa segue o foco: andar na lista com o direcional já abre a conversa.
+  const focusedConv = root.current?.contains(focus.focused) ? focus.focused?.dataset.conv : undefined;
+  useEffect(() => {
+    if (!focusedConv) return;
+    setMode("conv");
+    setSel(focusedConv);
+  }, [focusedConv]);
 
   useLayer(root, onBack, (a: Action) => {
     if (kb) return false;
-    if (a === "filters" && (!on || cur || adding)) setKb(true);
-    else if (a === "prev" && on) step(-1);
-    else if (a === "next" && on) step(1);
-    else if (a === "details" && on && curId && !adding) {
+    if (a === "filters" && (!on || cur || adding)) setKb("text");
+    else if ((a === "prev" || a === "next") && onSection) onSection(a === "next" ? 1 : -1);
+    else if (a === "details" && on && curId) {
       setErr("");
       void toggleVoice(curId).catch((e) => setErr(errorText(e)));
     }
@@ -186,8 +223,22 @@ export function Friends({
       .then(() => qc.invalidateQueries({ queryKey: keys.social.messages(curId) }))
       .catch((e) => setErr(errorText(e)));
   };
+  const fail = (e: unknown) => setErr(errorText(e));
+  const setStatus = (s: Status) => {
+    setErr("");
+    save({ status: s }).catch(fail);
+  };
   const typed = (v: string) => {
-    setKb(false);
+    const field = kb;
+    setKb(null);
+    if (field === "name" || field === "note") {
+      const x = v.trim().slice(0, field === "name" ? NAME_MAX : NOTE_MAX);
+      // Apelido vazio não grava; recado vazio apaga.
+      if (field === "name" && !x) return;
+      setErr("");
+      save({ [field]: x }).catch(fail);
+      return;
+    }
     const x = v.trim();
     if (!x) return;
     setErr("");
@@ -206,13 +257,52 @@ export function Friends({
   const typers = useTypers(curId ?? "").map((id) => ({ nodeId: id, name: names[id] ?? t("social.unknown") }));
   const asks = friends.filter((f) => f.state === "requestReceived");
 
+  const myStatus: Status = mine?.status ?? "online";
+  const myName = mine?.name || status.data?.name || "";
   let right: React.ReactNode;
-  if (!on) {
+  if (on && profile) {
+    right = (
+      <div className="tvf-prof">
+        <header className="tvf-head">
+          <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={56} presence={myDot(myStatus)} />
+          <div>
+            <h1>{t("social.profile.title")}</h1>
+            <small>{t("social.tv.photoDesktop")}</small>
+          </div>
+        </header>
+        <div className="tv-lbl">{t("social.profile.name")}</div>
+        <Pressable className="tvf-field" onPress={() => setKb("name")}>
+          {myName}
+        </Pressable>
+        <div className="tv-lbl">{t("social.profile.status")}</div>
+        <div className="tvf-quick">
+          {STATUSES.map((s) => (
+            <Pressable key={s} className="pill" data-on={s === myStatus ? "" : undefined} onPress={() => setStatus(s)}>
+              {t(`social.status.${s}`)}
+            </Pressable>
+          ))}
+        </div>
+        {(myStatus === "busy" || myStatus === "invisible") && <small>{t(`social.status.${myStatus}Hint`)}</small>}
+        <div className="tv-lbl">{t("social.profile.note")}</div>
+        <Pressable
+          className="tvf-field"
+          data-note=""
+          onPress={() => setKb("note")}
+          onAlt={() => {
+            setErr("");
+            save({ note: "" }).catch(fail);
+          }}
+        >
+          {mine?.note || <span className="ph">{t("social.profile.notePh")}</span>}
+        </Pressable>
+      </div>
+    );
+  } else if (!on) {
     right = (
       <div className="tvf-empty">
         <h2>{t("social.first.title")}</h2>
         <p>{t("social.first.lead")}</p>
-        <Pressable className="pill" onPress={() => setKb(true)}>
+        <Pressable className="pill" onPress={() => setKb("text")}>
           {t("social.first.enable")}
         </Pressable>
       </div>
@@ -227,7 +317,7 @@ export function Friends({
     right = (
       <>
         <header className="tvf-head">
-          <Avatar id={cur.av} name={cur.name} size={56} />
+          <Avatar id={cur.av} name={cur.name} photo={cur.photo} size={56} presence={cur.dot} />
           <div>
             <h1>{cur.name}</h1>
             <small>{cur.sub}</small>
@@ -271,7 +361,17 @@ export function Friends({
         <h1 className="tv-lbl">{t("nav.friends")}</h1>
         {on && (
           <ul>
-            <Pressable as="li" className={adding ? "sel add" : "add"} onPress={() => setAdding(true)}>
+            <Pressable as="li" className={profile ? "sel me" : "me"} label={t("social.profile.edit")} onPress={() => setMode("profile")}>
+              <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={44} presence={myDot(myStatus)} />
+              <span>
+                {myName}
+                <small>
+                  {t(`social.status.${myStatus}`)}
+                  {mine?.note ? ` · ${mine.note}` : ""}
+                </small>
+              </span>
+            </Pressable>
+            <Pressable as="li" className={adding ? "sel add" : "add"} onPress={() => setMode("add")}>
               <span className="tvf-plus" aria-hidden>
                 +
               </span>
@@ -320,11 +420,11 @@ export function Friends({
                 data-conv={i.id}
                 className={[i.id === curId && "sel", i.off && "off"].filter(Boolean).join(" ") || undefined}
                 onPress={() => {
-                  setAdding(false);
+                  setMode("conv");
                   setSel(i.id);
                 }}
               >
-                <Avatar id={i.av} name={i.name} size={44} />
+                <Avatar id={i.av} name={i.name} photo={i.photo} size={44} presence={i.dot} />
                 <span>
                   {i.name}
                   <small>{i.sub}</small>
@@ -342,19 +442,34 @@ export function Friends({
       <HintBar
         items={[
           ["confirm", t("tv.select")],
-          ["filters", t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")],
-          ...(on && cur && !adding
+          ...(profile
+            ? focus.focused?.dataset.note !== undefined
+              ? [["details", t("social.tv.clearNote")] as ["details", string]]
+              : []
+            : [["filters", t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")] as ["filters", string]]),
+          ...(on && cur
             ? [["details", t(call?.conv === cur.id ? "social.tv.voiceLeave" : "social.tv.voiceJoin")] as ["details", string]]
             : []),
-          ["lbrb", t("social.tv.switch")],
+          ["lbrb", t("tv.sections")],
           ["back", t("tv.back")],
         ]}
       />
       {kb && (
         <KbLayer
-          label={t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")}
+          label={t(
+            kb === "name"
+              ? "social.profile.name"
+              : kb === "note"
+                ? "social.profile.note"
+                : !on
+                  ? "social.tv.nickname"
+                  : adding
+                    ? "social.tv.typeCode"
+                    : "social.tv.write",
+          )}
+          initial={kb === "name" ? myName : kb === "note" ? (mine?.note ?? "") : ""}
           onDone={typed}
-          onClose={() => setKb(false)}
+          onClose={() => setKb(null)}
         />
       )}
     </div>

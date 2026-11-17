@@ -112,4 +112,12 @@ describe("Início da tela cheia", () => {
     act(() => void focus.act("next"));
     expect(screen.getByRole("tab", { name: "Biblioteca" })).toHaveAttribute("aria-selected", "true");
   });
+
+  test("Amigos é uma aba depois de Capturas", async () => {
+    mount();
+    await waitFor(() => expect(card(1)).toBeTruthy());
+    act(() => focus.setFocus(card(1)));
+    act(() => void focus.act("prev"));
+    expect(screen.getByRole("tab", { name: "Amigos" })).toHaveAttribute("aria-selected", "true");
+  });
 });

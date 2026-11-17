@@ -26,6 +26,7 @@ type CmdResult<T> = Result<T, CommandError>;
 /// Rótulo da janela dos avisos do launcher (nunca os do Windows).
 pub const NOTICE_WINDOW: &str = "avisos";
 pub const HUD_WINDOW: &str = "hud-voz";
+pub const FRIENDS_WINDOW: &str = "amigos";
 /// Até quando esperar o link do convite de jogo armado no Prisma.
 const INVITE_WAIT: Duration = Duration::from_secs(10 * 60);
 
@@ -58,6 +59,7 @@ impl From<SocialError> for CommandError {
             SocialError::BadCode => "social_bad_code",
             SocialError::Expired => "social_expired",
             SocialError::TooLong => "social_too_long",
+            SocialError::InvalidAvatar => "social_bad_avatar",
             SocialError::NotFound => "not_found",
             SocialError::NotOwner => "social_not_owner",
             SocialError::Voice(_) => "social_voice",
@@ -108,6 +110,9 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
         relay: relay_choice(&core),
         me_name: setting(&core, "social.name").unwrap_or_default(),
         show_game: setting(&core, "social.show_game").as_deref() != Some("0"),
+        status: parse_status(setting(&core, "social.status").as_deref()),
+        note: setting(&core, "social.note"),
+        avatar: setting(&core, "social.avatar").filter(|a| !a.is_empty()),
     };
     let emit_app = app.clone();
     let social = Social::start(
@@ -379,7 +384,7 @@ pub async fn social_enable(app: AppHandle, state: State<'_, AppState>, name: Str
     state.core.set_setting("social.name", &name)?;
     state.core.set_setting("social.enabled", "1")?;
     let s = start(&app).await?;
-    s.set_name(&name);
+    s.set_name(&name).await;
     Ok(())
 }
 
@@ -541,10 +546,10 @@ pub async fn social_notice(app: AppHandle, notice: serde_json::Value) -> CmdResu
     Ok(target)
 }
 
-/// Clique num aviso da janela própria: traz a `main` para a frente e manda abrir o destino.
+/// Clique num aviso da janela própria: a `main` decide (no desktop abre a janela de Amigos; na tela cheia
+/// ela mesma volta para a frente).
 #[tauri::command]
 pub async fn social_notice_open(app: AppHandle, target: serde_json::Value) -> CmdResult<()> {
-    crate::tray::show_main(&app);
     app.emit_to("main", "notice-open", target).map_err(|e| err("io", &e.to_string()))
 }
 
@@ -555,6 +560,12 @@ pub struct SocialSettings {
     relay: Option<String>,
     show_game: Option<bool>,
     name: Option<String>,
+    /// `online`, `away`, `busy` ou `invisible`.
+    status: Option<String>,
+    /// Recado (até 60 letras; vazio = nenhum).
+    note: Option<String>,
+    /// Minha foto, PNG em base64 (vazio = nenhuma).
+    avatar: Option<String>,
     /// Tipos de aviso (`message`, `friendRequest`, `invite`, `group`...) ligados ou não.
     notify: Option<HashMap<String, bool>>,
     dnd: Option<bool>,
@@ -589,6 +600,190 @@ fn apply_voice_settings(core: &Core, s: &Social) {
     }
 }
 
+/// Status gravado; o desconhecido vale Disponível.
+fn parse_status(v: Option<&str>) -> social::proto::Status {
+    use social::proto::Status;
+    match v {
+        Some("away") => Status::Away,
+        Some("busy") => Status::Busy,
+        Some("invisible") => Status::Invisible,
+        _ => Status::Online,
+    }
+}
+
+trait StatusStr {
+    fn as_str(&self) -> &'static str;
+}
+
+impl StatusStr for social::proto::Status {
+    fn as_str(&self) -> &'static str {
+        use social::proto::Status;
+        match self {
+            Status::Online => "online",
+            Status::Away => "away",
+            Status::Busy => "busy",
+            Status::Invisible => "invisible",
+        }
+    }
+}
+
+// ---------- Ausente sozinho ----------
+
+/// Sem mouse nem teclado por esse tempo, Disponível vira Ausente.
+const IDLE_AFTER_SECS: u64 = 10 * 60;
+
+/// Segundos desde a última entrada de mouse ou teclado no Windows.
+#[cfg(windows)]
+fn idle_secs() -> u64 {
+    use windows::Win32::System::SystemInformation::GetTickCount;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: a estrutura é nossa e tem o tamanho certo em `cbSize`.
+    if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
+        return 0;
+    }
+    // SAFETY: sem argumentos.
+    let now = unsafe { GetTickCount() };
+    u64::from(now.wrapping_sub(info.dwTime)) / 1000
+}
+
+#[cfg(not(windows))]
+fn idle_secs() -> u64 {
+    0
+}
+
+/// Ocioso conta só fora de jogo: o controle não mexe no contador do Windows.
+pub fn is_idle(idle_secs: u64, in_game: bool) -> bool {
+    !in_game && idle_secs >= IDLE_AFTER_SECS
+}
+
+/// Quando o controle mexeu na tela cheia pela última vez (o Windows não conta o controle).
+static PAD_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// O ocioso de verdade: o menor entre o do Windows e o do controle.
+pub fn idle_with_pad(os_secs: u64, pad_secs: Option<u64>) -> u64 {
+    pad_secs.map_or(os_secs, |p| os_secs.min(p))
+}
+
+/// A tela cheia avisa que o controle mexeu (o front manda no máximo a cada 30 s).
+#[tauri::command]
+pub fn social_input_activity() {
+    *PAD_AT.lock().unwrap() = Some(std::time::Instant::now());
+}
+
+/// Confere a cada 30 s e avisa o serviço quando muda (ele só manda presença na mudança).
+pub fn spawn_idle_watch(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            let hub = app.state::<AppState>().social.clone();
+            let in_game = hub.game.lock().unwrap().is_some();
+            if let Ok(s) = hub.get() {
+                let pad = PAD_AT.lock().unwrap().map(|t| t.elapsed().as_secs());
+                s.set_idle(is_idle(idle_with_pad(idle_secs(), pad), in_game)).await;
+            }
+        }
+    });
+}
+
+// ---------- Janela de Amigos ----------
+
+/// Tamanho e posição gravados (`x,y,largura,altura`, lógicos).
+fn friends_geometry(core: &Core) -> Option<(f64, f64, f64, f64)> {
+    let v: Vec<f64> = setting(core, "social.window")?.split(',').filter_map(|p| p.parse().ok()).collect();
+    (v.len() == 4 && v[2] >= 560.0 && v[3] >= 420.0).then(|| (v[0], v[1], v[2], v[3]))
+}
+
+/// O canto de cima (um pouco para dentro) cai em algum monitor ligado agora?
+fn on_some_monitor(app: &AppHandle, x: f64, y: f64) -> bool {
+    app.available_monitors().unwrap_or_default().iter().any(|m| {
+        let s = m.scale_factor();
+        let (p, z) = (m.position().to_logical::<f64>(s), m.size().to_logical::<f64>(s));
+        let (cx, cy) = (x + 40.0, y + 10.0);
+        cx >= p.x && cx < p.x + z.width && cy >= p.y && cy < p.y + z.height
+    })
+}
+
+/// Grava a geometria da janela de Amigos se ela existe (antes de sair do app).
+pub fn save_friends_if_open(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(FRIENDS_WINDOW).map(|w| w.as_ref().window()) {
+        save_friends_geometry(&w);
+    }
+}
+
+/// Grava onde a janela está, para abrir no mesmo lugar.
+pub fn save_friends_geometry(win: &tauri::Window) {
+    let (Ok(pos), Ok(size), Ok(scale)) = (win.outer_position(), win.inner_size(), win.scale_factor()) else { return };
+    let (p, s) = (pos.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+    let v = format!("{},{},{},{}", p.x, p.y, s.width, s.height);
+    let _ = win.app_handle().state::<AppState>().core.set_setting("social.window", &v);
+}
+
+/// Abre (ou traz para a frente) a janela de Amigos; com `conv`, nessa conversa.
+#[tauri::command]
+pub async fn social_open_friends(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    conv: Option<String>,
+    link: Option<String>,
+    title: Option<String>,
+) -> CmdResult<()> {
+    let e = |x: tauri::Error| err("io", &x.to_string());
+    // Link de amigo: fica à espera da janela, que o pega ao abrir ou pelo aviso abaixo.
+    let link = link.filter(|l| FriendLink::parse(l).is_some());
+    let has_link = link.is_some();
+    if let Some(l) = link {
+        *state.social.pending_link.lock().unwrap() = Some(l);
+    }
+    // Id de conversa é hex; qualquer outra coisa não entra na URL.
+    let conv = conv.filter(|c| !c.is_empty() && c.len() <= 128 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'));
+    let front = |w: tauri::WebviewWindow, conv: Option<String>| -> CmdResult<()> {
+        w.unminimize().map_err(e)?;
+        w.show().map_err(e)?;
+        w.set_focus().map_err(e)?;
+        if let Some(c) = conv {
+            app.emit_to(FRIENDS_WINDOW, "friends-open", c).map_err(e)?;
+        }
+        if has_link {
+            app.emit_to(FRIENDS_WINDOW, "social-open-link", ()).map_err(e)?;
+        }
+        Ok(())
+    };
+    if let Some(w) = app.get_webview_window(FRIENDS_WINDOW) {
+        return front(w, conv);
+    }
+    let url = match &conv {
+        Some(c) => format!("index.html#conv={c}"),
+        None => "index.html".into(),
+    };
+    let title: String = title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "Prisma Launcher".into());
+    let mut b = WebviewWindowBuilder::new(&app, FRIENDS_WINDOW, WebviewUrl::App(url.into()))
+        .title(title.chars().take(80).collect::<String>())
+        .min_inner_size(560.0, 420.0)
+        .inner_size(900.0, 640.0);
+    match friends_geometry(&state.core) {
+        Some((x, y, w, h)) if on_some_monitor(&app, x, y) => b = b.position(x, y).inner_size(w, h),
+        Some((_, _, w, h)) => b = b.center().inner_size(w, h),
+        None => b = b.center(),
+    }
+    if let Err(x) = b.build() {
+        // Dois cliques seguidos: a outra chamada já criou a janela; só traz para a frente.
+        return match app.get_webview_window(FRIENDS_WINDOW) {
+            Some(w) => front(w, conv),
+            None => Err(e(x)),
+        };
+    }
+    Ok(())
+}
+
+/// Aviso clicado na tela cheia: a principal volta para a frente.
+#[tauri::command]
+pub async fn social_show_main(app: AppHandle) -> CmdResult<()> {
+    crate::tray::show_main(&app);
+    Ok(())
+}
+
 const NOTIFY_TYPES: [&str; 5] = ["message", "friendRequest", "invite", "group", "online"];
 
 #[tauri::command]
@@ -599,6 +794,9 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
         relay: Some(setting(core, "social.relay").unwrap_or_default()),
         show_game: Some(flag("social.show_game", true)),
         name: Some(setting(core, "social.name").unwrap_or_default()),
+        status: Some(parse_status(setting(core, "social.status").as_deref()).as_str().into()),
+        note: Some(setting(core, "social.note").unwrap_or_default()),
+        avatar: Some(setting(core, "social.avatar").unwrap_or_default()),
         notify: Some(NOTIFY_TYPES.iter().map(|t| (t.to_string(), flag(&format!("social.notify.{t}"), true))).collect()),
         dnd: Some(flag("social.dnd", false)),
         mic: Some(setting(core, "social.voice.mic").unwrap_or_default()),
@@ -625,6 +823,10 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     let core = &state.core;
     let b = |v: bool| if v { "1" } else { "0" };
     let live = state.social.social.lock().unwrap().clone();
+    // Foto ruim recusa o pedido inteiro antes de gravar nome e status.
+    if settings.avatar.as_deref().is_some_and(|a| !a.is_empty() && social::service::decode_avatar(a).is_none()) {
+        return Err(err("social_bad_avatar", "avatar"));
+    }
     if let Some(v) = settings.show_game {
         core.set_setting("social.show_game", b(v))?;
         if let Some(s) = &live {
@@ -635,7 +837,27 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
         let name: String = name.trim().chars().take(32).collect();
         core.set_setting("social.name", &name)?;
         if let Some(s) = &live {
-            s.set_name(&name);
+            s.set_name(&name).await;
+        }
+    }
+    if settings.status.is_some() || settings.note.is_some() {
+        if let Some(v) = &settings.status {
+            core.set_setting("social.status", parse_status(Some(v)).as_str())?;
+        }
+        if let Some(v) = &settings.note {
+            let v: String = v.trim().chars().take(social::service::MAX_NOTE).collect();
+            core.set_setting("social.note", &v)?;
+        }
+        if let Some(s) = &live {
+            let note = setting(core, "social.note").filter(|n| !n.is_empty());
+            s.set_status(parse_status(setting(core, "social.status").as_deref()), note).await;
+        }
+    }
+    if let Some(v) = settings.avatar {
+        let v = (!v.is_empty()).then_some(v);
+        core.set_setting("social.avatar", v.as_deref().unwrap_or(""))?;
+        if let Some(s) = &live {
+            s.set_avatar(v).await?;
         }
     }
     for (t, on) in settings.notify.unwrap_or_default() {
@@ -771,6 +993,29 @@ mod tests {
         assert_eq!(hud_corner(Some("1"), None), Some(Corner::TopLeft));
         assert_eq!(hud_corner(Some("1"), Some("br")), Some(Corner::BottomRight));
         assert_eq!(hud_corner(Some("1"), Some("xx")), Some(Corner::TopLeft));
+    }
+
+    #[test]
+    fn idle_only_out_of_game_after_ten_minutes() {
+        assert!(!is_idle(599, false));
+        assert!(is_idle(600, false));
+        assert!(!is_idle(3600, true));
+    }
+
+    #[test]
+    fn pad_counts_as_input() {
+        assert_eq!(idle_with_pad(900, None), 900);
+        assert_eq!(idle_with_pad(900, Some(5)), 5);
+        assert_eq!(idle_with_pad(3, Some(700)), 3);
+    }
+
+    #[test]
+    fn status_round_trip() {
+        for s in ["online", "away", "busy", "invisible"] {
+            assert_eq!(parse_status(Some(s)).as_str(), s);
+        }
+        assert_eq!(parse_status(Some("??")).as_str(), "online");
+        assert_eq!(parse_status(None).as_str(), "online");
     }
 
     #[test]

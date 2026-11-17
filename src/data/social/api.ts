@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { t } from "../i18n";
 import type {
   AudioDevices,
   Conversation,
@@ -75,8 +76,23 @@ export const socialSettingsGet = () => invoke<SocialSettings>("social_settings_g
 export const socialSettingsSet = (settings: SocialSettings) =>
   invoke<void>("social_settings_set", { settings });
 
+/** Abre (ou traz para a frente) a janela de Amigos; com `conv`, nessa conversa. */
+/** Abre a janela de Amigos; `link` (de amigo) abre nela o Adicionar preenchido. */
+export const socialOpenFriends = (conv: string | null, link?: string) =>
+  invoke<void>("social_open_friends", { conv, link: link ?? null, title: `Prisma Launcher — ${t("nav.friends")}` });
+/** Traz a janela principal para a frente (tela cheia). */
+export const socialShowMain = () => invoke<void>("social_show_main");
+
 export const socialVoiceJoin = (conv: string) => invoke<void>("social_voice_join", { conv });
 export const socialVoiceLeave = () => invoke<void>("social_voice_leave");
 export const socialVoiceMute = (muted: boolean) => invoke<void>("social_voice_mute", { muted });
 export const socialVoiceDeafen = (deaf: boolean) => invoke<void>("social_voice_deafen", { deaf });
 export const socialAudioDevices = () => invoke<AudioDevices>("social_audio_devices");
+
+let padSent = 0;
+/** Tela cheia: o controle mexeu (o Windows não conta o controle no ocioso). No máximo a cada 30 s. */
+export function notePadActivity(now = Date.now()): void {
+  if (now - padSent < 30_000) return;
+  padSent = now;
+  void invoke("social_input_activity").catch(() => {});
+}
