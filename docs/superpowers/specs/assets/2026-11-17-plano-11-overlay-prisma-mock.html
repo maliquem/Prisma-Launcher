@@ -127,10 +127,9 @@ const S=(id,label,on,tag,sub)=>({id,kind:'switch',label,on,tag,sub});
 const METER=[['off','Desligado'],['compact','Compacto','FPS e tempo de quadro'],['full','Completo','CPU, GPU, memória e temperaturas']];
 const CARDS=[
   {n:'01',title:'Desempenho',rows:[
-    L('meterNow','Medidor',METER,'compact','live'),
-    L('meterOpen','Medidor ao abrir',METER,'off','open'),
-    L('fps','Limite de FPS',[['off','Desligado'],['auto','Automático','Igual à taxa do monitor'],['manual','Manual']],'manual','open'),
-    {id:'fpsVal',kind:'step',label:'FPS máximo',v:120,tag:'open'},
+    L('meter','Medidor',METER,'compact','live'),
+    L('fps','Limite de FPS',[['off','Desligado'],['auto','Automático','Igual à taxa do monitor'],['manual','Manual']],'manual','live'),
+    {id:'fpsVal',kind:'step',label:'FPS máximo',v:120,tag:'live'},
     L('power','Plano de energia',[['auto','Automático','O Prisma escolhe'],['bal','Equilibrado'],['high','Alto desempenho'],['ult','Desempenho máximo']],'auto','live'),
   ]},
   {n:'02',title:'Som',right:'Fones Arctis',rows:[
@@ -142,7 +141,7 @@ const CARDS=[
   {n:'03',title:'Imagem e controle',rows:[
     S('hdr','HDR ao abrir',false,'open'),
     L('autohdr','Auto HDR',[['sys','Como no Windows'],['on','Ligado'],['off','Desligado']],'sys','open'),
-    S('fsz','Fullscreenizer',true,'open','Janela sem bordas em tela cheia'),
+    S('fsz','Fullscreenizer',true,'live','Janela sem bordas em tela cheia'),
     S('opt','Otimizar ao abrir',true,'open'),
     L('padp','Perfil do controle',[['none','Nenhum'],['xbox','Xbox padrão'],['fight','Luta'],['racing','Corrida']],'none','live'),
   ]},

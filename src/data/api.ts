@@ -107,8 +107,6 @@ export const prismaOpenPage = (page: PrismaPage) =>
 export const prismaShareInvite = () =>
   invoke<PrismaInvite>("prisma_share_invite");
 export const prismaSaveReplay = () => invoke<void>("prisma_save_replay");
-/** Medidor na tela agora, sem mudar a opção do jogo. */
-export const prismaMeterView = (view: "off" | "compact" | "full") => invoke<void>("prisma_meter_view", { view });
 export const prismaOptions = (gameId: number) =>
   invoke<PrismaOptions>("prisma_options", { gameId });
 export const prismaSet = (gameId: number, change: PrismaSet) =>

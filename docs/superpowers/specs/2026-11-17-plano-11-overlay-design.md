@@ -184,8 +184,8 @@ Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 
   foco, LB/RB chegam ao overlay pelo `pad_mouse` (evento `overlay-pad`) e o B volta uma página.
 - **Alt-Tab (rodada 3):** se o foco sai do overlay e do navegador para outro programa, o overlay some sem animar e
   sem devolver o foco ao jogo.
-- **Ponte do Prisma (rodada 3):** as opções chegam ao Prisma, mas medidor, FPS e HDR são "ao abrir". O medidor na
-  tela agora usa o pedido `meter_view` (`prisma_meter_view`).
+- **Ponte do Prisma (rodada 3):** as opções chegam ao Prisma pelo `set_option` com o exe e o pid do jogo; medidor,
+  limite e valor de FPS e Fullscreenizer valem com o jogo aberto.
 - **Teclado:** setas, Tab e Enter ficam nativos; o overlay trata só Esc, Q/E e R (e nada enquanto se digita).
 - **Medidor:** a chave da Principal usa `meter.on_launch` (desligado ↔ compacto).
 - **Tempos de animação:** os do mock, como variáveis `--ov-*` no `overlay.css` (regra dos tokens de movimento).

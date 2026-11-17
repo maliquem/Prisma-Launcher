@@ -333,11 +333,6 @@ impl PrismaBridge {
         self.send(cap::SAVE_REPLAY, Request::SaveReplay)
     }
 
-    /// Mostra ou esconde o medidor agora, por cima do jogo aberto (a opção do jogo é só ao abrir).
-    pub fn meter_view(&self, view: MeterView) -> Result<(), PrismaError> {
-        self.send(cap::METER_VIEW, Request::MeterView { view })
-    }
-
     /// Manda um pedido que sempre tem resposta e espera por ela; `Reply::Failed` vira erro.
     fn ask(&self, needed: &str, req: Request) -> Result<Reply, PrismaError> {
         if !self.has(needed) {
