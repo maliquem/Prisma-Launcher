@@ -349,6 +349,7 @@ Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; th
 
 - The Steam overlay also uses the Guide button. If Steam is closed when you start the game from the launcher, the launcher turns the Steam overlay off for that game only and turns it back on when Steam closes. If you start the same game from Steam itself before that, its overlay stays off.
 - With Steam already open, the launcher leaves it alone: the first time, a banner explains how to turn the Steam overlay off for that game only, in **Game properties > General**.
+- To turn it off right away, close the game and, with the launcher's overlay on, use **Restart Steam and turn it off** on the game's page. The button asks for confirmation, because it closes Steam and stops downloads in progress; then it turns the Steam overlay off for that game and opens Steam again. With the game open, it refuses. The Steam overlay comes back the next time Steam closes.
 - On Xbox, if the Game Bar opens too, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.
 
 ## Settings and API keys

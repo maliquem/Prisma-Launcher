@@ -1,10 +1,11 @@
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import { markOnce, OVERLAY_WARNED_KEY, useOverlayGame } from "../../data/overlay";
-import { usePrisma, usePrismaOptions } from "../../data/queries";
+import { markOnce, OVERLAY_WARNED_KEY, steamRestartOverlayOff, useOverlayGame } from "../../data/overlay";
+import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
 import { useToast } from "../../ui/Toast";
 
 /**
@@ -20,6 +21,23 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
   const connected = !!prisma?.connected;
   const g = usePrismaOptions(gameId, connected).data?.game ?? null;
   const canFsz = !!g && !!prisma?.caps.includes("fullscreenizer") && !g.fullscreenizer;
+  const steam = useGame(gameId).data?.source === "steam";
+  // Reiniciar a Steam derruba downloads: o primeiro clique só pede a confirmação.
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function restartSteam() {
+    setBusy(true);
+    try {
+      const why = await steamRestartOverlayOff(gameId);
+      toast.show(t(why ? `overlay.steamRestart.${why}` : "overlay.steamRestart.done"), why ? { tone: "error" } : undefined);
+    } catch (e) {
+      toast.show(errorText(e), { tone: "error" });
+    } finally {
+      setBusy(false);
+      setArmed(false);
+    }
+  }
 
   async function set(on: boolean, fsz = false) {
     try {
@@ -56,6 +74,29 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
         </>
       )}
       {ov.on && ov.dx9 && <span className="pmenu-note">{t("overlay.warnDx9")}</span>}
+      {ov.on && steam &&
+        (armed ? (
+          <>
+            <span className="pmenu-note">{t("overlay.steamRestart.ask")}</span>
+            <button type="button" className="pmenu-action" disabled={busy} onClick={() => void restartSteam()}>
+              {t(busy ? "overlay.steamRestart.busy" : "overlay.steamRestart.confirm")}
+            </button>
+            {!busy && (
+              <button type="button" className="pmenu-action" onClick={() => setArmed(false)}>
+                {t("common.cancel")}
+              </button>
+            )}
+          </>
+        ) : (
+          <button
+            type="button"
+            className="pmenu-action"
+            title={t("overlay.steamRestart.hint")}
+            onClick={() => setArmed(true)}
+          >
+            {t("overlay.steamRestart.button")}
+          </button>
+        ))}
     </div>
   );
 }

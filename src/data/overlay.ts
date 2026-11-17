@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getSetting, setSetting } from "./api";
+import { isCommandError } from "./errors";
 
 /** Overlay dentro do jogo (Plano 11). */
 
@@ -46,6 +47,22 @@ export async function markOnce(key: string, gameId: number): Promise<boolean> {
   if (ids.includes(gameId)) return true;
   await setSetting(key, JSON.stringify([...ids, gameId]));
   return false;
+}
+
+/** Por que o reinício da Steam foi recusado (a mensagem certa para cada caso). */
+export type SteamRestartFail = "game_running" | "steam_still_open" | "steam_not_found";
+
+/** Fecha a Steam, desliga o overlay dela no jogo e abre a Steam de novo. `null` quando deu certo. */
+export async function steamRestartOverlayOff(id: number): Promise<SteamRestartFail | null> {
+  try {
+    await invoke<void>("steam_restart_overlay_off", { id });
+    return null;
+  } catch (e) {
+    const m = isCommandError(e) ? String(e.params.message ?? "") : "";
+    const why = (["game_running", "steam_still_open", "steam_not_found"] as const).find((k) => m.includes(k));
+    if (why) return why;
+    throw e;
+  }
 }
 
 export const graphicsApi = (id: number) => invoke<string | null>("game_graphics_api", { id });

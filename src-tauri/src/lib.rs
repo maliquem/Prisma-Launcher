@@ -195,6 +195,7 @@ pub fn run() {
             overlay::overlay_browser_go,
             overlay::overlay_browser_close,
             overlay::game_graphics_api,
+            overlay::steam_restart_overlay_off,
             commands::list_play_actions,
             commands::test_script,
             commands::measure_install_size,

@@ -117,7 +117,10 @@ Decisão:
 4. Consequência a aceitar: no caso 1, se a pessoa abrir o mesmo jogo pela Steam antes de fechar a Steam, o overlay
    da Steam continua desligado nesse intervalo. O manual diz isso.
 
-Alternativa descartada: fechar e reabrir a Steam para valer na hora. Derruba downloads e outros jogos.
+Fechar e reabrir a Steam para valer na hora: botão **Reiniciar a Steam e desligar** na página do jogo (desktop e
+TV), com confirmação porque derruba downloads. Recusa com o jogo aberto (fechar a Steam mataria o jogo). Fecha a
+Steam com `steam.exe -shutdown`, espera até 60 s, grava o arquivo com o diário e reabre a Steam; a devolução
+espera a Steam reaberta e vale quando ela fechar de novo.
 
 ## 7. Conteúdo
 
@@ -195,3 +198,5 @@ Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 
 - **Listas do controle (rodada 3):** `PadSelect` no lugar dos `<select>` do overlay. Aberta, ela recebe as ações antes
   do overlay (`overlayMenu` em `nav.ts`): cima/baixo andam, A confirma, B, LB e RB fecham. Abre para cima quando não
   cabe embaixo do painel. O FPS máximo é um `‹ n ›` com `data-adjust` (o `nudge` manda o evento `adjust`) e vale após 400 ms.
+- Steam: botão Reiniciar a Steam e desligar na página do jogo, com confirmação em dois toques; o núcleo recusa com
+  o jogo aberto e a devolução do overlay da Steam espera ela reabrir e fechar de novo.

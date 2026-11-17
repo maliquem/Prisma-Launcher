@@ -4,13 +4,13 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import { usePrisma, usePrismaOptions } from "../../data/queries";
+import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
 import type { FpsLimit, GameOption, GameOptions as Opts, PrismaOptions } from "../../data/types";
 import { enableGameOptions } from "../../desktop/game/PrismaBar";
 import { useToast } from "../../ui/Toast";
 import { OptionRow } from "../ui/OptionRow";
 import { ActionRow } from "./Settings";
-import { markOnce, OVERLAY_WARNED_KEY, useOverlayGame } from "../../data/overlay";
+import { markOnce, OVERLAY_WARNED_KEY, steamRestartOverlayOff, useOverlayGame } from "../../data/overlay";
 
 const FPS = ["off", "auto", "30", "60", "120", "144"];
 const VOLUMES = ["none", "40", "60", "80", "100"];
@@ -97,6 +97,24 @@ export function GameOptions({ gameId }: { gameId: number }) {
   const qc = useQueryClient();
   const prisma = usePrisma().data;
   const ov = useOverlayGame(gameId);
+  const steam = useGame(gameId).data?.source === "steam";
+  // Reiniciar a Steam derruba downloads: o primeiro aperto só pede a confirmação.
+  const [steamArmed, setSteamArmed] = useState(false);
+  const [steamBusy, setSteamBusy] = useState(false);
+  async function restartSteam() {
+    if (!steamArmed) return setSteamArmed(true);
+    if (steamBusy) return;
+    setSteamBusy(true);
+    try {
+      const why = await steamRestartOverlayOff(gameId);
+      toast.show(t(why ? `overlay.steamRestart.${why}` : "overlay.steamRestart.done"), why ? { tone: "error" } : undefined);
+    } catch (e) {
+      toast.show(errorText(e), { tone: "error" });
+    } finally {
+      setSteamBusy(false);
+      setSteamArmed(false);
+    }
+  }
   const connected = !!prisma?.connected;
   const opts = usePrismaOptions(gameId, connected).data;
   const g = opts?.game ?? null;
@@ -152,6 +170,15 @@ export function GameOptions({ gameId }: { gameId: number }) {
           onPress={() =>
             void setOverlay(true).then(() => set({ fullscreenizer: true }, { fullscreenizer: true }))
           }
+        />
+      )}
+      {ov.on && steam && (
+        <ActionRow
+          label={t(
+            steamBusy ? "overlay.steamRestart.busy" : steamArmed ? "overlay.steamRestart.confirm" : "overlay.steamRestart.button",
+          )}
+          hint={t(steamArmed ? "overlay.steamRestart.ask" : "overlay.steamRestart.hint")}
+          onPress={() => void restartSteam()}
         />
       )}
       {note && <p className="tv-note">{note}</p>}

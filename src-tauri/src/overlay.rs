@@ -275,6 +275,16 @@ pub async fn overlay_browser_close(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
+/// Fecha a Steam, desliga o overlay dela no jogo e abre a Steam de novo. Espera a Steam fechar.
+#[tauri::command]
+pub async fn steam_restart_overlay_off(state: tauri::State<'_, AppState>, id: i64) -> CmdResult<()> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.steam_restart_overlay_off(id))
+        .await
+        .map_err(|e| launcher_core::CoreError::Io(std::io::Error::other(e.to_string())))??;
+    Ok(())
+}
+
 /// API gráfica vista no jogo (`dx9` ou nada), para o aviso da página do jogo.
 #[tauri::command]
 pub async fn game_graphics_api(state: tauri::State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
