@@ -8,6 +8,10 @@ Pesquisas (Playnite, RetroArch, standalones): pasta de notas da sessão, `pesqui
 
 ## Pedido da autora (2026-11-17)
 
+Spec e mockup aprovados em 2026-11-17, com um acréscimo: na lista de emuladores, o ícone do próprio emulador
+(tirado do exe no PC dela) no lugar das iniciais.
+
+
 - Um console pode ter vários emuladores. Uma **tela para configurar emuladores**, como a do Playnite: onde está o
   emulador e com quais parâmetros ele abre direto no jogo.
 - No **RetroArch**, um perfil por core, com o nome "Core (Plataforma)". Os cores e parâmetros vêm prontos.
@@ -164,7 +168,8 @@ perfil ligado da plataforma, na ordem: standalone, depois core recomendado.
 
 - **Configurações → Emuladores**: uma linha com "Configurar emuladores", que abre a página própria (como a
   das Configurações, no lugar da biblioteca) com as abas **Emuladores**, **Plataformas** e **Pastas de ROMs**
-  do mockup. Emuladores: lista à esquerda, à direita o exe e os perfis (abrem para editar; "Como vai abrir"
+  do mockup. Cada emulador mostra o ícone do próprio exe (pelo `Thumbnailer` do shell, guardado na pasta de
+  mídia); sem exe achado, as iniciais no lugar. Emuladores: lista à esquerda, à direita o exe e os perfis (abrem para editar; "Como vai abrir"
   mostra a linha montada com uma ROM de exemplo; "Voltar ao pronto", "Duplicar perfil", "+ Perfil próprio").
 - **Adicionar jogos**: abas Programa (.exe) e ROMs (seção 5).
 - **Editar jogo → Ações**: tipo novo "Emulador", com emulador, perfil e argumentos extras.

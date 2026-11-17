@@ -253,7 +253,7 @@ function emusView(){
   const e = EMUS.find(x=>x.id===emuSel);
   const list = EMUS.map((x,i)=>`<li style="--i:${i}"><button class="erow ${x.id===emuSel?'sel':''}" data-emu="${x.id}">
       <span class="logo" style="--c:${x.c}">${x.short}</span>
-      <span><b>${x.name}</b><small><span class="dot ${x.found?'':'bad'}"></span>${x.found?`${x.profiles.filter(p=>p.on&&!p.miss).length} perfis`:'Exe não achado'}</small></span></button></li>`).join('');
+      <span><b>${x.name}</b><small><span class="dot ${x.found?'':'bad'}"></span>${x.found?(n => `${n} ${n===1?'perfil':'perfis'}`)(x.profiles.filter(p=>p.on&&!p.miss).length):'Exe não achado'}</small></span></button></li>`).join('');
   const profs = e.profiles.map((p,i)=>`<div class="prof ${i===profOpen?'open':''} ${p.miss?'miss':''}" style="--i:${i}">
       <div class="ph" data-prof="${i}">
         <span class="chev">›</span>
