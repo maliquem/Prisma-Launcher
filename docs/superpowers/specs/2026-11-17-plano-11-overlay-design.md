@@ -1,0 +1,141 @@
+# Prisma Launcher: Plano 11, overlay dentro do jogo
+
+Data: 2026-11-17. Parte do roteiro `../plans/2026-11-16-roteiro-planos.md` (seções "Plano 11 · Overlay" e "Botão
+Guia do controle"). Visual: direção C "Noite editorial" do Plano 5; cores, fontes e movimento são os de lá. As
+telas do overlay reaproveitam as do modo tela cheia (Plano 8), que já são navegáveis só com o controle.
+
+## 1. Decisões (resumo)
+
+| Tema | Decisão |
+|---|---|
+| Janela | Uma janela WebView2 do próprio launcher, rótulo `overlay`: transparente, sem borda, sempre no topo, do tamanho do monitor do jogo. Escondida quando fechada, criada na primeira abertura |
+| Abrir e fechar | Toque no Guia (solto antes de 400 ms) ou atalho de teclado `Ctrl+Shift+O`; B/Esc/toque de novo fecha |
+| Ligar | Toggle por jogo na página do jogo (desktop e TV), desligado por padrão |
+| Tela cheia exclusiva | Detectada na hora de abrir (`SHQueryUserNotificationState`); o overlay não abre e o launcher mostra o aviso quando o jogo fecha |
+| DirectX 9 | Detectado no próprio processo do jogo (módulos carregados). O PCGamingWiki fica no Plano 18, que depois preenche o mesmo dado antes de o jogo rodar |
+| Clique | Overlay aberto pega todo clique; clicar fora dos painéis fecha. Não há modo "preso na tela" com clique passando |
+| Steam | `OverlayAppEnable = 0` só quando a Steam está fechada na hora de abrir o jogo, com diário para devolver. Steam já aberta: não mexe, só avisa (ver §6) |
+| Prisma | Não depende do Prisma. As opções da barra do Prisma entram quando ele está conectado |
+| Conteúdo | Sessão (tempo e capturas), conquistas, social, opções do Prisma, navegador |
+
+## 2. Objetivos, não objetivos e o que seria falhar
+
+**Objetivos**
+- Abrir por cima de um jogo em janela ou janela sem borda, sem sair do jogo, só com o controle.
+- Usar o Guia sem pedir nada ao Prisma: o `sys/guide.rs` já emite `pad-guide` (segurado/solto) sem foco.
+- Devolver tudo como estava: foco no jogo ao fechar e o overlay da Steam ligado de volta.
+
+**Não objetivos** (cortados desta versão)
+- Injeção de DLL ou hook de `Present`. Jogo em tela cheia exclusiva fica sem overlay; o aviso explica.
+- Anotações por jogo, mixer de volume, replays, widgets presos na tela por cima do jogo.
+- Tirar captura pelo overlay (o Prisma e a Game Bar já fazem; o overlay só mostra as da sessão).
+
+**Seria falhar**
+- O jogo perder o foco e não voltar quando o overlay fecha.
+- O overlay da Steam ficar desligado depois que a pessoa abre o jogo pela Steam, sem ela saber por quê.
+- O toque no Guia abrir dois overlays (o nosso e o da Steam) ao mesmo tempo, sem aviso.
+
+## 3. Janela e foco
+
+- Criada como a do HUD de voz (`src-tauri/src/social.rs`): `transparent`, `decorations(false)`, `always_on_top`,
+  `skip_taskbar`. Montada por `pickRoot("overlay")` em `src/windows.tsx`.
+- **Posição:** o monitor onde está a janela principal do jogo (pelo pid que o rastreador já conhece), ocupando o
+  monitor inteiro. Fundo escurecido a ~60 % com os painéis por cima.
+- **Abrir:** mostra, traz para a frente e pega o foco (a Gamepad API do WebView2 só lê com a janela em foco).
+- **Fechar:** esconde e devolve o foco à janela do jogo (`SetForegroundWindow`; o launcher ainda é o processo em
+  primeiro plano nesse momento, então o Windows deixa).
+- **Clique:** com o overlay aberto, tudo vai para ele; clicar no fundo escurecido fecha. Isso resolve o "clique
+  passando para o jogo" do roteiro sem polling: overlay fechado = janela escondida, overlay aberto = janela
+  interativa. O HUD de voz continua como está (sem clique).
+- Arrastar e soltar entre o overlay e o jogo: fora.
+
+## 4. Botão Guia e atalho
+
+- O overlay ouve o mesmo `pad-guide` que o `screenMode.tsx` usa. **Toque** = apertou e soltou em menos de 400 ms
+  (o mesmo tempo do "segurar" do radial do Prisma). Segurar não faz nada no overlay.
+- Só vale quando: há um jogo aberto pelo launcher com o overlay ligado **e** o primeiro plano é a janela desse jogo
+  (ou o próprio overlay, para fechar). Com o launcher em foco, o Guia segue com a tela cheia (1 s abre, 2 s
+  fecha), sem mudança.
+- **Prisma:** o radial dele abre com o Back por padrão e só usa o Guia se a pessoa escolher, e mesmo assim abre
+  ao **segurar**. Então toque = overlay do launcher, segurar = radial do Prisma; os dois convivem sem mudar o
+  prisma-link. Caso que sobra: Prisma com "toque abre o radial" no Guia; aí os dois abrem e o manual explica
+  como trocar. Nenhuma mudança no Prisma neste plano.
+- **Game Bar:** o Prisma já trata. Sem o Prisma, a Game Bar do Windows também abre no Guia; o manual mostra onde
+  desligar ("Abrir a Game Bar com este botão do controle").
+- **Teclado:** `Ctrl+Shift+O` global, registrado só enquanto um jogo com overlay está rodando (plugin
+  `tauri-plugin-global-shortcut`, o único dependência nova). Shift+Tab fica livre para a Steam.
+
+## 5. Ligar por jogo, aviso de janela e DirectX 9
+
+- **Toggle "Overlay do launcher"** na página do jogo, junto das opções do jogo, no desktop e na TV. Guardado na
+  tabela `settings` (chave `overlay_games`, lista de ids), sem tabela nova.
+- **Aviso ao ligar** (uma vez por jogo, sempre também no manual): "Para o overlay funcionar, o jogo precisa abrir
+  em modo janela ou em janela sem borda (borderless)." Com o Prisma conectado e com a capacidade
+  `fullscreenizer`, o aviso acrescenta: "Se o jogo só tiver modo janela, ligue o Fullscreenizer do Prisma: ele
+  deixa a janela em tela cheia sem borda." e um botão **Ligar os dois**, que liga o overlay e o Fullscreenizer
+  pelo `prismaSet` que a barra do Prisma já usa.
+- **DirectX 9, recorte mínimo sem PCGamingWiki:** quando o jogo roda, o launcher olha os módulos do processo uma
+  vez (~10 s depois de abrir): `d3d9.dll` carregado e nenhum `d3d11.dll`/`d3d12.dll` = DX9. Guarda em
+  `games.graphics_api` (coluna nova, texto: `dx9` por enquanto). Se o overlay está ligado e o jogo é DX9, o aviso
+  de cima vira o específico do roteiro: "Jogos DirectX 9 quase nunca têm janela sem borda. Abra o jogo em modo
+  janela; com o Fullscreenizer ele fica em tela cheia com o overlay." (sem Prisma: só a primeira frase e "use o
+  modo janela"). O Plano 18 preenche a mesma coluna pelo PCGamingWiki antes da primeira vez.
+- **Quando não consegue aparecer:** ao tocar o Guia, se `SHQueryUserNotificationState` disser
+  `QUNS_RUNNING_D3D_FULL_SCREEN`, o overlay não abre (uma janela por cima não apareceria). O launcher anota e,
+  quando o jogo fecha, mostra o aviso na janela de avisos: "O overlay não abriu em {jogo}: ele estava em tela
+  cheia exclusiva." + a mesma sugestão de modo janela/Fullscreenizer. Uma vez por jogo, até a pessoa mudar algo.
+
+## 6. Overlay da Steam
+
+O que sabemos: a Steam lê o `localconfig.vdf` ao abrir e grava por cima ao fechar. Mudar o arquivo com a Steam
+aberta não vale para esta sessão e é desfeito quando ela fecha. Não há opção por linha de comando para desligar
+o overlay de um jogo.
+
+Decisão:
+1. **Steam fechada ao abrir o jogo pelo launcher:** antes de chamar `steam://rungameid/...`, o launcher grava
+   `OverlayAppEnable "0"` no app do jogo, no `localconfig.vdf` da conta ativa (o mesmo caminho que
+   `sources/steam.rs` já lê), e um **diário** em `%LOCALAPPDATA%\Prisma Launcher\steam-overlay.json` com o appid,
+   a conta e o valor de antes (ausente = sem a chave).
+2. **Devolver:** o valor só pode voltar com a Steam fechada (se não, ela grava o 0 de novo ao sair). O launcher
+   confere o diário ao iniciar e a cada vez que vê a Steam fechar (o lister de processos já existe); com a Steam
+   fechada, devolve o valor de antes e apaga o diário. Se o launcher fechar no meio, o diário fica e a devolução
+   acontece na próxima vez que ele abrir com a Steam fechada.
+3. **Steam já aberta (o caso comum):** o launcher não mexe no arquivo. Na primeira vez que o overlay abre num
+   jogo da Steam, ele mostra uma faixa: "O overlay da Steam também usa o botão Guia. Para desligá-lo só neste
+   jogo: Steam → Propriedades do jogo → Geral → Ativar o overlay da Steam durante o jogo."
+4. Consequência a aceitar: no caso 1, se a pessoa abrir o mesmo jogo pela Steam antes de fechar a Steam, o overlay
+   da Steam continua desligado nesse intervalo. O manual diz isso.
+
+Alternativa descartada: fechar e reabrir a Steam para valer na hora. Derruba downloads e outros jogos.
+
+## 7. Conteúdo
+
+Abas em LB/RB, como na TV. Cada aba reaproveita o componente que já existe:
+
+| Aba | O que mostra | De onde vem |
+|---|---|---|
+| Sessão (abre nela) | Nome e logo do jogo, tempo desta sessão, hora, capturas tiradas nesta sessão | Início da sessão do rastreador; `captures::list_dir` filtrado pela hora de início |
+| Conquistas | Progresso e lista do jogo atual | Tela de conquistas da TV |
+| Social | Amigos, conversas, convites, entrar/sair da voz | `src/social` |
+| Prisma | As opções da barra do Prisma para este jogo | `PrismaBar` (só com o Prisma conectado; senão a aba some) |
+| Navegador | Campo de endereço e botões voltar/avançar/fechar | Outra janela WebView2 (abaixo) |
+
+**Navegador:** janela `navegador`, sem borda, no mesmo monitor, abaixo do overlay na pilha, com a página pedida.
+O campo de endereço fica no overlay; Enter navega (`webview.navigate`). Sem capacidades do Tauri: o rótulo
+`navegador` não entra em `capabilities/default.json`, então a página não chama nada do launcher. A CSP do
+launcher não vale para ela (é outra origem). Fecha junto com o jogo.
+
+## 8. Testes
+
+- Rust: a regra de toque (aperto e soltura com relógio falso, <400 ms, segurar não conta); o diário da Steam (grava,
+  devolve com a chave ausente e presente, não devolve com a Steam aberta, sobrevive a um "fechou no meio") com
+  `localconfig.vdf` em pasta temporária; a classificação DX9 a partir de uma lista de módulos.
+- TS: o toggle e os avisos da página do jogo (com e sem Prisma, DX9 e não); `pickRoot("overlay")`; as abas do
+  overlay e o B/Esc fechando; a aba Prisma some sem o Prisma.
+- Nada de rede, registro ou pasta do usuário nos testes. Janela, foco, `SHQueryUserNotificationState` e a Steam de
+  verdade ficam para a conferência no app.
+
+## 9. Manuais
+
+`docs/guide/GUIA.md` e `GUIDE.md` ganham a seção "Overlay": como ligar, o aviso de janela/borderless, o
+Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 da §6), a Game Bar.
