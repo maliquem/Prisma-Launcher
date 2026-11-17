@@ -26,6 +26,7 @@ import AchievementsPage from "./achievements/AchievementsPage";
 import FriendsPage from "./friends/FriendsPage";
 import { PushToTalk } from "../social/voice/usePushToTalk";
 import "./shell.css";
+import { OverlayBlocked } from "../overlay/OverlayBlocked";
 
 /**
  * Área central: o Detalhe (lista e página), a página aberta da Grade (com VOLTAR) ou a Grade.
@@ -252,6 +253,7 @@ export default function Shell({
   return (
     <MotionConfig reducedMotion="user">
       <ToastProvider>
+        <OverlayBlocked />
         <LibraryProvider
           onOpenSettings={openSettings}
           onAddGame={addGame}

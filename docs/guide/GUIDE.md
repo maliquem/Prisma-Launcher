@@ -313,6 +313,41 @@ The menu, opened with Start or M, has **Search**, **Library**, **Settings**, **B
 
 Some things only work on the desktop: API keys, the custom palette, and the Media, Actions and Scripts tabs of Edit game. In those cases, the screen shows **Open on desktop**.
 
+## Overlay
+
+The overlay opens on top of the game, on its monitor: the game blurs in the background and the overlay slides in with a short animation. It is the same on desktop and in full screen, and works with mouse, keyboard and controller. With a controller you see button icons; with mouse or keyboard, the keys.
+
+### Turning it on
+
+- On the game page, turn on **Launcher overlay**. In full screen, the switch is in **Game options**. It applies to that game only and does not need Prisma.
+- The game must run in a window or borderless window. In exclusive full screen the overlay does not open, and the launcher tells you when the game closes. With Prisma, **Turn both on** turns on the overlay and the Fullscreenizer together.
+- DirectX 9 games show a warning: the overlay may not appear in them.
+
+### Opening and closing
+
+| Action | Controller | Keyboard |
+| --- | --- | --- |
+| Open or close | Quick tap on Guide (Xbox) or PS | Ctrl+Shift+O |
+| Close | East button (south on Nintendo) | Esc |
+| Previous or next tab | LB and RB | Q and E |
+| Save replay | North button | R |
+
+Tabs wrap around: after the last comes the first. Clicking outside the overlay also closes it.
+
+### Tabs
+
+- **Home**: start a recording, save a replay, create a screen-share invite, turn the meter on or off, the FPS limit, game volume and output device. On the side: session time, achievements and friends online. Recording, replay, invite, meter, FPS and sound need Prisma.
+- **Social**: friends and chats.
+- **Prisma**: every Prisma option for the game. Hidden when Prisma is closed.
+- **Achievements** and **Captures**: the game's.
+- **Browser**: type an address to open the page inside the overlay. The page has no access to the launcher and closes with the overlay.
+
+### Steam and Game Bar
+
+- The Steam overlay also uses the Guide button. If Steam is closed when you start the game from the launcher, the launcher turns the Steam overlay off for that game only and turns it back on when Steam closes. If you start the same game from Steam itself before that, its overlay stays off.
+- With Steam already open, the launcher leaves it alone: the first time, a banner explains how to turn the Steam overlay off for that game only, in **Game properties > General**.
+- On Xbox, if the Game Bar opens too, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.
+
 ## Settings and API keys
 
 Open Settings with the **Settings** button in the top bar. The screen has the sections **Appearance**, **Library**, **API keys**, **Prisma**, **General**, and **Scripts**.

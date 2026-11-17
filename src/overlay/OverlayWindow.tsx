@@ -1,0 +1,339 @@
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import * as api from "../data/api";
+import { assetUrl } from "../data/assets";
+import { errorText } from "../data/errors";
+import { useT } from "../data/i18n";
+import {
+  markOnce,
+  OVERLAY_STEAM_BANNER_KEY,
+  overlayBrowserClose,
+  overlayClose,
+  useOverlayEvents,
+  type OverlayOpen,
+} from "../data/overlay";
+import { useAchievements, useGame, usePrisma } from "../data/queries";
+import { useAppearance } from "../data/settings";
+import { useSocial } from "../data/social/useSocial";
+import { FilteredAchievements } from "../desktop/game/AchievementsList";
+import CapturesSection from "../desktop/game/CapturesSection";
+import PrismaBar from "../desktop/game/PrismaBar";
+import FriendsPage from "../desktop/friends/FriendsPage";
+import { PadKindProvider } from "../tv/input/useInput";
+import type { Action } from "../tv/input/pad";
+import { Glyph } from "../tv/ui/Glyph";
+import { ToastProvider, useToast } from "../ui/Toast";
+import { BrowserPanel } from "./BrowserPanel";
+import { HomePanel } from "./HomePanel";
+import { adjustable, focusables, nextFocus, nudge, tabsFor, wrapTab, type Tab } from "./nav";
+import { useOverlayInput } from "./useOverlayInput";
+import "../desktop/game/game.css";
+import "../tv/tv.css";
+import "./overlay.css";
+
+/** Fechar anima por este tempo antes de a janela sumir. */
+export const CLOSE_MS = 180;
+
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+
+/** Raiz da janela "overlay": por cima do jogo, aberta pelo toque no Guia ou `Ctrl+Shift+O`. */
+export function OverlayWindow() {
+  useEffect(() => document.documentElement.classList.add("hud-window"), []);
+  return (
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <Shell />
+      </ToastProvider>
+    </QueryClientProvider>
+  );
+}
+
+function useStageScale() {
+  const calc = () => Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const [k, setK] = useState(calc);
+  useEffect(() => {
+    const on = () => setK(calc());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return k;
+}
+
+function Shell() {
+  useAppearance();
+  useSocial();
+  const t = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [cur, setCur] = useState<OverlayOpen | null>(null);
+  const [stamp, setStamp] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("home");
+  const [dx, setDx] = useState(40);
+  const [recSince, setRecSince] = useState<number | null>(null);
+  const [replayFlash, setReplayFlash] = useState(0);
+  const [banner, setBanner] = useState(false);
+  const closing = useRef(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const foc = useRef<HTMLElement | null>(null);
+  const k = useStageScale();
+
+  const prismaOn = !!usePrisma().data?.connected;
+  const tabs = tabsFor(prismaOn);
+  const gameId = cur?.gameId ?? null;
+  const game = useGame(gameId).data;
+  const ach = useAchievements(gameId).data;
+  const sessionStart = game?.sessions.find((s) => s.endedAt === null)?.startedAt ?? null;
+
+  useOverlayEvents(
+    (o) => {
+      closing.current = false;
+      setCur(o);
+      setStamp(Date.now());
+      setTab("home");
+      setFoc(null);
+      void qc.invalidateQueries();
+      // Dois quadros: o estado fechado pinta antes, e a transição corre.
+      requestAnimationFrame(() => requestAnimationFrame(() => setOpen(true)));
+    },
+    () => close(),
+  );
+
+  // Faixa do overlay da Steam: uma vez por jogo da Steam.
+  useEffect(() => {
+    if (!open || !game || game.source !== "steam") return;
+    void markOnce(OVERLAY_STEAM_BANNER_KEY, game.id).then((seen) => !seen && setBanner(true));
+  }, [open, game]);
+
+  // Sem o Prisma a aba dele some; quem estava nela volta à Principal.
+  useEffect(() => {
+    if (!tabs.includes(tab)) setTab("home");
+  }, [tabs, tab]);
+
+  function close() {
+    if (closing.current) return;
+    closing.current = true;
+    setOpen(false);
+    setBanner(false);
+    void overlayBrowserClose().catch(() => undefined);
+    setTimeout(() => void overlayClose().catch(() => undefined), CLOSE_MS);
+  }
+
+  function saveReplay() {
+    api
+      .prismaSaveReplay()
+      .then(() => {
+        setReplayFlash((n) => n + 1);
+        toast.show(t("prisma.replaySaved"));
+      })
+      .catch((e: unknown) => toast.show(errorText(e), { tone: "error" }));
+  }
+
+  function setFoc(el: HTMLElement | null) {
+    foc.current?.classList.remove("ov-foc");
+    foc.current = el;
+    if (!el) return;
+    el.classList.add("ov-foc");
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  const tabEl = (id: Tab) => stage.current?.querySelector<HTMLElement>(`[data-tab="${id}"]`) ?? null;
+
+  function pickTab(next: Tab, focusIt: boolean) {
+    setDx(tabs.indexOf(next) >= tabs.indexOf(tab) ? 40 : -40);
+    setTab(next);
+    if (focusIt) setFoc(tabEl(next));
+  }
+
+  function onAction(a: Action) {
+    if (!open || closing.current) return;
+    if (a === "back") return close();
+    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1), mode === "pad");
+    if (a === "filters") return void (prismaOn && saveReplay());
+    if (a !== "confirm" && a !== "up" && a !== "down" && a !== "left" && a !== "right") return;
+    const root = stage.current;
+    if (!root) return;
+    const all = focusables(root);
+    const now = foc.current && foc.current.isConnected && all.includes(foc.current) ? foc.current : null;
+    // O primeiro toque só mostra onde o foco está.
+    if (!now) return setFoc(tabEl(tab) ?? all[0] ?? null);
+    if (a === "confirm") return adjustable(now) && now instanceof HTMLSelectElement ? nudge(now, 1) : now.click();
+    const side = a === "left" || a === "right";
+    if (side && adjustable(now)) return nudge(now, a === "right" ? 1 : -1);
+    const nowTab = now.dataset.tab as Tab | undefined;
+    if (side && nowTab) return pickTab(wrapTab(tabs, nowTab, a === "right" ? 1 : -1), true);
+    const next = nextFocus(now, all, a);
+    if (!next) return;
+    setFoc(next);
+    if (next.dataset.tab) pickTab(next.dataset.tab as Tab, false);
+  }
+
+  const { mode, kind } = useOverlayInput(cur !== null, onAction);
+
+  // A pílula clara corre até a aba escolhida.
+  const pill = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = tabEl(tab);
+    if (!el || !pill.current) return;
+    pill.current.style.left = `${el.offsetLeft}px`;
+    pill.current.style.width = `${el.offsetWidth}px`;
+  });
+
+  const tabLabel = (id: Tab) => t(`overlay.tab.${id}`);
+  const logo = game?.art.logo?.path;
+
+  return (
+    <PadKindProvider value={kind}>
+      <div className={`ov${open ? " open" : ""}`} data-in={mode} data-testid="overlay">
+        {cur?.shot && <img className="ov-shot" src={`${assetUrl(cur.shot)}?v=${stamp}`} alt="" draggable={false} />}
+        <div className="ov-scrim" onClick={close} />
+        <div className="ov-stage" ref={stage} style={{ ["--k" as string]: k }}>
+          <header className="ov-top ov-in" style={{ ["--i" as string]: 0 }}>
+            <div className="ov-logo">
+              {logo ? <img src={assetUrl(logo)} alt={game?.name} /> : (game?.name ?? "")}
+              <small>PRISMA LAUNCHER · OVERLAY</small>
+            </div>
+            <div className="ov-sp" />
+            {recSince && (
+              <div className="ov-recp" role="status">
+                <i />
+                REC
+              </div>
+            )}
+            <button type="button" className="ov-pill" onClick={close}>
+              <span className="only-kb">
+                <kbd>Esc</kbd>
+              </span>
+              <span className="only-pad">
+                <Glyph action="back" />
+              </span>
+              {t("common.close")}
+            </button>
+          </header>
+
+          <nav className="ov-tabs ov-in" style={{ ["--i" as string]: 1 }} aria-label={t("overlay.tabs")}>
+            <span className="only-pad">
+              <Glyph action="lb" />
+            </span>
+            <span className="only-kb">
+              <kbd>Q</kbd>
+            </span>
+            <div className="ov-tabrow" role="tablist">
+              <span className="ov-tabpill" ref={pill} aria-hidden />
+              {tabs.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  className="ov-tab"
+                  data-tab={id}
+                  aria-selected={tab === id}
+                  onClick={() => pickTab(id, false)}
+                >
+                  {tabLabel(id)}
+                </button>
+              ))}
+            </div>
+            <span className="only-pad">
+              <Glyph action="rb" />
+            </span>
+            <span className="only-kb">
+              <kbd>E</kbd>
+            </span>
+          </nav>
+
+          <main className="ov-panels ov-in" style={{ ["--i" as string]: 2 }}>
+            {gameId !== null && (
+              <section
+                key={tab}
+                className="ov-panel"
+                role="tabpanel"
+                aria-label={tabLabel(tab)}
+                style={{ ["--dx" as string]: `${dx}px` }}
+              >
+                {tab === "home" && (
+                  <HomePanel
+                    gameId={gameId}
+                    sessionStart={sessionStart}
+                    rec={{ since: recSince, set: setRecSince }}
+                    replayFlash={replayFlash}
+                    onSaveReplay={saveReplay}
+                  />
+                )}
+                {tab === "social" && (
+                  <div className="ov-card ov-host">
+                    <FriendsPage />
+                  </div>
+                )}
+                {tab === "prisma" && (
+                  <div className="ov-host">
+                    <PrismaBar gameId={gameId} layout="panel" />
+                  </div>
+                )}
+                {tab === "achievements" && (
+                  <div className="ov-card ov-host">
+                    {ach && ach.items.length ? (
+                      <FilteredAchievements items={ach.items} />
+                    ) : (
+                      <p className="ov-note">{t("overlay.noAchievements")}</p>
+                    )}
+                  </div>
+                )}
+                {tab === "captures" && (
+                  <div className="ov-card ov-host">
+                    <CapturesSection id={gameId} />
+                  </div>
+                )}
+                {tab === "browser" && <BrowserPanel />}
+              </section>
+            )}
+          </main>
+
+          {banner && (
+            <div className="ov-banner" role="status">
+              <p>{t("overlay.steamBanner")}</p>
+              <button type="button" className="ov-pill" onClick={() => setBanner(false)}>
+                {t("common.close")}
+              </button>
+            </div>
+          )}
+
+          <footer className="ov-foot ov-in" style={{ ["--i" as string]: 3 }}>
+            <span className="h only-pad">
+              <Glyph action="confirm" />
+              {t("overlay.choose")}
+            </span>
+            <span className="h only-pad">
+              <Glyph action="lbrb" />
+              {t("overlay.tabs")}
+            </span>
+            {prismaOn && (
+              <span className="h only-pad">
+                <Glyph action="filters" />
+                {t("prisma.saveReplay")}
+              </span>
+            )}
+            <span className="h only-kb">
+              <kbd>Q</kbd>
+              <kbd>E</kbd>
+              {t("overlay.tabs")}
+            </span>
+            {prismaOn && (
+              <span className="h only-kb">
+                <kbd>R</kbd>
+                {t("prisma.saveReplay")}
+              </span>
+            )}
+            <span className="ov-sp" />
+            <span className="h">
+              <span className="only-kb">
+                <kbd>Ctrl+Shift+O</kbd>
+              </span>
+              {t("overlay.toggle")}
+            </span>
+          </footer>
+        </div>
+      </div>
+    </PadKindProvider>
+  );
+}

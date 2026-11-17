@@ -19,6 +19,7 @@ import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
 import { ToastProvider } from "../ui/Toast";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
 import "./tv.css";
+import { OverlayBlocked } from "../overlay/OverlayBlocked";
 
 const DIRS = new Set<Action>(["up", "down", "left", "right"]);
 
@@ -166,6 +167,7 @@ function Tv() {
 export default function TvApp() {
   return (
     <ToastProvider>
+      <OverlayBlocked />
       <LibraryProvider>
         <FocusProvider>
           <Tv />

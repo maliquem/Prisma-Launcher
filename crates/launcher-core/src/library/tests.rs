@@ -252,6 +252,7 @@ fn v3_resets_empty_palettes_to_null() {
              DROP TABLE IF EXISTS ach_icon_failures;
              ALTER TABLE games DROP COLUMN steam_playtime_secs;
              DROP TABLE IF EXISTS smart_lists; DROP TABLE IF EXISTS companion_runs; DROP TABLE IF EXISTS game_scripts; DROP TABLE IF EXISTS game_companions; DROP TABLE IF EXISTS game_actions; DROP TABLE IF EXISTS game_links; DROP TABLE IF EXISTS game_terms; DROP TABLE IF EXISTS terms; ALTER TABLE games DROP COLUMN modified_at;
+             ALTER TABLE games DROP COLUMN graphics_api;
              PRAGMA user_version = 2;",
         )
         .unwrap();
@@ -284,6 +285,7 @@ fn v3_db_with_palettes(path: &std::path::Path) {
          DROP TABLE IF EXISTS ach_icon_failures;
          ALTER TABLE games DROP COLUMN steam_playtime_secs;
              DROP TABLE IF EXISTS smart_lists; DROP TABLE IF EXISTS companion_runs; DROP TABLE IF EXISTS game_scripts; DROP TABLE IF EXISTS game_companions; DROP TABLE IF EXISTS game_actions; DROP TABLE IF EXISTS game_links; DROP TABLE IF EXISTS game_terms; DROP TABLE IF EXISTS terms; ALTER TABLE games DROP COLUMN modified_at;
+             ALTER TABLE games DROP COLUMN graphics_api;
              PRAGMA user_version = 3;",
     )
     .unwrap();
@@ -411,6 +413,7 @@ fn v9_creates_smart_lists_on_a_v8_db_keeping_games() {
             "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
                VALUES ('steam', '1', 'Halo', 'C:/Halo', '{}', 1);
              DROP TABLE smart_lists; DROP TABLE IF EXISTS companion_runs; DROP TABLE IF EXISTS game_scripts; DROP TABLE IF EXISTS game_companions; DROP TABLE IF EXISTS game_actions; DROP TABLE IF EXISTS game_links; DROP TABLE IF EXISTS game_terms; DROP TABLE IF EXISTS terms; ALTER TABLE games DROP COLUMN modified_at;
+             ALTER TABLE games DROP COLUMN graphics_api;
              PRAGMA user_version = 8;",
         )
         .unwrap();
@@ -438,6 +441,7 @@ fn v10_migrates_a_v9_db_with_games_and_backs_up() {
              INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
                VALUES ('manual', 'a', 'BoF4', 'C:/BoF4', '{}', 1), ('steam', '1', 'Halo', 'C:/Halo', '{}', 1);
              INSERT INTO game_overrides (game_id, key, value) VALUES (1, 'platform', ' ps1 ');
+             ALTER TABLE games DROP COLUMN graphics_api;
              PRAGMA user_version = 9;",
         )
         .unwrap();

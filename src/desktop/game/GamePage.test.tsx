@@ -352,6 +352,8 @@ describe("GamePage: barra do Prisma", () => {
     expect(names).toEqual(["MEDIDOR", "CONTROLE", "SOM", "COMPARTILHAR", "REPLAY", "FULLSCREENIZER", "OTIMIZAR"]);
     // Fullscreenizer sem a capacidade fica desligado; Otimizar vale para este jogo.
     expect(within(bar).getByRole("switch", { name: "FULLSCREENIZER" })).toBeDisabled();
+    // As opções do jogo chegam depois da barra.
+    await waitFor(() => expect(within(bar).getByRole("switch", { name: "OTIMIZAR" })).toBeEnabled());
     fireEvent.click(within(bar).getByRole("switch", { name: "OTIMIZAR" }));
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { optimize: true } });
 

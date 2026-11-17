@@ -10,6 +10,7 @@ import { enableGameOptions } from "../../desktop/game/PrismaBar";
 import { useToast } from "../../ui/Toast";
 import { OptionRow } from "../ui/OptionRow";
 import { ActionRow } from "./Settings";
+import { markOnce, OVERLAY_WARNED_KEY, useOverlayGame } from "../../data/overlay";
 
 const FPS = ["off", "auto", "30", "60", "120", "144"];
 const VOLUMES = ["none", "40", "60", "80", "100"];
@@ -95,11 +96,22 @@ export function GameOptions({ gameId }: { gameId: number }) {
   const toast = useToast();
   const qc = useQueryClient();
   const prisma = usePrisma().data;
+  const ov = useOverlayGame(gameId);
   const connected = !!prisma?.connected;
   const opts = usePrismaOptions(gameId, connected).data;
   const g = opts?.game ?? null;
   const v = g ?? EMPTY;
   const off = !g;
+
+  /** Liga ou desliga o overlay; o aviso de janela aparece uma vez por jogo. */
+  async function setOverlay(on: boolean) {
+    try {
+      await ov.set(on);
+      if (on && !(await markOnce(OVERLAY_WARNED_KEY, gameId))) toast.show(t("overlay.warnWindow"));
+    } catch (e) {
+      toast.show(errorText(e), { tone: "error" });
+    }
+  }
   // Sem o exe, ela habilita aqui (como na barra do desktop); sem a capacidade, falta atualizar o Prisma.
   const canEnable = connected && !!opts && !opts.exeKnown && !!prisma?.caps.includes("options");
   const note = !connected ? t("tv.options.needsPrisma") : opts && !g && !canEnable ? t("prisma.needsUpdate") : null;
@@ -126,6 +138,22 @@ export function GameOptions({ gameId }: { gameId: number }) {
 
   return (
     <div className="tv-panel tv-opts">
+      <OptionRow
+        kind="toggle"
+        label={t("overlay.gameToggle")}
+        hint={ov.on && ov.dx9 ? t("overlay.warnDx9") : t("overlay.gameToggleHint")}
+        value={ov.on}
+        onChange={(x) => void setOverlay(x)}
+      />
+      {g && !g.fullscreenizer && prisma?.caps.includes("fullscreenizer") && (
+        <ActionRow
+          label={t("overlay.bothOn")}
+          hint={t("overlay.warnFullscreenizer")}
+          onPress={() =>
+            void setOverlay(true).then(() => set({ fullscreenizer: true }, { fullscreenizer: true }))
+          }
+        />
+      )}
       {note && <p className="tv-note">{note}</p>}
       {canEnable && (
         <Enable gameId={gameId} onDone={() => void qc.invalidateQueries({ queryKey: qk })} />

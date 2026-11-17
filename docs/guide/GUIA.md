@@ -313,6 +313,41 @@ O menu, aberto com Start ou M, tem **Buscar**, **Biblioteca**, **Configurações
 
 Algumas coisas só funcionam no desktop: as chaves de API, a paleta personalizada e as abas Mídia, Ações e Scripts de Editar jogo. Nesses casos, a tela avisa **Abra no desktop**.
 
+## Overlay
+
+O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e o overlay entra com uma animação curta. Ele é igual no desktop e na tela cheia, e funciona com mouse, teclado e controle. Com o controle, os ícones dos botões aparecem; com mouse ou teclado, as teclas.
+
+### Ligar
+
+- Na página do jogo, ligue **Overlay do launcher**. Na tela cheia, a chave fica nas **Opções do jogo**. Vale só para aquele jogo e não precisa do Prisma.
+- O jogo precisa estar em janela ou em janela sem bordas. Em tela cheia exclusiva o overlay não abre, e o launcher avisa quando o jogo fecha. Com o Prisma, o botão **Ligar os dois** liga o overlay e o Fullscreenizer juntos.
+- Jogos em DirectX 9 ganham um aviso: o overlay pode não aparecer neles.
+
+### Abrir e fechar
+
+| Ação | Controle | Teclado |
+| --- | --- | --- |
+| Abrir ou fechar | Toque rápido no Guia (Xbox) ou no PS | Ctrl+Shift+O |
+| Fechar | Botão leste (no Nintendo, o sul) | Esc |
+| Aba anterior ou próxima | LB e RB | Q e E |
+| Salvar replay | Botão norte | R |
+
+As abas dão a volta: depois da última vem a primeira. Clicar fora do overlay também fecha.
+
+### Abas
+
+- **Principal**: iniciar uma gravação, salvar um replay, criar um convite para compartilhar a tela, ligar ou desligar o medidor, o limite de FPS, o volume do jogo e o dispositivo de saída. Ao lado ficam o tempo da sessão, as conquistas e os amigos online. Gravar, replay, convite, medidor, FPS e som precisam do Prisma.
+- **Social**: os amigos e as conversas.
+- **Prisma**: todas as opções do Prisma para o jogo. Some quando o Prisma está fechado.
+- **Conquistas** e **Capturas**: as do jogo.
+- **Navegador**: digite um endereço para abrir a página dentro do overlay. A página não tem acesso ao launcher e fecha junto com o overlay.
+
+### Steam e Game Bar
+
+- O overlay da Steam também usa o botão Guia. Se a Steam estiver fechada quando você abre o jogo pelo launcher, ele desliga o overlay da Steam só para aquele jogo e o religa quando a Steam fechar. Se você abrir o mesmo jogo pela própria Steam antes disso, o overlay dela continua desligado.
+- Com a Steam já aberta, o launcher não mexe nela: na primeira vez, uma faixa explica como desligar o overlay da Steam só naquele jogo, em **Propriedades do jogo > Geral**.
+- No Xbox, se a Game Bar abrir junto, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.
+
 ## Configurações e chaves de API
 
 Abra as configurações pelo botão **Configurações**, na barra de cima. A tela tem as seções **Aparência**, **Biblioteca**, **Chaves de API**, **Prisma**, **Geral** e **Scripts**.

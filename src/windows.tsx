@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import App from "./App";
 import { NoticeWindow } from "./social/notify/NoticeWindow";
+import { OverlayWindow } from "./overlay/OverlayWindow";
 
 import { VoiceHudWindow } from "./social/voice/VoiceHudWindow";
 
@@ -13,6 +14,8 @@ export function pickRoot(label: string): ReactElement {
       return <NoticeWindow />;
     case "hud-voz":
       return <VoiceHudWindow />;
+    case "overlay":
+      return <OverlayWindow />;
     default:
       return <App />;
   }

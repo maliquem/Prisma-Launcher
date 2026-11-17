@@ -6,7 +6,12 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { usePrisma, usePrismaOptions } from "../../data/queries";
-import type { GameOption, PrismaSet, ReplayResolution, ShareMode } from "../../data/types";
+import type {
+  GameOption,
+  PrismaSet,
+  ReplayResolution,
+  ShareMode,
+} from "../../data/types";
 import {
   BoltIcon,
   ChevronIcon,
@@ -74,7 +79,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Controles que ainda não dá para usar: aparecem desligados, com o motivo embaixo. */
-function Gate({ ok, note, children }: { ok: boolean; note: string | null; children: ReactNode }) {
+function Gate({
+  ok,
+  note,
+  children,
+}: {
+  ok: boolean;
+  note: string | null;
+  children: ReactNode;
+}) {
   if (ok) return <>{children}</>;
   return (
     <fieldset className="pmenu-later" disabled title={note ?? undefined}>
@@ -89,9 +102,15 @@ export async function enableGameOptions(gameId: number, exe: string) {
   await api.prismaSetExe(gameId, exe);
   const g = (await api.prismaOptions(gameId)).game;
   if (!g) return;
-  const join: GameOption[] = [{ fullscreenizer: g.fullscreenizer }, { meter: g.meter }, { audio_out: g.audioOutId }];
+  const join: GameOption[] = [
+    { fullscreenizer: g.fullscreenizer },
+    { meter: g.meter },
+    { audio_out: g.audioOutId },
+  ];
   // Cada lista é um pedido; uma que falhe (Prisma sem a capacidade) não impede as outras.
-  await Promise.allSettled(join.map((value) => api.prismaSet(gameId, { key: "game", value })));
+  await Promise.allSettled(
+    join.map((value) => api.prismaSet(gameId, { key: "game", value })),
+  );
 }
 
 /**
@@ -100,7 +119,13 @@ export async function enableGameOptions(gameId: number, exe: string) {
  * escolhe. Depois, o jogo entra nas listas do Prisma (Fullscreenizer, Medidor, Som) com o que
  * já valia, sem precisar abrir o jogo.
  */
-function EnableGame({ gameId, onDone }: { gameId: number; onDone: () => void }) {
+function EnableGame({
+  gameId,
+  onDone,
+}: {
+  gameId: number;
+  onDone: () => void;
+}) {
   const t = useT();
   const toast = useToast();
   const [list, setList] = useState<string[] | null>(null);
@@ -134,11 +159,20 @@ function EnableGame({ gameId, onDone }: { gameId: number; onDone: () => void }) 
   const file = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
   return (
-    <div className="prisma-enable" role="group" aria-label={t("prisma.enableAsk")}>
+    <div
+      className="prisma-enable"
+      role="group"
+      aria-label={t("prisma.enableAsk")}
+    >
       {list === null ? (
         <>
           <span className="prisma-enable-text">{t("prisma.enableAsk")}</span>
-          <button type="button" className="pmenu-action" disabled={busy} onClick={start}>
+          <button
+            type="button"
+            className="pmenu-action"
+            disabled={busy}
+            onClick={start}
+          >
             {t("prisma.enable")}
           </button>
         </>
@@ -159,7 +193,12 @@ function EnableGame({ gameId, onDone }: { gameId: number; onDone: () => void }) 
               </option>
             ))}
           </select>
-          <button type="button" className="pmenu-action" disabled={busy || !pick} onClick={() => enable(pick)}>
+          <button
+            type="button"
+            className="pmenu-action"
+            disabled={busy || !pick}
+            onClick={() => enable(pick)}
+          >
             {t("prisma.enable")}
           </button>
         </>
@@ -174,7 +213,15 @@ function EnableGame({ gameId, onDone }: { gameId: number; onDone: () => void }) 
  * pelo exe e as aplica quando ele abre. Com um menu aberto ou um convite esperando, a barra relê o
  * Prisma a cada 1,5 s, e o que mudar lá aparece aqui (a última mudança vale, venha de onde vier).
  */
-export default function PrismaBar({ gameId }: { gameId: number }) {
+export default function PrismaBar({
+  gameId,
+  layout = "bar",
+}: {
+  gameId: number;
+  /** `panel`: os menus abertos como cartões, um ao lado do outro (aba Prisma do overlay). */
+  layout?: "bar" | "panel";
+}) {
+  const panel = layout === "panel";
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -182,16 +229,22 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   const connected = !!prisma?.connected;
   const [menu, setMenu] = useState<MenuId | null>(null);
   const [waitingInvite, setWaitingInvite] = useState(false);
-  const opts = usePrismaOptions(gameId, connected, menu !== null || waitingInvite).data;
+  const opts = usePrismaOptions(
+    gameId,
+    connected,
+    panel || menu !== null || waitingInvite,
+  ).data;
   const g = opts?.game ?? null;
   const invite = g?.invite ?? null;
-  const anchors = useRef<Record<MenuId, { current: HTMLButtonElement | null }>>({
-    meter: { current: null },
-    pad: { current: null },
-    sound: { current: null },
-    share: { current: null },
-    replay: { current: null },
-  }).current;
+  const anchors = useRef<Record<MenuId, { current: HTMLButtonElement | null }>>(
+    {
+      meter: { current: null },
+      pad: { current: null },
+      sound: { current: null },
+      share: { current: null },
+      replay: { current: null },
+    },
+  ).current;
   const [volume, setVolume] = useState<number | null>(null);
   const [fps, setFps] = useState<string | null>(null);
   const [shareWhat, setShareWhat] = useState<ShareMode>("screen");
@@ -247,34 +300,47 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
     refresh();
   }
 
-  const item = (id: MenuId, icon: ReactNode, label: string, body: ReactNode) => (
-    <span className="chip-anchor" key={id}>
-      <button
-        ref={anchors[id]}
-        type="button"
-        className="prisma-btn"
-        aria-expanded={menu === id}
-        aria-haspopup="dialog"
-        data-open={menu === id}
-        onClick={() => toggle(id)}
-      >
-        {icon}
-        {label}
-        <motion.span
-          className="prisma-chevron"
-          animate={{ rotate: menu === id ? 180 : 0 }}
-          transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
+  const item = (id: MenuId, icon: ReactNode, label: string, body: ReactNode) =>
+    panel ? (
+      <section className="pmenu pcard" key={id} aria-label={label}>
+        <h3 className="pcard-title mono">
+          {icon}
+          {label}
+        </h3>
+        {body}
+      </section>
+    ) : (
+      <span className="chip-anchor" key={id}>
+        <button
+          ref={anchors[id]}
+          type="button"
+          className="prisma-btn"
+          aria-expanded={menu === id}
+          aria-haspopup="dialog"
+          data-open={menu === id}
+          onClick={() => toggle(id)}
         >
-          <ChevronIcon />
-        </motion.span>
-      </button>
-      <Popover open={menu === id} onClose={() => setMenu(null)} anchorRef={anchors[id]}>
-        <div className="pmenu" role="dialog" aria-label={label}>
-          {body}
-        </div>
-      </Popover>
-    </span>
-  );
+          {icon}
+          {label}
+          <motion.span
+            className="prisma-chevron"
+            animate={{ rotate: menu === id ? 180 : 0 }}
+            transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
+          >
+            <ChevronIcon />
+          </motion.span>
+        </button>
+        <Popover
+          open={menu === id}
+          onClose={() => setMenu(null)}
+          anchorRef={anchors[id]}
+        >
+          <div className="pmenu" role="dialog" aria-label={label}>
+            {body}
+          </div>
+        </Popover>
+      </span>
+    );
 
   const meter = g?.meter ?? "off";
   const fpsLimit = g?.fpsLimit ?? "off";
@@ -284,8 +350,12 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
     if (fps === null) return;
     const n = Math.round(Number(fps));
     setFps(null);
-    if (Number.isFinite(n) && n >= FPS_MIN && n <= FPS_MAX) void game({ fps_limit: { manual: n } });
-    else toast.show(t("prisma.fpsRange", { min: FPS_MIN, max: FPS_MAX }), { tone: "error" });
+    if (Number.isFinite(n) && n >= FPS_MIN && n <= FPS_MAX)
+      void game({ fps_limit: { manual: n } });
+    else
+      toast.show(t("prisma.fpsRange", { min: FPS_MIN, max: FPS_MAX }), {
+        tone: "error",
+      });
   }
   const autoHdr = g?.autoHdr == null ? "windows" : g.autoHdr ? "on" : "off";
 
@@ -320,7 +390,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             ]}
             onChange={(v) =>
               has("meter.fps_limit") &&
-              void game({ fps_limit: v === "manual" ? { manual: fpsValue } : v })
+              void game({
+                fps_limit: v === "manual" ? { manual: fpsValue } : v,
+              })
             }
           />
         </Row>
@@ -355,7 +427,8 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
               { value: "windows", label: t("prisma.autoHdrWindows") },
             ]}
             onChange={(v) =>
-              has("hdr.auto") && void game({ auto_hdr: v === "windows" ? null : v === "on" })
+              has("hdr.auto") &&
+              void game({ auto_hdr: v === "windows" ? null : v === "on" })
             }
           />
         </Row>
@@ -366,7 +439,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           aria-label={t("prisma.power")}
           disabled={!opts?.power}
           value={opts?.power?.fixed ?? ""}
-          onChange={(e) => void change({ key: "power_plan", value: e.target.value })}
+          onChange={(e) =>
+            void change({ key: "power_plan", value: e.target.value })
+          }
         >
           <option value="">{t("prisma.powerAuto")}</option>
           {opts?.power?.plans.map((p) => (
@@ -387,9 +462,13 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           aria-label={t("prisma.padProfile")}
           disabled={!opts?.pad}
           value={opts?.pad?.active ?? ""}
-          onChange={(e) => void change({ key: "pad_profile", value: e.target.value })}
+          onChange={(e) =>
+            void change({ key: "pad_profile", value: e.target.value })
+          }
         >
-          {opts?.pad?.active === "" && <option value="">{t("prisma.padNone")}</option>}
+          {opts?.pad?.active === "" && (
+            <option value="">{t("prisma.padNone")}</option>
+          )}
           {opts?.pad?.profiles.map((p) => (
             <option key={p} value={p}>
               {p}
@@ -422,7 +501,11 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           disabled={!has("sound.devices")}
           value={(kind === "in" ? g?.audioInId : g?.audioOutId) ?? ""}
           onChange={(e) =>
-            void game(kind === "in" ? { audio_in: e.target.value } : { audio_out: e.target.value })
+            void game(
+              kind === "in"
+                ? { audio_in: e.target.value }
+                : { audio_out: e.target.value },
+            )
           }
         >
           <option value="">{t("prisma.deviceDefault")}</option>
@@ -464,34 +547,37 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   );
 
   // "Só o jogo": o Prisma espera o jogo abrir e cria o convite da janela dele.
-  const gameInvite =
-    invite && (
-      <div className="invite-panel">
-        {invite.state === "ready" ? (
-          <>
-            <CopyRow label={t("invite.code")} value={invite.code} />
-            <CopyRow label={t("invite.link")} value={invite.link} />
-          </>
-        ) : invite.state === "failed" ? (
-          <p className="pmenu-note pmenu-error" role="alert">
-            {invite.reason}
-          </p>
-        ) : (
-          <p className="pmenu-note mono" role="status">
-            {t(invite.state === "armed" ? "prisma.inviteArmed" : "prisma.inviteCreating")}
-          </p>
-        )}
-        {invite.state !== "ready" && (
-          <button
-            type="button"
-            className="pmenu-action"
-            onClick={() => void change({ key: "invite_cancel" })}
-          >
-            {t("prisma.inviteCancel")}
-          </button>
-        )}
-      </div>
-    );
+  const gameInvite = invite && (
+    <div className="invite-panel">
+      {invite.state === "ready" ? (
+        <>
+          <CopyRow label={t("invite.code")} value={invite.code} />
+          <CopyRow label={t("invite.link")} value={invite.link} />
+        </>
+      ) : invite.state === "failed" ? (
+        <p className="pmenu-note pmenu-error" role="alert">
+          {invite.reason}
+        </p>
+      ) : (
+        <p className="pmenu-note mono" role="status">
+          {t(
+            invite.state === "armed"
+              ? "prisma.inviteArmed"
+              : "prisma.inviteCreating",
+          )}
+        </p>
+      )}
+      {invite.state !== "ready" && (
+        <button
+          type="button"
+          className="pmenu-action"
+          onClick={() => void change({ key: "invite_cancel" })}
+        >
+          {t("prisma.inviteCancel")}
+        </button>
+      )}
+    </div>
+  );
   const shareGame = shareWhat === "game";
   const shareBody = (
     <>
@@ -518,9 +604,15 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         <button
           type="button"
           className="pmenu-action"
-          disabled={shareGame ? !has("share.invite_game") || !gameOk : !has("share_invite")}
+          disabled={
+            shareGame
+              ? !has("share.invite_game") || !gameOk
+              : !has("share_invite")
+          }
           onClick={() =>
-            shareGame ? void change({ key: "invite_for_game" }) : setInviting(true)
+            shareGame
+              ? void change({ key: "invite_for_game" })
+              : setInviting(true)
           }
         >
           {t("prisma.invite")}
@@ -531,8 +623,11 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
 
   const replay = g?.replay;
   const setReplay = (patch: Partial<NonNullable<typeof replay>>) =>
-    replay && has("replay.options") && void game({ replay: { ...replay, ...patch } });
-  const recordCap = recordWhat === "game" ? "capture.record_window" : "capture.record_screen";
+    replay &&
+    has("replay.options") &&
+    void game({ replay: { ...replay, ...patch } });
+  const recordCap =
+    recordWhat === "game" ? "capture.record_window" : "capture.record_screen";
   const replayBody = (
     <>
       <Gate ok={gameOk} note={gameNote}>
@@ -546,7 +641,10 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           <Segmented<string>
             label={t("prisma.replayLength")}
             value={String(replay?.secs ?? 30)}
-            options={REPLAY_SECS.map((s) => ({ value: String(s), label: t("prisma.secs", { n: s }) }))}
+            options={REPLAY_SECS.map((s) => ({
+              value: String(s),
+              label: t("prisma.secs", { n: s }),
+            }))}
             onChange={(v) => setReplay({ secs: Number(v) })}
           />
         </Row>
@@ -567,7 +665,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             aria-label={t("prisma.resolution")}
             disabled={!has("replay.options")}
             value={replay?.resolution ?? "native"}
-            onChange={(e) => setReplay({ resolution: e.target.value as ReplayResolution })}
+            onChange={(e) =>
+              setReplay({ resolution: e.target.value as ReplayResolution })
+            }
           >
             {RESOLUTIONS.map((r) => (
               <option key={r} value={r}>
@@ -615,7 +715,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       <button
         type="button"
         className="pmenu-action"
-        disabled={!has(recordCap) || (recordWhat === "game" && !opts?.gameRunning)}
+        disabled={
+          !has(recordCap) || (recordWhat === "game" && !opts?.gameRunning)
+        }
         onClick={() =>
           void change({ key: "record", value: recordWhat }).then(
             (r) => r?.on != null && setRecording(r.on),
@@ -631,7 +733,10 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   );
 
   return (
-    <div className="prisma-bar" data-testid="prisma-bar">
+    <div
+      className={panel ? "prisma-panel" : "prisma-bar"}
+      data-testid="prisma-bar"
+    >
       <span className="prisma-bar-title mono">
         {t("prisma.bar")} <span className="dot-on">●</span>
       </span>
@@ -656,7 +761,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         disabled={!gameOk || !has("optimize")}
         onChange={(on) => void game({ optimize: on })}
       />
-      {opts && has("options") && !opts.exeKnown && <EnableGame gameId={gameId} onDone={refresh} />}
+      {opts && has("options") && !opts.exeKnown && (
+        <EnableGame gameId={gameId} onDone={refresh} />
+      )}
     </div>
   );
 }

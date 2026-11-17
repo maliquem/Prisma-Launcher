@@ -164,3 +164,16 @@ launcher não vale para ela (é outra origem). Fecha junto com o jogo.
 
 `docs/guide/GUIA.md` e `GUIDE.md` ganham a seção "Overlay": como ligar, o aviso de janela/borderless, o
 Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 da §6), a Game Bar.
+
+## 10. O que mudou na implementação
+
+- **Foto do fundo:** tirada por GDI do monitor do jogo ao abrir (`media/overlay-shot.jpg`) e borrada no CSS.
+- **Diário da Steam:** fica ao lado da pasta de mídia (na pasta de dados do launcher), não num caminho fixo.
+- **Navegador:** é uma janela própria (`navegador`, sem capacidades, só http/https) posta sobre o quadro da aba,
+  em px físicos. Enquanto ela tem o foco, o controle não navega no overlay; o Guia ainda fecha.
+- **Atalho `Ctrl+Shift+O`:** registrado enquanto algum jogo roda, não só os com overlay ligado; sem overlay ligado
+  ele não faz nada.
+- **Teclado:** setas, Tab e Enter ficam nativos; o overlay trata só Esc, Q/E e R (e nada enquanto se digita).
+- **Medidor:** a chave da Principal usa `meter.on_launch` (desligado ↔ compacto).
+- **Tempos de animação:** os do mock, como variáveis `--ov-*` no `overlay.css` (regra dos tokens de movimento).
+

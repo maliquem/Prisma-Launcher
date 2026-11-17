@@ -5,10 +5,13 @@ import type { GameOptions as Opts, PrismaStatus } from "../../data/types";
 
 let status: PrismaStatus;
 let game: Opts;
+const settings = new Map<string, string>();
 vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => status),
   prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: false, exeKnown: true, game })),
   prismaSet: vi.fn(async () => ({ on: null, level: null })),
+  getSetting: vi.fn(async () => settings.get("overlay_games") ?? null),
+  setSetting: vi.fn(async (k: string, v: string) => void settings.set(k, v)),
 }));
 
 import * as api from "../../data/api";
@@ -38,6 +41,7 @@ const row = (label: string) => screen.getByText(label).closest<HTMLElement>(".tv
 
 beforeEach(() => {
   vi.clearAllMocks();
+  settings.clear();
   setLang("pt-BR");
   status = { installed: true, connected: true, appVersion: "1", caps: ["options"] };
   game = {
@@ -84,11 +88,23 @@ describe("GameOptions", () => {
     expect(await screen.findByText(/Prisma/, { selector: ".tv-note" })).toBeTruthy();
     const rows = [...document.querySelectorAll<HTMLElement>(".tv-opt")];
     expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) expect(r.getAttribute("aria-disabled")).toBe("true");
+    // O overlay do launcher não depende do Prisma.
+    for (const r of rows.filter((r) => r !== row("Overlay do launcher")))
+      expect(r.getAttribute("aria-disabled")).toBe("true");
     act(() => focus.setFocus(row("Otimizar ao abrir")));
     act(() => void focus.act("confirm"));
     act(() => focus.setFocus(row("Limite de FPS")));
     act(() => void focus.act("right"));
     expect(api.prismaSet).not.toHaveBeenCalled();
+  });
+
+  test("overlay do launcher liga sem o Prisma e grava a lista de jogos", async () => {
+    status = { installed: false, connected: false, appVersion: null, caps: [] };
+    mount();
+    const r = await waitFor(() => row("Overlay do launcher"));
+    expect(r.getAttribute("aria-disabled")).toBeNull();
+    act(() => focus.setFocus(r));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("overlay_games", "[7]"));
   });
 });

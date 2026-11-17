@@ -18,6 +18,7 @@ import CapturesSection from "./CapturesSection";
 import DataBlock from "./DataBlock";
 import Hero from "./Hero";
 import PrismaBar from "./PrismaBar";
+import OverlayToggle from "./OverlayToggle";
 import SectionTitle from "./SectionTitle";
 import SessionsChart from "./SessionsChart";
 import { last30Days } from "./sessions";
@@ -106,6 +107,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
         </Hero>
         <div className="page-body">
           <PrismaBar gameId={id} />
+          <OverlayToggle gameId={id} />
           <StatBlocks game={detail} />
           <div className="page-columns">
             <div className="page-col">

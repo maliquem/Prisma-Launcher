@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement } from "react";
 import { handleSocialEvent, resetTypers, useTypers } from "./events";
 import { pickRoot, NoticeWindow, VoiceHudWindow } from "../../windows";
+import { OverlayWindow } from "../../overlay/OverlayWindow";
 import App from "../../App";
 import type { SocialEvent } from "./types";
 
@@ -91,6 +92,7 @@ describe("janelas", () => {
     expect(root("main")).toBe(App);
     expect(root("avisos")).toBe(NoticeWindow);
     expect(root("hud-voz")).toBe(VoiceHudWindow);
+    expect(root("overlay")).toBe(OverlayWindow);
     expect(root("qualquer")).toBe(App);
   });
 });
