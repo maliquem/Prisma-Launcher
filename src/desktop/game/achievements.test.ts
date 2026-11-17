@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AchievementView } from "../../data/types";
-import { isRare, orderAchievements } from "./achievements";
+import { isRare, isSecret, matchesFilter, orderAchievements, sortAchievements } from "./achievements";
 
 function a(apiName: string, p: Partial<AchievementView> = {}): AchievementView {
   return {
@@ -33,5 +33,19 @@ describe("achievements", () => {
     expect(isRare(a("x", { rarity: 10 }))).toBe(false);
     expect(isRare(a("x", { rarity: 0 }))).toBe(true);
     expect(isRare(a("x", { rarity: null }))).toBe(false);
+  });
+
+  it("ordena por raridade com as sem raridade no fim, e por nome", () => {
+    const list = [a("b", { rarity: 40 }), a("c"), a("a", { rarity: 2 })];
+    expect(sortAchievements(list, "rarity").map((x) => x.apiName)).toEqual(["a", "b", "c"]);
+    expect(sortAchievements(list, "name").map((x) => x.apiName)).toEqual(["a", "b", "c"]);
+  });
+
+  it("filtra raras e bloqueadas, e só a secreta bloqueada fica escondida", () => {
+    const rare = a("r", { rarity: 3, unlockedAt: 5 });
+    expect(matchesFilter(rare, "rare")).toBe(true);
+    expect(matchesFilter(rare, "locked")).toBe(false);
+    expect(isSecret(a("h", { hidden: true }))).toBe(true);
+    expect(isSecret(a("h", { hidden: true, unlockedAt: 1 }))).toBe(false);
   });
 });

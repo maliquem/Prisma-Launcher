@@ -26,12 +26,14 @@ export function Menu({
   onSearch,
   onSettings,
   onFriends,
+  onAchievements,
   onExit,
 }: {
   onClose(): void;
   onSearch(): void;
   onSettings(): void;
   onFriends(): void;
+  onAchievements(): void;
   onExit(): void;
 }) {
   const t = useT();
@@ -52,13 +54,14 @@ export function Menu({
         <ul>
           <Item i={0} label={t("tv.menu.search")} onPress={onSearch} />
           <Item i={1} label={t("tv.menu.library")} onPress={onClose} />
-          <Item i={2} label={t("tv.menu.friends")} onPress={onFriends} />
-          <Item i={3} label={t("tv.menu.settings")} onPress={onSettings} />
+          <Item i={2} label={t("tv.menu.achievements")} onPress={onAchievements} />
+          <Item i={3} label={t("tv.menu.friends")} onPress={onFriends} />
+          <Item i={4} label={t("tv.menu.settings")} onPress={onSettings} />
         </ul>
         <hr />
         <ul>
-          <Item i={4} label={t("tv.menu.desktop")} onPress={onExit} />
-          <Item i={5} label={t("tv.menu.quit")} onPress={() => void api.quitLauncher(false)} />
+          <Item i={5} label={t("tv.menu.desktop")} onPress={onExit} />
+          <Item i={6} label={t("tv.menu.quit")} onPress={() => void api.quitLauncher(false)} />
         </ul>
       </nav>
       <HintBar

@@ -1,44 +1,187 @@
-import { useT } from "../../data/i18n";
-import { useAchievements } from "../../data/queries";
-import type { GameSummary } from "../../data/types";
+import { useState } from "react";
+import { assetUrl } from "../../data/assets";
+import { formatRelativeDay } from "../../data/format";
+import { getLang, useT } from "../../data/i18n";
+import { useAchievements, useGame } from "../../data/queries";
+import type { AchievementView, GameSummary } from "../../data/types";
+import AnimatedNumber from "../../ui/AnimatedNumber";
+import { AchievementStar } from "../../ui/AchievementStar";
 import Button from "../../ui/Button";
-import { FilteredAchievements } from "../game/AchievementsList";
-import { orderAchievements } from "../game/achievements";
+import Segmented from "../../ui/Segmented";
+import { AchievementIcon } from "../game/AchievementParts";
+import {
+  ACH_ITEM_FILTERS,
+  ACH_SORTS,
+  isRare,
+  isSecret,
+  matchesFilter,
+  sortAchievements,
+  type AchItemFilter,
+  type AchSort,
+} from "../game/achievements";
 
-/** Conquistas de um jogo dentro da aba, com Voltar e o atalho para a página do jogo. */
-export default function GameAchievements({
-  game,
-  onBack,
-  onOpenPage,
-}: {
-  game: GameSummary;
-  onBack: () => void;
-  onOpenPage: () => void;
-}) {
+const FILTER_KEY: Record<AchItemFilter, string> = {
+  all: "achievements.all",
+  unlocked: "achievements.unlocked",
+  locked: "achievements.locked",
+  rare: "achievements.rare",
+};
+
+/** Lado direito da Estante: arte do jogo, progresso, filtros, ordem e as conquistas em grade. */
+export default function GameAchievements({ game, onOpenPage }: { game: GameSummary; onOpenPage: () => void }) {
   const t = useT();
   const data = useAchievements(game.id).data;
+  const art = useGame(game.id).data?.art;
+  const [filter, setFilter] = useState<AchItemFilter>("all");
+  const [sort, setSort] = useState<AchSort>("recent");
+  const [shown, setShown] = useState<Set<string>>(new Set());
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const unlocked = data?.unlocked ?? 0;
+  const done = total > 0 && unlocked === total;
+  const now = Math.floor(Date.now() / 1000);
+  const last = Math.max(0, ...items.map((a) => a.unlockedAt ?? 0));
+  const rarest = sortAchievements(
+    items.filter((a) => a.unlockedAt !== null && a.rarity !== null),
+    "rarity",
+  )[0];
+  const bg = assetUrl(art?.background?.path ?? art?.background?.thumbPath ?? art?.cover?.thumbPath) ?? assetUrl(game.coverThumb);
+  const list = sortAchievements(items.filter((a) => matchesFilter(a, filter)), sort);
+  const pct = total ? Math.round((unlocked / total) * 100) : 0;
+
   return (
-    <section className="achp-game" aria-label={game.name}>
-      <div className="achp-game-head">
-        <Button variant="ghost" onClick={onBack}>
-          {t("achPage.back")}
-        </Button>
-        <h2 className="achp-game-name">{game.name}</h2>
-        {data && (
-          <span className="ach-count mono">
-            {data.unlocked}/{data.total}
+    <section className="achp-main" aria-label={game.name}>
+      <header className="achp-hero">
+        {bg && <img className="achp-hero-art" src={bg} alt="" draggable={false} />}
+        <div className="achp-hero-cap">
+          <span className="achp-lbl mono">
+            {t(`source.${game.source}`)}
+            {last > 0 && ` · ${t("achPage.last", { when: formatRelativeDay(last, now) })}`}
           </span>
-        )}
+          <h2>{game.name}</h2>
+          <div className="achp-hero-meta">
+            <b>
+              <AnimatedNumber value={pct} />%
+            </b>
+            <span>{t("achPage.count", { n: unlocked, total })}</span>
+            {done && (
+              <>
+                <AchievementStar label={t("stats.allAchievements")} />
+                <span>
+                  {t("achPage.completedOn", { date: new Date(last * 1000).toLocaleDateString(getLang()) })}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
         <Button variant="outline" onClick={onOpenPage}>
           {t("achPage.openGame")}
         </Button>
-      </div>
-      {data && data.total > 0 && (
-        <div className="ach-progress" aria-hidden>
-          <i style={{ transform: `scaleX(${data.unlocked / data.total})` }} />
+      </header>
+      <span key={game.id} className={`achp-bar achp-main-bar${done ? " is-done" : ""}`} aria-hidden>
+        <i style={{ transform: `scaleX(${total ? unlocked / total : 0})` }} />
+      </span>
+      {data && (
+        <div className="achp-facts">
+          {rarest ? (
+            <span>
+              {t("achPage.rarest")}: <b>{rarest.name}</b> ·{" "}
+              <span className="achp-rare-t">{pct1(rarest.rarity as number)}</span>
+            </span>
+          ) : (
+            <span>{t("achPage.noneYet")}</span>
+          )}
+          <span>
+            {t("achPage.secrets")}: <b>{items.filter((a) => a.hidden).length}</b>
+          </span>
+          <span>
+            {t("achPage.left")}: <b>{total - unlocked}</b>
+          </span>
         </div>
       )}
-      {data && <FilteredAchievements items={orderAchievements(data.items)} />}
+      <div className="achp-tools">
+        <Segmented<AchItemFilter>
+          value={filter}
+          label={t("achievements.filter")}
+          onChange={setFilter}
+          options={ACH_ITEM_FILTERS.map((f) => ({
+            value: f,
+            label: (
+              <>
+                {t(FILTER_KEY[f])}
+                <em className="achp-n">{items.filter((a) => matchesFilter(a, f)).length}</em>
+              </>
+            ),
+          }))}
+        />
+        <Segmented<AchSort>
+          value={sort}
+          label={t("achPage.sort")}
+          onChange={setSort}
+          options={ACH_SORTS.map((s) => ({ value: s, label: t(`achPage.sort.${s}`) }))}
+        />
+      </div>
+      {data && list.length === 0 && <p className="achp-none">{t("achPage.emptyFilter")}</p>}
+      <ul key={`${filter}-${sort}`} className="achp-tiles">
+        {list.map((a, i) => (
+          <Tile
+            key={a.apiName}
+            a={a}
+            i={i}
+            now={now}
+            revealed={shown.has(a.apiName)}
+            onReveal={() => setShown((s) => new Set(s).add(a.apiName))}
+          />
+        ))}
+      </ul>
     </section>
+  );
+}
+
+const pct1 = (r: number) => `${r.toFixed(1)}%`;
+
+function Tile({
+  a,
+  i,
+  now,
+  revealed,
+  onReveal,
+}: {
+  a: AchievementView;
+  i: number;
+  now: number;
+  revealed: boolean;
+  onReveal: () => void;
+}) {
+  const t = useT();
+  const secret = isSecret(a) && !revealed;
+  const rare = isRare(a);
+  return (
+    <li
+      className={`achp-tile${a.unlockedAt === null ? " is-locked" : ""}${rare ? " is-rare" : ""}`}
+      style={{ "--i": Math.min(i, 24) } as React.CSSProperties}
+    >
+      <AchievementIcon a={a} />
+      <span className="achp-tile-text">
+        <strong>{secret ? t("achievements.hidden") : a.name}</strong>
+        <span className={secret ? "achp-secret" : undefined}>{secret ? t("achievements.secretDesc") : a.description}</span>
+        {secret && (
+          <button type="button" className="achp-reveal" onClick={onReveal}>
+            {t("achievements.reveal")}
+          </button>
+        )}
+      </span>
+      <span className="achp-tile-meta mono">
+        <span>{a.unlockedAt !== null ? formatRelativeDay(a.unlockedAt, now) : t("achievements.lockedOne")}</span>
+        {a.rarity !== null && (
+          <>
+            <span className="achp-rb" aria-hidden>
+              <i style={{ transform: `scaleX(${Math.max(a.rarity / 100, 0.02)})` }} />
+            </span>
+            <span className="achp-rp">{pct1(a.rarity)}</span>
+          </>
+        )}
+      </span>
+    </li>
   );
 }

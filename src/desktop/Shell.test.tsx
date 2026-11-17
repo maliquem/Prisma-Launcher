@@ -333,7 +333,7 @@ describe("Shell", () => {
     expect(within(nav).getByRole("button", { name: "Favoritos" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("aba Conquistas: totais, filtro 100%, jogo aberto na aba e Voltar", async () => {
+  it("aba Conquistas (Estante): jogos à esquerda, filtro 100%, jogo escolhido à direita e Abrir", async () => {
     games = [
       game({ id: 1, name: "Completo", achievements: { unlocked: 10, total: 10 } }),
       game({ id: 2, name: "Pela metade", achievements: { unlocked: 1, total: 2 } }),
@@ -342,24 +342,22 @@ describe("Shell", () => {
     renderShell();
     const nav = await screen.findByRole("navigation", { name: "Navegação" });
     fireEvent.click(within(nav).getByRole("button", { name: "Conquistas" }));
-    expect(await screen.findByText("11/12")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Completo/ })).toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: "Conquistas" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("button", { name: "Biblioteca" })).not.toHaveAttribute("aria-current");
-    expect(await screen.findByText("Primeiro passo")).toBeInTheDocument();
     expect(screen.queryByText("Sem conquistas")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "100%" }));
-    expect(screen.queryByRole("button", { name: /^Pela metade/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "TODOS" }));
-
-    fireEvent.click(screen.getByRole("button", { name: /^Pela metade/ }));
+    // Abre no jogo da conquista mais recente.
     expect(await screen.findByRole("heading", { name: "Pela metade" })).toBeInTheDocument();
     expect(await screen.findByText("Fim")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Pela metade" })).toBeNull());
 
-    fireEvent.click(within(nav).getByRole("button", { name: "Biblioteca" }));
-    await waitFor(() => expect(screen.queryByText("11/12")).toBeNull());
+    fireEvent.click(screen.getByRole("radio", { name: "100%" }));
+    expect(screen.queryByRole("button", { name: /^Pela metade/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "TODOS" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /^Completo/ }));
+    expect(await screen.findByRole("heading", { name: "Completo" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a página do jogo" }));
+    await waitFor(() => expect(within(nav).getByRole("button", { name: "Biblioteca" })).toHaveAttribute("aria-current", "page"));
   });
 
   it("a barra de status mostra Prisma e metadados prontos", async () => {

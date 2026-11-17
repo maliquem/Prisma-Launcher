@@ -14,6 +14,7 @@ import { GamePage } from "./screens/GamePage";
 import { Home } from "./screens/Home";
 import { Settings } from "./screens/Settings";
 import { Friends } from "./screens/Friends";
+import { Achievements } from "./screens/Achievements";
 import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
 import { ToastProvider } from "../ui/Toast";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
@@ -42,6 +43,8 @@ function Tv() {
   const [editing, setEditing] = useState(false);
   // Amigos: tela de cima; `conv` é a conversa que abre (aviso clicado).
   const [friends, setFriends] = useState<{ conv: string | null; link?: string } | null>(null);
+  // Conquistas: tela de cima; `start` é o jogo quando aberta pela página dele (aí B volta a ela).
+  const [ach, setAch] = useState<{ start: number | null } | null>(null);
   const openReq = useOpenRequest();
   useEffect(() => {
     if (!openReq) return;
@@ -50,6 +53,7 @@ function Tv() {
     setEditing(false);
     setGameId(null);
     setSettings(false);
+    setAch(null);
     const target = openReq.target;
     setFriends({
       conv: target?.kind === "conv" ? target.conv : null,
@@ -87,23 +91,34 @@ function Tv() {
       if (DIRS.has(a)) {
         if (!focus.move(a as "up" | "down" | "left" | "right")) bump(focus.focused);
       } else if (a === "menu" && !ov) setOv("menu");
-      else if (a === "filters" && !ov && gameId === null && !settings && !friends) setOv("filters");
+      else if (a === "filters" && !ov && gameId === null && !settings && !friends && !ach) setOv("filters");
     },
-    [focus, ov, gameId, settings, friends],
+    [focus, ov, gameId, settings, friends, ach],
   );
 
   return (
     <InputProvider onAction={onAction} onExitHold={() => void exit()}>
       <Stage>
-        <main aria-label={t("tv.home")} inert={gameId !== null || settings || !!friends} hidden={gameId !== null || settings || !!friends}>
+        <main
+          aria-label={t("tv.home")}
+          inert={gameId !== null || settings || !!friends || !!ach}
+          hidden={gameId !== null || settings || !!friends || !!ach}
+        >
           <Home onOpenGame={open} />
         </main>
         {gameId !== null && (
-          <div className="tv-under" inert={editing} hidden={editing}>
-            <GamePage key={gameId} id={gameId} onBack={back} onEdit={() => setEditing(true)} />
+          <div className="tv-under" inert={editing || !!ach} hidden={editing || !!ach}>
+            <GamePage
+              key={gameId}
+              id={gameId}
+              onBack={back}
+              onEdit={() => setEditing(true)}
+              onAchievements={(id) => setAch({ start: id })}
+            />
           </div>
         )}
         {gameId !== null && editing && <Edit id={gameId} onBack={() => setEditing(false)} />}
+        {ach && <Achievements startGame={ach.start} onBack={() => setAch(null)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
         {friends && <Friends key={friends.link ?? friends.conv ?? ""} initialConv={friends.conv} initialLink={friends.link} onBack={() => setFriends(null)} />}
         {ov === "filters" && <Filters onClose={closeOv} />}
@@ -117,6 +132,7 @@ function Tv() {
               setOv(null);
               setGameId(null);
               setFriends(null);
+              setAch(null);
               setSettings(true);
             }}
             onFriends={() => {
@@ -125,7 +141,17 @@ function Tv() {
               setOv(null);
               setGameId(null);
               setSettings(false);
+              setAch(null);
               setFriends({ conv: null });
+            }}
+            onAchievements={() => {
+              opener.current = null;
+              setEditing(false);
+              setOv(null);
+              setGameId(null);
+              setSettings(false);
+              setFriends(null);
+              setAch({ start: null });
             }}
             onExit={() => void exit()}
           />

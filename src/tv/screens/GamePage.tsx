@@ -63,7 +63,17 @@ const Star = () => (
 );
 
 /** Página do jogo no modo TV: arte, ações, opções do Prisma, conquistas, capturas e o cartão "Seu jogo". */
-export function GamePage({ id, onBack, onEdit }: { id: number; onBack(): void; onEdit(id: number): void }) {
+export function GamePage({
+  id,
+  onBack,
+  onEdit,
+  onAchievements,
+}: {
+  id: number;
+  onBack(): void;
+  onEdit(id: number): void;
+  onAchievements?(id: number): void;
+}) {
   const t = useT();
   const focus = useFocus();
   const launch = useLaunch();
@@ -220,6 +230,12 @@ export function GamePage({ id, onBack, onEdit }: { id: number; onBack(): void; o
                   {a.rarity !== null && <span className="tv-pc">{Math.round(a.rarity)}%</span>}
                 </div>
               ))}
+              {onAchievements && (
+                <Btn className="tv-ach tv-ach-all got" onPress={() => onAchievements(g.id)}>
+                  <span className="tv-nm">{t("tv.game.viewAll")}</span>
+                  <i aria-hidden>›</i>
+                </Btn>
+              )}
             </div>
           ) : (
             <p className="tv-empty">{t("tv.game.noAchievements")}</p>

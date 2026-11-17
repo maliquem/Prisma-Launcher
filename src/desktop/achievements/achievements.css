@@ -1,156 +1,403 @@
-/* Aba Conquistas: as mesmas peças da página do jogo (.ach-*), mais totais, faixas e lista de jogos. */
+/* Aba Conquistas (Estante): jogos e totais à esquerda, as conquistas do jogo escolhido à direita. */
 .achp {
-  width: min(960px, 100%);
-  margin: 0 auto;
-  padding: 32px 32px 48px;
-  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  margin: -16px;
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
 }
 .achp-empty {
+  grid-column: 1 / -1;
   margin-top: 64px;
   text-align: center;
   color: var(--text-dim);
 }
-.achp-totals {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0 0 40px;
-  background: var(--line);
-  border: 1px solid var(--line);
-}
-.achp-stat {
-  padding: 16px 18px;
-  background: var(--surface);
-}
-.achp-stat dt {
+.achp-lbl {
   font-size: 10px;
+  font-weight: 500;
   letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-dim);
 }
-.achp-stat dd {
-  margin: 6px 0 0;
-  font-size: 22px;
-  color: var(--text);
+
+/* --- lado esquerdo --- */
+.achp-side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 26px 22px 20px 32px;
+  border-right: 1px solid var(--line);
 }
-.achp-section {
-  margin-bottom: 40px;
+.achp-big {
+  margin: 8px 0 12px;
+  font: 200 52px/1 var(--font-display);
+  letter-spacing: -0.02em;
 }
-.achp-strip {
+.achp-big > span:last-child {
+  font-size: 26px;
+  color: var(--text-dim);
+}
+.achp-mix {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+.achp-mix i {
+  background: var(--secondary);
+  transition: var(--tx-color), flex-grow var(--duration-very-slow) var(--ease-smooth-out);
+}
+.achp-mix i.is-done {
+  background: var(--tertiary);
+}
+.achp-mix i.rest {
+  background: var(--surface-2);
+}
+.achp-stats {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 240px;
-  gap: 10px;
-  margin: 0;
-  padding: 0 0 8px;
-  overflow-x: auto;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 14px 0 0;
+}
+.achp-stats dt {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.achp-stats dd {
+  margin: 4px 0 0;
+  font: 400 18px var(--font-display);
+}
+.achp-games {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -10px;
+  padding: 0;
+  overflow: auto;
   list-style: none;
 }
-.achp-card,
+.achp-games > li {
+  animation: achp-up var(--duration-medium) var(--ease-smooth-out) both;
+  animation-delay: calc(min(var(--i), 12) * var(--duration-stagger));
+}
 .achp-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 7px;
   width: 100%;
+  padding: 10px;
   font: inherit;
   color: inherit;
   text-align: left;
   background: none;
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: 10px;
   cursor: pointer;
   transition: var(--tx-color);
 }
-.achp-card:hover,
-.achp-row:hover,
-.achp-card:focus-visible,
-.achp-row:focus-visible {
-  border-color: var(--primary);
+.achp-row:hover {
   background: var(--surface);
 }
-.achp-card {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-  height: 100%;
-  padding: 10px 12px;
+.achp-row[aria-pressed="true"] {
+  background: var(--surface-2);
 }
-.achp-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: 12px;
+.achp-row::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+  transform: scaleY(0);
+  transition: var(--tx-color), transform var(--duration-medium) var(--ease-bounce);
 }
-.achp-card-text > * {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.achp-games {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.achp-row {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) minmax(80px, 200px) 64px;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 12px;
+.achp-row[aria-pressed="true"]::before {
+  transform: scaleY(1);
 }
 .achp-row-icon {
-  width: 32px;
-  height: 32px;
+  grid-row: 1 / 3;
+  width: 44px;
+  height: 44px;
   overflow: hidden;
+  border-radius: 9px;
   background: var(--surface-2);
 }
 .achp-row-icon img {
-  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 .achp-row-name {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   min-width: 0;
-  font-size: 13px;
 }
 .achp-row-name strong {
+  display: block;
   overflow: hidden;
+  font-weight: 500;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.achp-row-bar {
-  margin: 0;
+.achp-row-name span {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
 }
-.achp-row .ach-count {
-  text-align: right;
-}
-.achp-row.is-done .ach-count {
-  color: var(--primary);
-}
-.achp-game-head {
+.achp-row-pc {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 12px;
+  gap: 6px;
+  font: 400 15px var(--font-display);
 }
-.achp-game-name {
+.achp-row-bar {
+  grid-column: 2 / 4;
+}
+
+/* barras de progresso */
+.achp-bar {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+.achp-bar i {
+  display: block;
+  height: 100%;
+  background: var(--secondary);
+  transform-origin: 0;
+  transition: var(--tx-color), transform var(--duration-very-slow) var(--ease-smooth-out);
+  animation: achp-grow var(--duration-very-slow) var(--ease-smooth-out) backwards;
+}
+.achp-bar.is-done i {
+  background: var(--tertiary);
+}
+
+/* --- lado direito --- */
+.achp-main {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  animation: achp-fade var(--duration-medium) var(--ease-smooth-out) both;
+}
+.achp-hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  height: 200px;
+  padding: 0 40px 22px;
+  box-sizing: border-box;
+}
+.achp-hero-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.5;
+  mask: linear-gradient(#000 30%, transparent);
+  pointer-events: none;
+}
+.achp-hero-cap {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+.achp-hero h2 {
+  margin: 6px 0 10px;
+  font: 300 36px/1.05 var(--font-display);
+  letter-spacing: -0.01em;
+}
+.achp-hero-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text-2);
+}
+.achp-hero-meta b {
+  font: 300 30px/1 var(--font-display);
+  color: var(--text);
+}
+.achp-hero > .btn,
+.achp-hero > button {
+  position: relative;
+}
+.achp-main-bar {
+  margin: 0 40px;
+}
+.achp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 18px 40px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.achp-facts b {
+  font-weight: 500;
+  color: var(--text);
+}
+.achp-rare-t {
+  color: var(--tertiary);
+}
+.achp-tools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px 40px 14px;
+  background: color-mix(in oklab, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.achp-n {
+  margin-left: 6px;
+  font-style: normal;
+  color: var(--text-dim);
+}
+.achp-none {
+  padding: 0 40px;
+  color: var(--text-dim);
+}
+.achp-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 10px;
   margin: 0;
+  padding: 0 40px 40px;
+  list-style: none;
+}
+.achp-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  row-gap: 10px;
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface);
+  transition: var(--tx-color);
+  animation: achp-up var(--duration-medium) var(--ease-smooth-out) both;
+  animation-delay: calc(var(--i) * 20ms);
+}
+.achp-tile:hover {
+  border-color: var(--line);
+}
+.achp-tile-text {
+  min-width: 0;
+}
+.achp-tile-text strong {
+  display: block;
+  font-weight: 500;
+}
+.achp-tile.is-locked strong {
+  color: var(--text-2);
+}
+.achp-tile-text > span {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  transition: var(--tx-color), filter var(--duration-slow) var(--ease-smooth-out);
+}
+.achp-secret {
+  filter: blur(5px);
+  user-select: none;
+}
+.achp-reveal {
+  margin-top: 4px;
+  padding: 0;
+  font: 500 12px var(--font-sans);
+  color: var(--secondary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.achp-reveal:hover {
+  text-decoration: underline;
+}
+.achp-tile-meta {
+  grid-column: 1 / 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.achp-rb {
+  flex: 1;
+  height: 3px;
   overflow: hidden;
-  font-size: 20px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  border-radius: 2px;
+  background: var(--surface-2);
 }
-.achp-game .ach-list {
-  max-height: none;
+.achp-rb i {
+  display: block;
+  height: 100%;
+  background: var(--text-2);
+  opacity: 0.5;
+  transform-origin: 0;
+  animation: achp-grow var(--duration-very-slow) var(--ease-smooth-out) backwards;
 }
-@media (max-width: 720px) {
-  .achp-totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.achp-tile.is-rare .achp-rb i {
+  background: var(--tertiary);
+  opacity: 1;
+}
+.achp-tile.is-rare .achp-rp {
+  color: var(--tertiary);
+}
+
+@keyframes achp-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes achp-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes achp-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .achp-games > li,
+  .achp-tile,
+  .achp-main,
+  .achp-bar i,
+  .achp-rb i {
+    animation: none;
+  }
+}
+@media (max-width: 900px) {
+  .achp {
+    grid-template-columns: 280px minmax(0, 1fr);
   }
 }
