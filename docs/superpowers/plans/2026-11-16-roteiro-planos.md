@@ -101,6 +101,32 @@ os termos.
   - mixer de volume do jogo e do chat.
 - **Problemas conhecidos:** clique passando para o jogo (`set_ignore_cursor_events` com polling), foco e
   arrastar e soltar.
+- **Overlay da Steam desligado:** quando o jogo for aberto pelo Prisma Launcher com o overlay ligado, o overlay da
+  Steam precisa estar desligado, para os dois não brigarem pela tela e pelo botão Guia. Quando o jogo fecha, o
+  overlay da Steam volta a ficar ligado. Se a pessoa abrir o jogo pela Steam, o overlay da Steam fica ligado
+  como sempre. A spec decide como desligar só naquela sessão: a opção por jogo da Steam (`OverlayAppEnable`
+  no `localconfig.vdf` da conta ativa) ou outro caminho, e como devolver a opção se o launcher fechar no meio.
+
+### Botão Guia do controle (tela cheia e overlay)
+- **Fora do jogo, com o Prisma Launcher em foco:** segurar o Guia por 1 s abre o modo tela cheia; segurar por
+  2 s fecha. O launcher precisa pegar o botão antes dos outros apps (Steam, Xbox Game Bar).
+- **Dentro do jogo, com o overlay:** um toque no Guia abre o overlay, e outro toque fecha.
+- **O Prisma já lê o Guia.** Ele lê o botão mesmo sem foco: os controles Xbox pela função escondida do XInput
+  (ordinal 100) e os de PlayStation e outros pelo HID (`K:\src\Prisma\src\sys\pads.rs`). Ele já separa toque de
+  segurar e abre o menu radial com o Guia (`radial.rs`), e também já faz a função normal do Guia (Win + G) com a
+  Game Bar sem o botão. A Gamepad API do WebView2 não mostra o Guia, então o launcher deve pedir o botão ao
+  Prisma pelo prisma-link, em vez de ler de novo.
+- **A spec decide:**
+  - quem fica com o Guia quando os dois querem: com o launcher em foco, segurar vai para o launcher; dentro do
+    jogo, o toque abre o overlay ou o radial do Prisma, conforme a escolha da pessoa;
+  - o que o prisma-link precisa ganhar: um aviso de "Guia tocado" e "Guia segurado por N ms", ou uma ação nova
+    no radial, como "Abrir o Prisma Launcher em tela cheia";
+  - o que fazer sem o Prisma instalado: o launcher lê o Guia sozinho (a mesma função escondida, no Rust) ou só
+    oferece a tela cheia pelo teclado e pelo botão da janela;
+  - a Steam e a Game Bar, que pegam o Guia antes. O Prisma já trata a Game Bar; a Steam, com o overlay
+    desligado naquela sessão (acima), deixa o botão livre.
+- O Prisma é outro repositório: mudar o prisma-link é trabalho dele, combinado na spec.
+- Este trabalho serve ao Plano 11 e ao modo tela cheia do Plano 8; pode virar uma parte do Plano 11.
 
 ### Plano 12 · Emuladores e ROMs
 Inclui as conquistas do RetroAchievements no modelo de conquistas que já existe.
