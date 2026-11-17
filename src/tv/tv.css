@@ -296,6 +296,9 @@
   z-index: 3;
 }
 .tv-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   font: 600 26px var(--font-display);
 }
 .tv-navw {

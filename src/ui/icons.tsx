@@ -79,3 +79,21 @@ export const ChevronIcon = () => (
     <path d="M4 6l4 4 4-4" />
   </Svg>
 );
+
+/** Marca do Prisma Launcher (hexágono do mockup do Plano 10); o mesmo desenho do ícone do app. */
+export const PrismaMark = ({ size = 18 }: { size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+    aria-hidden
+  >
+    <path d="M12 2.5l8.5 5v9L12 21.5l-8.5-5v-9z" />
+    <path d="M12 2.5v19M3.5 7.5l17 9M20.5 7.5l-17 9" opacity=".5" />
+  </svg>
+);

@@ -3,6 +3,7 @@ import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "../ui/HintBar";
+import { PrismaMark } from "../../ui/icons";
 import { useLayer } from "./layer";
 
 function Item({ label, i, onPress }: { label: string; i: number; onPress(): void }) {
@@ -44,7 +45,10 @@ export function Menu({
     <div ref={ref} className="tv-ov tv-menu">
       <div className="tv-dim" />
       <nav className="tv-drawer left">
-        <div className="tv-brand">Prisma</div>
+        <div className="tv-brand">
+          <PrismaMark size={34} />
+          Prisma
+        </div>
         <ul>
           <Item i={0} label={t("tv.menu.search")} onPress={onSearch} />
           <Item i={1} label={t("tv.menu.library")} onPress={onClose} />

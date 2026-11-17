@@ -10,6 +10,7 @@ import { matchRules, type Rules } from "../../desktop/library";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
+import { PrismaMark } from "../../ui/icons";
 import { SwapText } from "../ui/SwapText";
 
 export const SECTIONS = ["home", "library", "collections", "captures"] as const;
@@ -275,7 +276,10 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
   return (
     <div ref={root} className={`tv-screen tv-home${deep ? " deep" : ""}`}>
       <header className="tv-bar">
-        <div className="tv-brand">Prisma</div>
+        <div className="tv-brand">
+          <PrismaMark size={34} />
+          Prisma
+        </div>
         <div className="tv-navw">
           <Glyph action="lb" />
           <div className="tv-tabs" role="tablist">

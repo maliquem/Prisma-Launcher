@@ -5,6 +5,7 @@ import { GameColorScope } from "../data/theme";
 import { useChromePalette, useLibrary } from "./LibraryContext";
 import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
+import { PrismaMark } from "../ui/icons";
 import { FriendsNavButton } from "./friends/FriendsNav";
 import Segmented from "../ui/Segmented";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
@@ -19,15 +20,6 @@ function GearIcon() {
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
       <circle cx="8" cy="8" r="2.2" />
       <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" />
-    </svg>
-  );
-}
-
-function PrismIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <path d="M9 2 16 15H2Z" strokeLinejoin="round" />
-      <path d="M9 2v13" opacity="0.55" />
     </svg>
   );
 }
@@ -94,7 +86,7 @@ export default function TopBar({
     <GameColorScope palette={palette}>
       <header className="topbar">
         <span className="brand">
-          <PrismIcon />
+          <PrismaMark />
           {t("nav.brand")}
         </span>
 
