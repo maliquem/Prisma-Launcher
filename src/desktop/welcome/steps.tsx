@@ -197,7 +197,7 @@ function Captures() {
   );
 }
 
-const SOURCES: SourceId[] = ["steam", "epic", "gog", "manual"];
+const SOURCES: SourceId[] = ["steam", "epic", "gog", "manual", "emulator"];
 
 function SavedKeys() {
   const t = useT();

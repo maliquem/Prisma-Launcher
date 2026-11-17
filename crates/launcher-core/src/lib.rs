@@ -5,6 +5,7 @@ pub mod achievements;
 pub mod captures;
 pub mod clock;
 pub mod edit;
+pub mod emulators;
 pub mod events;
 pub mod launch;
 pub mod library;
@@ -82,11 +83,13 @@ const PRISMA_CAPTURE_DIRS_KEY: &str = "prisma.capture_dirs";
 const EXTRA_CAPTURE_DIR_KEY: &str = "captures.extra_dir";
 
 /// Chaves de credencial que o launcher aceita guardar.
-const CREDENTIAL_KEYS: [&str; 4] = [
+const CREDENTIAL_KEYS: [&str; 6] = [
     KEY_STEAMGRIDDB,
     KEY_IGDB_CLIENT_ID,
     KEY_IGDB_CLIENT_SECRET,
     KEY_STEAM_WEB_API,
+    sys::credentials::KEY_RA_USER,
+    sys::credentials::KEY_RA_KEY,
 ];
 
 /// Erro da fachada. Cada variante vira um código estável para a interface:
@@ -112,6 +115,9 @@ pub enum CoreError {
     Invalid { field: String, message: String },
     #[error("script failed: {}", .0.output)]
     Script(launch::scripts::ScriptRun),
+    /// ROM sem emulador que a abra: nenhum perfil ativo da plataforma, ou o pedido sumiu.
+    #[error("no emulator for {platform}")]
+    NoEmulator { platform: String },
 }
 
 impl CoreError {
@@ -129,6 +135,7 @@ impl CoreError {
             CoreError::Prisma(PrismaError::NoExe) => "prisma_no_exe",
             CoreError::Invalid { .. } => "invalid_field",
             CoreError::Script(_) => "script_failed",
+            CoreError::NoEmulator { .. } => "no_emulator",
         }
     }
 
@@ -269,6 +276,8 @@ pub struct Core {
     /// `add_manual_game`): `reconcile` trata a lista recebida como o conjunto completo.
     /// Nunca fica preso durante um `await`.
     library_lock: Mutex<()>,
+    /// A primeira importação já varreu as pastas de ROMs "ao abrir".
+    roms_startup_done: std::sync::atomic::AtomicBool,
     sources: Vec<Arc<dyn Source>>,
     queue: MetadataQueue,
     tracker: Mutex<Tracker>,
@@ -622,12 +631,19 @@ impl Core {
         let steam_dir = steam_root(registry.as_ref());
         let providers = build_providers(steam_dir.clone(), &credentials, &clock, &http);
         let achievement_sources: Vec<Arc<dyn AchievementSource>> =
-            vec![Arc::new(SteamAchievements::new(
-                steam_dir,
-                Arc::new(Http::new(Duration::from_millis(250))),
-                credentials.clone(),
-                STEAM_API_BASE_URL,
-            ))];
+            vec![
+                Arc::new(SteamAchievements::new(
+                    steam_dir,
+                    Arc::new(Http::new(Duration::from_millis(250))),
+                    credentials.clone(),
+                    STEAM_API_BASE_URL,
+                )),
+                Arc::new(achievements::retroachievements::RetroAchievements::new(
+                    Arc::new(Http::new(Duration::from_millis(250))),
+                    credentials.clone(),
+                    achievements::retroachievements::RA_API_BASE_URL,
+                )),
+            ];
         let media = MediaCache::new(paths.media.clone());
         let shared_http = http.clone();
         let queue = MetadataQueue::new(
@@ -684,6 +700,7 @@ impl Core {
             process_control,
             sink,
             library_lock: Mutex::new(()),
+            roms_startup_done: Default::default(),
             sources,
             queue,
             tracker: Mutex::new(tracker),
@@ -1642,8 +1659,61 @@ impl Core {
             Ok(existing) => sources.push(Arc::new(sources::manual::ManualSource::new(existing))),
             Err(e) => tracing::warn!("listing manual games failed: {e}"),
         }
+        let startup = !self.roms_startup_done.swap(true, std::sync::atomic::Ordering::SeqCst);
+        match self.rom_source(None, startup) {
+            Ok(s) => sources.push(Arc::new(s)),
+            Err(e) => tracing::warn!("rom folders failed: {e}"),
+        }
         let _ = import_all(&self.db, self.clock.as_ref(), &sources, &self.sink);
         self.sync_steam_stats();
+    }
+
+    /// Varre agora as pastas de ROMs pedidas, ou (sem `ids`) só as que estão na hora.
+    pub fn scan_roms(&self, ids: Option<Vec<i64>>) -> Result<(), CoreError> {
+        let _lock = self.library_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let source: Arc<dyn sources::Source> = Arc::new(self.rom_source(ids, false)?);
+        let _ = import_all(&self.db, self.clock.as_ref(), &[source], &self.sink);
+        Ok(())
+    }
+
+    /// A fonte de ROMs: varre as pastas pedidas (ou as que estão na hora) e repete os jogos já
+    /// conhecidos das outras pastas. Marca a hora da varredura.
+    fn rom_source(&self, ids: Option<Vec<i64>>, startup: bool) -> Result<emulators::roms::EmulatorSource, CoreError> {
+        use emulators::{roms, RomFolders};
+        let now = self.clock.now();
+        let all = RomFolders::list(&self.db)?;
+        let scan: Vec<_> = match ids {
+            Some(ids) => all.iter().filter(|f| f.id.is_some_and(|i| ids.contains(&i))).cloned().collect(),
+            None => RomFolders::due(&self.db, now, startup)?,
+        };
+        let emus = emulators::Emulators::list(&self.db)?;
+        let mut platforms: Vec<String> = scan.iter().flat_map(|f| roms::platforms_of(f).into_iter().map(|(_, p)| p)).collect();
+        platforms.sort();
+        platforms.dedup();
+        let accepted = roms::accepted(&emus, &platforms);
+        // Jogos de pastas fora desta varredura (e de pastas ainda cadastradas) continuam como estão.
+        let scanning: Vec<&str> = scan.iter().map(|f| f.path.as_str()).collect();
+        let kept = Games::by_source(&self.db, SourceId::Emulator)?
+            .into_iter()
+            .filter(|g| g.installed)
+            .filter_map(|g| {
+                let sources::LaunchSpec::Emulator { rom, .. } = &g.launch else { return None };
+                let inside = |p: &&str| roms::in_folder(rom, p);
+                (!scanning.iter().any(inside) && all.iter().any(|f| roms::in_folder(rom, &f.path))).then(|| sources::ImportedGame {
+                    source: SourceId::Emulator,
+                    source_id: g.source_id.clone(),
+                    name: g.name.clone(),
+                    install_dir: g.install_dir.clone(),
+                    launch: g.launch.clone(),
+                })
+            })
+            .collect();
+        for f in &scan {
+            if let Some(id) = f.id {
+                RomFolders::mark_scanned(&self.db, id, now)?;
+            }
+        }
+        Ok(roms::EmulatorSource { scan, accepted, kept })
     }
 
     /// Consulta os provedores para os jogos pendentes. Devolve quantos receberam metadados.
@@ -1802,6 +1872,22 @@ impl Core {
                 action_launch(&game, &a)
             }
         };
+        let (spec, track) = match spec {
+            sources::LaunchSpec::Emulator { rom, profile, platform } => {
+                let extra = match action {
+                    ActionRef::Id(aid) => self
+                        .db
+                        .with(|c| library::Actions::list(c, id))?
+                        .into_iter()
+                        .find(|a| a.id == Some(aid))
+                        .map(|a| a.args)
+                        .unwrap_or_default(),
+                    ActionRef::Integration => String::new(),
+                };
+                self.emulator_command(&rom, profile, &platform, &extra)?
+            }
+            other => (other, track),
+        };
         // Spec §9: antes de iniciar (o global, depois o do jogo), companheiros, ação, depois de iniciar.
         let env = script_env(&game, Stage::Pre);
         for body in self.stage_bodies(id, Stage::Pre)? {
@@ -1884,6 +1970,48 @@ impl Core {
         if let Err(e) = overlay::set_graphics_api(&self.db, game_id, api) {
             tracing::warn!(game = game_id, erro = %e, "graphics_api não gravada");
         }
+    }
+
+    /// O ícone do exe do emulador (pelo `Thumbnailer` do shell), guardado em `media/emulators/`. `None` quando
+    /// o exe não existe ou o shell não dá imagem; a interface mostra as iniciais. Síncrono.
+    // shortcut: JPEG não tem transparência, o ícone vem sobre fundo do shell; trocar por PNG se destoar.
+    pub fn emulator_icon(&self, exe: &str) -> Result<Option<PathBuf>, CoreError> {
+        let exe = PathBuf::from(exe.trim());
+        if !exe.is_file() {
+            return Ok(None);
+        }
+        let key = blake3::hash(exe.to_string_lossy().to_lowercase().as_bytes()).to_hex();
+        let out = self.media.root().join("emulators").join(format!("{}.jpg", &key[..16]));
+        if out.is_file() {
+            return Ok(Some(out));
+        }
+        let Some(jpeg) = self.thumbnailer.thumbnail(&exe, 64) else { return Ok(None) };
+        std::fs::create_dir_all(out.parent().unwrap_or(Path::new("."))).map_err(CoreError::Io)?;
+        std::fs::write(&out, jpeg).map_err(CoreError::Io)?;
+        Ok(Some(out))
+    }
+
+    /// O exe do emulador para a ROM, com o rastreio pela pasta dele.
+    fn emulator_command(
+        &self,
+        rom: &Path,
+        profile: Option<i64>,
+        platform: &str,
+        extra: &str,
+    ) -> Result<(sources::LaunchSpec, launch::Track), CoreError> {
+        let emus = emulators::Emulators::list(&self.db)?;
+        let default = emulators::default_profile(&self.db, platform)?;
+        let (emu, p) = emulators::pick(&emus, profile, default, platform)
+            .filter(|(e, _)| !e.exe.trim().is_empty())
+            .ok_or_else(|| CoreError::NoEmulator { platform: platform.to_string() })?;
+        let spec = emulators::command(emu, p, rom, extra);
+        let track = match &spec {
+            sources::LaunchSpec::Exe { path, .. } => {
+                path.parent().map_or(launch::Track::None, |d| launch::Track::Folder(d.to_path_buf()))
+            }
+            _ => launch::Track::None,
+        };
+        Ok((spec, track))
     }
 
     /// Uma verificação do `Tracker`; chame a cada `launch::POLL_SECS`.
@@ -2077,7 +2205,7 @@ impl Core {
         }
         Ok(match self.game(id)?.launch {
             sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
-            sources::LaunchSpec::Uri { .. } => None,
+            sources::LaunchSpec::Uri { .. } | sources::LaunchSpec::Emulator { .. } => None,
         })
     }
 
@@ -2303,6 +2431,98 @@ impl Core {
         }
         Ok(SmartLists::delete(&self.db, id)?)
     }
+
+    pub fn list_emulators(&self) -> Result<Vec<emulators::Emulator>, CoreError> {
+        Ok(emulators::Emulators::list(&self.db)?)
+    }
+
+    /// Grava o emulador com os perfis; devolve o id.
+    pub fn save_emulator(&self, e: &emulators::Emulator) -> Result<i64, CoreError> {
+        non_blank(&e.name, "emulator name")?;
+        Ok(emulators::Emulators::save(&self.db, e)?)
+    }
+
+    pub fn delete_emulator(&self, id: i64) -> Result<(), CoreError> {
+        Ok(emulators::Emulators::delete(&self.db, id)?)
+    }
+
+    /// Emuladores com preset já instalados nas pastas comuns e nas de ROMs, fora os cadastrados.
+    pub fn find_emulators(&self) -> Result<Vec<emulators::Emulator>, CoreError> {
+        let known: Vec<String> = emulators::Emulators::list(&self.db)?.into_iter().map(|e| e.exe).collect();
+        let folders: Vec<String> = emulators::RomFolders::list(&self.db)?.into_iter().map(|f| f.path).collect();
+        Ok(emulators::find::installed(&emulators::find::common_roots(&folders), &known))
+    }
+
+    /// O emulador para um exe escolhido: o preset dele, ou um personalizado com um perfil em branco.
+    pub fn emulator_from_exe(&self, exe: &str) -> emulators::Emulator {
+        let path = PathBuf::from(exe.trim());
+        let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Some(e) = emulators::presets::by_exe(&file).and_then(|k| emulators::presets::build(k, &path)) {
+            return e;
+        }
+        let name = path.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        emulators::Emulator {
+            id: None,
+            name: name.clone(),
+            preset: None,
+            exe: path.to_string_lossy().into_owned(),
+            profiles: vec![emulators::Profile {
+                id: None,
+                name,
+                platforms: vec![],
+                args: "\"{rom}\"".into(),
+                extensions: vec![],
+                workdir: String::new(),
+                enabled: true,
+                preset_key: None,
+            }],
+        }
+    }
+
+    /// As plataformas para escolher: as das entradas prontas mais as dos perfis cadastrados.
+    pub fn emulator_platforms(&self) -> Result<Vec<String>, CoreError> {
+        let mut out: Vec<String> = emulators::presets::platforms().into_iter().map(String::from).collect();
+        for e in emulators::Emulators::list(&self.db)? {
+            out.extend(e.profiles.into_iter().flat_map(|p| p.platforms));
+        }
+        out.sort_by_key(|p| p.to_lowercase());
+        out.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        Ok(out)
+    }
+
+    /// As ROMs que a pasta daria, sem cadastrar nada. Lê o disco.
+    pub fn preview_roms(&self, folder: &emulators::RomFolder) -> Result<Vec<emulators::roms::RomPreview>, CoreError> {
+        let mut platforms: Vec<String> = emulators::roms::platforms_of(folder).into_iter().map(|(_, p)| p).collect();
+        platforms.dedup();
+        let accepted = emulators::roms::accepted(&emulators::Emulators::list(&self.db)?, &platforms);
+        Ok(emulators::roms::preview(folder, &accepted))
+    }
+
+    pub fn emulator_defaults(&self) -> Result<std::collections::BTreeMap<String, i64>, CoreError> {
+        Ok(emulators::defaults(&self.db)?)
+    }
+
+    pub fn set_emulator_default(&self, platform: &str, profile: Option<i64>) -> Result<(), CoreError> {
+        Ok(emulators::set_default_profile(&self.db, &platform::alias(platform), profile)?)
+    }
+
+    pub fn list_rom_folders(&self) -> Result<Vec<emulators::RomFolder>, CoreError> {
+        Ok(emulators::RomFolders::list(&self.db)?)
+    }
+
+    pub fn save_rom_folder(&self, f: &emulators::RomFolder) -> Result<i64, CoreError> {
+        non_blank(&f.path, "rom folder")?;
+        Ok(emulators::RomFolders::save(&self.db, f)?)
+    }
+
+    pub fn delete_rom_folder(&self, id: i64) -> Result<(), CoreError> {
+        Ok(emulators::RomFolders::delete(&self.db, id)?)
+    }
+
+    /// Alguma pasta de ROMs diária está na hora (checagem de hora em hora).
+    pub fn roms_due(&self) -> bool {
+        emulators::RomFolders::due(&self.db, self.clock.now(), false).is_ok_and(|d| !d.is_empty())
+    }
 }
 
 #[cfg(test)]
@@ -2324,6 +2544,15 @@ fn action_launch(game: &Game, a: &library::Action) -> (sources::LaunchSpec, laun
             args: sources::gog::split_args(&a.args),
             workdir: workdir.clone(),
         },
+        // A ROM do jogo, ou a do caminho da ação; o perfil da ação manda.
+        ActionKind::Emulator => {
+            let (rom, platform) = match &game.launch {
+                sources::LaunchSpec::Emulator { rom, platform, .. } => (rom.clone(), platform.clone()),
+                _ => (path.clone(), String::new()),
+            };
+            let rom = if a.path.trim().is_empty() { rom } else { path.clone() };
+            return (sources::LaunchSpec::Emulator { rom, profile: a.profile_id, platform }, Track::None);
+        }
     };
     let track = match a.tracking {
         Tracking::Default => Track::Folder(game.install_dir.clone()),

@@ -590,3 +590,27 @@ async fn search_art_reads_the_steamgriddb_fixture() {
     assert_eq!(found[0].thumb_url, "https://cdn2.steamgriddb.com/thumb/portal2-600x900.jpg");
     assert_eq!((found[0].width, found[0].height), (600, 900));
 }
+
+#[tokio::test]
+async fn igdb_rom_prefers_the_release_on_its_platform() {
+    let server = MockServer::start().await;
+    mount_token(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/games"))
+        .and(body_string_contains("platforms.abbreviation"))
+        .respond_with(json(
+            r#"[{"id":1,"name":"Final Fantasy VII","platforms":[{"abbreviation":"PC"}]},
+                {"id":2,"name":"Final Fantasy VII","platforms":[{"abbreviation":"PS1"}]}]"#
+                .into(),
+        ))
+        .mount(&server)
+        .await;
+    let mut g = game(SourceId::Emulator, "abc", "Final Fantasy VII");
+    g.launch = LaunchSpec::Emulator { rom: "D:/psx/ff7.m3u".into(), profile: None, platform: "PS1".into() };
+    let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
+    let c = p.find(&g).await.unwrap();
+    let best = c.iter().max_by(|a, b| a.confidence.total_cmp(&b.confidence)).unwrap();
+    assert_eq!(best.provider_id, "2");
+    let reqs = server.received_requests().await.unwrap();
+    assert!(reqs.iter().all(|r| r.url.path() != "/external_games"));
+}

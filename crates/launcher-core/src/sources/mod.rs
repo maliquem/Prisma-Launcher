@@ -11,6 +11,7 @@ pub enum SourceId {
     Epic,
     Gog,
     Manual,
+    Emulator,
 }
 
 impl SourceId {
@@ -21,6 +22,7 @@ impl SourceId {
             SourceId::Epic => "epic",
             SourceId::Gog => "gog",
             SourceId::Manual => "manual",
+            SourceId::Emulator => "emulator",
         }
     }
 
@@ -31,6 +33,7 @@ impl SourceId {
             SourceId::Epic => "Epic",
             SourceId::Gog => "GOG",
             SourceId::Manual => "Manual",
+            SourceId::Emulator => "Emuladores",
         }
     }
 
@@ -40,6 +43,7 @@ impl SourceId {
             "epic" => Some(SourceId::Epic),
             "gog" => Some(SourceId::Gog),
             "manual" => Some(SourceId::Manual),
+            "emulator" => Some(SourceId::Emulator),
             _ => None,
         }
     }
@@ -55,6 +59,14 @@ pub enum LaunchSpec {
         path: PathBuf,
         args: Vec<String>,
         workdir: Option<PathBuf>,
+    },
+    /// ROM aberta por um perfil de emulador, resolvida em `Exe` na hora de jogar. `profile` vazio usa o
+    /// padrão da plataforma; `platform` é a da pasta de ROMs.
+    Emulator {
+        rom: PathBuf,
+        #[serde(default)]
+        profile: Option<i64>,
+        platform: String,
     },
 }
 

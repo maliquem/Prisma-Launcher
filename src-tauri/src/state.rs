@@ -85,6 +85,20 @@ pub fn spawn_tracker_loop(core: Arc<Core>) {
     }
 }
 
+/// De hora em hora: se alguma pasta de ROMs diária está na hora, roda a atualização da biblioteca
+/// (que varre só as pastas na hora e busca os metadados dos jogos novos).
+pub fn spawn_rom_schedule(app: AppHandle, core: Arc<Core>, refreshing: Arc<AtomicBool>, achievements: Arc<AtomicBool>) {
+    let spawned = std::thread::Builder::new().name("roms".into()).spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(3600));
+        if core.roms_due() {
+            spawn_refresh(&app, core.clone(), &refreshing, &achievements);
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::error!("could not start rom schedule thread: {e}");
+    }
+}
+
 /// Repassa um evento do núcleo para a interface (`core-event`).
 pub fn emit_core_event(app: &AppHandle, event: CoreEvent) {
     if let Err(e) = app.emit("core-event", event) {

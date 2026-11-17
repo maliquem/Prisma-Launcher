@@ -26,6 +26,7 @@ tempfile = "3"
 wiremock = "0.6"
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 sha2 = "0.10"
+md-5 = "0.10"
 
 [profile.release]
 codegen-units = 1

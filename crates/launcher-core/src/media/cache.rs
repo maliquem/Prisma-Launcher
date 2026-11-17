@@ -32,6 +32,10 @@ impl MediaCache {
         MediaCache { root }
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// A pasta de mídia de um jogo.
     pub fn dir(&self, game_id: i64) -> PathBuf {
         self.root.join(game_id.to_string())

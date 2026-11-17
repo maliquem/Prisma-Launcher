@@ -110,6 +110,8 @@ export function launchToForm(spec: LaunchSpec): Required<LaunchInput> {
   if (spec.kind === "uri") {
     return { kind: "uri", uri: spec.uri, path: "", args: "", workdir: "" };
   }
+  // A ROM não se edita por aqui (a tela mostra só o caminho); o formulário fica com o caminho dela.
+  if (spec.kind === "emulator") return { kind: "exe", uri: "", path: spec.rom, args: "", workdir: "" };
   return {
     kind: "exe",
     uri: "",

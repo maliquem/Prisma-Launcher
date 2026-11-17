@@ -22,6 +22,7 @@ impl From<CoreError> for CommandError {
             ) => json!({}),
             CoreError::Prisma(PrismaError::Failed(reason)) => json!({ "reason": reason }),
             CoreError::Invalid { field, message } => json!({ "field": field, "message": message }),
+            CoreError::NoEmulator { platform } => json!({ "platform": platform }),
             CoreError::Script(run) => json!({ "output": run.output, "code": run.code, "timedOut": run.timed_out }),
             other => json!({ "message": other.to_string() }),
         };
@@ -128,6 +129,8 @@ mod tests {
         let e = CoreError::Prisma(PrismaError::Unavailable);
         let v = serde_json::to_value(CommandError::from(e)).unwrap();
         assert_eq!(v, json!({"code": "prisma_unavailable", "params": {}}));
+        let v = serde_json::to_value(CommandError::from(CoreError::NoEmulator { platform: "SNES".into() })).unwrap();
+        assert_eq!(v, json!({"code": "no_emulator", "params": {"platform": "SNES"}}));
     }
 
     #[test]
