@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startCoreEvents } from "./data/events";
 import { useAppearance } from "./data/settings";
-import { ScreenModeProvider, useScreenMode } from "./data/screenMode";
+import { ANIM_OPEN_KEY, ScreenModeProvider, useScreenMode } from "./data/screenMode";
+import { LogoMotion, reducedMotion } from "./ui/LogoMotion";
 import { useSetting } from "./data/queries";
 import Shell from "./desktop/Shell";
 import { WELCOME_DONE_KEY } from "./desktop/settings/General";
@@ -57,6 +58,16 @@ function Screen() {
   return mode === "tv" ? <TvApp /> : <Shell />;
 }
 
+/** Abertura: o hexágono se desenha e o nome entra por cima do app, uma vez por execução. */
+function Opening() {
+  const [show, setShow] = useState(() => !reducedMotion());
+  const on = useSetting(ANIM_OPEN_KEY, "true");
+  if (!show || on.value === "false") return null;
+  // Enquanto lê a configuração, o fundo cobre o app para não piscar antes da abertura.
+  if (on.isPending) return <div className="lm" data-kind="open" aria-hidden="true" />;
+  return <LogoMotion kind="open" onDone={() => setShow(false)} />;
+}
+
 export default function App() {
   const [client] = useState(() => queryClient);
 
@@ -84,6 +95,7 @@ export default function App() {
           <ScreenModeProvider>
             <SocialEvents />
             <Screen />
+            <Opening />
           </ScreenModeProvider>
         </Appearance>
       </QueryClientProvider>

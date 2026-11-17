@@ -4,7 +4,7 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { getLang, setLang, useT } from "../../data/i18n";
 import { usePrisma, useRefreshLibrary, useSetting } from "../../data/queries";
-import { START_FULLSCREEN_KEY, useScreenMode } from "../../data/screenMode";
+import { ANIM_OPEN_KEY, ANIM_TRANSITIONS_KEY, START_FULLSCREEN_KEY, useScreenMode } from "../../data/screenMode";
 import { THEME_KEY, parseTheme } from "../../data/settings";
 import {
   COLOR_CHROME_KEY,
@@ -154,6 +154,8 @@ export function Settings({ onBack }: { onBack(): void }) {
   const tray = useSetting(TRAY_KEY, "true").value !== "false";
   const onClose = parseOnClose(useSetting(ON_CLOSE_KEY, "ask").value);
   const startTv = useSetting(START_FULLSCREEN_KEY, "0").value === "1" ? "1" : "0";
+  const animOpen = useSetting(ANIM_OPEN_KEY, "true").value !== "false";
+  const animTr = useSetting(ANIM_TRANSITIONS_KEY, "true").value !== "false";
   const mode = useSetting(MODE_KEY, "grid").value === "detail" ? "detail" : "grid";
   const lang = getLang();
 
@@ -252,6 +254,18 @@ export function Settings({ onBack }: { onBack(): void }) {
             value={startTv}
             options={GENERAL_OPTIONS.startFullscreen.map((v) => ({ value: v, label: t(`settings.startFullscreen.${v}`) }))}
             onChange={(v) => save(START_FULLSCREEN_KEY, v, startTv)}
+          />
+          <OptionRow
+            kind="toggle"
+            label={t("settings.animOpen")}
+            value={animOpen}
+            onChange={(on) => save(ANIM_OPEN_KEY, on ? "true" : "false", animOpen ? "true" : "false")}
+          />
+          <OptionRow
+            kind="toggle"
+            label={t("settings.animTransitions")}
+            value={animTr}
+            onChange={(on) => save(ANIM_TRANSITIONS_KEY, on ? "true" : "false", animTr ? "true" : "false")}
           />
         </Section>
 

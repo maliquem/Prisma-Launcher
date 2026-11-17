@@ -1,0 +1,61 @@
+/* Abertura e troca de tela cheia: o hexágono desenhado por cima do app (LogoMotion.tsx).
+   O movimento é todo por Web Animations no TS; aqui só o estado inicial. */
+.lm {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--text);
+}
+.lm[data-kind="open"] {
+  background: var(--bg);
+  pointer-events: auto;
+}
+.lm-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.lm svg {
+  width: clamp(96px, 16vmin, 180px);
+  overflow: visible;
+}
+.lm-ln {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.lm[data-kind="exit"] .lm-ln {
+  stroke-dashoffset: 0;
+}
+.lm-dot {
+  opacity: 0;
+  fill: var(--primary);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* Logotipo escolhido (variação A do mockup): "Prisma" cheio, "Launcher" fino. */
+.lm-wm {
+  opacity: 0;
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3.6vmin, 40px);
+}
+.lm-p {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.lm-l {
+  font-weight: 200;
+  letter-spacing: 0.01em;
+  margin-left: 0.28em;
+  color: var(--text-2);
+}

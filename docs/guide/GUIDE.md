@@ -70,6 +70,7 @@ The launcher already reads captures from Steam, the Windows Game Bar, and Prisma
 - **Start with Windows**: the launcher opens together with Windows. With **Start hidden in the tray**, it goes straight to the tray, with no window.
 - **When closing the window**: **Ask** (the launcher asks what to do), **Go to the tray**, or **Close the launcher**. During a game, the window always goes to the tray, so the play time keeps counting.
 - **When the launcher opens**: **Open in a window** or **Open in full screen**.
+- **Opening animation** and **Animations when entering and leaving full screen**: the Prisma hexagon draws itself when the launcher opens and when the screen switches. When off, the screen switches instantly. They never play while Windows animation effects are off.
 - **Check for updates automatically**: turns the daily check on or off.
 
 ### Achievements
@@ -347,6 +348,7 @@ Shows the connection status with Prisma and the capabilities it reported. See [P
 - **When a game starts, send the launcher to the tray**: the window disappears from the taskbar while you play, and comes back when the game closes.
 - **When closing the window**: **Ask**, **Go to the tray**, or **Close the launcher**. When the question appears, the **Remember my choice** option saves your answer. You can change it later in this same section.
 - **When the launcher opens**: **Open in a window** or **Open in full screen**.
+- **Opening animation** and **Animations when entering and leaving full screen**: the Prisma hexagon draws itself when the launcher opens and when the screen switches. When off, the screen switches instantly. They never play while Windows animation effects are off.
 - **Start with Windows** and **Start hidden in the tray**.
 - **Check for updates automatically** and **Check now**.
 - **EXTRA CAPTURES FOLDER**: choose or clear the extra folder. See [Captures](#captures).

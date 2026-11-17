@@ -6,7 +6,7 @@ import { useToast } from "../../ui/Toast";
 import { errorText } from "../../data/errors";
 import { getLang, LANGS, setLang, useT } from "../../data/i18n";
 import { useSetting } from "../../data/queries";
-import { START_FULLSCREEN_KEY } from "../../data/screenMode";
+import { ANIM_OPEN_KEY, ANIM_TRANSITIONS_KEY, START_FULLSCREEN_KEY } from "../../data/screenMode";
 import { ON_CLOSE_KEY, ON_CLOSE_VALUES, parseOnClose } from "../../data/window";
 import Button from "../../ui/Button";
 import Autostart from "./Autostart";
@@ -65,6 +65,27 @@ export function StartFullscreenChoice() {
       options={GENERAL_OPTIONS.startFullscreen.map((v) => ({ value: v, label: t(`settings.startFullscreen.${v}`) }))}
       onChange={(v) => save(START_FULLSCREEN_KEY, v, startTv ? "1" : "0")}
     />
+  );
+}
+
+/** Abertura e transições de tela cheia (ausente = ligadas). Desligadas, a troca é corte direto. */
+export function MotionChecks() {
+  const t = useT();
+  const save = useSave();
+  const open = useSetting(ANIM_OPEN_KEY, "true").value !== "false";
+  const tr = useSetting(ANIM_TRANSITIONS_KEY, "true").value !== "false";
+  const box = (key: string, on: boolean, label: string) => (
+    <label className="edit-check">
+      <input type="checkbox" checked={on} onChange={(e) => save(key, e.target.checked ? "true" : "false", on ? "true" : "false")} />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <div className="set-field">
+      {box(ANIM_OPEN_KEY, open, t("settings.animOpen"))}
+      {box(ANIM_TRANSITIONS_KEY, tr, t("settings.animTransitions"))}
+      <p className="set-hint">{t("settings.animHint")}</p>
+    </div>
   );
 }
 
@@ -147,6 +168,8 @@ export default function General() {
       <OnCloseChoice />
 
       <StartFullscreenChoice />
+
+      <MotionChecks />
 
       <Autostart />
 
