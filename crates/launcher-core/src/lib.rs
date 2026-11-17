@@ -1899,6 +1899,25 @@ impl Core {
         Ok(())
     }
 
+    /// O ícone do exe do emulador (pelo `Thumbnailer` do shell), guardado em `media/emulators/`. `None` quando
+    /// o exe não existe ou o shell não dá imagem; a interface mostra as iniciais. Síncrono.
+    // shortcut: JPEG não tem transparência, o ícone vem sobre fundo do shell; trocar por PNG se destoar.
+    pub fn emulator_icon(&self, exe: &str) -> Result<Option<PathBuf>, CoreError> {
+        let exe = PathBuf::from(exe.trim());
+        if !exe.is_file() {
+            return Ok(None);
+        }
+        let key = blake3::hash(exe.to_string_lossy().to_lowercase().as_bytes()).to_hex();
+        let out = self.media.root().join("emulators").join(format!("{}.jpg", &key[..16]));
+        if out.is_file() {
+            return Ok(Some(out));
+        }
+        let Some(jpeg) = self.thumbnailer.thumbnail(&exe, 64) else { return Ok(None) };
+        std::fs::create_dir_all(out.parent().unwrap_or(Path::new("."))).map_err(CoreError::Io)?;
+        std::fs::write(&out, jpeg).map_err(CoreError::Io)?;
+        Ok(Some(out))
+    }
+
     /// O exe do emulador para a ROM, com o rastreio pela pasta dele.
     fn emulator_command(
         &self,

@@ -2391,3 +2391,14 @@ fn rom_folder_imports_and_plays_through_the_default_profile() {
     assert_eq!(code(f.core.launch_game(games[0].id, None)), "no_emulator");
     assert_eq!(f.shell.calls().len(), before);
 }
+
+#[test]
+fn emulator_icon_comes_from_the_exe_and_is_kept() {
+    let f = fixture();
+    let exe = f.dir.path().join("Dolphin.exe");
+    assert_eq!(f.core.emulator_icon(&exe.to_string_lossy()).unwrap(), None, "sem exe, sem ícone");
+    std::fs::write(&exe, b"MZ").unwrap();
+    let icon = f.core.emulator_icon(&exe.to_string_lossy()).unwrap().unwrap();
+    assert!(icon.starts_with(f.dir.path().join("media").join("emulators")));
+    assert_eq!(f.core.emulator_icon(&exe.to_string_lossy().to_uppercase()).unwrap(), Some(icon));
+}

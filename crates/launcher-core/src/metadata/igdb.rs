@@ -186,6 +186,8 @@ struct IgdbGame {
     name: String,
     first_release_date: Option<i64>,
     cover: Option<Cover>,
+    #[serde(default)]
+    platforms: Vec<Abbreviated>,
 }
 
 #[derive(Deserialize)]
@@ -390,15 +392,29 @@ impl MetadataProvider for Igdb {
             return Ok(by_store);
         }
         let body = format!(
-            "search \"{}\"; fields name,first_release_date,cover.url; limit 10;",
+            "search \"{}\"; fields name,first_release_date,cover.url,platforms.abbreviation; limit 10;",
             escape(&game.name)
         );
         let rows: Vec<IgdbGame> = self.query("games", body).await?;
+        // ROM: o lançamento na plataforma da pasta ganha do de mesmo nome em outra (remakes, ports).
+        let wanted = match &game.launch {
+            crate::sources::LaunchSpec::Emulator { platform, .. } => Some(crate::platform::alias(platform)),
+            _ => None,
+        };
         Ok(rows
             .into_iter()
             .map(|g| Candidate {
                 provider: "igdb",
-                confidence: score(&game.name, &g.name),
+                confidence: {
+                    let on_platform = wanted.as_ref().is_some_and(|w| {
+                        g.platforms
+                            .iter()
+                            .filter_map(|p| p.abbreviation.as_deref())
+                            .any(|a| crate::platform::alias(a) == *w)
+                    });
+                    let base = score(&game.name, &g.name);
+                    if on_platform { (base + 0.1).min(1.0) } else if wanted.is_some() { base * 0.9 } else { base }
+                },
                 provider_id: g.id.to_string(),
                 year: g.first_release_date.map(|t| civil_from_unix(t).0),
                 cover_url: g
