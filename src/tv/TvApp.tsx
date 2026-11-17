@@ -11,7 +11,7 @@ import { Menu } from "./overlays/Menu";
 import { Search } from "./overlays/Search";
 import { Edit } from "./screens/Edit";
 import { GamePage } from "./screens/GamePage";
-import { Home } from "./screens/Home";
+import { Home, stepSection, type Section } from "./screens/Home";
 import { Settings } from "./screens/Settings";
 import { Friends } from "./screens/Friends";
 import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
@@ -38,8 +38,25 @@ function Tv() {
   // Telas de linhas por cima: cada uma é uma camada de foco, e ao sair o foco volta a quem a abriu.
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
-  // Amigos: tela de cima; `conv` é a conversa que abre (aviso clicado).
-  const [friends, setFriends] = useState<{ conv: string | null } | null>(null);
+  // Amigos é a aba "friends": a tela de cima; `conv` é a conversa que abre (aviso clicado).
+  const [section, setSection] = useState<Section>("home");
+  const [friendsConv, setFriendsConv] = useState<string | null>(null);
+  const friends = section === "friends";
+  // B nos Amigos volta à seção de onde veio.
+  const before = useRef<Section>("home");
+  const goSection = useCallback((s: Section) => {
+    setSection((cur) => {
+      if (s === "friends" && cur !== "friends") before.current = cur;
+      return s;
+    });
+  }, []);
+  const openFriends = useCallback(
+    (conv: string | null) => {
+      setFriendsConv(conv);
+      goSection("friends");
+    },
+    [goSection],
+  );
   const openReq = useOpenRequest();
   useEffect(() => {
     if (!openReq) return;
@@ -48,9 +65,9 @@ function Tv() {
     setEditing(false);
     setGameId(null);
     setSettings(false);
-    setFriends({ conv: openReq.target?.kind === "conv" ? openReq.target.conv : null });
+    openFriends(openReq.target?.kind === "conv" ? openReq.target.conv : null);
     clearOpenRequest();
-  }, [openReq]);
+  }, [openReq, openFriends]);
   // O Início fica montado (inerte) sob a página do jogo; ao voltar, o foco volta a quem a abriu.
   const opener = useRef<HTMLElement | null>(null);
   const open = useCallback(
@@ -89,8 +106,8 @@ function Tv() {
   return (
     <InputProvider onAction={onAction} onExitHold={() => void exit()}>
       <Stage>
-        <main aria-label={t("tv.home")} inert={gameId !== null || settings || !!friends} hidden={gameId !== null || settings || !!friends}>
-          <Home onOpenGame={open} />
+        <main aria-label={t("tv.home")} inert={gameId !== null || settings || friends} hidden={gameId !== null || settings || friends}>
+          <Home onOpenGame={open} section={section} onSection={goSection} />
         </main>
         {gameId !== null && (
           <div className="tv-under" inert={editing} hidden={editing}>
@@ -99,7 +116,14 @@ function Tv() {
         )}
         {gameId !== null && editing && <Edit id={gameId} onBack={() => setEditing(false)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
-        {friends && <Friends key={friends.conv ?? ""} initialConv={friends.conv} onBack={() => setFriends(null)} />}
+        {friends && (
+          <Friends
+            key={friendsConv ?? ""}
+            initialConv={friendsConv}
+            onBack={() => setSection(before.current)}
+            onSection={(d) => goSection(stepSection("friends", d))}
+          />
+        )}
         {ov === "filters" && <Filters onClose={closeOv} />}
         {ov === "menu" && (
           <Menu
@@ -110,7 +134,7 @@ function Tv() {
               setEditing(false);
               setOv(null);
               setGameId(null);
-              setFriends(null);
+              if (friends) setSection(before.current);
               setSettings(true);
             }}
             onFriends={() => {
@@ -119,7 +143,7 @@ function Tv() {
               setOv(null);
               setGameId(null);
               setSettings(false);
-              setFriends({ conv: null });
+              openFriends(null);
             }}
             onExit={() => void exit()}
           />

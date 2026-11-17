@@ -718,7 +718,6 @@
   "social.quick.gg": "GG",
   "social.quick.brb": "Já volto",
   "social.tv.write": "Escrever",
-  "social.tv.switch": "Trocar conversa",
   "social.tv.typeCode": "Digitar código",
   "social.tv.nickname": "Apelido",
   "settings.social": "Social",
@@ -805,5 +804,8 @@
   "social.profile.name": "Apelido",
   "social.profile.status": "Status",
   "social.profile.note": "Recado",
-  "social.profile.notePh": "Um recado curto (opcional)"
+  "social.profile.notePh": "Um recado curto (opcional)",
+  "tv.section.friends": "Amigos",
+  "social.tv.clearNote": "Apagar recado",
+  "social.tv.photoDesktop": "A foto se troca no modo desktop."
 }

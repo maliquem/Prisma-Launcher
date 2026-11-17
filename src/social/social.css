@@ -535,3 +535,11 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 .prof-field input:focus-visible { outline: none; border-color: var(--primary); }
 .prof-hint { color: var(--text-2); font-size: 12px; }
 .prof-err { margin: 0; color: var(--primary); }
+
+/* ---------- perfil no controle ---------- */
+.tvf-prof { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
+.tvf-prof > small { color: var(--text-2); font-size: 16px; }
+.tvf-field { padding: 14px 18px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 20px; text-align: left; }
+.tvf-field .ph { color: var(--text-dim); }
+.tvf-field:focus-visible, .tvf-field.is-f { border-color: var(--primary); outline: none; }
+.tvf-prof .pill[data-on] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }

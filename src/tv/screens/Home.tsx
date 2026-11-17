@@ -12,8 +12,12 @@ import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { SwapText } from "../ui/SwapText";
 
-export const SECTIONS = ["home", "library", "collections", "captures"] as const;
-type Section = (typeof SECTIONS)[number];
+export const SECTIONS = ["home", "library", "collections", "captures", "friends"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** A seção ao lado (LB = -1, RB = +1), dando a volta. */
+export const stepSection = (s: Section, d: 1 | -1): Section =>
+  SECTIONS[(SECTIONS.indexOf(s) + d + SECTIONS.length) % SECTIONS.length];
 
 type Row = { key: string; label: string; games: GameSummary[]; wide?: boolean };
 
@@ -190,12 +194,23 @@ function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(
 }
 
 /** Início do modo TV: herói que segue o foco, fileiras e seções em LB/RB. */
-export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
+export function Home({
+  onOpenGame,
+  section: shown,
+  onSection,
+}: {
+  onOpenGame(id: number): void;
+  /** Quem controla a seção (o TvApp, que abre Amigos na aba "friends"). */
+  section?: Section;
+  onSection?(s: Section): void;
+}) {
   const t = useT();
   const lib = useLibrary();
   const focus = useFocus();
   const collections = useCollections().data;
-  const [section, setSection] = useState<Section>("home");
+  const [own, setOwn] = useState<Section>("home");
+  const section = shown ?? own;
+  const setSection = onSection ?? setOwn;
   const root = useRef<HTMLDivElement>(null);
 
   const rows = useMemo<Row[]>(() => {
@@ -265,8 +280,7 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
       return true;
     }
     if (a !== "prev" && a !== "next") return false;
-    const i = SECTIONS.indexOf(section);
-    setSection(SECTIONS[(i + (a === "next" ? 1 : -1) + SECTIONS.length) % SECTIONS.length]);
+    setSection(stepSection(section, a === "next" ? 1 : -1));
     setHero(null);
     return true;
   });

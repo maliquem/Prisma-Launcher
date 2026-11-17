@@ -172,3 +172,14 @@ test("biblioteca vazia: o texto segura o foco e LB/RB trocam a seção", async (
   await waitFor(() => expect(tab()).not.toBe(before));
   await waitFor(() => expect(focused()?.classList.contains("tv-empty")).toBe(true));
 });
+
+test("LB do Início abre a aba Amigos e B volta ao Início", async () => {
+  mountApp();
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  key("q");
+  await waitFor(() => expect(document.querySelector(".tvf")).toBeTruthy());
+  key("Backspace");
+  await waitFor(() => expect(document.querySelector(".tvf")).toBeNull());
+  expect(screen.getByRole("tab", { name: "Início" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(focused()?.dataset.g).toBeTruthy());
+});
