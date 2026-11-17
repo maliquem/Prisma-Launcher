@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prisma Conquistas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Mock das conquistas. Janela do launcher (1280x800) e palco de TV (1920x1080) escalados para caber.
+   Direção C · Noite editorial. Dados de exemplo; os ícones gerados fazem o papel dos ícones da loja. */
+:root{
+  color-scheme:dark;
+  --pg:#070b10; --pg-tx:#e6eaf0; --pg-mu:#8791a1; --pg-ln:#18202b; --pg-pn:#0e141c;
+  --bg:#0c131b; --s1:#121b25; --s2:#16202b; --s3:#1b2734; --ln:#1c2733; --ln2:#273445;
+  --tx:#e6eaf0; --tx2:#aeb8c5; --mu:#748194;
+  --ac:#ff5a1f; --ac2:#2fb8a6; --ac3:#f2c14e;
+  --quick:150ms; --fast:250ms; --medium:350ms; --slow:400ms;
+  --eso:cubic-bezier(0.22,1,0.36,1); --ebounce:cubic-bezier(0.34,1.36,0.64,1);
+  --ui:"Geist",system-ui,sans-serif; --dis:"Sora",var(--ui); --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+body{background:var(--pg);color:var(--pg-tx);font-family:var(--ui);margin:0}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* ===== página do mock ===== */
+.wrap{max-width:1240px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:18px}
+.intro h1{font:300 30px/1.1 var(--dis);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.intro p{margin:8px 0 0;color:var(--pg-mu);max-width:74ch;line-height:1.55}
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.tabs{position:relative;display:flex;gap:4px;padding:4px;background:var(--pg-pn);border:1px solid var(--pg-ln);border-radius:999px;max-width:100%;overflow-x:auto}
+.tabs .ind,.seg .ind{position:absolute;top:4px;bottom:4px;border-radius:999px;background:#1e2836;transition:left var(--fast) var(--eso),width var(--fast) var(--eso)}
+.tabs button{position:relative;border:0;background:none;color:var(--pg-mu);font-size:14px;padding:8px 16px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:color var(--quick)}
+.tabs button[aria-selected="true"]{color:var(--pg-tx)}
+.sims{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sims[hidden]{display:none}
+.sim{border:1px solid #243041;background:none;color:var(--tx2);font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer;transition:border-color var(--quick),color var(--quick),transform var(--quick) var(--eso)}
+.sim:hover{border-color:var(--tx2);color:var(--tx)}
+.sim:active{transform:scale(.96)}
+.sim[aria-pressed="true"]{border-color:var(--ac);color:var(--tx)}
+.sim:disabled{opacity:.4;cursor:default}
+.frame{position:relative;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--pg-ln);box-shadow:0 30px 60px -30px #000;background:var(--bg)}
+.frame[hidden]{display:none}
+.scaled{position:absolute;left:0;top:0;transform-origin:0 0}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 28px;margin-top:6px}
+.notes[hidden]{display:none}
+.notes div{min-width:0;border-top:1px solid var(--pg-ln);padding-top:12px}
+.notes b{display:block;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ac);margin-bottom:6px}
+.notes p{margin:0;color:var(--pg-mu);font-size:13.5px;line-height:1.55}
+.notes kbd{font:500 12px var(--mono);border:1px solid var(--pg-ln);border-radius:4px;padding:0 5px;color:var(--pg-tx)}
+
+/* ===== peças comuns ===== */
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mono{font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.pill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--ln2);background:none;color:var(--tx);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:transform var(--quick) var(--eso),border-color var(--quick)}
+.pill:hover{border-color:var(--tx2)}
+.pill:active{transform:scale(.96)}
+.art{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 80% at 75% 15%,var(--c2) 0,transparent 55%),radial-gradient(90% 70% at 10% 100%,color-mix(in oklab,var(--c1) 70%,#000) 0,transparent 70%),linear-gradient(160deg,var(--c1),color-mix(in oklab,var(--c1) 40%,#05070a))}
+.art::after{content:"";position:absolute;width:62%;aspect-ratio:1;right:-12%;top:-30%;border-radius:50%;border:1.5px solid color-mix(in oklab,var(--c2) 60%,transparent);opacity:.45}
+.bar1{display:block;height:4px;border-radius:2px;background:var(--s3);overflow:hidden}
+.bar1 i{display:block;height:100%;background:var(--ac);transform-origin:0 50%;transform:scaleX(var(--p,0));transition:transform .7s var(--eso)}
+.bar1.done i{background:var(--ac3)}
+/* ícone da conquista: quadrado arredondado como os da loja */
+.md{--s:48px;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.24);flex:none;position:relative;display:grid;place-items:center;color:#fff;background:radial-gradient(90% 90% at 25% 20%,color-mix(in oklab,var(--c2) 80%,#fff),transparent 60%),linear-gradient(145deg,var(--c2),var(--c1));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.md svg.i{width:48%;height:48%;stroke-width:1.8}
+.md.lk{background:var(--s3);color:var(--mu);box-shadow:inset 0 0 0 1px var(--ln2)}
+.md.lk svg.i{opacity:.55}
+.md.lk::after{content:"";position:absolute;right:-3px;bottom:-3px;width:38%;height:38%;border-radius:50%;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23748194' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3M6 11h12v9H6z'/%3E%3C/svg%3E") center/62% no-repeat;border:1px solid var(--ln2)}
+.md.q{font:300 calc(var(--s)*.5)/1 var(--dis)}
+.md.rare{box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 0 0 2px var(--bg),0 0 0 3.5px var(--ac3)}
+.star{display:inline-grid;place-items:center;width:22px;height:22px;color:var(--ac3);animation:starIn .6s var(--ebounce) both}
+.star svg{width:100%;height:100%;fill:currentColor;stroke:none}
+@keyframes starIn{from{opacity:0;transform:scale(.4) rotate(-72deg)}}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+@keyframes fadeIn{from{opacity:0}}
+.stg>*{animation:up .45s var(--eso) both;animation-delay:calc(min(var(--i,0),24) * 18ms)}
+.rare-t{color:var(--ac3)}
+
+/* ===== janela do launcher ===== */
+.app{width:1280px;height:800px;background:var(--bg);color:var(--tx);display:grid;grid-template-rows:auto minmax(0,1fr);font-size:14px;overflow:hidden;position:relative}
+.topnav{display:flex;align-items:center;gap:28px;padding:18px 40px;border-bottom:1px solid var(--ln);color:var(--mu)}
+.brand{display:flex;gap:10px;align-items:center;color:var(--tx);font:600 15px var(--dis);margin-right:12px}
+.brand svg{width:22px;height:22px}
+.topnav a{position:relative;padding:4px 0}
+.topnav a.on{color:var(--tx)}
+.topnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-19px;height:2px;background:var(--ac)}
+.seg{position:relative;display:flex;gap:2px;padding:4px;border:1px solid var(--ln);border-radius:999px}
+.seg .ind{background:var(--s3)}
+.seg button{position:relative;border:0;background:none;color:var(--mu);font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:6px 12px;border-radius:999px;cursor:pointer;transition:color var(--quick);white-space:nowrap}
+.seg button[aria-pressed="true"]{color:var(--tx)}
+.seg button em{font-style:normal;color:var(--mu);margin-left:4px}
+.lbl{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.toast{position:absolute;top:76px;right:24px;z-index:20;display:flex;align-items:center;gap:14px;padding:12px 18px 12px 12px;border-radius:12px;background:var(--s2);border:1px solid var(--ln2);box-shadow:0 20px 40px -20px #000;animation:toastIn .45s var(--ebounce) both}
+.toast.out{animation:toastOut .3s var(--eso) both}
+.toast b{display:block;font-weight:500}
+.toast small{display:block;color:var(--mu);margin-top:2px}
+@keyframes toastIn{from{opacity:0;transform:translateY(-12px) scale(.96)}}
+@keyframes toastOut{to{opacity:0;transform:translateY(-8px)}}
+
+/* --- direção A: estante --- */
+.da{display:grid;grid-template-columns:360px minmax(0,1fr);min-height:0}
+.da-side{border-right:1px solid var(--ln);padding:26px 22px 20px 40px;display:flex;flex-direction:column;gap:18px;min-height:0}
+.sum .big{font:200 52px/1 var(--dis);letter-spacing:-.02em;margin:8px 0 12px}
+.sum .big span{color:var(--mu);font-size:26px}
+.mix{display:flex;height:6px;border-radius:3px;overflow:hidden;gap:2px;background:var(--s2)}
+.mix i{background:var(--c2);transition:flex-grow .7s var(--eso)}
+.mix i.rest{background:var(--s3)}
+.sum dl{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 0}
+.sum dt{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.sum dd{margin:4px 0 0;font:400 18px var(--dis)}
+.glist{list-style:none;margin:0 -10px;padding:0;overflow:auto;flex:1;display:flex;flex-direction:column;gap:2px}
+.grow{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:12px;row-gap:7px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:10px 10px;border-radius:10px;cursor:pointer;transition:background-color var(--quick)}
+.grow:hover{background:var(--s1)}
+.grow.sel{background:var(--s2)}
+.grow::before{content:"";position:absolute;left:-1px;top:12px;bottom:12px;width:2px;border-radius:2px;background:var(--ac);transform:scaleY(0);transition:transform var(--medium) var(--ebounce)}
+.grow.sel::before{transform:scaleY(1)}
+.grow .mini{position:relative;grid-row:1/3;width:44px;height:44px;border-radius:9px;overflow:hidden}
+.grow .nm{min-width:0}
+.grow .nm b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grow .nm small{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.grow .pc{font:400 15px var(--dis);display:flex;align-items:center;gap:6px}
+.grow .bar1{grid-column:2/4;height:3px}
+.da-main{overflow:auto;min-height:0;position:relative}
+.hero{position:relative;height:200px;padding:0 40px 22px;display:flex;align-items:flex-end;gap:20px}
+.hero .art{-webkit-mask:linear-gradient(#000 40%,transparent);mask:linear-gradient(#000 40%,transparent)}
+.hero .cap{position:relative;flex:1;min-width:0}
+.hero h2{font:300 36px/1.05 var(--dis);margin:6px 0 10px;letter-spacing:-.01em}
+.hero .meta{display:flex;align-items:baseline;gap:12px;color:var(--tx2)}
+.hero .meta b{font:300 30px/1 var(--dis);color:var(--tx)}
+.hero .pill{position:relative}
+.da-pbar{margin:0 40px}
+.facts{display:flex;gap:28px;padding:18px 40px 0;color:var(--tx2);font-size:13px}
+.facts span b{color:var(--tx);font-weight:500}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 40px 14px;position:sticky;top:0;background:color-mix(in oklab,var(--bg) 92%,transparent);backdrop-filter:blur(8px);z-index:2}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 40px 40px}
+.tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:14px;row-gap:10px;padding:14px;border-radius:12px;background:var(--s1);border:1px solid transparent;transition:border-color var(--quick),background-color var(--quick)}
+.tile:hover{border-color:var(--ln2)}
+.tile .tx{min-width:0}
+.tile b{display:block;font-weight:500}
+.tile .tx span{display:block;color:var(--mu);font-size:13px;margin-top:3px;line-height:1.4;transition:filter var(--slow) var(--eso)}
+.tile.lk b{color:var(--tx2)}
+.tile .mt{grid-column:1/3;display:flex;align-items:center;gap:10px;font:500 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.tile .mt .rb{flex:1;height:3px;border-radius:2px;background:var(--s3);overflow:hidden}
+.tile .mt .rb i{display:block;height:100%;background:var(--tx2);opacity:.5;transform-origin:0;transform:scaleX(var(--p,0));transition:transform .7s var(--eso)}
+.tile.rare .mt .rb i{background:var(--ac3);opacity:1}
+.tile.rare .mt .rp{color:var(--ac3)}
+.tile .secret{filter:blur(5px);user-select:none}
+.reveal{border:0;background:none;color:var(--ac2);font:500 12px var(--ui);padding:0;margin-top:4px;cursor:pointer}
+.empty{padding:40px;color:var(--mu)}
+
+/* --- direção B: diário --- */
+.db{overflow:auto;min-height:0}
+.db-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;padding:32px 40px 26px;border-bottom:1px solid var(--ln)}
+.db-hero h2{font:200 44px/1.05 var(--dis);margin:6px 0 0;letter-spacing:-.02em}
+.db-hero h2 em{font-style:normal;color:var(--ac)}
+.db-hero p{margin:10px 0 0;color:var(--tx2)}
+.heat{display:grid;grid-template-rows:repeat(7,11px);grid-auto-flow:column;grid-auto-columns:11px;gap:3px}
+.heat i{border-radius:2px;background:var(--s2)}
+.heat i[data-l="1"]{background:color-mix(in oklab,var(--ac2) 35%,var(--s2))}
+.heat i[data-l="2"]{background:color-mix(in oklab,var(--ac2) 65%,var(--s2))}
+.heat i[data-l="3"]{background:var(--ac2)}
+.heat i[data-l="r"]{background:var(--ac3)}
+.heat i{animation:fadeIn .4s var(--eso) both;animation-delay:calc(var(--i) * 4ms)}
+.heatcap{display:flex;justify-content:space-between;margin-top:8px}
+.db-body{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:40px;padding:8px 40px 40px}
+.tl h3,.db-side h3{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin:22px 0 10px}
+.tl .day{position:sticky;top:0;z-index:1;background:var(--bg);padding:16px 0 8px;font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tx2);display:flex;gap:10px}
+.tl .day em{font-style:normal;color:var(--mu)}
+.ev{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln)}
+.ev .md{--s:40px}
+.ev b{display:block;font-weight:500}
+.ev small{display:flex;align-items:center;gap:7px;color:var(--mu);margin-top:3px;font-size:13px;min-width:0}
+.ev small .gd{width:7px;height:7px;border-radius:50%;background:var(--c2);flex:none}
+.ev small span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .r{text-align:right;font:500 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mu);line-height:1.6}
+.ev.rare{border-bottom:0;margin:6px -14px;padding:14px;border-radius:12px;background:linear-gradient(100deg,color-mix(in oklab,var(--ac3) 10%,var(--s1)),var(--s1) 60%)}
+.ev.rare .md{--s:52px}
+.ev.rare .r b{color:var(--ac3);font:300 22px var(--dis);letter-spacing:0}
+.ev.lk b{color:var(--tx2)}
+.chipx{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:6px 8px 6px 12px;border-radius:999px;background:var(--s2);font-size:13px;animation:up .35s var(--eso) both}
+.chipx .gd{width:8px;height:8px;border-radius:50%;background:var(--c2)}
+.chipx button{border:0;background:var(--s3);width:22px;height:22px;border-radius:50%;cursor:pointer;display:grid;place-items:center}
+.chipx button svg{width:12px;height:12px}
+.gcard{position:relative;display:block;width:100%;text-align:left;border:1px solid var(--ln);background:var(--s1);border-radius:12px;padding:14px;margin-bottom:8px;cursor:pointer;overflow:hidden;transition:border-color var(--quick),transform var(--quick) var(--eso)}
+.gcard:hover{border-color:var(--ln2)}
+.gcard:active{transform:scale(.98)}
+.gcard.sel{border-color:var(--ac)}
+.gcard .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.gcard b{font-weight:500}
+.gcard .top span{font:400 15px var(--dis);display:flex;gap:6px;align-items:center}
+.gcard small{display:block;margin-top:8px;color:var(--mu);font-size:12.5px}
+.gcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c2)}
+
+/* ===== tela cheia ===== */
+.tv{width:1920px;height:1080px;background:var(--bg);color:var(--tx);position:relative;overflow:hidden;font-size:22px}
+.tvbar{position:absolute;inset:0 0 auto 0;height:112px;padding:0 96px;display:flex;align-items:center;gap:40px;border-bottom:1px solid var(--ln)}
+.tvbar .brand{font-size:26px;gap:14px}
+.tvbar .brand svg{width:34px;height:34px}
+.crumb{font:300 30px var(--dis);color:var(--tx2);display:flex;align-items:center;gap:18px}
+.crumb b{font-weight:300;color:var(--tx)}
+.gsw{display:flex;align-items:center;gap:22px;margin-left:30px;font:500 22px var(--ui);color:var(--mu)}
+.gsw .cur{color:var(--tx);position:relative;padding:10px 0;min-width:0}
+.gsw .cur::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;background:var(--ac)}
+.gsw .nb{max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.6}
+.tvclock{margin-left:auto;font:500 20px var(--mono);color:var(--mu)}
+.tvbody{position:absolute;top:112px;bottom:84px;left:0;right:0;display:grid;grid-template-columns:640px minmax(0,1fr)}
+.tvleft{border-right:1px solid var(--ln);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.tvright{position:relative;overflow:hidden;padding:40px 96px 0 64px;display:flex;flex-direction:column}
+.slR{animation:slR .45s var(--eso) both}.slL{animation:slL .45s var(--eso) both}
+@keyframes slR{from{opacity:0;transform:translateX(70px)}}
+@keyframes slL{from{opacity:0;transform:translateX(-70px)}}
+/* visão geral */
+.ov-sum{padding:56px 64px 0 96px}
+.ov-sum .big{font:200 150px/0.9 var(--dis);letter-spacing:-.04em;margin:20px 0 6px}
+.ov-sum .big span{font-size:56px;color:var(--mu);letter-spacing:-.01em}
+.ov-sum p{color:var(--tx2);margin:0 0 28px}
+.ov-sum .mix{height:10px;border-radius:5px;gap:3px}
+.ov-sum dl{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:44px 0 0}
+.ov-sum dt{font:500 15px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.ov-sum dd{margin:8px 0 0;font:300 44px var(--dis)}
+.ov-last{margin:auto 64px 40px 96px;display:flex;gap:22px;align-items:center;padding:22px;border-radius:16px;background:var(--s1)}
+.ov-last .md{--s:76px}
+.ov-last b{display:block;font-weight:500;font-size:24px;margin-top:6px}
+.ov-last small{display:block;color:var(--mu);font-size:18px;margin-top:4px}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+.ovc{border-radius:16px;overflow:hidden;background:var(--s1);transition:transform var(--medium) var(--eso),background-color var(--fast);cursor:pointer}
+.ovc.f{transform:scale(1.035);background:var(--s2)}
+.ovc .cv{position:relative;height:200px}
+.ovc .cv h4{position:absolute;left:24px;right:24px;bottom:18px;margin:0;font:400 30px/1.1 var(--dis);text-shadow:0 2px 12px rgba(0,0,0,.5)}
+.ovc .cv .star{position:absolute;right:20px;top:18px;width:34px;height:34px}
+.ovc .ft{padding:20px 24px 24px}
+.ovc .ft .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.ovc .ft .row b{font:300 36px var(--dis)}
+.ovc .ft .row span{font:500 17px var(--mono);color:var(--mu);letter-spacing:.06em}
+.ovc .bar1{height:6px;border-radius:3px}
+/* jogo */
+.gl-art{position:relative;height:300px;flex:none}
+.gl-art .art{-webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent)}
+.gl-art .cap{position:absolute;left:96px;right:64px;bottom:10px}
+.gl-art h2{margin:10px 0 0;font:300 54px/1.02 var(--dis);letter-spacing:-.02em}
+.gl-stats{padding:22px 64px 0 96px}
+.gl-stats .row{display:flex;align-items:baseline;gap:18px;margin-bottom:18px}
+.gl-stats .row b{font:200 84px/1 var(--dis);letter-spacing:-.03em}
+.gl-stats .row span{color:var(--tx2)}
+.gl-stats .row .star{width:40px;height:40px;align-self:center}
+.gl-stats .bar1{height:6px;border-radius:3px}
+.det{margin:auto 64px 40px 96px;padding:28px;border-radius:18px;background:var(--s1);min-height:290px;display:flex;flex-direction:column}
+.det .hd{display:flex;gap:24px;align-items:center}
+.det .md{--s:96px}
+.det h3{margin:0;font:400 32px/1.15 var(--dis)}
+.det .st{font:500 15px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-top:8px}
+.det .st.ok{color:var(--ac2)}
+.det p{margin:22px 0 0;color:var(--tx2);font-size:22px;line-height:1.45;transition:filter var(--slow) var(--eso)}
+.det p.secret{filter:blur(8px)}
+.det .rr{margin-top:auto;padding-top:22px;display:flex;align-items:center;gap:16px;font:500 16px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.det .rr .rb{flex:1;height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
+.det .rr .rb i{display:block;height:100%;background:var(--tx2);transform-origin:0;transform:scaleX(var(--p,0));transition:transform .6s var(--eso)}
+.det.rare .rr .rb i{background:var(--ac3)}
+.det.rare .rr b{color:var(--ac3)}
+.det.swap{animation:detIn .35s var(--eso) both}
+@keyframes detIn{from{opacity:.2;transform:translateY(8px)}}
+.tvtools{display:flex;align-items:center;gap:16px;margin-bottom:30px;flex:none}
+.tchip{display:inline-flex;align-items:center;height:52px;padding:0 24px;border-radius:999px;border:1.5px solid var(--ln2);color:var(--tx2);font:500 20px var(--ui);transition:background-color var(--fast),color var(--fast),border-color var(--fast)}
+.tchip.on{background:var(--tx);border-color:var(--tx);color:#0b0d10}
+.tchip em{font-style:normal;margin-left:10px;opacity:.6;font-family:var(--mono);font-size:16px}
+.tvtools .sp{flex:1}
+.tvtools .sort{display:flex;align-items:center;gap:14px;color:var(--tx2);font-size:20px}
+.tgwin{position:relative;flex:1;min-height:0;overflow:hidden;margin:0 -20px;padding:0 20px}
+.tgtrack{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding:8px 0 40px;transition:transform var(--medium) var(--eso)}
+.tt{height:236px;border-radius:16px;background:var(--s1);padding:24px;display:flex;flex-direction:column;transition:transform var(--medium) var(--eso),background-color var(--fast);cursor:pointer}
+.tt.f{transform:scale(1.045);background:var(--s2)}
+.tt .md{--s:72px}
+.tt b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500;font-size:22px;line-height:1.25;margin-top:18px}
+.tt.lk b{color:var(--tx2)}
+.tt small{margin-top:auto;font:500 15px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.tt.rare small{color:var(--ac3)}
+.tvempty{color:var(--mu);font-size:24px;padding:40px 0}
+.gl{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;font:700 17px var(--ui);color:#0b0d10;background:#cfd6df;flex:none}
+.gl svg{width:20px;height:20px;fill:none;stroke:#0b0d10;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.gl.w{width:auto;min-width:56px;padding:0 12px;border-radius:999px;background:var(--s3);color:var(--tx2);font-size:14px}
+.gl.w svg{stroke:var(--tx2)}
+.hints{position:absolute;left:0;right:0;bottom:0;height:84px;padding:0 96px;display:flex;align-items:center;gap:40px;border-top:1px solid var(--ln);font:500 20px var(--ui);color:var(--tx2);z-index:60;background:var(--bg)}
+.hints span.h{display:flex;align-items:center;gap:12px;cursor:pointer;transition:opacity var(--quick)}
+.hints span.h:active{opacity:.6}
+.hints .grow2{flex:1}
+.tvring{position:absolute;left:0;top:0;z-index:30;pointer-events:none;border:3px solid var(--ac);border-radius:20px;transition:transform var(--medium) var(--eso),width var(--medium) var(--eso),height var(--medium) var(--eso),opacity var(--fast);animation:breathe 2.6s ease-in-out infinite}
+.tvring.press{animation:press .25s var(--eso)}
+@keyframes breathe{50%{border-color:color-mix(in oklab,var(--ac) 65%,#fff)}}
+@keyframes press{50%{scale:.96}}
+.tv .toast{top:132px;right:96px;padding:18px 26px 18px 18px;gap:20px;border-radius:16px}
+.tv .toast .md{--s:64px}
+.tv .toast b{font-size:24px}.tv .toast small{font-size:18px}
+/* entradas (menu e página do jogo) */
+.tvov{position:absolute;inset:0;z-index:40}
+.tvov .dim{position:absolute;inset:0;background:rgb(6 10 15 / .74);animation:fadeIn .4s var(--eso) both}
+.tvov.out{animation:ovOut .35s var(--eso) both}
+@keyframes ovOut{to{opacity:0}}
+.drawer{position:absolute;left:0;top:0;bottom:84px;width:620px;background:var(--s2);border-right:1px solid var(--ln);padding:64px 72px;animation:slL .4s var(--eso) both}
+.drawer .brand{font-size:30px;margin-bottom:40px}
+.drawer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.drawer li{font:400 30px var(--dis);padding:16px 24px;border-radius:14px;color:var(--tx2);display:flex;align-items:center;gap:16px;transition:background-color var(--fast),color var(--fast)}
+.drawer li.f{background:var(--s3);color:var(--tx)}
+.drawer li .new{font:500 13px var(--mono);letter-spacing:.1em;color:#0b0d10;background:var(--ac);border-radius:999px;padding:4px 10px}
+.gpage{position:absolute;inset:0 0 84px 0;background:var(--bg);animation:fadeIn .3s both}
+.gpage .gh{position:relative;height:420px}
+.gpage .gh .art{-webkit-mask:linear-gradient(#000 50%,transparent);mask:linear-gradient(#000 50%,transparent)}
+.gpage .gh h2{position:absolute;left:96px;bottom:40px;margin:0;font:200 84px/1 var(--dis);letter-spacing:-.03em}
+.gpage .blk{padding:0 96px}
+.gpage .blk h3{display:flex;gap:18px;align-items:baseline;font:300 34px var(--dis);margin:0 0 24px}
+.gpage .blk h3 small{font:500 18px var(--mono);color:var(--mu)}
+.gpage .strip{display:flex;gap:22px}
+.gpage .strip .tt{width:250px;flex:none}
+.gpage .strip .all{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:var(--tx)}
+.gpage .strip .all b{margin:0;text-align:center}
+.gpage .strip .all svg{width:40px;height:40px;stroke:var(--ac)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="intro">
+    <h1>Conquistas do Prisma Launcher</h1>
+    <p>Duas direções para a aba Conquistas da janela e uma tela nova para a tela cheia. Os dados são de exemplo: seis jogos, um com 100%, um quase vazio, um sem nenhuma, conquistas raras e secretas. Na tela cheia, o teclado faz o papel do controle.</p>
+  </header>
+  <div class="bar">
+    <div class="tabs" role="tablist" id="vtabs">
+      <span class="ind"></span>
+      <button role="tab" aria-selected="true" data-v="a">Janela · A Estante</button>
+      <button role="tab" aria-selected="false" data-v="b">Janela · B Diário</button>
+      <button role="tab" aria-selected="false" data-v="tv">Tela cheia</button>
+    </div>
+    <div class="sims" id="sims-desk">
+      <button class="sim" data-s="unlock">Simular desbloqueio</button>
+      <button class="sim" data-s="undo" disabled>Desfazer</button>
+    </div>
+    <div class="sims" id="sims-tv" hidden>
+      <button class="sim" data-s="menu">Abrir pelo menu</button>
+      <button class="sim" data-s="page">Abrir pela página do jogo</button>
+      <button class="sim" data-s="unlock">Simular desbloqueio</button>
+      <span style="width:8px"></span>
+      <button class="sim" data-pad="xbox" aria-pressed="true">Xbox</button>
+      <button class="sim" data-pad="ps" aria-pressed="false">PlayStation</button>
+      <button class="sim" data-pad="nin" aria-pressed="false">Nintendo</button>
+    </div>
+  </div>
+
+  <div class="frame" id="f-desk" style="aspect-ratio:1280/800">
+    <div class="scaled app" data-w="1280" id="app">
+      <nav class="topnav">
+        <span class="brand"><svg class="i" viewBox="0 0 24 24"><path d="M12 2.5l8.5 5v9L12 21.5l-8.5-5v-9z"/><path d="M12 2.5v19M3.5 7.5l17 9M20.5 7.5l-17 9" opacity=".5"/></svg>Prisma</span>
+        <a>Biblioteca</a><a>Coleções</a><a>Capturas</a><a class="on">Conquistas</a><a>Amigos</a>
+      </nav>
+      <div id="desk" style="display:grid;min-height:0"></div>
+    </div>
+  </div>
+
+  <div class="frame" id="f-tv" style="aspect-ratio:1920/1080" hidden>
+    <div class="scaled tv" data-w="1920" id="tv">
+      <div class="tvbar" id="tvbar"></div>
+      <div class="tvbody" id="tvbody"></div>
+      <div class="hints" id="hints"></div>
+      <div class="tvring" id="tvring"></div>
+    </div>
+  </div>
+
+  <section class="notes" id="n-a">
+    <div><b>A · Estante</b><p>Tudo numa tela só: os jogos à esquerda, as conquistas do escolhido à direita, sem o “abrir e voltar” de hoje. O topo da esquerda soma a coleção e a faixa colorida mostra quanto cada jogo pesa nela.</p></div>
+    <div><b>Raridade à vista</b><p>Cada conquista tem uma barrinha com a porcentagem global. Abaixo de 10% ela fica amarela e o ícone ganha anel. As secretas ficam borradas até clicar em Revelar.</p></div>
+    <div><b>Filtros e ordem</b><p>Todas, Desbloqueadas, Bloqueadas e Raras, com contagem. Ordem por Recentes, Raridade ou Nome. O 100% ganha a estrela e o dia em que fechou.</p></div>
+  </section>
+  <section class="notes" id="n-b" hidden>
+    <div><b>B · Diário</b><p>As conquistas contam a história do que você jogou: uma linha do tempo por dia, com o calendário das últimas 16 semanas no topo (amarelo é dia com rara).</p></div>
+    <div><b>Seus jogos ao lado</b><p>Ordenados por quem está mais perto do 100%. Clicar num jogo filtra o diário e mostra no topo o que falta, das mais fáceis para as mais difíceis.</p></div>
+    <div><b>Raras ganham destaque</b><p>Uma rara vira um cartão maior com a porcentagem grande. As comuns ficam em linha simples, para o diário não pesar.</p></div>
+  </section>
+  <section class="notes" id="n-tv" hidden>
+    <div><b>De onde abre</b><p>Dos dois lugares. No menu (Menu), um item novo Conquistas abre a visão geral. Na página do jogo, a faixa de conquistas ganha um último cartão Ver todas, que abre direto nesse jogo; aí o B volta para a página.</p></div>
+    <div><b>Controle</b><p>Direcional move o foco, <kbd>A</kbd> abre o jogo ou revela uma secreta, <kbd>B</kbd> volta, <kbd>Y</kbd> troca o filtro, <kbd>X</kbd> a ordem, <kbd>LB</kbd> <kbd>RB</kbd> trocam de jogo. No teclado: setas, <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Y</kbd>, <kbd>X</kbd>, <kbd>Q</kbd> e <kbd>E</kbd>. Os glifos seguem o controle escolhido acima.</p></div>
+    <div><b>Detalhe sempre aberto</b><p>Na TV não há passar o mouse por cima: o painel da esquerda mostra a descrição, a data e a raridade da conquista em foco, e muda junto com ele.</p></div>
+  </section>
+</div>
+
+<script>
+// ---------- utilidades ----------
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ICONS = {
+  star:'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z',
+  sword:'M20 4l-9 9M20 4h-5M20 4v5M11 13l-3 3M5.5 13.5l5 5M4 20l2.5-2.5',
+  key:'M15 4a5 5 0 1 1-3.6 8.5L4 20v-3h3v-3h3l1.4-1.4A5 5 0 0 1 15 4z',
+  flame:'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1.5 1 2 2 2 3 1-2 1-4 1-6z',
+  eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  crown:'M3 8l4 4 5-7 5 7 4-4-2 11H5z',
+  wave:'M2 10c3-4 5-4 8 0s5 4 8 0 3-2 4-1M2 16c3-4 5-4 8 0s5 4 8 0 3-2 4-1',
+  leaf:'M5 19C5 9 11 4 20 4c0 9-5 15-15 15zM5 19l8-8',
+  bolt:'M13 2L4 14h7l-1 8 9-12h-7z',
+  skull:'M12 3a8 8 0 0 0-5 14v3h10v-3a8 8 0 0 0-5-14zM9 12h.01M15 12h.01',
+  compass:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z',
+  gem:'M6 3h12l4 6-10 12L2 9zM2 9h20M9 3l3 18 3-18',
+  book:'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5',
+  heart:'M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z',
+  flag:'M5 21V4M5 4h12l-2 4 2 4H5',
+  moon:'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z',
+  x:'M6 6l12 12M18 6L6 18', grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+};
+const ico = n => `<svg class="i" viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
+const STAR = `<span class="star"><svg viewBox="0 0 24 24"><path d="${ICONS.star}"/></svg></span>`;
+const pc = v => v.toFixed(1).replace('.', ',') + '%';
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+// relógio do mock: segunda, 16 nov. 2026, 21:30
+const NOW = Date.UTC(2026, 10, 16, 21, 30) / 1000;
+const DAY = 86400;
+const MES = ['jan.','fev.','mar.','abr.','mai.','jun.','jul.','ago.','set.','out.','nov.','dez.'];
+const SEM = ['dom','seg','ter','qua','qui','sex','sáb'];
+const dayIdx = t => Math.floor(t / DAY);
+const fdate = t => { const d = new Date(t * 1000); return `${d.getUTCDate()} ${MES[d.getUTCMonth()]}`; };
+const frel = t => { const n = dayIdx(NOW) - dayIdx(t); return n === 0 ? 'hoje' : n === 1 ? 'ontem' : n < 7 ? `há ${n} dias` : fdate(t); };
+const fhour = t => { const d = new Date(t * 1000); return `${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`; };
+function fday(t) { const n = dayIdx(NOW) - dayIdx(t), d = new Date(t * 1000); return [n === 0 ? 'Hoje' : n === 1 ? 'Ontem' : SEM[d.getUTCDay()], fdate(t)]; }
+
+// ---------- dados de exemplo ----------
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const ROM = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'];
+function game(seed, id, name, src, c1, c2, total, unl, span, named, series) {
+  const r = rng(seed), ach = named.map(([n, d, ic, rar, fl = '']) => ({ n, d, ic, r: rar, h: fl.includes('h'), force: fl.includes('l') ? 'l' : fl.includes('u') ? 'u' : '' }));
+  for (let k = 1; ach.length < total; k++) ach.push({ n: `${series[0]} ${ROM[k - 1] || k}`, d: series[1].replace('#', k), ic: series[2], r: Math.round((6 + r() * 70) * 10) / 10, h: false, force: '' });
+  const order = [...ach].sort((a, b) => (a.force === 'u' ? -1 : a.force === 'l' ? 1 : 0) - (b.force === 'u' ? -1 : b.force === 'l' ? 1 : 0) || b.r - a.r);
+  const got = order.slice(0, unl).sort((a, b) => b.r - a.r);
+  got.forEach((a, i) => { const f = got.length > 1 ? i / (got.length - 1) : 1; a.t = Math.round(NOW - (span[0] - (span[0] - span[1]) * f) * DAY - r() * 6 * 3600 - 2400); });
+  ach.forEach((a, i) => { a.t = a.t || null; a.id = id + i; a.rev = false; });
+  return { id, name, src, c1, c2, ach };
+}
+const GAMES = [
+  game(11, 'farol', 'Pequeno Farol', 'Steam', '#0f3d55', '#f2c14e', 12, 11, [9, 0], [
+    ['Luz acesa', 'Acenda o farol na primeira noite.', 'flame', 88.1],
+    ['Correio da costa', 'Entregue 10 cartas aos vizinhos.', 'book', 61.4],
+    ['Maré baixa', 'Ache a caverna que só abre na maré baixa.', 'wave', 34.0],
+    ['Gaivota amiga', 'Alimente a mesma gaivota por 7 dias.', 'heart', 22.7],
+    ['Inverno inteiro', 'Sobreviva à tempestade de inverno.', 'moon', 17.9],
+    ['Pescador de domingo', 'Pesque todas as espécies da baía.', 'leaf', 9.4],
+    ['Faroleira', 'Termine a história.', 'star', 44.6],
+    ['O farol responde', 'Responda ao sinal que vem do mar, na última noite.', 'eye', 3.1, 'hl'],
+  ], ['Concha rara', 'Encontre a concha rara nº #.', 'gem']),
+  game(22, 'lanterna', 'Lanterna Funda', 'GOG', '#2a1d4a', '#ff8a4c', 24, 24, [40, 13], [
+    ['Primeira chama', 'Acenda a lanterna pela primeira vez.', 'flame', 92.4],
+    ['Sem olhar para trás', 'Atravesse a ponte sem virar a câmera.', 'eye', 41.2],
+    ['Guardião do poço', 'Derrote o guardião do poço.', 'sword', 63.0],
+    ['Coração de cera', 'Termine o capítulo 3 sem apagar a lanterna.', 'heart', 12.8],
+    ['Mapa inteiro', 'Revele todas as salas das Galerias.', 'compass', 8.7],
+    ['O que dorme embaixo', 'Encontre o segundo final, sob o lago.', 'moon', 1.9, 'h'],
+    ['Mãos vazias', 'Termine o jogo sem usar consumíveis.', 'gem', 0.8],
+    ['Fim da noite', 'Termine a história.', 'star', 38.5],
+  ], ['Página perdida', 'Encontre a página # do diário.', 'book']),
+  game(33, 'mares', 'Marés de Cobre', 'Steam', '#3a1f14', '#e0773a', 30, 26, [30, 1], [
+    ['Batismo de cobre', 'Conclua o tutorial do estaleiro.', 'wave', 95.0],
+    ['Casco firme', 'Repare um navio inteiro.', 'key', 70.2],
+    ['Contrabandista', 'Venda carga sem ser revistado 5 vezes.', 'flag', 31.0],
+    ['Capitão sem frota', 'Vença uma batalha só com o navio inicial.', 'sword', 6.3, 'u'],
+    ['Tempestade perfeita', 'Navegue através de 3 tempestades seguidas.', 'bolt', 4.8, 'u'],
+    ['Rota do ferro', 'Complete todas as rotas comerciais do norte.', 'compass', 15.6],
+    ['Lenda do porto', 'Chegue à fama máxima em Vila Baixa.', 'crown', 2.2, 'u'],
+    ['Afundado', 'Perca o navio e recupere toda a carga.', 'skull', 11.9, 'hu'],
+    ['Âncora de ouro', 'Termine a campanha no difícil.', 'gem', 1.1, 'l'],
+    ['Maré que não volta', 'Encontre o navio fantasma.', 'moon', 0.9, 'hl'],
+  ], ['Porto descoberto', 'Ancore no porto nº # pela primeira vez.', 'flag']),
+  game(44, 'hexa', 'Hexacorte', 'Epic', '#10261f', '#2fb8a6', 40, 18, [60, 5], [
+    ['Primeiro corte', 'Derrote 10 inimigos.', 'sword', 90.3],
+    ['Seis lados', 'Desbloqueie todas as armas hexagonais.', 'gem', 27.5],
+    ['Sem dano', 'Vença um chefe sem tomar dano.', 'heart', 5.2, 'u'],
+    ['Velocista', 'Termine a fase 1 em menos de 4 minutos.', 'bolt', 9.9, 'u'],
+    ['Arquiteto', 'Monte uma base com 20 módulos.', 'key', 19.0],
+    ['Eco do núcleo', 'Ouça a gravação escondida no núcleo.', 'eye', 0.6, 'hl'],
+    ['Corte final', 'Termine o modo história.', 'star', 21.3],
+  ], ['Desafio', 'Complete o desafio da semana #.', 'bolt']),
+  game(55, 'rua', 'Rua Quieta', 'Steam', '#1c1f2b', '#8aa0ff', 64, 2, [3, 2], [
+    ['Mudança', 'Desfaça a primeira caixa.', 'key', 97.0],
+    ['Vizinho novo', 'Converse com todos da rua.', 'heart', 82.0],
+    ['Tudo no lugar', 'Organize a casa inteira.', 'star', 3.4],
+    ['Quarto de hóspedes', 'Arrume o quarto que ninguém usa.', 'moon', 1.4, 'h'],
+  ], ['Objeto guardado', 'Guarde o objeto nº # no lugar certo.', 'leaf']),
+  game(66, 'ceu', 'Céu de Ferrugem', 'GOG', '#2b1a1a', '#c94b4b', 25, 0, [0, 0], [
+    ['Decolagem', 'Saia do hangar pela primeira vez.', 'bolt', 71.0],
+    ['Casco remendado', 'Conserte a nave com peças achadas.', 'key', 33.0],
+  ], ['Peça recuperada', 'Recupere a peça # da nave.', 'gem']),
+];
+const unl = g => g.ach.filter(a => a.t).length;
+const ratio = g => unl(g) / g.ach.length;
+const isRare = a => a.r < 10;
+const last = g => Math.max(0, ...g.ach.map(a => a.t || 0));
+const shown = a => !(a.h && !a.t && !a.rev);
+function totals() {
+  const all = GAMES.flatMap(g => g.ach);
+  return { u: all.filter(a => a.t).length, n: all.length, done: GAMES.filter(g => unl(g) === g.ach.length).length, rare: all.filter(a => a.t && isRare(a)).length, avg: Math.round(GAMES.reduce((s, g) => s + ratio(g), 0) / GAMES.length * 100) };
+}
+const gvars = g => `--c1:${g.c1};--c2:${g.c2}`;
+function medal(a, g, extra = '') {
+  const cls = ['md', extra];
+  if (!a.t) cls.push('lk'); else if (isRare(a)) cls.push('rare');
+  if (!shown(a)) return `<span class="${cls.join(' ')} q" style="${gvars(g)}">?</span>`;
+  return `<span class="${cls.join(' ')}" style="${gvars(g)}">${ico(a.ic)}</span>`;
+}
+const FILTERS = [['all', 'Todas', () => true], ['u', 'Desbloqueadas', a => a.t], ['l', 'Bloqueadas', a => !a.t], ['r', 'Raras', isRare]];
+const SORTS = [['recent', 'Recentes'], ['rare', 'Raridade'], ['name', 'Nome']];
+function sorted(list, s) {
+  const by = { recent: (a, b) => (b.t || 0) - (a.t || 0) || b.r - a.r, rare: (a, b) => a.r - b.r, name: (a, b) => a.n.localeCompare(b.n) }[s];
+  return [...list].sort(by);
+}
+// barras e números animam a partir do zero depois de entrar na tela
+function grow(root) { requestAnimationFrame(() => requestAnimationFrame(() => $$('[data-p]', root).forEach(e => e.style.setProperty('--p', e.dataset.p)))); }
+function countUp(el, to, fmt = v => v, ms = 700) {
+  const from = +(el.dataset.v || 0), t0 = performance.now(); el.dataset.v = to;
+  (function step(t) { const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) ** 3; el.textContent = fmt(Math.round(from + (to - from) * e)); if (k < 1) requestAnimationFrame(step); })(t0);
+}
+function moveInd(box) { const ind = $('.ind', box), on = $('[aria-pressed="true"],[aria-selected="true"]', box); if (ind && on) { ind.style.left = on.offsetLeft + 'px'; ind.style.width = on.offsetWidth + 'px'; } }
+function seg(name, items, cur) { return `<div class="seg" data-seg="${name}"><span class="ind"></span>${items.map(([k, l, c]) => `<button type="button" data-k="${k}" aria-pressed="${k === cur}">${l}${c !== undefined ? `<em>${c}</em>` : ''}</button>`).join('')}</div>`; }
+
+// ---------- janela · A Estante ----------
+const A = { g: 'mares', gf: 'all', f: 'all', s: 'recent' };
+const GF = [['all', 'Todos', () => true], ['p', 'Andando', g => unl(g) > 0 && unl(g) < g.ach.length], ['d', '100%', g => unl(g) === g.ach.length], ['z', 'Zerados', g => unl(g) === 0]];
+function renderA() {
+  const T = totals();
+  $('#desk').innerHTML = `<div class="da"><aside class="da-side">
+      <div class="sum"><span class="lbl">Sua coleção</span>
+        <div class="big"><b data-num="${T.u}">0</b><span> / ${T.n}</span></div>
+        <div class="mix">${GAMES.map(g => `<i style="flex-grow:${unl(g)};${gvars(g)}"></i>`).join('')}<i class="rest" style="flex-grow:${T.n - T.u}"></i></div>
+        <dl><div><dt>Jogos</dt><dd>${GAMES.length}</dd></div><div><dt>100%</dt><dd>${T.done}</dd></div><div><dt>Média</dt><dd>${T.avg}%</dd></div><div><dt>Raras</dt><dd class="rare-t">${T.rare}</dd></div></dl>
+      </div>
+      ${seg('gf', GF.map(([k, l, fn]) => [k, l, GAMES.filter(fn).length]), A.gf)}
+      <ul class="glist" id="glist"></ul>
+    </aside><section class="da-main" id="amain"></section></div>`;
+  countUp($('[data-num]'), T.u);
+  renderAList(); renderADetail();
+  moveInd($('[data-seg="gf"]'));
+}
+function renderAList() {
+  const fn = GF.find(f => f[0] === A.gf)[2];
+  const list = GAMES.filter(fn).sort((a, b) => ratio(b) - ratio(a) || a.name.localeCompare(b.name));
+  $('#glist').innerHTML = list.map((g, i) => { const d = unl(g) === g.ach.length; return `<li style="--i:${i}"><button class="grow${g.id === A.g ? ' sel' : ''}" data-g="${g.id}" style="${gvars(g)}">
+    <span class="mini"><span class="art"></span></span>
+    <span class="nm"><b>${g.name}</b><small>${unl(g)}/${g.ach.length} · ${g.src}</small></span>
+    <span class="pc">${d ? STAR : ''}${Math.round(ratio(g) * 100)}%</span>
+    <span class="bar1${d ? ' done' : ''}"><i data-p="${ratio(g)}"></i></span></button></li>`; }).join('');
+  $('#glist').classList.add('stg'); grow($('#glist'));
+}
+function renderADetail() {
+  const g = GAMES.find(x => x.id === A.g), u = unl(g), n = g.ach.length, d = u === n;
+  const rarest = g.ach.filter(a => a.t).sort((a, b) => a.r - b.r)[0];
+  const ff = FILTERS.find(f => f[0] === A.f)[2];
+  const list = sorted(g.ach.filter(ff), A.s);
+  $('#amain').innerHTML = `<div class="hero" style="${gvars(g)}"><span class="art"></span>
+      <div class="cap"><span class="lbl">${g.src}${u ? ' · última ' + frel(last(g)) : ''}</span><h2>${g.name}</h2>
+        <div class="meta"><b data-num="${Math.round(u / n * 100)}">0</b>%<span>${u} de ${n}</span>${d ? STAR + `<span>completo em ${fdate(last(g))}</span>` : ''}</div></div>
+      <button class="pill" type="button">Abrir jogo</button></div>
+    <div class="da-pbar"><span class="bar1${d ? ' done' : ''}"><i data-p="${u / n}"></i></span></div>
+    <div class="facts">${rarest ? `<span>Mais rara: <b>${rarest.n}</b> · <span class="rare-t">${pc(rarest.r)}</span></span>` : '<span>Nenhuma desbloqueada ainda</span>'}
+      <span>Secretas: <b>${g.ach.filter(a => a.h).length}</b></span><span>Faltam: <b>${n - u}</b></span></div>
+    <div class="tools">${seg('f', FILTERS.map(([k, l, fn]) => [k, l, g.ach.filter(fn).length]), A.f)}${seg('s', SORTS, A.s)}</div>
+    <div class="tiles stg">${list.length ? list.map((a, i) => tileA(a, g, i)).join('') : '<p class="empty">Nada neste filtro.</p>'}</div>`;
+  countUp($('#amain [data-num]'), Math.round(u / n * 100));
+  grow($('#amain')); $$('#amain .seg').forEach(moveInd);
+}
+function tileA(a, g, i) {
+  const sec = !shown(a);
+  return `<div class="tile${a.t ? '' : ' lk'}${isRare(a) ? ' rare' : ''}" style="--i:${i}">${medal(a, g)}
+    <div class="tx"><b>${sec ? 'Conquista secreta' : a.n}</b><span class="${sec ? 'secret' : ''}">${sec ? 'Descrição escondida para não estragar a surpresa.' : a.d}</span>${sec ? `<button class="reveal" data-rev="${a.id}">Revelar</button>` : ''}</div>
+    <div class="mt"><span>${a.t ? frel(a.t) : 'Bloqueada'}</span><span class="rb"><i data-p="${Math.max(a.r / 100, .02)}"></i></span><span class="rp">${pc(a.r)}</span></div></div>`;
+}
+
+// ---------- janela · B Diário ----------
+const B = { g: null };
+function renderB() {
+  const T = totals(), weeks = 16, today = dayIdx(NOW);
+  const per = {}, rareDay = {};
+  GAMES.forEach(g => g.ach.forEach(a => { if (a.t) { const k = dayIdx(a.t); per[k] = (per[k] || 0) + 1; if (isRare(a)) rareDay[k] = 1; } }));
+  const first = today - weeks * 7 + 1 - ((new Date((today - weeks * 7 + 1) * DAY * 1000).getUTCDay()));
+  let cells = '';
+  for (let k = first, i = 0; k <= today; k++, i++) { const c = per[k] || 0; cells += `<i style="--i:${i}" data-l="${rareDay[k] ? 'r' : c === 0 ? 0 : c < 2 ? 1 : c < 4 ? 2 : 3}" title="${fdate(k * DAY)}: ${c}"></i>`; }
+  const g = B.g && GAMES.find(x => x.id === B.g);
+  const evs = (g ? g.ach.map(a => [a, g]) : GAMES.flatMap(x => x.ach.map(a => [a, x]))).filter(([a]) => a.t).sort((x, y) => y[0].t - x[0].t);
+  let tl = '', lastDay = null, i = 0;
+  if (g) {
+    const miss = g.ach.filter(a => !a.t).sort((a, b) => b.r - a.r);
+    tl += `<div class="chipx" style="${gvars(g)}"><span class="gd"></span>Só ${g.name}<button data-clear aria-label="Mostrar todos">${ico('x')}</button></div>`;
+    if (miss.length) tl += `<h3>Faltam ${miss.length} · das mais fáceis às mais difíceis</h3><div class="stg">${miss.slice(0, 6).map(a => ev(a, g, i++)).join('')}</div>${miss.length > 6 ? `<h3 style="margin-top:10px">+ ${miss.length - 6} bloqueadas</h3>` : ''}`;
+    else tl += `<h3>Nada faltando · ${STAR}</h3>`;
+  }
+  tl += '<div class="stg">';
+  evs.forEach(([a, x]) => { const k = dayIdx(a.t); if (k !== lastDay) { const [w, d] = fday(a.t); tl += `<div class="day" style="--i:${i++}">${w}<em>${d}</em></div>`; lastDay = k; } tl += ev(a, x, i++); });
+  tl += evs.length ? '</div>' : '</div><p class="empty" style="padding:20px 0">Nenhuma conquista desbloqueada neste jogo ainda.</p>';
+  const going = GAMES.filter(x => unl(x) < x.ach.length).sort((a, b) => ratio(b) - ratio(a));
+  const done = GAMES.filter(x => unl(x) === x.ach.length);
+  const card = (x, k) => `<button class="gcard${x.id === B.g ? ' sel' : ''}" data-bg="${x.id}" style="${gvars(x)};--i:${k}"><div class="top"><b>${x.name}</b><span>${unl(x) === x.ach.length ? STAR : ''}${Math.round(ratio(x) * 100)}%</span></div><span class="bar1${unl(x) === x.ach.length ? ' done' : ''}"><i data-p="${ratio(x)}"></i></span><small>${unl(x) === x.ach.length ? `Completo em ${fdate(last(x))}` : unl(x) === 0 ? `${x.ach.length} para começar` : `Faltam ${x.ach.length - unl(x)} de ${x.ach.length}`}</small></button>`;
+  $('#desk').innerHTML = `<div class="db" id="dbs"><div class="db-hero"><div><span class="lbl">Diário de conquistas</span>
+      <h2><b style="font-weight:200" data-num="${T.u}">0</b> conquistas, <em>${T.rare} raras</em></h2>
+      <p>${T.done} jogo com 100% · média de ${T.avg}% em ${GAMES.length} jogos · última ${frel(Math.max(...GAMES.map(last)))}</p></div>
+      <div><div class="heat">${cells}</div><div class="heatcap"><span class="lbl">16 semanas</span><span class="lbl">hoje</span></div></div></div>
+    <div class="db-body"><div class="tl">${tl}</div>
+      <aside class="db-side"><h3>Mais perto do 100%</h3><div class="stg">${going.map(card).join('')}</div>${done.length ? `<h3>Completos</h3><div class="stg">${done.map(card).join('')}</div>` : ''}</aside></div></div>`;
+  countUp($('[data-num]'), T.u); grow($('#desk'));
+}
+function ev(a, g, i) {
+  const sec = !shown(a);
+  return `<div class="ev${isRare(a) ? ' rare' : ''}${a.t ? '' : ' lk'}" style="--i:${i}">${medal(a, g)}
+    <div style="min-width:0"><b>${sec ? 'Conquista secreta' : a.n}${a.h && a.t ? ' <span class="lbl" style="margin-left:6px">secreta</span>' : ''}</b><small style="${gvars(g)}"><span class="gd"></span><span>${g.name} · ${sec ? 'descrição escondida' : a.d}</span></small></div>
+    <div class="r">${isRare(a) && a.t ? `<b>${pc(a.r)}</b><br>rara · ${fhour(a.t)}` : `${pc(a.r)}<br>${a.t ? fhour(a.t) : 'bloqueada'}`}</div></div>`;
+}
+
+// ---------- tela cheia ----------
+const GLY = {
+  xbox: { a: ['A', '#7ac74f'], b: ['B', '#ff5a4f'], x: ['X', '#4aa3ff'], y: ['Y', '#ffc83d'], lb: ['LB'], rb: ['RB'], menu: ['☰'] },
+  ps: { a: ['M5 5l10 10M15 5 5 15', '#8fb4ff', 1], b: ['M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z', '#ff7a7a', 1], x: ['M4.5 4.5h11v11h-11z', '#f08ad8', 1], y: ['M10 4 16.5 15h-13z', '#4fd1a5', 1], lb: ['L1'], rb: ['R1'], menu: ['Options'] },
+  nin: { a: ['A'], b: ['B'], x: ['Y'], y: ['X'], lb: ['L'], rb: ['R'], menu: ['+'] },
+};
+function glyph(k) {
+  const [v, col, path] = GLY[TV.pad][k], wide = k === 'lb' || k === 'rb' || k === 'menu';
+  const inner = path ? `<svg viewBox="0 0 20 20"><path d="${v}"/></svg>` : v;
+  return `<span class="gl${wide ? ' w' : ''}" style="${col ? 'background:' + col : ''}">${inner}</span>`;
+}
+const TV = { lvl: 'over', gi: 2, fi: 0, ofi: 2, f: 'all', s: 'recent', from: 'menu', pad: 'xbox', scroll: 0, busy: false };
+const TVF = FILTERS, TVS = SORTS.slice(0, 2);
+const tvGames = () => GAMES;
+function tvList() { const g = tvGames()[TV.gi]; return sorted(g.ach.filter(TVF.find(f => f[0] === TV.f)[2]), TV.s); }
+function renderTv(anim = '') {
+  const tv = $('#tv'), G = tvGames(), g = G[TV.gi];
+  const nb = d => G[(TV.gi + d + G.length) % G.length].name;
+  $('#tvbar').innerHTML = `<span class="brand"><svg class="i" viewBox="0 0 24 24"><path d="M12 2.5l8.5 5v9L12 21.5l-8.5-5v-9z"/><path d="M12 2.5v19M3.5 7.5l17 9M20.5 7.5l-17 9" opacity=".5"/></svg>Prisma</span>
+    <span class="crumb"><b>Conquistas</b></span>
+    ${TV.lvl === 'game' ? `<div class="gsw">${glyph('lb')}<span class="nb">${nb(-1)}</span><span class="cur">${g.name}</span><span class="nb">${nb(1)}</span>${glyph('rb')}</div>` : ''}
+    <span class="tvclock">21:30</span>`;
+  if (TV.lvl === 'over') {
+    const T = totals();
+    $('#tvbody').innerHTML = `<div class="tvleft"><div class="ov-sum"><span class="lbl" style="font-size:15px">Sua coleção</span>
+        <div class="big"><span data-num="${T.u}" style="font-size:inherit;color:inherit;letter-spacing:inherit">0</span><span> / ${T.n}</span></div>
+        <p>conquistas desbloqueadas em ${G.length} jogos</p>
+        <div class="mix">${G.map(x => `<i style="flex-grow:${unl(x)};${gvars(x)}"></i>`).join('')}<i class="rest" style="flex-grow:${T.n - T.u}"></i></div>
+        <dl><div><dt>100%</dt><dd>${T.done}</dd></div><div><dt>Raras</dt><dd class="rare-t">${T.rare}</dd></div><div><dt>Média</dt><dd>${T.avg}%</dd></div><div><dt>Faltam</dt><dd>${T.n - T.u}</dd></div></dl></div>
+        ${lastCard()}</div>
+      <div class="tvright"><div class="ovgrid stg">${G.map((x, i) => { const d = unl(x) === x.ach.length; return `<div class="ovc" data-i="${i}" style="--i:${i}"><div class="cv" style="${gvars(x)}"><span class="art"></span><h4>${x.name}</h4>${d ? STAR : ''}</div>
+        <div class="ft"><div class="row"><b>${Math.round(ratio(x) * 100)}%</b><span>${unl(x)} / ${x.ach.length}</span></div><span class="bar1${d ? ' done' : ''}"><i data-p="${ratio(x)}"></i></span></div></div>`; }).join('')}</div></div>`;
+    countUp($('#tvbody [data-num]'), T.u);
+  } else {
+    const u = unl(g), n = g.ach.length, d = u === n, list = tvList();
+    TV.fi = Math.min(TV.fi, Math.max(0, list.length - 1));
+    $('#tvbody').innerHTML = `<div class="tvleft ${anim}"><div class="gl-art" style="${gvars(g)}"><span class="art"></span><div class="cap"><span class="lbl" style="font-size:15px">${g.src}${u ? ' · última ' + frel(last(g)) : ''}</span><h2>${g.name}</h2></div></div>
+        <div class="gl-stats"><div class="row"><b data-num="${Math.round(u / n * 100)}">0</b><b style="font-size:40px;margin-left:-14px">%</b><span>${u} de ${n}${d ? ' · completo em ' + fdate(last(g)) : ''}</span>${d ? STAR : ''}</div>
+          <span class="bar1${d ? ' done' : ''}"><i data-p="${u / n}"></i></span></div>
+        <div class="det" id="det"></div></div>
+      <div class="tvright ${anim}"><div class="tvtools">${glyph('y')}${TVF.map(([k, l, fn]) => `<span class="tchip${k === TV.f ? ' on' : ''}">${l}<em>${g.ach.filter(fn).length}</em></span>`).join('')}<span class="sp"></span><span class="sort">${glyph('x')}${TVS.find(s => s[0] === TV.s)[1]}</span></div>
+        <div class="tgwin"><div class="tgtrack stg" id="track">${list.length ? list.map((a, i) => { const sec = !shown(a); return `<div class="tt${a.t ? '' : ' lk'}${isRare(a) ? ' rare' : ''}" data-i="${i}" style="--i:${i}">${medal(a, g)}<b>${sec ? 'Conquista secreta' : a.n}</b><small>${a.t ? frel(a.t) : 'bloqueada'} · ${pc(a.r)}</small></div>`; }).join('') : '<p class="tvempty">Nada neste filtro.</p>'}</div></div></div>`;
+    countUp($('#tvbody [data-num]'), Math.round(u / n * 100));
+    TV.scroll = 0; renderDet(false);
+  }
+  grow($('#tvbody')); renderHints(); placeRing();
+}
+function lastCard() {
+  let best = null; GAMES.forEach(g => g.ach.forEach(a => { if (a.t && (!best || a.t > best[0].t)) best = [a, g]; }));
+  if (!best) return '';
+  const [a, g] = best;
+  return `<div class="ov-last">${medal(a, g)}<div><span class="lbl" style="font-size:14px">Última · ${frel(a.t)}</span><b>${a.n}</b><small>${g.name} · ${pc(a.r)}</small></div></div>`;
+}
+function renderDet(swap = true) {
+  const g = tvGames()[TV.gi], a = tvList()[TV.fi], el = $('#det');
+  if (!el) return;
+  if (!a) { el.innerHTML = '<p>Nada para mostrar neste filtro.</p>'; el.className = 'det'; return; }
+  const sec = !shown(a);
+  el.className = 'det' + (isRare(a) ? ' rare' : '') + (swap ? ' swap' : '');
+  el.innerHTML = `<div class="hd">${medal(a, g)}<div><h3>${sec ? 'Conquista secreta' : a.n}</h3><div class="st${a.t ? ' ok' : ''}">${a.t ? 'Desbloqueada ' + frel(a.t) + ' · ' + fhour(a.t) : 'Bloqueada'}${a.h ? ' · secreta' : ''}</div></div></div>
+    <p class="${sec ? 'secret' : ''}">${sec ? 'A descrição fica escondida para não estragar a surpresa. Aperte A para revelar.' : a.d}</p>
+    <div class="rr"><span>${pc(a.r)} dos jogadores</span><span class="rb"><i data-p="${Math.max(a.r / 100, .02)}"></i></span><b>${a.r < 2 ? 'ultra rara' : isRare(a) ? 'rara' : a.r < 30 ? 'incomum' : 'comum'}</b></div>`;
+  if (swap) { void el.offsetWidth; } grow(el);
+}
+function renderHints() {
+  const g = tvGames()[TV.gi], a = TV.lvl === 'game' && tvList()[TV.fi];
+  const H = TV.lvl === 'over'
+    ? [['a', 'Abrir'], ['b', 'Voltar'], ['menu', 'Menu']]
+    : [['a', a && !shown(a) ? 'Revelar' : 'Selecionar'], ['b', TV.from === 'page' ? 'Voltar ao jogo' : 'Voltar'], ['x', 'Ordem'], ['y', 'Filtro']];
+  $('#hints').innerHTML = H.map(([k, l]) => `<span class="h" data-k="${k}">${glyph(k)}${l}</span>`).join('') +
+    (TV.lvl === 'game' ? `<span class="grow2"></span><span class="h" data-k="lb">${glyph('lb')}${glyph('rb')}Trocar jogo</span>` : '');
+}
+function offsetIn(el, root) { let x = 0, y = 0; while (el && el !== root) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return [x, y]; }
+function focusEls() { return TV.lvl === 'over' ? $$('#tvbody .ovc') : $$('#track .tt'); }
+function placeRing() {
+  const tv = $('#tv'), ring = $('#tvring'), els = focusEls(), idx = TV.lvl === 'over' ? TV.ofi : TV.fi, el = els[idx];
+  els.forEach((e, i) => e.classList.toggle('f', i === idx));
+  if (!el) { ring.style.opacity = 0; return; }
+  // a grade rola por transform; a posição sai dos offsets menos a rolagem
+  let dy = 0;
+  if (TV.lvl === 'game') {
+    const win = $('.tgwin'), rowH = el.offsetHeight + 24, row = Math.floor(TV.fi / 4), vis = Math.max(1, Math.floor((win.clientHeight - 20) / rowH));
+    const first = Math.round(TV.scroll / rowH);
+    let top = first; if (row < first) top = row; else if (row >= first + vis) top = row - vis + 1;
+    TV.scroll = top * rowH; $('#track').style.transform = `translateY(${-TV.scroll}px)`; dy = TV.scroll;
+  }
+  const [x, y] = offsetIn(el, tv), s = 1.04, pad = 6, w = el.offsetWidth * s + pad * 2, h = el.offsetHeight * s + pad * 2;
+  ring.style.opacity = 1; ring.style.width = w + 'px'; ring.style.height = h + 'px';
+  ring.style.transform = `translate(${x - (w - el.offsetWidth) / 2}px,${y - dy - (h - el.offsetHeight) / 2}px)`;
+}
+function press(k) {
+  if (TV.busy) return;
+  const ring = $('#tvring');
+  if (TV.lvl === 'over') {
+    const n = GAMES.length;
+    if (k === 'left') TV.ofi = Math.max(0, TV.ofi - 1);
+    else if (k === 'right') TV.ofi = Math.min(n - 1, TV.ofi + 1);
+    else if (k === 'up') TV.ofi = TV.ofi >= 3 ? TV.ofi - 3 : TV.ofi;
+    else if (k === 'down') TV.ofi = TV.ofi + 3 < n ? TV.ofi + 3 : TV.ofi;
+    else if (k === 'a') { pulse(ring); TV.gi = TV.ofi; TV.fi = 0; TV.f = 'all'; TV.lvl = 'game'; TV.from = 'menu'; return renderTv('slR'); }
+    else if (k === 'b') return flash('Voltaria para a tela de onde veio.');
+    else if (k === 'menu') return openMenu(false);
+    else return;
+    return placeRing();
+  }
+  const list = tvList(), n = list.length, before = TV.fi;
+  if (k === 'left') TV.fi = Math.max(0, TV.fi - 1);
+  else if (k === 'right') TV.fi = Math.min(n - 1, TV.fi + 1);
+  else if (k === 'up') TV.fi = TV.fi >= 4 ? TV.fi - 4 : TV.fi;
+  else if (k === 'down') TV.fi = TV.fi + 4 < n ? TV.fi + 4 : (Math.floor(TV.fi / 4) < Math.floor((n - 1) / 4) ? n - 1 : TV.fi);
+  else if (k === 'lb' || k === 'rb') { const G = tvGames(); TV.gi = (TV.gi + (k === 'rb' ? 1 : -1) + G.length) % G.length; TV.fi = 0; TV.ofi = TV.gi; return renderTv(k === 'rb' ? 'slR' : 'slL'); }
+  else if (k === 'y') { TV.f = TVF[(TVF.findIndex(f => f[0] === TV.f) + 1) % TVF.length][0]; TV.fi = 0; return renderTv(); }
+  else if (k === 'x') { TV.s = TV.s === 'recent' ? 'rare' : 'recent'; TV.fi = 0; return renderTv(); }
+  else if (k === 'a') {
+    const a = list[TV.fi]; pulse(ring);
+    if (a && !shown(a)) { a.rev = true; const t = $$('#track .tt')[TV.fi]; t.querySelector('b').textContent = a.n; t.querySelector('.md').outerHTML = medal(a, tvGames()[TV.gi]); renderDet(true); renderHints(); }
+    return;
+  }
+  else if (k === 'b') {
+    if (TV.from === 'page') { TV.from = 'menu'; return showPage(true); }
+    TV.lvl = 'over'; TV.ofi = TV.gi; return renderTv('slL');
+  }
+  else return;
+  if (TV.fi !== before) { renderDet(true); renderHints(); }
+  placeRing();
+}
+function pulse(r) { r.classList.remove('press'); void r.offsetWidth; r.classList.add('press'); setTimeout(() => r.classList.remove('press'), 260); }
+function flash(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<div><b>${msg}</b></div>`; $('#tv').appendChild(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, 1600);
+}
+// entrada pelo menu: gaveta da esquerda, foco desce até Conquistas e abre
+function openMenu(auto = true) {
+  TV.busy = true; $('#tvring').style.opacity = 0;
+  const ov = document.createElement('div'); ov.className = 'tvov';
+  const items = ['Buscar', 'Biblioteca', 'Conquistas', 'Amigos', 'Configurações', 'Área de trabalho', 'Sair do Prisma'];
+  ov.innerHTML = `<div class="dim"></div><div class="drawer"><span class="brand"><svg class="i" viewBox="0 0 24 24"><path d="M12 2.5l8.5 5v9L12 21.5l-8.5-5v-9z"/></svg>Prisma</span><ul>${items.map((t, i) => `<li${i === 1 ? ' class="f"' : ''}>${t}${i === 2 ? '<span class="new">NOVO</span>' : ''}</li>`).join('')}</ul></div>`;
+  $('#tv').appendChild(ov);
+  setTimeout(() => { $$('li', ov).forEach((l, i) => l.classList.toggle('f', i === 2)); }, 700);
+  setTimeout(() => { ov.classList.add('out'); TV.lvl = 'over'; TV.from = 'menu'; TV.busy = false; renderTv('slR'); setTimeout(() => ov.remove(), 360); }, 1400);
+}
+// entrada pela página do jogo: a faixa de conquistas termina em "Ver todas"
+function showPage(back = false) {
+  TV.busy = true; $('#tvring').style.opacity = 0;
+  const gi = GAMES.findIndex(g => g.id === (back ? tvGames()[TV.gi].id : 'mares')), g = GAMES[gi];
+  const ov = document.createElement('div'); ov.className = 'tvov';
+  const strip = sorted(g.ach, 'recent').slice(0, 5).map(a => `<div class="tt${a.t ? '' : ' lk'}${isRare(a) ? ' rare' : ''}">${medal(a, g)}<b>${shown(a) ? a.n : 'Conquista secreta'}</b><small>${pc(a.r)}</small></div>`).join('');
+  ov.innerHTML = `<div class="gpage"><div class="gh" style="${gvars(g)}"><span class="art"></span><h2>${g.name}</h2></div><div class="blk"><h3>Conquistas <small>${unl(g)} / ${g.ach.length}</small></h3><div class="strip">${strip}<div class="tt all" id="vall">${ico('grid')}<b>Ver todas</b><small>${g.ach.length}</small></div></div></div></div>`;
+  $('#tv').appendChild(ov); renderHintsPage();
+  const ring = $('#tvring');
+  if (back) { TV.busy = false; TV.lvl = 'page'; return placeOn($('#vall')); }
+  setTimeout(() => { placeOn($('#vall')); }, 500);
+  setTimeout(() => pulse(ring), 1200);
+  setTimeout(() => { enterFromPage(gi); }, 1500);
+}
+function renderHintsPage() { $('#hints').innerHTML = `<span class="h" data-k="a">${glyph('a')}Ver todas</span><span class="h" data-k="b">${glyph('b')}Voltar</span>`; }
+function placeOn(el) {
+  const ring = $('#tvring'), [x, y] = offsetIn(el, $('#tv')), pad = 6;
+  ring.style.opacity = 1; ring.style.width = el.offsetWidth + pad * 2 + 'px'; ring.style.height = el.offsetHeight + pad * 2 + 'px';
+  ring.style.transform = `translate(${x - pad}px,${y - pad}px)`; el.classList.add('f');
+}
+function enterFromPage(gi) {
+  const ov = $('.tvov'); if (ov) { ov.classList.add('out'); setTimeout(() => ov.remove(), 360); }
+  TV.busy = false; TV.gi = gi; TV.fi = 0; TV.f = 'all'; TV.lvl = 'game'; TV.from = 'page'; renderTv('slR');
+}
+
+// ---------- desbloqueio simulado ----------
+const SIM = { a: GAMES[0].ach.find(a => a.force === 'l'), g: GAMES[0] };
+function toast(root, a, g) {
+  const done = unl(g) === g.ach.length;
+  const t = document.createElement('div'); t.className = 'toast';
+  t.innerHTML = `${medal(a, g)}<div><b>${a.n}</b><small>Conquista rara · ${pc(a.r)} · ${g.name}</small>${done ? `<small style="color:var(--ac3);display:flex;gap:8px;align-items:center;margin-top:6px">${STAR}100% em ${g.name}</small>` : ''}</div>`;
+  root.appendChild(t); setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, 3600);
+}
+function unlockSim() {
+  if (SIM.a.t) return;
+  SIM.a.t = NOW - 60; rerender();
+  toast(view === 'tv' ? $('#tv') : $('#app'), SIM.a, SIM.g);
+  $$('[data-s="unlock"]').forEach(b => b.disabled = true); $('[data-s="undo"]').disabled = false;
+}
+function undoSim() { SIM.a.t = null; SIM.a.rev = false; rerender(); $$('[data-s="unlock"]').forEach(b => b.disabled = false); $('[data-s="undo"]').disabled = true; }
+
+// ---------- troca de vista, escala, eventos ----------
+let view = 'a';
+function rerender() { if (view === 'a') renderA(); else if (view === 'b') renderB(); else if (TV.lvl !== 'page') renderTv(); }
+function setView(v) {
+  view = v;
+  $$('#vtabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); moveInd($('#vtabs'));
+  $('#f-desk').hidden = v === 'tv'; $('#f-tv').hidden = v !== 'tv';
+  $('#sims-desk').hidden = v === 'tv'; $('#sims-tv').hidden = v !== 'tv';
+  ['a', 'b', 'tv'].forEach(k => $('#n-' + k).hidden = k !== v);
+  fit(); rerender();
+}
+function fit() {
+  $$('.scaled').forEach(s => { const f = s.parentElement; if (f.hidden) return; const k = f.clientWidth / parseFloat(s.dataset.w); s.dataset.k = k; s.style.transform = `scale(${k})`; });
+}
+new ResizeObserver(() => { fit(); moveInd($('#vtabs')); }).observe($('.wrap'));
+$('#vtabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); });
+$('#app').addEventListener('click', e => {
+  const t = e.target;
+  const gb = t.closest('[data-g]'); if (gb) { A.g = gb.dataset.g; A.f = 'all'; $$('#glist .grow').forEach(x => x.classList.toggle('sel', x === gb)); return renderADetail(); }
+  const sb = t.closest('.seg button'); if (sb) { const s = sb.closest('.seg').dataset.seg; if (s === 'gf') { A.gf = sb.dataset.k; $$('button', sb.parentElement).forEach(x => x.setAttribute('aria-pressed', x === sb)); moveInd(sb.parentElement); return renderAList(); } A[s] = sb.dataset.k; return renderADetail(); }
+  const rv = t.closest('[data-rev]'); if (rv) { const a = GAMES.flatMap(g => g.ach).find(a => a.id === rv.dataset.rev); a.rev = true; const tile = rv.closest('.tile'), g = GAMES.find(g => g.ach.includes(a)); tile.querySelector('.md').outerHTML = medal(a, g); tile.querySelector('b').textContent = a.n; const sp = tile.querySelector('.tx span'); sp.textContent = a.d; sp.classList.remove('secret'); rv.remove(); return; }
+  const bg = t.closest('[data-bg]'); if (bg) { B.g = B.g === bg.dataset.bg ? null : bg.dataset.bg; renderB(); $('#dbs').scrollTop = 0; return; }
+  if (t.closest('[data-clear]')) { B.g = null; return renderB(); }
+});
+$$('.sim[data-s]').forEach(b => b.addEventListener('click', () => {
+  const s = b.dataset.s;
+  if (s === 'unlock') unlockSim(); else if (s === 'undo') undoSim();
+  else if (s === 'menu') openMenu(); else if (s === 'page') showPage();
+}));
+$$('.sim[data-pad]').forEach(b => b.addEventListener('click', () => { TV.pad = b.dataset.pad; $$('.sim[data-pad]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (TV.lvl === 'page') renderHintsPage(); else renderTv(); }));
+$('#hints').addEventListener('click', e => { const h = e.target.closest('[data-k]'); if (h) key(h.dataset.k); });
+$('#tvbody').addEventListener('click', e => {
+  const c = e.target.closest('.ovc,.tt'); if (!c) return;
+  const i = +c.dataset.i;
+  if (TV.lvl === 'over') { if (TV.ofi === i) press('a'); else { TV.ofi = i; placeRing(); } }
+  else if (TV.fi === i) press('a'); else { TV.fi = i; renderDet(true); renderHints(); placeRing(); }
+});
+function key(k) {
+  if (TV.lvl === 'page') { if (k === 'a') { pulse($('#tvring')); enterFromPage(TV.gi); } else if (k === 'b') flash('Voltaria para a página do jogo.'); return; }
+  press(k);
+}
+const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'a', Escape: 'b', Backspace: 'b', x: 'x', y: 'y', q: 'lb', e: 'rb', m: 'menu' };
+document.addEventListener('keydown', e => {
+  if (view !== 'tv' || e.target.closest('button,input')) return;
+  const k = KEYS[e.key] || KEYS[e.key.toLowerCase()]; if (!k) return;
+  e.preventDefault(); key(k);
+});
+// o Enter num botão do mock não deve virar A na TV
+document.addEventListener('keydown', e => { if (view === 'tv' && e.target.closest('.sim') && KEYS[e.key] && e.key.startsWith('Arrow')) { e.preventDefault(); e.target.blur(); key(KEYS[e.key]); } });
+
+fit(); setView('a');
+</script>
+</body>
+</html>
