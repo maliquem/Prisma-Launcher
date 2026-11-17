@@ -277,6 +277,8 @@ pub struct Core {
     epic_dir: PathBuf,
     /// Onde o `Prisma.exe` baixado na boas-vindas fica (ao lado da pasta de mídia).
     downloads_dir: PathBuf,
+    /// Diário do overlay da Steam desligado pelo launcher (Plano 11), ao lado de `downloads`.
+    steam_journal: PathBuf,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
@@ -601,6 +603,7 @@ impl Core {
         }
         std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
         let downloads_dir = paths.media.parent().unwrap_or(&paths.media).join("downloads");
+        let steam_journal = paths.media.parent().unwrap_or(&paths.media).join("steam-overlay.json");
 
         let CoreDeps {
             clock,
@@ -687,6 +690,7 @@ impl Core {
             registry,
             epic_dir,
             downloads_dir,
+            steam_journal,
             prisma,
             achievement_sources,
             media,
@@ -1808,6 +1812,7 @@ impl Core {
             }
         }
         self.start_companions(&game, track.usable())?;
+        self.steam_overlay_off(&game);
         if let Err(e) = launch::start(self.shell.as_ref(), &spec) {
             tracing::warn!(game = id, error = %e, "falha ao abrir o jogo");
             self.close_companions(Some(id));
@@ -1823,8 +1828,67 @@ impl Core {
         Ok(())
     }
 
+    /// Overlay do launcher (Plano 11): com a Steam fechada, desliga o da Steam neste jogo e anota.
+    fn steam_overlay_off(&self, game: &Game) {
+        if game.source != SourceId::Steam || !overlay::is_on(&self.db, game.id) || self.steam_running() {
+            return;
+        }
+        let Some(root) = steam_root(self.registry.as_ref()) else { return };
+        let Some(account) = active_account(&root) else { return };
+        let file = root.join("userdata").join(account.to_string()).join("config").join("localconfig.vdf");
+        if let Err(e) = overlay::steam_overlay::disable(&file, &game.source_id, &self.steam_journal) {
+            tracing::warn!(game = game.id, erro = %e, "overlay da Steam: não desligou");
+        }
+    }
+
+    fn steam_running(&self) -> bool {
+        self.processes.running().iter().any(|(_, exe)| {
+            exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steam.exe"))
+        })
+    }
+
+    /// Devolve o overlay da Steam desligado pelo launcher, se há algo anotado e a Steam está fechada.
+    pub fn restore_steam_overlay(&self) {
+        if !overlay::steam_overlay::pending(&self.steam_journal) || self.steam_running() {
+            return;
+        }
+        match overlay::steam_overlay::restore(&self.steam_journal) {
+            Ok(n) => tracing::info!(n, "overlay da Steam devolvido"),
+            Err(e) => tracing::warn!(erro = %e, "overlay da Steam: não devolveu"),
+        }
+    }
+
+    /// Jogos em sessão agora, com o pid de cada um.
+    pub fn running_games(&self) -> Vec<(i64, u32)> {
+        self.tracker.lock().unwrap_or_else(|e| e.into_inner()).running()
+    }
+
+    pub fn overlay_on(&self, game_id: i64) -> bool {
+        overlay::is_on(&self.db, game_id)
+    }
+
+    pub fn graphics_api(&self, game_id: i64) -> Result<Option<String>, CoreError> {
+        Ok(overlay::graphics_api(&self.db, game_id)?)
+    }
+
+    /// Olha os módulos do processo do jogo e guarda a API gráfica (só `dx9` por enquanto).
+    pub fn detect_graphics_api(&self, game_id: i64) {
+        let Some(pid) = self.running_games().into_iter().find(|g| g.0 == game_id).map(|g| g.1) else {
+            return;
+        };
+        let modules = overlay::gfx::modules_of(pid);
+        if modules.is_empty() {
+            return;
+        }
+        let api = overlay::gfx::classify(&modules);
+        if let Err(e) = overlay::set_graphics_api(&self.db, game_id, api) {
+            tracing::warn!(game = game_id, erro = %e, "graphics_api não gravada");
+        }
+    }
+
     /// Uma verificação do `Tracker`; chame a cada `launch::POLL_SECS`.
     pub fn tick(&self) {
+        self.restore_steam_overlay();
         let ended = {
             let mut t = self.tracker.lock().unwrap_or_else(|e| e.into_inner());
             t.tick();

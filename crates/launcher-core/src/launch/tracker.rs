@@ -164,6 +164,17 @@ impl Tracker {
         !self.watched.is_empty()
     }
 
+    /// Jogos em sessão agora: `(id, pid)`.
+    pub fn running(&self) -> Vec<(i64, u32)> {
+        self.watched
+            .iter()
+            .filter_map(|w| match w.state {
+                State::Running { pid, .. } => Some((w.game_id, pid)),
+                State::Waiting { .. } => None,
+            })
+            .collect()
+    }
+
     /// Há algum jogo com sessão em andamento?
     pub fn is_active(&self) -> bool {
         self.watched

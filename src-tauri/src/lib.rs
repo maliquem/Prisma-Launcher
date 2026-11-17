@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod overlay;
 mod social;
 mod state;
 mod tray;
@@ -33,6 +34,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(overlay::shortcut_plugin())
+        .manage(overlay::OverlayState::default())
         .setup(|app| {
             let paths = state::resolve_paths(app.handle())?;
             let log_guard = launcher_core::init_logging(&paths.logs);
@@ -55,6 +58,7 @@ pub fn run() {
                 let guide_events = app.handle().clone();
                 let held = Arc::new(guide::GuideHeld::new(move |on| {
                     let _ = guide_events.emit("pad-guide", on);
+                    overlay::on_guide(&guide_events, on);
                 }));
                 guide::watch_xinput(held.clone());
                 sony_pads::watch(move |id, s| {
@@ -92,8 +96,14 @@ pub fn run() {
                     state::spawn_follow_up(core.clone(), work);
                 }
                 match &event {
-                    CoreEvent::SessionStarted { game_id } => social::on_session(&handle, Some(*game_id)),
-                    CoreEvent::SessionEnded { .. } => social::on_session(&handle, None),
+                    CoreEvent::SessionStarted { game_id } => {
+                        social::on_session(&handle, Some(*game_id));
+                        overlay::on_session_start(&handle, *game_id);
+                    }
+                    CoreEvent::SessionEnded { game_id, .. } => {
+                        social::on_session(&handle, None);
+                        overlay::on_session_end(&handle, *game_id);
+                    }
                     _ => {}
                 }
                 state::emit_core_event(&handle, event);
@@ -178,6 +188,12 @@ pub fn run() {
             commands::refresh_library,
             commands::library_activity,
             commands::launch_game,
+            overlay::overlay_close,
+            overlay::overlay_current,
+            overlay::overlay_browser,
+            overlay::overlay_browser_go,
+            overlay::overlay_browser_close,
+            overlay::game_graphics_api,
             commands::list_play_actions,
             commands::test_script,
             commands::measure_install_size,
