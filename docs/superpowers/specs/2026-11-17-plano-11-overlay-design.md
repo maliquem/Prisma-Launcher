@@ -176,9 +176,16 @@ Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 
 - **DirectX 9:** só um aviso, não bloqueia: jogar no modo janela e maximizar com o Fullscreenizer.
 - **Favoritos do navegador:** PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com,
   abrindo a busca pelo nome do jogo.
-- **Controle no navegador:** um script posto em toda página (`overlay_pad.js`) lê o Gamepad API e anda pelos links;
-  para voltar ao overlay (LB/RB, ou B sem histórico) a página abre `pad.prisma-overlay.invalid`, que o launcher
-  intercepta sem navegar.
+- **Analógicos como mouse (rodada 3):** com o overlay aberto, `launcher_core::sys::pad_mouse` lê o estado que o
+  laço do XInput e os controles da Sony publicam: o analógico esquerdo move o cursor real (`SendInput`), o direito
+  rola, e o A clica enquanto o cursor é quem aponta (até o direcional ser apertado; o overlay sabe pelo evento
+  `overlay-stick`). No overlay os analógicos não andam mais pelo foco, e as abas só trocam com LB/RB.
+- **Navegador no modo desktop (rodada 3):** sem script nas páginas (o `overlay_pad.js` saiu). Com o navegador em
+  foco, LB/RB chegam ao overlay pelo `pad_mouse` (evento `overlay-pad`) e o B volta uma página.
+- **Alt-Tab (rodada 3):** se o foco sai do overlay e do navegador para outro programa, o overlay some sem animar e
+  sem devolver o foco ao jogo.
+- **Ponte do Prisma (rodada 3):** as opções chegam ao Prisma, mas medidor, FPS e HDR são "ao abrir". O medidor na
+  tela agora usa o pedido `meter_view` (`prisma_meter_view`).
 - **Teclado:** setas, Tab e Enter ficam nativos; o overlay trata só Esc, Q/E e R (e nada enquanto se digita).
 - **Medidor:** a chave da Principal usa `meter.on_launch` (desligado ↔ compacto).
 - **Tempos de animação:** os do mock, como variáveis `--ov-*` no `overlay.css` (regra dos tokens de movimento).

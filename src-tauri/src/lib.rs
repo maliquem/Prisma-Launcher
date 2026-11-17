@@ -53,7 +53,7 @@ pub fn run() {
             // e o botão Guia de todos, que a Gamepad API também não mostra.
             #[cfg(windows)]
             {
-                use launcher_core::sys::{guide, sony_pads};
+                use launcher_core::sys::{guide, pad_mouse, sony_pads};
                 let pads = app.handle().clone();
                 let guide_events = app.handle().clone();
                 let held = Arc::new(guide::GuideHeld::new(move |on| {
@@ -63,6 +63,7 @@ pub fn run() {
                 guide::watch_xinput(held.clone());
                 sony_pads::watch(move |id, s| {
                     held.set_sony(id, s.is_some_and(|s| s.buttons[16]));
+                    pad_mouse::publish(pad_mouse::SONY_KEY + id, s.map(|s| pad_mouse::Snap::from_standard(&s.buttons, s.axes)));
                     let _ = pads.emit("sony-pad", (id, s));
                 });
             }
@@ -239,6 +240,7 @@ pub fn run() {
             commands::prisma_open_page,
             commands::prisma_share_invite,
             commands::prisma_save_replay,
+            commands::prisma_meter_view,
             commands::prisma_options,
             commands::prisma_exe_candidates,
             commands::prisma_set_exe,

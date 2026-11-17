@@ -45,7 +45,7 @@ impl GuideHeld {
     }
 }
 
-/// Lê o Guia dos controles XInput: os ligados a cada ~16 ms, os lugares vazios a cada segundo
+/// Lê o Guia dos controles XInput (e publica o estado deles para o `pad_mouse`): os ligados a cada ~16 ms, os lugares vazios a cada segundo
 /// (ler um lugar vazio custa caro).
 #[cfg(windows)]
 pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>) {
@@ -69,6 +69,8 @@ pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>) {
                 if *c && st.buttons & xinput::GUIDE != 0 {
                     mask |= 1 << i;
                 }
+                // O resto do controle serve ao mouse do overlay (`pad_mouse`).
+                super::pad_mouse::publish(i as u32, (*c).then(|| super::pad_mouse::Snap::from_xinput(st.buttons, st.thumbs)));
             }
             guide.set_xbox(mask);
             std::thread::sleep(Duration::from_millis(16));

@@ -593,6 +593,12 @@ pub async fn prisma_save_replay(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_save_replay()?)
 }
 
+/// Medidor na tela agora (`off`, `compact` ou `full`), sem mudar a opção do jogo.
+#[tauri::command]
+pub async fn prisma_meter_view(state: State<'_, AppState>, view: launcher_core::MeterView) -> CmdResult<()> {
+    Ok(state.core.prisma_meter_view(view)?)
+}
+
 /// Pergunta energia e perfis ao Prisma (até 10 s cada), por isso roda fora do executor async.
 #[tauri::command]
 pub async fn prisma_options(state: State<'_, AppState>, game_id: i64) -> CmdResult<PrismaOptions> {

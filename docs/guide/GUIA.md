@@ -331,8 +331,11 @@ O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e
 | Fechar | Botão leste (no Nintendo, o sul) | Esc |
 | Aba anterior ou próxima | LB e RB | Q e E |
 | Salvar replay | Botão norte | R |
+| Andar pelas opções | Direcional | Setas e Tab |
+| Mover o cursor e clicar | Analógico esquerdo e A | Mouse |
+| Rolar | Analógico direito | Roda do mouse |
 
-As abas dão a volta: depois da última vem a primeira. Clicar fora do overlay também fecha.
+As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de aba; o direcional anda pelas opções da aba aberta. Depois de mexer o analógico esquerdo, o A clica onde o cursor está; ao apertar o direcional, o A volta a escolher a opção destacada. Clicar fora do overlay também fecha, e o Alt+Tab para outro programa fecha o overlay sozinho.
 
 ### Abas
 
@@ -340,7 +343,7 @@ As abas dão a volta: depois da última vem a primeira. Clicar fora do overlay t
 - **Social**: os amigos e as conversas.
 - **Prisma**: todas as opções do Prisma para o jogo. Some quando o Prisma está fechado.
 - **Conquistas** e **Capturas**: as do jogo.
-- **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. No controle, o direcional e o analógico esquerdo andam pelos links, A abre, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
+- **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. As páginas abrem como no computador. No controle, o analógico esquerdo move o cursor, A clica, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
 
 ### Steam e Game Bar
 

@@ -266,7 +266,9 @@
 }
 .ov-panel {
   position: absolute;
-  inset: 0;
+  /* folga para o item em foco crescer sem a rolagem cortar a borda dele */
+  inset: -24px;
+  padding: 24px;
   overflow: auto;
   animation: ov-panelIn var(--ov-520) var(--eso) var(--ov-60) backwards;
 }

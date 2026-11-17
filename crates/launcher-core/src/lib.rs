@@ -20,7 +20,7 @@ pub mod sources;
 pub mod sys;
 
 pub use logging::init_logging;
-pub use prisma_link::Page;
+pub use prisma_link::{MeterView, Page};
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -2068,6 +2068,10 @@ impl Core {
 
     pub fn prisma_save_replay(&self) -> Result<(), CoreError> {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_meter_view(&self, view: prisma_link::MeterView) -> Result<(), CoreError> {
+        self.bridge()?.meter_view(view).map_err(CoreError::Prisma)
     }
 
     /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.

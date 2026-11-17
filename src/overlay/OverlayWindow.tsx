@@ -11,6 +11,7 @@ import {
   overlayClose,
   useOverlayEvents,
   useOverlayPad,
+  useOverlayStick,
   type OverlayOpen,
 } from "../data/overlay";
 import { useAchievements, useGame, usePrisma } from "../data/queries";
@@ -77,6 +78,7 @@ function Shell() {
   const closing = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const foc = useRef<HTMLElement | null>(null);
+  const stick = useRef(false);
   const k = useStageScale();
 
   const prismaOn = !!usePrisma().data?.connected;
@@ -90,6 +92,7 @@ function Shell() {
     (o) => {
       closing.current = false;
       setCur(o);
+      stick.current = false;
       setStamp(Date.now());
       setTab("home");
       setFoc(null);
@@ -99,10 +102,14 @@ function Shell() {
     },
     () => close(),
   );
-  // O controle no navegador pediu para voltar: LB/RB trocam de aba, o resto devolve o foco às abas.
+  // O controle no navegador pediu para voltar: LB/RB trocam de aba.
   useOverlayPad((a) => {
-    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1), true);
-    setFoc(tabEl(tab));
+    if (a === "prev" || a === "next") pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1));
+  });
+  // Com o cursor do analógico apontando, o A é um clique (o launcher manda), não o foco.
+  useOverlayStick((on) => {
+    stick.current = on;
+    if (on) setFoc(null);
   });
 
   // Faixa do overlay da Steam: uma vez por jogo da Steam.
@@ -145,33 +152,33 @@ function Shell() {
   }
   const tabEl = (id: Tab) => stage.current?.querySelector<HTMLElement>(`[data-tab="${id}"]`) ?? null;
 
-  function pickTab(next: Tab, focusIt: boolean) {
+  function pickTab(next: Tab) {
     setDx(tabs.indexOf(next) >= tabs.indexOf(tab) ? 40 : -40);
     setTab(next);
-    if (focusIt) setFoc(tabEl(next));
   }
 
   function onAction(a: Action) {
     if (!open || closing.current) return;
     if (a === "back") return close();
-    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1), mode === "pad");
+    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1));
     if (a === "filters") return void (prismaOn && saveReplay());
     if (a !== "confirm" && a !== "up" && a !== "down" && a !== "left" && a !== "right") return;
+    if (a === "confirm" && stick.current) return;
     const root = stage.current;
     if (!root) return;
-    const all = focusables(root);
+    // As abas só trocam com LB/RB: o direcional nunca para nelas.
+    const all = focusables(root).filter((el) => !el.dataset.tab);
     const now = foc.current && foc.current.isConnected && all.includes(foc.current) ? foc.current : null;
-    // O primeiro toque só mostra onde o foco está.
-    if (!now) return setFoc(tabEl(tab) ?? all[0] ?? null);
+    // O primeiro toque só mostra onde o foco está: o primeiro item do painel.
+    if (!now) {
+      const panel = root.querySelector(".ov-panel");
+      return setFoc((panel && focusables(panel)[0]) ?? all[0] ?? null);
+    }
     if (a === "confirm") return adjustable(now) && now instanceof HTMLSelectElement ? nudge(now, 1) : now.click();
     const side = a === "left" || a === "right";
     if (side && adjustable(now)) return nudge(now, a === "right" ? 1 : -1);
-    const nowTab = now.dataset.tab as Tab | undefined;
-    if (side && nowTab) return pickTab(wrapTab(tabs, nowTab, a === "right" ? 1 : -1), true);
     const next = nextFocus(now, all, a);
-    if (!next) return;
-    setFoc(next);
-    if (next.dataset.tab) pickTab(next.dataset.tab as Tab, false);
+    if (next) setFoc(next);
   }
 
   const { mode, kind } = useOverlayInput(cur !== null, onAction);
@@ -234,7 +241,7 @@ function Shell() {
                   className="ov-tab"
                   data-tab={id}
                   aria-selected={tab === id}
-                  onClick={() => pickTab(id, false)}
+                  onClick={() => pickTab(id)}
                 >
                   {tabLabel(id)}
                 </button>

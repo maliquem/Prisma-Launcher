@@ -41,6 +41,8 @@ struct Inner {
     /// Jogos em que o overlay não abriu por estarem em tela cheia exclusiva (aviso ao fechar).
     blocked: HashSet<i64>,
     shortcut: bool,
+    /// Conta as aberturas: o mouse do controle de uma abertura antiga para sozinho.
+    session: u64,
 }
 
 #[derive(Default)]
@@ -111,17 +113,78 @@ fn open(app: &AppHandle) {
         let _ = win.set_position(PhysicalPosition::new(x, y));
         let _ = win.set_size(PhysicalSize::new(w, h));
     }
-    inner(app).open = Some(Open { game_id, hwnd, shot: shot.clone() });
+    let session = {
+        let mut i = inner(app);
+        i.session += 1;
+        i.open = Some(Open { game_id, hwnd, shot: shot.clone() });
+        i.session
+    };
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit_to(OVERLAY, "overlay-open", OpenPayload { game_id, shot });
+    pad_mouse(app.clone(), session);
+}
+
+/// Enquanto o overlay desta abertura está aberto: analógicos viram mouse e roda (`pad_mouse`).
+fn pad_mouse(app: AppHandle, session: u64) {
+    use launcher_core::sys::pad_mouse::{self, Out, PadMouse};
+    std::thread::spawn(move || {
+        let mut m = PadMouse::default();
+        let mut last = Instant::now();
+        while inner(&app).session == session && inner(&app).open.is_some() {
+            std::thread::sleep(Duration::from_millis(16));
+            let dt = last.elapsed().as_secs_f32();
+            last = Instant::now();
+            let browser = app.get_webview_window(BROWSER).is_some_and(|w| w.is_focused().unwrap_or(false));
+            for o in m.step(pad_mouse::current(), dt, browser) {
+                match o {
+                    Out::Stick(on) => {
+                        let _ = app.emit_to(OVERLAY, "overlay-stick", on);
+                    }
+                    Out::Prev | Out::Next => {
+                        if let Some(w) = app.get_webview_window(OVERLAY) {
+                            let _ = w.set_focus();
+                        }
+                        let _ = app.emit_to(OVERLAY, "overlay-pad", if o == Out::Prev { "prev" } else { "next" });
+                    }
+                    Out::Back => {
+                        if let Some(w) = app.get_webview_window(BROWSER) {
+                            let _ = w.eval("history.back()");
+                        }
+                    }
+                    o => pad_mouse::send(o),
+                }
+            }
+        }
+    });
+}
+
+/// Alt-Tab (ou qualquer janela de outro programa na frente): o overlay sai sem animar e sem
+/// devolver o foco ao jogo, que tomaria o lugar da janela escolhida.
+fn close_on_focus_loss(app: &AppHandle, win: &WebviewWindow) {
+    let app = app.clone();
+    win.on_window_event(move |e| {
+        if !matches!(e, tauri::WindowEvent::Focused(false)) {
+            return;
+        }
+        let app = app.clone();
+        std::thread::spawn(move || {
+            // O foco passa entre a janela do overlay e a do navegador: espera assentar.
+            std::thread::sleep(Duration::from_millis(150));
+            if inner(&app).open.is_none() || game_window::foreground_pid() == Some(std::process::id()) {
+                return;
+            }
+            hide_all(&app);
+            let _ = app.emit_to(OVERLAY, "overlay-close", ());
+        });
+    });
 }
 
 fn ensure_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     if let Some(w) = app.get_webview_window(OVERLAY) {
         return Ok(w);
     }
-    WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("index.html".into()))
+    let w = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("index.html".into()))
         .title("Prisma Launcher")
         .transparent(true)
         .decorations(false)
@@ -130,7 +193,9 @@ fn ensure_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .shadow(false)
         .resizable(false)
         .visible(false)
-        .build()
+        .build()?;
+    close_on_focus_loss(app, &w);
+    Ok(w)
 }
 
 fn hide_all(app: &AppHandle) -> Option<Open> {
@@ -167,29 +232,19 @@ pub async fn overlay_browser(app: AppHandle, url: String, x: i32, y: i32, w: u32
             win
         }
         // Sem capacidades (o rótulo não está em `capabilities/default.json`): a página não chama o launcher.
+        // Página como no computador: o controle entra pelo `pad_mouse` (cursor, rolagem, LB/RB, B).
         None => {
-            let pad = app.clone();
-            WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
-            .title("Navegador")
-            // Controle dentro da página; LB/RB e o B sem histórico voltam ao overlay pelo `PAD_EXIT`.
-            .initialization_script(include_str!("overlay_pad.js"))
-            .on_navigation(move |u| match pad_exit(u) {
-                Some(action) => {
-                    if let Some(w) = pad.get_webview_window(OVERLAY) {
-                        let _ = w.set_focus();
-                    }
-                    let _ = pad.emit_to(OVERLAY, "overlay-pad", action);
-                    false
-                }
-                None => true,
-            })
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .resizable(false)
-            .visible(false)
-            .build()
-            .map_err(err)?
+            let w = WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
+                .title("Navegador")
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .visible(false)
+                .build()
+                .map_err(err)?;
+            close_on_focus_loss(&app, &w);
+            w
         }
     };
     win.set_position(PhysicalPosition::new(x, y)).map_err(err)?;
@@ -224,23 +279,6 @@ pub async fn overlay_browser_close(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn game_graphics_api(state: tauri::State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
     Ok(state.core.graphics_api(id)?)
-}
-
-/// Endereço que a página do navegador abre para falar com o overlay (`.invalid` nunca existe).
-const PAD_EXIT: &str = "pad.prisma-overlay.invalid";
-
-/// A ação pedida pela página (`prev`, `next`, `back`, `overlay`), se o endereço for o `PAD_EXIT`.
-fn pad_exit(u: &tauri::Url) -> Option<&'static str> {
-    if u.host_str() != Some(PAD_EXIT) {
-        return None;
-    }
-    // Qualquer outro caminho também para aqui: a página não sai para um endereço inexistente.
-    Some(match u.path() {
-        "/prev" => "prev",
-        "/next" => "next",
-        "/back" => "back",
-        _ => "overlay",
-    })
 }
 
 /// Só http e https; sem esquema vira https.
@@ -324,15 +362,7 @@ pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg(test)]
 mod tests {
-    use super::{browser_url, pad_exit};
-
-    #[test]
-    fn pad_exit_only_for_its_host() {
-        let u = |s: &str| tauri::Url::parse(s).unwrap();
-        assert_eq!(pad_exit(&u("https://pad.prisma-overlay.invalid/next")), Some("next"));
-        assert_eq!(pad_exit(&u("https://pad.prisma-overlay.invalid/qualquer")), Some("overlay"));
-        assert_eq!(pad_exit(&u("https://example.com/next")), None);
-    }
+    use super::browser_url;
 
     #[test]
     fn browser_only_http_and_https() {

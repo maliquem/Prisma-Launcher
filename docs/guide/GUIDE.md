@@ -331,8 +331,11 @@ The overlay opens on top of the game, on its monitor: the game blurs in the back
 | Close | East button (south on Nintendo) | Esc |
 | Previous or next tab | LB and RB | Q and E |
 | Save replay | North button | R |
+| Move between options | D-pad | Arrows and Tab |
+| Move the cursor and click | Left stick and A | Mouse |
+| Scroll | Right stick | Mouse wheel |
 
-Tabs wrap around: after the last comes the first. Clicking outside the overlay also closes it.
+Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; the D-pad moves between the options of the open tab. After you move the left stick, A clicks where the cursor is; press the D-pad and A goes back to choosing the highlighted option. Clicking outside the overlay also closes it, and Alt+Tab to another program closes the overlay by itself.
 
 ### Tabs
 
@@ -340,7 +343,7 @@ Tabs wrap around: after the last comes the first. Clicking outside the overlay a
 - **Social**: friends and chats.
 - **Prisma**: every Prisma option for the game. Hidden when Prisma is closed.
 - **Achievements** and **Captures**: the game's.
-- **Browser**: the favorites (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat and Speedrun.com) open the site's search for the game's name. You can also type an address. On a controller, the D-pad and left stick move between links, A opens, the right stick scrolls, B goes back a page, and LB and RB switch tabs. The page has no access to the launcher and closes with the overlay.
+- **Browser**: the favorites (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat and Speedrun.com) open the site's search for the game's name. You can also type an address. Pages open as they do on a computer. On a controller, the left stick moves the cursor, A clicks, the right stick scrolls, B goes back a page, and LB and RB switch tabs. The page has no access to the launcher and closes with the overlay.
 
 ### Steam and Game Bar
 
