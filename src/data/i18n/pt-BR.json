@@ -953,5 +953,14 @@
   "overlay.warnDx9": "Este jogo usa DirectX 9: para o overlay funcionar, jogue no modo janela e use o Fullscreenizer para maximizar.",
   "overlay.blocked": "O overlay não abriu porque o jogo estava em tela cheia exclusiva. Use janela ou janela sem bordas.",
   "overlay.favorites": "Favoritos",
-  "overlay.favoriteSearch": "Buscar {game} em {site}"
+  "overlay.favoriteSearch": "Buscar {game} em {site}",
+  "overlay.secPerf": "Desempenho",
+  "overlay.secImage": "Imagem e controle",
+  "overlay.secReplay": "Replay",
+  "overlay.tagLive": "AGORA",
+  "overlay.tagLaunch": "AO ABRIR",
+  "overlay.tagLegend": "AGORA: vale com o jogo aberto. AO ABRIR: vale na próxima vez que o jogo abrir.",
+  "overlay.fpsMax": "FPS máximo",
+  "overlay.optimize": "Otimizar ao abrir",
+  "overlay.padProfile": "Perfil do controle"
 }

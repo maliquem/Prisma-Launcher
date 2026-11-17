@@ -19,7 +19,6 @@ import { useAppearance } from "../data/settings";
 import { useSocial } from "../data/social/useSocial";
 import { FilteredAchievements } from "../desktop/game/AchievementsList";
 import CapturesSection from "../desktop/game/CapturesSection";
-import PrismaBar from "../desktop/game/PrismaBar";
 import FriendsPage from "../desktop/friends/FriendsPage";
 import { PadKindProvider } from "../tv/input/useInput";
 import type { Action } from "../tv/input/pad";
@@ -27,7 +26,8 @@ import { Glyph } from "../tv/ui/Glyph";
 import { ToastProvider, useToast } from "../ui/Toast";
 import { BrowserPanel } from "./BrowserPanel";
 import { HomePanel } from "./HomePanel";
-import { adjustable, focusables, nextFocus, nudge, tabsFor, wrapTab, type Tab } from "./nav";
+import { adjustable, focusables, nextFocus, nudge, overlayMenu, tabsFor, wrapTab, type Tab } from "./nav";
+import { PrismaPanel } from "./PrismaPanel";
 import { useOverlayInput } from "./useOverlayInput";
 import "../desktop/game/game.css";
 import "../tv/tv.css";
@@ -159,6 +159,7 @@ function Shell() {
 
   function onAction(a: Action) {
     if (!open || closing.current) return;
+    if (overlayMenu.act) return overlayMenu.act(a);
     if (a === "back") return close();
     if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1));
     if (a === "filters") return void (prismaOn && saveReplay());
@@ -279,9 +280,7 @@ function Shell() {
                   </div>
                 )}
                 {tab === "prisma" && (
-                  <div className="ov-host">
-                    <PrismaBar gameId={gameId} layout="panel" />
-                  </div>
+                  <PrismaPanel gameId={gameId} />
                 )}
                 {tab === "achievements" && (
                   <div className="ov-card ov-host">

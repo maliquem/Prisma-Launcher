@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, nudge, tabsFor, typing, wrapTab } from "./nav";
+import { adjustable, clock, nudge, tabsFor, typing, wrapTab } from "./nav";
 
 describe("abas do overlay", () => {
   it("Principal e Social primeiro; sem o Prisma a aba dele some", () => {
@@ -35,6 +35,15 @@ describe("ajustes pelo controle", () => {
     for (const v of ["a", "b"]) sel.append(new Option(v, v));
     nudge(sel, -1);
     expect(sel.value).toBe("b");
+  });
+  it("`data-adjust` recebe o passo como evento", () => {
+    const el = document.createElement("div");
+    el.dataset.adjust = "";
+    const got: number[] = [];
+    el.addEventListener("adjust", (e) => got.push((e as CustomEvent<number>).detail));
+    expect(adjustable(el)).toBe(true);
+    nudge(el, -1);
+    expect(got).toEqual([-1]);
   });
 });
 

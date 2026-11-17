@@ -11,8 +11,9 @@ import InvitePanel from "../desktop/game/InvitePanel";
 import { MeterIcon, ReplayIcon, ShareIcon, SoundIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
 import { clock } from "./nav";
+import { PadSelect } from "./PadSelect";
 
-const FPS_STEPS = [30, 60, 90, 120, 144, 165, 240];
+export const FPS_STEPS = [30, 60, 90, 120, 144, 165, 240];
 
 const fpsValue = (f: FpsLimit) => (typeof f === "string" ? f : String(f.manual));
 const fpsParse = (v: string): FpsLimit => (v === "off" || v === "auto" ? v : { manual: Number(v) });
@@ -175,24 +176,17 @@ export function HomePanel({
                   onClick={() => g && void game({ meter: g.meter === "off" ? "compact" : "off" })}
                 />
               </div>
-              <div className="ov-row">
-                <label htmlFor="ov-fps">{t("prisma.fpsLimit")}</label>
-                <select
-                  id="ov-fps"
-                  className="ov-select"
-                  value={fps}
-                  disabled={!g || !has("meter.fps_limit")}
-                  onChange={(e) => void game({ fps_limit: fpsParse(e.target.value) })}
-                >
-                  <option value="off">{t("prisma.off")}</option>
-                  <option value="auto">{t("prisma.fpsAuto")}</option>
-                  {fpsOpts.map((v) => (
-                    <option key={v} value={v}>
-                      {v} FPS
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <PadSelect
+                label={t("prisma.fpsLimit")}
+                value={fps}
+                disabled={!g || !has("meter.fps_limit")}
+                options={[
+                  { value: "off", label: t("prisma.off") },
+                  { value: "auto", label: t("prisma.fpsAuto") },
+                  ...fpsOpts.map((v) => ({ value: v, label: `${v} FPS` })),
+                ]}
+                onChange={(v) => void game({ fps_limit: fpsParse(v) })}
+              />
             </section>
             <section className="ov-card" aria-label={t("prisma.sound")}>
               <h3 className="ov-lbl">

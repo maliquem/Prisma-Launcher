@@ -953,5 +953,14 @@
   "overlay.warnDx9": "This game uses DirectX 9: for the overlay to work, play in windowed mode and use the Fullscreenizer to maximize.",
   "overlay.blocked": "The overlay didn't open because the game was in exclusive fullscreen. Use windowed or borderless.",
   "overlay.favorites": "Favorites",
-  "overlay.favoriteSearch": "Search {site} for {game}"
+  "overlay.favoriteSearch": "Search {site} for {game}",
+  "overlay.secPerf": "Performance",
+  "overlay.secImage": "Display and controller",
+  "overlay.secReplay": "Replay",
+  "overlay.tagLive": "NOW",
+  "overlay.tagLaunch": "ON LAUNCH",
+  "overlay.tagLegend": "NOW: applies while the game is running. ON LAUNCH: applies the next time the game starts.",
+  "overlay.fpsMax": "Max FPS",
+  "overlay.optimize": "Optimize on launch",
+  "overlay.padProfile": "Controller profile"
 }

@@ -189,4 +189,9 @@ Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 
 - **Teclado:** setas, Tab e Enter ficam nativos; o overlay trata só Esc, Q/E e R (e nada enquanto se digita).
 - **Medidor:** a chave da Principal usa `meter.on_launch` (desligado ↔ compacto).
 - **Tempos de animação:** os do mock, como variáveis `--ov-*` no `overlay.css` (regra dos tokens de movimento).
-
+- **Aba Prisma (rodada 3):** `PrismaPanel` com quatro cartões do mock aprovado (Desempenho, Som, Imagem e controle,
+  Replay), uma opção por linha e etiquetas AGORA / AO ABRIR. O modo `panel` da `PrismaBar` saiu. Ficaram de fora o
+  equalizador (o Prisma não tem a opção), e o convite e a gravação, que já estão na Principal.
+- **Listas do controle (rodada 3):** `PadSelect` no lugar dos `<select>` do overlay. Aberta, ela recebe as ações antes
+  do overlay (`overlayMenu` em `nav.ts`): cima/baixo andam, A confirma, B, LB e RB fecham. Abre para cima quando não
+  cabe embaixo do painel. O FPS máximo é um `‹ n ›` com `data-adjust` (o `nudge` manda o evento `adjust`) e vale após 400 ms.

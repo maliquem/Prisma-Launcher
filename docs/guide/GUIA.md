@@ -335,13 +335,13 @@ O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e
 | Mover o cursor e clicar | Analógico esquerdo e A | Mouse |
 | Rolar | Analógico direito | Roda do mouse |
 
-As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de aba; o direcional anda pelas opções da aba aberta. Depois de mexer o analógico esquerdo, o A clica onde o cursor está; ao apertar o direcional, o A volta a escolher a opção destacada. Clicar fora do overlay também fecha, e o Alt+Tab para outro programa fecha o overlay sozinho.
+As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de aba; o direcional anda pelas opções da aba aberta. Depois de mexer o analógico esquerdo, o A clica onde o cursor está; ao apertar o direcional, o A volta a escolher a opção destacada. Nas listas, A abre as opções, o direcional escolhe, A confirma e B fecha sem mudar (no teclado: Enter, setas e Esc). Clicar fora do overlay também fecha, e o Alt+Tab para outro programa fecha o overlay sozinho.
 
 ### Abas
 
 - **Principal**: iniciar uma gravação, salvar um replay, criar um convite para compartilhar a tela, ligar ou desligar o medidor, o limite de FPS, o volume do jogo e o dispositivo de saída. Ao lado ficam o tempo da sessão, as conquistas e os amigos online. Gravar, replay, convite, medidor, FPS e som precisam do Prisma.
 - **Social**: os amigos e as conversas.
-- **Prisma**: todas as opções do Prisma para o jogo. Some quando o Prisma está fechado.
+- **Prisma**: as opções do Prisma para o jogo em quatro cartões: **Desempenho** (medidor, limite de FPS, FPS máximo e energia), **Som**, **Imagem e controle** (HDR, Auto HDR, Fullscreenizer, Otimizar e perfil do controle) e **Replay**. A etiqueta **AGORA** marca o que vale com o jogo aberto; **AO ABRIR**, o que vale na próxima vez que o jogo abrir. O FPS máximo muda com o direcional para os lados e só fica ligado com o limite em **Manual**. Some quando o Prisma está fechado.
 - **Conquistas** e **Capturas**: as do jogo.
 - **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. As páginas abrem como no computador. No controle, o analógico esquerdo move o cursor, A clica, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
 
