@@ -60,28 +60,24 @@ function PlusIcon() {
 export default function TopBar({
   settingsOpen = false,
   onCloseSettings,
-  friendsOpen = false,
   onOpenFriends,
-  onCloseFriends,
 }: {
   settingsOpen?: boolean;
   /** As abas também saem das Configurações. */
   onCloseSettings?: () => void;
-  friendsOpen?: boolean;
+  /** Abre a janela de Amigos (a tela atual fica como está). */
   onOpenFriends?: () => void;
-  onCloseFriends?: () => void;
 }) {
   const t = useT();
   const lib = useLibrary();
   const palette = useChromePalette();
   const screen = useScreenMode();
 
-  const current = settingsOpen || friendsOpen ? null : activeNav(lib.state, SAVED_SORT);
+  const current = settingsOpen ? null : activeNav(lib.state, SAVED_SORT);
 
   /** Todo botão que leva a outra tela sai da atual: Configurações, Busca avançada e página do jogo. */
   function leave() {
     if (settingsOpen) onCloseSettings?.();
-    if (friendsOpen) onCloseFriends?.();
     if (lib.state.advanced) lib.closeAdvanced();
     if (lib.state.pageOpen) lib.closePage();
   }
@@ -123,13 +119,7 @@ export default function TopBar({
             </button>
           ))}
           {onOpenFriends && (
-            <FriendsNavButton
-              active={friendsOpen}
-              onClick={() => {
-                leave();
-                onOpenFriends();
-              }}
-            />
+            <FriendsNavButton onClick={onOpenFriends} />
           )}
         </nav>
 
@@ -159,7 +149,6 @@ export default function TopBar({
             title={t("advanced.title")}
             onClick={() => {
               if (settingsOpen) onCloseSettings?.();
-              if (friendsOpen) onCloseFriends?.();
               lib.openAdvanced();
             }}
           >

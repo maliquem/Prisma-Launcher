@@ -86,6 +86,8 @@ export function cell<T>(initial: T) {
 const unread = cell<Record<string, number>>({});
 let self: string | null = null;
 let openConv: string | null = null;
+/** A conversa aberta e com foco na janela de Amigos (chega por evento). */
+let remoteConv: string | null = null;
 
 export type GroupInviteIn = { conv: string; name: string; from: string };
 const groupInvites = cell<GroupInviteIn[]>([]);
@@ -98,6 +100,18 @@ export function setSelf(id: string | null): void {
 /** A conversa aberta na tela agora (ou nenhuma); abrir zera as não lidas dela. */
 export function setOpenConversation(conv: string | null): void {
   openConv = conv;
+  clearUnread(conv);
+}
+
+/** A janela de Amigos contou qual conversa está na frente: aqui ela também não conta como não lida. */
+export function setRemoteConversation(conv: string | null): void {
+  remoteConv = conv;
+  clearUnread(conv);
+}
+
+export const remoteConversation = (): string | null => remoteConv;
+
+function clearUnread(conv: string | null): void {
   if (conv && unread.get()[conv]) {
     const { [conv]: _, ...rest } = unread.get();
     unread.set(rest);
@@ -131,6 +145,7 @@ export function resetSocialState(): void {
   groupInvites.set([]);
   self = null;
   openConv = null;
+  remoteConv = null;
 }
 
 // ---------- Eventos ----------
@@ -157,7 +172,7 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       break;
     case "message":
       dropTyper(e.conv, e.author);
-      if (e.author !== self && e.conv !== openConv) {
+      if (e.author !== self && e.conv !== openConv && e.conv !== remoteConv) {
         const u = unread.get();
         unread.set({ ...u, [e.conv]: (u[e.conv] ?? 0) + 1 });
       }

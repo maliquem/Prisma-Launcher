@@ -70,7 +70,7 @@ describe("handleSocialEvent", () => {
     [{ type: "friendsChanged" }, [["social", "friends"], ["social", "conversations"]]],
     [{ type: "friendRequest", nodeId: "n", name: "Ana" }, [["social", "friends"]]],
     [
-      { type: "presence", nodeId: "n", online: true, game: null, since: null, voice: null },
+      { type: "presence", nodeId: "n", online: true, status: "online", note: null, game: null, since: null, voice: null },
       [["social", "presence"]],
     ],
     [{ type: "conversationsChanged" }, [["social", "conversations"]]],

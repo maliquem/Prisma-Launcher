@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startCoreEvents } from "./data/events";
 import { useAppearance } from "./data/settings";
@@ -8,8 +8,11 @@ import TvApp from "./tv/TvApp";
 import ErrorBoundary from "./ui/ErrorBoundary";
 import { useSocial } from "./data/social/useSocial";
 import { useQueryClient } from "@tanstack/react-query";
-import { onNoticeOpen } from "./data/social/noticeBus";
+import { onNoticeOpen, onSharedConversation } from "./data/social/noticeBus";
 import { requestOpen } from "./data/social/notices";
+import { socialOpenFriends, socialShowMain } from "./data/social/api";
+import { setRemoteConversation } from "./data/social/events";
+import type { NoticeTarget } from "./data/social/types";
 import { NotificationCenter } from "./social/notify/NotificationCenter";
 import { notifyFor, seedPresence } from "./social/notify/feed";
 
@@ -28,11 +31,27 @@ function SocialEvents() {
   const qc = useQueryClient();
   const tv = useScreenMode().mode === "tv";
   useSocial((e) => void notifyFor(qc, e));
+  const tvRef = useRef(tv);
+  tvRef.current = tv;
+  // Desktop: o destino abre na janela de Amigos. Tela cheia: a principal volta e abre lá dentro.
+  const open = useCallback((t: NoticeTarget | null) => {
+    if (tvRef.current) {
+      void socialShowMain().catch(() => {});
+      requestOpen(t);
+    } else {
+      void socialOpenFriends(t?.kind === "conv" ? t.conv : null).catch(() => {});
+    }
+  }, []);
   useEffect(() => {
     void seedPresence();
-    return onNoticeOpen(requestOpen);
-  }, []);
-  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={requestOpen} />;
+    const a = onNoticeOpen(open);
+    const b = onSharedConversation(setRemoteConversation);
+    return () => {
+      a();
+      b();
+    };
+  }, [open]);
+  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={open} />;
 }
 
 function Screen() {

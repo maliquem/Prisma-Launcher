@@ -27,7 +27,7 @@ type Right =
   | { kind: "none" };
 
 /** Amigos: a lista à esquerda e a conversa (ou adicionar amigo, ou novo grupo) à direita. */
-export default function FriendsPage() {
+export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string | null) => void } = {}) {
   const t = useT();
   const status = useSocialStatus();
   const on = status.data?.enabled ?? false;
@@ -46,8 +46,9 @@ export default function FriendsPage() {
   const openId = right.kind === "conv" || right.kind === "voice" ? right.id : null;
   useEffect(() => {
     setOpenConversation(openId);
+    onOpenConv?.(openId);
     return () => setOpenConversation(null);
-  }, [openId]);
+  }, [openId, onOpenConv]);
 
   if (!status.data) return null;
   if (!on || !status.data.nodeId) {

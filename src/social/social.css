@@ -515,3 +515,7 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
   .av.pulse::before { animation: none; opacity: 0; }
   .eq i { animation: none; }
 }
+
+/* Janela própria de Amigos (desktop). */
+.friends-window { height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.friends-window > .social-page { flex: 1; min-height: 0; }

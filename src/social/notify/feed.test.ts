@@ -29,7 +29,7 @@ describe("alimentação dos avisos", () => {
   });
 
   it("presence_quiet_until_seeded", async () => {
-    const on = { type: "presence", nodeId: "ana", online: true, game: null, since: null, voice: null } as const;
+    const on = { type: "presence", nodeId: "ana", online: true, status: "online", note: null, game: null, since: null, voice: null } as const;
     await notifyFor(new QueryClient(), on);
     expect(api.socialNotice).not.toHaveBeenCalled();
     resetFeed();

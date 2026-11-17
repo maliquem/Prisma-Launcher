@@ -61,6 +61,11 @@ export const socialSettingsGet = () => invoke<SocialSettings>("social_settings_g
 export const socialSettingsSet = (settings: SocialSettings) =>
   invoke<void>("social_settings_set", { settings });
 
+/** Abre (ou traz para a frente) a janela de Amigos; com `conv`, nessa conversa. */
+export const socialOpenFriends = (conv: string | null) => invoke<void>("social_open_friends", { conv });
+/** Traz a janela principal para a frente (tela cheia). */
+export const socialShowMain = () => invoke<void>("social_show_main");
+
 export const socialVoiceJoin = (conv: string) => invoke<void>("social_voice_join", { conv });
 export const socialVoiceLeave = () => invoke<void>("social_voice_leave");
 export const socialVoiceMute = (muted: boolean) => invoke<void>("social_voice_mute", { muted });

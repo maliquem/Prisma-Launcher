@@ -23,7 +23,7 @@ const ctx = (over: Partial<NoticeCtx> = {}): NoticeCtx => ({
 });
 const msg: SocialEvent = { type: "message", conv: "c-ana", id: "m1", author: "ana" };
 const req: SocialEvent = { type: "friendRequest", nodeId: "bia", name: "Bia" };
-const online: SocialEvent = { type: "presence", nodeId: "ana", online: true, game: null, since: null, voice: null };
+const online: SocialEvent = { type: "presence", nodeId: "ana", online: true, status: "online", note: null, game: null, since: null, voice: null };
 
 describe("regras dos avisos", () => {
   it("rules_respect_dnd_and_toggles", () => {
@@ -32,6 +32,8 @@ describe("regras dos avisos", () => {
     expect(noticeFor(online, ctx(), t)?.kind).toBe("online");
     // Não perturbe cala tudo.
     for (const e of [msg, req, online]) expect(noticeFor(e, ctx({ settings: { dnd: true } }), t)).toBeNull();
+    // Ocupado silencia como o Não perturbe.
+    for (const e of [msg, req, online]) expect(noticeFor(e, ctx({ settings: { status: "busy" } }), t)).toBeNull();
     // Cada tipo tem a sua chave.
     expect(noticeFor(msg, ctx({ settings: { notify: { message: false } } }), t)).toBeNull();
     expect(noticeFor(req, ctx({ settings: { notify: { friendRequest: false } } }), t)).toBeNull();

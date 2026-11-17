@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { handleSocialEvent, resetSocialState, setSelf } from "../../data/social/events";
+import { handleSocialEvent, resetSocialState, setRemoteConversation, setSelf, useUnread } from "../../data/social/events";
+import { convFromHash } from "./FriendsWindow";
 import type { Conversation, Friend, PresenceView } from "../../data/social/types";
 
 const api = vi.hoisted(() => ({
@@ -42,7 +43,7 @@ const friend = (nodeId: string, name: string, lastSeen: number | null = null): F
   state: "friend",
   lastSeen,
 });
-const on = (game: string | null = null): PresenceView => ({ online: true, game, since: null, voice: null });
+const on = (game: string | null = null): PresenceView => ({ online: true, status: "online", note: null, game, since: null, voice: null });
 const direct = (id: string, peer: string): Conversation => ({
   id,
   kind: "direct",
@@ -116,7 +117,7 @@ describe("página Amigos", () => {
   it("topbar_shows_unread", () => {
     const qc = new QueryClient();
     setSelf("me");
-    render(<FriendsNavButton active={false} onClick={() => {}} />);
+    render(<FriendsNavButton onClick={() => {}} />);
     expect(screen.getByRole("button", { name: /friends/i }).textContent).not.toMatch(/\d/);
     handleSocialEvent(qc, { type: "message", conv: "c-ana", id: "m1", author: "ana" });
     handleSocialEvent(qc, { type: "message", conv: "c-bia", id: "m2", author: "bia" });
@@ -125,5 +126,32 @@ describe("página Amigos", () => {
     return waitFor(() =>
       expect(screen.getByRole("button", { name: /friends/i }).textContent).toMatch(/2/),
     );
+  });
+
+  it("remote_open_conversation_is_not_unread", () => {
+    const qc = new QueryClient();
+    setSelf("me");
+    let seen: Record<string, number> = {};
+    function Probe() {
+      seen = useUnread();
+      return null;
+    }
+    render(<Probe />);
+    act(() => handleSocialEvent(qc, { type: "message", conv: "c-ana", id: "m1", author: "ana" }));
+    expect(seen["c-ana"]).toBe(1);
+    // A janela de Amigos abriu essa conversa: zera e as próximas não contam.
+    act(() => setRemoteConversation("c-ana"));
+    act(() => handleSocialEvent(qc, { type: "message", conv: "c-ana", id: "m2", author: "ana" }));
+    expect(seen["c-ana"]).toBeUndefined();
+    act(() => setRemoteConversation(null));
+    act(() => handleSocialEvent(qc, { type: "message", conv: "c-ana", id: "m3", author: "ana" }));
+    expect(seen["c-ana"]).toBe(1);
+  });
+
+  it("friends_window_reads_conv_from_hash", () => {
+    expect(convFromHash("#conv=abc-12")).toBe("abc-12");
+    expect(convFromHash("")).toBeNull();
+    expect(convFromHash("#conv=<script>")).toBeNull();
+    expect(convFromHash("#conv=" + "a".repeat(129))).toBeNull();
   });
 });

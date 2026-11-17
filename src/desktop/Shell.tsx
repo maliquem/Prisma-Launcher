@@ -5,7 +5,7 @@ import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
 import ViewSwap from "../ui/ViewSwap";
 import { useCloseRequested } from "../data/window";
-import { useOpenRequest } from "../data/social/notices";
+import { socialOpenFriends } from "../data/social/api";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
@@ -20,7 +20,6 @@ import StatusBar from "./StatusBar";
 import LibraryHeader from "./LibraryHeader";
 import AdvancedSearch from "./AdvancedSearch";
 import TopBar from "./TopBar";
-import FriendsPage from "./friends/FriendsPage";
 import { PushToTalk } from "../social/voice/usePushToTalk";
 import "./shell.css";
 
@@ -128,7 +127,7 @@ function Dialogs({
   );
 }
 
-type Page = "library" | "settings" | "friends";
+type Page = "library" | "settings";
 
 function ShellInner({ page, setPage }: { page: Page; setPage: (p: Page) => void }) {
   const settingsOpen = page === "settings";
@@ -174,19 +173,13 @@ function ShellInner({ page, setPage }: { page: Page; setPage: (p: Page) => void 
       <TopBar
         settingsOpen={settingsOpen}
         onCloseSettings={onCloseSettings}
-        friendsOpen={page === "friends"}
-        onOpenFriends={() => setPage("friends")}
-        onCloseFriends={() => setPage("library")}
+        onOpenFriends={() => void socialOpenFriends(null).catch(() => {})}
       />
       <div className="shell-body">
         <ViewSwap view={page}>
           {settingsOpen ? (
             <main className="library-area" aria-label={t("settings.title")}>
               <SettingsPage onBack={onCloseSettings} />
-            </main>
-          ) : page === "friends" ? (
-            <main className="library-area" aria-label={t("nav.friends")}>
-              <FriendsPage />
             </main>
           ) : (
             <LibraryArea />
@@ -213,11 +206,6 @@ export default function Shell({
     add: false,
   });
   const [page, setPage] = useState<Page>("library");
-  // Aviso clicado: vai para Amigos (a página abre a conversa).
-  const openReq = useOpenRequest();
-  useEffect(() => {
-    if (openReq) setPage("friends");
-  }, [openReq]);
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
   useCloseRequested(useCallback(() => setCloseAsk(true), []));
