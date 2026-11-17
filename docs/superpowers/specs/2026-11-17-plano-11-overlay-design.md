@@ -15,8 +15,12 @@ telas do overlay reaproveitam as do modo tela cheia (Plano 8), que já são nave
 | DirectX 9 | Detectado no próprio processo do jogo (módulos carregados). O PCGamingWiki fica no Plano 18, que depois preenche o mesmo dado antes de o jogo rodar |
 | Clique | Overlay aberto pega todo clique; clicar fora dos painéis fecha. Não há modo "preso na tela" com clique passando |
 | Steam | `OverlayAppEnable = 0` só quando a Steam está fechada na hora de abrir o jogo, com diário para devolver. Steam já aberta: não mexe, só avisa (ver §6) |
-| Prisma | Não depende do Prisma. As opções da barra do Prisma entram quando ele está conectado |
-| Conteúdo | Sessão (tempo e capturas), conquistas, social, opções do Prisma, navegador |
+| Prisma | Não depende do Prisma. Com ele conectado, **todas** as opções da barra do Prisma entram no overlay |
+| Conteúdo | Aba Agora (ações rápidas: gravar, salvar replay, convite de tela, medidor, limite de FPS, volume, saída de som), Prisma (tudo), Social, Conquistas, Capturas, Navegador |
+| Um overlay só | O mesmo no desktop e na tela cheia. Mouse, teclado e controle ao mesmo tempo; com controle aparecem os ícones dos botões e o foco fica maior, sem mudar o layout |
+| Animação | Abrir: o jogo borra e escurece enquanto os painéis entram (~260 ms). Fechar: o contrário, mais rápido (~180 ms) |
+
+Mock-up de referência: `assets/2026-11-17-plano-11-overlay-mock.html`.
 
 ## 2. Objetivos, não objetivos e o que seria falhar
 
@@ -27,8 +31,8 @@ telas do overlay reaproveitam as do modo tela cheia (Plano 8), que já são nave
 
 **Não objetivos** (cortados desta versão)
 - Injeção de DLL ou hook de `Present`. Jogo em tela cheia exclusiva fica sem overlay; o aviso explica.
-- Anotações por jogo, mixer de volume, replays, widgets presos na tela por cima do jogo.
-- Tirar captura pelo overlay (o Prisma e a Game Bar já fazem; o overlay só mostra as da sessão).
+- Anotações por jogo, mixer separado do volume do chat de voz, widgets presos na tela por cima do jogo.
+- Gravar e salvar replay sem o Prisma (quem grava é ele; sem o Prisma esses botões não aparecem).
 
 **Seria falhar**
 - O jogo perder o foco e não voltar quando o overlay fecha.
@@ -42,6 +46,13 @@ telas do overlay reaproveitam as do modo tela cheia (Plano 8), que já são nave
 - **Posição:** o monitor onde está a janela principal do jogo (pelo pid que o rastreador já conhece), ocupando o
   monitor inteiro. Fundo escurecido a ~60 % com os painéis por cima.
 - **Abrir:** mostra, traz para a frente e pega o foco (a Gamepad API do WebView2 só lê com a janela em foco).
+- **Jogo borrado:** uma janela transparente não consegue animar o desfoque do que está atrás dela (o Acrylic do
+  Windows liga ou desliga, sem transição). Por isso, ao abrir, o launcher tira um quadro do monitor do jogo
+  (Windows Graphics Capture, o mesmo caminho das capturas) e usa como fundo do overlay. O CSS anima esse quadro:
+  desfoque 0 → 18 px, brilho 100 → 55 % e escala 1 → 1,03 em 260 ms, enquanto os painéis entram em cascata
+  (barra de cima, abas, cartões, 30 ms entre cada). O jogo continua rodando atrás; o que se vê borrado é o
+  quadro do momento em que abriu. Fechar faz o caminho de volta em 180 ms e só então esconde a janela. Se a
+  captura falhar, o fundo é só o escurecido, sem desfoque. Com "reduzir movimento" do Windows, só esmaece.
 - **Fechar:** esconde e devolve o foco à janela do jogo (`SetForegroundWindow`; o launcher ainda é o processo em
   primeiro plano nesse momento, então o Windows deixa).
 - **Clique:** com o overlay aberto, tudo vai para ele; clicar no fundo escurecido fecha. Isso resolve o "clique
@@ -110,15 +121,28 @@ Alternativa descartada: fechar e reabrir a Steam para valer na hora. Derruba dow
 
 ## 7. Conteúdo
 
-Abas em LB/RB, como na TV. Cada aba reaproveita o componente que já existe:
+Barra de cima fixa: logo do jogo, tempo da sessão, hora, amigos online, indicador de gravação/replay e a dica de
+como fechar. Abaixo, abas (LB/RB no controle, Q/E ou clique no mouse e teclado). Tudo que é do Prisma usa o que
+o launcher já pede pelo prisma-link (`prisma_set`, `save_replay`, `record`, `invite_for_game`), sem nada novo no
+Prisma.
 
-| Aba | O que mostra | De onde vem |
-|---|---|---|
-| Sessão (abre nela) | Nome e logo do jogo, tempo desta sessão, hora, capturas tiradas nesta sessão | Início da sessão do rastreador; `captures::list_dir` filtrado pela hora de início |
-| Conquistas | Progresso e lista do jogo atual | Tela de conquistas da TV |
-| Social | Amigos, conversas, convites, entrar/sair da voz | `src/social` |
-| Prisma | As opções da barra do Prisma para este jogo | `PrismaBar` (só com o Prisma conectado; senão a aba some) |
-| Navegador | Campo de endereço e botões voltar/avançar/fechar | Outra janela WebView2 (abaixo) |
+| Aba | O que mostra |
+|---|---|
+| **Agora** (abre nela) | Ações rápidas em blocos grandes: **Gravar** (liga e desliga, com o tempo correndo), **Salvar replay** (os últimos N s; desabilitado com o replay desligado, com atalho para ligar), **Convite de tela** (cria o convite de compartilhamento do jogo e mostra código e link para copiar ou mandar a um amigo), **Medidor** (desligado/compacto/completo), **Limite de FPS** (desligado/auto/valor), **Volume do jogo** (barra + mudo) e **Saída de som** (lista dos dispositivos). Ao lado: sessão (tempo, capturas desta sessão), progresso das conquistas e amigos online |
+| **Prisma** | Todas as opções da barra do Prisma para este jogo, agrupadas como no desktop: Desempenho (medidor ao abrir, modo do medidor, limite de FPS, plano de energia, otimizar), Imagem (HDR ao abrir, Auto HDR, Fullscreenizer), Som (saída, entrada, volume), Captura (o que compartilhar, replay: ligar, duração, alvo, resolução, HDR; gravar), Controle (perfil) |
+| **Social** | Amigos, conversas, convites, entrar e sair da voz (`src/social`) |
+| **Conquistas** | Progresso e lista do jogo atual (a tela de conquistas da TV) |
+| **Capturas** | As desta sessão primeiro, depois as do jogo (`captures::list_dir`) |
+| **Navegador** | Campo de endereço, voltar, avançar, recarregar e fechar; a página abre em outra janela (abaixo) |
+
+Sem o Prisma conectado, a aba Prisma e os blocos dele na Agora somem; no lugar, um cartão "Instale ou abra o
+Prisma para gravar, medir FPS e trocar o som".
+
+**Mouse, teclado e controle no mesmo overlay.** O layout é o mesmo para os três. O overlay troca de modo pela
+última entrada: mexer o mouse ou teclar = modo mouse (hover, foco fino, rodapé com teclas); apertar algo no
+controle = modo controle (foco grande e animado no item, ícones dos botões nas abas e no rodapé, no estilo do
+controle em uso, como na TV). A troca é instantânea e não mexe na posição de nada. Navegação por setas,
+direcional e analógico com o mesmo foco espacial da TV.
 
 **Navegador:** janela `navegador`, sem borda, no mesmo monitor, abaixo do overlay na pilha, com a página pedida.
 O campo de endereço fica no overlay; Enter navega (`webview.navigate`). Sem capacidades do Tauri: o rótulo
@@ -131,7 +155,8 @@ launcher não vale para ela (é outra origem). Fecha junto com o jogo.
   devolve com a chave ausente e presente, não devolve com a Steam aberta, sobrevive a um "fechou no meio") com
   `localconfig.vdf` em pasta temporária; a classificação DX9 a partir de uma lista de módulos.
 - TS: o toggle e os avisos da página do jogo (com e sem Prisma, DX9 e não); `pickRoot("overlay")`; as abas do
-  overlay e o B/Esc fechando; a aba Prisma some sem o Prisma.
+  overlay e o B/Esc fechando; a aba Prisma e os blocos dele somem sem o Prisma; cada bloco da Agora chama o
+  `prismaSet`/`saveReplay`/`record` certo; a troca de modo mouse ↔ controle pela última entrada.
 - Nada de rede, registro ou pasta do usuário nos testes. Janela, foco, `SHQueryUserNotificationState` e a Steam de
   verdade ficam para a conferência no app.
 
