@@ -61,7 +61,8 @@ export async function notifyFor(qc: QueryClient, e: SocialEvent): Promise<void> 
   if (!["message", "friendRequest", "groupInvite", "presence"].includes(e.type)) return;
   try {
     const [settings, status, friends, convs] = await Promise.all([
-      qc.ensureQueryData({ queryKey: k.settings, queryFn: socialSettingsGet }),
+      // Sempre do Rust: o status pode ter mudado na janela de Amigos (outro cache).
+      qc.fetchQuery({ queryKey: k.settings, queryFn: socialSettingsGet, staleTime: 0 }),
       qc.ensureQueryData({ queryKey: k.status, queryFn: socialStatus }),
       qc.ensureQueryData({ queryKey: k.friends, queryFn: socialFriends }),
       qc.ensureQueryData({ queryKey: k.conversations, queryFn: socialConversations }),

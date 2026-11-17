@@ -654,6 +654,20 @@ pub fn is_idle(idle_secs: u64, in_game: bool) -> bool {
     !in_game && idle_secs >= IDLE_AFTER_SECS
 }
 
+/// Quando o controle mexeu na tela cheia pela última vez (o Windows não conta o controle).
+static PAD_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// O ocioso de verdade: o menor entre o do Windows e o do controle.
+pub fn idle_with_pad(os_secs: u64, pad_secs: Option<u64>) -> u64 {
+    pad_secs.map_or(os_secs, |p| os_secs.min(p))
+}
+
+/// A tela cheia avisa que o controle mexeu (o front manda no máximo a cada 30 s).
+#[tauri::command]
+pub fn social_input_activity() {
+    *PAD_AT.lock().unwrap() = Some(std::time::Instant::now());
+}
+
 /// Confere a cada 30 s e avisa o serviço quando muda (ele só manda presença na mudança).
 pub fn spawn_idle_watch(app: &AppHandle) {
     let app = app.clone();
@@ -663,7 +677,8 @@ pub fn spawn_idle_watch(app: &AppHandle) {
             let hub = app.state::<AppState>().social.clone();
             let in_game = hub.game.lock().unwrap().is_some();
             if let Ok(s) = hub.get() {
-                s.set_idle(is_idle(idle_secs(), in_game)).await;
+                let pad = PAD_AT.lock().unwrap().map(|t| t.elapsed().as_secs());
+                s.set_idle(is_idle(idle_with_pad(idle_secs(), pad), in_game)).await;
             }
         }
     });
@@ -929,6 +944,13 @@ mod tests {
         assert!(!is_idle(599, false));
         assert!(is_idle(600, false));
         assert!(!is_idle(3600, true));
+    }
+
+    #[test]
+    fn pad_counts_as_input() {
+        assert_eq!(idle_with_pad(900, None), 900);
+        assert_eq!(idle_with_pad(900, Some(5)), 5);
+        assert_eq!(idle_with_pad(3, Some(700)), 3);
     }
 
     #[test]

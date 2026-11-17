@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { keys } from "../keys";
+import { on, send } from "./noticeBus";
 import type { SocialEvent } from "./types";
 import { onVoiceEvent } from "./voice";
 
@@ -137,6 +138,46 @@ export function useGroupInvites(): GroupInviteIn[] {
 /** Tira o convite de grupo da lista (respondido). */
 export function dropGroupInvite(conv: string): void {
   groupInvites.set(groupInvites.get().filter((g) => g.conv !== conv));
+  // Na janela de Amigos a lista é cópia: a principal tira lá e manda de volta.
+  if (mirror) send("social-invite-drop", conv);
+}
+
+// ---------- Entre janelas ----------
+// A principal é a dona das não lidas e dos convites de grupo (ouve o social desde que o app abre);
+// a janela de Amigos só espelha o que ela manda.
+let mirror = false;
+type Shared = { unread: Record<string, number>; invites: GroupInviteIn[] };
+
+/** O que esta janela tem agora (testes). */
+export const sharedSnapshot = (): Shared => ({ unread: unread.get(), invites: groupInvites.get() });
+
+/** Na principal: manda não lidas e convites a cada mudança e a quem pedir; relê as configurações quando mudam. */
+export function shareSocialState(qc: QueryClient): () => void {
+  const push = () => send("social-shared", { unread: unread.get(), invites: groupInvites.get() } satisfies Shared);
+  const stops = [
+    unread.subscribe(push),
+    groupInvites.subscribe(push),
+    on("social-shared-ask", push),
+    on<string>("social-invite-drop", dropGroupInvite),
+    on("social-settings-changed", () => void qc.invalidateQueries({ queryKey: keys.social.all })),
+  ];
+  return () => stops.forEach((s) => s());
+}
+
+/** Na janela de Amigos: espelha a principal e pede o estado atual ao abrir. */
+export function mirrorSocialState(qc: QueryClient): () => void {
+  mirror = true;
+  const stops = [
+    on<Shared>("social-shared", (s) => {
+      unread.set(s.unread);
+      groupInvites.set(s.invites);
+    }, () => send("social-shared-ask")),
+    on("social-settings-changed", () => void qc.invalidateQueries({ queryKey: keys.social.all })),
+  ];
+  return () => {
+    mirror = false;
+    stops.forEach((s) => s());
+  };
 }
 
 /** Zera não lidas e convites (testes). */
@@ -146,6 +187,7 @@ export function resetSocialState(): void {
   self = null;
   openConv = null;
   remoteConv = null;
+  mirror = false;
 }
 
 // ---------- Eventos ----------
@@ -172,7 +214,7 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       break;
     case "message":
       dropTyper(e.conv, e.author);
-      if (e.author !== self && e.conv !== openConv && e.conv !== remoteConv) {
+      if (!mirror && e.author !== self && e.conv !== openConv && e.conv !== remoteConv) {
         const u = unread.get();
         unread.set({ ...u, [e.conv]: (u[e.conv] ?? 0) + 1 });
       }
@@ -191,6 +233,7 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       inv(k.conversations);
       break;
     case "groupInvite":
+      if (mirror) break;
       groupInvites.set([
         ...groupInvites.get().filter((g) => g.conv !== e.conv),
         { conv: e.conv, name: e.name, from: e.from },

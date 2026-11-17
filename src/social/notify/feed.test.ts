@@ -37,4 +37,14 @@ describe("alimentação dos avisos", () => {
     await notifyFor(new QueryClient(), on);
     expect(api.socialNotice).toHaveBeenCalledWith(expect.objectContaining({ kind: "online" }));
   });
+
+  it("busy_set_in_other_window_silences_at_once", async () => {
+    const qc = new QueryClient();
+    await notifyFor(qc, { type: "message", conv: "c", id: "m1", author: "ana" });
+    expect(api.socialNotice).toHaveBeenCalledTimes(1);
+    // A janela de Amigos marcou Ocupado: o cache daqui ainda diz Disponível.
+    vi.mocked(api.socialSettingsGet).mockResolvedValueOnce({ status: "busy" });
+    await notifyFor(qc, { type: "message", conv: "c", id: "m2", author: "ana" });
+    expect(api.socialNotice).toHaveBeenCalledTimes(1);
+  });
 });

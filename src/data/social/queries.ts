@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { send } from "./noticeBus";
 import { useEffect } from "react";
 import { keys } from "../keys";
 import * as api from "./api";
@@ -40,5 +41,9 @@ export const useMyCode = (enabled = true) =>
 export function useSocialSave() {
   const qc = useQueryClient();
   return (s: SocialSettings) =>
-    api.socialSettingsSet(s).then(() => qc.invalidateQueries({ queryKey: k.all }));
+    api.socialSettingsSet(s).then(() => {
+      // A outra janela (principal ou Amigos) também relê: Ocupado tem que calar os avisos lá.
+      send("social-settings-changed");
+      return qc.invalidateQueries({ queryKey: k.all });
+    });
 }

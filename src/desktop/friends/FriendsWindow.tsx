@@ -3,6 +3,7 @@ import { MotionConfig } from "motion/react";
 import { useCallback, useEffect, useRef } from "react";
 import { useT } from "../../data/i18n";
 import { onFriendsOpen, shareOpenConversation } from "../../data/social/noticeBus";
+import { mirrorSocialState } from "../../data/social/events";
 import { requestOpen } from "../../data/social/notices";
 import { useSocial } from "../../data/social/useSocial";
 import { useAppearance } from "../../data/settings";
@@ -23,6 +24,8 @@ function Inner() {
   useAppearance();
   useSocial();
   const conv = useRef<string | null>(null);
+  // Não lidas e convites de grupo vêm da principal.
+  useEffect(() => mirrorSocialState(client), []);
 
   // Conversa pedida ao abrir (URL) ou com a janela já aberta (evento).
   useEffect(() => {

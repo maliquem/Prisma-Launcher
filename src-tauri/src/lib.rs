@@ -239,6 +239,7 @@ pub fn run() {
             social::social_notice_open,
             social::social_open_friends,
             social::social_show_main,
+            social::social_input_activity,
             social::social_settings_get,
             social::social_settings_set,
             social::social_voice_join,

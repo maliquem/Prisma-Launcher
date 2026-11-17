@@ -71,3 +71,11 @@ export const socialVoiceLeave = () => invoke<void>("social_voice_leave");
 export const socialVoiceMute = (muted: boolean) => invoke<void>("social_voice_mute", { muted });
 export const socialVoiceDeafen = (deaf: boolean) => invoke<void>("social_voice_deafen", { deaf });
 export const socialAudioDevices = () => invoke<AudioDevices>("social_audio_devices");
+
+let padSent = 0;
+/** Tela cheia: o controle mexeu (o Windows não conta o controle no ocioso). No máximo a cada 30 s. */
+export function notePadActivity(now = Date.now()): void {
+  if (now - padSent < 30_000) return;
+  padSent = now;
+  void invoke("social_input_activity").catch(() => {});
+}

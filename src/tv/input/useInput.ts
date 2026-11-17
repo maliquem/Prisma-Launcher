@@ -1,4 +1,5 @@
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { notePadActivity } from "../../data/social/api";
 import { padActions, padKind, Repeater, type Action, type PadKind } from "./pad";
 
 const PadKindContext = createContext<PadKind>("xbox");
@@ -59,7 +60,10 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
           now,
         );
         if (!primed) continue;
-        if (fired.length) setKind(k);
+        if (fired.length) {
+          setKind(k);
+          notePadActivity();
+        }
         for (const a of fired) cb.current.onAction(a);
       }
       for (const i of reps.keys()) if (!seen.has(i)) reps.delete(i);

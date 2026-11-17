@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { onNoticeOpen, onSharedConversation } from "./data/social/noticeBus";
 import { requestOpen } from "./data/social/notices";
 import { socialOpenFriends, socialShowMain } from "./data/social/api";
-import { setRemoteConversation } from "./data/social/events";
+import { setRemoteConversation, shareSocialState } from "./data/social/events";
 import type { NoticeTarget } from "./data/social/types";
 import { NotificationCenter } from "./social/notify/NotificationCenter";
 import { notifyFor, seedPresence } from "./social/notify/feed";
@@ -46,11 +46,13 @@ function SocialEvents() {
     void seedPresence();
     const a = onNoticeOpen(open);
     const b = onSharedConversation(setRemoteConversation);
+    const c = shareSocialState(qc);
     return () => {
       a();
       b();
+      c();
     };
-  }, [open]);
+  }, [open, qc]);
   return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={open} />;
 }
 
