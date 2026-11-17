@@ -1,5 +1,5 @@
 //! Overlay dentro do jogo (Plano 11): a janela `overlay` por cima do jogo, aberta pelo toque no
-//! Guia ou por `Ctrl+Shift+O`, e a `navegador` dentro dela.
+//! Guia ou por `Shift+Tab` (o mesmo da Steam), e a `navegador` dentro dela.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -167,15 +167,30 @@ pub async fn overlay_browser(app: AppHandle, url: String, x: i32, y: i32, w: u32
             win
         }
         // Sem capacidades (o rótulo não está em `capabilities/default.json`): a página não chama o launcher.
-        None => WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
+        None => {
+            let pad = app.clone();
+            WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
             .title("Navegador")
+            // Controle dentro da página; LB/RB e o B sem histórico voltam ao overlay pelo `PAD_EXIT`.
+            .initialization_script(include_str!("overlay_pad.js"))
+            .on_navigation(move |u| match pad_exit(u) {
+                Some(action) => {
+                    if let Some(w) = pad.get_webview_window(OVERLAY) {
+                        let _ = w.set_focus();
+                    }
+                    let _ = pad.emit_to(OVERLAY, "overlay-pad", action);
+                    false
+                }
+                None => true,
+            })
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
             .resizable(false)
             .visible(false)
             .build()
-            .map_err(err)?,
+            .map_err(err)?
+        }
     };
     win.set_position(PhysicalPosition::new(x, y)).map_err(err)?;
     win.set_size(PhysicalSize::new(w, h)).map_err(err)?;
@@ -209,6 +224,23 @@ pub async fn overlay_browser_close(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn game_graphics_api(state: tauri::State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
     Ok(state.core.graphics_api(id)?)
+}
+
+/// Endereço que a página do navegador abre para falar com o overlay (`.invalid` nunca existe).
+const PAD_EXIT: &str = "pad.prisma-overlay.invalid";
+
+/// A ação pedida pela página (`prev`, `next`, `back`, `overlay`), se o endereço for o `PAD_EXIT`.
+fn pad_exit(u: &tauri::Url) -> Option<&'static str> {
+    if u.host_str() != Some(PAD_EXIT) {
+        return None;
+    }
+    // Qualquer outro caminho também para aqui: a página não sai para um endereço inexistente.
+    Some(match u.path() {
+        "/prev" => "prev",
+        "/next" => "next",
+        "/back" => "back",
+        _ => "overlay",
+    })
 }
 
 /// Só http e https; sem esquema vira https.
@@ -254,14 +286,16 @@ pub fn on_session_end(app: &AppHandle, game_id: i64) {
 
 fn shortcut() -> tauri_plugin_global_shortcut::Shortcut {
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
-    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO)
+    Shortcut::new(Some(Modifiers::SHIFT), Code::Tab)
 }
 
-/// `Ctrl+Shift+O` registrado só enquanto há um jogo aberto pelo launcher.
+/// `Shift+Tab` registrado só enquanto roda um jogo com o overlay ligado: o atalho do Windows prende
+/// a tecla em todo programa, então fora disso ela volta a ser de quem estiver em foco.
+/// shortcut: ligar o overlay no meio da sessão só vale para o atalho na próxima; o Guia vale já.
 fn update_shortcut(app: &AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let Some(s) = app.try_state::<AppState>() else { return };
-    let want = !s.core.running_games().is_empty();
+    let want = s.core.running_games().iter().any(|(id, _)| s.core.overlay_on(*id));
     let mut i = inner(app);
     if want == i.shortcut {
         return;
@@ -273,7 +307,7 @@ fn update_shortcut(app: &AppHandle) {
     };
     match r {
         Ok(()) => i.shortcut = want,
-        Err(e) => tracing::warn!("overlay: atalho Ctrl+Shift+O: {e}"),
+        Err(e) => tracing::warn!("overlay: atalho Shift+Tab: {e}"),
     }
 }
 
@@ -290,7 +324,15 @@ pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg(test)]
 mod tests {
-    use super::browser_url;
+    use super::{browser_url, pad_exit};
+
+    #[test]
+    fn pad_exit_only_for_its_host() {
+        let u = |s: &str| tauri::Url::parse(s).unwrap();
+        assert_eq!(pad_exit(&u("https://pad.prisma-overlay.invalid/next")), Some("next"));
+        assert_eq!(pad_exit(&u("https://pad.prisma-overlay.invalid/qualquer")), Some("overlay"));
+        assert_eq!(pad_exit(&u("https://example.com/next")), None);
+    }
 
     #[test]
     fn browser_only_http_and_https() {

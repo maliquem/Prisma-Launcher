@@ -170,9 +170,15 @@ Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 
 - **Foto do fundo:** tirada por GDI do monitor do jogo ao abrir (`media/overlay-shot.jpg`) e borrada no CSS.
 - **Diário da Steam:** fica ao lado da pasta de mídia (na pasta de dados do launcher), não num caminho fixo.
 - **Navegador:** é uma janela própria (`navegador`, sem capacidades, só http/https) posta sobre o quadro da aba,
-  em px físicos. Enquanto ela tem o foco, o controle não navega no overlay; o Guia ainda fecha.
-- **Atalho `Ctrl+Shift+O`:** registrado enquanto algum jogo roda, não só os com overlay ligado; sem overlay ligado
-  ele não faz nada.
+  em px físicos.
+- **Atalho `Shift+Tab`** (o mesmo da Steam, pedido depois da aprovação): registrado só enquanto roda um jogo com o
+  overlay ligado, porque o atalho global prende a tecla em todo programa.
+- **DirectX 9:** só um aviso, não bloqueia: jogar no modo janela e maximizar com o Fullscreenizer.
+- **Favoritos do navegador:** PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com,
+  abrindo a busca pelo nome do jogo.
+- **Controle no navegador:** um script posto em toda página (`overlay_pad.js`) lê o Gamepad API e anda pelos links;
+  para voltar ao overlay (LB/RB, ou B sem histórico) a página abre `pad.prisma-overlay.invalid`, que o launcher
+  intercepta sem navegar.
 - **Teclado:** setas, Tab e Enter ficam nativos; o overlay trata só Esc, Q/E e R (e nada enquanto se digita).
 - **Medidor:** a chave da Principal usa `meter.on_launch` (desligado ↔ compacto).
 - **Tempos de animação:** os do mock, como variáveis `--ov-*` no `overlay.css` (regra dos tokens de movimento).

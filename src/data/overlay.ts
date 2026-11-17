@@ -74,6 +74,16 @@ export function useOverlayEvents(onOpen: (o: OverlayOpen) => void, onClose: () =
   }, []);
 }
 
+/** A página do navegador devolveu o controle ao overlay (`prev`, `next`, `back` ou `overlay`). */
+export function useOverlayPad(onPad: (action: string) => void) {
+  const cb = useRef(onPad);
+  cb.current = onPad;
+  useEffect(() => {
+    const off = listen<string>("overlay-pad", (e) => cb.current(e.payload)).catch(() => undefined);
+    return () => void off.then((f) => f?.()).catch(() => undefined);
+  }, []);
+}
+
 /** Na janela principal: o overlay não abriu porque o jogo estava em tela cheia exclusiva. */
 export function useOverlayBlocked(onBlocked: (gameId: number) => void) {
   const cb = useRef(onBlocked);

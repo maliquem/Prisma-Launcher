@@ -321,13 +321,13 @@ O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e
 
 - Na página do jogo, ligue **Overlay do launcher**. Na tela cheia, a chave fica nas **Opções do jogo**. Vale só para aquele jogo e não precisa do Prisma.
 - O jogo precisa estar em janela ou em janela sem bordas. Em tela cheia exclusiva o overlay não abre, e o launcher avisa quando o jogo fecha. Com o Prisma, o botão **Ligar os dois** liga o overlay e o Fullscreenizer juntos.
-- Jogos em DirectX 9 ganham um aviso: o overlay pode não aparecer neles.
+- Jogos em DirectX 9 ganham um aviso. Eles quase nunca têm modo janela sem bordas: para o overlay funcionar, jogue no modo janela e use o Fullscreenizer do Prisma para maximizar.
 
 ### Abrir e fechar
 
 | Ação | Controle | Teclado |
 | --- | --- | --- |
-| Abrir ou fechar | Toque rápido no Guia (Xbox) ou no PS | Ctrl+Shift+O |
+| Abrir ou fechar | Toque rápido no Guia (Xbox) ou no PS | Shift+Tab (o mesmo da Steam) |
 | Fechar | Botão leste (no Nintendo, o sul) | Esc |
 | Aba anterior ou próxima | LB e RB | Q e E |
 | Salvar replay | Botão norte | R |
@@ -340,7 +340,7 @@ As abas dão a volta: depois da última vem a primeira. Clicar fora do overlay t
 - **Social**: os amigos e as conversas.
 - **Prisma**: todas as opções do Prisma para o jogo. Some quando o Prisma está fechado.
 - **Conquistas** e **Capturas**: as do jogo.
-- **Navegador**: digite um endereço para abrir a página dentro do overlay. A página não tem acesso ao launcher e fecha junto com o overlay.
+- **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. No controle, o direcional e o analógico esquerdo andam pelos links, A abre, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
 
 ### Steam e Game Bar
 

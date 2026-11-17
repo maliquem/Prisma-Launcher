@@ -943,13 +943,15 @@
   "overlay.reload": "Recarregar",
   "overlay.address": "Endereço",
   "overlay.go": "Abrir",
-  "overlay.browserHint": "Digite um endereço para abrir a página aqui.",
+  "overlay.browserHint": "Escolha um favorito ou digite um endereço. No controle: direcional move, A abre, B volta, LB e RB trocam de aba.",
   "overlay.steamBanner": "O overlay da Steam fica desligado neste jogo enquanto o do launcher está ligado, e volta quando você fecha a Steam.",
   "overlay.gameToggle": "Overlay do launcher",
-  "overlay.gameToggleHint": "No jogo: toque no Guia do controle ou Ctrl+Shift+O.",
+  "overlay.gameToggleHint": "No jogo: toque no Guia do controle ou Shift+Tab.",
   "overlay.warnWindow": "O overlay só aparece com o jogo em janela ou em janela sem bordas; a tela cheia exclusiva não deixa.",
   "overlay.warnFullscreenizer": "O Fullscreenizer do Prisma deixa o jogo em janela sem bordas, do jeito que o overlay precisa.",
   "overlay.bothOn": "Ligar os dois",
-  "overlay.warnDx9": "Este jogo usa DirectX 9: em tela cheia o overlay não aparece. Use janela sem bordas.",
-  "overlay.blocked": "O overlay não abriu porque o jogo estava em tela cheia exclusiva. Use janela ou janela sem bordas."
+  "overlay.warnDx9": "Este jogo usa DirectX 9: para o overlay funcionar, jogue no modo janela e use o Fullscreenizer para maximizar.",
+  "overlay.blocked": "O overlay não abriu porque o jogo estava em tela cheia exclusiva. Use janela ou janela sem bordas.",
+  "overlay.favorites": "Favoritos",
+  "overlay.favoriteSearch": "Buscar {game} em {site}"
 }

@@ -943,13 +943,15 @@
   "overlay.reload": "Reload",
   "overlay.address": "Address",
   "overlay.go": "Open",
-  "overlay.browserHint": "Type an address to open the page here.",
+  "overlay.browserHint": "Pick a favorite or type an address. On a controller: D-pad moves, A opens, B goes back, LB and RB switch tabs.",
   "overlay.steamBanner": "The Steam overlay stays off in this game while the launcher's is on, and comes back when you close Steam.",
   "overlay.gameToggle": "Launcher overlay",
-  "overlay.gameToggleHint": "In game: tap the controller's Guide button or Ctrl+Shift+O.",
+  "overlay.gameToggleHint": "In game: tap the controller's Guide button or Shift+Tab.",
   "overlay.warnWindow": "The overlay only shows with the game windowed or borderless; exclusive fullscreen blocks it.",
   "overlay.warnFullscreenizer": "Prisma's Fullscreenizer keeps the game borderless, the way the overlay needs.",
   "overlay.bothOn": "Turn both on",
-  "overlay.warnDx9": "This game uses DirectX 9: in fullscreen the overlay can't show. Use borderless.",
-  "overlay.blocked": "The overlay didn't open because the game was in exclusive fullscreen. Use windowed or borderless."
+  "overlay.warnDx9": "This game uses DirectX 9: for the overlay to work, play in windowed mode and use the Fullscreenizer to maximize.",
+  "overlay.blocked": "The overlay didn't open because the game was in exclusive fullscreen. Use windowed or borderless.",
+  "overlay.favorites": "Favorites",
+  "overlay.favoriteSearch": "Search {site} for {game}"
 }

@@ -3,12 +3,14 @@ import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { overlayBrowser, overlayBrowserClose, overlayBrowserGo } from "../data/overlay";
 import { useToast } from "../ui/Toast";
+import { FAVORITES, favoriteUrl } from "./favorites";
 
 /**
  * Aba Navegador: a página abre numa janela própria (sem acesso ao launcher) posta exatamente sobre
- * o quadro desta aba. Sair da aba ou fechar o overlay fecha a página.
+ * o quadro desta aba. Sair da aba ou fechar o overlay fecha a página. Os favoritos já abrem a busca
+ * do site pelo nome do jogo, para quem está no controle não precisar digitar.
  */
-export function BrowserPanel() {
+export function BrowserPanel({ game }: { game: string | null }) {
   const t = useT();
   const toast = useToast();
   const [url, setUrl] = useState("");
@@ -67,6 +69,23 @@ export function BrowserPanel() {
           →
         </button>
       </form>
+      <div className="ov-quick" role="toolbar" aria-label={t("overlay.favorites")}>
+        {FAVORITES.map((f) => (
+          <button
+            key={f.name}
+            type="button"
+            className="ov-pill"
+            title={game ? t("overlay.favoriteSearch", { site: f.name, game }) : f.name}
+            onClick={() => {
+              const to = favoriteUrl(f, game);
+              setUrl(to);
+              void go(to);
+            }}
+          >
+            {f.name}
+          </button>
+        ))}
+      </div>
       <div className="ov-page" ref={frame}>
         {!open && <p>{t("overlay.browserHint")}</p>}
       </div>

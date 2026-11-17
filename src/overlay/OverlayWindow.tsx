@@ -10,6 +10,7 @@ import {
   overlayBrowserClose,
   overlayClose,
   useOverlayEvents,
+  useOverlayPad,
   type OverlayOpen,
 } from "../data/overlay";
 import { useAchievements, useGame, usePrisma } from "../data/queries";
@@ -36,7 +37,7 @@ export const CLOSE_MS = 180;
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 
-/** Raiz da janela "overlay": por cima do jogo, aberta pelo toque no Guia ou `Ctrl+Shift+O`. */
+/** Raiz da janela "overlay": por cima do jogo, aberta pelo toque no Guia ou `Shift+Tab`. */
 export function OverlayWindow() {
   useEffect(() => document.documentElement.classList.add("hud-window"), []);
   return (
@@ -98,6 +99,11 @@ function Shell() {
     },
     () => close(),
   );
+  // O controle no navegador pediu para voltar: LB/RB trocam de aba, o resto devolve o foco às abas.
+  useOverlayPad((a) => {
+    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1), true);
+    setFoc(tabEl(tab));
+  });
 
   // Faixa do overlay da Steam: uma vez por jogo da Steam.
   useEffect(() => {
@@ -284,7 +290,7 @@ function Shell() {
                     <CapturesSection id={gameId} />
                   </div>
                 )}
-                {tab === "browser" && <BrowserPanel />}
+                {tab === "browser" && <BrowserPanel game={game?.name ?? null} />}
               </section>
             )}
           </main>
@@ -327,7 +333,7 @@ function Shell() {
             <span className="ov-sp" />
             <span className="h">
               <span className="only-kb">
-                <kbd>Ctrl+Shift+O</kbd>
+                <kbd>Shift+Tab</kbd>
               </span>
               {t("overlay.toggle")}
             </span>

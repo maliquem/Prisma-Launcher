@@ -321,13 +321,13 @@ The overlay opens on top of the game, on its monitor: the game blurs in the back
 
 - On the game page, turn on **Launcher overlay**. In full screen, the switch is in **Game options**. It applies to that game only and does not need Prisma.
 - The game must run in a window or borderless window. In exclusive full screen the overlay does not open, and the launcher tells you when the game closes. With Prisma, **Turn both on** turns on the overlay and the Fullscreenizer together.
-- DirectX 9 games show a warning: the overlay may not appear in them.
+- DirectX 9 games show a warning. They rarely have a borderless mode: for the overlay to work, play in windowed mode and use Prisma's Fullscreenizer to maximize.
 
 ### Opening and closing
 
 | Action | Controller | Keyboard |
 | --- | --- | --- |
-| Open or close | Quick tap on Guide (Xbox) or PS | Ctrl+Shift+O |
+| Open or close | Quick tap on Guide (Xbox) or PS | Shift+Tab (same as Steam) |
 | Close | East button (south on Nintendo) | Esc |
 | Previous or next tab | LB and RB | Q and E |
 | Save replay | North button | R |
@@ -340,7 +340,7 @@ Tabs wrap around: after the last comes the first. Clicking outside the overlay a
 - **Social**: friends and chats.
 - **Prisma**: every Prisma option for the game. Hidden when Prisma is closed.
 - **Achievements** and **Captures**: the game's.
-- **Browser**: type an address to open the page inside the overlay. The page has no access to the launcher and closes with the overlay.
+- **Browser**: the favorites (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat and Speedrun.com) open the site's search for the game's name. You can also type an address. On a controller, the D-pad and left stick move between links, A opens, the right stick scrolls, B goes back a page, and LB and RB switch tabs. The page has no access to the launcher and closes with the overlay.
 
 ### Steam and Game Bar
 
