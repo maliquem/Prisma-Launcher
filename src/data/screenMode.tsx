@@ -9,6 +9,9 @@ export const START_FULLSCREEN_KEY = "ui.start_fullscreen";
 export const ANIM_OPEN_KEY = "ui.anim_open";
 /** "false" desliga o hexágono ao entrar e sair da tela cheia: a troca vira corte direto. */
 export const ANIM_TRANSITIONS_KEY = "ui.anim_transitions";
+/** Quanto segurar o botão Guia para abrir e para fechar a tela cheia. */
+export const GUIDE_ENTER_MS = 1000;
+export const GUIDE_EXIT_MS = 2000;
 
 async function transitionsOn() {
   // Sem Web Animations (jsdom dos testes) não há o que tocar.
@@ -74,6 +77,25 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
       void off.then((f) => f?.());
     };
   }, [enter, change]);
+
+  // Botão Guia segurado com o launcher em foco: 1 s no desktop abre a tela cheia, 2 s nela volta.
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = listen<boolean>("pad-guide", ({ payload: held }) => {
+      clearTimeout(timer);
+      if (!held || !document.hasFocus()) return;
+      const tv = modeRef.current === "tv";
+      timer = setTimeout(() => {
+        if (document.hasFocus()) void (tv ? exit() : enter());
+      }, tv ? GUIDE_EXIT_MS : GUIDE_ENTER_MS);
+    }).catch(() => undefined);
+    return () => {
+      clearTimeout(timer);
+      void off.then((f) => f?.());
+    };
+  }, [enter, exit]);
 
   const value = useMemo(() => ({ mode, enter, exit }), [mode, enter, exit]);
   return (

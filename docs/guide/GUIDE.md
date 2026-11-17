@@ -300,11 +300,12 @@ When you open a game, you see **Play**, **Details**, the **Game options** (with 
 | Filters | North button (Y on Xbox, Triangle on PlayStation, X on Nintendo) | Y |
 | Menu | Start | M |
 | Previous or next section | LB and RB | Q and E |
-| Leave full screen | — | Hold Esc for 1 second |
+| Enter full screen | Hold Guide (Xbox) or PS for 1 second | — |
+| Leave full screen | Hold Guide or PS for 2 seconds | Hold Esc for 1 second |
 
 Xbox, PlayStation, and Nintendo controllers are recognized by their brand. Other controllers use the Xbox layout.
 
-The controller only responds when the launcher window is in focus.
+The controller only responds when the launcher window is in focus. On Xbox controllers, Windows opens Game Bar with the Guide button: to let the launcher have it alone, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.
 
 ### Menu
 
