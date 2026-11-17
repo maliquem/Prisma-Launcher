@@ -57,6 +57,7 @@ impl From<SocialError> for CommandError {
             SocialError::BadCode => "social_bad_code",
             SocialError::Expired => "social_expired",
             SocialError::TooLong => "social_too_long",
+            SocialError::InvalidAvatar => "social_bad_avatar",
             SocialError::NotFound => "not_found",
             SocialError::NotOwner => "social_not_owner",
             SocialError::Voice(_) => "social_voice",
@@ -692,6 +693,23 @@ fn friends_geometry(core: &Core) -> Option<(f64, f64, f64, f64)> {
     (v.len() == 4 && v[2] >= 560.0 && v[3] >= 420.0).then(|| (v[0], v[1], v[2], v[3]))
 }
 
+/// O canto de cima (um pouco para dentro) cai em algum monitor ligado agora?
+fn on_some_monitor(app: &AppHandle, x: f64, y: f64) -> bool {
+    app.available_monitors().unwrap_or_default().iter().any(|m| {
+        let s = m.scale_factor();
+        let (p, z) = (m.position().to_logical::<f64>(s), m.size().to_logical::<f64>(s));
+        let (cx, cy) = (x + 40.0, y + 10.0);
+        cx >= p.x && cx < p.x + z.width && cy >= p.y && cy < p.y + z.height
+    })
+}
+
+/// Grava a geometria da janela de Amigos se ela existe (antes de sair do app).
+pub fn save_friends_if_open(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(FRIENDS_WINDOW).map(|w| w.as_ref().window()) {
+        save_friends_geometry(&w);
+    }
+}
+
 /// Grava onde a janela está, para abrir no mesmo lugar.
 pub fn save_friends_geometry(win: &tauri::Window) {
     let (Ok(pos), Ok(size), Ok(scale)) = (win.outer_position(), win.inner_size(), win.scale_factor()) else { return };
@@ -702,33 +720,48 @@ pub fn save_friends_geometry(win: &tauri::Window) {
 
 /// Abre (ou traz para a frente) a janela de Amigos; com `conv`, nessa conversa.
 #[tauri::command]
-pub async fn social_open_friends(app: AppHandle, state: State<'_, AppState>, conv: Option<String>) -> CmdResult<()> {
+pub async fn social_open_friends(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    conv: Option<String>,
+    title: Option<String>,
+) -> CmdResult<()> {
     let e = |x: tauri::Error| err("io", &x.to_string());
     // Id de conversa é hex; qualquer outra coisa não entra na URL.
     let conv = conv.filter(|c| !c.is_empty() && c.len() <= 128 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'));
-    if let Some(w) = app.get_webview_window(FRIENDS_WINDOW) {
+    let front = |w: tauri::WebviewWindow, conv: Option<String>| -> CmdResult<()> {
         w.unminimize().map_err(e)?;
         w.show().map_err(e)?;
         w.set_focus().map_err(e)?;
         if let Some(c) = conv {
             app.emit_to(FRIENDS_WINDOW, "friends-open", c).map_err(e)?;
         }
-        return Ok(());
+        Ok(())
+    };
+    if let Some(w) = app.get_webview_window(FRIENDS_WINDOW) {
+        return front(w, conv);
     }
     let url = match &conv {
         Some(c) => format!("index.html#conv={c}"),
         None => "index.html".into(),
     };
+    let title: String = title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "Prisma Launcher".into());
     let mut b = WebviewWindowBuilder::new(&app, FRIENDS_WINDOW, WebviewUrl::App(url.into()))
-        .title("Prisma Launcher")
+        .title(title.chars().take(80).collect::<String>())
         .min_inner_size(560.0, 420.0)
         .inner_size(900.0, 640.0);
-    if let Some((x, y, w, h)) = friends_geometry(&state.core) {
-        b = b.position(x, y).inner_size(w, h);
-    } else {
-        b = b.center();
+    match friends_geometry(&state.core) {
+        Some((x, y, w, h)) if on_some_monitor(&app, x, y) => b = b.position(x, y).inner_size(w, h),
+        Some((_, _, w, h)) => b = b.center().inner_size(w, h),
+        None => b = b.center(),
     }
-    b.build().map_err(e)?;
+    if let Err(x) = b.build() {
+        // Dois cliques seguidos: a outra chamada já criou a janela; só traz para a frente.
+        return match app.get_webview_window(FRIENDS_WINDOW) {
+            Some(w) => front(w, conv),
+            None => Err(e(x)),
+        };
+    }
     Ok(())
 }
 
@@ -778,6 +811,10 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     let core = &state.core;
     let b = |v: bool| if v { "1" } else { "0" };
     let live = state.social.social.lock().unwrap().clone();
+    // Foto ruim recusa o pedido inteiro antes de gravar nome e status.
+    if settings.avatar.as_deref().is_some_and(|a| !a.is_empty() && social::service::decode_avatar(a).is_none()) {
+        return Err(err("social_bad_avatar", "avatar"));
+    }
     if let Some(v) = settings.show_game {
         core.set_setting("social.show_game", b(v))?;
         if let Some(s) = &live {
@@ -806,9 +843,6 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     }
     if let Some(v) = settings.avatar {
         let v = (!v.is_empty()).then_some(v);
-        if v.as_deref().is_some_and(|a| social::service::decode_avatar(a).is_none()) {
-            return Err(err("invalid_argument", "avatar"));
-        }
         core.set_setting("social.avatar", v.as_deref().unwrap_or(""))?;
         if let Some(s) = &live {
             s.set_avatar(v).await?;

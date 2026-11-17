@@ -84,7 +84,10 @@ pub fn apply(app: &AppHandle, action: CloseAction) {
                 tracing::warn!("emitting {CLOSE_REQUESTED_EVENT} failed: {e}");
             }
         }
-        CloseAction::Quit => app.exit(0),
+        CloseAction::Quit => {
+            crate::social::save_friends_if_open(app);
+            app.exit(0)
+        }
     }
 }
 

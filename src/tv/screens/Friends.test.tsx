@@ -32,13 +32,13 @@ function Grab() {
 }
 
 const onSection = vi.fn();
-function mount() {
+function mount(initialConv: string | null = null) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <FocusProvider>
         <Grab />
-        <Friends onBack={vi.fn()} onSection={onSection} />
+        <Friends initialConv={initialConv} onBack={vi.fn()} onSection={onSection} />
       </FocusProvider>
     </QueryClientProvider>,
   );
@@ -92,5 +92,22 @@ describe("Amigos (tela cheia)", () => {
     act(() => focus.setFocus(document.querySelectorAll<HTMLElement>(".tvf-field")[1]));
     act(() => void focus.act("details"));
     await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ note: "" }));
+  });
+
+  test("first_focus_is_the_notice_conversation", async () => {
+    mount("c-bia");
+    await waitFor(() => expect(focus.focused?.dataset.conv).toBe("c-bia"));
+    expect(title()).toBe("Bia");
+  });
+
+  test("clear_note_hint_only_on_note_field", async () => {
+    mount();
+    const me = await screen.findByRole("listitem", { name: "Editar perfil" });
+    act(() => focus.setFocus(me));
+    act(() => void focus.act("confirm"));
+    act(() => focus.setFocus(screen.getByRole("button", { name: "Ocupado" })));
+    expect(screen.queryByText("Apagar recado")).toBeNull();
+    act(() => focus.setFocus(document.querySelector<HTMLElement>("[data-note]")));
+    expect(screen.getByText("Apagar recado")).toBeTruthy();
   });
 });

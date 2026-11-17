@@ -747,6 +747,7 @@
   "error.social_bad_code": "Código ou link inválido.",
   "error.social_expired": "Esse código venceu. Peça um novo.",
   "error.social_too_long": "Mensagem longa demais.",
+  "error.social_bad_avatar": "Não deu para usar essa imagem.",
   "error.social_not_owner": "Só quem criou o grupo pode fazer isso.",
   "social.voice.you": "Você",
   "social.voice.connecting": "Conectando",

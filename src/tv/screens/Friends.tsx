@@ -179,8 +179,17 @@ export function Friends({
 
   // Primeiro foco quando a lista chega.
   const ready = status.isSuccess;
+  // A conversa do aviso ganha o foco quando aparece na lista (as conversas podem chegar depois).
+  const convFocused = useRef(!initialConv);
   useEffect(() => {
-    if (ready && !root.current?.contains(focus.focused)) {
+    if (!ready) return;
+    const conv = convFocused.current
+      ? null
+      : root.current?.querySelector<HTMLElement>(`[data-conv="${CSS.escape(initialConv ?? "")}"]`);
+    if (conv) {
+      convFocused.current = true;
+      focus.setFocus(conv);
+    } else if (!root.current?.contains(focus.focused)) {
       focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,6 +284,7 @@ export function Friends({
         <div className="tv-lbl">{t("social.profile.note")}</div>
         <Pressable
           className="tvf-field"
+          data-note=""
           onPress={() => setKb("note")}
           onAlt={() => {
             setErr("");
@@ -431,7 +441,9 @@ export function Friends({
         items={[
           ["confirm", t("tv.select")],
           ...(profile
-            ? [["details", t("social.tv.clearNote")] as ["details", string]]
+            ? focus.focused?.dataset.note !== undefined
+              ? [["details", t("social.tv.clearNote")] as ["details", string]]
+              : []
             : [["filters", t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")] as ["filters", string]]),
           ...(on && cur
             ? [["details", t(call?.conv === cur.id ? "social.tv.voiceLeave" : "social.tv.voiceJoin")] as ["details", string]]

@@ -785,6 +785,7 @@
   "error.social_bad_code": "Invalid code or link.",
   "error.social_expired": "That code has expired. Ask for a new one.",
   "error.social_too_long": "Message too long.",
+  "error.social_bad_avatar": "Couldn't use that image.",
   "error.social_not_owner": "Only the person who created the group can do that.",
   "error.social_voice": "Couldn't join voice.",
   "social.set.voiceHud": "Show who's talking over games",

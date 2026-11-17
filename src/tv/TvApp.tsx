@@ -40,7 +40,8 @@ function Tv() {
   const [editing, setEditing] = useState(false);
   // Amigos é a aba "friends": a tela de cima; `conv` é a conversa que abre (aviso clicado).
   const [section, setSection] = useState<Section>("home");
-  const [friendsConv, setFriendsConv] = useState<string | null>(null);
+  // `n` sobe a cada pedido: o mesmo aviso clicado de novo remonta e volta à conversa.
+  const [friendsReq, setFriendsReq] = useState<{ conv: string | null; n: number }>({ conv: null, n: 0 });
   const friends = section === "friends";
   // B nos Amigos volta à seção de onde veio.
   const before = useRef<Section>("home");
@@ -52,7 +53,7 @@ function Tv() {
   }, []);
   const openFriends = useCallback(
     (conv: string | null) => {
-      setFriendsConv(conv);
+      setFriendsReq((r) => ({ conv, n: r.n + 1 }));
       goSection("friends");
     },
     [goSection],
@@ -118,8 +119,8 @@ function Tv() {
         {settings && <Settings onBack={() => setSettings(false)} />}
         {friends && (
           <Friends
-            key={friendsConv ?? ""}
-            initialConv={friendsConv}
+            key={friendsReq.n}
+            initialConv={friendsReq.conv}
             onBack={() => setSection(before.current)}
             onSection={(d) => goSection(stepSection("friends", d))}
           />

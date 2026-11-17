@@ -645,3 +645,36 @@ async fn avatar_reaches_friend_and_bad_png_is_dropped() {
     a.social.set_avatar(None).await.unwrap();
     until("foto some", || avatar_of(&b, &a).is_none()).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invisible_sends_no_typing() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    a.social.set_status(Status::Invisible, None).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    a.social.typing(&conv).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!b.saw(|e| matches!(e, SocialEvent::Typing { .. })));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn avatar_goes_again_after_refriending() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    a.social.set_avatar(Some(b64(&png(100)))).await.unwrap();
+    friends(&w, &a, &b).await;
+    until("foto chega", || avatar_of(&b, &a) == Some(png(100))).await;
+    b.social.remove_friend(&a.id()).await.unwrap();
+    until("A perde B", || a.state_of(&b).is_none()).await;
+    friends(&w, &a, &b).await;
+    until("foto chega de novo", || avatar_of(&b, &a) == Some(png(100))).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bad_avatar_is_invalid_avatar() {
+    let w = World::new();
+    let a = w.peer("Ana").await;
+    let e = a.social.set_avatar(Some(b64(b"GIF89a....."))).await.unwrap_err();
+    assert!(matches!(e, crate::SocialError::InvalidAvatar));
+}

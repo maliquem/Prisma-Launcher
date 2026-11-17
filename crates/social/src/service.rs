@@ -132,8 +132,10 @@ struct State {
     /// Sem mexer no PC há um tempo (o Tauri avisa).
     idle: bool,
     avatar: Option<String>,
-    /// A quem a foto de agora já foi nesta sessão.
-    avatar_sent: HashSet<EndpointId>,
+    /// Versão da foto de agora (sobe a cada troca).
+    avatar_ver: u64,
+    /// Qual versão da foto já foi a cada um nesta sessão.
+    avatar_sent: HashMap<EndpointId, u64>,
     /// Endereços conhecidos além do id (o do código, o do link e, nos testes, o IP local).
     addrs: HashMap<EndpointId, EndpointAddr>,
     /// O jogo aberto agora e desde quando.
@@ -260,7 +262,8 @@ impl Social {
                 note: clean_note(cfg.note),
                 idle: false,
                 avatar: cfg.avatar.filter(|a| decode_avatar(a).is_some()),
-                avatar_sent: HashSet::new(),
+                avatar_ver: 0,
+                avatar_sent: HashMap::new(),
                 addrs: HashMap::new(),
                 activity: None,
                 voice: None,
@@ -351,12 +354,12 @@ impl Social {
     /// Foto nova (PNG em base64) ou nenhuma; vai já aos amigos conectados e aos outros quando aparecerem.
     pub async fn set_avatar(&self, png_b64: Option<String>) -> Result<(), SocialError> {
         if png_b64.as_deref().is_some_and(|a| decode_avatar(a).is_none()) {
-            return Err(SocialError::TooLong);
+            return Err(SocialError::InvalidAvatar);
         }
         {
             let mut st = self.state.lock().unwrap();
             st.avatar = png_b64;
-            st.avatar_sent.clear();
+            st.avatar_ver += 1;
         }
         for id in self.friend_ids() {
             if self.node.is_connected(&id) {
@@ -368,16 +371,25 @@ impl Social {
 
     /// Manda a foto (vazia = sem foto) a quem ainda não recebeu a de agora.
     async fn send_avatar(&self, peer: EndpointId) {
-        let f = {
+        let (f, ver) = {
             let st = self.state.lock().unwrap();
-            if st.avatar_sent.contains(&peer) {
+            if st.avatar_sent.get(&peer) == Some(&st.avatar_ver) {
                 return;
             }
-            Frame::Avatar { png_b64: st.avatar.clone().unwrap_or_default() }
+            (Frame::Avatar { png_b64: st.avatar.clone().unwrap_or_default() }, st.avatar_ver)
         };
         if self.send_to(peer, &f).await.is_ok() {
-            self.state.lock().unwrap().avatar_sent.insert(peer);
+            // Só marca se a foto não trocou enquanto esta ia.
+            let mut st = self.state.lock().unwrap();
+            if st.avatar_ver == ver {
+                st.avatar_sent.insert(peer, ver);
+            }
         }
+    }
+
+    /// Esquece que a foto já foi a ele (amizade desfeita ou refeita).
+    fn forget_avatar(&self, peer: &EndpointId) {
+        self.state.lock().unwrap().avatar_sent.remove(peer);
     }
 
     fn relay_hint(&self) -> Option<String> {
@@ -511,6 +523,7 @@ impl Social {
             let _ = tokio::time::timeout(Duration::from_secs(3), self.send_to(id, &Frame::FriendRemove)).await;
         }
         self.store.remove_friend(node)?;
+        self.forget_avatar(&id);
         self.node.disconnect(&id);
         self.fire(SocialEvent::FriendsChanged);
         Ok(())
@@ -529,6 +542,7 @@ impl Social {
             state: FriendState::Blocked,
             last_seen: None,
         })?;
+        self.forget_avatar(&id);
         self.node.disconnect(&id);
         self.fire(SocialEvent::FriendsChanged);
         Ok(())
@@ -561,8 +575,10 @@ impl Social {
             Frame::FriendRequest { name, relay } => {
                 match self.store.friend(&id)?.map(|f| f.state) {
                     Some(FriendState::Friend) => {
-                        // Ele perdeu a gente (reinstalou?): confirma de novo.
+                        // Ele perdeu a gente (reinstalou?): confirma de novo e manda a foto outra vez.
                         self.send_to(peer, &Frame::FriendAccept { name: self.name() }).await?;
+                        self.forget_avatar(&peer);
+                        self.send_avatar(peer).await;
                     }
                     Some(FriendState::RequestSent) => {
                         self.become_friend(peer, name).await?;
@@ -709,6 +725,7 @@ impl Social {
         }
         self.ensure_direct(peer)?;
         self.store.upsert_friend(&f)?;
+        self.forget_avatar(&peer);
         self.fire(SocialEvent::FriendsChanged);
         self.on_friend_online(peer).await;
         Ok(())
@@ -878,6 +895,10 @@ impl Social {
         let now = self.clock.now();
         {
             let mut st = self.state.lock().unwrap();
+            // Invisível não denuncia que está aqui.
+            if st.status == Status::Invisible {
+                return;
+            }
             if st.last_typing.get(conv).is_some_and(|t| now - t < TYPING_EVERY) {
                 return;
             }

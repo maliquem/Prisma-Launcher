@@ -134,10 +134,17 @@ pub fn run() {
         .on_window_event(|win, event| {
             // Amigos: o X só esconde; o social segue por trás.
             if win.label() == social::FRIENDS_WINDOW {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    social::save_friends_geometry(win);
-                    let _ = win.hide();
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        social::save_friends_geometry(win);
+                        let _ = win.hide();
+                        let _ = win.app_handle().emit("social-open-conv", Option::<String>::None);
+                    }
+                    WindowEvent::Destroyed => {
+                        let _ = win.app_handle().emit("social-open-conv", Option::<String>::None);
+                    }
+                    _ => {}
                 }
                 return;
             }

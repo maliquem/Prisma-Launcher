@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import type {
   AudioDevices,
   Conversation,
@@ -62,7 +63,8 @@ export const socialSettingsSet = (settings: SocialSettings) =>
   invoke<void>("social_settings_set", { settings });
 
 /** Abre (ou traz para a frente) a janela de Amigos; com `conv`, nessa conversa. */
-export const socialOpenFriends = (conv: string | null) => invoke<void>("social_open_friends", { conv });
+export const socialOpenFriends = (conv: string | null) =>
+  invoke<void>("social_open_friends", { conv, title: `Prisma Launcher — ${t("nav.friends")}` });
 /** Traz a janela principal para a frente (tela cheia). */
 export const socialShowMain = () => invoke<void>("social_show_main");
 
