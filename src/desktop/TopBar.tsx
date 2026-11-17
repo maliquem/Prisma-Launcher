@@ -6,6 +6,7 @@ import { useChromePalette, useLibrary } from "./LibraryContext";
 import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
 import { PrismaMark } from "../ui/icons";
+import { NavIcon } from "../ui/NavIcon";
 import { FriendsNavButton } from "./friends/FriendsNav";
 import Segmented from "../ui/Segmented";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
@@ -99,6 +100,7 @@ export default function TopBar({
               aria-current={current === item ? "page" : undefined}
               onClick={() => go(item)}
             >
+              <NavIcon name={item} />
               {t(`nav.${item}`)}
               {current === item && (
                 <motion.span
@@ -119,6 +121,7 @@ export default function TopBar({
               onPage?.("achievements");
             }}
           >
+            <NavIcon name="achievements" />
             {t("nav.achievements")}
             {page === "achievements" && (
               <motion.span

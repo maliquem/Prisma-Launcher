@@ -1186,7 +1186,7 @@
   height: 200px;
   background: var(--surface-2);
 }
-.tv-acv img {
+.tv-acv > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1252,7 +1252,7 @@
   flex: none;
   height: 300px;
 }
-.tv-aart img {
+.tv-aart > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1534,18 +1534,10 @@
 }
 
 /* Ícones do menu Start e das abas */
-.tv-nic {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 .tv-menu li {
   gap: 22px;
 }
-.tv-menu li .tv-nic {
+.tv-menu li .nav-ic {
   width: 32px;
   height: 32px;
   opacity: 0.8;
@@ -1555,7 +1547,7 @@
   align-items: center;
   gap: 10px;
 }
-.tv-tabs .tv-nic {
+.tv-tabs .nav-ic {
   width: 22px;
   height: 22px;
 }

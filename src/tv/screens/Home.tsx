@@ -10,7 +10,7 @@ import { matchRules, type Rules } from "../../desktop/library";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
-import { NavIcon } from "../ui/NavIcon";
+import { NavIcon } from "../../ui/NavIcon";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { PrismaMark } from "../../ui/icons";

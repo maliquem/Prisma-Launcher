@@ -1,4 +1,6 @@
-/** Ícones de traço do menu Start e das abas do Início (viewBox 24). */
+import "./components.css";
+
+/** Ícones de traço das abas (desktop e tela cheia) e do menu Start (viewBox 24). */
 const PATHS = {
   home: "M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z",
   search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20",
@@ -9,6 +11,8 @@ const PATHS = {
   friends: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 13.6a6.5 6.5 0 0 1 3.5 6.4",
   settings:
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
+  recent: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2",
+  favorites: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
   desktop: "M3 5h18v11H3zM8.5 20h7M12 16v4",
   quit: "M12 3v8M6.6 6.6a7.5 7.5 0 1 0 10.8 0",
 } as const;
@@ -17,7 +21,7 @@ export type NavIconName = keyof typeof PATHS;
 
 export function NavIcon({ name }: { name: NavIconName }) {
   return (
-    <svg className="tv-nic" viewBox="0 0 24 24" aria-hidden>
+    <svg className="nav-ic" viewBox="0 0 24 24" aria-hidden>
       <path d={PATHS[name]} />
     </svg>
   );

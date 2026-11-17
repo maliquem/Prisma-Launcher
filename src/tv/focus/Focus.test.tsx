@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { FocusProvider, useFocus, type FocusApi } from "./Focus";
+import { FocusProvider, reveal, useFocus, type FocusApi } from "./Focus";
 
 // jsdom não faz layout: a caixa vem de data-x/data-y (100×100).
 beforeEach(() => {
@@ -215,4 +215,23 @@ describe("foco", () => {
     expect(api.act("next")).toBe(true);
     expect(api.act("prev")).toBe(false);
   });
+});
+
+test("segurar o direcional rola na hora em vez de reiniciar a rolagem suave", () => {
+  const box = document.createElement("div");
+  box.dataset.sy = "";
+  const item = document.createElement("div");
+  box.append(item);
+  const scrollBy = vi.fn();
+  box.scrollBy = scrollBy as never;
+  box.getBoundingClientRect = () => ({ top: 0, bottom: 500, left: 0, right: 500 }) as DOMRect;
+  item.getBoundingClientRect = () => ({ top: 600, bottom: 700, left: 0, right: 100, height: 100 }) as DOMRect;
+  const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
+  reveal(item);
+  now.mockReturnValue(10_100);
+  reveal(item);
+  now.mockReturnValue(20_000);
+  reveal(item);
+  expect(scrollBy.mock.calls.map(([o]) => o.behavior)).toEqual(["smooth", "instant", "smooth"]);
+  now.mockRestore();
 });

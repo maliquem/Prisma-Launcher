@@ -65,6 +65,9 @@ body,
 }
 .topnav-item {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 6px 0;
   border: 0;
   background: none;
@@ -80,6 +83,14 @@ body,
   outline: 2px solid var(--primary);
   outline-offset: 3px;
   border-radius: var(--radius-xs);
+}
+.topnav-item .nav-ic {
+  width: 16px;
+  height: 16px;
+  opacity: 0.75;
+}
+.topnav-item[aria-current="page"] .nav-ic {
+  opacity: 1;
 }
 .topnav-underline {
   position: absolute;

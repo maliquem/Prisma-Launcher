@@ -78,9 +78,17 @@ export function reveal(el: HTMLElement) {
       if (r.top < cr.top + p) dy = r.top - cr.top - p;
       else if (r.bottom > cr.bottom - p) dy = r.bottom - cr.bottom + p;
     }
-    if (dx || dy) c.scrollBy?.({ left: dx / k, top: dy / k, behavior: "smooth" });
+    if (!dx && !dy) continue;
+    // Segurando o direcional, cada passo novo reiniciaria a rolagem suave antes dela andar: a
+    // lista ficava parada e descia tudo ao soltar. Passos seguidos rolam na hora.
+    const now = performance.now();
+    const held = now - (lastScroll.get(c) ?? -Infinity) < 350;
+    lastScroll.set(c, now);
+    c.scrollBy?.({ left: dx / k, top: dy / k, behavior: held ? "instant" : "smooth" });
   }
 }
+
+const lastScroll = new WeakMap<HTMLElement, number>();
 
 /** `registerAction` com o handler mais recente, sem religar a cada render. */
 export function useFocusAction(ref: React.RefObject<HTMLElement | null>, fn: (a: Action) => boolean) {

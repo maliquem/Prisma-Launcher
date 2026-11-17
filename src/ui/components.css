@@ -260,3 +260,13 @@
   height: 36px;
   filter: drop-shadow(0 0 10px color-mix(in srgb, currentColor 45%, transparent));
 }
+
+/* Ícones de traço das abas (NavIcon). */
+.nav-ic {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

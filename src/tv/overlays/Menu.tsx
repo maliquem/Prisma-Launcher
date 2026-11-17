@@ -5,7 +5,7 @@ import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "../ui/HintBar";
 import { PrismaMark } from "../../ui/icons";
 import { useLayer } from "./layer";
-import { NavIcon, type NavIconName } from "../ui/NavIcon";
+import { NavIcon, type NavIconName } from "../../ui/NavIcon";
 
 function Item({ icon, label, i, onPress }: { icon: NavIconName; label: string; i: number; onPress(): void }) {
   const ref = useRef<HTMLLIElement>(null);
