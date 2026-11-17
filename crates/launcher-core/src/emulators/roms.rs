@@ -143,6 +143,29 @@ pub fn scan(f: &RomFolder, accepted: &HashMap<String, Vec<String>>) -> Vec<Impor
     out
 }
 
+/// Uma ROM achada pela prévia da pasta (antes de cadastrar).
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RomPreview {
+    pub file: String,
+    pub name: String,
+    pub platform: String,
+}
+
+pub fn preview(f: &RomFolder, accepted: &HashMap<String, Vec<String>>) -> Vec<RomPreview> {
+    scan(f, accepted)
+        .into_iter()
+        .filter_map(|g| match g.launch {
+            LaunchSpec::Emulator { rom, platform, .. } => Some(RomPreview {
+                file: rom.file_name()?.to_string_lossy().into_owned(),
+                name: g.name,
+                platform,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A fonte "Emuladores": varre as pastas pedidas e repete os jogos já conhecidos das outras, para a
 /// conciliação não dar como removidos os jogos de uma pasta que não foi varrida agora.
 pub struct EmulatorSource {

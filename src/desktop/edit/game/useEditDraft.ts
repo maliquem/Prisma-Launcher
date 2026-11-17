@@ -184,7 +184,8 @@ export function validate(d: Draft): Record<TabId, string[]> {
     if (!l.name.trim() || !isUrl(l.url)) errors.links.push(`link${i}`);
   });
   d.actions.forEach((a, i) => {
-    if (!a.name.trim() || !a.path.trim()) errors.actions.push(`action${i}`);
+    // A ação Emulador sem caminho abre a ROM do próprio jogo.
+    if (!a.name.trim() || (!a.path.trim() && a.kind !== "emulator")) errors.actions.push(`action${i}`);
   });
   if (d.launchError) errors.actions.push("launch");
   d.companions.forEach((c, i) => {

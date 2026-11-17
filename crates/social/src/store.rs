@@ -345,7 +345,7 @@ mod tests {
     }
 
     #[test]
-    fn migrates_to_v11() {
+    fn migrates_social_tables() {
         let (_d, s) = store();
         let (v, n): (i64, i64) = s
             .db
@@ -360,7 +360,7 @@ mod tests {
                 ))
             })
             .unwrap();
-        assert_eq!((v, n), (11, 5));
+        assert_eq!((v, n), (12, 5));
     }
 
     #[test]

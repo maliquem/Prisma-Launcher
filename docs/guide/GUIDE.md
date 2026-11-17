@@ -100,7 +100,11 @@ If the library is empty, the screen says so. It offers **Add game** and **Refres
 
 ### Add game
 
-In **Add game**, you choose an executable with **CHOOSE EXECUTABLE**. Or you scan a folder with **SCAN A FOLDER**. In the scan, check the executables that are games and click **ADD**. The name is optional.
+The **Add game** dialog has two tabs: **Program** and **ROMs**.
+
+On the **Program** tab, you choose an executable with **CHOOSE EXECUTABLE**. Or you scan a folder with **SCAN A FOLDER**. In the scan, check the executables that are games and click **ADD**. The name is optional.
+
+On the **ROMs** tab, choose the folder with **CHOOSE FOLDER**, the **Platform**, the **Emulator**, and **Rescan when**. The preview lists the ROMs that will be added, with name, file, and platform. The **ADD 12 ROMS** button (with the number of ROMs) saves the folder and imports the ROMs. The folder stays saved, and new ROMs come in by themselves at the time you chose.
 
 ### Search
 
@@ -184,11 +188,12 @@ Add links for the game, such as the store page or a manual. Each link has a name
 ### Actions
 
 - **Launch command**: **URI** or **Executable**. For an executable, enter the full **Path to the .exe**, which ends in `.exe`. **Arguments** and a **Working folder (optional)** are optional. The screen warns you when the path is incomplete or does not end in `.exe`.
+- **ROM games** show the ROM and the platform in place of the store's launch command.
 
 Actions are the ways to open the game besides the main one. They appear in the menu of the **PLAY** button when there is more than one.
 
 - **Store action**: add the store's play action, if the game has one.
-- **ADD ACTION**: each action has a name, a type (**File** or **URL**), and a path or address. Check **Play action** to mark the action that opens the game.
+- **ADD ACTION**: each action has a name, a type (**File**, **URL**, or **Emulator**), and a path or address. For the **Emulator** action, enter the **ROM for action** (empty uses the game's own ROM), the **Emulator for action** (a profile, or the platform default), and the **Extra arguments**. Check **Play action** to mark the action that opens the game.
 - **Tracking**: how the launcher finds out that the game is open. The options are **Default (install folder)**, **Folder (working folder)**, **Process (.exe name)**, and **None**.
 - **Companion .exe files**: programs that open together with the game, in the order of the list. Check **Close when the game exits** so the launcher closes them when the game closes. With tracking set to **None**, the launcher cannot tell when the game closes, so it does not close the companions.
 
@@ -211,7 +216,9 @@ If **Before launch** fails or takes more than 60 seconds, the game does not open
 
 ### Achievements
 
-Today only Steam provides achievements. The other stores come later.
+Steam and RetroAchievements provide achievements. The other stores come later.
+
+RetroAchievements works for cartridge ROM games, such as NES, SNES, Mega Drive, Game Boy, GBA, and N64. Disc systems, such as PS1 and Saturn, and ROMs inside `.zip` or `.7z` files do not work yet. It needs a username and a key, in **Settings > API keys**.
 
 The **Achievements** tab, in the top bar, gathers the achievements of all games:
 
@@ -240,6 +247,41 @@ The sources are these:
 The launcher does not copy your captures. It only keeps the file path. If you move or delete the file in Windows, it disappears from the list.
 
 In the viewer, **Previous** and **Next** go through the captures. **OPEN IN WINDOWS** opens the file in the default Windows program. Videos show their length.
+
+## Emulators and ROMs
+
+Emulators are in **Settings > Emulators**, under the **MANAGE EMULATORS** button. **Esc** or **Back** returns to Settings. The screen has three tabs: **Emulators**, **Platforms**, and **ROM folders**.
+
+### Emulators
+
+- **ADD EMULATOR** asks for the executable. Known emulators, such as RetroArch, Dolphin, and PCSX2, come with ready profiles. Any other `.exe` becomes an emulator with one profile that just passes the ROM (`{rom}`); set its platforms and extensions there.
+- **FIND INSTALLED** looks for known emulators in the library folders. Each one it finds has an **ADD** button.
+- The list shows the icon of the emulator's own executable. If the `.exe` no longer exists, it shows the initials of the name.
+
+Each emulator has profiles. In RetroArch, each core is a profile, named "Core (Platform)". Each profile has:
+
+- **Enabled**, **Name**, **Platforms**, and **Extensions**.
+- **Arguments**, with **Insert** buttons for the variables `{rom}`, `{romDir}`, `{romName}`, `{romNameNoExt}`, and `{emuDir}`.
+- **Working folder** and **Command line preview**.
+
+**DUPLICATE** copies the profile, and **REMOVE PROFILE** deletes it. Changes only take effect after you click **SAVE**. **DISCARD** undoes your changes.
+
+**CHANGE EXECUTABLE** points the emulator to another executable. **REMOVE EMULATOR** takes the emulator off the list.
+
+### Platforms
+
+The table shows each platform, the number of **Games**, and the **Default emulator**. The default emulator is the profile that opens that platform's games when the game does not choose one. **Automatic** uses the first enabled profile that accepts the platform, with standalone emulators before RetroArch.
+
+### ROM folders
+
+Each folder has:
+
+- **Platform**, or **By subfolder name**: in that case, each subfolder becomes a platform named after it, such as SNES or Mega Drive.
+- **Emulator**, or **Platform default**.
+- **Scan**: **On launch**, **Once a day**, or **Manual only**. The folder also shows the **Last scan**.
+- Buttons to scan the folder now and to remove it.
+
+**ADD FOLDER** adds a new folder, and **SCAN ALL** scans all of them at once. ROMs that leave the folder stay as not installed.
 
 ## Prisma in the launcher
 
@@ -337,7 +379,8 @@ Keys are stored in the Windows Credential Manager, Windows' own password vault. 
 
 - **SAVE** stores the key. **REMOVE** deletes the key.
 - **How to get it** shows the steps and the link for each key.
-- The links go to the official pages: the SteamGridDB keys page, the Twitch console for IGDB, and the Steam Web API keys page.
+- **RetroAchievements: username** and **RetroAchievements: Web API key** are used by the achievements of ROM games.
+- The links go to the official pages: the SteamGridDB keys page, the Twitch console for IGDB, and the Steam Web API keys page. The RetroAchievements link goes to the settings page of retroachievements.org.
 
 ### Prisma
 
@@ -380,6 +423,11 @@ Do not delete `library.db` while the launcher is open. If you need to copy the d
 - If the game has a **Before launch** script, it may be blocking the launch. Test the script in the **Scripts** tab and check the exit code. If the script takes more than 60 seconds, the game does not open.
 - If the launcher shows **Could not start the game**, check the **Launch command** in the **Actions** tab of [Edit game](#edit-game).
 - If you see **{name} is taking a while to start**, the launcher stopped waiting for the game to appear. Try again. If the game opens in another way, also check the **Launch command**.
+
+### A ROM game won't start
+
+- If the launcher shows **No emulator configured for {platform}**, there is no emulator with a profile for that platform. Add an emulator with a profile for it in **MANAGE EMULATORS**, or choose the platform's **Default emulator** in the **Platforms** tab.
+- Check that the emulator's executable still exists. If it was moved or deleted, use **CHANGE EXECUTABLE** in the **Emulators** tab.
 
 ### The game does not show up in the library
 

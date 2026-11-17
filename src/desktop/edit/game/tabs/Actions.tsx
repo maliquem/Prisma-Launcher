@@ -5,6 +5,7 @@ import { useT } from "../../../../data/i18n";
 import type { Action, Companion, LaunchSpec, Tracking } from "../../../../data/types";
 import Button from "../../../../ui/Button";
 import { DUR, EASE_SMOOTH } from "../../../../ui/motion";
+import { ProfileSelect } from "../../../emulators/parts";
 import { launchToForm, parseLaunchInput, type LaunchInput } from "../../launchSpec";
 import Field from "../Field";
 import HelpPopover from "../HelpPopover";
@@ -81,6 +82,20 @@ function IntegrationLaunch({ draft }: { draft: EditDraft }) {
   );
 }
 
+/** Jogo de ROM: a integração é a ROM e a plataforma; o emulador se escolhe nas ações ou no padrão. */
+function RomLaunch({ draft }: { draft: EditDraft }) {
+  const t = useT();
+  const launch = draft.draft.launch;
+  if (launch?.kind !== "emulator") return null;
+  return (
+    <Field label={t("gameEdit.actions.integration")} draft={draft} path="launch" wide>
+      <p className="dialog-note mono">
+        {launch.platform} · {launch.rom}
+      </p>
+    </Field>
+  );
+}
+
 function MoveButtons({ i, n, label, move, remove }: { i: number; n: number; label: string; move(i: number, j: number): void; remove(i: number): void }) {
   const t = useT();
   return (
@@ -119,7 +134,7 @@ export default function Actions({ draft, onError }: { draft: EditDraft; onError(
         </label>
         <HelpPopover />
       </div>
-      {d.includeIntegration && <IntegrationLaunch draft={draft} />}
+      {d.includeIntegration && (d.launch?.kind === "emulator" ? <RomLaunch draft={draft} /> : <IntegrationLaunch draft={draft} />)}
 
       <h3 className="ge-sub mono">{t("gameEdit.actions.list")}</h3>
       <ul className="ge-list">
@@ -134,6 +149,7 @@ export default function Actions({ draft, onError }: { draft: EditDraft; onError(
                   <select aria-label={t("gameEdit.actions.kind", { n: i + 1 })} value={a.kind} onChange={(e) => actions.edit(i, { kind: e.target.value as Action["kind"] })}>
                     <option value="file">{t("gameEdit.actions.kind.file")}</option>
                     <option value="url">{t("gameEdit.actions.kind.url")}</option>
+                    <option value="emulator">{t("gameEdit.actions.kind.emulator")}</option>
                   </select>
                   <select aria-label={t("gameEdit.actions.tracking", { n: i + 1 })} value={a.tracking} onChange={(e) => actions.edit(i, { tracking: e.target.value as Tracking })}>
                     {TRACKING.map((k) => (
@@ -150,12 +166,23 @@ export default function Actions({ draft, onError }: { draft: EditDraft; onError(
                 </div>
                 <div className="ge-card-row">
                   <input
-                    aria-label={t(a.kind === "url" ? "gameEdit.actions.url" : "gameEdit.actions.path", { n: i + 1 })}
-                    placeholder={a.kind === "url" ? "https://" : "C:\\…\\jogo.exe"}
+                    aria-label={t(a.kind === "url" ? "gameEdit.actions.url" : a.kind === "emulator" ? "gameEdit.actions.rom" : "gameEdit.actions.path", { n: i + 1 })}
+                    placeholder={a.kind === "url" ? "https://" : a.kind === "emulator" ? t("gameEdit.actions.romPh") : "C:\\…\\jogo.exe"}
                     aria-invalid={(bad && !a.path.trim()) || undefined}
                     value={a.path}
                     onChange={(e) => actions.edit(i, { path: e.target.value })}
                   />
+                  {a.kind === "emulator" && (
+                    <>
+                      <ProfileSelect
+                        platform={d.launch?.kind === "emulator" ? d.launch.platform : null}
+                        label={t("gameEdit.actions.profile", { n: i + 1 })}
+                        value={a.profileId ?? null}
+                        onChange={(v) => actions.edit(i, { profileId: v })}
+                      />
+                      <input aria-label={t("gameEdit.actions.extraArgs")} placeholder={t("gameEdit.actions.extraArgs")} value={a.args} onChange={(e) => actions.edit(i, { args: e.target.value })} />
+                    </>
+                  )}
                   {a.kind === "file" && (
                     <>
                       <Button variant="outline" className="edit-btn" onClick={() => browse((p) => actions.edit(i, { path: p }))}>

@@ -167,6 +167,15 @@ pub fn build(key: &str, exe: &Path) -> Option<Emulator> {
     })
 }
 
+/// Todas as plataformas que as entradas prontas conhecem, em ordem alfabética.
+pub fn platforms() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> =
+        STANDALONES.iter().flat_map(|s| s.platforms).chain(CORES.iter().flat_map(|c| c.platforms)).copied().collect();
+    out.sort_unstable_by_key(|p| p.to_lowercase());
+    out.dedup();
+    out
+}
+
 /// As extensões que alguma entrada pronta aceita para a plataforma (pasta sem emulador cadastrado ainda).
 pub fn extensions_for(platform: &str) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();

@@ -253,6 +253,18 @@ pub fn set_default_profile(db: &Db, platform: &str, profile: Option<i64>) -> Res
     }
 }
 
+/// Os padrões gravados: plataforma → perfil.
+pub fn defaults(db: &Db) -> Result<std::collections::BTreeMap<String, i64>, DbError> {
+    db.with(|c| {
+        let mut st = c.prepare("SELECT key, value FROM settings WHERE key LIKE 'emulator.default.%'")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(rows
+            .flatten()
+            .filter_map(|(k, v)| Some((k.strip_prefix("emulator.default.")?.to_string(), v.parse().ok()?)))
+            .collect())
+    })
+}
+
 fn serves(p: &Profile, platform: &str) -> bool {
     p.enabled && p.platforms.iter().any(|x| x.eq_ignore_ascii_case(platform))
 }

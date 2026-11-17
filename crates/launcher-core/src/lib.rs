@@ -1663,7 +1663,7 @@ impl Core {
         self.sync_steam_stats();
     }
 
-    /// Varre agora as pastas de ROMs pedidas (todas, sem `ids`) ou só as que estão na hora.
+    /// Varre agora as pastas de ROMs pedidas, ou (sem `ids`) só as que estão na hora.
     pub fn scan_roms(&self, ids: Option<Vec<i64>>) -> Result<(), CoreError> {
         let _lock = self.library_lock.lock().unwrap_or_else(|e| e.into_inner());
         let source: Arc<dyn sources::Source> = Arc::new(self.rom_source(ids, false)?);
@@ -2365,6 +2365,98 @@ impl Core {
             return Err(CoreError::NotFound { id });
         }
         Ok(SmartLists::delete(&self.db, id)?)
+    }
+
+    pub fn list_emulators(&self) -> Result<Vec<emulators::Emulator>, CoreError> {
+        Ok(emulators::Emulators::list(&self.db)?)
+    }
+
+    /// Grava o emulador com os perfis; devolve o id.
+    pub fn save_emulator(&self, e: &emulators::Emulator) -> Result<i64, CoreError> {
+        non_blank(&e.name, "emulator name")?;
+        Ok(emulators::Emulators::save(&self.db, e)?)
+    }
+
+    pub fn delete_emulator(&self, id: i64) -> Result<(), CoreError> {
+        Ok(emulators::Emulators::delete(&self.db, id)?)
+    }
+
+    /// Emuladores com preset já instalados nas pastas comuns e nas de ROMs, fora os cadastrados.
+    pub fn find_emulators(&self) -> Result<Vec<emulators::Emulator>, CoreError> {
+        let known: Vec<String> = emulators::Emulators::list(&self.db)?.into_iter().map(|e| e.exe).collect();
+        let folders: Vec<String> = emulators::RomFolders::list(&self.db)?.into_iter().map(|f| f.path).collect();
+        Ok(emulators::find::installed(&emulators::find::common_roots(&folders), &known))
+    }
+
+    /// O emulador para um exe escolhido: o preset dele, ou um personalizado com um perfil em branco.
+    pub fn emulator_from_exe(&self, exe: &str) -> emulators::Emulator {
+        let path = PathBuf::from(exe.trim());
+        let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Some(e) = emulators::presets::by_exe(&file).and_then(|k| emulators::presets::build(k, &path)) {
+            return e;
+        }
+        let name = path.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        emulators::Emulator {
+            id: None,
+            name: name.clone(),
+            preset: None,
+            exe: path.to_string_lossy().into_owned(),
+            profiles: vec![emulators::Profile {
+                id: None,
+                name,
+                platforms: vec![],
+                args: "\"{rom}\"".into(),
+                extensions: vec![],
+                workdir: String::new(),
+                enabled: true,
+                preset_key: None,
+            }],
+        }
+    }
+
+    /// As plataformas para escolher: as das entradas prontas mais as dos perfis cadastrados.
+    pub fn emulator_platforms(&self) -> Result<Vec<String>, CoreError> {
+        let mut out: Vec<String> = emulators::presets::platforms().into_iter().map(String::from).collect();
+        for e in emulators::Emulators::list(&self.db)? {
+            out.extend(e.profiles.into_iter().flat_map(|p| p.platforms));
+        }
+        out.sort_by_key(|p| p.to_lowercase());
+        out.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        Ok(out)
+    }
+
+    /// As ROMs que a pasta daria, sem cadastrar nada. Lê o disco.
+    pub fn preview_roms(&self, folder: &emulators::RomFolder) -> Result<Vec<emulators::roms::RomPreview>, CoreError> {
+        let mut platforms: Vec<String> = emulators::roms::platforms_of(folder).into_iter().map(|(_, p)| p).collect();
+        platforms.dedup();
+        let accepted = emulators::roms::accepted(&emulators::Emulators::list(&self.db)?, &platforms);
+        Ok(emulators::roms::preview(folder, &accepted))
+    }
+
+    pub fn emulator_defaults(&self) -> Result<std::collections::BTreeMap<String, i64>, CoreError> {
+        Ok(emulators::defaults(&self.db)?)
+    }
+
+    pub fn set_emulator_default(&self, platform: &str, profile: Option<i64>) -> Result<(), CoreError> {
+        Ok(emulators::set_default_profile(&self.db, &platform::alias(platform), profile)?)
+    }
+
+    pub fn list_rom_folders(&self) -> Result<Vec<emulators::RomFolder>, CoreError> {
+        Ok(emulators::RomFolders::list(&self.db)?)
+    }
+
+    pub fn save_rom_folder(&self, f: &emulators::RomFolder) -> Result<i64, CoreError> {
+        non_blank(&f.path, "rom folder")?;
+        Ok(emulators::RomFolders::save(&self.db, f)?)
+    }
+
+    pub fn delete_rom_folder(&self, id: i64) -> Result<(), CoreError> {
+        Ok(emulators::RomFolders::delete(&self.db, id)?)
+    }
+
+    /// Alguma pasta de ROMs diária está na hora (checagem de hora em hora).
+    pub fn roms_due(&self) -> bool {
+        emulators::RomFolders::due(&self.db, self.clock.now(), false).is_ok_and(|d| !d.is_empty())
     }
 }
 

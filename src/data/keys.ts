@@ -14,6 +14,11 @@ export const keys = {
   tags: ["tags"] as const,
   collections: ["collections"] as const,
   smartLists: ["smartLists"] as const,
+  emulators: ["emulators"] as const,
+  emulatorDefaults: ["emulatorDefaults"] as const,
+  romFolders: ["romFolders"] as const,
+  emulatorPlatforms: ["emulatorPlatforms"] as const,
+  emulatorIcon: (exe: string) => ["emulatorIcon", exe] as const,
   setting: (key: string) => ["setting", key] as const,
   credential: (key: string) => ["credential", key] as const,
   /** Prefixo de todas as listas de candidatos. */

@@ -139,6 +139,12 @@ pub fn run() {
                 _log_guard: log_guard,
             });
             // Spec §4: a importação roda quando o app abre.
+            state::spawn_rom_schedule(
+                app.handle().clone(),
+                core.clone(),
+                refreshing.clone(),
+                achievements_refreshing.clone(),
+            );
             state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
             social::start_if_enabled(app.handle());
             {
@@ -219,6 +225,20 @@ pub fn run() {
             commands::list_smart_lists,
             commands::save_smart_list,
             commands::delete_smart_list,
+            commands::list_emulators,
+            commands::save_emulator,
+            commands::delete_emulator,
+            commands::find_emulators,
+            commands::emulator_from_exe,
+            commands::emulator_icon,
+            commands::emulator_defaults,
+            commands::set_emulator_default,
+            commands::list_rom_folders,
+            commands::save_rom_folder,
+            commands::delete_rom_folder,
+            commands::scan_roms,
+            commands::emulator_platforms,
+            commands::preview_roms,
             commands::prisma_status,
             commands::prisma_open_page,
             commands::prisma_share_invite,

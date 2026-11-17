@@ -32,6 +32,18 @@ export const CREDENTIALS = [
     steps: "settings.key.steamWeb.steps",
     url: "https://steamcommunity.com/dev/apikey",
   },
+  {
+    key: "retroachievements.user",
+    name: "settings.key.raUser",
+    steps: "settings.key.raUser.steps",
+    url: "https://retroachievements.org/settings",
+  },
+  {
+    key: "retroachievements.key",
+    name: "settings.key.raKey",
+    steps: "settings.key.raKey.steps",
+    url: "https://retroachievements.org/settings",
+  },
 ] as const;
 
 function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; steps: string; url: string }) {

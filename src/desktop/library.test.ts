@@ -212,7 +212,7 @@ describe("filterCounts", () => {
       game({ source: "gog", hidden: true }),
     ];
     const c = filterCounts(gs);
-    expect(c.sources).toEqual({ steam: 2, epic: 0, gog: 0, manual: 0 });
+    expect(c.sources).toEqual({ steam: 2, epic: 0, gog: 0, manual: 0, emulator: 0 });
     expect(c.installed).toBe(1);
     expect(c.favorites).toBe(1);
     expect(c.hidden).toBe(1);

@@ -70,6 +70,27 @@ export const useCollections = () =>
 export const useSmartLists = () =>
   useQuery({ queryKey: keys.smartLists, queryFn: api.listSmartLists });
 
+export const useEmulators = () =>
+  useQuery({ queryKey: keys.emulators, queryFn: api.listEmulators });
+
+export const useEmulatorDefaults = () =>
+  useQuery({ queryKey: keys.emulatorDefaults, queryFn: api.emulatorDefaults });
+
+export const useRomFolders = () =>
+  useQuery({ queryKey: keys.romFolders, queryFn: api.listRomFolders });
+
+export const useEmulatorPlatforms = () =>
+  useQuery({ queryKey: keys.emulatorPlatforms, queryFn: api.emulatorPlatforms });
+
+/** O ícone do exe do emulador (caminho local), ou nulo para mostrar as iniciais. */
+export const useEmulatorIcon = (exe: string) =>
+  useQuery({
+    queryKey: keys.emulatorIcon(exe),
+    queryFn: () => api.emulatorIcon(exe),
+    enabled: exe.trim() !== "",
+    staleTime: Infinity,
+  });
+
 export const useCandidates = (id: number | null, enabled = true) =>
   useQuery({
     queryKey: keys.candidates(id ?? -1),
@@ -196,6 +217,32 @@ export const useSaveSmartList = () =>
 
 export const useDeleteSmartList = () =>
   useCoreMutation((id: number) => api.deleteSmartList(id), smartLists);
+
+const emulators = (qc: QueryClient) => {
+  void qc.invalidateQueries({ queryKey: keys.emulators });
+  void qc.invalidateQueries({ queryKey: keys.emulatorPlatforms });
+  void qc.invalidateQueries({ queryKey: keys.emulatorDefaults });
+};
+const romFolders = (qc: QueryClient) => void qc.invalidateQueries({ queryKey: keys.romFolders });
+
+export const useSaveEmulator = () => useCoreMutation(api.saveEmulator, emulators);
+export const useDeleteEmulator = () => useCoreMutation(api.deleteEmulator, emulators);
+export const useSetEmulatorDefault = () =>
+  useCoreMutation(
+    (v: { platform: string; profile: number | null }) => api.setEmulatorDefault(v.platform, v.profile),
+    emulators,
+  );
+export const useSaveRomFolder = () => useCoreMutation(api.saveRomFolder, romFolders);
+export const useDeleteRomFolder = () =>
+  useCoreMutation(api.deleteRomFolder, (qc) => {
+    romFolders(qc);
+    games(qc);
+  });
+export const useScanRoms = () =>
+  useCoreMutation(api.scanRoms, (qc) => {
+    romFolders(qc);
+    games(qc);
+  });
 
 export const useCreateCollection = () =>
   useCoreMutation((name: string) => api.createCollection(name), collections);

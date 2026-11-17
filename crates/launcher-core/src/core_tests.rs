@@ -2402,3 +2402,20 @@ fn emulator_icon_comes_from_the_exe_and_is_kept() {
     assert!(icon.starts_with(f.dir.path().join("media").join("emulators")));
     assert_eq!(f.core.emulator_icon(&exe.to_string_lossy().to_uppercase()).unwrap(), Some(icon));
 }
+
+#[test]
+fn custom_emulator_gets_a_blank_profile_and_defaults_round_trip() {
+    let f = fixture();
+    let dolphin = f.core.emulator_from_exe(r"C:\Emus\Dolphin.exe");
+    assert_eq!(dolphin.preset.as_deref(), Some("dolphin"));
+    let mut custom = f.core.emulator_from_exe(r"C:\Emus\MeuEmu.exe");
+    assert_eq!((custom.name.as_str(), custom.preset.as_deref()), ("MeuEmu", None));
+    assert_eq!(custom.profiles[0].args, "\"{rom}\"");
+    custom.profiles[0].platforms = vec!["SNES".into()];
+    let id = f.core.save_emulator(&custom).unwrap();
+    let profile = f.core.list_emulators().unwrap().into_iter().find(|e| e.id == Some(id)).unwrap().profiles[0].id;
+    f.core.set_emulator_default("Super Nintendo", profile).unwrap();
+    assert_eq!(f.core.emulator_defaults().unwrap().get("SNES").copied(), profile);
+    f.core.set_emulator_default("SNES", None).unwrap();
+    assert!(f.core.emulator_defaults().unwrap().is_empty());
+}

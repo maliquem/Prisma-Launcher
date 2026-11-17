@@ -158,7 +158,7 @@ describe("Welcome", () => {
     const summary = screen.getByTestId("summary");
     await waitFor(() => expect(summary).toHaveTextContent("Steam: 2 jogos"));
     expect(summary).toHaveTextContent("Avulsos: 1 jogos");
-    await waitFor(() => expect(summary).toHaveTextContent("Chaves de API gravadas: 1 de 4"));
+    await waitFor(() => expect(summary).toHaveTextContent("Chaves de API gravadas: 1 de 6"));
     go("Ir para a biblioteca");
     await waitFor(() => expect(store.get("welcome.done")).toBe("true"));
   });

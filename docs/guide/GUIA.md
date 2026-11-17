@@ -100,7 +100,11 @@ Se a biblioteca estiver vazia, a tela diz isso e oferece **Adicionar jogo** e **
 
 ### Adicionar jogo
 
-Em **Adicionar jogo**, você escolhe um executável com **ESCOLHER EXECUTÁVEL** ou varre uma pasta com **VARRER UMA PASTA**. Na varredura, marque os executáveis que são jogos e clique em **ADICIONAR**. O nome é opcional.
+O diálogo **Adicionar jogo** tem duas abas: **Programa** e **ROMs**.
+
+Na aba **Programa**, você escolhe um executável com **ESCOLHER EXECUTÁVEL** ou varre uma pasta com **VARRER UMA PASTA**. Na varredura, marque os executáveis que são jogos e clique em **ADICIONAR**. O nome é opcional.
+
+Na aba **ROMs**, escolha a pasta com **ESCOLHER PASTA**, a **Plataforma**, o **Emulador** e **Quando varrer de novo**. A prévia lista as ROMs que vão entrar, com nome, arquivo e plataforma. O botão **ADICIONAR 12 ROMS** (com o número de ROMs) cadastra a pasta e importa as ROMs. A pasta fica cadastrada, e ROMs novas entram sozinhas no momento escolhido.
 
 ### Busca
 
@@ -184,11 +188,12 @@ Adicione links do jogo, como a página da loja ou um manual. Cada link tem um no
 ### Ações
 
 - **Comando de abertura**: **URI** ou **Executável**. No executável, informe o **Caminho do .exe** completo, que termina em `.exe`. **Argumentos** e uma **Pasta de trabalho** são opcionais. A tela avisa quando o caminho está incompleto ou não termina em `.exe`.
+- **Jogos de ROM** mostram a ROM e a plataforma no lugar do comando de abertura da loja.
 
 Ações são os jeitos de abrir o jogo além do principal. Elas aparecem no menu do botão **JOGAR** quando há mais de uma.
 
 - **Ação da loja**: inclua a ação de jogar da loja, se o jogo tiver uma.
-- **ADICIONAR AÇÃO**: cada ação tem nome, tipo (**Arquivo** ou **URL**) e caminho ou endereço. Marque **Ação de jogar** para indicar a ação que abre o jogo.
+- **ADICIONAR AÇÃO**: cada ação tem nome, tipo (**Arquivo**, **URL** ou **Emulador**) e caminho ou endereço. Na ação **Emulador**, informe a **ROM da ação** (vazia usa a ROM do jogo), o **Emulador da ação** (um perfil, ou o padrão da plataforma) e os **Argumentos extras**. Marque **Ação de jogar** para indicar a ação que abre o jogo.
 - **Rastreio**: como o launcher descobre que o jogo está aberto. As opções são **Padrão (pasta de instalação)**, **Pasta (pasta de trabalho)**, **Processo (nome do .exe)** e **Nenhum**.
 - **.exe companheiros**: programas que abrem junto com o jogo, na ordem da lista. Marque **Fechar ao sair do jogo** para o launcher fechá-los quando o jogo fechar. Com o rastreio **Nenhum**, o launcher não sabe quando o jogo fecha, então não fecha os companheiros.
 
@@ -211,7 +216,9 @@ Se o **Antes de iniciar** falhar ou passar de 60 segundos, o jogo não abre. Use
 
 ### Conquistas
 
-Hoje só a Steam traz conquistas. As outras lojas entram depois.
+A Steam e o RetroAchievements trazem conquistas. As outras lojas entram depois.
+
+O RetroAchievements vale para jogos de ROM de cartucho, como NES, SNES, Mega Drive, Game Boy, GBA e N64. Sistemas de disco, como PS1 e Saturn, e ROMs dentro de `.zip` ou `.7z` ainda não entram. Ele precisa de usuário e chave, em **Configurações > Chaves de API**.
 
 A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
 
@@ -240,6 +247,41 @@ As origens são estas:
 O launcher não copia as suas capturas. Ele guarda só o caminho do arquivo. Se você mover ou apagar o arquivo pelo Windows, ele some da lista.
 
 No visualizador, **Anterior** e **Próxima** passam pelas capturas. **ABRIR NO WINDOWS** abre o arquivo no programa padrão do Windows. Vídeos mostram a duração.
+
+## Emuladores e ROMs
+
+Os emuladores ficam em **Configurações > Emuladores**, no botão **GERENCIAR EMULADORES**. **Esc** ou **Voltar** retorna às configurações. A tela tem três abas: **Emuladores**, **Plataformas** e **Pastas de ROMs**.
+
+### Emuladores
+
+- **ADICIONAR EMULADOR** pede o executável. Os conhecidos, como RetroArch, Dolphin e PCSX2, já vêm com perfis prontos. Outro `.exe` vira um emulador com um perfil que só passa a ROM (`{rom}`); ajuste plataformas e extensões nele.
+- **PROCURAR INSTALADOS** procura emuladores conhecidos nas pastas da biblioteca. Cada um achado tem **ADICIONAR**.
+- A lista mostra o ícone do próprio executável do emulador. Se o `.exe` não existir mais, mostra as iniciais do nome.
+
+Cada emulador tem perfis. No RetroArch, cada core é um perfil, com o nome "Core (Plataforma)". Cada perfil tem:
+
+- **Ativo**, **Nome**, **Plataformas** e **Extensões**.
+- **Argumentos**, com os botões **Inserir** para as variáveis `{rom}`, `{romDir}`, `{romName}`, `{romNameNoExt}` e `{emuDir}`.
+- **Pasta de trabalho** e **Prévia da linha de comando**.
+
+**DUPLICAR** copia o perfil, e **REMOVER PERFIL** apaga o perfil. As mudanças só valem depois de **SALVAR**. **DESCARTAR** desfaz o que você mudou.
+
+**TROCAR EXECUTÁVEL** aponta o emulador para outro executável. **REMOVER EMULADOR** tira o emulador da lista.
+
+### Plataformas
+
+A tabela mostra cada plataforma, o número de **Jogos** e o **Emulador padrão**. O emulador padrão é o perfil que abre os jogos daquela plataforma quando o jogo não escolhe um. **Automático** usa o primeiro perfil ativo que aceita a plataforma, com os emuladores avulsos antes do RetroArch.
+
+### Pastas de ROMs
+
+Cada pasta tem:
+
+- **Plataforma**, ou **Pelo nome da subpasta**: nesse caso, cada subpasta vira uma plataforma pelo nome, como SNES ou Mega Drive.
+- **Emulador**, ou **Padrão da plataforma**.
+- **Varredura**: **Ao abrir**, **Uma vez por dia** ou **Só manual**. A pasta mostra também a **Última varredura**.
+- Botões para varrer a pasta agora e para removê-la.
+
+**ADICIONAR PASTA** cadastra uma pasta nova, e **VARRER TODAS** varre todas de uma vez. ROMs que saírem da pasta ficam como não instaladas.
 
 ## O Prisma no launcher
 
@@ -337,7 +379,8 @@ As chaves são guardadas no Gerenciador de Credenciais do Windows, o cofre de se
 
 - **SALVAR** guarda a chave. **REMOVER** apaga a chave.
 - **Como obter** mostra o passo a passo e o link para cada chave.
-- Os links levam às páginas oficiais: a página de chaves da SteamGridDB, o console da Twitch para IGDB, e a página de chaves da Web API da Steam.
+- **RetroAchievements: usuário** e **RetroAchievements: chave da Web API** são usados pelas conquistas dos jogos de ROM.
+- Os links levam às páginas oficiais: a página de chaves da SteamGridDB, o console da Twitch para IGDB, e a página de chaves da Web API da Steam. O link do RetroAchievements leva à página de configurações do retroachievements.org.
 
 ### Prisma
 
@@ -380,6 +423,11 @@ Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de 
 - Se o jogo tiver um script **Antes de iniciar**, ele pode estar impedindo a abertura. Teste o script na aba **Scripts** e confira o código de saída. Se o script passar de 60 segundos, o jogo não abre.
 - Se o launcher mostrar **Não foi possível abrir o jogo**, confira o **Comando de abertura** na aba **Ações** de [Editar jogo](#editar-jogo).
 - Se aparecer **{nome do jogo} demorou para abrir**, o launcher desistiu de esperar o jogo aparecer. Tente de novo. Se o jogo abre por outro caminho, confira também o **Comando de abertura**.
+
+### O jogo de ROM não abre
+
+- Se o launcher mostrar **Nenhum emulador configurado para {plataforma}**, não há emulador com perfil para essa plataforma. Cadastre um emulador com um perfil para ela em **GERENCIAR EMULADORES**, ou escolha o **Emulador padrão** da plataforma na aba **Plataformas**.
+- Confira se o executável do emulador ainda existe. Se ele foi movido ou apagado, use **TROCAR EXECUTÁVEL** na aba **Emuladores**.
 
 ### O jogo não aparece na biblioteca
 

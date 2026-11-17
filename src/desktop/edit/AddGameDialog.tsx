@@ -1,10 +1,134 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useAddManualGame } from "../../data/queries";
+import { useAddManualGame, useRomFolders, useSaveRomFolder, useScanRoms } from "../../data/queries";
+import type { RomPreview, ScanMode } from "../../data/types";
 import Button from "../../ui/Button";
+import Segmented from "../../ui/Segmented";
+import ViewSwap from "../../ui/ViewSwap";
+import { ProfileSelect } from "../emulators/parts";
+import { PlatformSelect, SCAN_MODES } from "../settings/emulators/EmulatorsPage";
 import DialogFrame from "./DialogFrame";
+
+/** Aba ROMs: uma pasta de ROMs com plataforma, emulador e quando varrer; a prévia mostra o que entra. */
+function RomsPanel({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const folders = useRomFolders().data ?? [];
+  const saveFolder = useSaveRomFolder();
+  const scan = useScanRoms();
+  const [path, setPath] = useState("");
+  const [platform, setPlatform] = useState<string | null>(null);
+  const [profileId, setProfileId] = useState<number | null>(null);
+  const [mode, setMode] = useState<ScanMode>("daily");
+  const [preview, setPreview] = useState<RomPreview[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    setPreview(null);
+    setError(null);
+    api
+      .previewRoms({ id: null, path, platform, profileId: null, scan: "manual", lastScan: null })
+      .then((r) => live && setPreview(r), (e) => live && setError(errorText(e)));
+    return () => {
+      live = false;
+    };
+  }, [path, platform]);
+
+  async function choose() {
+    setError(null);
+    try {
+      const f = await api.pickFolder();
+      if (f !== null) setPath(f);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function addFolder() {
+    setError(null);
+    setBusy(true);
+    try {
+      // A mesma pasta já cadastrada é atualizada, não duplicada.
+      const existing = folders.find((f) => f.path.toLowerCase() === path.toLowerCase());
+      const id = await saveFolder.mutateAsync({ id: existing?.id ?? null, path, platform, profileId, scan: mode, lastScan: existing?.lastScan ?? null });
+      await scan.mutateAsync([id]);
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="edit-form">
+      <div className="edit-field">
+        <span className="mono">{t("add.roms.folder")}</span>
+        <div className="add-buttons">
+          <input type="text" aria-label={t("add.roms.folder")} placeholder="D:\ROMs\SNES" value={path} onChange={(e) => setPath(e.target.value)} />
+          <Button variant="outline" className="edit-btn" onClick={() => void choose()}>
+            {t("add.roms.choose")}
+          </Button>
+        </div>
+      </div>
+      <div className="add-roms-grid">
+        <div className="edit-field">
+          <span className="mono">{t("emu.platform")}</span>
+          <PlatformSelect label={t("emu.platform")} value={platform} onChange={setPlatform} />
+        </div>
+        <div className="edit-field">
+          <span className="mono">{t("emu.emulator")}</span>
+          <ProfileSelect label={t("emu.emulator")} value={profileId} onChange={setProfileId} platform={platform} />
+        </div>
+      </div>
+      <div className="edit-field">
+        <span className="mono">{t("add.roms.when")}</span>
+        <Segmented<ScanMode> label={t("add.roms.when")} value={mode} onChange={setMode} options={SCAN_MODES.map((m) => ({ value: m, label: t(`emu.scan.${m}`) }))} />
+        <p className="dialog-note">{t("add.roms.whenHint")}</p>
+      </div>
+      {path && preview === null && !error && (
+        <p className="dialog-note" role="status">
+          {t("add.roms.looking")}
+        </p>
+      )}
+      {preview !== null && preview.length === 0 && (
+        <p className="dialog-note" role="status">
+          {t("add.roms.none")}
+        </p>
+      )}
+      {preview !== null && preview.length > 0 && (
+        <>
+          <p className="dialog-note mono">{t("add.roms.found", { count: preview.length })}</p>
+          <ul className="add-found" aria-label={t("add.roms.foundLabel")}>
+            {preview.slice(0, 300).map((r) => (
+              <li key={r.file} className="add-rom">
+                <span>{r.name}</span>
+                <span className="add-path" title={r.file}>
+                  {r.file}
+                </span>
+                <span className="emu-chip">{r.platform}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="edit-actions">
+        <Button className="edit-btn edit-primary" disabled={busy || !path || !preview?.length} onClick={() => void addFolder()}>
+          {busy ? t("add.roms.adding") : t("add.roms.add", { count: preview?.length ?? 0 })}
+        </Button>
+      </div>
+      {error && (
+        <p className="dialog-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * Adicionar jogo manual: um .exe (com nome opcional) ou a varredura de uma pasta. Depois do
@@ -25,6 +149,7 @@ export default function AddGameDialog({
   const [error, setError] = useState<string | null>(null);
   const [found, setFound] = useState<string[] | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [tab, setTab] = useState<"program" | "roms">("program");
 
   async function pickOne() {
     setError(null);
@@ -94,6 +219,19 @@ export default function AddGameDialog({
 
   return (
     <DialogFrame title={t("add.title")} onClose={onClose} wide testId="add-dialog">
+      <Segmented<"program" | "roms">
+        label={t("add.kind")}
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "program", label: t("add.tab.program") },
+          { value: "roms", label: t("add.tab.roms") },
+        ]}
+      />
+      <ViewSwap view={tab}>
+      {tab === "roms" ? (
+        <RomsPanel onClose={onClose} />
+      ) : (
       <div className="edit-form">
       <div className="edit-field">
         <label className="mono" htmlFor="add-name">
@@ -146,6 +284,8 @@ export default function AddGameDialog({
         </p>
       )}
       </div>
+      )}
+      </ViewSwap>
     </DialogFrame>
   );
 }

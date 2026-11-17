@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use launcher_core::GameSummary;
 use launcher_core::achievements::AchievementsView;
+use launcher_core::emulators::roms::RomPreview;
+use launcher_core::emulators::{Emulator, RomFolder};
 use launcher_core::captures::Capture;
 use launcher_core::library::{Collection, SmartList};
 use launcher_core::metadata::{ArtCandidate, ArtKind, Candidate};
@@ -685,4 +687,90 @@ mod tests {
         let raw = r"C:\Videos\Prisma\clip 1.mp4".to_string();
         assert_eq!(capture_path(raw.clone()), PathBuf::from(raw));
     }
+}
+
+fn join_err(e: impl ToString) -> CoreError {
+    CoreError::Io(std::io::Error::other(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn list_emulators(state: State<'_, AppState>) -> CmdResult<Vec<Emulator>> {
+    Ok(state.core.list_emulators()?)
+}
+
+#[tauri::command]
+pub async fn save_emulator(state: State<'_, AppState>, emulator: Emulator) -> CmdResult<i64> {
+    Ok(state.core.save_emulator(&emulator)?)
+}
+
+#[tauri::command]
+pub async fn delete_emulator(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.delete_emulator(id)?)
+}
+
+/// Varre as pastas comuns atrás de emuladores instalados (disco; fora da thread da interface).
+#[tauri::command]
+pub async fn find_emulators(state: State<'_, AppState>) -> CmdResult<Vec<Emulator>> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.find_emulators()).await.map_err(join_err)??)
+}
+
+#[tauri::command]
+pub async fn emulator_from_exe(state: State<'_, AppState>, exe: String) -> CmdResult<Emulator> {
+    Ok(state.core.emulator_from_exe(&exe))
+}
+
+/// O caminho do ícone do exe do emulador, ou nulo (a interface mostra as iniciais).
+#[tauri::command]
+pub async fn emulator_icon(state: State<'_, AppState>, exe: String) -> CmdResult<Option<String>> {
+    let core = state.core.clone();
+    let icon = tauri::async_runtime::spawn_blocking(move || core.emulator_icon(&exe)).await.map_err(join_err)??;
+    Ok(icon.map(|p| p.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+pub async fn emulator_defaults(state: State<'_, AppState>) -> CmdResult<std::collections::BTreeMap<String, i64>> {
+    Ok(state.core.emulator_defaults()?)
+}
+
+#[tauri::command]
+pub async fn set_emulator_default(state: State<'_, AppState>, platform: String, profile: Option<i64>) -> CmdResult<()> {
+    Ok(state.core.set_emulator_default(&platform, profile)?)
+}
+
+#[tauri::command]
+pub async fn list_rom_folders(state: State<'_, AppState>) -> CmdResult<Vec<RomFolder>> {
+    Ok(state.core.list_rom_folders()?)
+}
+
+#[tauri::command]
+pub async fn save_rom_folder(state: State<'_, AppState>, folder: RomFolder) -> CmdResult<i64> {
+    Ok(state.core.save_rom_folder(&folder)?)
+}
+
+#[tauri::command]
+pub async fn delete_rom_folder(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.delete_rom_folder(id)?)
+}
+
+/// Varre agora as pastas pedidas (sem `ids`, as que estão na hora) e busca os metadados dos jogos novos.
+#[tauri::command]
+pub async fn scan_roms(state: State<'_, AppState>, ids: Option<Vec<i64>>) -> CmdResult<()> {
+    let core = state.core.clone();
+    let scanner = core.clone();
+    tauri::async_runtime::spawn_blocking(move || scanner.scan_roms(ids)).await.map_err(join_err)??;
+    core.process_metadata().await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn emulator_platforms(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    Ok(state.core.emulator_platforms()?)
+}
+
+/// As ROMs que a pasta daria, sem cadastrar (disco; fora da thread da interface).
+#[tauri::command]
+pub async fn preview_roms(state: State<'_, AppState>, folder: RomFolder) -> CmdResult<Vec<RomPreview>> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.preview_roms(&folder)).await.map_err(join_err)??)
 }

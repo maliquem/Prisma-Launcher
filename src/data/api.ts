@@ -28,6 +28,9 @@ import type {
   PrismaStatus,
   ScriptRun,
   SmartList,
+  Emulator,
+  RomFolder,
+  RomPreview,
   Stage,
   TermField,
 } from "./types";
@@ -89,6 +92,22 @@ export const listSmartLists = () => invoke<SmartList[]>("list_smart_lists");
 export const saveSmartList = (id: number | null, name: string, rules: string, sort: string) =>
   invoke<number>("save_smart_list", { id, name, rules, sort });
 export const deleteSmartList = (id: number) => invoke<void>("delete_smart_list", { id });
+
+export const listEmulators = () => invoke<Emulator[]>("list_emulators");
+export const saveEmulator = (emulator: Emulator) => invoke<number>("save_emulator", { emulator });
+export const deleteEmulator = (id: number) => invoke<void>("delete_emulator", { id });
+export const findEmulators = () => invoke<Emulator[]>("find_emulators");
+export const emulatorFromExe = (exe: string) => invoke<Emulator>("emulator_from_exe", { exe });
+export const emulatorIcon = (exe: string) => invoke<string | null>("emulator_icon", { exe });
+export const emulatorDefaults = () => invoke<Record<string, number>>("emulator_defaults");
+export const setEmulatorDefault = (platform: string, profile: number | null) =>
+  invoke<void>("set_emulator_default", { platform, profile });
+export const listRomFolders = () => invoke<RomFolder[]>("list_rom_folders");
+export const saveRomFolder = (folder: RomFolder) => invoke<number>("save_rom_folder", { folder });
+export const deleteRomFolder = (id: number) => invoke<void>("delete_rom_folder", { id });
+export const scanRoms = (ids: number[] | null) => invoke<void>("scan_roms", { ids });
+export const emulatorPlatforms = () => invoke<string[]>("emulator_platforms");
+export const previewRoms = (folder: RomFolder) => invoke<RomPreview[]>("preview_roms", { folder });
 export const listCollections = () => invoke<Collection[]>("list_collections");
 export const createCollection = (name: string) =>
   invoke<number>("create_collection", { name });

@@ -1,11 +1,12 @@
 // Espelho TypeScript dos tipos serializados pelo núcleo Rust (serde).
 // Datas são epoch em segundos. Caminhos de arquivo chegam como string.
 
-export type SourceId = "steam" | "epic" | "gog" | "manual";
+export type SourceId = "steam" | "epic" | "gog" | "manual" | "emulator";
 
 export type LaunchSpec =
   | { kind: "uri"; uri: string }
-  | { kind: "exe"; path: string; args: string[]; workdir: string | null };
+  | { kind: "exe"; path: string; args: string[]; workdir: string | null }
+  | { kind: "emulator"; rom: string; profile: number | null; platform: string };
 
 export type MetadataState = "pending" | "done" | "needs_confirm" | "none";
 
@@ -391,7 +392,7 @@ export interface InstallEdit {
   installSize: number | null;
 }
 
-export type ActionKind = "file" | "url";
+export type ActionKind = "file" | "url" | "emulator";
 export type Tracking = "default" | "folder" | "process" | "none";
 
 export interface Action {
@@ -403,6 +404,8 @@ export interface Action {
   path: string;
   args: string;
   workdir: string;
+  /** Perfil de emulador da ação do tipo "emulator"; nulo usa o padrão da plataforma. */
+  profileId?: number | null;
 }
 
 export interface Companion {
@@ -514,4 +517,44 @@ export interface ScriptRun {
   code: number | null;
   output: string;
   timedOut: boolean;
+}
+
+// Plano 12: emuladores, perfis e pastas de ROMs.
+export interface EmulatorProfile {
+  id: number | null;
+  name: string;
+  platforms: string[];
+  args: string;
+  extensions: string[];
+  workdir: string;
+  enabled: boolean;
+  presetKey: string | null;
+}
+
+export interface Emulator {
+  id: number | null;
+  name: string;
+  preset: string | null;
+  exe: string;
+  profiles: EmulatorProfile[];
+}
+
+export type ScanMode = "startup" | "daily" | "manual";
+
+export interface RomFolder {
+  id: number | null;
+  path: string;
+  /** Nulo: a plataforma vem do nome de cada subpasta. */
+  platform: string | null;
+  /** Nulo: o padrão da plataforma. */
+  profileId: number | null;
+  scan: ScanMode;
+  lastScan: number | null;
+}
+
+/** Uma ROM da prévia da pasta, antes de cadastrar. */
+export interface RomPreview {
+  file: string;
+  name: string;
+  platform: string;
 }
