@@ -3,6 +3,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Action } from "./pad";
 import { InputProvider, usePadKind } from "./useInput";
 
+let sony: { index: number; id: string; buttons: boolean[]; axes: number[] }[] = [];
+vi.mock("../../data/sonyPads", () => ({ sonyPads: () => sony, watchSonyPads: () => () => {} }));
+const sonyPad = (pressed: number[]) => ({
+  index: 1000,
+  id: "Sony (Vendor: 054c)",
+  buttons: Array.from({ length: 17 }, (_, k) => pressed.includes(k)),
+  axes: [0, 0, 0, 0],
+});
+
 type FakePad = { index: number; id: string; buttons: { pressed: boolean }[]; axes: number[] } | null;
 let pads: FakePad[] = [];
 const pad = (index: number, id: string, pressed: number[] = []): FakePad => ({
@@ -30,6 +39,7 @@ const frames = (n: number) => act(() => vi.advanceTimersByTime(16 * n));
 beforeEach(() => {
   vi.useFakeTimers();
   pads = [];
+  sony = [];
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => pads });
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
 });
@@ -39,6 +49,22 @@ afterEach(() => {
 });
 
 describe("entrada", () => {
+  test("DualSense lido pelo Rust confirma e mostra os botões do PlayStation", () => {
+    const { onAction } = mount();
+    sony = [sonyPad([0])];
+    frames(3);
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
+    expect(screen.getByTestId("kind").textContent).toBe("ps");
+  });
+
+  test("com o DualSense já na Gamepad API, o lido pelo Rust não dispara em dobro", () => {
+    const { onAction } = mount();
+    pads = [pad(0, "DualSense (Vendor: 054c)", [0])];
+    sony = [sonyPad([0])];
+    frames(3);
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
+  });
+
   test("A do Xbox dispara confirm uma vez", () => {
     const { onAction } = mount();
     pads = [pad(0, "Xbox (Vendor: 045e)", [0])];

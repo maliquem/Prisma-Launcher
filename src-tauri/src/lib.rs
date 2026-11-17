@@ -46,6 +46,15 @@ pub fn run() {
                 tracing::error!("pasta de mídia não liberada no protocolo asset: {e}");
             }
 
+            // Controles da Sony pelo HID: pelo Bluetooth o WebView2 não os mostra na Gamepad API.
+            #[cfg(windows)]
+            {
+                let pads = app.handle().clone();
+                launcher_core::sys::sony_pads::watch(move |id, s| {
+                    let _ = pads.emit("sony-pad", (id, s));
+                });
+            }
+
             let handle = app.handle().clone();
             // O núcleo recebe o sink ao nascer, mas o sink precisa do núcleo: preenchido depois.
             let core_cell: Arc<OnceLock<Arc<Core>>> = Arc::new(OnceLock::new());

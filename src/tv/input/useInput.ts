@@ -1,4 +1,5 @@
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { sonyPads, watchSonyPads } from "../../data/sonyPads";
 import { padActions, padKind, Repeater, type Action, type PadKind } from "./pad";
 
 const PadKindContext = createContext<PadKind>("xbox");
@@ -44,20 +45,17 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
       }
       const now = performance.now();
       const seen = new Set<number>();
-      for (const p of navigator.getGamepads?.() ?? []) {
-        if (!p) continue;
+      const web = (navigator.getGamepads?.() ?? []).flatMap((p) =>
+        p ? [{ index: p.index, id: p.id, buttons: p.buttons.map((b) => b.pressed), axes: p.axes }] : [],
+      );
+      // Os da Sony lidos pelo Rust só valem se a Gamepad API não mostra nenhum (senão, em dobro).
+      const all = web.some((p) => padKind(p.id) === "ps") ? web : [...web, ...sonyPads()];
+      for (const p of all) {
         seen.add(p.index);
         const k = padKind(p.id);
         let r = reps.get(p.index);
         if (!r) reps.set(p.index, (r = new Repeater()));
-        const fired = r.step(
-          padActions(
-            k,
-            p.buttons.map((b) => b.pressed),
-            p.axes,
-          ),
-          now,
-        );
+        const fired = r.step(padActions(k, p.buttons, p.axes), now);
         if (!primed) continue;
         if (fired.length) setKind(k);
         for (const a of fired) cb.current.onAction(a);
@@ -66,6 +64,7 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
       primed = true;
     };
     raf = requestAnimationFrame(frame);
+    const stopSony = watchSonyPads();
 
     // Esc: curto é voltar; segurado por 1 s sai da tela cheia.
     let escTimer: ReturnType<typeof setTimeout> | null = null;
@@ -96,6 +95,7 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
     window.addEventListener("keyup", up);
     return () => {
       cancelAnimationFrame(raf);
+      stopSony();
       if (escTimer) clearTimeout(escTimer);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
