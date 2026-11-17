@@ -35,9 +35,34 @@ const WATCH_EVERY: Duration = Duration::from_millis(500);
 #[serde(rename_all = "camelCase")]
 pub struct PresenceView {
     pub online: bool,
+    pub status: Status,
     pub game: Option<String>,
     pub since: Option<i64>,
     pub voice: Option<String>,
+    pub note: Option<String>,
+}
+
+impl PresenceView {
+    /// O que a tela vê: invisível é offline (por dentro a conexão segue e a fila é entregue).
+    fn public(&self) -> PresenceView {
+        if self.status == Status::Invisible { PresenceView::default() } else { self.clone() }
+    }
+}
+
+/// Maior foto aceita (PNG 128×128; em base64 cabe folgado num quadro).
+pub const MAX_AVATAR: usize = 96 * 1024;
+/// Maior recado.
+pub const MAX_NOTE: usize = 60;
+
+/// A foto em base64, se for um PNG de tamanho aceito.
+pub fn decode_avatar(b64: &str) -> Option<Vec<u8>> {
+    let v = data_encoding::BASE64.decode(b64.as_bytes()).ok()?;
+    (v.len() <= MAX_AVATAR && v.starts_with(b"\x89PNG\r\n\x1a\n")).then_some(v)
+}
+
+fn clean_note(s: Option<String>) -> Option<String> {
+    let s: String = s?.trim().chars().filter(|c| !c.is_control()).take(MAX_NOTE).collect();
+    (!s.is_empty()).then_some(s)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -46,7 +71,15 @@ pub enum SocialEvent {
     FriendsChanged,
     FriendRequest { node_id: String, name: String },
     GroupInvite { conv: String, name: String, from: String },
-    Presence { node_id: String, online: bool, game: Option<String>, since: Option<i64>, voice: Option<String> },
+    Presence {
+        node_id: String,
+        online: bool,
+        status: Status,
+        game: Option<String>,
+        since: Option<i64>,
+        voice: Option<String>,
+        note: Option<String>,
+    },
     Typing { conv: String, node_id: String },
     Message { conv: String, id: String, author: String },
     Delivery { id: String, peer: String, state: Delivery },
@@ -79,15 +112,28 @@ pub struct VoiceLevel {
 
 pub type Emit = Arc<dyn Fn(SocialEvent) + Send + Sync>;
 
+#[derive(Default)]
 pub struct SocialConfig {
     pub relay: RelayChoice,
     pub me_name: String,
     pub show_game: bool,
+    /// O status que escolhi (ausente por ficar parado é à parte).
+    pub status: Status,
+    pub note: Option<String>,
+    /// Minha foto, PNG em base64.
+    pub avatar: Option<String>,
 }
 
 struct State {
     name: String,
     show_game: bool,
+    status: Status,
+    note: Option<String>,
+    /// Sem mexer no PC há um tempo (o Tauri avisa).
+    idle: bool,
+    avatar: Option<String>,
+    /// A quem a foto de agora já foi nesta sessão.
+    avatar_sent: HashSet<EndpointId>,
     /// Endereços conhecidos além do id (o do código, o do link e, nos testes, o IP local).
     addrs: HashMap<EndpointId, EndpointAddr>,
     /// O jogo aberto agora e desde quando.
@@ -197,7 +243,7 @@ impl Social {
         clock: Arc<dyn Clock>,
         emit: Emit,
     ) -> Result<Arc<Social>, SocialError> {
-        let (tx, mut rx) = mpsc::channel(256);
+        let (tx, rx) = mpsc::channel(256);
         let gate = Arc::new(SocialGate { store: store.clone() });
         let node = Node::start(NodeConfig { secret: identity.secret, relay: cfg.relay.clone() }, gate, tx).await?;
         let social = Arc::new(Social {
@@ -210,6 +256,11 @@ impl Social {
             state: Mutex::new(State {
                 name: cfg.me_name,
                 show_game: cfg.show_game,
+                status: cfg.status,
+                note: clean_note(cfg.note),
+                idle: false,
+                avatar: cfg.avatar.filter(|a| decode_avatar(a).is_some()),
+                avatar_sent: HashSet::new(),
                 addrs: HashMap::new(),
                 activity: None,
                 voice: None,
@@ -270,8 +321,63 @@ impl Social {
         self.state.lock().unwrap().name.clone()
     }
 
-    pub fn set_name(&self, name: &str) {
+    /// Nome novo: vai aos amigos na presença.
+    pub async fn set_name(&self, name: &str) {
         self.state.lock().unwrap().name = name.to_string();
+        self.broadcast_presence().await;
+    }
+
+    pub async fn set_status(&self, status: Status, note: Option<String>) {
+        {
+            let mut st = self.state.lock().unwrap();
+            st.status = status;
+            st.note = clean_note(note);
+        }
+        self.broadcast_presence().await;
+    }
+
+    /// Parado há 10 min (ou voltou): Disponível vira Ausente e volta.
+    pub async fn set_idle(&self, idle: bool) {
+        {
+            let mut st = self.state.lock().unwrap();
+            if st.idle == idle {
+                return;
+            }
+            st.idle = idle;
+        }
+        self.broadcast_presence().await;
+    }
+
+    /// Foto nova (PNG em base64) ou nenhuma; vai já aos amigos conectados e aos outros quando aparecerem.
+    pub async fn set_avatar(&self, png_b64: Option<String>) -> Result<(), SocialError> {
+        if png_b64.as_deref().is_some_and(|a| decode_avatar(a).is_none()) {
+            return Err(SocialError::TooLong);
+        }
+        {
+            let mut st = self.state.lock().unwrap();
+            st.avatar = png_b64;
+            st.avatar_sent.clear();
+        }
+        for id in self.friend_ids() {
+            if self.node.is_connected(&id) {
+                self.send_avatar(id).await;
+            }
+        }
+        Ok(())
+    }
+
+    /// Manda a foto (vazia = sem foto) a quem ainda não recebeu a de agora.
+    async fn send_avatar(&self, peer: EndpointId) {
+        let f = {
+            let st = self.state.lock().unwrap();
+            if st.avatar_sent.contains(&peer) {
+                return;
+            }
+            Frame::Avatar { png_b64: st.avatar.clone().unwrap_or_default() }
+        };
+        if self.send_to(peer, &f).await.is_ok() {
+            self.state.lock().unwrap().avatar_sent.insert(peer);
+        }
     }
 
     fn relay_hint(&self) -> Option<String> {
@@ -486,12 +592,18 @@ impl Social {
                     self.become_friend(peer, name).await?;
                 }
             }
-            Frame::Presence { status, game, since, voice } => {
-                if !self.store.friend(&id)?.is_some_and(|f| f.state == FriendState::Friend) {
+            Frame::Presence { status, game, since, voice, note, name } => {
+                let Some(mut f) = self.store.friend(&id)?.filter(|f| f.state == FriendState::Friend) else {
                     return Ok(());
+                };
+                let name = name.map(|n| clean_name(&n)).unwrap_or_default();
+                if !name.is_empty() && name != f.name {
+                    f.name = name;
+                    self.store.upsert_friend(&f)?;
+                    self.fire(SocialEvent::FriendsChanged);
                 }
-                let view = PresenceView { online: true, game, since, voice };
-                let _ = status;
+                let game = game.map(|g| clean_name(&g));
+                let view = PresenceView { online: true, status, game, since, voice, note: clean_note(note) };
                 let was_online = {
                     let mut st = self.state.lock().unwrap();
                     st.presence.insert(peer, view.clone()).is_some_and(|p| p.online)
@@ -502,6 +614,18 @@ impl Social {
                 } else {
                     // Caiu e voltou antes de o vigia notar: a fila ainda precisa sair.
                     self.flush_queue(peer).await;
+                }
+            }
+            Frame::Avatar { png_b64 } => {
+                let Some(mut f) = self.store.friend(&id)?.filter(|f| f.state == FriendState::Friend) else {
+                    return Ok(());
+                };
+                // Vazio: tirou a foto. Fora do formato: ignora e fica a que estava.
+                let new = if png_b64.is_empty() { None } else { decode_avatar(&png_b64) };
+                if (new.is_some() || png_b64.is_empty()) && new != f.avatar {
+                    f.avatar = new;
+                    self.store.upsert_friend(&f)?;
+                    self.fire(SocialEvent::FriendsChanged);
                 }
             }
             Frame::Typing { conv } => {
@@ -615,7 +739,12 @@ impl Social {
             (Some((g, t)), true) => (Some(g.clone()), Some(*t)),
             _ => (None, None),
         };
-        Frame::Presence { status: Status::Online, game, since, voice: st.voice.clone() }
+        let status = if st.status == Status::Online && st.idle { Status::Away } else { st.status };
+        // Invisível não conta nada além de "estou aqui" (quem recebe mostra offline).
+        if status == Status::Invisible {
+            return Frame::Presence { status, game: None, since: None, voice: None, note: None, name: Some(st.name.clone()) };
+        }
+        Frame::Presence { status, game, since, voice: st.voice.clone(), note: st.note.clone(), name: Some(st.name.clone()) }
     }
 
     fn friend_ids(&self) -> Vec<EndpointId> {
@@ -656,7 +785,7 @@ impl Social {
     }
 
     pub fn presence(&self) -> Vec<(String, PresenceView)> {
-        self.state.lock().unwrap().presence.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+        self.state.lock().unwrap().presence.iter().map(|(k, v)| (k.to_string(), v.public())).collect()
     }
 
     pub fn is_online(&self, peer: &EndpointId) -> bool {
@@ -732,12 +861,15 @@ impl Social {
     }
 
     fn fire_presence(&self, id: EndpointId, v: &PresenceView) {
+        let v = v.public();
         self.fire(SocialEvent::Presence {
             node_id: id.to_string(),
             online: v.online,
-            game: v.game.clone(),
+            status: v.status,
+            game: v.game,
             since: v.since,
-            voice: v.voice.clone(),
+            voice: v.voice,
+            note: v.note,
         });
     }
 
@@ -777,6 +909,7 @@ impl Social {
     /// Um amigo apareceu: manda a minha presença e a fila dele.
     async fn on_friend_online(&self, peer: EndpointId) {
         let _ = self.send_to(peer, &self.my_presence()).await;
+        self.send_avatar(peer).await;
         self.flush_queue(peer).await;
     }
 

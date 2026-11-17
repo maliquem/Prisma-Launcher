@@ -109,6 +109,7 @@ pub fn run() {
             // Spec §4: a importação roda quando o app abre.
             state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
             social::start_if_enabled(app.handle());
+            social::spawn_idle_watch(app.handle());
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 // O instalador registra o esquema; aqui só cobre o modo de desenvolvimento.
@@ -131,6 +132,15 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|win, event| {
+            // Amigos: o X só esconde; o social segue por trás.
+            if win.label() == social::FRIENDS_WINDOW {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    social::save_friends_geometry(win);
+                    let _ = win.hide();
+                }
+                return;
+            }
             // O X: com um jogo em andamento vai para a bandeja (a contagem do tempo precisa do
             // launcher vivo); fora disso vale `window.on_close` (perguntar, bandeja ou sair).
             if let WindowEvent::CloseRequested { api, .. } = event
@@ -227,6 +237,8 @@ pub fn run() {
             social::social_notices,
             social::social_notice,
             social::social_notice_open,
+            social::social_open_friends,
+            social::social_show_main,
             social::social_settings_get,
             social::social_settings_set,
             social::social_voice_join,

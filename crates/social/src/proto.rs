@@ -10,11 +10,15 @@ pub const ALPN: &[u8] = b"prisma-launcher/social/1";
 /// Maior quadro aceito (o avatar em base64 é o maior).
 pub const MAX_FRAME: u32 = 256 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Disponível, ausente (eu marquei ou fiquei parado), ocupado (sem avisos) ou invisível (aparece offline).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
+    #[default]
     Online,
     Away,
+    Busy,
+    Invisible,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +35,18 @@ pub enum Frame {
     FriendRequest { name: String, relay: Option<String> },
     FriendAccept { name: String },
     FriendRemove,
-    Presence { status: Status, game: Option<String>, since: Option<i64>, voice: Option<String> },
+    Presence {
+        status: Status,
+        game: Option<String>,
+        since: Option<i64>,
+        voice: Option<String>,
+        /// Recado curto (até 60 letras).
+        #[serde(default)]
+        note: Option<String>,
+        /// O nome de agora: quem recebe atualiza o que guardou no pedido de amizade.
+        #[serde(default)]
+        name: Option<String>,
+    },
     Typing { conv: String },
     Msg { id: String, conv: String, at: i64, text: String, invite: Option<InviteBody> },
     Ack { id: String },
@@ -88,7 +103,14 @@ mod tests {
             Frame::FriendRequest { name: "Ana".into(), relay: None },
             Frame::FriendAccept { name: "Bia".into() },
             Frame::FriendRemove,
-            Frame::Presence { status: Status::Away, game: Some("Hades".into()), since: Some(1), voice: None },
+            Frame::Presence {
+                status: Status::Away,
+                game: Some("Hades".into()),
+                since: Some(1),
+                voice: None,
+                note: Some("já volto".into()),
+                name: Some("Ana".into()),
+            },
             Frame::Typing { conv: "c".into() },
             Frame::Msg {
                 id: "m".into(),

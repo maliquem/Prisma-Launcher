@@ -17,9 +17,10 @@ use crate::proto::{ALPN, Frame, read_frame, write_frame};
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const READ_WAIT: Duration = Duration::from_secs(10);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RelayChoice {
     /// Os relés públicos da n0 (padrão).
+    #[default]
     N0,
     /// Um relé próprio; todo o grupo de amigos precisa usar o mesmo.
     Custom(Url),

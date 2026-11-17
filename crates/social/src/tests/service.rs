@@ -41,7 +41,7 @@ impl World {
         let events = Arc::new(Mutex::new(Vec::new()));
         let ev = events.clone();
         let social = Social::start(
-            SocialConfig { relay: RelayChoice::Disabled, me_name: name.into(), show_game: true },
+            SocialConfig { relay: RelayChoice::Disabled, me_name: name.into(), show_game: true, ..Default::default() },
             Identity::load_or_create(&*creds).unwrap(),
             Store::new(db),
             self.codes.clone(),
@@ -298,7 +298,8 @@ async fn duplicate_is_ignored() {
             .filter(|e| matches!(e, SocialEvent::Delivery { state: crate::store::Delivery::Delivered, .. }))
             .count()
     };
-    until("2 confirmações", || acks() == 2).await;
+    // Pode chegar mais de um Ack: a fila reenvia o que está em Sent quando o amigo aparece.
+    until("2 confirmações", || acks() >= 2).await;
     assert_eq!(b.social.messages(&conv, None, 100).unwrap().len(), 1);
 }
 
@@ -355,7 +356,7 @@ async fn non_friend_gets_no_presence() {
     let m = b.social.send_text(&g, "conectando").await.unwrap();
     until("C recebe", || has_msg(&c, &g, &m.id)).await;
     b.social.set_activity(Some("Hades II".into())).await;
-    let f = crate::proto::Frame::Presence { status: crate::proto::Status::Online, game: None, since: None, voice: None };
+    let f = crate::proto::Frame::Presence { status: crate::proto::Status::Online, game: None, since: None, voice: None, note: None, name: None };
     let _ = b.social.node().send(&c.social.node().addr(), &f).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(presence_of(&c, &b).is_none());
@@ -547,4 +548,100 @@ async fn slow_peer_does_not_hold_others() {
     tx.send((slow, f())).await.unwrap();
     tx.send((quick, f())).await.unwrap();
     until("o rápido passa", || seen.lock().unwrap().contains(&quick)).await;
+}
+
+// ---------- Perfil (Plano 10C) ----------
+
+use crate::proto::Status;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn busy_and_note_reach_friend() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    a.social.set_status(Status::Busy, Some(format!("  jantando{}", "x".repeat(80)))).await;
+    until("ocupada chega", || presence_of(&b, &a).is_some_and(|p| p.status == Status::Busy)).await;
+    let note = presence_of(&b, &a).unwrap().note.unwrap();
+    assert!(note.starts_with("jantando") && note.chars().count() == 60);
+    assert!(b.saw(|e| matches!(e, SocialEvent::Presence { status: Status::Busy, .. })));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn idle_turns_online_into_away() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    a.social.set_idle(true).await;
+    until("ausente sozinha", || presence_of(&b, &a).is_some_and(|p| p.status == Status::Away)).await;
+    a.social.set_idle(false).await;
+    until("volta", || presence_of(&b, &a).is_some_and(|p| p.status == Status::Online)).await;
+    // Ocupada não vira ausente por ficar parada.
+    a.social.set_status(Status::Busy, None).await;
+    a.social.set_idle(true).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(presence_of(&b, &a).unwrap().status, Status::Busy);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invisible_shows_offline_but_gets_messages() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    until("online", || presence_of(&a, &b).is_some_and(|p| p.online)).await;
+    b.social.set_status(Status::Invisible, Some("segredo".into())).await;
+    until("some", || presence_of(&a, &b).is_some_and(|p| !p.online)).await;
+    let p = presence_of(&a, &b).unwrap();
+    assert_eq!((p.status, p.note, p.game), (Status::Online, None, None));
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    let m = a.social.send_text(&conv, "tá aí?").await.unwrap();
+    until("entregue mesmo invisível", || delivery_of(&a, &conv, &m.id) == Some(crate::store::Delivery::Delivered)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn name_change_reaches_friend() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    b.events.lock().unwrap().clear();
+    a.social.set_name("Aninha").await;
+    until("nome novo", || b.social.store().friend(&a.id()).unwrap().unwrap().name == "Aninha").await;
+    assert!(b.saw(|e| matches!(e, SocialEvent::FriendsChanged)));
+}
+
+/// Um PNG de mentira: só a assinatura e uns bytes (quem recebe só confere a assinatura e o tamanho).
+fn png(n: usize) -> Vec<u8> {
+    let mut v = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    v.resize(n, 7);
+    v
+}
+
+fn b64(v: &[u8]) -> String {
+    data_encoding::BASE64.encode(v)
+}
+
+fn avatar_of(p: &Peer, other: &Peer) -> Option<Vec<u8>> {
+    p.social.store().friend(&other.id()).unwrap().unwrap().avatar
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn avatar_reaches_friend_and_bad_png_is_dropped() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    // Foto escolhida antes da amizade: vai quando o amigo aparece.
+    a.social.set_avatar(Some(b64(&png(100)))).await.unwrap();
+    friends(&w, &a, &b).await;
+    until("foto chega", || avatar_of(&b, &a) == Some(png(100))).await;
+    // Troca: vai de novo.
+    a.social.set_avatar(Some(b64(&png(200)))).await.unwrap();
+    until("foto nova", || avatar_of(&b, &a) == Some(png(200))).await;
+    // Não é PNG, ou grande demais: recusada aqui e lá.
+    assert!(a.social.set_avatar(Some(b64(b"GIF89a....."))).await.is_err());
+    assert!(a.social.set_avatar(Some(b64(&png(97 * 1024)))).await.is_err());
+    let f = crate::proto::Frame::Avatar { png_b64: b64(b"GIF89a.....") };
+    let _ = a.social.node().send(&b.social.node().addr(), &f).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(avatar_of(&b, &a), Some(png(200)));
+    // Tirou a foto.
+    a.social.set_avatar(None).await.unwrap();
+    until("foto some", || avatar_of(&b, &a).is_none()).await;
 }

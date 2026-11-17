@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main", "avisos", "hud-voz"],
+  "windows": ["main", "avisos", "hud-voz", "amigos"],
   "permissions": [
     "core:default",
     "core:window:allow-set-fullscreen",
