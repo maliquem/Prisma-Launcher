@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Button from "../ui/Button";
 import { ChevronIcon } from "../ui/icons";
 import type { Action } from "../tv/input/pad";
 import { overlayMenu } from "./nav";
@@ -94,9 +95,8 @@ export function PadSelect<T extends string>({
         overlayMenu.act?.(a);
       }}
     >
-      <button
+      <Button
         ref={row}
-        type="button"
         className="ovp-row"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -111,7 +111,7 @@ export function PadSelect<T extends string>({
           {cur?.label ?? ""}
           <ChevronIcon />
         </span>
-      </button>
+      </Button>
       {open && (
         <div className={`ovp-menu${up ? " up" : ""}`} role="listbox" aria-label={label}>
           {options.map((o, i) => (

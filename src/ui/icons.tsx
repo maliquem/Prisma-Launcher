@@ -80,6 +80,27 @@ export const ChevronIcon = () => (
   </Svg>
 );
 
+export const ChevronLeftIcon = () => (
+  <Svg>
+    <path d="M10 3.5L5.5 8l4.5 4.5" />
+  </Svg>
+);
+export const ChevronRightIcon = () => (
+  <Svg>
+    <path d="M6 3.5L10.5 8 6 12.5" />
+  </Svg>
+);
+export const ReloadIcon = () => (
+  <Svg>
+    <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" />
+  </Svg>
+);
+export const ArrowRightIcon = () => (
+  <Svg>
+    <path d="M2.5 8h11M9.5 4l4 4-4 4" />
+  </Svg>
+);
+
 /** Marca do Prisma Launcher (hexágono do mockup do Plano 10); o mesmo desenho do ícone do app. */
 export const PrismaMark = ({ size = 18 }: { size?: number }) => (
   <svg

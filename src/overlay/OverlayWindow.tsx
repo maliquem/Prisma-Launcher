@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../data/api";
 import { assetUrl } from "../data/assets";
@@ -23,6 +24,7 @@ import FriendsPage from "../desktop/friends/FriendsPage";
 import { PadKindProvider } from "../tv/input/useInput";
 import type { Action } from "../tv/input/pad";
 import { Glyph } from "../tv/ui/Glyph";
+import Button from "../ui/Button";
 import { ToastProvider, useToast } from "../ui/Toast";
 import { BrowserPanel } from "./BrowserPanel";
 import { HomePanel } from "./HomePanel";
@@ -44,7 +46,10 @@ export function OverlayWindow() {
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <Shell />
+        {/* Amigos, Conquistas e Capturas animam pelo motion/react: o reduced motion vale para elas também. */}
+        <MotionConfig reducedMotion="user">
+          <Shell />
+        </MotionConfig>
       </ToastProvider>
     </QueryClientProvider>
   );
@@ -214,7 +219,7 @@ function Shell() {
                 REC
               </div>
             )}
-            <button type="button" className="ov-pill" onClick={close}>
+            <Button className="ov-pill" onClick={close}>
               <span className="only-kb">
                 <kbd>Esc</kbd>
               </span>
@@ -222,7 +227,7 @@ function Shell() {
                 <Glyph action="back" />
               </span>
               {t("common.close")}
-            </button>
+            </Button>
           </header>
 
           <nav className="ov-tabs ov-in" style={{ ["--i" as string]: 1 }} aria-label={t("overlay.tabs")}>
@@ -235,9 +240,8 @@ function Shell() {
             <div className="ov-tabrow" role="tablist">
               <span className="ov-tabpill" ref={pill} aria-hidden />
               {tabs.map((id) => (
-                <button
+                <Button
                   key={id}
-                  type="button"
                   role="tab"
                   className="ov-tab"
                   data-tab={id}
@@ -245,7 +249,7 @@ function Shell() {
                   onClick={() => pickTab(id)}
                 >
                   {tabLabel(id)}
-                </button>
+                </Button>
               ))}
             </div>
             <span className="only-pad">
@@ -304,9 +308,9 @@ function Shell() {
           {banner && (
             <div className="ov-banner" role="status">
               <p>{t("overlay.steamBanner")}</p>
-              <button type="button" className="ov-pill" onClick={() => setBanner(false)}>
+              <Button className="ov-pill" onClick={() => setBanner(false)}>
                 {t("common.close")}
-              </button>
+              </Button>
             </div>
           )}
 

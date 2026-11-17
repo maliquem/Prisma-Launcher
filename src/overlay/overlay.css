@@ -1,12 +1,12 @@
 /* Overlay dentro do jogo (Plano 11). Palco de 1920×1080 escalado, como a tela cheia; medidas em px
    do palco. A janela é transparente: o fundo é a foto do jogo, borrada. */
 .ov {
-  --glass: rgba(16, 24, 34, 0.66);
-  --glass2: rgba(24, 34, 46, 0.72);
-  --edge: rgba(255, 255, 255, 0.07);
-  --rec: #ff4d5e;
-  --ac2: #2fb8a6;
-  --ac3: #f2c14e;
+  /* Vidro sobre o jogo (exceção aprovada, guia §2.6), tirado dos tokens para seguir a paleta e o tema. */
+  --glass: color-mix(in srgb, var(--bg) 66%, transparent);
+  --glass2: color-mix(in srgb, var(--surface) 72%, transparent);
+  --edge: color-mix(in srgb, var(--text) 7%, transparent);
+  /* Dois raios só: cartão e pílula (--radius-pill). */
+  --ov-radius: 16px;
   /* Tempos do mock aprovado; o reduced motion do fim do arquivo os desliga. */
   --ov-60: 60ms;
   --ov-140: 140ms;
@@ -60,7 +60,7 @@
 .ov-scrim {
   position: absolute;
   inset: 0;
-  background: radial-gradient(120% 90% at 50% 40%, rgba(6, 10, 16, 0.25), rgba(6, 10, 16, 0.75));
+  background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--bg) 25%, transparent), color-mix(in srgb, var(--bg) 75%, transparent));
   opacity: 0;
   transition: opacity var(--ov-160) var(--esi), var(--tx-color);
 }
@@ -118,9 +118,9 @@
 }
 .ov-logo small {
   display: block;
-  font: 500 13px var(--font-mono);
+  font: 500 15px var(--font-mono);
   letter-spacing: 0.18em;
-  color: var(--text-muted);
+  color: var(--text-dim);
   margin-top: 8px;
 }
 .ov-logo img {
@@ -140,10 +140,10 @@
   font: 500 26px/1 var(--font-mono);
 }
 .ov-stat span {
-  font: 500 12px var(--font-mono);
+  font: 500 15px var(--font-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
 .ov-sp {
   flex: 1;
@@ -154,19 +154,18 @@
   gap: 10px;
   height: 42px;
   padding: 0 16px;
-  border-radius: 999px;
-  background: rgba(255, 77, 94, 0.14);
-  border: 1px solid rgba(255, 77, 94, 0.4);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--danger) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--danger) 40%, transparent);
   font: 500 15px var(--font-mono);
-  color: #ffd7db;
+  color: color-mix(in oklab, var(--danger) 25%, var(--text));
   animation: ov-pop var(--ov-360) var(--eso);
 }
-.ov-recp i,
-.ov-dot {
+.ov-recp i {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--rec);
+  background: var(--danger);
   animation: ov-pulse var(--ov-1200) var(--ease-in-out) infinite;
 }
 @keyframes ov-pulse {
@@ -181,31 +180,40 @@
     transform: scale(0.85);
   }
 }
-.ov-pill {
+/* Os botões do overlay são o Button da casa (foco, pressão e desabilitado vêm dele); tamanho, vidro e cor
+   são do palco. As regras abaixo têm `.ov` na frente para ganhar do .btn sem depender da ordem dos CSS. */
+.ov :is(.ov-pill, .ov-tab, .ov-tile, .ov-sw, .ov-mute, .ov-dev, .ov-nb, .ovp-row) {
+  height: auto;
+  white-space: normal;
+}
+.ov .btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: none;
+}
+.ov .ov-pill {
   height: 48px;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 18px 0 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--glass);
   border: 1px solid var(--edge);
   cursor: pointer;
   font: inherit;
-  font-size: 16px;
-  color: var(--text-secondary, var(--text));
+  font-size: 18px;
+  color: var(--text-2);
 }
 .ov-pill:hover {
   background: var(--glass2);
   color: var(--text);
 }
 .ov kbd {
-  font: 500 13px var(--font-mono);
+  font: 500 15px var(--font-mono);
   color: var(--text);
-  border: 1px solid var(--border-strong, #273445);
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
   padding: 3px 8px;
-  background: rgba(0, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--bg) 25%, transparent);
 }
 
 /* abas: a pílula clara corre até a aba escolhida */
@@ -224,16 +232,16 @@
   display: flex;
   gap: 6px;
 }
-.ov-tab {
+.ov .ov-tab {
   position: relative;
   height: 56px;
   padding: 0 26px;
   border: 0;
   background: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   font: 600 19px var(--font-sans);
-  color: var(--text-muted);
+  color: var(--text-dim);
   transition: color var(--ov-200), transform var(--ov-260) var(--eso), var(--tx-color);
   z-index: 1;
 }
@@ -241,13 +249,13 @@
   color: var(--text);
 }
 .ov-tab[aria-selected="true"] {
-  color: #0b0d10;
+  color: var(--bg);
 }
 .ov-tabpill {
   position: absolute;
   top: 0;
   height: 56px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text);
   transition: left var(--ov-420) var(--eso), width var(--ov-420) var(--eso), var(--tx-color);
   z-index: 0;
@@ -288,8 +296,8 @@
   display: flex;
   align-items: center;
   gap: 30px;
-  font-size: 16px;
-  color: var(--text-secondary, var(--text));
+  font-size: 18px;
+  color: var(--text-2);
 }
 .ov-foot .h {
   display: flex;
@@ -303,18 +311,28 @@
   display: none !important;
 }
 
-/* foco do controle: como na tela cheia, sem contorno: clareia, brilha e aumenta um pouco */
-.ov [data-pad-focus] {
+/* Foco. Mouse e teclado: contorno de 2px na primária (guia 1.3.8). Controle: o anel de 2px da tela
+   cheia, mais o brilho e a escala do mock; o foco nativo some para não ficarem dois. */
+.ov[data-in="mouse"] :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.ov[data-in="pad"] *:focus-visible {
   outline: none;
 }
 .ov[data-in="pad"] .ov-foc {
-  outline: none;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
   transform: scale(1.04);
   background-color: var(--surface-2);
   box-shadow: var(--ov-glow);
   position: relative;
   z-index: 2;
   transition: transform var(--ov-260) var(--eso), background var(--ov-150), box-shadow var(--ov-150), var(--tx-color);
+}
+/* Botão sólido das telas do desktop (Amigos): o fundo do foco apagaria o rótulo escuro. */
+.ov[data-in="pad"] .ov-host .btn-solid.ov-foc {
+  background-color: var(--primary);
 }
 .ov[data-in="pad"] .ov-tab.ov-foc {
   transform: scale(1.08);
@@ -326,7 +344,7 @@
   color: var(--text);
 }
 .ov[data-in="pad"] .ov-tab[aria-selected="true"].ov-foc {
-  color: #0b0d10;
+  color: var(--bg);
 }
 .ov[data-in="pad"] input[type="range"].ov-foc {
   background-color: transparent;
@@ -337,24 +355,20 @@
   transform: scale(1.35);
   box-shadow: var(--ov-glow);
 }
-.ov[data-in="pad"] *:focus-visible {
-  outline: none;
-}
 
 /* superfícies */
 .ov-card {
   position: relative;
   background: var(--glass);
   border: 1px solid var(--edge);
-  border-radius: 18px;
+  border-radius: var(--ov-radius);
   padding: 22px 26px;
-  box-shadow: 0 20px 60px -30px rgba(0, 0, 0, 0.8);
 }
 .ov-lbl {
-  font: 500 13px/1 var(--font-mono);
+  font: 500 15px/1 var(--font-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-dim);
   margin: 0 0 16px;
   display: flex;
   align-items: center;
@@ -369,14 +383,14 @@
   gap: 20px;
   height: 100%;
 }
-.ov-tile {
+.ov .ov-tile {
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-start;
   min-height: 206px;
-  border-radius: 20px;
+  border-radius: var(--ov-radius);
   padding: 24px 26px;
   background: var(--glass);
   border: 1px solid var(--edge);
@@ -389,7 +403,7 @@
 }
 .ov-tile:hover:not(:disabled) {
   background: var(--glass2);
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
 }
 .ov-tile:active:not(:disabled) {
   transform: scale(0.98);
@@ -401,10 +415,10 @@
 .ov-tile .ic {
   width: 58px;
   height: 58px;
-  border-radius: 16px;
+  border-radius: var(--ov-radius);
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 .ov-tile .ic svg {
   width: 28px;
@@ -416,29 +430,29 @@
 }
 .ov-tile p {
   margin: 0;
-  font-size: 16px;
-  color: var(--text-secondary, var(--text));
+  font-size: 18px;
+  color: var(--text-2);
   line-height: 1.4;
 }
 .ov-tile.rec.on {
-  background: linear-gradient(160deg, rgba(255, 77, 94, 0.28), var(--glass) 70%);
-  border-color: rgba(255, 77, 94, 0.45);
+  background: linear-gradient(160deg, color-mix(in oklab, var(--danger) 28%, transparent), var(--glass) 70%);
+  border-color: color-mix(in oklab, var(--danger) 45%, transparent);
 }
 .ov-tile.rec.on .ic {
-  background: var(--rec);
-  color: #fff;
+  background: var(--danger);
+  color: var(--text);
 }
 .ov-tile .tm {
   font: 500 34px var(--font-mono);
   animation: ov-pop var(--ov-400) var(--eso);
 }
 .ov-tile.rep .ic {
-  color: var(--ac2);
+  color: var(--secondary);
 }
 .ov-tile.rep .fill {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(47, 184, 166, 0.35), rgba(47, 184, 166, 0.08));
+  background: linear-gradient(90deg, color-mix(in oklab, var(--secondary) 35%, transparent), color-mix(in oklab, var(--secondary) 8%, transparent));
   transform-origin: 0 50%;
   pointer-events: none;
   animation: ov-fillx var(--ov-900) var(--eso) forwards;
@@ -458,7 +472,7 @@
   }
 }
 .ov-tile.inv .ic {
-  color: var(--ac3);
+  color: var(--tertiary);
 }
 .ov-inv {
   cursor: default;
@@ -487,15 +501,15 @@
 .ov-row > label,
 .ov-row > .ov-rl {
   flex: 1;
-  font-size: 17px;
+  font-size: 18px;
 }
-.ov-sw {
+.ov .ov-sw {
   position: relative;
   width: 62px;
   height: 34px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 0;
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
   cursor: pointer;
   flex: none;
   transition: background var(--ov-250), var(--tx-color);
@@ -508,11 +522,11 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--text);
   transition: transform var(--ov-380) var(--eso), var(--tx-color);
 }
 .ov-sw[aria-checked="true"] {
-  background: var(--ac2);
+  background: var(--secondary);
 }
 .ov-sw[aria-checked="true"]::after {
   transform: translateX(28px);
@@ -520,28 +534,18 @@
 .ov[data-in="pad"] .ov-sw.ov-foc {
   transform: scale(1.12);
 }
-.ov-select {
-  height: 44px;
-  min-width: 200px;
-  border-radius: 12px;
-  border: 1px solid var(--edge);
-  background: rgba(0, 0, 0, 0.3);
-  color: var(--text);
-  font: 600 15px var(--font-sans);
-  padding: 0 14px;
-}
 .ov-vol {
   display: flex;
   align-items: center;
   gap: 16px;
   width: 100%;
 }
-.ov-mute {
+.ov .ov-mute {
   width: 48px;
   height: 48px;
-  border-radius: 14px;
+  border-radius: var(--ov-radius);
   border: 1px solid var(--edge);
-  background: rgba(0, 0, 0, 0.3);
+  background: color-mix(in srgb, var(--bg) 30%, transparent);
   color: inherit;
   cursor: pointer;
   display: grid;
@@ -553,12 +557,12 @@
   height: 24px;
 }
 .ov-mute[aria-pressed="true"] {
-  color: var(--rec);
-  border-color: rgba(255, 77, 94, 0.45);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 45%, transparent);
 }
 .ov-range {
   flex: 1;
-  accent-color: var(--ac2);
+  accent-color: var(--secondary);
   height: 48px;
   cursor: pointer;
 }
@@ -573,29 +577,30 @@
   gap: 8px;
   margin-top: 4px;
 }
-.ov-dev {
+.ov .ov-dev {
   display: flex;
+  justify-content: flex-start;
   align-items: center;
   gap: 14px;
   min-height: 52px;
   padding: 0 16px;
-  border-radius: 14px;
+  border-radius: var(--ov-radius);
   border: 1px solid transparent;
-  background: rgba(0, 0, 0, 0.2);
+  background: color-mix(in srgb, var(--bg) 20%, transparent);
   color: inherit;
   cursor: pointer;
   text-align: left;
   font: inherit;
-  font-size: 16px;
+  font-size: 18px;
 }
 .ov-dev:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 .ov-dev .rd {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 2px solid var(--text-muted);
+  border: 2px solid var(--text-dim);
   display: grid;
   place-items: center;
   flex: none;
@@ -605,24 +610,24 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--ac2);
+  background: var(--secondary);
   transform: scale(0);
   transition: transform var(--ov-300) var(--eso), var(--tx-color);
 }
 .ov-dev[aria-checked="true"] {
-  border-color: rgba(47, 184, 166, 0.4);
-  background: rgba(47, 184, 166, 0.1);
+  border-color: color-mix(in oklab, var(--secondary) 40%, transparent);
+  background: color-mix(in oklab, var(--secondary) 10%, transparent);
 }
 .ov-dev[aria-checked="true"] .rd {
-  border-color: var(--ac2);
+  border-color: var(--secondary);
 }
 .ov-dev[aria-checked="true"] .rd::after {
   transform: scale(1);
 }
 .ov-note {
   margin: 0;
-  color: var(--text-muted);
-  font-size: 15px;
+  color: var(--text-dim);
+  font-size: 18px;
 }
 
 .ov-side {
@@ -645,7 +650,7 @@
   width: 84px;
   height: 84px;
   border-radius: 50%;
-  background: conic-gradient(var(--ac3) calc(var(--p) * 1%), rgba(255, 255, 255, 0.08) 0);
+  background: conic-gradient(var(--tertiary) calc(var(--p) * 1%), color-mix(in srgb, var(--text) 8%, transparent) 0);
   display: grid;
   place-items: center;
   flex: none;
@@ -654,7 +659,7 @@
   width: 68px;
   height: 68px;
   border-radius: 50%;
-  background: #121a24;
+  background: var(--surface);
   display: grid;
   place-items: center;
   font: 500 18px var(--font-mono);
@@ -663,19 +668,19 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 17px;
+  font-size: 18px;
   padding: 4px 0;
 }
 .ov-fr small {
-  color: var(--text-muted);
-  font-size: 14px;
+  color: var(--text-dim);
+  font-size: 15px;
   margin-left: auto;
 }
 .ov-fr i {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #45d483;
+  background: var(--secondary);
   flex: none;
 }
 
@@ -691,8 +696,8 @@
 }
 .ov-noprisma p {
   margin: 0;
-  color: var(--text-secondary, var(--text));
-  font-size: 16px;
+  color: var(--text-2);
+  font-size: 18px;
 }
 
 /* abas que reaproveitam telas do launcher: cartão de vidro, rolagem própria */
@@ -700,6 +705,11 @@
   height: 100%;
   overflow: auto;
   padding: 22px 26px;
+}
+/* As telas do desktop usam 10–14px; no palco de 1920 elas crescem 1,5× para os rótulos chegarem a 15px
+   (guia 1.7.9). */
+.ov-host > * {
+  zoom: 1.5;
 }
 
 /* Aba Prisma: cartões com uma opção por linha (rótulo à esquerda, controle à direita) */
@@ -716,20 +726,20 @@
 .ovp-card {
   background: var(--glass);
   border: 1px solid var(--edge);
-  border-radius: 20px;
+  border-radius: var(--ov-radius);
   padding: 20px 14px 14px;
 }
 .ovp-lbl {
   display: flex;
   gap: 12px;
   margin: 0 12px 10px;
-  font: 600 13px var(--font-mono);
+  font: 600 15px var(--font-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
 .ovp-lbl b {
-  color: var(--ac2);
+  color: var(--secondary);
   font-weight: 500;
 }
 .ovp-rows {
@@ -748,16 +758,17 @@
 .ovp-cell[data-open] {
   z-index: 20;
 }
-.ovp-row {
+.ov .ovp-row {
   position: relative;
   display: flex;
+  justify-content: flex-start;
   align-items: center;
   gap: 16px;
   width: 100%;
   min-height: 62px;
   padding: 0 14px 0 16px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--ov-radius);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -766,7 +777,7 @@
   transition: background var(--ov-150), transform var(--ov-260) var(--eso), box-shadow var(--ov-150), var(--tx-color);
 }
 .ovp-row:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .ovp-row:disabled,
 .ovp-row[data-dim] {
@@ -775,7 +786,7 @@
 }
 .ov[data-in="pad"] .ovp-row.ov-foc {
   transform: scale(1.025);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: color-mix(in srgb, var(--text) 8%, transparent);
 }
 .ovp-t {
   flex: 1;
@@ -785,16 +796,16 @@
 .ovp-tag {
   margin-left: 8px;
   padding: 2px 6px;
-  border: 1px solid rgba(242, 193, 78, 0.35);
-  border-radius: 6px;
-  font: 500 11px var(--font-mono);
-  letter-spacing: 0.08em;
-  color: var(--ac3);
+  border: 1px solid color-mix(in oklab, var(--tertiary) 35%, transparent);
+  border-radius: var(--radius-pill);
+  font: 500 15px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  color: var(--tertiary);
   vertical-align: 2px;
 }
 .ovp-tag.live {
-  color: var(--ac2);
-  border-color: rgba(47, 184, 166, 0.4);
+  color: var(--secondary);
+  border-color: color-mix(in oklab, var(--secondary) 40%, transparent);
 }
 .ovp-val {
   display: inline-flex;
@@ -802,9 +813,9 @@
   gap: 10px;
   height: 40px;
   padding: 0 12px 0 16px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
-  font: 500 16px var(--font-sans);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font: 500 18px var(--font-sans);
   white-space: nowrap;
   transition: background var(--ov-150), var(--tx-color);
 }
@@ -814,7 +825,7 @@
   transition: transform var(--ov-260) var(--eso), var(--tx-color);
 }
 .ovp-row[aria-expanded="true"] .ovp-val {
-  background: rgba(47, 184, 166, 0.22);
+  background: color-mix(in oklab, var(--secondary) 22%, transparent);
 }
 .ovp-row[aria-expanded="true"] .ovp-val svg {
   transform: rotate(180deg);
@@ -827,8 +838,8 @@
   flex: none;
   width: 58px;
   height: 32px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
   transition: background var(--ov-250), var(--tx-color);
 }
 .ovp-sw::after {
@@ -839,11 +850,11 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--text);
   transition: transform var(--ov-380) var(--eso), var(--tx-color);
 }
 .ovp-row[aria-checked="true"] .ovp-sw {
-  background: var(--ac2);
+  background: var(--secondary);
 }
 .ovp-row[aria-checked="true"] .ovp-sw::after {
   transform: translateX(26px);
@@ -855,25 +866,34 @@
   font: 500 18px var(--font-mono);
 }
 .ovp-step i {
+  display: grid;
   padding: 0 4px;
-  font-style: normal;
-  font-size: 20px;
-  color: var(--text-muted);
+  color: var(--text-dim);
+}
+.ovp-step svg {
+  width: 20px;
+  height: 20px;
+}
+.ov-noprisma > svg {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  color: var(--primary);
 }
 .ovp-range {
   width: 170px;
-  accent-color: var(--ac2);
+  accent-color: var(--secondary);
 }
 .ovp-num {
   width: 40px;
   text-align: right;
-  font: 500 16px var(--font-mono);
-  color: var(--text-secondary, var(--text));
+  font: 500 18px var(--font-mono);
+  color: var(--text-2);
 }
 .ovp-legend {
   margin: 0;
-  font-size: 14px;
-  color: var(--text-muted);
+  font-size: 18px;
+  color: var(--text-dim);
 }
 
 /* lista aberta: vidro preso embaixo do valor (ou em cima, perto do fim do painel) */
@@ -884,10 +904,9 @@
   z-index: 20;
   min-width: 280px;
   padding: 8px;
-  border-radius: 18px;
+  border-radius: var(--ov-radius);
   background: var(--glass2);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.95);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
   backdrop-filter: blur(18px);
   transform-origin: top right;
   animation: ovp-menuIn var(--ov-200) var(--eso);
@@ -908,10 +927,11 @@
   align-items: center;
   gap: 12px;
   height: 52px;
-  padding: 0 16px;
-  border-radius: 12px;
-  font: 500 17px var(--font-sans);
-  color: var(--text-secondary, var(--text));
+  padding: 0 16px 0 13px;
+  border-left: 3px solid transparent;
+  border-radius: var(--ov-radius);
+  font: 500 18px var(--font-sans);
+  color: var(--text-2);
   cursor: pointer;
   transition: background var(--ov-150), transform var(--ov-240) var(--eso), var(--tx-color);
 }
@@ -920,18 +940,19 @@
   color: var(--text);
 }
 .ovp-opt.hi {
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
+/* no controle, a opção em foco ganha a barra vertical (guia 1.7.2) */
 .ov[data-in="pad"] .ovp-opt.hi {
   transform: scale(1.02);
-  box-shadow: inset 3px 0 0 var(--ac2);
+  border-left-color: var(--primary);
 }
 .ovp-ck {
   width: 18px;
   height: 18px;
   flex: none;
   fill: none;
-  stroke: var(--ac2);
+  stroke: var(--secondary);
   stroke-width: 2.6;
   opacity: 0;
 }
@@ -951,36 +972,40 @@
   gap: 10px;
   align-items: center;
 }
-.ov-nb {
+.ov .ov-nb {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
+  flex: none;
+  border-radius: var(--ov-radius);
   border: 1px solid var(--edge);
   background: var(--glass);
   color: inherit;
   cursor: pointer;
   display: grid;
   place-items: center;
-  font-size: 20px;
+}
+.ov-nb svg {
+  width: 24px;
+  height: 24px;
 }
 .ov-addr input {
   flex: 1;
   height: 52px;
-  border-radius: 14px;
+  border-radius: var(--ov-radius);
   border: 1px solid var(--edge);
   background: var(--glass);
   color: var(--text);
-  font: 500 17px var(--font-mono);
+  font: 500 18px var(--font-mono);
   padding: 0 18px;
 }
 .ov-page {
   flex: 1;
-  border-radius: 18px;
+  border-radius: var(--ov-radius);
   border: 1px solid var(--edge);
-  background: rgba(0, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--bg) 25%, transparent);
   display: grid;
   place-items: center;
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
 .ov-quick {
   display: flex;
@@ -997,10 +1022,10 @@
   align-items: center;
   gap: 16px;
   padding: 14px 20px;
-  border-radius: 14px;
-  background: rgba(20, 30, 40, 0.92);
+  border-radius: var(--ov-radius);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   border: 1px solid var(--edge);
-  font-size: 16px;
+  font-size: 18px;
   z-index: 6;
   animation: ov-pop var(--ov-360) var(--eso);
 }
@@ -1010,6 +1035,36 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ov {
+    --ov-60: 0ms;
+    --ov-140: 0ms;
+    --ov-150: 0ms;
+    --ov-160: 0ms;
+    --ov-180: 0ms;
+    --ov-200: 0ms;
+    --ov-240: 0ms;
+    --ov-250: 0ms;
+    --ov-260: 0ms;
+    --ov-300: 0ms;
+    --ov-360: 0ms;
+    --ov-380: 0ms;
+    --ov-400: 0ms;
+    --ov-420: 0ms;
+    --ov-520: 0ms;
+    --ov-900: 0ms;
+    --ov-1200: 0ms;
+  }
+  .ov-recp,
+  .ov-recp i,
+  .ov-tile .tm,
+  .ovp-val.pop,
+  .ovp-menu,
+  .ov-banner {
+    animation: none;
+  }
+  .ov-tile.rep .fill {
+    display: none;
+  }
   .ov.open .ov-shot {
     filter: brightness(0.55);
     transform: none;

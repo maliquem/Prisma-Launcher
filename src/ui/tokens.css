@@ -15,6 +15,8 @@
   --on-secondary: #000000;
   --tertiary: #f2c14e;
   --on-tertiary: #000000;
+  /* Erro, gravando, sair: o mesmo vermelho no overlay e no social. */
+  --danger: #e5484d;
 
   --radius-pill: 999px;
   --radius-sm: 4px;

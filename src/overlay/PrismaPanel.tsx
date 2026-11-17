@@ -7,6 +7,8 @@ import { keys } from "../data/keys";
 import { usePrisma, usePrismaOptions } from "../data/queries";
 import type { GameOption, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
 import { EnableGame } from "../desktop/game/PrismaBar";
+import Button from "../ui/Button";
+import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
 import { FPS_STEPS } from "./HomePanel";
 import { PadSelect } from "./PadSelect";
@@ -40,8 +42,7 @@ function SwitchRow({
   onChange: (on: boolean) => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button
       role="switch"
       className="ovp-row"
       aria-checked={on}
@@ -53,7 +54,7 @@ function SwitchRow({
         {tag}
       </span>
       <span className="ovp-sw" aria-hidden />
-    </button>
+    </Button>
   );
 }
 
@@ -117,9 +118,13 @@ function StepRow({
         {tag}
       </span>
       <span className="ovp-step">
-        <i onClick={() => !disabled && move(-1)}>‹</i>
+        <i onClick={() => !disabled && move(-1)}>
+          <ChevronLeftIcon />
+        </i>
         {cur}
-        <i onClick={() => !disabled && move(1)}>›</i>
+        <i onClick={() => !disabled && move(1)}>
+          <ChevronRightIcon />
+        </i>
       </span>
     </div>
   );

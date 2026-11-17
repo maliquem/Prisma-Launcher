@@ -9,7 +9,7 @@
   --social-loop-tick: 2s;
   --social-loop-hop: 1.2s;
   --social-sheen-delay: 250ms;
-  --social-bad: #e5484d;
+  --social-bad: var(--danger);
   --social-loop-eq: 0.9s;
 }
 

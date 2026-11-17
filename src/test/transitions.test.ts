@@ -90,4 +90,13 @@ describe("tokens de movimento (Plano 5, spec 7)", () => {
       expect(block![1], name).toMatch(new RegExp(`${name}:\\s*0ms;`));
     }
   });
+
+  it("reduced motion zera também os tempos do overlay (--ov-*)", () => {
+    const css = readFileSync(join(SRC, "overlay", "overlay.css"), "utf8");
+    const names = [...css.matchAll(/(--ov-\d+):\s*\d+ms;/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    const block = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.ov\s*\{([^}]*)\}/);
+    expect(block).not.toBeNull();
+    for (const name of names) expect(block![1], name).toMatch(new RegExp(`${name}:\\s*0ms;`));
+  });
 });
