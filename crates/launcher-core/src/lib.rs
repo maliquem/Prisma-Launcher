@@ -82,11 +82,13 @@ const PRISMA_CAPTURE_DIRS_KEY: &str = "prisma.capture_dirs";
 const EXTRA_CAPTURE_DIR_KEY: &str = "captures.extra_dir";
 
 /// Chaves de credencial que o launcher aceita guardar.
-const CREDENTIAL_KEYS: [&str; 4] = [
+const CREDENTIAL_KEYS: [&str; 6] = [
     KEY_STEAMGRIDDB,
     KEY_IGDB_CLIENT_ID,
     KEY_IGDB_CLIENT_SECRET,
     KEY_STEAM_WEB_API,
+    sys::credentials::KEY_RA_USER,
+    sys::credentials::KEY_RA_KEY,
 ];
 
 /// Erro da fachada. Cada variante vira um código estável para a interface:
@@ -625,12 +627,19 @@ impl Core {
         let steam_dir = steam_root(registry.as_ref());
         let providers = build_providers(steam_dir.clone(), &credentials, &clock, &http);
         let achievement_sources: Vec<Arc<dyn AchievementSource>> =
-            vec![Arc::new(SteamAchievements::new(
-                steam_dir,
-                Arc::new(Http::new(Duration::from_millis(250))),
-                credentials.clone(),
-                STEAM_API_BASE_URL,
-            ))];
+            vec![
+                Arc::new(SteamAchievements::new(
+                    steam_dir,
+                    Arc::new(Http::new(Duration::from_millis(250))),
+                    credentials.clone(),
+                    STEAM_API_BASE_URL,
+                )),
+                Arc::new(achievements::retroachievements::RetroAchievements::new(
+                    Arc::new(Http::new(Duration::from_millis(250))),
+                    credentials.clone(),
+                    achievements::retroachievements::RA_API_BASE_URL,
+                )),
+            ];
         let media = MediaCache::new(paths.media.clone());
         let shared_http = http.clone();
         let queue = MetadataQueue::new(

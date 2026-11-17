@@ -11,6 +11,8 @@ pub const KEY_IGDB_CLIENT_ID: &str = "igdb.client_id";
 pub const KEY_IGDB_CLIENT_SECRET: &str = "igdb.client_secret";
 /// Chave opcional da Steam Web API (plano B das conquistas sem arquivos locais).
 pub const KEY_STEAM_WEB_API: &str = "steam.web_api_key";
+pub const KEY_RA_USER: &str = "retroachievements.user";
+pub const KEY_RA_KEY: &str = "retroachievements.key";
 
 pub trait Credentials: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;

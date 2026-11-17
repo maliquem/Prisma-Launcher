@@ -1,6 +1,7 @@
 //! Conquistas: modelo comum, interface de fonte e armazenamento no banco.
 
 mod kv_bin;
+pub mod retroachievements;
 pub mod steam;
 
 use std::collections::{BTreeMap, HashMap};
