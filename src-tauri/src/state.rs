@@ -85,13 +85,19 @@ pub fn spawn_tracker_loop(core: Arc<Core>) {
     }
 }
 
-/// De hora em hora: se alguma pasta de ROMs diária está na hora, roda a atualização da biblioteca
-/// (que varre só as pastas na hora e busca os metadados dos jogos novos).
-pub fn spawn_rom_schedule(app: AppHandle, core: Arc<Core>, refreshing: Arc<AtomicBool>, achievements: Arc<AtomicBool>) {
+/// De hora em hora: se alguma pasta de ROMs diária está na hora, varre só essas pastas e busca
+/// os metadados dos jogos novos (sem reimportar as lojas).
+pub fn spawn_rom_schedule(core: Arc<Core>) {
     let spawned = std::thread::Builder::new().name("roms".into()).spawn(move || loop {
         std::thread::sleep(Duration::from_secs(3600));
-        if core.roms_due() {
-            spawn_refresh(&app, core.clone(), &refreshing, &achievements);
+        if !core.roms_due() {
+            continue;
+        }
+        match core.scan_roms(None) {
+            Ok(()) => {
+                tauri::async_runtime::block_on(core.process_metadata());
+            }
+            Err(e) => tracing::warn!("rom schedule failed: {e}"),
         }
     });
     if let Err(e) = spawned {

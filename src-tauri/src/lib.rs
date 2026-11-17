@@ -149,12 +149,7 @@ pub fn run() {
                 _log_guard: log_guard,
             });
             // Spec §4: a importação roda quando o app abre.
-            state::spawn_rom_schedule(
-                app.handle().clone(),
-                core.clone(),
-                refreshing.clone(),
-                achievements_refreshing.clone(),
-            );
+            state::spawn_rom_schedule(core.clone());
             state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
             social::start_if_enabled(app.handle());
             social::spawn_idle_watch(app.handle());

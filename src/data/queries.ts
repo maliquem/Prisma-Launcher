@@ -88,7 +88,8 @@ export const useEmulatorIcon = (exe: string) =>
     queryKey: keys.emulatorIcon(exe),
     queryFn: () => api.emulatorIcon(exe),
     enabled: exe.trim() !== "",
-    staleTime: Infinity,
+    // Não Infinity: o exe pode ser atualizado com o launcher aberto.
+    staleTime: 60_000,
   });
 
 export const useCandidates = (id: number | null, enabled = true) =>

@@ -739,6 +739,7 @@
   "settings.scriptsHint": "Rodam em todo jogo, antes do script do próprio jogo, quando ele deixa.",
   "error.script_failed": "O script \"antes de iniciar\" falhou e o jogo não abriu. {output}",
   "error.no_emulator": "Nenhum emulador configurado para {platform}. Cadastre um em Configurações → Emuladores.",
+  "error.no_emulator_profile": "Esta ação não tem perfil de emulador. Escolha um na aba Ações do jogo.",
   "error.invalid_field": "Valor inválido no campo {field}.",
   "gameEdit.meta.open": "BAIXAR METADADOS",
   "gameEdit.meta.title": "Baixar metadados",

@@ -261,8 +261,11 @@ function EmulatorEditor({
   const del = useDeleteEmulator();
   const [draft, setDraft] = useState(emu);
   const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => setDraft(emu), [emu]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(emu);
+  // Só o conteúdo salvo conta: recarregar a lista (trocar de aba, voltar à janela) não apaga a edição.
+  const saved = JSON.stringify(emu);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setDraft(emu), [saved]);
+  const dirty = JSON.stringify(draft) !== saved;
   const isRa = draft.preset === "retroarch";
 
   const setProfile = (i: number, p: Partial<EmulatorProfile>) =>
@@ -421,6 +424,7 @@ function EmulatorsTab() {
   }
 
   async function search() {
+    if (busy) return;
     setBusy(true);
     try {
       setFound(await api.findEmulators());

@@ -103,6 +103,14 @@ fn referenced(dir: &Path, files: &[PathBuf]) -> HashSet<String> {
 }
 
 fn walk(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>) {
+    walk_once(dir, exts, out, &mut HashSet::new());
+}
+
+/// `seen`: as pastas já visitadas (caminho real), para um atalho de pasta que volta para trás não virar laço.
+fn walk_once(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>, seen: &mut HashSet<PathBuf>) {
+    if !seen.insert(std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf())) {
+        return;
+    }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let (mut files, mut dirs) = (Vec::new(), Vec::new());
     for p in rd.flatten().map(|e| e.path()) {
@@ -117,7 +125,7 @@ fn walk(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>) {
     out.extend(files.into_iter().filter(|f| exts.contains(&ext(f)) && !skip.contains(&lower(f))));
     dirs.sort();
     for d in dirs {
-        walk(&d, exts, out);
+        walk_once(&d, exts, out, seen);
     }
 }
 
@@ -212,6 +220,27 @@ mod tests {
             scan: ScanMode::Startup,
             last_scan: None,
         }
+    }
+
+    /// Um atalho de pasta (junction) que volta para a pasta de cima não vira laço.
+    #[cfg(windows)]
+    #[test]
+    fn junction_back_to_parent_is_walked_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sub = tmp.path().join("snes");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("Mario.sfc"), b"").unwrap();
+        let link = sub.join("volta");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(tmp.path())
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        let mut out = vec![];
+        walk(tmp.path(), &["sfc".to_string()], &mut out);
+        assert_eq!(out, vec![sub.join("Mario.sfc")]);
     }
 
     #[test]

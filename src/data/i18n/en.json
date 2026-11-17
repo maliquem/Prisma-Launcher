@@ -741,6 +741,7 @@
   "error.script_failed": "The \"before launch\" script failed and the game did not start. {output}",
   "error.invalid_field": "Invalid value in the {field} field.",
   "error.no_emulator": "No emulator configured for {platform}. Register one in Settings → Emulators.",
+  "error.no_emulator_profile": "This action has no emulator profile. Pick one in the game's Actions tab.",
   "gameEdit.meta.open": "DOWNLOAD METADATA",
   "gameEdit.meta.title": "Download metadata",
   "gameEdit.meta.fetch": "FETCH",

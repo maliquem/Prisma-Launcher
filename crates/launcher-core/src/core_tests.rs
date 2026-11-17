@@ -2419,3 +2419,28 @@ fn custom_emulator_gets_a_blank_profile_and_defaults_round_trip() {
     f.core.set_emulator_default("SNES", None).unwrap();
     assert!(f.core.emulator_defaults().unwrap().is_empty());
 }
+
+/// O rastreio escolhido na ação Emulador vale; o padrão é a pasta do emulador.
+#[test]
+fn emulator_action_tracking_is_honored() {
+    use library::{Action, ActionKind, Tracking};
+    let spec = sources::LaunchSpec::Exe { path: PathBuf::from("C:/Emu/duck.exe"), args: vec![], workdir: None };
+    let emu = launch::Track::Folder(PathBuf::from("C:/Emu"));
+    let action = |tracking, workdir: &str| Action {
+        id: Some(1),
+        name: "Emu".into(),
+        is_play: true,
+        kind: ActionKind::Emulator,
+        tracking,
+        path: String::new(),
+        args: String::new(),
+        workdir: workdir.into(),
+        profile_id: None,
+    };
+    let track = |a: Option<&Action>| super::emulator_track(a, &spec, emu.clone());
+    assert_eq!(track(None), emu);
+    assert_eq!(track(Some(&action(Tracking::Default, ""))), emu);
+    assert_eq!(track(Some(&action(Tracking::None, ""))), launch::Track::None);
+    assert_eq!(track(Some(&action(Tracking::Process, ""))), launch::Track::ExeName("duck.exe".into()));
+    assert_eq!(track(Some(&action(Tracking::Folder, "D:/Jogos"))), launch::Track::Folder(PathBuf::from("D:/Jogos")));
+}

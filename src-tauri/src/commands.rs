@@ -753,13 +753,16 @@ pub async fn delete_rom_folder(state: State<'_, AppState>, id: i64) -> CmdResult
     Ok(state.core.delete_rom_folder(id)?)
 }
 
-/// Varre agora as pastas pedidas (sem `ids`, as que estão na hora) e busca os metadados dos jogos novos.
+/// Varre agora as pastas pedidas (sem `ids`, as que estão na hora). Os metadados dos jogos novos
+/// vêm depois, em segundo plano: o diálogo não espera o IGDB.
 #[tauri::command]
 pub async fn scan_roms(state: State<'_, AppState>, ids: Option<Vec<i64>>) -> CmdResult<()> {
     let core = state.core.clone();
     let scanner = core.clone();
     tauri::async_runtime::spawn_blocking(move || scanner.scan_roms(ids)).await.map_err(join_err)??;
-    core.process_metadata().await;
+    tauri::async_runtime::spawn(async move {
+        core.process_metadata().await;
+    });
     Ok(())
 }
 

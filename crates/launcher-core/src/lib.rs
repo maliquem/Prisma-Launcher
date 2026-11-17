@@ -135,6 +135,8 @@ impl CoreError {
             CoreError::Prisma(PrismaError::NoExe) => "prisma_no_exe",
             CoreError::Invalid { .. } => "invalid_field",
             CoreError::Script(_) => "script_failed",
+            // Ação Emulador num jogo que não é ROM: falta escolher o perfil, não a plataforma.
+            CoreError::NoEmulator { platform } if platform.is_empty() => "no_emulator_profile",
             CoreError::NoEmulator { .. } => "no_emulator",
         }
     }
@@ -1660,19 +1662,34 @@ impl Core {
             Err(e) => tracing::warn!("listing manual games failed: {e}"),
         }
         let startup = !self.roms_startup_done.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let mut marks = vec![];
         match self.rom_source(None, startup) {
-            Ok(s) => sources.push(Arc::new(s)),
+            Ok(s) => {
+                marks = s.scan.iter().filter_map(|f| f.id).collect();
+                sources.push(Arc::new(s));
+            }
             Err(e) => tracing::warn!("rom folders failed: {e}"),
         }
-        let _ = import_all(&self.db, self.clock.as_ref(), &sources, &self.sink);
+        let results = import_all(&self.db, self.clock.as_ref(), &sources, &self.sink);
+        // A pasta só conta como varrida se a fonte de ROMs importou.
+        if results.iter().any(|(id, r)| *id == SourceId::Emulator && r.is_ok()) {
+            if let Err(e) = self.mark_roms_scanned(&marks) {
+                tracing::warn!("marking rom folders failed: {e}");
+            }
+        }
         self.sync_steam_stats();
     }
 
     /// Varre agora as pastas de ROMs pedidas, ou (sem `ids`) só as que estão na hora.
     pub fn scan_roms(&self, ids: Option<Vec<i64>>) -> Result<(), CoreError> {
         let _lock = self.library_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let source: Arc<dyn sources::Source> = Arc::new(self.rom_source(ids, false)?);
-        let _ = import_all(&self.db, self.clock.as_ref(), &[source], &self.sink);
+        let source = self.rom_source(ids, false)?;
+        let marks = source.scan.iter().filter_map(|f| f.id).collect::<Vec<_>>();
+        let source: Arc<dyn sources::Source> = Arc::new(source);
+        let ok = import_all(&self.db, self.clock.as_ref(), &[source], &self.sink).iter().all(|(_, r)| r.is_ok());
+        if ok {
+            self.mark_roms_scanned(&marks)?;
+        }
         Ok(())
     }
 
@@ -1708,12 +1725,15 @@ impl Core {
                 })
             })
             .collect();
-        for f in &scan {
-            if let Some(id) = f.id {
-                RomFolders::mark_scanned(&self.db, id, now)?;
-            }
-        }
         Ok(roms::EmulatorSource { scan, accepted, kept })
+    }
+
+    fn mark_roms_scanned(&self, ids: &[i64]) -> Result<(), CoreError> {
+        let now = self.clock.now();
+        for &id in ids {
+            emulators::RomFolders::mark_scanned(&self.db, id, now)?;
+        }
+        Ok(())
     }
 
     /// Consulta os provedores para os jogos pendentes. Devolve quantos receberam metadados.
@@ -1860,31 +1880,25 @@ impl Core {
                 .map(|p| p.action)
                 .ok_or_else(|| CoreError::InvalidArgument("no play action".into()))?,
         };
-        let (spec, track) = match action {
-            ActionRef::Integration => (game.launch.clone(), launch::Track::Folder(game.install_dir.clone())),
-            ActionRef::Id(aid) => {
-                let a = self
-                    .db
+        let chosen = match action {
+            ActionRef::Integration => None,
+            ActionRef::Id(aid) => Some(
+                self.db
                     .with(|c| library::Actions::list(c, id))?
                     .into_iter()
                     .find(|a| a.id == Some(aid))
-                    .ok_or_else(|| CoreError::InvalidArgument(format!("unknown action {aid}")))?;
-                action_launch(&game, &a)
-            }
+                    .ok_or_else(|| CoreError::InvalidArgument(format!("unknown action {aid}")))?,
+            ),
+        };
+        let (spec, track) = match &chosen {
+            None => (game.launch.clone(), launch::Track::Folder(game.install_dir.clone())),
+            Some(a) => action_launch(&game, a),
         };
         let (spec, track) = match spec {
             sources::LaunchSpec::Emulator { rom, profile, platform } => {
-                let extra = match action {
-                    ActionRef::Id(aid) => self
-                        .db
-                        .with(|c| library::Actions::list(c, id))?
-                        .into_iter()
-                        .find(|a| a.id == Some(aid))
-                        .map(|a| a.args)
-                        .unwrap_or_default(),
-                    ActionRef::Integration => String::new(),
-                };
-                self.emulator_command(&rom, profile, &platform, &extra)?
+                let extra = chosen.as_ref().map(|a| a.args.clone()).unwrap_or_default();
+                let (spec, emu_track) = self.emulator_command(&rom, profile, &platform, &extra)?;
+                (spec.clone(), emulator_track(chosen.as_ref(), &spec, emu_track))
             }
             other => (other, track),
         };
@@ -1980,7 +1994,13 @@ impl Core {
         if !exe.is_file() {
             return Ok(None);
         }
-        let key = blake3::hash(exe.to_string_lossy().to_lowercase().as_bytes()).to_hex();
+        // A data do exe entra na chave: atualizou o emulador, o ícone é tirado de novo.
+        let modified = std::fs::metadata(&exe)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        let key = blake3::hash(format!("{}|{modified}", exe.to_string_lossy().to_lowercase()).as_bytes()).to_hex();
         let out = self.media.root().join("emulators").join(format!("{}.jpg", &key[..16]));
         if out.is_file() {
             return Ok(Some(out));
@@ -2001,8 +2021,8 @@ impl Core {
     ) -> Result<(sources::LaunchSpec, launch::Track), CoreError> {
         let emus = emulators::Emulators::list(&self.db)?;
         let default = emulators::default_profile(&self.db, platform)?;
+        let emus: Vec<_> = emus.into_iter().filter(|e| !e.exe.trim().is_empty()).collect();
         let (emu, p) = emulators::pick(&emus, profile, default, platform)
-            .filter(|(e, _)| !e.exe.trim().is_empty())
             .ok_or_else(|| CoreError::NoEmulator { platform: platform.to_string() })?;
         let spec = emulators::command(emu, p, rom, extra);
         let track = match &spec {
@@ -2563,6 +2583,24 @@ fn action_launch(game: &Game, a: &library::Action) -> (sources::LaunchSpec, laun
         Tracking::None => Track::None,
     };
     (spec, track)
+}
+
+/// O rastreio de um jogo aberto pelo emulador: o que a ação pede, ou (padrão) a pasta do emulador.
+fn emulator_track(a: Option<&library::Action>, spec: &sources::LaunchSpec, emu: launch::Track) -> launch::Track {
+    use launch::Track;
+    use library::Tracking;
+    let Some(a) = a else { return emu };
+    match a.tracking {
+        Tracking::Default => emu,
+        Tracking::None => Track::None,
+        Tracking::Folder => Some(a.workdir.trim()).filter(|w| !w.is_empty()).map_or(emu, |w| Track::Folder(w.into())),
+        Tracking::Process => match spec {
+            sources::LaunchSpec::Exe { path, .. } => path
+                .file_name()
+                .map_or(Track::None, |f| Track::ExeName(f.to_string_lossy().into_owned())),
+            _ => Track::None,
+        },
+    }
 }
 
 /// As variáveis que todo script recebe.
