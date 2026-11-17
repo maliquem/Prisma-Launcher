@@ -112,7 +112,7 @@ describe("GamePage", () => {
     mount();
     await waitFor(() => expect(focus.focused?.textContent).toContain("Jogar"));
     act(() => void focus.act("right"));
-    expect(focus.focused?.textContent).toBe("Editar jogo");
+    expect(focus.focused?.textContent).toContain("Editar jogo");
   });
 
   test("sem o exe do jogo: Habilitar, escolher o exe e as opções passam a valer", async () => {

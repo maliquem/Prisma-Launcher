@@ -47,7 +47,7 @@ function mount(startGame: number | null) {
 beforeEach(() => setLang("pt-BR"));
 
 describe("Conquistas (TV)", () => {
-  test("do menu: cartão abre o jogo, Y filtra, A revela secreta, B volta à visão geral e depois sai", async () => {
+  test("do menu: cartão abre o jogo, RB troca o filtro, A revela secreta, B volta à visão geral e depois sai", async () => {
     const onBack = mount(null);
     // Visão geral: maior porcentagem primeiro, foco no primeiro cartão.
     await waitFor(() => expect(focus.focused?.textContent).toContain("Beta"));
@@ -60,7 +60,7 @@ describe("Conquistas (TV)", () => {
     act(() => void focus.act("confirm"));
     expect(await screen.findAllByText("Escondida")).not.toHaveLength(0);
 
-    act(() => void focus.act("filters"));
+    act(() => void focus.act("next"));
     await waitFor(() => expect(screen.queryByRole("button", { name: /Escondida/ })).toBeNull());
 
     act(() => void focus.act("back"));
@@ -71,11 +71,11 @@ describe("Conquistas (TV)", () => {
     expect(onBack).toHaveBeenCalled();
   });
 
-  test("da página do jogo: RB troca de jogo e B volta direto à página", async () => {
+  test("da página do jogo: RT troca de jogo e B volta direto à página", async () => {
     const onBack = mount(1);
     expect(await screen.findByRole("heading", { name: "Alfa" })).toBeInTheDocument();
     await waitFor(() => expect(focus.focused).not.toBeNull());
-    act(() => void focus.act("next"));
+    act(() => void focus.act("nextGame"));
     expect(await screen.findByRole("heading", { name: "Beta" })).toBeInTheDocument();
     await waitFor(() => expect(focus.focused?.isConnected).toBe(true));
     act(() => void focus.act("back"));

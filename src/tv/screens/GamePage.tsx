@@ -11,6 +11,8 @@ import { Glyph, type HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { GameOptions } from "./GameOptions";
+import { GameTitle } from "../ui/GameTitle";
+import { useParallax } from "../ui/useParallax";
 
 const META_KEY: Record<MetadataState, string> = {
   done: "data.metaDone",
@@ -84,6 +86,7 @@ export function GamePage({
   const root = useRef<HTMLDivElement>(null);
   const col = useRef<HTMLDivElement>(null);
   const play = useRef<HTMLDivElement>(null);
+  useParallax(root);
 
   const focusOptions = () => focus.setFocus(root.current?.querySelector<HTMLElement>("#tv-opts [data-f]"));
   useFocusAction(root, (a: Action) => {
@@ -133,7 +136,7 @@ export function GamePage({
 
   return (
     <div ref={root} className="tv-screen tv-game">
-      <div className="tv-gbg">{art && <img key={art} className="tv-lay" src={art} alt="" />}</div>
+      <div className="tv-gbg">{art && <img key={art} className="tv-lay tv-par" src={art} alt="" />}</div>
       <div className="tv-gshade" />
       <div className="tv-gtop">
         <Btn className="tv-pill sm" onPress={onBack}>
@@ -151,7 +154,9 @@ export function GamePage({
             {g.installed ? t("tv.installed") : t("tv.notInstalled")}
           </span>
         </div>
-        <h1>{g.name}</h1>
+        <h1 className={g.art.logo ? "has-logo" : undefined}>
+          <GameTitle logo={g.art.logo} name={g.name} />
+        </h1>
         <div className="tv-by">
           {g.lastPlayed
             ? t("tv.game.lastPlayed", { when: formatRelativeDay(g.lastPlayed, now) })
@@ -294,6 +299,7 @@ export function GamePage({
           </div>
         ))}
         <Btn className="tv-pill tv-edit" onPress={() => onEdit(g.id)}>
+          <Glyph action="filters" />
           {t("tv.game.edit")}
         </Btn>
       </aside>

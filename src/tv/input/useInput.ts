@@ -19,6 +19,8 @@ const KEYS: Record<string, Action> = {
   v: "view",
   q: "prev",
   e: "next",
+  "1": "prevGame",
+  "3": "nextGame",
 };
 const EXIT_HOLD_MS = 1000;
 const MOVES = new Set<Action>(["up", "down", "left", "right"]);

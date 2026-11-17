@@ -20,7 +20,8 @@ import { AchievementStar } from "../../ui/AchievementStar";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
-import type { HintAction } from "../ui/Glyph";
+import { Glyph, type HintAction } from "../ui/Glyph";
+import { GameTitle } from "../ui/GameTitle";
 import { HintBar } from "../ui/HintBar";
 
 const FILTER_KEY: Record<AchItemFilter, string> = {
@@ -85,11 +86,13 @@ export function Achievements({ startGame, onBack }: { startGame: number | null; 
   const back = () => (gameId !== null && startGame === null ? open(null) : onBack());
   useLayer(root, back, (a: Action) => {
     if (gameId === null) return false;
-    if (a === "filters") setFilter((f) => ACH_ITEM_FILTERS[(ACH_ITEM_FILTERS.indexOf(f) + 1) % ACH_ITEM_FILTERS.length]);
+    const n = ACH_ITEM_FILTERS.length;
+    if (a === "prev" || a === "next")
+      setFilter((f) => ACH_ITEM_FILTERS[(ACH_ITEM_FILTERS.indexOf(f) + (a === "next" ? 1 : n - 1)) % n]);
     else if (a === "details") setSort((s) => (s === "recent" ? "rarity" : "recent"));
-    else if ((a === "prev" || a === "next") && list.length > 1) {
+    else if ((a === "prevGame" || a === "nextGame") && list.length > 1) {
       const i = list.findIndex((g) => g.game.id === gameId);
-      open(list[(i + (a === "next" ? 1 : list.length - 1)) % list.length].game.id);
+      open(list[(i + (a === "nextGame" ? 1 : list.length - 1)) % list.length].game.id);
     } else return false;
     return true;
   });
@@ -131,8 +134,8 @@ function Hints({ game, switchable }: { game: boolean; switchable: boolean }) {
   const t = useT();
   const items: [HintAction, string][] = game
     ? [
-        ...(switchable ? [["lbrb", t("tv.ach.switch")] as [HintAction, string]] : []),
-        ["filters", t("tv.ach.filter")],
+        ["lbrb", t("tv.ach.filter")],
+        ...(switchable ? [["ltrt", t("tv.ach.switch")] as [HintAction, string]] : []),
         ["details", t("tv.ach.sort")],
         ["back", t("tv.back")],
       ]
@@ -202,7 +205,7 @@ export function Overview({ onOpen }: { onOpen(id: number): void }) {
               >
                 <span className="tv-acv" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
                   {cover && <img src={cover} alt="" />}
-                  <b>{g.game.name}</b>
+                  <CardTitle id={g.game.id} name={g.game.name} />
                   {done && <AchievementStar size="big" label={t("stats.allAchievements")} />}
                 </span>
                 <span className="tv-aft">
@@ -257,7 +260,9 @@ function GameLevel({ g, filter, sort }: { g: AchGame; filter: AchItemFilter; sor
           {bg && <img src={bg} alt="" />}
           <div>
             <span className="tv-lbl">{t(`source.${g.game.source}`)}</span>
-            <h2>{g.game.name}</h2>
+            <h2>
+              <GameTitle logo={art?.logo} name={g.game.name} />
+            </h2>
           </div>
         </div>
         <div className="tv-astats">
@@ -276,12 +281,14 @@ function GameLevel({ g, filter, sort }: { g: AchGame; filter: AchItemFilter; sor
       </aside>
       <div className="tv-aright">
         <div className="tv-atools">
+          <Glyph action="lb" />
           {ACH_ITEM_FILTERS.map((f) => (
             <span key={f} className={`tv-achip${f === filter ? " on" : ""}`}>
               {t(FILTER_KEY[f])}
               <em>{items.filter((a) => matchesFilter(a, f)).length}</em>
             </span>
           ))}
+          <Glyph action="rb" />
           <span className="tv-asort">
             {t("achPage.sort")}: <b>{t(`achPage.sort.${sort}`)}</b>
           </span>
@@ -300,6 +307,16 @@ function GameLevel({ g, filter, sort }: { g: AchGame; filter: AchItemFilter; sor
         </div>
       </div>
     </div>
+  );
+}
+
+/** Nome do cartão: o logo do jogo quando há (a arte vem do detalhe, já em cache se foi aberto). */
+function CardTitle({ id, name }: { id: number; name: string }) {
+  const logo = useGame(id).data?.art.logo;
+  return (
+    <b className={logo ? "has-logo" : undefined}>
+      <GameTitle logo={logo} name={name} />
+    </b>
   );
 }
 

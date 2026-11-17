@@ -1496,3 +1496,82 @@
     animation: none;
   }
 }
+
+/* Logo do jogo no lugar do nome (herói, página do jogo, conquistas). */
+.tv-logo {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.55));
+  animation: tv-fade var(--duration-slow) var(--ease-smooth-out) both;
+}
+.tv-hero h1.has-logo {
+  overflow: visible;
+}
+.tv-hero h1.has-logo .tv-logo {
+  max-width: 640px;
+  max-height: 170px;
+  transition:
+    var(--tx-color),
+    max-height var(--duration-very-slow) var(--ease-smooth-out);
+}
+.tv-home.deep .tv-hero h1.has-logo .tv-logo {
+  max-height: 96px;
+}
+.tv-gcol h1.has-logo .tv-logo {
+  max-width: 760px;
+  max-height: 230px;
+}
+/* Pequeno, para não tampar a arte. */
+.tv-aart h2 .tv-logo {
+  max-width: 340px;
+  max-height: 92px;
+}
+.tv-acv b.has-logo .tv-logo {
+  max-width: 220px;
+  max-height: 76px;
+}
+
+/* Ícones do menu Start e das abas */
+.tv-nic {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tv-menu li {
+  gap: 22px;
+}
+.tv-menu li .tv-nic {
+  width: 32px;
+  height: 32px;
+  opacity: 0.8;
+}
+.tv-tabs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.tv-tabs .tv-nic {
+  width: 22px;
+  height: 22px;
+}
+
+/* Parallax: a arte anda uma fração da rolagem (useParallax), com folga para não mostrar a borda. */
+.tv-lay.tv-par {
+  inset: -80px;
+  width: calc(100% + 160px);
+  height: calc(100% + 160px);
+  translate: clamp(-76px, calc(var(--px, 0) * -0.03px), 0px) clamp(-76px, calc(var(--py, 0) * -0.06px), 0px);
+  transition:
+    var(--tx-color),
+    translate var(--duration-very-slow) var(--ease-smooth-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-lay.tv-par {
+    translate: none;
+  }
+}

@@ -10,6 +10,9 @@ import { matchRules, type Rules } from "../../desktop/library";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
+import { NavIcon } from "../ui/NavIcon";
+import { GameTitle } from "../ui/GameTitle";
+import { useParallax } from "../ui/useParallax";
 import { PrismaMark } from "../../ui/icons";
 import { SwapText } from "../ui/SwapText";
 import { Overview as AchOverview } from "./Achievements";
@@ -167,16 +170,24 @@ function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(
   const g = lib.games.find((x) => x.id === id) ?? null;
   const detail = useGame(id, { keepPrevious: true }).data;
   const art = assetUrl(detail?.art?.background?.path ?? detail?.art?.cover?.path ?? g?.coverThumb);
+  const logo = detail?.id === g?.id ? detail?.art?.logo : undefined;
   if (!g) return <section className="tv-hero" />;
   const meta = [g.year, g.developer].filter(Boolean).join(" · ");
   return (
     <section className="tv-hero">
-      <div className="tv-lays">{art && <img key={art} className="tv-lay" src={art} alt="" />}</div>
+      <div className="tv-lays">{art && <img key={art} className="tv-lay tv-par" src={art} alt="" />}</div>
       <div className="tv-txt">
         <div className="tv-lbl">{label}</div>
-        <h1>
-          <SwapText text={g.name} />
-        </h1>
+        {/* O detalhe guarda o jogo anterior enquanto carrega: o logo só vale se for deste jogo. */}
+        {logo ? (
+          <h1 className="has-logo">
+            <GameTitle logo={logo} name={g.name} />
+          </h1>
+        ) : (
+          <h1>
+            <SwapText text={g.name} />
+          </h1>
+        )}
         {meta && <div className="tv-meta">{meta}</div>}
         <div className="tv-read">
           {t("tv.played", { time: formatPlaytime(g.playtimeSecs) })}
@@ -205,6 +216,7 @@ export function Home({
   const collections = useCollections().data;
   const [section, setSection] = useState<Section>("home");
   const root = useRef<HTMLDivElement>(null);
+  useParallax(root);
 
   const rows = useMemo<Row[]>(() => {
     // Os filtros (Y) valem em todas as seções: tudo sai de `visible`.
@@ -293,6 +305,7 @@ export function Home({
           <div className="tv-tabs" role="tablist">
             {SECTIONS.map((s) => (
               <span key={s} role="tab" aria-selected={s === section} className={s === section ? "on" : undefined}>
+                <NavIcon name={s} />
                 {t(`tv.section.${s}`)}
               </span>
             ))}

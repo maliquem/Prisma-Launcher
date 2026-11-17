@@ -5,8 +5,9 @@ import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "../ui/HintBar";
 import { PrismaMark } from "../../ui/icons";
 import { useLayer } from "./layer";
+import { NavIcon, type NavIconName } from "../ui/NavIcon";
 
-function Item({ label, i, onPress }: { label: string; i: number; onPress(): void }) {
+function Item({ icon, label, i, onPress }: { icon: NavIconName; label: string; i: number; onPress(): void }) {
   const ref = useRef<HTMLLIElement>(null);
   useFocusAction(ref, (a) => {
     if (a !== "confirm") return false;
@@ -15,6 +16,7 @@ function Item({ label, i, onPress }: { label: string; i: number; onPress(): void
   });
   return (
     <li ref={ref} data-f style={{ "--k": i } as React.CSSProperties} onClick={onPress}>
+      <NavIcon name={icon} />
       {label}
     </li>
   );
@@ -52,16 +54,16 @@ export function Menu({
           Prisma
         </div>
         <ul>
-          <Item i={0} label={t("tv.menu.search")} onPress={onSearch} />
-          <Item i={1} label={t("tv.menu.library")} onPress={onClose} />
-          <Item i={2} label={t("tv.menu.achievements")} onPress={onAchievements} />
-          <Item i={3} label={t("tv.menu.friends")} onPress={onFriends} />
-          <Item i={4} label={t("tv.menu.settings")} onPress={onSettings} />
+          <Item icon="search" i={0} label={t("tv.menu.search")} onPress={onSearch} />
+          <Item icon="library" i={1} label={t("tv.menu.library")} onPress={onClose} />
+          <Item icon="achievements" i={2} label={t("tv.menu.achievements")} onPress={onAchievements} />
+          <Item icon="friends" i={3} label={t("tv.menu.friends")} onPress={onFriends} />
+          <Item icon="settings" i={4} label={t("tv.menu.settings")} onPress={onSettings} />
         </ul>
         <hr />
         <ul>
-          <Item i={5} label={t("tv.menu.desktop")} onPress={onExit} />
-          <Item i={6} label={t("tv.menu.quit")} onPress={() => void api.quitLauncher(false)} />
+          <Item icon="desktop" i={5} label={t("tv.menu.desktop")} onPress={onExit} />
+          <Item icon="quit" i={6} label={t("tv.menu.quit")} onPress={() => void api.quitLauncher(false)} />
         </ul>
       </nav>
       <HintBar

@@ -5,7 +5,7 @@ import type { PadKind } from "../input/pad";
  * lugar dos SVGs do Kenney Input Prompts (CC0) que a spec pede; trocar quando o pacote for
  * baixado, mantendo esta tabela como único ponto de troca.
  */
-export type GlyphAction = "confirm" | "back" | "filters" | "details" | "menu" | "view" | "lb" | "rb";
+export type GlyphAction = "confirm" | "back" | "filters" | "details" | "menu" | "view" | "lb" | "rb" | "lt" | "rt";
 
 export interface GlyphDef {
   /** Nome falado (aria-label) e texto, quando não há forma. */
@@ -31,6 +31,8 @@ export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
     view: { label: "View", path: VIEW },
     lb: { label: "LB", wide: true },
     rb: { label: "RB", wide: true },
+    lt: { label: "LT", wide: true },
+    rt: { label: "RT", wide: true },
   },
   ps: {
     confirm: { label: "✕", path: "M5 5l10 10M15 5 5 15", color: "#8fb4ff" },
@@ -41,6 +43,8 @@ export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
     view: { label: "Share", wide: true },
     lb: { label: "L1", wide: true },
     rb: { label: "R1", wide: true },
+    lt: { label: "L2", wide: true },
+    rt: { label: "R2", wide: true },
   },
   nin: {
     // Confirmar é o A (leste) e voltar o B (sul); os de cima e da esquerda mantêm a posição.
@@ -52,6 +56,8 @@ export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
     view: { label: "−", path: "M4 10h12" },
     lb: { label: "L", wide: true },
     rb: { label: "R", wide: true },
+    lt: { label: "ZL", wide: true },
+    rt: { label: "ZR", wide: true },
   },
 };
 
