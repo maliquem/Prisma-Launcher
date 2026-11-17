@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -127,6 +127,9 @@ CREATE INDEX IF NOT EXISTS social_messages_conv ON social_messages(conv, at);
 CREATE TABLE IF NOT EXISTS social_delivery (msg_id TEXT NOT NULL REFERENCES social_messages(id) ON DELETE CASCADE,
   peer TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(msg_id, peer));
 ";
+
+/// Overlay (Plano 11): API gráfica do jogo (`dx9` por enquanto), vista nos módulos do processo.
+const V12: &str = "ALTER TABLE games ADD COLUMN graphics_api TEXT;";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
     conn.pragma_query_value(None, "user_version", |r| r.get(0))

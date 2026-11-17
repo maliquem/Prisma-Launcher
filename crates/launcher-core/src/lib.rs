@@ -11,6 +11,7 @@ pub mod library;
 mod logging;
 pub mod media;
 pub mod metadata;
+pub mod overlay;
 pub mod paths;
 pub mod platform;
 pub mod prisma;
