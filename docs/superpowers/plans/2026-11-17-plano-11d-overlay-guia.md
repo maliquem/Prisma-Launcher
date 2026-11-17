@@ -76,7 +76,7 @@ Ordem: primeiro o que dá para fazer sem mexer no visual aprovado, depois o que 
 5. **Botões** (item 7): trocar os 16 `<button>` por `Button` com `className` `ov-*` para o tamanho do palco, sem
    mudar o visual.
 6. **Tamanho do texto** (item 4): rótulos de 13–14px para 15px; corpo de 16px para 18–20px. *Muda o mock
-   aprovado: precisa do seu ok.*
+   aprovado; aprovado pela usuária em 2026-11-17.*
 7. **Raios e sombras** (itens 8 e 9): ficar com 2 raios (cartão e pílula) e só a sombra do brilho de foco. *Muda o
    mock aprovado; aprovado pela usuária em 2026-11-17.*
 8. **Conferência com fotos** (itens 10 e 11), por subagente `fotos-teste`:
