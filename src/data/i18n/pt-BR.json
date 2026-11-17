@@ -790,5 +790,20 @@
   "social.set.voiceHudCorner.tl": "Superior esquerdo",
   "social.set.voiceHudCorner.tr": "Superior direito",
   "social.set.voiceHudCorner.bl": "Inferior esquerdo",
-  "social.set.voiceHudCorner.br": "Inferior direito"
+  "social.set.voiceHudCorner.br": "Inferior direito",
+  "social.status.online": "Disponível",
+  "social.status.away": "Ausente",
+  "social.status.busy": "Ocupado",
+  "social.status.invisible": "Invisível",
+  "social.status.busyHint": "Sem avisos enquanto estiver ocupado.",
+  "social.status.invisibleHint": "Você aparece offline para os amigos, mas continua recebendo as mensagens.",
+  "social.profile.title": "Perfil",
+  "social.profile.edit": "Editar perfil",
+  "social.profile.pickPhoto": "Escolher foto",
+  "social.profile.removePhoto": "Tirar foto",
+  "social.profile.photoBad": "Não deu para usar essa imagem. Tente outra (PNG, JPG, WebP ou GIF).",
+  "social.profile.name": "Apelido",
+  "social.profile.status": "Status",
+  "social.profile.note": "Recado",
+  "social.profile.notePh": "Um recado curto (opcional)"
 }

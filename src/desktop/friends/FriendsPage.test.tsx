@@ -27,6 +27,9 @@ const api = vi.hoisted(() => ({
   socialVoiceMute: vi.fn(async () => {}),
   socialVoiceDeafen: vi.fn(async () => {}),
   socialAudioDevices: vi.fn(async () => ({ inputs: [], outputs: [], echoCancel: true })),
+  socialSettingsGet: vi.fn(async () => ({ status: "busy", note: "em reunião" })),
+  socialSettingsSet: vi.fn(async () => {}),
+  socialOpenFriends: vi.fn(async () => {}),
 }));
 vi.mock("../../data/social/api", () => api);
 vi.mock("../../data/queries", () => ({ usePrisma: () => ({ data: { installed: false } }) }));
@@ -89,6 +92,14 @@ describe("página Amigos", () => {
     expect(within(online).getByText(/Hades/)).toBeTruthy();
     expect(within(offline).getByText("Bia")).toBeTruthy();
     expect(within(offline).queryByText("Ana")).toBeNull();
+  });
+
+  it("my_card_shows_status_and_opens_profile", async () => {
+    wrap(<FriendsPage />);
+    const card = await screen.findByRole("button", { name: /profile/i });
+    await waitFor(() => expect(card.textContent).toMatch(/em reunião/));
+    fireEvent.click(card);
+    expect(await screen.findByRole("radiogroup")).toBeTruthy();
   });
 
   it("add_friend_accepts_code_or_link", async () => {

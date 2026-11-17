@@ -3,7 +3,7 @@ import { fromOklch } from "../data/color";
 import { initials } from "../ui/GeneratedCover";
 import "./social.css";
 
-export type PresenceDot = "on" | "game" | "off";
+export type PresenceDot = "on" | "game" | "away" | "busy" | "off";
 
 function hue(id: string): number {
   let h = 0;

@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { keys } from "../keys";
 import * as api from "./api";
+import type { SocialSettings } from "./types";
 import { setSelf } from "./events";
 
 const k = keys.social;
@@ -34,3 +35,10 @@ export const useMyCode = (enabled = true) =>
     staleTime: 25 * 60 * 1000,
     refetchInterval: 25 * 60 * 1000,
   });
+
+/** Grava parte das configurações do social e recarrega o que depende delas. */
+export function useSocialSave() {
+  const qc = useQueryClient();
+  return (s: SocialSettings) =>
+    api.socialSettingsSet(s).then(() => qc.invalidateQueries({ queryKey: k.all }));
+}

@@ -64,6 +64,8 @@ svg.si {
 }
 .av[data-p="on"]::after { background: var(--secondary); }
 .av[data-p="game"]::after { background: var(--tertiary); }
+.av[data-p="away"]::after { background: var(--text-dim); }
+.av[data-p="busy"]::after { background: var(--primary); }
 .av[data-p="off"]::after { background: var(--social-s3); transform: scale(0.8); }
 .av[data-p="off"] { filter: saturate(0.35) brightness(0.8); transition: var(--tx-color), filter var(--duration-slow); }
 
@@ -519,3 +521,17 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 /* Janela própria de Amigos (desktop). */
 .friends-window { height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
 .friends-window > .social-page { flex: 1; min-height: 0; }
+
+/* ---------- perfil ---------- */
+.me-btn { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 4px; margin: -4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: var(--tx-color), background-color var(--duration-fast) var(--ease-smooth-out); }
+.me-btn:hover { background: var(--surface); }
+.me-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.me-btn small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-photo { display: flex; align-items: center; gap: 20px; }
+.prof-photo-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.prof-field { display: flex; flex-direction: column; gap: 8px; }
+.prof-field > span { color: var(--text-dim); font: 500 11px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.prof-field input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; transition: var(--tx-color), border-color var(--duration-fast) var(--ease-smooth-out); }
+.prof-field input:focus-visible { outline: none; border-color: var(--primary); }
+.prof-hint { color: var(--text-2); font-size: 12px; }
+.prof-err { margin: 0; color: var(--primary); }

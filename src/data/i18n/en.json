@@ -790,5 +790,20 @@
   "social.set.voiceHudCorner.tl": "Top left",
   "social.set.voiceHudCorner.tr": "Top right",
   "social.set.voiceHudCorner.bl": "Bottom left",
-  "social.set.voiceHudCorner.br": "Bottom right"
+  "social.set.voiceHudCorner.br": "Bottom right",
+  "social.status.online": "Online",
+  "social.status.away": "Away",
+  "social.status.busy": "Busy",
+  "social.status.invisible": "Invisible",
+  "social.status.busyHint": "No notifications while you're busy.",
+  "social.status.invisibleHint": "You appear offline to friends, but you still get their messages.",
+  "social.profile.title": "Profile",
+  "social.profile.edit": "Edit profile",
+  "social.profile.pickPhoto": "Choose photo",
+  "social.profile.removePhoto": "Remove photo",
+  "social.profile.photoBad": "Couldn't use that image. Try another (PNG, JPG, WebP or GIF).",
+  "social.profile.name": "Nickname",
+  "social.profile.status": "Status",
+  "social.profile.note": "Note",
+  "social.profile.notePh": "A short note (optional)"
 }
