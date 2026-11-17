@@ -104,7 +104,7 @@ function Tv() {
           inert={gameId !== null || settings || !!friends || !!ach}
           hidden={gameId !== null || settings || !!friends || !!ach}
         >
-          <Home onOpenGame={open} />
+          <Home onOpenGame={open} onOpenAchievements={(id) => setAch({ start: id })} />
         </main>
         {gameId !== null && (
           <div className="tv-under" inert={editing || !!ach} hidden={editing || !!ach}>

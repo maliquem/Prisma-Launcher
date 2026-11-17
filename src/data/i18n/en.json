@@ -709,6 +709,7 @@
   "tv.section.home": "Home",
   "tv.section.library": "Library",
   "tv.section.collections": "Collections",
+  "tv.section.achievements": "Achievements",
   "tv.section.captures": "Captures",
   "tv.options.needsPrisma": "These options need Prisma running.",
   "tv.opt.meter": "Performance meter",

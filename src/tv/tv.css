@@ -1101,6 +1101,9 @@
   overflow: hidden;
   display: grid;
   align-content: start;
+  /* Sem isto, as fileiras encolhem até caber no contêiner (o excesso não rola). */
+  grid-auto-rows: max-content;
+  outline: none;
   margin: 0 -24px;
   padding: 16px 24px 40px;
 }

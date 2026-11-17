@@ -5,7 +5,7 @@ import type { PadKind } from "../input/pad";
  * lugar dos SVGs do Kenney Input Prompts (CC0) que a spec pede; trocar quando o pacote for
  * baixado, mantendo esta tabela como único ponto de troca.
  */
-export type GlyphAction = "confirm" | "back" | "filters" | "details" | "menu" | "lb" | "rb";
+export type GlyphAction = "confirm" | "back" | "filters" | "details" | "menu" | "view" | "lb" | "rb";
 
 export interface GlyphDef {
   /** Nome falado (aria-label) e texto, quando não há forma. */
@@ -19,6 +19,7 @@ export interface GlyphDef {
 }
 
 const MENU = "M5 6h10M5 10h10M5 14h10";
+const VIEW = "M4 5h8v6H4zM8 9h8v6H8z";
 
 export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
   xbox: {
@@ -27,6 +28,7 @@ export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
     details: { label: "X", color: "#4aa3ff" },
     filters: { label: "Y", color: "#ffc83d" },
     menu: { label: "Menu", path: MENU },
+    view: { label: "View", path: VIEW },
     lb: { label: "LB", wide: true },
     rb: { label: "RB", wide: true },
   },
@@ -36,6 +38,7 @@ export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
     details: { label: "□", path: "M4.5 4.5h11v11h-11z", color: "#f08ad8" },
     filters: { label: "△", path: "M10 4 16.5 15h-13z", color: "#4fd1a5" },
     menu: { label: "Options", path: MENU, wide: true },
+    view: { label: "Share", wide: true },
     lb: { label: "L1", wide: true },
     rb: { label: "R1", wide: true },
   },
@@ -46,6 +49,7 @@ export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
     details: { label: "Y" },
     filters: { label: "X" },
     menu: { label: "+", path: "M10 4v12M4 10h12" },
+    view: { label: "−", path: "M4 10h12" },
     lb: { label: "L", wide: true },
     rb: { label: "R", wide: true },
   },

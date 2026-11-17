@@ -31,6 +31,12 @@ const FILTER_KEY: Record<AchItemFilter, string> = {
 };
 const pct1 = (r: number) => `${r.toFixed(1)}%`;
 
+/** Jogos com conquistas, maior porcentagem primeiro. */
+function useAchList(): AchGame[] {
+  const games = useLibrary().games;
+  return useMemo(() => filterGames(achGames(games), "all"), [games]);
+}
+
 /** Algo focável que reage ao A. */
 function Press({
   className,
@@ -63,9 +69,8 @@ function Press({
 export function Achievements({ startGame, onBack }: { startGame: number | null; onBack(): void }) {
   const t = useT();
   const focus = useFocus();
-  const lib = useLibrary();
   const root = useRef<HTMLDivElement>(null);
-  const list = useMemo(() => filterGames(achGames(lib.games), "all"), [lib.games]);
+  const list = useAchList();
   const [gameId, setGameId] = useState<number | null>(startGame);
   // Jogo de onde a visão geral foi deixada: o foco volta ao cartão dele.
   const lastGame = useRef<number | null>(null);
@@ -115,7 +120,7 @@ export function Achievements({ startGame, onBack }: { startGame: number | null; 
       {cur ? (
         <GameLevel key={cur.game.id} g={cur} filter={filter} sort={sort} />
       ) : (
-        <Overview list={list} onOpen={open} />
+        <Overview onOpen={open} />
       )}
       <Hints game={!!cur} switchable={list.length > 1} />
     </div>
@@ -138,9 +143,17 @@ function Hints({ game, switchable }: { game: boolean; switchable: boolean }) {
   return <HintBar items={items} />;
 }
 
-function Overview({ list, onOpen }: { list: AchGame[]; onOpen(id: number): void }) {
+/** Totais e cartões dos jogos; também é a aba Conquistas do Início. */
+export function Overview({ onOpen }: { onOpen(id: number): void }) {
   const t = useT();
-  if (list.length === 0) return <p className="tv-empty tv-aempty">{t("achPage.empty")}</p>;
+  const list = useAchList();
+  if (list.length === 0)
+    return (
+      // Focável: LB/RB e B ainda precisam de um ponto de partida.
+      <p className="tv-empty tv-aempty" data-f>
+        {t("achPage.empty")}
+      </p>
+    );
   const sum = totals(list);
   return (
     <div className="tv-abody">

@@ -19,6 +19,7 @@ describe("pad", () => {
     expect(padActions("xbox", b(3), [0, 0])).toEqual(new Set(["filters"]));
     expect(padActions("xbox", b(2), [0, 0])).toEqual(new Set(["details"]));
     expect(padActions("ps", b(9), [0, 0])).toEqual(new Set(["menu"]));
+    expect(padActions("ps", b(8), [0, 0])).toEqual(new Set(["view"]));
     expect(padActions("xbox", b(4), [0, 0])).toEqual(new Set(["prev"]));
     expect(padActions("xbox", b(15), [0, 0])).toEqual(new Set(["right"]));
     expect(padActions("xbox", b(-1), [0, 0.8])).toEqual(new Set(["down"]));

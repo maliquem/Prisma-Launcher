@@ -2,7 +2,7 @@
 
 export type PadKind = "xbox" | "ps" | "nin";
 export type Dir = "up" | "down" | "left" | "right";
-export type Action = Dir | "confirm" | "back" | "filters" | "details" | "menu" | "prev" | "next";
+export type Action = Dir | "confirm" | "back" | "filters" | "details" | "menu" | "view" | "prev" | "next";
 
 const VENDORS: [RegExp, PadKind][] = [
   [/045e/i, "xbox"],
@@ -20,12 +20,13 @@ export function padKind(id: string): PadKind {
   return best[1];
 }
 
-// Mapeamento "standard": 0 sul, 1 leste, 2 oeste, 3 norte, 4/5 ombros, 9 start, 12–15 direcional.
+// Mapeamento "standard": 0 sul, 1 leste, 2 oeste, 3 norte, 4/5 ombros, 8 select/share, 9 start, 12–15 direcional.
 const BUTTONS: Record<number, Action> = {
   2: "details",
   3: "filters",
   4: "prev",
   5: "next",
+  8: "view",
   9: "menu",
   12: "up",
   13: "down",

@@ -12,8 +12,9 @@ import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { PrismaMark } from "../../ui/icons";
 import { SwapText } from "../ui/SwapText";
+import { Overview as AchOverview } from "./Achievements";
 
-export const SECTIONS = ["home", "library", "collections", "captures"] as const;
+export const SECTIONS = ["home", "library", "collections", "achievements", "captures"] as const;
 type Section = (typeof SECTIONS)[number];
 
 type Row = { key: string; label: string; games: GameSummary[]; wide?: boolean };
@@ -191,7 +192,13 @@ function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(
 }
 
 /** Início do modo TV: herói que segue o foco, fileiras e seções em LB/RB. */
-export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
+export function Home({
+  onOpenGame,
+  onOpenAchievements,
+}: {
+  onOpenGame(id: number): void;
+  onOpenAchievements(id: number): void;
+}) {
   const t = useT();
   const lib = useLibrary();
   const focus = useFocus();
@@ -272,7 +279,8 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
     return true;
   });
 
-  const empty = section === "captures" ? lib.continueGames.length === 0 : rows.length === 0;
+  const ach = section === "achievements";
+  const empty = ach ? false : section === "captures" ? lib.continueGames.length === 0 : rows.length === 0;
   return (
     <div ref={root} className={`tv-screen tv-home${deep ? " deep" : ""}`}>
       <header className="tv-bar">
@@ -292,7 +300,8 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
           <Glyph action="rb" />
         </div>
       </header>
-      {!empty && <Hero id={heroId} label={heroLabel} onOpen={onOpenGame} />}
+      {!empty && !ach && <Hero id={heroId} label={heroLabel} onOpen={onOpenGame} />}
+      {ach && <AchOverview onOpen={onOpenAchievements} />}
       <div className="tv-rows" data-sy="start" data-pad="0">
         {empty && (
           // Focável: sem nada na tela, LB/RB e Y ainda precisam de um ponto de partida.
@@ -311,13 +320,21 @@ export function Home({ onOpenGame }: { onOpenGame(id: number): void }) {
             ))}
       </div>
       <HintBar
-        items={[
-          ["confirm", t("tv.play")],
-          ["details", t("tv.details")],
-          ["filters", t("tv.filters")],
-          ["lbrb", t("tv.sections")],
-          ["menu", t("tv.menu")],
-        ]}
+        items={
+          ach
+            ? [
+                ["confirm", t("tv.select")],
+                ["lbrb", t("tv.sections")],
+                ["menu", t("tv.menu")],
+              ]
+            : [
+                ["confirm", t("tv.play")],
+                ["details", t("tv.details")],
+                ["filters", t("tv.filters")],
+                ["lbrb", t("tv.sections")],
+                ["menu", t("tv.menu")],
+              ]
+        }
       />
     </div>
   );

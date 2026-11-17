@@ -34,17 +34,17 @@ function Grab() {
   return null;
 }
 
-function mount(onBack = vi.fn(), onEdit = vi.fn()) {
+function mount(onBack = vi.fn(), onEdit = vi.fn(), onAchievements = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <FocusProvider>
         <Grab />
-        <GamePage id={7} onBack={onBack} onEdit={onEdit} />
+        <GamePage id={7} onBack={onBack} onEdit={onEdit} onAchievements={onAchievements} />
       </FocusProvider>
     </QueryClientProvider>,
   );
-  return { onBack, onEdit };
+  return { onBack, onEdit, onAchievements };
 }
 
 beforeEach(() => {
@@ -122,6 +122,21 @@ describe("GamePage", () => {
     await screen.findByText("Jogo.exe");
     fireEvent.click(screen.getByText("Habilitar").closest<HTMLElement>("[data-f]")!);
     await waitFor(() => expect(api.prismaSetExe).toHaveBeenCalledWith(7, "C:/Jogos/X/Jogo.exe"));
+  });
+
+  test("Y edita o jogo e Select abre as conquistas completas", async () => {
+    achievements = {
+      total: 1,
+      unlocked: 0,
+      items: [{ apiName: "a", name: "Uma", description: "", hidden: false, iconPath: null, iconLockedPath: null, rarity: null, unlockedAt: null }],
+    };
+    const { onEdit, onAchievements } = mount();
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("filters"));
+    expect(onEdit).toHaveBeenCalledWith(7);
+    await screen.findByText("Uma");
+    act(() => void focus.act("view"));
+    expect(onAchievements).toHaveBeenCalledWith(7);
   });
 
   test("B volta", async () => {

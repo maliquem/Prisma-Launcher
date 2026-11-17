@@ -64,7 +64,7 @@ function mount(onOpenGame = vi.fn()) {
       <LibraryProvider>
         <FocusProvider>
           <Grab />
-          <Home onOpenGame={onOpenGame} />
+          <Home onOpenGame={onOpenGame} onOpenAchievements={vi.fn()} />
         </FocusProvider>
       </LibraryProvider>
     </QueryClientProvider>,

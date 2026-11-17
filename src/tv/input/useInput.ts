@@ -16,6 +16,7 @@ const KEYS: Record<string, Action> = {
   y: "filters",
   x: "details",
   m: "menu",
+  v: "view",
   q: "prev",
   e: "next",
 };

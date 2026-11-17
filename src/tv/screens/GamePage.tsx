@@ -7,7 +7,7 @@ import type { MetadataState } from "../../data/types";
 import { useLaunch } from "../../desktop/grid/useLaunch";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
-import { Glyph } from "../ui/Glyph";
+import { Glyph, type HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { GameOptions } from "./GameOptions";
@@ -89,6 +89,8 @@ export function GamePage({
   useFocusAction(root, (a: Action) => {
     if (a === "back") onBack();
     else if (a === "details") focusOptions();
+    else if (a === "filters") onEdit(id);
+    else if (a === "view" && onAchievements && ach && ach.total > 0) onAchievements(id);
     else if (a === "right" || a === "left") {
       // O cartão lateral fica longe na vertical: sem vizinho, direita vai a Editar e esquerda volta a Jogar.
       if (focus.move(a)) return true;
@@ -299,6 +301,10 @@ export function GamePage({
         items={[
           ["confirm", t("tv.select")],
           ["details", t("tv.game.options")],
+          ["filters", t("page.edit")],
+          ...(onAchievements && ach && ach.total > 0
+            ? [["view", t("tv.game.achievements")] as [HintAction, string]]
+            : []),
           ["back", t("tv.back")],
           ["menu", t("tv.menu")],
         ]}
