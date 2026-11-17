@@ -300,11 +300,12 @@ Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (co
 | Filtros | Botão norte (Y no Xbox, Triângulo no PlayStation, X no Nintendo) | Y |
 | Menu | Start | M |
 | Seção anterior ou próxima | LB e RB | Q e E |
-| Sair da tela cheia | — | Segure Esc por 1 segundo |
+| Entrar na tela cheia | Segure o Guia (Xbox) ou o PS por 1 segundo | — |
+| Sair da tela cheia | Segure o Guia ou o PS por 2 segundos | Segure Esc por 1 segundo |
 
 Controles Xbox, PlayStation e Nintendo são reconhecidos pelo fabricante. Outros controles usam o layout do Xbox.
 
-O controle só responde quando a janela do launcher está em foco.
+O controle só responde quando a janela do launcher está em foco. No Xbox, o Windows abre a Game Bar com o botão Guia: para o launcher recebê-lo sozinho, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.
 
 ### Menu
 

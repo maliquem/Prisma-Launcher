@@ -46,11 +46,19 @@ pub fn run() {
                 tracing::error!("pasta de mídia não liberada no protocolo asset: {e}");
             }
 
-            // Controles da Sony pelo HID: pelo Bluetooth o WebView2 não os mostra na Gamepad API.
+            // Controles da Sony pelo HID (pelo Bluetooth o WebView2 não os mostra na Gamepad API)
+            // e o botão Guia de todos, que a Gamepad API também não mostra.
             #[cfg(windows)]
             {
+                use launcher_core::sys::{guide, sony_pads};
                 let pads = app.handle().clone();
-                launcher_core::sys::sony_pads::watch(move |id, s| {
+                let guide_events = app.handle().clone();
+                let held = Arc::new(guide::GuideHeld::new(move |on| {
+                    let _ = guide_events.emit("pad-guide", on);
+                }));
+                guide::watch_xinput(held.clone());
+                sony_pads::watch(move |id, s| {
+                    held.set_sony(id, s.is_some_and(|s| s.buttons[16]));
                     let _ = pads.emit("sony-pad", (id, s));
                 });
             }

@@ -8,7 +8,13 @@ const api = vi.hoisted(() => ({
 const win = vi.hoisted(() => ({ setFullscreen: vi.fn(async (_on: boolean) => {}) }));
 vi.mock("./api", () => api);
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => {
+    handlers.set(name, cb);
+    return () => handlers.delete(name);
+  }),
+}));
 
 import { ScreenModeProvider, useScreenMode, type ScreenMode } from "./screenMode";
 
@@ -81,5 +87,54 @@ describe("modo de tela", () => {
     await act(async () => sm.enter());
     expect(sm.mode).toBe("tv");
     expect(document.querySelector(".lm")).toBeNull();
+  });
+});
+
+describe("botão Guia", () => {
+  const guide = (held: boolean) => act(() => handlers.get("pad-guide")?.({ payload: held }));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  test("segurar 1 s abre a tela cheia e 2 s nela volta ao desktop", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      mount();
+      await wait(0);
+      guide(true);
+      await wait(900);
+      expect(sm.mode).toBe("desktop");
+      await wait(200);
+      expect(sm.mode).toBe("tv");
+      guide(false);
+      guide(true);
+      await wait(1500);
+      expect(sm.mode).toBe("tv");
+      await wait(600);
+      expect(sm.mode).toBe("desktop");
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("soltar antes do tempo ou sem foco não muda nada", async () => {
+    vi.useFakeTimers();
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      mount();
+      await wait(0);
+      guide(true);
+      await wait(500);
+      guide(false);
+      await wait(1000);
+      expect(sm.mode).toBe("desktop");
+      focus.mockReturnValue(false);
+      guide(true);
+      await wait(1500);
+      expect(sm.mode).toBe("desktop");
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 });
