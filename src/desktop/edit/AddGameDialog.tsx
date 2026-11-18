@@ -121,6 +121,7 @@ function RomsPanel({ onClose }: { onClose: () => void }) {
           {busy ? t("add.roms.adding") : t("add.roms.add", { count: preview?.length ?? 0 })}
         </Button>
       </div>
+      {!path && <p className="dialog-note">{t("add.roms.needFolder")}</p>}
       {error && (
         <p className="dialog-error" role="alert">
           {error}
@@ -240,7 +241,12 @@ export default function AddGameDialog({
         <input id="add-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="add-buttons">
-        <Button className="edit-btn edit-primary" disabled={busy} onClick={() => void pickOne()}>
+        <Button
+          variant={found?.length ? "outline" : "solid"}
+          className={found?.length ? "edit-btn" : "edit-btn edit-primary"}
+          disabled={busy}
+          onClick={() => void pickOne()}
+        >
           {t("add.pickExe")}
         </Button>
         <Button variant="outline" className="edit-btn" disabled={busy} onClick={() => void scan()}>
@@ -276,6 +282,7 @@ export default function AddGameDialog({
               {t("add.addSelected", { count: checked.size })}
             </Button>
           </div>
+          {checked.size === 0 && <p className="dialog-note">{t("add.needChecked")}</p>}
         </>
       )}
       {error && (

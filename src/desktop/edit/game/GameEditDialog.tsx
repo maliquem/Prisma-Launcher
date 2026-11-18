@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { errorText } from "../../../data/errors";
 import { useT } from "../../../data/i18n";
@@ -7,6 +7,7 @@ import { useArtChange, useGame, useGameEdit, useSaveGameEdit, useSetOverride } f
 import type { ArtKind, GameEdit } from "../../../data/types";
 import Button from "../../../ui/Button";
 import { DUR, EASE_SMOOTH } from "../../../ui/motion";
+import LoadError from "../../../ui/LoadError";
 import Skeleton from "../../../ui/Skeleton";
 import DialogFrame from "../DialogFrame";
 import MetadataDownload from "./MetadataDownload";
@@ -71,6 +72,9 @@ function Editor({
   const [pendingArt, setPendingArt] = useState<Partial<Record<ArtKind, string>>>({});
   const artChange = useArtChange();
   const [downloading, setDownloading] = useState(false);
+  const metaBtn = useRef<HTMLButtonElement>(null);
+  // Painel por cima (Baixar metadados ou Descartar?): o resto do formulário fica inerte.
+  const layer = downloading || asking;
   const dirty = draft.dirty || syncChanged || Object.keys(pendingArt).length > 0;
   const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit });
   const tabs = TABS.filter((k) => views[k]);
@@ -106,30 +110,66 @@ function Editor({
   return (
     <form
       className="ge-form"
+      onKeyDown={(e) => {
+        // Esc fecha só a camada de cima (Baixar metadados ou Descartar?), não a edição inteira.
+        if (e.key !== "Escape" || !layer) return;
+        e.stopPropagation();
+        e.preventDefault();
+        if (asking) setAsking(false);
+        else {
+          setDownloading(false);
+          requestAnimationFrame(() => metaBtn.current?.focus());
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <div className="ge-tabs" role="tablist" aria-label={t("edit.title")}>
+      <div
+        className="ge-tabs"
+        role="tablist"
+        aria-label={t("edit.title")}
+        inert={layer || undefined}
+        onKeyDown={(e) => {
+          // Abas pelo padrão: setas, Home e End trocam e levam o foco (guia 1.8.4).
+          const i = tabs.indexOf(tab);
+          const n =
+            e.key === "ArrowRight" ? (i + 1) % tabs.length
+            : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length
+            : e.key === "Home" ? 0
+            : e.key === "End" ? tabs.length - 1
+            : -1;
+          if (n < 0) return;
+          e.preventDefault();
+          setTab(tabs[n]);
+          document.getElementById(`ge-tab-${tabs[n]}`)?.focus();
+        }}
+      >
         {tabs.map((k) => (
           <button
             key={k}
             type="button"
             role="tab"
             id={`ge-tab-${k}`}
+            tabIndex={tab === k ? 0 : -1}
             aria-selected={tab === k}
             aria-controls="ge-panel"
             className="ge-tab mono"
             onClick={() => setTab(k)}
           >
             {t(`gameEdit.tab.${k}`)}
-            {draft.errors[k].length > 0 && <span className="ge-dot" aria-label={t("gameEdit.tabHasError")} />}
+            {draft.errors[k].length > 0 && (
+              <>
+                <span className="ge-dot" aria-hidden />
+                <span className="sr-only">, {t("gameEdit.tabHasError")}</span>
+              </>
+            )}
             {tab === k && <motion.span layoutId="ge-underline" className="ge-underline" transition={{ duration: DUR.fast, ease: EASE_SMOOTH }} />}
           </button>
         ))}
       </div>
-      <div className="ge-panel-wrap">
+      <div className="ge-panel-wrap" inert={layer || undefined}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={tab}
@@ -153,8 +193,9 @@ function Editor({
           {error}
         </p>
       )}
-      <div className="ge-bar">
+      <div className="ge-bar" inert={layer || undefined}>
         <Button
+          ref={metaBtn}
           variant="outline"
           className="edit-btn"
           onClick={() => setDownloading(true)}
@@ -179,7 +220,10 @@ function Editor({
             steam={edit.advanced.source === "steam"}
             onArt={(kind, url) => setPendingArt((a) => ({ ...a, [kind]: url }))}
             onChooseCandidates={onChooseMetadata}
-            onClose={() => setDownloading(false)}
+            onClose={() => {
+              setDownloading(false);
+              requestAnimationFrame(() => metaBtn.current?.focus());
+            }}
           />
         )}
       </AnimatePresence>
@@ -243,9 +287,7 @@ export default function GameEditDialog({
       ) : edit.isPending ? (
         <Skeleton height={160} />
       ) : (
-        <p className="dialog-error" role="alert">
-          {errorText(edit.error)}
-        </p>
+        <LoadError error={edit.error} onRetry={() => void edit.refetch()} />
       )}
     </DialogFrame>
   );

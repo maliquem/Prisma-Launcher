@@ -1098,5 +1098,7 @@
   "achPage.clearFilter": "Clear filter",
   "welcome.stepDone": "seen",
   "grid.clearFilters": "Clear filters and search",
-  "advanced.freezing": "Copying {done} of {total}…"
+  "advanced.freezing": "Copying {done} of {total}…",
+  "add.roms.needFolder": "Choose the ROM folder to see what gets added.",
+  "add.needChecked": "Check at least one executable."
 }

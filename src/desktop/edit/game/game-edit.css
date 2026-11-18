@@ -167,7 +167,8 @@
   border-radius: var(--radius-sm);
 }
 .desc-area:focus-visible {
-  outline: none;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
   border-color: var(--primary);
 }
 textarea.desc-area {

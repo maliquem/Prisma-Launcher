@@ -1098,5 +1098,7 @@
   "achPage.clearFilter": "Limpar filtro",
   "welcome.stepDone": "visto",
   "grid.clearFilters": "Limpar filtros e busca",
-  "advanced.freezing": "Copiando {done} de {total}…"
+  "advanced.freezing": "Copiando {done} de {total}…",
+  "add.roms.needFolder": "Escolha a pasta das ROMs para ver o que entra.",
+  "add.needChecked": "Marque pelo menos um executável."
 }

@@ -101,13 +101,29 @@ describe("GameEditDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("setas trocam de aba; Esc no Descartar? fecha só a pergunta", async () => {
+    const onClose = vi.fn();
+    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    await screen.findByLabelText("Nome");
+    const tabs = screen.getAllByRole("tab");
+    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[1]).toHaveFocus();
+    fireEvent.keyDown(tabs[1], { key: "Home" });
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "Outro" } });
+    fireEvent.keyDown(screen.getAllByRole("dialog")[0], { key: "Escape" });
+    const ask = await screen.findByRole("alertdialog");
+    fireEvent.keyDown(ask, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("Salvar com erro vai para a primeira aba com erro", async () => {
     wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
     const score = await screen.findByLabelText("Nota da usuária");
     fireEvent.change(score, { target: { value: "150" } });
-    expect(screen.getByRole("tab", { name: /Geral/ })).toContainElement(
-      screen.getByLabelText("Esta aba tem erro"),
-    );
+    expect(screen.getByRole("tab", { name: /Geral.*Esta aba tem erro/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(screen.getByRole("tab", { name: /Geral/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText("Nota da usuária").closest("[data-invalid]")).not.toBeNull();
@@ -226,7 +242,7 @@ describe("abas Mídia e Links", () => {
   it("link sem endereço marca erro na aba", async () => {
     await openTab("Links");
     fireEvent.click(await screen.findByRole("button", { name: "ADICIONAR LINK" }));
-    expect(screen.getByRole("tab", { name: /Links/ })).toContainElement(screen.getByLabelText("Esta aba tem erro"));
+    expect(screen.getByRole("tab", { name: /Links.*Esta aba tem erro/ })).toBeInTheDocument();
   });
 });
 
@@ -275,7 +291,7 @@ describe("abas Ações e Scripts", () => {
     fireEvent.change(await screen.findByRole("textbox", { name: "URI" }), { target: { value: "" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Informe a URI.");
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    expect(screen.getByRole("tab", { name: /Ações/ })).toContainElement(screen.getByLabelText("Esta aba tem erro"));
+    expect(screen.getByRole("tab", { name: /Ações.*Esta aba tem erro/ })).toBeInTheDocument();
     expect(api.saveGameEdit).not.toHaveBeenCalled();
   });
 });

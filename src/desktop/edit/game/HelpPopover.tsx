@@ -16,7 +16,7 @@ export default function HelpPopover() {
         {t("gameEdit.help")}
       </Button>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} placement="bottom-end">
-        <div className="ge-help" role="dialog" aria-label={t("gameEdit.help")}>
+        <div className="ge-help" role="dialog" aria-label={t("gameEdit.help")} tabIndex={-1} autoFocus>
           <p className="mono ge-help-title">{t("gameEdit.helpOrder")}</p>
           <ol>
             {[1, 2, 3, 4, 5].map((n) => (

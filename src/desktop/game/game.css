@@ -854,6 +854,7 @@
   gap: 4px;
 }
 .ach-filter {
+  min-height: 24px;
   padding: 3px 8px;
   font-size: 10px;
   color: var(--text-dim);

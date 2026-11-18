@@ -92,7 +92,14 @@ export default function MetadataDownload({
       animate={{ opacity: 1, transition: { duration: DUR.quick } }}
       exit={{ opacity: 0, transition: { duration: DUR.quick } }}
     >
-      <div className="ge-confirm-box ge-meta" role="dialog" aria-label={t("gameEdit.meta.title")}>
+      <div
+        className="ge-confirm-box ge-meta"
+        role="dialog"
+        aria-label={t("gameEdit.meta.title")}
+        ref={(el) => {
+          if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>("input, button")?.focus();
+        }}
+      >
         <p>{t("gameEdit.meta.title")}</p>
         <div className="edit-inline">
           {offered.map((s) => (
