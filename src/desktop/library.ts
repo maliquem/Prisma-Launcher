@@ -165,11 +165,28 @@ export function normalize(s: string): string {
   return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
 }
 
+const collator = new Intl.Collator();
+// Chaves normalizadas por objeto: a lista relida traz objetos novos, e o cache some com os velhos.
+const keyCache = new WeakMap<GameSummary, { name: string; sort: string; hay: string[] }>();
+function gameKeys(g: GameSummary) {
+  let k = keyCache.get(g);
+  if (!k) {
+    const name = normalize(g.name);
+    k = {
+      name,
+      sort: g.sortName != null ? normalize(g.sortName) : name,
+      hay: [name, normalize(g.developer ?? ""), ...g.genres.map(normalize)],
+    };
+    keyCache.set(g, k);
+  }
+  return k;
+}
+
 function compare(a: GameSummary, b: GameSummary, sort: Sort): number {
   const sign = sort.dir === "asc" ? 1 : -1;
   switch (sort.key) {
     case "name":
-      return sign * normalize(a.sortName ?? a.name).localeCompare(normalize(b.sortName ?? b.name));
+      return sign * collator.compare(gameKeys(a).sort, gameKeys(b).sort);
     case "playtime":
       return sign * (a.playtimeSecs - b.playtimeSecs);
     case "added":
@@ -243,8 +260,7 @@ export function matchRules(g: GameSummary, r: Rules, now: number): boolean {
   if (r.hidden === "only" ? !g.hidden : r.hidden !== "include" && g.hidden) return false;
   if (r.text) {
     const q = normalize(r.text);
-    const hay = [g.name, g.developer ?? "", ...g.genres].map(normalize);
-    if (!hay.some((h) => h.includes(q))) return false;
+    if (!gameKeys(g).hay.some((h) => h.includes(q))) return false;
   }
   const gr = r.groups ?? {};
   if (!anyOf(gr.source?.any, [g.source])) return false;
@@ -288,7 +304,7 @@ export function visibleGames(
   return out.sort(
     (a, b) =>
       compare(a, b, state.sort) ||
-      normalize(a.name).localeCompare(normalize(b.name)),
+      collator.compare(gameKeys(a).name, gameKeys(b).name),
   );
 }
 
@@ -342,16 +358,4 @@ export function recentlyPlayed(games: readonly GameSummary[], n = 5): GameSummar
     .filter((g) => g.installed && !g.hidden && g.lastPlayed !== null)
     .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0))
     .slice(0, n);
-}
-
-/** O jogo instalado com o `lastPlayed` mais recente, ou `null`. */
-export function continueGame(
-  games: readonly GameSummary[],
-): GameSummary | null {
-  let best: GameSummary | null = null;
-  for (const g of games) {
-    if (!g.installed || g.lastPlayed === null) continue;
-    if (best === null || g.lastPlayed > (best.lastPlayed ?? 0)) best = g;
-  }
-  return best;
 }
