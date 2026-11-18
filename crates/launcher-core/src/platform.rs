@@ -200,7 +200,7 @@ pub fn resolve(
         };
     }
     match game.source {
-        SourceId::Steam | SourceId::Gog | SourceId::Epic => vec!["PC".to_string()],
+        SourceId::Steam | SourceId::Gog | SourceId::Epic | SourceId::Xbox => vec!["PC".to_string()],
         SourceId::Manual | SourceId::Emulator => Vec::new(),
     }
 }

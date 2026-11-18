@@ -31,6 +31,7 @@ vi.mock("../../data/api", () => ({
     },
     epic: true,
     gog: false,
+    xbox: false,
   })),
   getAutostart: vi.fn(async () => autostart),
   setAutostart: vi.fn(async (s: { enabled: boolean; minimized: boolean }) => {
@@ -144,6 +145,7 @@ describe("Welcome", () => {
     expect(found).toHaveTextContent("conta Bia");
     expect(found).toHaveTextContent("Epic: achada");
     expect(found).toHaveTextContent("GOG Galaxy: não achada");
+    expect(found).toHaveTextContent("App Xbox: não achado");
     expect(api.refreshLibrary).toHaveBeenCalledTimes(1);
   });
 

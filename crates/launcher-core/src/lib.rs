@@ -46,7 +46,7 @@ use media::{MediaCache, MediaStore, ScreenshotStore};
 use metadata::{
     ArtCandidate, ArtKind, Candidate, Field, GOG_BASE_URL, GogStore, Http, IGDB_API_URL, IGDB_TOKEN_URL, Igdb,
     MetadataProvider, MetadataQueue, MetadataStore, ProviderError, QueueError,
-    STEAM_STORE_BASE_URL, STEAMGRIDDB_BASE_URL, SteamGridDb, SteamLocalArt, SteamStore,
+    STEAM_STORE_BASE_URL, STEAMGRIDDB_BASE_URL, SteamGridDb, SteamLocalArt, SteamStore, XboxLocalArt,
 };
 use paths::Paths;
 use prisma::{PrismaBridge, PrismaError, PrismaStatus};
@@ -321,6 +321,7 @@ fn prisma_installed(registry: &dyn RegistryReader, connected: bool) -> bool {
 /// os demais dividem um sem intervalo mínimo.
 fn build_providers(
     steam_root: Option<PathBuf>,
+    registry: &Arc<dyn RegistryReader>,
     credentials: &Arc<dyn Credentials>,
     clock: &Arc<dyn Clock>,
     http: &Arc<Http>,
@@ -328,6 +329,7 @@ fn build_providers(
     let igdb_http = Arc::new(Http::new(Duration::from_millis(250)));
     vec![
         Arc::new(SteamLocalArt::new(steam_root)),
+        Arc::new(XboxLocalArt::new(registry.clone())),
         Arc::new(SteamGridDb::new(
             http.clone(),
             credentials.clone(),
@@ -476,7 +478,7 @@ fn credential_key(key: &str) -> Result<&str, CoreError> {
 
 /// Provedores que `pref.text` e `pref.art` podem escolher.
 const TEXT_PROVIDERS: [&str; 3] = ["igdb", "steam", "gog"];
-const ART_PROVIDERS: [&str; 4] = ["user", "steam_local", "steamgriddb", "igdb"];
+const ART_PROVIDERS: [&str; 5] = ["user", "steam_local", "xbox_local", "steamgriddb", "igdb"];
 
 /// Só as chaves conhecidas, e para cada uma só valores que a biblioteca sabe usar.
 /// Os overrides de um patch: `(campo do patch, chave, valor)`. `Some(None)` apaga a chave.
@@ -633,7 +635,7 @@ impl Core {
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
-        let providers = build_providers(steam_dir.clone(), &credentials, &clock, &http);
+        let providers = build_providers(steam_dir.clone(), &registry, &credentials, &clock, &http);
         let achievement_sources: Vec<Arc<dyn AchievementSource>> =
             vec![
                 Arc::new(SteamAchievements::new(
@@ -667,6 +669,7 @@ impl Core {
             Arc::new(sources::steam::SteamSource::new(registry.clone())),
             Arc::new(epic),
             Arc::new(sources::gog::GogSource::new(registry.clone())),
+            Arc::new(sources::xbox::XboxSource::new(registry.clone())),
         ];
         let prisma = prisma_pipe.map(|pipe| {
             // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.

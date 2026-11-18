@@ -2,7 +2,7 @@ import type { LaunchSpec } from "../../data/types";
 
 /** Valores que o núcleo aceita em `pref.text` e `pref.art` (`TEXT_PROVIDERS`, `ART_PROVIDERS` em lib.rs). */
 export const TEXT_PROVIDERS = ["igdb", "steam", "gog"] as const;
-export const ART_PROVIDERS = ["steam_local", "steamgriddb", "igdb"] as const;
+export const ART_PROVIDERS = ["steam_local", "xbox_local", "steamgriddb", "igdb"] as const;
 
 export type LaunchErrorCode =
   | "uri_empty"

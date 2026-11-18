@@ -2,7 +2,7 @@
 
 [Português](GUIA.md)
 
-Prisma Launcher is a Windows program. It gathers your games from Steam, Epic Games, GOG, and the games you add by hand, all in one place. It also talks to Prisma, the app that runs on top of the game.
+Prisma Launcher is a Windows program. It gathers your games from Steam, Epic Games, GOG, the Xbox app, and the games you add by hand, all in one place. It also talks to Prisma, the app that runs on top of the game.
 
 This guide explains each screen: what it does and what it does not do. The launcher is available in Portuguese (Brazil) and English.
 
@@ -48,8 +48,9 @@ Shows the language the launcher picked from Windows. Portuguese (Brazil) is the 
 
 ### Stores
 
-- The launcher looks for Steam, Epic Games, and GOG Galaxy, and shows what it found. If there is more than one Steam account on the PC, the screen shows which account the import will use.
+- The launcher looks for Steam, Epic Games, GOG Galaxy, and the Xbox app, and shows what it found. If there is more than one Steam account on the PC, the screen shows which account the import will use.
 - The search starts by itself when you enter this step. The games it finds go into the library.
+- From the Xbox app come the games installed for your Windows account: Microsoft Store and PC Game Pass, including those in an `XboxGames` folder on another drive. You do not need to sign in to a Microsoft account. They open the way they do from the Start menu, and play time is counted like in the other stores. The icon and background come from the installed game itself, when it has them.
 - **Add standalone games** is for games that do not come from any store. You choose an executable or a folder, and the launcher looks for executables inside it.
 
 ### API keys
@@ -165,7 +166,7 @@ What you change here only applies to this game.
 ### Advanced
 
 - **Favorite** and **Hidden**.
-- **Text source** and **Art source** choose where the information comes from: **Automatic**, IGDB, Steam, GOG, Steam (local), or SteamGridDB.
+- **Text source** and **Art source** choose where the information comes from: **Automatic**, IGDB, Steam, GOG, Steam (local), Xbox (local), or SteamGridDB.
 - **Sync playtime and last played with Steam**: when this is off, the launcher only counts the sessions it opened itself.
 - Play time, version, notes, and the game's manual.
 
