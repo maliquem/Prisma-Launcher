@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::state::AppState;
 
-const MAIN_WINDOW: &str = "main";
+pub(crate) const MAIN_WINDOW: &str = "main";
 
 /// Mostra a janela e a traz à frente. Ela deixa de estar na bandeja por causa do lançamento.
 pub fn show_main(app: &AppHandle) {

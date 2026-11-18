@@ -34,6 +34,8 @@ const INVITE_WAIT: Duration = Duration::from_secs(10 * 60);
 #[derive(Default)]
 pub struct SocialHub {
     social: Mutex<Option<Arc<Social>>>,
+    /// Um ligar/desligar por vez: dois `start` juntos subiriam dois nós com a mesma identidade.
+    switching: tokio::sync::Mutex<()>,
     game: Mutex<Option<i64>>,
     /// Link de amigo que chegou antes de a interface ouvir (abertura pelo QR); ela pega uma vez.
     pending_link: Mutex<Option<String>>,
@@ -101,6 +103,7 @@ fn relay_choice(core: &Core) -> RelayChoice {
 pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
     let state = app.state::<AppState>();
     let (core, hub) = (state.core.clone(), state.social.clone());
+    let _one = hub.switching.lock().await;
     if let Some(s) = hub.social.lock().unwrap().clone() {
         return Ok(s);
     }
@@ -139,6 +142,7 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
 }
 
 async fn stop(hub: &SocialHub) {
+    let _one = hub.switching.lock().await;
     let s = hub.social.lock().unwrap().take();
     if let Some(s) = s {
         s.shutdown().await;

@@ -248,7 +248,7 @@ pub async fn overlay_browser(app: AppHandle, url: String, x: i32, y: i32, w: u32
         }
     };
     win.set_position(PhysicalPosition::new(x, y)).map_err(err)?;
-    win.set_size(PhysicalSize::new(w, h)).map_err(err)?;
+    win.set_size(PhysicalSize::new(w.clamp(1, 16_384), h.clamp(1, 16_384))).map_err(err)?;
     win.show().map_err(err)?;
     win.set_focus().map_err(err)?;
     Ok(())

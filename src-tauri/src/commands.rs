@@ -193,6 +193,9 @@ fn join_error(e: tauri::Error) -> CoreError {
     CoreError::Io(std::io::Error::other(e.to_string()))
 }
 
+/// Jogos com `launch_game` em andamento (script "antes" + início do exe).
+static LAUNCHING: std::sync::Mutex<std::collections::BTreeSet<i64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
 #[tauri::command]
 pub async fn launch_game(
     app: AppHandle,
@@ -200,11 +203,15 @@ pub async fn launch_game(
     id: i64,
     action: Option<launcher_core::edit::ActionRef>,
 ) -> CmdResult<()> {
+    // Duplo clique: o mesmo jogo não roda o script nem o exe duas vezes.
+    if state.core.running_games().iter().any(|g| g.0 == id) || !LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).insert(id) {
+        return Ok(());
+    }
     // Os scripts "antes de iniciar" podem levar até 60 s: fora da thread principal.
     let core = state.core.clone();
-    tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action))
-        .await
-        .map_err(join_error)??;
+    let done = tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action)).await;
+    LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+    done.map_err(join_error)??;
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
     let on_launch = state.core.get_setting("tray.on_launch").ok().flatten();
     if on_launch.as_deref().unwrap_or("true") == "true" {
@@ -339,6 +346,8 @@ pub async fn list_terms(
     Ok(state.core.list_terms(field)?)
 }
 
+const MAX_ART_FILE: u64 = 64 * 1024 * 1024;
+
 /// Arte do usuário a partir de um arquivo; decodifica a imagem fora da thread da interface.
 #[tauri::command]
 pub async fn set_art_file(
@@ -347,6 +356,10 @@ pub async fn set_art_file(
     kind: ArtKind,
     path: String,
 ) -> CmdResult<()> {
+    // O núcleo lê o arquivo inteiro antes de ver se é imagem: um caminho para um arquivo enorme não passa daqui.
+    if std::fs::metadata(&path).map_err(CoreError::Io)?.len() > MAX_ART_FILE {
+        return Err(CoreError::InvalidArgument("image too large".into()).into());
+    }
     let core = state.core.clone();
     tauri::async_runtime::spawn_blocking(move || core.set_art_file(id, kind, Path::new(&path)))
         .await
@@ -739,6 +752,10 @@ pub async fn emulator_from_exe(state: State<'_, AppState>, exe: String) -> CmdRe
 /// O caminho do ícone do exe do emulador, ou nulo (a interface mostra as iniciais).
 #[tauri::command]
 pub async fn emulator_icon(state: State<'_, AppState>, exe: String) -> CmdResult<Option<String>> {
+    // Só exe: o ícone vai para a pasta de mídia, que a página lê; outro arquivo viraria miniatura legível.
+    if !exe.trim().to_ascii_lowercase().ends_with(".exe") {
+        return Ok(None);
+    }
     let core = state.core.clone();
     let icon = tauri::async_runtime::spawn_blocking(move || core.emulator_icon(&exe)).await.map_err(join_err)??;
     Ok(icon.map(|p| p.to_string_lossy().into_owned()))
