@@ -138,7 +138,7 @@ export default function SocialSettings() {
       <div className="set-field">
         <span className="set-label mono">{t("social.set.notify")}</span>
         {NOTICE_TYPES.map((k) => (
-          <label key={k} className="edit-check">
+          <label key={k} className="edit-check" data-disabled={!!s?.dnd}>
             <input
               type="checkbox"
               checked={notify[k] !== false}

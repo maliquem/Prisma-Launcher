@@ -64,7 +64,7 @@
   font: 500 15px var(--font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #7d8899;
+  color: var(--text-dim);
   animation: tv-txIn var(--duration-slow) var(--ease-smooth-out);
 }
 @keyframes tv-txIn {
@@ -217,7 +217,7 @@
 }
 .on > .tv-toggle::after {
   transform: translateX(24px);
-  background: #0b0d10;
+  background: var(--on-primary);
 }
 
 /* Teclado na tela */
@@ -259,7 +259,7 @@
   font: 500 16px/1 var(--font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #7d8899;
+  color: var(--text-dim);
 }
 .tv-lbl b {
   color: var(--primary);
@@ -310,7 +310,7 @@
   display: flex;
   gap: 46px;
   font: 500 22px var(--font-sans);
-  color: #7d8899;
+  color: var(--text-dim);
 }
 .tv-tabs span {
   padding: 10px 0;
@@ -343,7 +343,7 @@
 .tv-pill.full {
   background: var(--primary);
   border-color: var(--primary);
-  color: #0b0d10;
+  color: var(--on-primary);
 }
 .tv-pill.is-f {
   transform: scale(1.06);
@@ -406,7 +406,7 @@
 }
 .tv-read {
   font-size: 20px;
-  color: #7d8899;
+  color: var(--text-dim);
   margin-top: 8px;
 }
 .tv-acts {
@@ -514,7 +514,7 @@
 }
 .tv-cs {
   font-size: 17px;
-  color: #7d8899;
+  color: var(--text-dim);
   margin-top: 4px;
 }
 
@@ -540,7 +540,7 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgb(12 19 27 / 0.94) 0, rgb(12 19 27 / 0.7) 50%, rgb(12 19 27 / 0.55) 100%),
+    linear-gradient(90deg, color-mix(in srgb, var(--bg) 94%, transparent) 0, color-mix(in srgb, var(--bg) 70%, transparent) 50%, color-mix(in srgb, var(--bg) 55%, transparent) 100%),
     linear-gradient(0deg, var(--bg) 0, transparent 45%);
 }
 .tv-gtop {
@@ -556,7 +556,7 @@
   height: 56px;
   padding: 0 26px 0 12px;
   font-size: 21px;
-  background: rgb(12 19 27 / 0.6);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
 }
 .tv-pill.big {
   height: 72px;
@@ -599,7 +599,7 @@
   padding: 0 18px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgb(12 19 27 / 0.6);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
   font: 500 17px var(--font-sans);
   color: var(--text-2);
 }
@@ -635,7 +635,7 @@
   border: 1px solid var(--line);
   font-size: 20px;
   color: var(--text-2);
-  background: rgb(12 19 27 / 0.45);
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
 }
 .tv-blk {
   margin-top: 60px;
@@ -661,7 +661,7 @@
   padding: 14px 60px 20px 96px;
 }
 .tv-panel {
-  background: rgb(18 27 37 / 0.9);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 30px 34px;
@@ -753,7 +753,7 @@
   top: 250px;
   width: 480px;
   z-index: 2;
-  background: rgb(18 27 37 / 0.92);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 34px 34px 30px;
@@ -932,7 +932,7 @@
 .tv-bgx {
   position: absolute;
   inset: 0;
-  background: rgb(12 19 27 / 0.97);
+  background: color-mix(in srgb, var(--bg) 97%, transparent);
   animation: tv-fade var(--duration-slow) var(--ease-smooth-out);
 }
 .tv-swrap {

@@ -7,6 +7,7 @@ import Popover from "../ui/Popover";
 import FilterMenu, { FilterList, type FilterOption } from "./FilterMenu";
 import { useLibrary, type FlagFilter } from "./LibraryContext";
 import { activeFilterCount, SOURCES, type Filters } from "./library";
+import { CloseIcon } from "../ui/icons";
 
 interface Group {
   key: string;
@@ -208,8 +209,7 @@ export function ActiveFilters() {
             aria-label={t("filters.remove", { name: c.text })}
             onClick={c.remove}
           >
-            {c.text}
-            <span aria-hidden> ×</span>
+            {c.text} <CloseIcon />
           </motion.button>
         ))}
         {chips.length > 0 && (

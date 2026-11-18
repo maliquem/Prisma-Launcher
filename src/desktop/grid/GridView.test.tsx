@@ -209,7 +209,7 @@ describe("GridView", () => {
     renderGrid();
     const strip = await screen.findByTestId("continue-strip");
     expect(strip).toHaveTextContent("Zeta");
-    expect(screen.getByRole("button", { name: "▶ JOGAR" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "JOGAR" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Detalhes" })).toBeInTheDocument();
   });
 
@@ -217,7 +217,7 @@ describe("GridView", () => {
     games = [game({ id: 7, name: "Zeta", lastPlayed: 1000, playtimeSecs: 3600 })];
     renderGrid();
     await screen.findByTestId("continue-strip");
-    fireEvent.click(screen.getByRole("button", { name: "▶ JOGAR" }));
+    fireEvent.click(screen.getByRole("button", { name: "JOGAR" }));
     expect(api.launchGame).toHaveBeenCalledWith(7);
   });
 
@@ -226,7 +226,7 @@ describe("GridView", () => {
     games = [game({ id: 7, lastPlayed: 1000 })];
     renderGrid();
     await screen.findByTestId("continue-strip");
-    fireEvent.click(screen.getByRole("button", { name: "▶ JOGAR" }));
+    fireEvent.click(screen.getByRole("button", { name: "JOGAR" }));
     expect(await screen.findByText("Não foi possível abrir o jogo.")).toBeInTheDocument();
   });
 
@@ -264,14 +264,14 @@ describe("GridView", () => {
     games = [game({ id: 7, name: "Zeta", lastPlayed: 1000 })];
     renderGrid();
     await screen.findByTestId("continue-strip");
-    const button = screen.getByRole("button", { name: "▶ JOGAR" });
+    const button = screen.getByRole("button", { name: "JOGAR" });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(api.launchGame).toHaveBeenCalledTimes(1);
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(button).toHaveTextContent("PREPARANDO…");
     await act(async () => finish());
-    await waitFor(() => expect(button).toHaveTextContent("▶ JOGAR"));
+    await waitFor(() => expect(button).toHaveTextContent("JOGAR"));
     fireEvent.click(button);
     expect(api.launchGame).toHaveBeenCalledTimes(2);
   });

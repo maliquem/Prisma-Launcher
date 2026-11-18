@@ -23,6 +23,7 @@ import { useLayer } from "../overlays/layer";
 import { Glyph, type HintAction } from "../ui/Glyph";
 import { GameTitle } from "../ui/GameTitle";
 import { HintBar } from "../ui/HintBar";
+import { ChevronRightIcon } from "../../ui/icons";
 
 const FILTER_KEY: Record<AchItemFilter, string> = {
   all: "achievements.all",
@@ -114,7 +115,7 @@ export function Achievements({ startGame, onBack }: { startGame: number | null; 
         <span className="tv-acrumb">
           {cur ? (
             <>
-              {t("tv.menu.achievements")} <i aria-hidden>›</i> <b>{cur.game.name}</b>
+              {t("tv.menu.achievements")} <i aria-hidden><ChevronRightIcon size="1em" /></i> <b>{cur.game.name}</b>
             </>
           ) : (
             <b>{t("tv.menu.achievements")}</b>

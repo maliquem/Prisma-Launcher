@@ -13,6 +13,7 @@ import Scripts from "./Scripts";
 import SocialSettings from "./SocialSettings";
 import "../edit/edit.css";
 import "./settings.css";
+import { ArrowLeftIcon } from "../../ui/icons";
 
 function isTyping(el: EventTarget | null): boolean {
   return (
@@ -60,7 +61,7 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
     >
       <div className="settings-head">
         <Button variant="ghost" className="settings-back" onClick={back}>
-          {t("page.back")}
+          <ArrowLeftIcon /> {t("page.back")}
         </Button>
         <h1 className="mono">{t(sub ? "emu.title" : "settings.title")}</h1>
       </div>

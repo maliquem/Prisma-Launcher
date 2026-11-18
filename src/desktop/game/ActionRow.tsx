@@ -6,7 +6,7 @@ import { useT } from "../../data/i18n";
 import { usePlayActions, useSetFavorite } from "../../data/queries";
 import type { ActionRef, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
-import { StarIcon } from "../../ui/icons";
+import { StarIcon, PlayIcon } from "../../ui/icons";
 import Popover from "../../ui/Popover";
 import { useToast } from "../../ui/Toast";
 import { DUR, EASE_BOUNCE } from "../../ui/motion";
@@ -61,7 +61,7 @@ export default function ActionRow({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: DUR.quick }}
         >
-          {playText}
+          {!busy && <PlayIcon />} {playText}
         </motion.span>
       </Button>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={playRef}>

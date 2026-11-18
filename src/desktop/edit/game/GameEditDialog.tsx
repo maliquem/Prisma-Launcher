@@ -178,9 +178,9 @@ function Editor({
             aria-labelledby={`ge-tab-${tab}`}
             className={`ge-panel${shake ? " ge-shake" : ""}`}
             data-shake={shake}
-            initial={{ opacity: 0, x: 8, filter: "blur(3px)" }}
-            animate={{ opacity: 1, x: 0, filter: "blur(0px)", transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
-            exit={{ opacity: 0, x: -8, filter: "blur(3px)", transition: { duration: DUR.quick } }}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
+            exit={{ opacity: 0, x: -8, transition: { duration: DUR.quick } }}
             onAnimationEnd={() => setShake(0)}
           >
             {views[tab]}

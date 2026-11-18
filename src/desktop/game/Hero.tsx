@@ -9,6 +9,7 @@ import GeneratedCover from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
 import { latestSession, sessionSeconds } from "./sessions";
+import { ArrowLeftIcon } from "../../ui/icons";
 
 const artSrc = (a: ArtFile | undefined) => assetUrl(a?.path ?? a?.thumbPath);
 
@@ -75,7 +76,7 @@ export default function Hero({
     <>
       {onBack && (
         <Button variant="ghost" className="hero-back" onClick={onBack}>
-          {t("page.back")}
+          <ArrowLeftIcon /> {t("page.back")}
         </Button>
       )}
       <div className="hero">

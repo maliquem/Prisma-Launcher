@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-function Svg({ children, size = 14 }: { children: ReactNode; size?: number }) {
+function Svg({ children, size = 14 }: { children: ReactNode; size?: number | string }) {
   return (
     <svg
       width={size}
@@ -77,6 +77,32 @@ export const BoltIcon = () => (
 export const ChevronIcon = () => (
   <Svg size={10}>
     <path d="M4 6l4 4 4-4" />
+  </Svg>
+);
+
+export const ChevronRightIcon = ({ size = 10 }: { size?: number | string }) => (
+  <Svg size={size}>
+    <path d="M6 4l4 4-4 4" />
+  </Svg>
+);
+export const ChevronLeftIcon = ({ size = 10 }: { size?: number | string }) => (
+  <Svg size={size}>
+    <path d="M10 4l-4 4 4 4" />
+  </Svg>
+);
+export const ArrowLeftIcon = () => (
+  <Svg size={12}>
+    <path d="M13 8H3M7 4L3 8l4 4" />
+  </Svg>
+);
+export const PlayIcon = () => (
+  <Svg size={12}>
+    <path d="M5 3.5v9l7-4.5z" fill="currentColor" />
+  </Svg>
+);
+export const RefreshIcon = () => (
+  <Svg>
+    <path d="M13 8a5 5 0 1 1-1.5-3.5M13 3v3h-3" />
   </Svg>
 );
 

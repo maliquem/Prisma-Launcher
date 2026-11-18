@@ -189,7 +189,7 @@ function Stores() {
 }
 
 function ApiKeys() {
-  return <Keys />;
+  return <Keys bare />;
 }
 
 function Captures() {

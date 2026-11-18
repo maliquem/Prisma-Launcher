@@ -32,7 +32,7 @@ export default function Autostart() {
         />
         <span>{t("settings.autostart")}</span>
       </label>
-      <label className="edit-check">
+      <label className="edit-check" data-disabled={!cur.enabled}>
         <input
           type="checkbox"
           checked={cur.minimized}

@@ -30,6 +30,7 @@ import { keys } from "../../data/keys";
 import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import { NOTICE_TYPES, useSocialSave } from "../../desktop/settings/SocialSettings";
+import { ChevronRightIcon } from "../../ui/icons";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
 export function ActionRow({ label, hint, onPress }: { label: string; hint?: string; onPress(): void }) {
@@ -45,7 +46,7 @@ export function ActionRow({ label, hint, onPress }: { label: string; hint?: stri
         {label}
         {hint && <small>{hint}</small>}
       </div>
-      <i aria-hidden>›</i>
+      <i aria-hidden><ChevronRightIcon size="1em" /></i>
     </div>
   );
 }

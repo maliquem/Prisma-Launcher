@@ -170,17 +170,26 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
   );
 }
 
-export default function Keys() {
+/** `bare`: só a explicação e as chaves, para o passo da Boas-vindas, que já tem título. */
+export default function Keys({ bare = false }: { bare?: boolean }) {
   const t = useT();
+  const rows = CREDENTIALS.map((c) => (
+    <KeyRow key={c.key} credKey={c.key} name={c.name} steps={c.steps} url={c.url} />
+  ));
+  if (bare)
+    return (
+      <>
+        <p className="set-hint">{t("settings.keysIntro")}</p>
+        {rows}
+      </>
+    );
   return (
     <section className="set-section" aria-labelledby="set-keys">
       <h2 id="set-keys" className="set-title">
         {t("settings.keys")}
       </h2>
       <p className="set-hint">{t("settings.keysIntro")}</p>
-      {CREDENTIALS.map((c) => (
-        <KeyRow key={c.key} credKey={c.key} name={c.name} steps={c.steps} url={c.url} />
-      ))}
+      {rows}
     </section>
   );
 }

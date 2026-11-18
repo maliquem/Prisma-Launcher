@@ -119,7 +119,7 @@
   "grid.continueReadout": "{when} · {time} played",
   "grid.details": "Details",
   "grid.all": "ALL GAMES",
-  "grid.play": "▶ PLAY",
+  "grid.play": "PLAY",
   "empty.title": "Your library is empty",
   "empty.body": "We did not find games in the connected stores. Add a game manually or refresh the library.",
   "empty.add": "Add game",
@@ -131,7 +131,7 @@
   "list.installed": "INSTALLED",
   "list.notInstalled": "NOT INSTALLED",
   "detail.none": "Select a game.",
-  "page.back": "← BACK",
+  "page.back": "BACK",
   "page.busy": "PREPARING…",
   "page.notInstalled": "NOT INSTALLED",
   "page.lastSession": "LAST SESSION · {when} · {time}",
@@ -1100,5 +1100,6 @@
   "grid.clearFilters": "Clear filters and search",
   "advanced.freezing": "Copying {done} of {total}…",
   "add.roms.needFolder": "Choose the ROM folder to see what gets added.",
-  "add.needChecked": "Check at least one executable."
+  "add.needChecked": "Check at least one executable.",
+  "achPage.openSettings": "Open Settings"
 }

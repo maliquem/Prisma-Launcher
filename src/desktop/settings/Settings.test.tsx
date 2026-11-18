@@ -398,7 +398,7 @@ describe("Prisma e geral", () => {
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("lang", "en"));
     expect(getLang()).toBe("en");
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "← BACK" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "BACK" })).toBeInTheDocument();
   });
 
   it("a bandeja alterna tray.on_launch", async () => {
@@ -428,7 +428,7 @@ describe("Prisma e geral", () => {
   it("VOLTAR e Esc chamam onBack", async () => {
     const onBack = vi.fn();
     renderPage(onBack);
-    fireEvent.click(await screen.findByRole("button", { name: "← VOLTAR" }));
+    fireEvent.click(await screen.findByRole("button", { name: "VOLTAR" }));
     expect(onBack).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(2);

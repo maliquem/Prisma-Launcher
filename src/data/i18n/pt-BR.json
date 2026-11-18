@@ -118,7 +118,7 @@
   "grid.continueReadout": "{when} · {time} jogadas",
   "grid.details": "Detalhes",
   "grid.all": "TODOS OS JOGOS",
-  "grid.play": "▶ JOGAR",
+  "grid.play": "JOGAR",
   "empty.title": "Sua biblioteca está vazia",
   "empty.body": "Não encontramos jogos nas lojas conectadas. Adicione um jogo manualmente ou atualize a biblioteca.",
   "empty.add": "Adicionar jogo",
@@ -130,7 +130,7 @@
   "list.installed": "INSTALADOS",
   "list.notInstalled": "NÃO INSTALADOS",
   "detail.none": "Selecione um jogo.",
-  "page.back": "← VOLTAR",
+  "page.back": "VOLTAR",
   "page.busy": "PREPARANDO…",
   "page.notInstalled": "NÃO INSTALADO",
   "page.lastSession": "ÚLTIMA SESSÃO · {when} · {time}",
@@ -1100,5 +1100,6 @@
   "grid.clearFilters": "Limpar filtros e busca",
   "advanced.freezing": "Copiando {done} de {total}…",
   "add.roms.needFolder": "Escolha a pasta das ROMs para ver o que entra.",
-  "add.needChecked": "Marque pelo menos um executável."
+  "add.needChecked": "Marque pelo menos um executável.",
+  "achPage.openSettings": "Abrir Configurações"
 }

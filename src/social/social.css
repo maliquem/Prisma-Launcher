@@ -286,7 +286,7 @@ svg.si {
   45% { transform: translate(8px, -8px); opacity: 0; }
   46% { transform: translate(-8px, 8px); opacity: 0; }
 }
-.comp .cerr { margin: 6px 20px 0; font-size: 12.5px; color: var(--primary); }
+.comp .cerr { margin: 6px 20px 0; font-size: 12.5px; color: var(--danger); }
 
 /* ---------- página Amigos (desktop) ---------- */
 .social-page { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100%; min-height: 0; }
@@ -386,7 +386,7 @@ svg.si {
 .first-run .addf-in input { font-family: inherit; letter-spacing: 0; }
 .hint { margin: 0; font-size: 12.5px; color: var(--text-dim); line-height: 1.5; }
 .ok-line { margin: 0; color: var(--secondary); font-size: 13px; }
-.err-line { margin: 0; color: var(--primary); font-size: 13px; }
+.err-line { margin: 0; color: var(--danger); font-size: 13px; }
 .pick { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
 .pick-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .pick-row:hover { background: var(--surface); }
@@ -539,7 +539,7 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 .prof-field input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; transition: var(--tx-color), border-color var(--duration-fast) var(--ease-smooth-out); }
 .prof-field input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-color: var(--primary); }
 .prof-hint { color: var(--text-2); font-size: 12px; }
-.prof-err { margin: 0; color: var(--primary); }
+.prof-err { margin: 0; color: var(--danger); }
 
 /* ---------- perfil no controle ---------- */
 .tvf-prof { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }

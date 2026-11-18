@@ -6,10 +6,11 @@ import { useT } from "../../data/i18n";
 import { useGame } from "../../data/queries";
 import type { GameSummary } from "../../data/types";
 import Button from "../../ui/Button";
-import { DUR, EASE_SMOOTH } from "../../ui/motion";
+import { DUR, EASE_LINEAR, EASE_SMOOTH } from "../../ui/motion";
 import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
 import { AchievementStar } from "../../ui/AchievementStar";
 import { useLaunching } from "./useLaunch";
+import { PlayIcon } from "../../ui/icons";
 
 /** Tempo de cada jogo no destaque antes de passar para o próximo. */
 export const ROTATE_MS = 8000;
@@ -124,7 +125,7 @@ export default function ContinueStrip({
               aria-disabled={busy}
               onClick={() => onPlay(game.id)}
             >
-              {busy ? t("page.busy") : t("grid.play")}
+              {busy ? t("page.busy") : <><PlayIcon /> {t("grid.play")}</>}
             </Button>
             <Button variant="outline" onClick={() => onDetails(game.id)}>
               {t("grid.details")}
@@ -149,7 +150,7 @@ export default function ContinueStrip({
                   className="continue-dot-fill"
                   initial={{ scaleX: paused ? 1 : 0 }}
                   animate={{ scaleX: 1 }}
-                  transition={paused ? { duration: 0 } : { duration: ROTATE_MS / 1000, ease: "linear" }}
+                  transition={paused ? { duration: 0 } : { duration: ROTATE_MS / 1000, ease: EASE_LINEAR }}
                 />
               )}
             </button>

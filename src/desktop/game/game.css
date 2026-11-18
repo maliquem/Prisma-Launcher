@@ -123,6 +123,10 @@
   width: 2px;
   background: var(--primary);
 }
+.game-list:focus-visible:not(:has(.list-row[data-selected="true"])) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
 .game-list:focus-visible .list-row[data-selected="true"] {
   background: var(--surface-2);
 }
@@ -184,7 +188,7 @@
   padding: 0 40px;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 .hero-art {

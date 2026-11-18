@@ -13,6 +13,7 @@ import AnimatedNumber from "../../ui/AnimatedNumber";
 import { GameOptions } from "./GameOptions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
+import { ChevronRightIcon } from "../../ui/icons";
 
 const META_KEY: Record<MetadataState, string> = {
   done: "data.metaDone",
@@ -257,7 +258,7 @@ export function GamePage({
               {onAchievements && (
                 <Btn className="tv-ach tv-ach-all got" onPress={() => onAchievements(g.id)}>
                   <span className="tv-nm">{t("tv.game.viewAll")}</span>
-                  <i aria-hidden>›</i>
+                  <i aria-hidden><ChevronRightIcon size="1em" /></i>
                 </Btn>
               )}
             </div>

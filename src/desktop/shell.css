@@ -296,6 +296,10 @@ body,
   flex-direction: column;
 }
 .sort-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 8px 10px;
   border: 0;
   border-radius: var(--radius-xs);
@@ -385,13 +389,13 @@ body,
   width: 14px;
   height: 14px;
   border: 1px solid var(--text-dim);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   transition: var(--tx-color);
 }
 .filter-option[aria-selected="true"] .filter-box {
   border-color: var(--primary);
   background: var(--primary);
-  box-shadow: inset 0 0 0 2px var(--surface);
+  box-shadow: inset 0 0 0 2px var(--on-primary);
 }
 .filter-name {
   flex: 1;
@@ -419,7 +423,7 @@ body,
   border-top: 1px solid var(--line);
 }
 .filter-link {
-  padding: 6px 10px;
+  padding: 8px 10px;
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
@@ -485,6 +489,9 @@ body,
   margin-top: 10px;
 }
 .active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--primary);
@@ -572,7 +579,7 @@ body,
   background: var(--primary);
 }
 .adv-switch[aria-checked="true"] .adv-knob::after {
-  background: var(--surface);
+  background: var(--on-primary);
   transform: translateX(10px);
 }
 .adv-more,
@@ -640,7 +647,7 @@ body,
 .lists-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font: 400 13px/1 var(--font-sans);
   color: var(--text-2);
 }
@@ -656,10 +663,15 @@ body,
   color: var(--text-2);
   cursor: pointer;
 }
+.lists-toggle {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
 .lists-toggle[aria-pressed="true"] {
   border-color: var(--primary);
   background: var(--primary);
-  color: var(--surface);
+  color: var(--on-primary);
 }
 .lists-name {
   flex: 1;

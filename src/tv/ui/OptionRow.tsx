@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { SwapText } from "./SwapText";
+import { ChevronLeftIcon, ChevronRightIcon } from "../../ui/icons";
 
 type Base = { label: string; hint?: string; disabled?: boolean };
 export type OptionRowProps = Base &
@@ -52,9 +53,9 @@ export function OptionRow(p: OptionRowProps) {
         <i className="tv-toggle" aria-hidden />
       ) : (
         <span className="tv-val">
-          <i aria-hidden>‹</i>
+          <i aria-hidden><ChevronLeftIcon size="1em" /></i>
           <SwapText text={p.options.find((o) => o.value === p.value)?.label ?? p.value} />
-          <i aria-hidden>›</i>
+          <i aria-hidden><ChevronRightIcon size="1em" /></i>
         </span>
       )}
     </div>

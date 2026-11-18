@@ -16,6 +16,7 @@ import FilterMenu from "./FilterMenu";
 import { useGroups } from "./FilterBar";
 import { useLibrary } from "./LibraryContext";
 import { filtersToRules, parseSort, sortValue, type Filters, type Range } from "./library";
+import { ArrowLeftIcon } from "../ui/icons";
 
 type Show = "all" | "installed" | "favorites";
 const ORDERS = ["last_played_desc", "playtime_desc", "added_desc", "name_asc"] as const;
@@ -128,7 +129,7 @@ export default function AdvancedSearch() {
     >
       <div className="adv-top">
         <button type="button" className="filter-link" onClick={() => lib.closeAdvanced()}>
-          {t("page.back")}
+          <ArrowLeftIcon /> {t("page.back")}
         </button>
         <h1 className="adv-title">{editing ? editing.name : t("advanced.title")}</h1>
       </div>

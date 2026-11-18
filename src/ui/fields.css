@@ -53,7 +53,8 @@ textarea.field,
 
 /* Caixa de seleção redonda nos cantos, cheia na primária quando marcada. */
 .check,
-.dialog input[type="checkbox"] {
+.dialog input[type="checkbox"],
+.edit-check input[type="checkbox"] {
   appearance: none;
   flex: none;
   display: inline-grid;
@@ -68,12 +69,14 @@ textarea.field,
   transition: var(--tx-color);
 }
 .check:checked,
-.dialog input[type="checkbox"]:checked {
+.dialog input[type="checkbox"]:checked,
+.edit-check input[type="checkbox"]:checked {
   border-color: var(--primary);
   background: var(--primary);
 }
 .check:checked::after,
-.dialog input[type="checkbox"]:checked::after {
+.dialog input[type="checkbox"]:checked::after,
+.edit-check input[type="checkbox"]:checked::after {
   content: "";
   width: 8px;
   height: 4px;
@@ -83,7 +86,8 @@ textarea.field,
   transform: rotate(-45deg);
 }
 .check:focus-visible,
-.dialog input[type="checkbox"]:focus-visible {
+.dialog input[type="checkbox"]:focus-visible,
+.edit-check input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }

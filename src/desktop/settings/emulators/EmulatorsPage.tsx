@@ -29,7 +29,7 @@ import ViewSwap from "../../../ui/ViewSwap";
 import { useToast } from "../../../ui/Toast";
 import { EmuLogo, ProfileSelect, profileLabel } from "../../emulators/parts";
 import "./emulators.css";
-import { CloseIcon } from "../../../ui/icons";
+import { CloseIcon, ChevronRightIcon, RefreshIcon } from "../../../ui/icons";
 import { useConfirm } from "../../edit/ConfirmDialog";
 import LoadError from "../../../ui/LoadError";
 
@@ -120,7 +120,7 @@ function ProfileCard({
           onClick={onOpen}
         >
           <span className="emu-chev" aria-hidden="true">
-            ›
+            <ChevronRightIcon />
           </span>
           <span className="emu-prof-title">
             <b>{p.name || t("emu.profileUnnamed")}</b>
@@ -813,7 +813,7 @@ function FoldersTab() {
                       f.id !== null && scan.mutate([f.id], { onError: fail })
                     }
                   >
-                    ↻
+                    <RefreshIcon />
                   </Button>
                   <Button
                     variant="outline"

@@ -10,6 +10,7 @@ import Button from "../../ui/Button";
 import { useFocusTrap } from "../../ui/focusTrap";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useToast } from "../../ui/Toast";
+import { CloseIcon } from "../../ui/icons";
 
 const LABELS: Record<Exclude<CaptureOrigin, "official" | "folder">, string> = {
   steam: "STEAM",
@@ -153,7 +154,7 @@ export default function CaptureViewer({
             aria-label={t("common.close")}
             onClick={() => onClose(index)}
           >
-            ✕
+            <CloseIcon />
           </Button>
         </span>
       </div>

@@ -15,6 +15,7 @@ export const DUR = {
 
 export const EASE_SMOOTH = [0.22, 1, 0.36, 1] as const;
 export const EASE_BOUNCE = [0.34, 1.36, 0.64, 1] as const;
+export const EASE_LINEAR = "linear" as const;
 
 /** Teto de passos da entrada escalonada (`min(i, STAGGER_MAX) × DUR.step`). */
 export const STAGGER_MAX = 10;

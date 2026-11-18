@@ -69,8 +69,8 @@
   gap: 10px;
 }
 .set-swatch {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -78,7 +78,7 @@
   cursor: pointer;
   transition:
     var(--tx-color),
-    transform var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
 }
 .set-swatch[data-custom] {
@@ -86,7 +86,7 @@
   border: 1px dashed var(--text-dim);
 }
 .set-swatch:hover {
-  transform: scale(1.12);
+  filter: brightness(1.15);
 }
 .set-swatch[aria-pressed="true"] {
   box-shadow:
@@ -97,7 +97,7 @@
   outline: none;
   box-shadow:
     0 0 0 2px var(--bg),
-    0 0 0 3px var(--text);
+    0 0 0 4px var(--text);
 }
 .set-custom {
   display: flex;
@@ -119,6 +119,7 @@
   padding: 0;
   background: none;
   border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 .set-hex {
@@ -173,7 +174,7 @@
   border-radius: 0;
 }
 .set-key input[type="password"]:focus-visible {
-  outline: none;
+  outline-offset: 2px;
   border-color: var(--primary);
 }
 .set-caps {
@@ -189,6 +190,7 @@
   font-size: 10px;
   color: var(--text-dim);
   border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
 }
 .edit-check[data-disabled="true"] {
   opacity: 0.5;

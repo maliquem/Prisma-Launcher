@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useT } from "../../../data/i18n";
 import { DUR } from "../../../ui/motion";
+import { CloseIcon } from "../../../ui/icons";
 
 /**
  * Lista de valores com sugestões e "+" para criar na hora (termos e tags). Em lista de um valor
@@ -53,7 +54,7 @@ export default function TermPicker({
                   aria-label={t("gameEdit.termRemove", { value: v })}
                   onClick={() => onChange(value.filter((x) => x !== v))}
                 >
-                  ✕
+                  <CloseIcon />
                 </button>
               </motion.span>
             ))}

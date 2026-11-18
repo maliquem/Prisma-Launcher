@@ -20,6 +20,7 @@ import {
   type AchItemFilter,
   type AchSort,
 } from "../game/achievements";
+import { STAGGER_MAX } from "../../ui/motion";
 
 const FILTER_KEY: Record<AchItemFilter, string> = {
   all: "achievements.all",
@@ -172,7 +173,7 @@ function Tile({
   return (
     <li
       className={`achp-tile${a.unlockedAt === null ? " is-locked" : ""}${rare ? " is-rare" : ""}`}
-      style={{ "--i": Math.min(i, 24) } as React.CSSProperties}
+      style={{ "--i": Math.min(i, STAGGER_MAX) } as React.CSSProperties}
     >
       <AchievementIcon a={a} />
       <span className="achp-tile-text">

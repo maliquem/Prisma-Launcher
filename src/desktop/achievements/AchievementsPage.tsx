@@ -26,7 +26,12 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
   if (list.length === 0) {
     return (
       <div className="achp">
-        <p className="achp-empty">{t("achPage.empty")}</p>
+        <div className="achp-empty">
+          <p>{t("achPage.empty")}</p>
+          <Button variant="outline" onClick={lib.openSettings}>
+            {t("achPage.openSettings")}
+          </Button>
+        </div>
       </div>
     );
   }

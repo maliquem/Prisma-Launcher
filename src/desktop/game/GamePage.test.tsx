@@ -221,7 +221,7 @@ describe("GamePage: jogar", () => {
     await waitFor(() => expect(api.launchGame).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onBack).toHaveBeenCalled();
-    expect(screen.getByText("← VOLTAR")).toBeInTheDocument();
+    expect(screen.getByText("VOLTAR")).toBeInTheDocument();
   });
 
   it("segurar Enter (repeat) e Enter durante o lançamento não lançam de novo", async () => {
@@ -269,7 +269,7 @@ describe("GamePage: jogar", () => {
   it("sem onBack não mostra VOLTAR", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
-    expect(screen.queryByText("← VOLTAR")).toBeNull();
+    expect(screen.queryByText("VOLTAR")).toBeNull();
   });
 });
 

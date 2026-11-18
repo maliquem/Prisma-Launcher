@@ -230,7 +230,7 @@ describe("Shell", () => {
     // A Biblioteca ainda sai em animação; espera ficar só a Busca avançada.
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Plataforma: PS1" })).toHaveLength(1));
     expect(screen.getByRole("radio", { name: "A a Z" })).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(screen.getByRole("button", { name: "← VOLTAR" }));
+    fireEvent.click(screen.getByRole("button", { name: "VOLTAR" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Listas/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Mostrar JRPGs de PS1" }));
     expect(await screen.findByRole("heading", { level: 1, name: /^Biblioteca/ })).toHaveTextContent("3 jogos");
@@ -294,7 +294,7 @@ describe("Shell", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Configurações" }));
     expect(await screen.findByTestId("settings-page")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Estado" })).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "← VOLTAR" }));
+    fireEvent.click(screen.getByRole("button", { name: "VOLTAR" }));
     // A tela sai com animação (ViewSwap).
     await waitFor(() => expect(screen.queryByTestId("settings-page")).toBeNull());
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });

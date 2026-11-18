@@ -8,9 +8,16 @@
 }
 .achp-empty {
   grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   margin-top: 64px;
-  text-align: center;
   color: var(--text-dim);
+}
+.achp-empty p {
+  max-width: 60ch;
+  margin: 0;
 }
 .achp-lbl {
   font-size: 10px;
@@ -86,7 +93,7 @@
 }
 .achp-games > li {
   animation: achp-up var(--duration-medium) var(--ease-smooth-out) both;
-  animation-delay: calc(min(var(--i), 12) * var(--duration-stagger));
+  animation-delay: calc(min(var(--i), 10) * var(--duration-stagger));
 }
 .achp-row {
   position: relative;

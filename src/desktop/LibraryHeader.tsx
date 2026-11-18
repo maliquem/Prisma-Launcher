@@ -5,7 +5,7 @@ import { useT } from "../data/i18n";
 import { useDeleteSmartList } from "../data/queries";
 import { useToast } from "../ui/Toast";
 import Popover from "../ui/Popover";
-import { CloseIcon, PencilIcon } from "../ui/icons";
+import { CloseIcon, PencilIcon, CheckIcon, PlusIcon } from "../ui/icons";
 import { useConfirm } from "./edit/ConfirmDialog";
 import { ActiveFilters, FilterBar } from "./FilterBar";
 import { useLibrary } from "./LibraryContext";
@@ -52,6 +52,7 @@ export function SortChip() {
               }}
             >
               {t(`sort.${sortValue(s)}`)}
+              {sortValue(s) === current && <CheckIcon />}
             </button>
           ))}
         </div>
@@ -98,7 +99,7 @@ export function ListsChip() {
                   aria-label={t("lists.show", { name: l.name })}
                   onClick={() => lib.toggleList(l.id)}
                 >
-                  {on ? "✓" : "+"}
+                  {on ? <CheckIcon /> : <PlusIcon />}
                 </button>
                 <span className="lists-name">{l.name}</span>
                 <button
