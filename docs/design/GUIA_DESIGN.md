@@ -235,6 +235,33 @@ Todo componente que mostra dados tem os cinco estados desenhados: **carregando, 
    ("Salvar", "Varrer agora"). Mesmo termo para a mesma coisa em todo o app (Biblioteca, Coleções, Capturas,
    Conquistas, Emuladores, Amigos). — Termos trocados parecem funções diferentes.
 6. **Manuais e guia** (`docs/guide/GUIA.md` e `GUIDE.md`) mudam no mesmo commit quando algo que o jogador vê muda.
+7. **Singular com `_one`:** chave `x` e `x_one`; `t("x", { count })` escolhe sozinho ("1 jogo", "2 jogos").
+
+### 1.10 Peças prontas (Plano 13, 2026-11-17)
+
+Usar estas antes de escrever uma nova:
+
+1. **Confirmar o que destrói:** `useConfirm()` (`desktop/edit/ConfirmDialog.tsx`) devolve `[confirm, node]`;
+   `await confirm({ title, message, confirmLabel })`. Rótulo com o verbo; Esc e Cancelar devolvem `false`.
+2. **Erro de carga:** `<LoadError error onRetry />` (`ui/LoadError.tsx`) no lugar do conteúdo, com o texto de
+   `errorText()` e "Tentar de novo". Nunca mostrar falha como lista vazia.
+3. **Erro curto ao lado do controle:** classe `.err-text` (ícone `AlertIcon` + texto, cor de erro) com `role="alert"`.
+4. **Toast com ação:** `toast.show(msg, { action: { label, onClick } })`; erro fica até fechar, com ação fica 10 s,
+   o resto 5 s; o ponteiro ou o foco em cima seguram o aviso.
+5. **Menus em `Popover`:** `role="menu"` ganha foco no item marcado (ou no primeiro), setas/Home/End andam, Esc,
+   clique fora e Tab para fora fecham. Item marcado mostra `CheckIcon`, não só a cor.
+6. **Painel por cima dentro de um diálogo** (ex.: Baixar metadados, "Descartar?"): o resto fica `inert`, o foco entra
+   no painel, Esc fecha só o painel e o foco volta ao botão que o abriu.
+7. **Abas:** `role="tablist"`, só a aba ativa com `tabIndex=0`, setas/Home/End trocam e levam o foco; erro da aba
+   com marca visual e texto `.sr-only`.
+8. **Foto de pessoa ao lado do nome:** `<Avatar decorative />` (o nome já está escrito; o leitor não repete).
+9. **Ícones:** só de `ui/icons.tsx` (`ArrowLeftIcon`, `PlayIcon`, `ChevronLeft/RightIcon`, `CheckIcon`, `PlusIcon`,
+   `CloseIcon`, `RefreshIcon`...). Nada de ✓ ✕ › ▶ ← no texto nem nas chaves de tradução. Na TV, `size="1em"`
+   acompanha o texto.
+10. **TV:** dicas da barra só com ações que existem; teclado na tela com `KeyboardHints`; cartão que não reage ao A
+    leva `data-inert`.
+11. **Caixa de seleção:** `.check` ou dentro de `.edit-check`/`.dialog` já sai com o desenho da casa; opção que
+    depende de outra desligada leva `data-disabled` no `<label>`.
 
 ---
 
@@ -356,9 +383,26 @@ mock aprovado, vale o mock (divergências na seção 4).
 
 ---
 
-## 4. Inconsistências que já existem (achados de 2026-11-17, não corrigidos)
+## 4. Inconsistências que já existem (achados de 2026-11-17)
 
-Levantadas por busca no código; contagens aproximadas (grep, sem os testes).
+Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O Plano 13
+(`docs/superpowers/plans/2026-11-17-plano-13-telas-guia.md`) corrigiu parte delas nas telas fora do overlay:
+
+- **Resolvido:** `#7d8899`, `#0b0d10` e os painéis `rgb(12 19 27/…)` da TV viraram tokens (#3); foco sem substituto
+  da janela e das Configurações (#7); `HelpPopover` e `MetadataDownload` recebem o foco (#9); ✓/✎/+ da Biblioteca,
+  ✕ do visualizador de capturas, setas da TV e dos emuladores, "▶ JOGAR" e "← VOLTAR" viraram ícones (#10);
+  `--surface` sobre a primária virou `--on-primary`; erros do Social na cor de erro; escalonamento no teto
+  `STAGGER_MAX`; troca de aba da edição sem desfoque.
+- **Ainda pendente:** `.pill` do Social e os seis "botões que reagem ao A" da TV como componentes próprios
+  (#8); `<button>` à mão no `PrismaBar` e `Row` sem `htmlFor`; campos de Chaves, relay, microfone e scripts fora de
+  `.field`; ✕ em `DialogFrame.tsx`, `StatusBar.tsx` e `tabs/Actions.tsx` (com ↑↓), ●/○ da barra de status, ⇧ do
+  teclado da TV; caixa alta digitada no i18n (deixar o CSS maiusculizar); raios de 6/8px do Social; animação de
+  `grid-template-rows` do Social (vem do mock aprovado, fica como exceção); altura animada do cartão de perfil de
+  emulador; download do Prisma sem Cancelar; perfil de Amigos sem "Salvo"; amigos sem `<ul>/<li>` e janela sem `h1`;
+  `"ease-out"`/`"ease-in"` soltos na abertura aprovada (`LogoMotion.tsx`).
+- **Espera decisão (muda o visual aprovado):** contraste de `--text-dim`, `.mono` em caixa alta, borda de campo a
+  3:1, um `solid` por área nas Configurações, pausa e pontos maiores no destaque "continuar jogando", piso de fonte
+  (9–11px).
 
 1. **Sem escala de espaçamento e tipografia em token.** ~500 paddings/margins/gaps e ~200 `font-size` em px soltos
    nos 16 CSS (ex.: `social.css:533` `font: 500 11px`).

@@ -133,7 +133,7 @@ Um jogo pode ser marcado como **Oculto** na tela de edição. Ele sai da bibliot
 
 ## Página do jogo
 
-Clique em um jogo na biblioteca para abrir a página dele. **← VOLTAR** volta para a biblioteca.
+Clique em um jogo na biblioteca para abrir a página dele. **VOLTAR** volta para a biblioteca.
 
 - **Topo**: a capa, o nome e a linha **ÚLTIMA SESSÃO**, com o dia e o tempo da última vez que você jogou. Se o jogo não está instalado, aparece **NÃO INSTALADO**.
 - **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual, e **ESCOLHER METADADOS**, para trocar as informações do jogo.
@@ -508,6 +508,8 @@ Isso acontece porque o instalador ainda não tem assinatura de editor. Veja [Ins
 
 - A busca roda em segundo plano e pode levar alguns minutos. Acompanhe o rodapé.
 - Se o rodapé mostrar **Conquistas com falha**, a busca terminou com erros em alguns jogos. Os outros jogos foram atualizados. Os detalhes estão nos logs.
+- Se uma loja falhar ao importar, o rodapé mostra o nome dela com um sinal de aviso. Clique nele para tentar de novo.
+- Sem nenhum jogo com conquistas, a aba **Conquistas** tem o botão **Abrir Configurações**, que leva até a busca.
 
 ### As capturas não aparecem
 

@@ -133,7 +133,7 @@ You can mark a game as **Hidden** on the edit screen. It leaves the normal libra
 
 ## Game page
 
-Click a game in the library to open its page. **← BACK** returns to the library.
+Click a game in the library to open its page. **BACK** returns to the library.
 
 - **Top**: the cover, the name, and the **LAST SESSION** line, with the day and time you last played. If the game is not installed, **NOT INSTALLED** appears.
 - **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual. **CHOOSE METADATA** appears too, to change the game's information.
@@ -508,6 +508,8 @@ This happens because the installer does not have a publisher signature yet. See 
 
 - The search runs in the background and can take a few minutes. Follow the footer.
 - If the footer shows **Achievements failed**, the search ended with errors for some games. The other games were updated. The details are in the logs.
+- If a store fails to import, the footer shows its name with a warning sign. Click it to try again.
+- With no games that have achievements, the **Achievements** tab has an **Open Settings** button that takes you to the search.
 
 ### Captures do not show up
 
