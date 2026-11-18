@@ -114,6 +114,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
         presence={pres}
         names={names}
         onVoice={() => setRight({ kind: "voice", id: conv.id })}
+        onGone={() => setRight({ kind: "none" })}
       />
     );
     view = conv.id;

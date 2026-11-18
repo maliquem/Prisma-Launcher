@@ -132,8 +132,14 @@ export const CheckIcon = () => (
     <path d="M3 8.5l3.2 3L13 4.5" />
   </Svg>
 );
-export const PlusIcon = () => (
+/** Mais opções: três pontos. */
+export const MoreIcon = () => (
   <Svg>
+    <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.4" />
+  </Svg>
+);
+export const PlusIcon = ({ size = 14 }: { size?: number | string }) => (
+  <Svg size={size}>
     <path d="M8 3v10M3 8h10" />
   </Svg>
 );

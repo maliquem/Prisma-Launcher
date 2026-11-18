@@ -96,6 +96,8 @@ Com a janela estreita, a barra se ajusta para caber: abaixo de 1520 pixels de la
 
 A janela de Amigos tem uma faixa fina em cima com os mesmos três botões. Fechar ali só esconde a janela; os amigos continuam conectados.
 
+Na conversa com um amigo, o botão **Mais opções** (os três pontos, no canto de cima) tem **Remover amigo** e **Bloquear**. Na conversa de um grupo, ele tem **Sair do grupo**. Todos pedem confirmação antes. Remover guarda a conversa; para voltar, um dos dois manda um pedido novo. Quem foi bloqueado não consegue mais mandar mensagens nem pedidos de amizade.
+
 ### Grade e Detalhe
 
 O seletor **Grade**/**Detalhe** na barra de cima alterna entre dois jeitos de ver os jogos. Você também escolhe o modo em Configurações > Biblioteca.
