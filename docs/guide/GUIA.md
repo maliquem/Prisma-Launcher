@@ -373,21 +373,25 @@ O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e
 | Fechar | Botão leste (no Nintendo, o sul) | Esc |
 | Aba anterior ou próxima | LB e RB | Q e E |
 | Salvar replay | Botão norte | R |
+| Andar pelas opções | Direcional | Setas e Tab |
+| Mover o cursor e clicar | Analógico esquerdo e A | Mouse |
+| Rolar | Analógico direito | Roda do mouse |
 
-As abas dão a volta: depois da última vem a primeira. Clicar fora do overlay também fecha.
+As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de aba; o direcional anda pelas opções da aba aberta. Depois de mexer o analógico esquerdo, o A clica onde o cursor está; ao apertar o direcional, o A volta a escolher a opção destacada. Nas listas, A abre as opções, o direcional escolhe, A confirma e B fecha sem mudar (no teclado: Enter, setas e Esc). Clicar fora do overlay também fecha, e o Alt+Tab para outro programa fecha o overlay sozinho.
 
 ### Abas
 
 - **Principal**: iniciar uma gravação, salvar um replay, criar um convite para compartilhar a tela, ligar ou desligar o medidor, o limite de FPS, o volume do jogo e o dispositivo de saída. Ao lado ficam o tempo da sessão, as conquistas e os amigos online. Gravar, replay, convite, medidor, FPS e som precisam do Prisma.
 - **Social**: os amigos e as conversas.
-- **Prisma**: todas as opções do Prisma para o jogo. Some quando o Prisma está fechado.
+- **Prisma**: as opções do Prisma para o jogo em quatro cartões: **Desempenho** (medidor, limite de FPS, FPS máximo e energia), **Som**, **Imagem e controle** (HDR, Auto HDR, Fullscreenizer, Otimizar e perfil do controle) e **Replay**. A etiqueta **AGORA** marca o que vale com o jogo aberto; **AO ABRIR**, o que vale na próxima vez que o jogo abrir. O FPS máximo muda com o direcional para os lados e só fica ligado com o limite em **Manual**. Some quando o Prisma está fechado.
 - **Conquistas** e **Capturas**: as do jogo.
-- **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. No controle, o direcional e o analógico esquerdo andam pelos links, A abre, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
+- **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. As páginas abrem como no computador. No controle, o analógico esquerdo move o cursor, A clica, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
 
 ### Steam e Game Bar
 
 - O overlay da Steam também usa o botão Guia. Se a Steam estiver fechada quando você abre o jogo pelo launcher, ele desliga o overlay da Steam só para aquele jogo e o religa quando a Steam fechar. Se você abrir o mesmo jogo pela própria Steam antes disso, o overlay dela continua desligado.
 - Com a Steam já aberta, o launcher não mexe nela: na primeira vez, uma faixa explica como desligar o overlay da Steam só naquele jogo, em **Propriedades do jogo > Geral**.
+- Para desligar na hora, feche o jogo e, com o overlay do launcher ligado, use **Reiniciar a Steam e desligar** na página do jogo. O botão pede confirmação, porque fecha a Steam e para os downloads em andamento; depois desliga o overlay da Steam naquele jogo e abre a Steam de novo. Com o jogo aberto, ele recusa. O overlay da Steam volta na próxima vez que a Steam fechar.
 - No Xbox, se a Game Bar abrir junto, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.
 
 ## Configurações e chaves de API

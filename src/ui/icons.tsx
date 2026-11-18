@@ -80,14 +80,14 @@ export const ChevronIcon = () => (
   </Svg>
 );
 
-export const ChevronRightIcon = ({ size = 10 }: { size?: number | string }) => (
+export const ChevronRightIcon = ({ size = 14 }: { size?: number | string }) => (
   <Svg size={size}>
-    <path d="M6 4l4 4-4 4" />
+    <path d="M6 3.5L10.5 8 6 12.5" />
   </Svg>
 );
-export const ChevronLeftIcon = ({ size = 10 }: { size?: number | string }) => (
+export const ChevronLeftIcon = ({ size = 14 }: { size?: number | string }) => (
   <Svg size={size}>
-    <path d="M10 4l-4 4 4 4" />
+    <path d="M10 3.5L5.5 8l4.5 4.5" />
   </Svg>
 );
 export const ArrowLeftIcon = () => (
@@ -100,12 +100,6 @@ export const PlayIcon = () => (
     <path d="M5 3.5v9l7-4.5z" fill="currentColor" />
   </Svg>
 );
-export const RefreshIcon = () => (
-  <Svg>
-    <path d="M13 8a5 5 0 1 1-1.5-3.5M13 3v3h-3" />
-  </Svg>
-);
-
 export const CloseIcon = () => (
   <Svg size={12}>
     <path d="M4 4l8 8M12 4l-8 8" />
@@ -132,6 +126,16 @@ export const InfoIcon = () => (
   <Svg>
     <circle cx="8" cy="8" r="6" />
     <path d="M8 7.5v3.5M8 5v.1" />
+  </Svg>
+);
+export const ReloadIcon = () => (
+  <Svg>
+    <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" />
+  </Svg>
+);
+export const ArrowRightIcon = () => (
+  <Svg>
+    <path d="M2.5 8h11M9.5 4l4 4-4 4" />
   </Svg>
 );
 

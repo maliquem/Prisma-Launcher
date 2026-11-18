@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { overlayBrowser, overlayBrowserClose, overlayBrowserGo } from "../data/overlay";
+import Button from "../ui/Button";
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ReloadIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
 import { FAVORITES, favoriteUrl } from "./favorites";
 
@@ -47,15 +49,15 @@ export function BrowserPanel({ game }: { game: string | null }) {
           void go();
         }}
       >
-        <button type="button" className="ov-nb" aria-label={t("overlay.back")} disabled={!open} onClick={() => nav("back")}>
-          ‹
-        </button>
-        <button type="button" className="ov-nb" aria-label={t("overlay.forward")} disabled={!open} onClick={() => nav("forward")}>
-          ›
-        </button>
-        <button type="button" className="ov-nb" aria-label={t("overlay.reload")} disabled={!open} onClick={() => nav("reload")}>
-          ↻
-        </button>
+        <Button className="ov-nb" aria-label={t("overlay.back")} disabled={!open} onClick={() => nav("back")}>
+          <ChevronLeftIcon />
+        </Button>
+        <Button className="ov-nb" aria-label={t("overlay.forward")} disabled={!open} onClick={() => nav("forward")}>
+          <ChevronRightIcon />
+        </Button>
+        <Button className="ov-nb" aria-label={t("overlay.reload")} disabled={!open} onClick={() => nav("reload")}>
+          <ReloadIcon />
+        </Button>
         <input
           type="text"
           inputMode="url"
@@ -65,15 +67,14 @@ export function BrowserPanel({ game }: { game: string | null }) {
           aria-label={t("overlay.address")}
           onChange={(e) => setUrl(e.target.value)}
         />
-        <button type="submit" className="ov-nb" aria-label={t("overlay.go")}>
-          →
-        </button>
+        <Button type="submit" className="ov-nb" aria-label={t("overlay.go")}>
+          <ArrowRightIcon />
+        </Button>
       </form>
       <div className="ov-quick" role="toolbar" aria-label={t("overlay.favorites")}>
         {FAVORITES.map((f) => (
-          <button
+          <Button
             key={f.name}
-            type="button"
             className="ov-pill"
             title={game ? t("overlay.favoriteSearch", { site: f.name, game }) : f.name}
             onClick={() => {
@@ -83,7 +84,7 @@ export function BrowserPanel({ game }: { game: string | null }) {
             }}
           >
             {f.name}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="ov-page" ref={frame}>

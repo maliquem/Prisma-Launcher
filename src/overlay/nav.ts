@@ -1,5 +1,5 @@
 import { pickNext, type Box } from "../tv/focus/engine";
-import type { Dir } from "../tv/input/pad";
+import type { Action, Dir } from "../tv/input/pad";
 
 /** Abas do overlay, na ordem pedida; a do Prisma some sem o Prisma. */
 export const TABS = ["home", "social", "prisma", "achievements", "captures", "browser"] as const;
@@ -33,12 +33,21 @@ export function nextFocus(from: HTMLElement, all: HTMLElement[], dir: Dir): HTML
   return i === null ? null : others[i];
 }
 
-/** Controles que o direcional ajusta em vez de sair deles: deslizante e lista. */
-export const adjustable = (el: Element | null): el is HTMLInputElement | HTMLSelectElement =>
-  el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && el.type === "range");
+/** Lista aberta do overlay (`PadSelect`): enquanto houver, as ações do controle vão para ela. */
+export const overlayMenu: { act: ((a: Action) => void) | null } = { act: null };
 
-/** Muda o valor como a pessoa mudaria (o React vê o evento). */
-export function nudge(el: HTMLInputElement | HTMLSelectElement, d: 1 | -1) {
+/** Controles que o direcional ajusta em vez de sair deles: deslizante, lista e `data-adjust`. */
+export const adjustable = (el: Element | null): el is HTMLElement =>
+  el instanceof HTMLSelectElement ||
+  (el instanceof HTMLInputElement && el.type === "range") ||
+  (el instanceof HTMLElement && el.dataset.adjust !== undefined);
+
+/** Muda o valor como a pessoa mudaria (o React vê o evento). `data-adjust` recebe o evento `adjust`. */
+export function nudge(el: HTMLElement, d: 1 | -1) {
+  if (!(el instanceof HTMLSelectElement || el instanceof HTMLInputElement)) {
+    el.dispatchEvent(new CustomEvent("adjust", { detail: d }));
+    return;
+  }
   if (el instanceof HTMLSelectElement) {
     const n = el.options.length;
     if (!n) return;

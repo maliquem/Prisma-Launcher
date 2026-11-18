@@ -29,7 +29,7 @@ import ViewSwap from "../../../ui/ViewSwap";
 import { useToast } from "../../../ui/Toast";
 import { EmuLogo, ProfileSelect, profileLabel } from "../../emulators/parts";
 import "./emulators.css";
-import { CloseIcon, ChevronRightIcon, RefreshIcon } from "../../../ui/icons";
+import { CloseIcon, ChevronRightIcon, ReloadIcon } from "../../../ui/icons";
 import { useConfirm } from "../../edit/ConfirmDialog";
 import LoadError from "../../../ui/LoadError";
 
@@ -813,7 +813,7 @@ function FoldersTab() {
                       f.id !== null && scan.mutate([f.id], { onError: fail })
                     }
                   >
-                    <RefreshIcon />
+                    <ReloadIcon />
                   </Button>
                   <Button
                     variant="outline"

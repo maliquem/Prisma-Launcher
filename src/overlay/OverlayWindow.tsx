@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../data/api";
 import { assetUrl } from "../data/assets";
@@ -11,6 +12,7 @@ import {
   overlayClose,
   useOverlayEvents,
   useOverlayPad,
+  useOverlayStick,
   type OverlayOpen,
 } from "../data/overlay";
 import { useAchievements, useGame, usePrisma } from "../data/queries";
@@ -18,15 +20,16 @@ import { useAppearance } from "../data/settings";
 import { useSocial } from "../data/social/useSocial";
 import { FilteredAchievements } from "../desktop/game/AchievementsList";
 import CapturesSection from "../desktop/game/CapturesSection";
-import PrismaBar from "../desktop/game/PrismaBar";
 import FriendsPage from "../desktop/friends/FriendsPage";
 import { PadKindProvider } from "../tv/input/useInput";
 import type { Action } from "../tv/input/pad";
 import { Glyph } from "../tv/ui/Glyph";
+import Button from "../ui/Button";
 import { ToastProvider, useToast } from "../ui/Toast";
 import { BrowserPanel } from "./BrowserPanel";
 import { HomePanel } from "./HomePanel";
-import { adjustable, focusables, nextFocus, nudge, tabsFor, wrapTab, type Tab } from "./nav";
+import { adjustable, focusables, nextFocus, nudge, overlayMenu, tabsFor, wrapTab, type Tab } from "./nav";
+import { PrismaPanel } from "./PrismaPanel";
 import { useOverlayInput } from "./useOverlayInput";
 import "../desktop/game/game.css";
 import "../tv/tv.css";
@@ -43,7 +46,10 @@ export function OverlayWindow() {
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <Shell />
+        {/* Amigos, Conquistas e Capturas animam pelo motion/react: o reduced motion vale para elas também. */}
+        <MotionConfig reducedMotion="user">
+          <Shell />
+        </MotionConfig>
       </ToastProvider>
     </QueryClientProvider>
   );
@@ -77,6 +83,7 @@ function Shell() {
   const closing = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const foc = useRef<HTMLElement | null>(null);
+  const stick = useRef(false);
   const k = useStageScale();
 
   const prismaOn = !!usePrisma().data?.connected;
@@ -90,6 +97,7 @@ function Shell() {
     (o) => {
       closing.current = false;
       setCur(o);
+      stick.current = false;
       setStamp(Date.now());
       setTab("home");
       setFoc(null);
@@ -99,10 +107,14 @@ function Shell() {
     },
     () => close(),
   );
-  // O controle no navegador pediu para voltar: LB/RB trocam de aba, o resto devolve o foco às abas.
+  // O controle no navegador pediu para voltar: LB/RB trocam de aba.
   useOverlayPad((a) => {
-    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1), true);
-    setFoc(tabEl(tab));
+    if (a === "prev" || a === "next") pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1));
+  });
+  // Com o cursor do analógico apontando, o A é um clique (o launcher manda), não o foco.
+  useOverlayStick((on) => {
+    stick.current = on;
+    if (on) setFoc(null);
   });
 
   // Faixa do overlay da Steam: uma vez por jogo da Steam.
@@ -145,33 +157,34 @@ function Shell() {
   }
   const tabEl = (id: Tab) => stage.current?.querySelector<HTMLElement>(`[data-tab="${id}"]`) ?? null;
 
-  function pickTab(next: Tab, focusIt: boolean) {
+  function pickTab(next: Tab) {
     setDx(tabs.indexOf(next) >= tabs.indexOf(tab) ? 40 : -40);
     setTab(next);
-    if (focusIt) setFoc(tabEl(next));
   }
 
   function onAction(a: Action) {
     if (!open || closing.current) return;
+    if (overlayMenu.act) return overlayMenu.act(a);
     if (a === "back") return close();
-    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1), mode === "pad");
+    if (a === "prev" || a === "next") return pickTab(wrapTab(tabs, tab, a === "next" ? 1 : -1));
     if (a === "filters") return void (prismaOn && saveReplay());
     if (a !== "confirm" && a !== "up" && a !== "down" && a !== "left" && a !== "right") return;
+    if (a === "confirm" && stick.current) return;
     const root = stage.current;
     if (!root) return;
-    const all = focusables(root);
+    // As abas só trocam com LB/RB: o direcional nunca para nelas.
+    const all = focusables(root).filter((el) => !el.dataset.tab);
     const now = foc.current && foc.current.isConnected && all.includes(foc.current) ? foc.current : null;
-    // O primeiro toque só mostra onde o foco está.
-    if (!now) return setFoc(tabEl(tab) ?? all[0] ?? null);
+    // O primeiro toque só mostra onde o foco está: o primeiro item do painel.
+    if (!now) {
+      const panel = root.querySelector(".ov-panel");
+      return setFoc((panel && focusables(panel)[0]) ?? all[0] ?? null);
+    }
     if (a === "confirm") return adjustable(now) && now instanceof HTMLSelectElement ? nudge(now, 1) : now.click();
     const side = a === "left" || a === "right";
     if (side && adjustable(now)) return nudge(now, a === "right" ? 1 : -1);
-    const nowTab = now.dataset.tab as Tab | undefined;
-    if (side && nowTab) return pickTab(wrapTab(tabs, nowTab, a === "right" ? 1 : -1), true);
     const next = nextFocus(now, all, a);
-    if (!next) return;
-    setFoc(next);
-    if (next.dataset.tab) pickTab(next.dataset.tab as Tab, false);
+    if (next) setFoc(next);
   }
 
   const { mode, kind } = useOverlayInput(cur !== null, onAction);
@@ -206,7 +219,7 @@ function Shell() {
                 REC
               </div>
             )}
-            <button type="button" className="ov-pill" onClick={close}>
+            <Button className="ov-pill" onClick={close}>
               <span className="only-kb">
                 <kbd>Esc</kbd>
               </span>
@@ -214,7 +227,7 @@ function Shell() {
                 <Glyph action="back" />
               </span>
               {t("common.close")}
-            </button>
+            </Button>
           </header>
 
           <nav className="ov-tabs ov-in" style={{ ["--i" as string]: 1 }} aria-label={t("overlay.tabs")}>
@@ -227,17 +240,16 @@ function Shell() {
             <div className="ov-tabrow" role="tablist">
               <span className="ov-tabpill" ref={pill} aria-hidden />
               {tabs.map((id) => (
-                <button
+                <Button
                   key={id}
-                  type="button"
                   role="tab"
                   className="ov-tab"
                   data-tab={id}
                   aria-selected={tab === id}
-                  onClick={() => pickTab(id, false)}
+                  onClick={() => pickTab(id)}
                 >
                   {tabLabel(id)}
-                </button>
+                </Button>
               ))}
             </div>
             <span className="only-pad">
@@ -272,9 +284,7 @@ function Shell() {
                   </div>
                 )}
                 {tab === "prisma" && (
-                  <div className="ov-host">
-                    <PrismaBar gameId={gameId} layout="panel" />
-                  </div>
+                  <PrismaPanel gameId={gameId} />
                 )}
                 {tab === "achievements" && (
                   <div className="ov-card ov-host">
@@ -298,9 +308,9 @@ function Shell() {
           {banner && (
             <div className="ov-banner" role="status">
               <p>{t("overlay.steamBanner")}</p>
-              <button type="button" className="ov-pill" onClick={() => setBanner(false)}>
+              <Button className="ov-pill" onClick={() => setBanner(false)}>
                 {t("common.close")}
-              </button>
+              </Button>
             </div>
           )}
 

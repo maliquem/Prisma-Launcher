@@ -8,11 +8,13 @@ import { useAchievements, usePrisma, usePrismaOptions } from "../data/queries";
 import { useFriends, usePresence, useSocialStatus } from "../data/social/queries";
 import type { FpsLimit, GameOption, PrismaSet } from "../data/types";
 import InvitePanel from "../desktop/game/InvitePanel";
-import { MeterIcon, ReplayIcon, ShareIcon, SoundIcon } from "../ui/icons";
+import Button from "../ui/Button";
+import { MeterIcon, PrismaMark, ReplayIcon, ShareIcon, SoundIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
 import { clock } from "./nav";
+import { PadSelect } from "./PadSelect";
 
-const FPS_STEPS = [30, 60, 90, 120, 144, 165, 240];
+export const FPS_STEPS = [30, 60, 90, 120, 144, 165, 240];
 
 const fpsValue = (f: FpsLimit) => (typeof f === "string" ? f : String(f.manual));
 const fpsParse = (v: string): FpsLimit => (v === "off" || v === "auto" ? v : { manual: Number(v) });
@@ -102,8 +104,7 @@ export function HomePanel({
     <div className="ov-home">
       {connected ? (
         <>
-          <button
-            type="button"
+          <Button
             className={`ov-tile rec${rec.since ? " on" : ""}`}
             disabled={!has("capture.record_screen")}
             onClick={() => void record()}
@@ -118,9 +119,8 @@ export function HomePanel({
               <h3>{t(rec.since ? "prisma.recordStop" : "prisma.recordStart")}</h3>
               <p>{t("overlay.recordHint")}</p>
             </span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             className="ov-tile rep"
             disabled={!has("save_replay")}
             onClick={onSaveReplay}
@@ -133,7 +133,7 @@ export function HomePanel({
               <h3>{t("prisma.saveReplay")}</h3>
               <p>{g?.replay.on ? t("overlay.replayLast", { secs: g.replay.secs }) : t("overlay.replayOff")}</p>
             </span>
-          </button>
+          </Button>
           {inviting ? (
             <div className="ov-tile inv ov-inv" role="group" aria-label={t("overlay.invite")}>
               <span className="ic" aria-hidden>
@@ -142,8 +142,7 @@ export function HomePanel({
               <InvitePanel />
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
               className="ov-tile inv"
               disabled={!has("share_invite")}
               onClick={() => setInviting(true)}
@@ -155,7 +154,7 @@ export function HomePanel({
                 <h3>{t("overlay.invite")}</h3>
                 <p>{t("overlay.inviteHint")}</p>
               </span>
-            </button>
+            </Button>
           )}
           <div className="ov-ctl">
             <section className="ov-card" aria-label={t("prisma.meter")}>
@@ -165,8 +164,7 @@ export function HomePanel({
               {gameNote && <p className="ov-note">{gameNote}</p>}
               <div className="ov-row">
                 <span className="ov-rl">{t("overlay.meter")}</span>
-                <button
-                  type="button"
+                <Button
                   role="switch"
                   className="ov-sw"
                   aria-label={t("overlay.meter")}
@@ -175,24 +173,17 @@ export function HomePanel({
                   onClick={() => g && void game({ meter: g.meter === "off" ? "compact" : "off" })}
                 />
               </div>
-              <div className="ov-row">
-                <label htmlFor="ov-fps">{t("prisma.fpsLimit")}</label>
-                <select
-                  id="ov-fps"
-                  className="ov-select"
-                  value={fps}
-                  disabled={!g || !has("meter.fps_limit")}
-                  onChange={(e) => void game({ fps_limit: fpsParse(e.target.value) })}
-                >
-                  <option value="off">{t("prisma.off")}</option>
-                  <option value="auto">{t("prisma.fpsAuto")}</option>
-                  {fpsOpts.map((v) => (
-                    <option key={v} value={v}>
-                      {v} FPS
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <PadSelect
+                label={t("prisma.fpsLimit")}
+                value={fps}
+                disabled={!g || !has("meter.fps_limit")}
+                options={[
+                  { value: "off", label: t("prisma.off") },
+                  { value: "auto", label: t("prisma.fpsAuto") },
+                  ...fpsOpts.map((v) => ({ value: v, label: `${v} FPS` })),
+                ]}
+                onChange={(v) => void game({ fps_limit: fpsParse(v) })}
+              />
             </section>
             <section className="ov-card" aria-label={t("prisma.sound")}>
               <h3 className="ov-lbl">
@@ -200,8 +191,7 @@ export function HomePanel({
               </h3>
               <div className="ov-row">
                 <div className="ov-vol">
-                  <button
-                    type="button"
+                  <Button
                     className="ov-mute"
                     aria-pressed={muted}
                     aria-label={t("overlay.mute")}
@@ -212,7 +202,7 @@ export function HomePanel({
                       <path d="M4 9h4l5-4v14l-5-4H4z" />
                       {muted ? <path d="M17 9l5 6M22 9l-5 6" /> : <path d="M17 8a5 5 0 0 1 0 8" />}
                     </svg>
-                  </button>
+                  </Button>
                   <input
                     type="range"
                     className="ov-range"
@@ -229,9 +219,8 @@ export function HomePanel({
               </div>
               <div className="ov-devs" role="radiogroup" aria-label={t("prisma.output")}>
                 {(g?.audioOut ?? []).map((d) => (
-                  <button
+                  <Button
                     key={d.id}
-                    type="button"
                     role="radio"
                     className="ov-dev"
                     aria-checked={g?.audioOutId === d.id}
@@ -240,7 +229,7 @@ export function HomePanel({
                   >
                     <span className="rd" aria-hidden />
                     {d.name}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </section>
@@ -248,7 +237,7 @@ export function HomePanel({
         </>
       ) : (
         <section className="ov-card ov-noprisma">
-          <span aria-hidden>◆</span>
+          <PrismaMark />
           <div>
             <h3>{t("overlay.noPrisma")}</h3>
             <p>{t("overlay.noPrismaHint")}</p>

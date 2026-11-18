@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getSetting, setSetting } from "./api";
+import { isCommandError } from "./errors";
 
 /** Overlay dentro do jogo (Plano 11). */
 
@@ -48,6 +49,22 @@ export async function markOnce(key: string, gameId: number): Promise<boolean> {
   return false;
 }
 
+/** Por que o reinício da Steam foi recusado (a mensagem certa para cada caso). */
+export type SteamRestartFail = "game_running" | "steam_still_open" | "steam_not_found";
+
+/** Fecha a Steam, desliga o overlay dela no jogo e abre a Steam de novo. `null` quando deu certo. */
+export async function steamRestartOverlayOff(id: number): Promise<SteamRestartFail | null> {
+  try {
+    await invoke<void>("steam_restart_overlay_off", { id });
+    return null;
+  } catch (e) {
+    const m = isCommandError(e) ? String(e.params.message ?? "") : "";
+    const why = (["game_running", "steam_still_open", "steam_not_found"] as const).find((k) => m.includes(k));
+    if (why) return why;
+    throw e;
+  }
+}
+
 export const graphicsApi = (id: number) => invoke<string | null>("game_graphics_api", { id });
 export const overlayCurrent = () => invoke<OverlayOpen | null>("overlay_current");
 export const overlayClose = () => invoke<void>("overlay_close");
@@ -74,14 +91,23 @@ export function useOverlayEvents(onOpen: (o: OverlayOpen) => void, onClose: () =
   }, []);
 }
 
-/** A página do navegador devolveu o controle ao overlay (`prev`, `next`, `back` ou `overlay`). */
+/** LB/RB apertados com o navegador em foco (`prev` ou `next`): o launcher devolve o foco ao overlay. */
 export function useOverlayPad(onPad: (action: string) => void) {
-  const cb = useRef(onPad);
-  cb.current = onPad;
+  useEvent("overlay-pad", onPad);
+}
+
+/** Quem aponta no overlay: `true` o cursor do analógico (o A clica nele), `false` o foco do direcional. */
+export function useOverlayStick(onStick: (on: boolean) => void) {
+  useEvent("overlay-stick", onStick);
+}
+
+function useEvent<T>(name: string, on: (payload: T) => void) {
+  const cb = useRef(on);
+  cb.current = on;
   useEffect(() => {
-    const off = listen<string>("overlay-pad", (e) => cb.current(e.payload)).catch(() => undefined);
+    const off = listen<T>(name, (e) => cb.current(e.payload)).catch(() => undefined);
     return () => void off.then((f) => f?.()).catch(() => undefined);
-  }, []);
+  }, [name]);
 }
 
 /** Na janela principal: o overlay não abriu porque o jogo estava em tela cheia exclusiva. */

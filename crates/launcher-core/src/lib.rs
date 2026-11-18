@@ -290,6 +290,8 @@ pub struct Core {
     downloads_dir: PathBuf,
     /// Diário do overlay da Steam desligado pelo launcher (Plano 11), ao lado de `downloads`.
     steam_journal: PathBuf,
+    /// Reiniciando a Steam para desligar o overlay dela: a devolução automática espera.
+    steam_restarting: std::sync::atomic::AtomicBool,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
@@ -710,6 +712,7 @@ impl Core {
             epic_dir,
             downloads_dir,
             steam_journal,
+            steam_restarting: Default::default(),
             prisma,
             achievement_sources,
             media,
@@ -1933,12 +1936,58 @@ impl Core {
         if game.source != SourceId::Steam || !overlay::is_on(&self.db, game.id) || self.steam_running() {
             return;
         }
-        let Some(root) = steam_root(self.registry.as_ref()) else { return };
-        let Some(account) = active_account(&root) else { return };
-        let file = root.join("userdata").join(account.to_string()).join("config").join("localconfig.vdf");
-        if let Err(e) = overlay::steam_overlay::disable(&file, &game.source_id, &self.steam_journal) {
+        if let Err(e) = self.steam_overlay_write(game) {
             tracing::warn!(game = game.id, erro = %e, "overlay da Steam: não desligou");
         }
+    }
+
+    fn steam_overlay_write(&self, game: &Game) -> Result<(), CoreError> {
+        let missing = || CoreError::InvalidArgument("steam_not_found".into());
+        let root = steam_root(self.registry.as_ref()).ok_or_else(missing)?;
+        let account = active_account(&root).ok_or_else(missing)?;
+        let file = root.join("userdata").join(account.to_string()).join("config").join("localconfig.vdf");
+        overlay::steam_overlay::disable(&file, &game.source_id, &self.steam_journal).map_err(CoreError::Io)?;
+        Ok(())
+    }
+
+    /// Botão da página do jogo (Plano 11): fecha a Steam, desliga o overlay dela neste jogo e abre
+    /// a Steam de novo. Derruba downloads em curso (a pessoa é avisada antes). Recusa com o jogo
+    /// aberto: fechar a Steam fecharia o jogo junto. Demora até a Steam fechar: fora da janela.
+    pub fn steam_restart_overlay_off(&self, game_id: i64) -> Result<(), CoreError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let game = self.game(game_id)?;
+        if game.source != SourceId::Steam {
+            return Err(CoreError::InvalidArgument("not_steam".into()));
+        }
+        if self.running_games().iter().any(|g| g.0 == game_id) {
+            return Err(CoreError::InvalidArgument("game_running".into()));
+        }
+        let root = steam_root(self.registry.as_ref())
+            .ok_or_else(|| CoreError::InvalidArgument("steam_not_found".into()))?;
+        let exe = root.join("steam.exe");
+        self.steam_restarting.store(true, SeqCst);
+        let r = (|| {
+            if self.steam_running() {
+                self.shell.spawn(&exe, &["-shutdown".into()], None).map_err(CoreError::Io)?;
+                // A Steam grava o localconfig ao sair: só depois dá para mexer nele.
+                let t = std::time::Instant::now();
+                while self.steam_running() {
+                    if t.elapsed() > std::time::Duration::from_secs(60) {
+                        return Err(CoreError::InvalidArgument("steam_still_open".into()));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+                // Os processos auxiliares terminam de gravar logo depois do steam.exe.
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            self.steam_overlay_write(&game)?;
+            self.shell.spawn(&exe, &[], None).map_err(CoreError::Io)
+        })();
+        // Deu certo: a devolução espera a Steam reaberta aparecer (`restore_steam_overlay` solta).
+        if r.is_err() {
+            self.steam_restarting.store(false, SeqCst);
+        }
+        r
     }
 
     fn steam_running(&self) -> bool {
@@ -1949,7 +1998,16 @@ impl Core {
 
     /// Devolve o overlay da Steam desligado pelo launcher, se há algo anotado e a Steam está fechada.
     pub fn restore_steam_overlay(&self) {
-        if !overlay::steam_overlay::pending(&self.steam_journal) || self.steam_running() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let running = self.steam_running();
+        if self.steam_restarting.load(SeqCst) {
+            // Reiniciando: só a Steam de volta encerra a espera; com ela aberta, nada a devolver.
+            if running {
+                self.steam_restarting.store(false, SeqCst);
+            }
+            return;
+        }
+        if !overlay::steam_overlay::pending(&self.steam_journal) || running {
             return;
         }
         match overlay::steam_overlay::restore(&self.steam_journal) {

@@ -117,7 +117,10 @@ Decisão:
 4. Consequência a aceitar: no caso 1, se a pessoa abrir o mesmo jogo pela Steam antes de fechar a Steam, o overlay
    da Steam continua desligado nesse intervalo. O manual diz isso.
 
-Alternativa descartada: fechar e reabrir a Steam para valer na hora. Derruba downloads e outros jogos.
+Fechar e reabrir a Steam para valer na hora: botão **Reiniciar a Steam e desligar** na página do jogo (desktop e
+TV), com confirmação porque derruba downloads. Recusa com o jogo aberto (fechar a Steam mataria o jogo). Fecha a
+Steam com `steam.exe -shutdown`, espera até 60 s, grava o arquivo com o diário e reabre a Steam; a devolução
+espera a Steam reaberta e vale quando ela fechar de novo.
 
 ## 7. Conteúdo
 
@@ -176,10 +179,24 @@ Fullscreenizer, DX9, o toque no Guia e o atalho, o overlay da Steam (e o caso 4 
 - **DirectX 9:** só um aviso, não bloqueia: jogar no modo janela e maximizar com o Fullscreenizer.
 - **Favoritos do navegador:** PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com,
   abrindo a busca pelo nome do jogo.
-- **Controle no navegador:** um script posto em toda página (`overlay_pad.js`) lê o Gamepad API e anda pelos links;
-  para voltar ao overlay (LB/RB, ou B sem histórico) a página abre `pad.prisma-overlay.invalid`, que o launcher
-  intercepta sem navegar.
+- **Analógicos como mouse (rodada 3):** com o overlay aberto, `launcher_core::sys::pad_mouse` lê o estado que o
+  laço do XInput e os controles da Sony publicam: o analógico esquerdo move o cursor real (`SendInput`), o direito
+  rola, e o A clica enquanto o cursor é quem aponta (até o direcional ser apertado; o overlay sabe pelo evento
+  `overlay-stick`). No overlay os analógicos não andam mais pelo foco, e as abas só trocam com LB/RB.
+- **Navegador no modo desktop (rodada 3):** sem script nas páginas (o `overlay_pad.js` saiu). Com o navegador em
+  foco, LB/RB chegam ao overlay pelo `pad_mouse` (evento `overlay-pad`) e o B volta uma página.
+- **Alt-Tab (rodada 3):** se o foco sai do overlay e do navegador para outro programa, o overlay some sem animar e
+  sem devolver o foco ao jogo.
+- **Ponte do Prisma (rodada 3):** as opções chegam ao Prisma pelo `set_option` com o exe e o pid do jogo; medidor,
+  limite e valor de FPS e Fullscreenizer valem com o jogo aberto.
 - **Teclado:** setas, Tab e Enter ficam nativos; o overlay trata só Esc, Q/E e R (e nada enquanto se digita).
 - **Medidor:** a chave da Principal usa `meter.on_launch` (desligado ↔ compacto).
 - **Tempos de animação:** os do mock, como variáveis `--ov-*` no `overlay.css` (regra dos tokens de movimento).
-
+- **Aba Prisma (rodada 3):** `PrismaPanel` com quatro cartões do mock aprovado (Desempenho, Som, Imagem e controle,
+  Replay), uma opção por linha e etiquetas AGORA / AO ABRIR. O modo `panel` da `PrismaBar` saiu. Ficaram de fora o
+  equalizador (o Prisma não tem a opção), e o convite e a gravação, que já estão na Principal.
+- **Listas do controle (rodada 3):** `PadSelect` no lugar dos `<select>` do overlay. Aberta, ela recebe as ações antes
+  do overlay (`overlayMenu` em `nav.ts`): cima/baixo andam, A confirma, B, LB e RB fecham. Abre para cima quando não
+  cabe embaixo do painel. O FPS máximo é um `‹ n ›` com `data-adjust` (o `nudge` manda o evento `adjust`) e vale após 400 ms.
+- Steam: botão Reiniciar a Steam e desligar na página do jogo, com confirmação em dois toques; o núcleo recusa com
+  o jogo aberto e a devolução do overlay da Steam espera ela reabrir e fechar de novo.

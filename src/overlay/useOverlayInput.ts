@@ -37,7 +37,8 @@ export function useOverlayInput(active: boolean, onAction: (a: Action) => void) 
         const k = padKind(p.id);
         let r = reps.get(p.index);
         if (!r) reps.set(p.index, (r = new Repeater()));
-        const fired = r.step(padActions(k, p.buttons, p.axes), now);
+        // Analógicos não andam pelo overlay: o esquerdo é o cursor e o direito a rolagem (`pad_mouse`).
+        const fired = r.step(padActions(k, p.buttons, []), now);
         if (!primed || !fired.length) continue;
         setKind(k);
         setMode("pad");

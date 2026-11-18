@@ -2444,3 +2444,39 @@ fn emulator_action_tracking_is_honored() {
     assert_eq!(track(Some(&action(Tracking::Process, ""))), launch::Track::ExeName("duck.exe".into()));
     assert_eq!(track(Some(&action(Tracking::Folder, "D:/Jogos"))), launch::Track::Folder(PathBuf::from("D:/Jogos")));
 }
+
+#[test]
+fn steam_restart_turns_its_overlay_off_and_waits_to_restore() {
+    let c = cap_fixture();
+    let id = add_game(&c.f, "10", "C:/G/ten");
+    let cfg = c.steam.join("userdata").join("10").join("config");
+    std::fs::create_dir_all(&cfg).unwrap();
+    let vdf = "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"10\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"LastPlayed\"\t\t\"1\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
+    std::fs::write(cfg.join("localconfig.vdf"), vdf).unwrap();
+
+    // Steam fechada: desliga e abre a Steam (sem -shutdown).
+    c.f.core.steam_restart_overlay_off(id).unwrap();
+    let text = std::fs::read_to_string(cfg.join("localconfig.vdf")).unwrap();
+    assert!(text.contains("\"OverlayAppEnable\"\t\t\"0\""));
+    let calls = c.f.shell.calls();
+    assert!(matches!(&calls[..], [ShellCall::Spawn { exe, args, .. }] if exe.ends_with("steam.exe") && args.is_empty()));
+
+    // Enquanto a Steam não volta, a devolução espera; com ela de volta e depois fechada, devolve.
+    c.f.core.tick();
+    assert!(std::fs::read_to_string(cfg.join("localconfig.vdf")).unwrap().contains("\"0\""));
+    c.f.procs.set(vec![(1, PathBuf::from(r"C:\Steam\steam.exe"))]);
+    c.f.core.tick();
+    c.f.procs.set(vec![]);
+    c.f.core.tick();
+    assert_eq!(std::fs::read_to_string(cfg.join("localconfig.vdf")).unwrap(), vdf);
+}
+
+#[test]
+fn steam_restart_refuses_other_stores() {
+    let f = fixture();
+    let exe = f.dir.path().join("x.exe");
+    std::fs::write(&exe, b"x").unwrap();
+    let id = f.core.add_manual_game(&exe, None).unwrap();
+    assert_eq!(code(f.core.steam_restart_overlay_off(id)), "invalid_argument");
+    assert!(f.shell.calls().is_empty());
+}

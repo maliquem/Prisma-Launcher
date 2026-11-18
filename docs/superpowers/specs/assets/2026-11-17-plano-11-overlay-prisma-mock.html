@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlay · aba Prisma</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@200;300;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#0c131b; --tx:#e6eaf0; --tx2:#aeb8c5; --mu:#748194;
+  --ac:#ff5a1f; --ac2:#2fb8a6; --ac3:#f2c14e;
+  --eso:cubic-bezier(0.22,1,0.36,1); --esi:cubic-bezier(0.55,0,0.85,0.4);
+  --ui:"Inter",system-ui,sans-serif; --dis:"Sora",var(--ui); --mono:"JetBrains Mono",ui-monospace,monospace;
+  --glass:rgba(16,24,34,.66); --glass2:rgba(26,37,50,.86); --edge:rgba(255,255,255,.07);
+  --glow:0 0 0 1px rgba(255,255,255,.16),0 18px 44px -18px rgba(0,0,0,.9),0 0 32px -6px rgba(47,184,166,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05080c;color:var(--tx);font-family:var(--ui);overflow:hidden}
+.view{position:fixed;inset:0;display:grid;place-items:center}
+.stage{position:relative;width:1920px;height:1080px;transform-origin:center;transform:scale(var(--k,.5));overflow:hidden;border-radius:12px;
+  background:radial-gradient(1200px 700px at 30% 20%,#1d3a4a 0%,transparent 60%),radial-gradient(900px 600px at 80% 80%,#3a1d2a 0%,transparent 60%),#0a1118}
+.stage::before{content:"";position:absolute;inset:0;backdrop-filter:blur(28px);background:rgba(6,10,14,.55)}
+.top{position:absolute;left:96px;right:96px;top:56px;height:80px;display:flex;align-items:center}
+.logo{font:300 38px var(--dis);letter-spacing:.02em}
+.logo small{display:block;font:500 12px var(--mono);letter-spacing:.2em;color:var(--mu);margin-top:4px}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:10px;border-radius:999px;padding:10px 18px;background:var(--glass);border:1px solid var(--edge);font:500 16px var(--ui);color:var(--tx)}
+.tabs{position:absolute;left:96px;right:96px;top:160px;height:56px;display:flex;align-items:center;justify-content:center;gap:6px}
+.tab{padding:12px 22px;border-radius:999px;font:500 18px var(--ui);color:var(--tx2)}
+.tab.on{background:#f4efe6;color:#0c131b}
+.gl{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 8px;border-radius:999px;background:rgba(255,255,255,.1);font:600 14px var(--mono);color:#fff}
+.gl.a{background:#3fae5b}.gl.b{background:#d9443c}
+.panel{position:absolute;left:96px;right:96px;top:248px;bottom:110px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);align-content:start;gap:22px}
+.card{background:var(--glass);border:1px solid var(--edge);border-radius:20px;padding:20px 14px 14px;display:flex;flex-direction:column}
+.card.wide{grid-column:1/-1}
+.lbl{margin:0 12px 10px;font:600 13px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mu);display:flex;gap:12px;align-items:center}
+.lbl b{color:var(--ac2);font-weight:500}
+.lbl .r{margin-left:auto;letter-spacing:.04em;text-transform:none;font:400 13px var(--ui)}
+.rows{display:flex;flex-direction:column;gap:4px}
+.card.wide .rows{display:grid;grid-template-columns:repeat(3,1fr);column-gap:22px}
+.row{position:relative;display:flex;align-items:center;gap:16px;min-height:62px;padding:0 14px 0 16px;border-radius:14px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;width:100%;
+  transition:background 150ms,transform 260ms var(--eso),box-shadow 150ms}
+.row:hover{background:rgba(255,255,255,.04)}
+.row .t{flex:1;min-width:0}
+.row .t span{display:block;font:500 18px var(--ui)}
+.row .t small{display:block;font-size:13px;color:var(--mu);margin-top:2px}
+.tag{font:500 11px var(--mono);letter-spacing:.08em;color:var(--ac3);border:1px solid rgba(242,193,78,.35);border-radius:6px;padding:2px 6px;margin-left:8px;vertical-align:2px}
+.tag.live{color:var(--ac2);border-color:rgba(47,184,166,.4)}
+[data-in=pad] .row.foc{background:rgba(255,255,255,.08);transform:scale(1.025);box-shadow:var(--glow);z-index:2}
+/* valor da lista */
+.val{display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 12px 0 16px;border-radius:12px;background:rgba(255,255,255,.06);font:500 16px var(--ui);color:#fff;white-space:nowrap;transition:background 150ms}
+.val svg{width:16px;height:16px;stroke:var(--tx2);fill:none;stroke-width:2.2;transition:transform 260ms var(--eso)}
+.row[aria-expanded=true] .val{background:rgba(47,184,166,.22)}
+.row[aria-expanded=true] .val svg{transform:rotate(180deg)}
+.val.pop{animation:pop 380ms var(--eso)}
+@keyframes pop{40%{transform:scale(1.08)}}
+.sw{position:relative;width:58px;height:32px;border-radius:999px;background:rgba(255,255,255,.12);flex:none;transition:background 250ms}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform 380ms var(--eso)}
+.row[aria-checked=true] .sw{background:var(--ac2)}
+.row[aria-checked=true] .sw::after{transform:translateX(26px)}
+.step{display:inline-flex;align-items:center;gap:12px;font:500 18px var(--mono)}
+.step i{font-style:normal;color:var(--mu);font-size:20px}
+.range{width:190px;height:6px;border-radius:999px;background:rgba(255,255,255,.12);position:relative}
+.range b{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--ac2)}
+.range u{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#fff}
+.num{font:500 16px var(--mono);width:44px;text-align:right;color:var(--tx2)}
+.row.dim{opacity:.4;pointer-events:none}
+/* lista aberta */
+.menu{position:absolute;z-index:20;min-width:280px;padding:8px;border-radius:18px;background:var(--glass2);border:1px solid rgba(255,255,255,.1);
+  box-shadow:0 30px 80px -20px rgba(0,0,0,.95);backdrop-filter:blur(18px);transform-origin:top right;
+  animation:menuIn 200ms var(--eso)}
+.menu.up{transform-origin:bottom right}
+.menu.out{animation:menuOut 130ms var(--esi) forwards}
+@keyframes menuIn{from{opacity:0;transform:translateY(-6px) scale(.96)}}
+@keyframes menuOut{to{opacity:0;transform:translateY(-4px) scale(.97)}}
+.opt{display:flex;align-items:center;gap:12px;height:52px;padding:0 16px;border-radius:12px;font:500 17px var(--ui);color:var(--tx2);cursor:pointer;transition:background 120ms,color 120ms,transform 220ms var(--eso)}
+.opt small{margin-left:auto;font:400 13px var(--ui);color:var(--mu)}
+.opt .ck{width:18px;height:18px;stroke:var(--ac2);fill:none;stroke-width:2.6;opacity:0}
+.opt.cur{color:#fff}
+.opt.cur .ck{opacity:1}
+.opt:hover,.opt.hi{background:rgba(255,255,255,.1);color:#fff}
+[data-in=pad] .opt.hi{transform:scale(1.02);box-shadow:inset 3px 0 0 var(--ac2)}
+.foot{position:absolute;left:96px;right:96px;bottom:40px;height:44px;display:flex;align-items:center;gap:30px;font-size:16px;color:var(--tx2)}
+.foot .h{display:flex;align-items:center;gap:10px}
+.note{font-size:14px;color:var(--mu)}
+/* explicação ao lado do mock, fora do palco */
+.legend{position:fixed;left:16px;bottom:16px;max-width:560px;font:13px/1.5 var(--ui);color:var(--tx2);background:rgba(12,19,27,.9);border:1px solid var(--edge);border-radius:12px;padding:12px 14px}
+.legend b{color:#fff}
+.legend kbd{font:500 12px var(--mono);border:1px solid #273445;border-radius:5px;padding:1px 6px;color:#fff}
+@media (prefers-reduced-motion:reduce){*{animation-duration:1ms!important;transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+<div class="view"><div class="stage" id="stage" data-in="pad">
+  <header class="top">
+    <div class="logo">Ecos do Farol<small>PRISMA LAUNCHER · OVERLAY</small></div>
+    <div class="sp"></div>
+    <span class="pill"><span class="gl b">B</span>Fechar</span>
+  </header>
+  <nav class="tabs">
+    <span class="gl">LB</span>
+    <span class="tab">Principal</span><span class="tab">Social</span><span class="tab on">Prisma</span><span class="tab">Conquistas</span><span class="tab">Capturas</span><span class="tab">Navegador</span>
+    <span class="gl">RB</span>
+  </nav>
+  <main class="panel"><div class="grid" id="grid"></div></main>
+  <footer class="foot">
+    <span class="h"><span class="gl a">A</span>Escolher</span>
+    <span class="h"><span class="gl b">B</span><span id="hintB">Fechar</span></span>
+    <span class="h"><span class="gl">LB</span><span class="gl">RB</span>Abas</span>
+    <span class="sp"></span>
+    <span class="note"><span class="tag">AO ABRIR</span> vale da próxima vez que o jogo abrir · <span class="tag live">AGORA</span> muda o jogo aberto</span>
+  </footer>
+</div></div>
+
+<div class="legend">
+  <b>Mock da aba Prisma e da lista no controle.</b> Teclado faz de controle: <kbd>↑↓←→</kbd> direcional, <kbd>Enter</kbd> A, <kbd>Esc</kbd> B. Um controle ligado também funciona. Mouse: clique abre a lista e escolhe.
+  Na lista: A abre, ↑↓ andam, A confirma, B fecha sem mudar.
+</div>
+
+<script>
+const CHEV='<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+const CK='<svg class="ck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const L=(id,label,opts,v,tag,sub)=>({id,kind:'list',label,opts,v,tag,sub});
+const S=(id,label,on,tag,sub)=>({id,kind:'switch',label,on,tag,sub});
+const METER=[['off','Desligado'],['compact','Compacto','FPS e tempo de quadro'],['full','Completo','CPU, GPU, memória e temperaturas']];
+const CARDS=[
+  {n:'01',title:'Desempenho',rows:[
+    L('meter','Medidor',METER,'compact','live'),
+    L('fps','Limite de FPS',[['off','Desligado'],['auto','Automático','Igual à taxa do monitor'],['manual','Manual']],'manual','live'),
+    {id:'fpsVal',kind:'step',label:'FPS máximo',v:120,tag:'live'},
+    L('power','Plano de energia',[['auto','Automático','O Prisma escolhe'],['bal','Equilibrado'],['high','Alto desempenho'],['ult','Desempenho máximo']],'auto','live'),
+  ]},
+  {n:'02',title:'Som',right:'Fones Arctis',rows:[
+    {id:'vol',kind:'range',label:'Volume do jogo',v:72,tag:'live'},
+    L('out','Saída',[['def','Padrão do Windows'],['arc','Fones Arctis'],['tv','TV LG (HDMI)'],['spk','Alto-falantes']],'arc','live'),
+    L('mic','Microfone',[['def','Padrão do Windows'],['arc','Fones Arctis'],['cam','Webcam C920']],'def','live'),
+    L('eq','Equalizador',[['none','Nenhum'],['fps','FPS (passos)'],['voice','Voz'],['bass','Graves']],'none','live'),
+  ]},
+  {n:'03',title:'Imagem e controle',rows:[
+    S('hdr','HDR ao abrir',false,'open'),
+    L('autohdr','Auto HDR',[['sys','Como no Windows'],['on','Ligado'],['off','Desligado']],'sys','open'),
+    S('fsz','Fullscreenizer',true,'live','Janela sem bordas em tela cheia'),
+    S('opt','Otimizar ao abrir',true,'open'),
+    L('padp','Perfil do controle',[['none','Nenhum'],['xbox','Xbox padrão'],['fight','Luta'],['racing','Corrida']],'none','live'),
+  ]},
+  {n:'04',title:'Replay e compartilhar',wide:true,rows:[
+    S('rep','Replay ligado',true,'live'),
+    L('repLen','Duração',[['15','15 segundos'],['30','30 segundos'],['60','1 minuto'],['120','2 minutos'],['300','5 minutos']],'30','live'),
+    L('repWhat','O que gravar',[['game','Só o jogo'],['screen','Tela inteira']],'game','live'),
+    L('repRes','Resolução',[['src','Igual ao jogo'],['1440','1440p'],['1080','1080p'],['720','720p']],'1080','live'),
+    L('share','Compartilhar',[['game','Janela do jogo'],['screen','Tela inteira']],'game','live'),
+    L('rec','Gravar',[['game','Só o jogo'],['screen','Tela inteira']],'game','live'),
+  ]},
+];
+const tag=t=>t==='live'?'<span class="tag live">AGORA</span>':t==='open'?'<span class="tag">AO ABRIR</span>':'';
+const optLabel=(r)=>r.opts.find(o=>o[0]===r.v)[1];
+function ctl(r){
+  if(r.kind==='list')return `<span class="val">${optLabel(r)}${CHEV}</span>`;
+  if(r.kind==='switch')return '<span class="sw"></span>';
+  if(r.kind==='step')return `<span class="step"><i>‹</i>${r.v}<i>›</i></span>`;
+  if(r.kind==='range')return `<span class="range"><b style="width:${r.v}%"></b><u style="left:${r.v}%"></u></span><span class="num">${r.v}</span>`;
+}
+const byId={};
+function render(){
+  grid.innerHTML=CARDS.map(c=>`<section class="card${c.wide?' wide':''}"><p class="lbl"><b>${c.n}</b>${c.title}${c.right?`<span class="r">${c.right}</span>`:''}</p><div class="rows">${
+    c.rows.map(r=>{byId[r.id]=r;return `<button class="row${r.id==='fpsVal'&&byId.fps.v!=='manual'?' dim':''}" data-id="${r.id}" ${r.kind==='list'?'aria-haspopup="listbox" aria-expanded="false"':''} ${r.kind==='switch'?`role="switch" aria-checked="${r.on}"`:''}><span class="t"><span>${r.label}${tag(r.tag)}</span>${r.sub?`<small>${r.sub}</small>`:''}</span>${ctl(r)}</button>`}).join('')
+  }</div></section>`).join('');
+}
+render();
+
+/* foco do controle */
+let foc=null, menu=null;
+const rows=()=>[...grid.querySelectorAll('.row:not(.dim)')];
+function setFoc(el){foc?.classList.remove('foc');foc=el;el?.classList.add('foc');}
+function near(dir){
+  const all=rows(); if(!foc||!foc.isConnected)return all[0];
+  const a=foc.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;let best=null,score=1e9;
+  for(const el of all){if(el===foc)continue;const b=el.getBoundingClientRect(),bx=b.left+b.width/2,by=b.top+b.height/2;
+    const main=dir==='left'?ax-bx:dir==='right'?bx-ax:dir==='up'?ay-by:by-ay;if(main<=4)continue;
+    const side=(dir==='left'||dir==='right')?Math.abs(by-ay):Math.abs(bx-ax);const s=main+side*2.5;if(s<score){best=el;score=s}}
+  return best;
+}
+function refreshRow(id,pop){
+  const r=byId[id],el=grid.querySelector(`[data-id="${id}"]`);
+  if(r.kind==='list'){el.querySelector('.val').innerHTML=optLabel(r)+CHEV;if(pop){const v=el.querySelector('.val');v.classList.remove('pop');void v.offsetWidth;v.classList.add('pop')}}
+  if(r.kind==='switch')el.setAttribute('aria-checked',r.on);
+  if(r.kind==='step')el.querySelector('.step').innerHTML=`<i>‹</i>${r.v}<i>›</i>`;
+  if(r.kind==='range'){el.querySelector('.range b').style.width=r.v+'%';el.querySelector('.range u').style.left=r.v+'%';el.querySelector('.num').textContent=r.v}
+  if(id==='fps')grid.querySelector('[data-id="fpsVal"]').classList.toggle('dim',r.v!=='manual');
+}
+/* lista */
+function openMenu(el){
+  const r=byId[el.dataset.id];el.setAttribute('aria-expanded','true');
+  const m=document.createElement('div');m.className='menu';m.setAttribute('role','listbox');
+  m.innerHTML=r.opts.map(([v,t,s])=>`<div class="opt${v===r.v?' cur hi':''}" role="option" data-v="${v}" aria-selected="${v===r.v}">${CK}${t}${s?`<small>${s}</small>`:''}</div>`).join('');
+  stage.appendChild(m);
+  const sr=stage.getBoundingClientRect(),k=sr.width/1920,vr=el.querySelector('.val').getBoundingClientRect();
+  const right=(sr.right-vr.right)/k, top=(vr.bottom-sr.top)/k+8, h=m.offsetHeight;
+  m.style.right=right+'px';
+  if(top+h>1040){m.classList.add('up');m.style.top=((vr.top-sr.top)/k-8-h)+'px'}else m.style.top=top+'px';
+  m.querySelectorAll('.opt').forEach(o=>{o.onmouseenter=()=>hi(o);o.onclick=e=>{e.stopPropagation();hi(o);pick()}});
+  menu={el,m,r};hintB.textContent='Cancelar';
+}
+function hi(o){menu.m.querySelector('.hi')?.classList.remove('hi');o.classList.add('hi')}
+function moveHi(d){const os=[...menu.m.querySelectorAll('.opt')],i=os.indexOf(menu.m.querySelector('.hi'));hi(os[Math.max(0,Math.min(os.length-1,i+d))])}
+function closeMenu(){if(!menu)return;const {el,m}=menu;el.setAttribute('aria-expanded','false');m.classList.add('out');setTimeout(()=>m.remove(),140);menu=null;hintB.textContent='Fechar'}
+function pick(){const {r,m,el}=menu,v=m.querySelector('.hi').dataset.v,changed=v!==r.v;r.v=v;closeMenu();refreshRow(r.id,changed)}
+function activate(el){
+  const r=byId[el.dataset.id];
+  if(r.kind==='list')return openMenu(el);
+  if(r.kind==='switch'){r.on=!r.on;refreshRow(r.id)}
+}
+function adjust(el,d){const r=byId[el.dataset.id];if(r.kind==='step'){r.v=Math.max(30,Math.min(360,r.v+d*5));refreshRow(r.id);return true}
+  if(r.kind==='range'){r.v=Math.max(0,Math.min(100,r.v+d*2));refreshRow(r.id);return true}return false}
+function act(a){
+  stage.dataset.in='pad';
+  if(menu){if(a==='up')moveHi(-1);else if(a==='down')moveHi(1);else if(a==='confirm')pick();else if(a==='back')closeMenu();return}
+  if(!foc||!foc.isConnected){if(a!=='back')setFoc(rows()[0]);return}
+  if(a==='confirm')return activate(foc);
+  if((a==='left'||a==='right')&&adjust(foc,a==='right'?1:-1))return;
+  const n=near(a);if(n)setFoc(n);
+}
+grid.addEventListener('click',e=>{const el=e.target.closest('.row');if(!el)return;stage.dataset.in='mouse';if(menu){const same=menu.el===el;closeMenu();if(same)return}activate(el)});
+document.addEventListener('click',e=>{if(menu&&!e.target.closest('.menu,.row'))closeMenu()});
+document.addEventListener('mousemove',e=>{if(e.movementX||e.movementY)stage.dataset.in='mouse'});
+const KEYS={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'confirm',' ':'confirm',Escape:'back'};
+document.addEventListener('keydown',e=>{const a=KEYS[e.key];if(!a)return;e.preventDefault();act(a)});
+/* controle de verdade, se houver */
+const held={};
+(function frame(t){requestAnimationFrame(frame);const p=[...(navigator.getGamepads?.()||[])].find(Boolean);if(!p)return;
+  const map={0:'confirm',1:'back',12:'up',13:'down',14:'left',15:'right'};
+  for(const [i,a] of Object.entries(map)){const on=p.buttons[i]?.pressed;if(on&&!held[a]){held[a]=t+380;act(a)}else if(on&&t>held[a]&&['up','down','left','right'].includes(a)){held[a]=t+110;act(a)}else if(!on)delete held[a]}
+})(0);
+function fit(){stage.style.setProperty('--k',Math.min(innerWidth/1920,innerHeight/1080)*0.96)}
+addEventListener('resize',fit);fit();
+setFoc(rows()[0]);
+</script>
+</body>
+</html>

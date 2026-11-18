@@ -119,7 +119,7 @@ export async function enableGameOptions(gameId: number, exe: string) {
  * escolhe. Depois, o jogo entra nas listas do Prisma (Fullscreenizer, Medidor, Som) com o que
  * já valia, sem precisar abrir o jogo.
  */
-function EnableGame({
+export function EnableGame({
   gameId,
   onDone,
 }: {
@@ -213,15 +213,7 @@ function EnableGame({
  * pelo exe e as aplica quando ele abre. Com um menu aberto ou um convite esperando, a barra relê o
  * Prisma a cada 1,5 s, e o que mudar lá aparece aqui (a última mudança vale, venha de onde vier).
  */
-export default function PrismaBar({
-  gameId,
-  layout = "bar",
-}: {
-  gameId: number;
-  /** `panel`: os menus abertos como cartões, um ao lado do outro (aba Prisma do overlay). */
-  layout?: "bar" | "panel";
-}) {
-  const panel = layout === "panel";
+export default function PrismaBar({ gameId }: { gameId: number }) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -232,7 +224,7 @@ export default function PrismaBar({
   const opts = usePrismaOptions(
     gameId,
     connected,
-    panel || menu !== null || waitingInvite,
+    menu !== null || waitingInvite,
   ).data;
   const g = opts?.game ?? null;
   const invite = g?.invite ?? null;
@@ -300,16 +292,7 @@ export default function PrismaBar({
     refresh();
   }
 
-  const item = (id: MenuId, icon: ReactNode, label: string, body: ReactNode) =>
-    panel ? (
-      <section className="pmenu pcard" key={id} aria-label={label}>
-        <h3 className="pcard-title mono">
-          {icon}
-          {label}
-        </h3>
-        {body}
-      </section>
-    ) : (
+  const item = (id: MenuId, icon: ReactNode, label: string, body: ReactNode) => (
       <span className="chip-anchor" key={id}>
         <button
           ref={anchors[id]}
@@ -733,10 +716,7 @@ export default function PrismaBar({
   );
 
   return (
-    <div
-      className={panel ? "prisma-panel" : "prisma-bar"}
-      data-testid="prisma-bar"
-    >
+    <div className="prisma-bar" data-testid="prisma-bar">
       <span className="prisma-bar-title mono">
         {t("prisma.bar")} <span className="dot-on">●</span>
       </span>
