@@ -56,6 +56,10 @@ fn read_item(path: &Path) -> Result<Option<ImportedGame>, String> {
             .ok_or_else(|| format!("sem {name}"))
     };
     let app_name = field("AppName")?;
+    // DLC/add-on: aponta para o jogo principal e não é um jogo à parte.
+    if field("MainGameAppName").is_ok_and(|main| main != app_name) {
+        return Ok(None);
+    }
     let name = field("DisplayName")?;
     let install_dir = PathBuf::from(field("InstallLocation")?);
     Ok(Some(ImportedGame {

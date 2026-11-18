@@ -176,7 +176,10 @@ async fn fetch(
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let exe = dir.join(ASSET);
-    std::fs::write(&exe, &data).map_err(|e| e.to_string())?;
+    // Temporário e rename: uma queda no meio não deixa um exe truncado no lugar.
+    let tmp = exe.with_extension("exe.tmp");
+    std::fs::write(&tmp, &data).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &exe).map_err(|e| e.to_string())?;
     Ok(Fetched::Ready { exe, version })
 }
 

@@ -702,6 +702,20 @@ async fn web_api_500_is_an_error() {
 }
 
 #[tokio::test]
+async fn web_api_without_active_account_is_an_error() {
+    // Sem `loginusers.vdf`: a lista de desbloqueios viria vazia e apagaria a salva.
+    let steam = Steam::new();
+    let server = MockServer::start().await;
+    let s = source(
+        Some(&steam.root),
+        &server.uri(),
+        creds(&[(KEY_STEAM_WEB_API, "chave")]),
+    );
+    assert!(s.fetch(&steam_game(), "en").await.is_err());
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn no_files_no_key_is_none() {
     let steam = Steam::new();
     steam.me();

@@ -37,7 +37,7 @@ pub fn console_id(platform: &str) -> Option<u32> {
         "Neo Geo Pocket" => 14,
         "Game Gear" => 15,
         "Jaguar" => 17,
-        "DS" => 18,
+        // DS (18) fica de fora: o RA faz o hash do DS por partes, o MD5 do arquivo nunca bate.
         "Atari 2600" => 25,
         "Virtual Boy" => 28,
         "MSX" => 29,
@@ -196,14 +196,19 @@ impl AchievementSource for RetroAchievements {
         if ext == "zip" || ext == "7z" {
             return Ok(None);
         }
-        let bytes = match read_rom(rom) {
-            Ok(b) => b,
-            Err(e) => {
+        // Ler e fazer o hash de dezenas de MB fora das threads do tokio.
+        let (path, plat) = (rom.to_path_buf(), platform.to_string());
+        let hash = match tokio::task::spawn_blocking(move || read_rom(&path).map(|b| rom_hash(&plat, &b))).await {
+            Ok(Ok(h)) => h,
+            Ok(Err(e)) => {
                 tracing::warn!(rom = %rom.display(), error = %e, "RA: ROM ilegível");
                 return Ok(None);
             }
+            Err(e) => {
+                tracing::warn!(rom = %rom.display(), error = %e, "RA: hash da ROM falhou");
+                return Ok(None);
+            }
         };
-        let hash = rom_hash(platform, &bytes);
         let Some(id) = self.game_id(console, &hash, &key).await? else {
             return Ok(None);
         };

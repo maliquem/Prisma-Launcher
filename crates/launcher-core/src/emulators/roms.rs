@@ -71,9 +71,13 @@ fn lower(p: &Path) -> String {
     p.to_string_lossy().to_lowercase()
 }
 
-/// Arquivos citados por `.cue` (FILE "x.bin") e `.m3u` (um disco por linha) da pasta.
-fn referenced(dir: &Path, files: &[PathBuf]) -> HashSet<String> {
-    let mut out = HashSet::new();
+/// Chave para comparar caminhos: minúsculas e `/` virando `\` (`Disc 1/disc.cue` no `.m3u`).
+fn key(p: &Path) -> String {
+    lower(p).replace('/', "\\")
+}
+
+/// Junta em `out` os arquivos citados por `.cue` (FILE "x.bin") e `.m3u` (um disco por linha) da pasta.
+fn referenced(dir: &Path, files: &[PathBuf], out: &mut HashSet<String>) {
     for f in files {
         let e = ext(f);
         if e != "cue" && e != "m3u" {
@@ -95,19 +99,19 @@ fn referenced(dir: &Path, files: &[PathBuf]) -> HashSet<String> {
                 line
             };
             if !name.is_empty() {
-                out.insert(lower(&dir.join(name)));
+                out.insert(key(&dir.join(name)));
             }
         }
     }
-    out
 }
 
 fn walk(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>) {
-    walk_once(dir, exts, out, &mut HashSet::new());
+    walk_once(dir, exts, out, &mut HashSet::new(), &mut HashSet::new());
 }
 
 /// `seen`: as pastas já visitadas (caminho real), para um atalho de pasta que volta para trás não virar laço.
-fn walk_once(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>, seen: &mut HashSet<PathBuf>) {
+/// `skip`: os citados por `.cue`/`.m3u` até aqui, que valem também para as subpastas.
+fn walk_once(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>, seen: &mut HashSet<PathBuf>, skip: &mut HashSet<String>) {
     if !seen.insert(std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf())) {
         return;
     }
@@ -120,12 +124,12 @@ fn walk_once(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>, seen: &mut Has
             files.push(p);
         }
     }
-    let skip = referenced(dir, &files);
+    referenced(dir, &files, skip);
     files.sort();
-    out.extend(files.into_iter().filter(|f| exts.contains(&ext(f)) && !skip.contains(&lower(f))));
+    out.extend(files.into_iter().filter(|f| exts.contains(&ext(f)) && !skip.contains(&key(f))));
     dirs.sort();
     for d in dirs {
-        walk_once(&d, exts, out, seen);
+        walk_once(&d, exts, out, seen, skip);
     }
 }
 
@@ -263,6 +267,12 @@ mod tests {
         }
         std::fs::write(ps1.join("FF7.m3u"), "FF7 (Disc 1).cue\r\nFF7 (Disc 2).cue\r\n").unwrap();
         std::fs::write(ps1.join("Crash.chd"), b"").unwrap();
+        // `.m3u` que aponta para discos em subpastas, com `/`.
+        let disc = ps1.join("MGS").join("Disc 1");
+        std::fs::create_dir_all(&disc).unwrap();
+        std::fs::write(disc.join("MGS1.cue"), "FILE \"MGS1.bin\" BINARY\n").unwrap();
+        std::fs::write(disc.join("MGS1.bin"), b"").unwrap();
+        std::fs::write(ps1.join("MGS").join("MGS.m3u"), "Disc 1/MGS1.cue\n").unwrap();
         std::fs::write(snes.join("Chrono Trigger (USA).sfc"), b"").unwrap();
         std::fs::write(snes.join("Chrono Trigger (USA).srm"), b"").unwrap();
         std::fs::write(tmp.path().join("readme.txt"), b"").unwrap();
@@ -272,7 +282,7 @@ mod tests {
         let games = scan(&f, &acc);
         let mut names: Vec<_> = games.iter().map(|g| g.name.as_str()).collect();
         names.sort();
-        assert_eq!(names, ["Chrono Trigger", "Crash", "FF7"]);
+        assert_eq!(names, ["Chrono Trigger", "Crash", "FF7", "MGS"]);
         let ct = games.iter().find(|g| g.name == "Chrono Trigger").unwrap();
         match &ct.launch {
             LaunchSpec::Emulator { platform, profile, rom } => {
