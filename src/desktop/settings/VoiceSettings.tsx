@@ -3,6 +3,7 @@ import { useT } from "../../data/i18n";
 import { useAudioDevices, useFriends, useSocialSettings } from "../../data/social/queries";
 import Button from "../../ui/Button";
 import Choice from "./Choice";
+import { Check, Row } from "./layout";
 import { useSocialSave } from "./SocialSettings";
 import type { HudCorner } from "../../data/social/types";
 
@@ -38,31 +39,31 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
   }, [capturing, save, fail]);
 
   if (!s) return null;
-  const device = (id: string, label: string, list: string[], value: string, key: "mic" | "speaker") => (
-    <div className="set-field">
-      <label className="set-label mono" htmlFor={id}>
-        {label}
-      </label>
-      <div className="set-row">
-        <select id={id} value={value} onChange={(e) => save({ [key]: e.target.value }).catch(fail)}>
-          <option value="">{t("social.set.voiceDefault")}</option>
-          {list.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-          {value && !list.includes(value) && <option value={value}>{value}</option>}
-        </select>
-      </div>
-    </div>
+  const device = (id: string, label: string, list: string[], value: string, key: "mic" | "speaker", hint?: string) => (
+    <Row name={label} htmlFor={id} hint={hint}>
+      <select id={id} className="field set-select" value={value} onChange={(e) => save({ [key]: e.target.value }).catch(fail)}>
+        <option value="">{t("social.set.voiceDefault")}</option>
+        {list.map((d) => (
+          <option key={d} value={d}>
+            {d}
+          </option>
+        ))}
+        {value && !list.includes(value) && <option value={value}>{value}</option>}
+      </select>
+    </Row>
   );
 
   return (
     <>
-      <h3 className="set-sub">{t("social.set.voice")}</h3>
-      {device("social-mic", t("social.set.voiceMic"), dev?.inputs ?? [], s.mic ?? "", "mic")}
+      {device(
+        "social-mic",
+        t("social.set.voiceMic"),
+        dev?.inputs ?? [],
+        s.mic ?? "",
+        "mic",
+        dev && !dev.echoCancel ? t("social.voice.headphones") : undefined,
+      )}
       {device("social-speaker", t("social.set.voiceSpeaker"), dev?.outputs ?? [], s.speaker ?? "", "speaker")}
-      {dev && !dev.echoCancel && <p className="set-hint">{t("social.voice.headphones")}</p>}
       <Choice
         label={t("social.set.voiceMode")}
         value={ptt ? "ptt" : "open"}
@@ -78,26 +79,20 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
         hint={ptt ? t("social.set.voicePttHint") : undefined}
       />
       {ptt && (
-        <div className="set-field">
-          <div className="set-row">
-            <Button variant="outline" className="edit-btn" onClick={() => setCapturing(true)}>
-              {capturing
-                ? t("social.set.voiceKeyPress")
-                : saved
-                  ? t("social.set.voiceKey", { key: keyLabel(saved) })
-                  : t("social.set.voiceKeyPick")}
-            </Button>
-          </div>
-        </div>
+        <Row data-sub name={t("social.set.voiceKeyName")}>
+          <Button variant="outline" className="edit-btn" onClick={() => setCapturing(true)}>
+            {capturing
+              ? t("social.set.voiceKeyPress")
+              : saved
+                ? t("social.set.voiceKey", { key: keyLabel(saved) })
+                : t("social.set.voiceKeyPick")}
+          </Button>
+        </Row>
       )}
-      <div className="set-field">
-        <label className="edit-check">
-          <input type="checkbox" checked={!!s.hud} onChange={(e) => save({ hud: e.target.checked }).catch(fail)} />
-          <span>{t("social.set.voiceHud")}</span>
-        </label>
-      </div>
+      <Check label={t("social.set.voiceHud")} checked={!!s.hud} onChange={(v) => save({ hud: v }).catch(fail)} />
       {s.hud && (
         <Choice
+          sub
           label={t("social.set.voiceHudCorner")}
           value={s.hudCorner ?? "tl"}
           options={CORNERS.map((c) => ({ value: c, label: t(`social.set.voiceHudCorner.${c}`) }))}
@@ -105,8 +100,7 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
         />
       )}
       {friends.length > 0 && (
-        <div className="set-field">
-          <span className="set-label mono">{t("social.set.voiceVolumes")}</span>
+        <Row stack name={t("social.set.voiceVolumes")}>
           {friends.map((f) => (
             <VolumeRow
               key={f.nodeId}
@@ -115,7 +109,7 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
               onCommit={(v) => save({ volumes: { [f.nodeId]: v } }).catch(fail)}
             />
           ))}
-        </div>
+        </Row>
       )}
     </>
   );
@@ -142,7 +136,7 @@ function VolumeRow({ name, value, onCommit }: { name: string; value: number; onC
         onKeyUp={commit}
         onBlur={commit}
       />
-      <span className="mono">{v}%</span>
+      <span className="set-num">{v}%</span>
     </label>
   );
 }

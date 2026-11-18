@@ -370,6 +370,23 @@ mock aprovado, vale o mock (divergências na seção 4).
 - Linhas de opção (`OptionRow`) de 78px: nome, descrição, valor à direita; liga/desliga e ciclo `‹ valor ›`.
 - Troca de tela desliza 48px na direção do movimento; reduced motion vira fade e o anel pula.
 
+### 2.9 Configurações na janela: página única (2026-11-18)
+- Spec `docs/superpowers/specs/2026-11-18-configuracoes-design.md`, mock (aba C)
+  `docs/superpowers/specs/assets/2026-11-18-configuracoes-mock.html`. Código: `src/desktop/settings/` (`layout.tsx`
+  com `Row`, `Check`, `Group`, `Category`, `Opt`; `SettingsPage.tsx`; `settings.css`).
+- Página única: coluna fixa à esquerda (`.set-aside`, 248px) com Voltar, título em Sora 200, **Buscar** (`.field`,
+  Ctrl+F) e índice numerado que acompanha a rolagem (`aria-current`, borda de 2px na primária; ↑↓/Home/End, Enter
+  leva o foco ao título da categoria). Conteúdo até 820px.
+- Sete categorias na ordem Geral, Aparência, Biblioteca, Emuladores, Integrações, Social, Avançado; título
+  `01 Geral` em Sora 200 32px com o número mono na primária; grupos com rótulo mono de 11px sobre a linha.
+- Linha de opção: nome (14px) e dica (12px, `--text-dim`) à esquerda, controle à direita; `stack` põe o controle
+  embaixo; `sub` recua 28px a opção que depende da de cima (e ela apaga quando a de cima está desligada). Caixas de
+  seleção com a caixa antes do nome.
+- A busca filtra pelo texto da linha, do grupo e da categoria, sem acento e sem caixa; some o grupo e a categoria sem
+  linha que bata; nada encontrado mostra o texto e **Limpar busca**. Esc no campo limpa; fora dele, volta.
+- Categorias entram com `set-in` (8px, `--duration-medium`, escalonadas). Opção nova entra numa categoria e num
+  grupo existentes, com `Row`/`Check`; as mesmas peças aparecem empilhadas na Boas-vindas.
+
 ---
 
 ## 3. Checklist antes de entregar uma tela
@@ -428,7 +445,7 @@ Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O 
    reduced motion (depende da regra global).
 7. **Foco diferente:** quase tudo usa 2px `--primary`, mas `grid.css:67` usa `--text`, `fields.css:41` usa a primária
    a 35%, e os offsets variam (-2px a 4px, em `social.css` e `grid.css`). ~25 `outline: none`, alguns sem substituto
-   confirmado (`overlay.css:306/309/338`, `settings.css:97/176`, `game-edit.css:170`).
+   confirmado (`overlay.css:306/309/338`, `settings.css:7/129`, só alvos de foco por código, `game-edit.css:170`).
 8. **Botões feitos à mão:** ~74 `<button>` sem o componente `Button` em 33 arquivos (ex.: `overlay/BrowserPanel.tsx`,
    `social/Conversation.tsx`, `desktop/AdvancedSearch.tsx`, `settings/Keys.tsx`, e 15 em `EmulatorsPage.tsx` usando
    classes `btn*` direto).

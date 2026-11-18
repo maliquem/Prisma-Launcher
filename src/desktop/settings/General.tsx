@@ -10,8 +10,8 @@ import { ANIM_OPEN_KEY, ANIM_TRANSITIONS_KEY, START_FULLSCREEN_KEY } from "../..
 import { ON_CLOSE_KEY, ON_CLOSE_VALUES, parseOnClose } from "../../data/window";
 import Button from "../../ui/Button";
 import Autostart from "./Autostart";
-import CapturesFolder from "./CapturesFolder";
 import Choice from "./Choice";
+import { Category, Check, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
 export const LANG_KEY = "lang";
@@ -74,18 +74,19 @@ export function MotionChecks() {
   const save = useSave();
   const open = useSetting(ANIM_OPEN_KEY, "true").value !== "false";
   const tr = useSetting(ANIM_TRANSITIONS_KEY, "true").value !== "false";
-  const box = (key: string, on: boolean, label: string) => (
-    <label className="edit-check">
-      <input type="checkbox" checked={on} onChange={(e) => save(key, e.target.checked ? "true" : "false", on ? "true" : "false")} />
-      <span>{label}</span>
-    </label>
+  const box = (key: string, on: boolean, label: string, hint?: string) => (
+    <Check
+      label={label}
+      hint={hint}
+      checked={on}
+      onChange={(v) => save(key, v ? "true" : "false", on ? "true" : "false")}
+    />
   );
   return (
-    <div className="set-field">
+    <>
       {box(ANIM_OPEN_KEY, open, t("settings.animOpen"))}
-      {box(ANIM_TRANSITIONS_KEY, tr, t("settings.animTransitions"))}
-      <p className="set-hint">{t("settings.animHint")}</p>
-    </div>
+      {box(ANIM_TRANSITIONS_KEY, tr, t("settings.animTransitions"), t("settings.animHint"))}
+    </>
   );
 }
 
@@ -95,16 +96,11 @@ export function AutoUpdateCheck() {
   const save = useSave();
   const on = useSetting(AUTO_CHECK_KEY, "true").value !== "false";
   return (
-    <div className="set-field">
-      <label className="edit-check">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => save(AUTO_CHECK_KEY, e.target.checked ? "true" : "false", on ? "true" : "false")}
-        />
-        <span>{t("settings.autoUpdate")}</span>
-      </label>
-    </div>
+    <Check
+      label={t("settings.autoUpdate")}
+      checked={on}
+      onChange={(v) => save(AUTO_CHECK_KEY, v ? "true" : "false", on ? "true" : "false")}
+    />
   );
 }
 
@@ -114,7 +110,7 @@ function CheckUpdatesNow() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   return (
-    <div className="set-row">
+    <Row name={t("settings.row.checkNow")} hint={t("settings.row.checkNowHint")}>
       <Button
         className="edit-btn"
         variant="outline"
@@ -134,7 +130,7 @@ function CheckUpdatesNow() {
       >
         {busy ? t("update.checking") : t("update.checkNow")}
       </Button>
-    </div>
+    </Row>
   );
 }
 
@@ -144,50 +140,38 @@ export default function General() {
   const tray = useSetting(TRAY_KEY, "true").value !== "false";
 
   return (
-    <section className="set-section" aria-labelledby="set-general">
-      <h2 id="set-general" className="set-title">
-        {t("settings.general")}
-      </h2>
+    <Category id="general" title={t("settings.general")}>
+      <Group title={t("settings.language")}>
+        <LanguageChoice />
+      </Group>
 
-      <LanguageChoice />
+      <Group title={t("settings.grp.startClose")}>
+        <StartFullscreenChoice />
+        <Autostart />
+        <OnCloseChoice />
+        <Check
+          label={t("settings.tray")}
+          hint={t("settings.trayHint")}
+          checked={tray}
+          onChange={(v) => save(TRAY_KEY, v ? "true" : "false", tray ? "true" : "false")}
+        />
+      </Group>
 
-      <div className="set-field">
-        <label className="edit-check">
-          <input
-            type="checkbox"
-            checked={tray}
-            onChange={(e) =>
-              save(TRAY_KEY, e.target.checked ? "true" : "false", tray ? "true" : "false")
-            }
-          />
-          <span>{t("settings.tray")}</span>
-        </label>
-        <p className="set-hint">{t("settings.trayHint")}</p>
-      </div>
+      <Group title={t("settings.grp.updates")}>
+        <AutoUpdateCheck />
+        <CheckUpdatesNow />
+      </Group>
 
-      <OnCloseChoice />
-
-      <StartFullscreenChoice />
-
-      <MotionChecks />
-
-      <Autostart />
-
-      <AutoUpdateCheck />
-      <CheckUpdatesNow />
-
-      <CapturesFolder />
-
-      <div className="set-field">
-        <div className="set-row">
+      <Group title={t("settings.grp.help")}>
+        <Row name={t("settings.row.welcome")} hint={t("settings.row.welcomeHint")}>
           <Button className="edit-btn" variant="outline" onClick={() => save(WELCOME_DONE_KEY, "false", "true")}>
             {t("settings.openWelcome")}
           </Button>
           <Button className="edit-btn" variant="outline" onClick={() => void api.openExternal(guideUrl())}>
             {t("common.guide")}
           </Button>
-        </div>
-      </div>
-    </section>
+        </Row>
+      </Group>
+    </Category>
   );
 }

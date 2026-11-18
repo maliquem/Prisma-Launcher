@@ -9,6 +9,7 @@ import { useSocialSave, useSocialSettings, useSocialStatus } from "../../data/so
 import type { NoticeType } from "../../data/social/types";
 import Button from "../../ui/Button";
 import Choice from "./Choice";
+import { Category, Check, Group, Row } from "./layout";
 import { VoiceSettings } from "./VoiceSettings";
 
 /** Relay próprio: só https (o iroh exige TLS). */
@@ -26,12 +27,10 @@ export const NOTICE_TYPES: NoticeType[] = ["message", "friendRequest", "invite",
 
 export { useSocialSave } from "../../data/social/queries";
 
-/** Seção Social: relay (com o aviso fixo), o que mostro, avisos e desligar. */
-export default function SocialSettings() {
+/** Relay do Social (em Avançado): padrão ou próprio, só https, com o aviso fixo. */
+export function RelaySettings() {
   const t = useT();
-  const qc = useQueryClient();
   const save = useSocialSave();
-  const status = useSocialStatus().data;
   const s = useSocialSettings().data;
   const [custom, setCustom] = useState(false);
   const [url, setUrl] = useState("");
@@ -45,41 +44,21 @@ export default function SocialSettings() {
     setUrl(relay ?? "");
   }, [relay]);
 
-  const fail = (e: unknown) => setErr(errorText(e));
-  // Cada gravação limpa o erro da anterior.
-  const put = (x: Parameters<typeof save>[0]) => {
+  if (!s) return null;
+  const put = (relay: string) => {
     setErr("");
-    save(x).catch(fail);
+    save({ relay }).catch((e) => setErr(errorText(e)));
   };
-  const on = status?.enabled ?? false;
-  const notify = s?.notify ?? {};
-
   const saveRelay = () => {
     if (!isRelayUrl(url)) {
       setErr(t("social.set.relayBad"));
       return;
     }
-    put({ relay: url.trim() });
+    put(url.trim());
   };
 
-  const title = (
-    <h2 id="set-social" className="set-title">
-      {t("settings.social")}
-    </h2>
-  );
-  if (!s) {
-    return (
-      <section className="set-section" aria-labelledby="set-social">
-        {title}
-      </section>
-    );
-  }
-
   return (
-    <section className="set-section" aria-labelledby="set-social">
-      {title}
-      {!on && <p className="set-hint">{t("social.set.off")}</p>}
-
+    <Group title={t("settings.grp.relay")}>
       <Choice
         label={t("social.set.relay")}
         value={custom ? "custom" : "default"}
@@ -90,91 +69,111 @@ export default function SocialSettings() {
         onChange={(v) => {
           setErr("");
           setCustom(v === "custom");
-          if (v === "default" && s?.relay) put({ relay: "" });
+          if (v === "default" && s.relay) put("");
         }}
         hint={<span className="set-warn">{t("social.set.relayWarn")}</span>}
       />
       {custom && (
-        <div className="set-field">
-          <label className="set-label mono" htmlFor="social-relay">
-            {t("social.set.relayUrl")}
-          </label>
-          <div className="set-row">
-            <input
-              id="social-relay"
-              type="url"
-              spellCheck={false}
-              placeholder="https://"
-              aria-invalid={err === t("social.set.relayBad") || undefined}
-              aria-describedby={err ? "social-err" : undefined}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && saveRelay()}
-            />
-            <Button variant="outline" className="edit-btn" disabled={!url.trim()} onClick={saveRelay}>
-              {t("common.save")}
-            </Button>
-          </div>
-        </div>
+        <Row data-sub name={t("social.set.relayUrl")} htmlFor="social-relay">
+          <input
+            id="social-relay"
+            className="field set-url"
+            type="url"
+            spellCheck={false}
+            placeholder="https://"
+            aria-invalid={err === t("social.set.relayBad") || undefined}
+            aria-describedby={err ? "social-relay-err" : undefined}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && saveRelay()}
+          />
+          <Button variant="outline" className="edit-btn" disabled={!url.trim()} onClick={saveRelay}>
+            {t("common.save")}
+          </Button>
+        </Row>
       )}
       {err && (
-        <p className="err-text" id="social-err" role="alert">
+        <p className="err-text" id="social-relay-err" role="alert">
           <AlertIcon />
           {err}
         </p>
       )}
+    </Group>
+  );
+}
 
-      <div className="set-field">
-        <label className="edit-check">
-          <input
-            type="checkbox"
-            checked={s?.showGame ?? true}
-            onChange={(e) => put({ showGame: e.target.checked })}
-          />
-          <span>{t("social.set.showGame")}</span>
-        </label>
-      </div>
+/** Categoria Social: o que mostro, avisos, voz e desligar (o relay fica em Avançado). */
+export default function SocialSettings() {
+  const t = useT();
+  const qc = useQueryClient();
+  const save = useSocialSave();
+  const status = useSocialStatus().data;
+  const s = useSocialSettings().data;
+  const [err, setErr] = useState("");
 
-      <div className="set-field">
-        <span className="set-label mono">{t("social.set.notify")}</span>
-        {NOTICE_TYPES.map((k) => (
-          <label key={k} className="edit-check" data-disabled={!!s?.dnd}>
-            <input
-              type="checkbox"
-              checked={notify[k] !== false}
-              disabled={!!s?.dnd}
-              onChange={(e) => put({ notify: { [k]: e.target.checked } })}
-            />
-            <span>{t(`social.set.notify.${k}`)}</span>
-          </label>
-        ))}
-        <label className="edit-check">
-          <input type="checkbox" checked={!!s?.dnd} onChange={(e) => put({ dnd: e.target.checked })} />
-          <span>{t("social.set.dnd")}</span>
-        </label>
-        <p className="set-hint">{t("social.set.dndHint")}</p>
-      </div>
+  const fail = (e: unknown) => setErr(errorText(e));
+  // Cada gravação limpa o erro da anterior.
+  const put = (x: Parameters<typeof save>[0]) => {
+    setErr("");
+    save(x).catch(fail);
+  };
+  const on = status?.enabled ?? false;
+  const notify = s?.notify ?? {};
 
-      {on && <VoiceSettings fail={fail} />}
+  return (
+    <Category id="social" title={t("settings.social")}>
+      {s && (
+        <>
+          {!on && <p className="set-hint set-intro">{t("social.set.off")}</p>}
+          {err && (
+            <p className="err-text" id="social-err" role="alert">
+              <AlertIcon />
+              {err}
+            </p>
+          )}
 
-      {on && (
-        <div className="set-field">
-          <div className="set-row">
-            <Button
-              variant="outline"
-              className="edit-btn"
-              onClick={() =>
-                void socialDisable()
-                  .then(() => qc.invalidateQueries({ queryKey: keys.social.all }))
-                  .catch(fail)
-              }
-            >
-              {t("social.set.disable")}
-            </Button>
-          </div>
-          <p className="set-hint">{t("social.set.disableHint")}</p>
-        </div>
+          <Group title={t("settings.grp.presence")}>
+            <Check label={t("social.set.showGame")} checked={s.showGame ?? true} onChange={(v) => put({ showGame: v })} />
+          </Group>
+
+          <Group title={t("social.set.notify")}>
+            {NOTICE_TYPES.map((k) => (
+              <Check
+                key={k}
+                label={t(`social.set.notify.${k}`)}
+                checked={notify[k] !== false}
+                disabled={!!s.dnd}
+                onChange={(v) => put({ notify: { [k]: v } })}
+              />
+            ))}
+            <Check label={t("social.set.dnd")} hint={t("social.set.dndHint")} checked={!!s.dnd} onChange={(v) => put({ dnd: v })} />
+          </Group>
+
+          {on && (
+            <Group title={t("social.set.voice")}>
+              <VoiceSettings fail={fail} />
+            </Group>
+          )}
+
+          {on && (
+            <Group title={t("settings.grp.socialOff")}>
+              <Row name={t("social.set.disable")} hint={t("social.set.disableHint")}>
+                <Button
+                  variant="outline"
+                  className="edit-btn"
+                  onClick={() =>
+                    void socialDisable()
+                      .then(() => qc.invalidateQueries({ queryKey: keys.social.all }))
+                      .catch(fail)
+                  }
+                >
+                  {t("settings.row.disableBtn")}
+                </Button>
+              </Row>
+            </Group>
+          )}
+        </>
       )}
-    </section>
+    </Category>
   );
 }

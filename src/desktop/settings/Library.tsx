@@ -7,7 +7,9 @@ import { useRefreshLibrary, useSetting } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { MODE_KEY } from "../LibraryContext";
+import CapturesFolder from "./CapturesFolder";
 import Choice from "./Choice";
+import { Category, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
 /** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
@@ -46,58 +48,55 @@ export default function Library() {
   }
 
   return (
-    <section className="set-section" aria-labelledby="set-library">
-      <h2 id="set-library" className="set-title">
-        {t("settings.library")}
-      </h2>
+    <Category id="library" title={t("settings.library")}>
+      <Group title={t("settings.grp.display")}>
+        <Choice
+          label={t("settings.mode")}
+          value={mode}
+          options={LIBRARY_OPTIONS.mode.map((v) => ({
+            value: v,
+            label: t(`topbar.mode.${v}`),
+          }))}
+          onChange={(v) => save(MODE_KEY, v, mode)}
+        />
+      </Group>
 
-      <div className="set-field">
-        <div className="set-row">
-          <Button
-            variant="outline"
-            className="edit-btn"
-            aria-disabled={refreshing}
-            onClick={onRefresh}
-          >
-            {refreshing ? t("settings.refreshingNow") : t("settings.refreshLibrary")}
+      <Group title={t("settings.grp.refresh")}>
+        <Row
+          name={t("settings.row.refreshLibrary")}
+          hint={
+            refreshing && activity.importing.length > 0
+              ? t("settings.refreshingSources", { sources: activity.importing.join(", ") })
+              : t("settings.refreshLibraryHint")
+          }
+        >
+          <Button variant="outline" className="edit-btn" aria-disabled={refreshing} onClick={onRefresh}>
+            {refreshing ? t("settings.refreshingNow") : t("settings.refreshLibraryBtn")}
           </Button>
-          {refreshing && activity.importing.length > 0 && (
-            <span className="label" data-tone="dim">
-              {t("settings.refreshingSources", { sources: activity.importing.join(", ") })}
-            </span>
-          )}
-        </div>
-        <p className="set-hint">{t("settings.refreshLibraryHint")}</p>
-      </div>
-
-      <div className="set-field">
-        <div className="set-row">
-          <Button
-            variant="outline"
-            className="edit-btn"
-            aria-disabled={achBusy}
-            onClick={() => void onAchievements()}
-          >
-            {achBusy ? t("settings.achievementsBusy") : t("settings.refreshAchievements")}
+        </Row>
+        <Row
+          name={t("settings.row.refreshAchievements")}
+          hint={
+            <>
+              {t("settings.refreshAchievementsHint")}
+              {achStarted && (
+                <span className="set-status" role="status">
+                  {" "}
+                  {t("settings.achievementsBackground")}
+                </span>
+              )}
+            </>
+          }
+        >
+          <Button variant="outline" className="edit-btn" aria-disabled={achBusy} onClick={() => void onAchievements()}>
+            {achBusy ? t("settings.achievementsBusy") : t("settings.refreshAchievementsBtn")}
           </Button>
-        </div>
-        <p className="set-hint">{t("settings.refreshAchievementsHint")}</p>
-        {achStarted && (
-          <p className="set-hint" role="status">
-            {t("settings.achievementsBackground")}
-          </p>
-        )}
-      </div>
+        </Row>
+      </Group>
 
-      <Choice
-        label={t("settings.mode")}
-        value={mode}
-        options={LIBRARY_OPTIONS.mode.map((v) => ({
-          value: v,
-          label: t(`topbar.mode.${v}`),
-        }))}
-        onChange={(v) => save(MODE_KEY, v, mode)}
-      />
-    </section>
+      <Group title={t("settings.grp.captures")}>
+        <CapturesFolder />
+      </Group>
+    </Category>
   );
 }

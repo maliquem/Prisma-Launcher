@@ -241,9 +241,9 @@ describe("Chaves de API", () => {
     creds.add("steamgriddb.key");
     renderPage();
     const row = await screen.findByTestId("key-steamgriddb.key");
-    await waitFor(() => expect(within(row).getByText("SALVA")).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByText("Salva")).toBeInTheDocument());
     expect(within(row).getByPlaceholderText("Cole a chave aqui")).toHaveValue("");
-    expect(within(screen.getByTestId("key-igdb.client_id")).getByText("NÃO SALVA")).toBeInTheDocument();
+    expect(within(screen.getByTestId("key-igdb.client_id")).getByText("Não salva")).toBeInTheDocument();
     for (const k of KEYS) expect(api.hasCredential).toHaveBeenCalledWith(k);
     expect(api.setCredential).not.toHaveBeenCalled();
   });
@@ -266,12 +266,12 @@ describe("Chaves de API", () => {
     const row = await screen.findByTestId("key-igdb.client_secret");
     const input = within(row).getByPlaceholderText("Cole a chave aqui");
     fireEvent.change(input, { target: { value: " segredo " } });
-    fireEvent.click(within(row).getByRole("button", { name: /^SALVAR/ }));
+    fireEvent.click(within(row).getByRole("button", { name: /^Salvar/ }));
     await waitFor(() =>
       expect(api.setCredential).toHaveBeenCalledWith("igdb.client_secret", "segredo"),
     );
     await waitFor(() => expect(input).toHaveValue(""));
-    await waitFor(() => expect(within(row).getByText("SALVA")).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByText("Salva")).toBeInTheDocument());
   });
 
   it("enquanto o cofre responde mostra VERIFICANDO, não NÃO SALVA", async () => {
@@ -281,12 +281,12 @@ describe("Chaves de API", () => {
     );
     renderPage();
     const row = await screen.findByTestId("key-igdb.client_id");
-    expect(within(row).getByText("VERIFICANDO…")).toBeInTheDocument();
-    expect(within(row).queryByText("NÃO SALVA")).toBeNull();
-    expect(within(row).queryByRole("button", { name: /^REMOVER/ })).toBeNull();
+    expect(within(row).getByText("Verificando…")).toBeInTheDocument();
+    expect(within(row).queryByText("Não salva")).toBeNull();
+    expect(within(row).queryByRole("button", { name: /^Remover/ })).toBeNull();
     vi.mocked(api.hasCredential).mockImplementation(async (key: string) => creds.has(key));
     await act(async () => answers.forEach((a) => a(false)));
-    await waitFor(() => expect(within(row).getByText("NÃO SALVA")).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByText("Não salva")).toBeInTheDocument());
   });
 
   it("falha do cofre mostra o erro junto do item, com REMOVER e tentar de novo", async () => {
@@ -299,27 +299,27 @@ describe("Chaves de API", () => {
     const state = await within(row).findByRole("alert");
     expect(state).toHaveAttribute("data-state", "error");
     expect(state).toHaveTextContent("Erro ao acessar as credenciais guardadas.");
-    expect(within(row).queryByText("NÃO SALVA")).toBeNull();
-    expect(within(row).getByRole("button", { name: /^REMOVER/ })).toBeInTheDocument();
+    expect(within(row).queryByText("Não salva")).toBeNull();
+    expect(within(row).getByRole("button", { name: /^Remover/ })).toBeInTheDocument();
     // As outras linhas seguem normais.
-    expect(within(screen.getByTestId("key-steamgriddb.key")).getByText("NÃO SALVA")).toBeInTheDocument();
+    expect(within(screen.getByTestId("key-steamgriddb.key")).getByText("Não salva")).toBeInTheDocument();
 
     vi.mocked(api.hasCredential).mockImplementation(async (key: string) => creds.has(key));
     fireEvent.click(within(row).getByRole("button", { name: /^Tentar de novo/ }));
-    await waitFor(() => expect(within(row).getByText("NÃO SALVA")).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByText("Não salva")).toBeInTheDocument());
   });
 
   it("remover chama clearCredential", async () => {
     creds.add("steam.web_api_key");
     renderPage();
     const row = await screen.findByTestId("key-steam.web_api_key");
-    fireEvent.click(await within(row).findByRole("button", { name: /^REMOVER/ }));
+    fireEvent.click(await within(row).findByRole("button", { name: /^Remover/ }));
     // Pede confirmação antes; Cancelar não remove.
     const dialog = await screen.findByTestId("confirm-dialog");
     expect(api.clearCredential).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: /^REMOVER/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Remover/ }));
     await waitFor(() => expect(api.clearCredential).toHaveBeenCalledWith("steam.web_api_key"));
-    await waitFor(() => expect(within(row).getByText("NÃO SALVA")).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByText("Não salva")).toBeInTheDocument());
   });
 });
 
@@ -328,7 +328,7 @@ describe("Biblioteca", () => {
     let release!: () => void;
     refreshGate = new Promise<void>((r) => (release = r));
     renderPage();
-    const btn = await screen.findByRole("button", { name: "ATUALIZAR BIBLIOTECA" });
+    const btn = await screen.findByRole("button", { name: "Atualizar biblioteca" });
     fireEvent.click(btn);
     await waitFor(() => expect(api.refreshLibrary).toHaveBeenCalledTimes(1));
     const busy = await screen.findByRole("button", { name: "Atualizando" });
@@ -337,13 +337,13 @@ describe("Biblioteca", () => {
     expect(api.refreshLibrary).toHaveBeenCalledTimes(1);
     release();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "ATUALIZAR BIBLIOTECA" })).toBeInTheDocument(),
+      expect(screen.getByRole("button", { name: "Atualizar biblioteca" })).toBeInTheDocument(),
     );
   });
 
   it("mostra o progresso real das fontes enquanto a atualização roda", async () => {
     renderPage();
-    await screen.findByRole("button", { name: "ATUALIZAR BIBLIOTECA" });
+    await screen.findByRole("button", { name: "Atualizar biblioteca" });
     act(() => updateActivity((s) => ({ ...s, refreshing: true, importing: ["steam"] })));
     expect(await screen.findByText("Atualizando: steam")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Atualizando" })).toHaveAttribute("aria-disabled", "true");
@@ -353,14 +353,14 @@ describe("Biblioteca", () => {
     let release!: () => void;
     refreshGate = new Promise<void>((r) => (release = r));
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "ATUALIZAR CONQUISTAS" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Atualizar conquistas" }));
     const busy = await screen.findByRole("button", { name: "Iniciando" });
     fireEvent.click(busy);
     expect(api.refreshAchievements).toHaveBeenCalledTimes(1);
     expect(api.refreshAchievements).toHaveBeenCalledWith(null);
     release();
     expect(await screen.findByText(/roda em segundo plano/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "ATUALIZAR CONQUISTAS" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Atualizar conquistas" })).toBeInTheDocument();
   });
 
   it("o modo grava ui.library_mode", async () => {
@@ -432,5 +432,81 @@ describe("Prisma e geral", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Página única", () => {
+  const navButtons = () => within(screen.getByRole("navigation", { name: /seções/i })).getAllByRole("button");
+
+  it("nenhuma opção perdida: as sete categorias e uma opção de cada", async () => {
+    renderPage();
+    for (const name of ["Geral", "Aparência", "Biblioteca", "Emuladores", "Integrações", "Social", "Avançado"])
+      expect(screen.getByRole("heading", { level: 2, name: new RegExp(name) })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "English" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /bandeja/ })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /atualizações automaticamente/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Atualizar biblioteca" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gerenciar emuladores" })).toBeInTheDocument();
+    expect(await screen.findByText("Conectado ao Prisma 0.14")).toBeInTheDocument();
+    expect(screen.getByTestId("key-steamgriddb.key")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Antes de iniciar")).toBeInTheDocument();
+  });
+
+  it("índice: setas, Home e End andam; clicar marca a categoria e leva o foco ao título", async () => {
+    renderPage();
+    const items = navButtons();
+    expect(items).toHaveLength(7);
+    expect(items[0]).toHaveAttribute("aria-current", "true");
+    items[0].focus();
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(items[1]).toHaveFocus();
+    fireEvent.keyDown(items[1], { key: "End" });
+    expect(items[6]).toHaveFocus();
+    fireEvent.keyDown(items[6], { key: "ArrowDown" });
+    expect(items[0]).toHaveFocus();
+    fireEvent.keyDown(items[0], { key: "ArrowUp" });
+    expect(items[6]).toHaveFocus();
+    fireEvent.keyDown(items[6], { key: "Home" });
+    expect(items[0]).toHaveFocus();
+    fireEvent.click(items[5]);
+    expect(items[5]).toHaveAttribute("aria-current", "true");
+    expect(items[0]).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("heading", { level: 2, name: /Social/ })).toHaveFocus();
+  });
+
+  it("busca filtra as opções, avisa quando nada bate e Esc limpa sem sair", async () => {
+    const onBack = vi.fn();
+    renderPage(onBack);
+    const tray = await screen.findByRole("checkbox", { name: /bandeja/ });
+    const lang = screen.getByRole("radio", { name: "English" });
+    const search = screen.getByRole("searchbox", { name: "Buscar nas configurações" });
+
+    fireEvent.change(search, { target: { value: "BANDEJA" } });
+    expect(tray.closest(".set-opt")).not.toHaveAttribute("hidden");
+    expect(lang.closest(".set-opt")).toHaveAttribute("hidden");
+    expect(screen.queryByText(/Nada encontrado/)).toBeNull();
+
+    // O título do grupo também vale: "idioma" acha a escolha de idioma.
+    fireEvent.change(search, { target: { value: "idioma" } });
+    expect(lang.closest(".set-opt")).not.toHaveAttribute("hidden");
+
+    fireEvent.change(search, { target: { value: "xyzzy" } });
+    expect(await screen.findByText("Nada encontrado para “xyzzy”.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar busca" }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(lang.closest(".set-opt")).not.toHaveAttribute("hidden");
+
+    fireEvent.change(search, { target: { value: "bandeja" } });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search).toHaveValue("");
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+F leva o foco à busca", async () => {
+    renderPage();
+    await screen.findByRole("radio", { name: "English" });
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    expect(screen.getByRole("searchbox", { name: "Buscar nas configurações" })).toHaveFocus();
   });
 });

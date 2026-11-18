@@ -13,13 +13,14 @@ vi.mock("../../data/social/api", () => ({
 
 import * as api from "../../data/social/api";
 import { setLang } from "../../data/i18n";
-import SocialSettings, { isRelayUrl } from "./SocialSettings";
+import SocialSettings, { isRelayUrl, RelaySettings } from "./SocialSettings";
 
 function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <SocialSettings />
+      <RelaySettings />
     </QueryClientProvider>,
   );
 }
