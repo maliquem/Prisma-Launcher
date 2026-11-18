@@ -172,7 +172,6 @@ describe("Shell", () => {
     fireEvent.click(pill);
     fireEvent.click(await screen.findByRole("option", { name: /Instalados/ }));
     expect(pill).toHaveTextContent("Estado: Instalados");
-    expect(pill).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Remover filtro Estado: Instalados" }));
     expect(pill).toHaveTextContent(/^Estado$/);
     fireEvent.click(screen.getByRole("option", { name: /Instalados/ }));
@@ -247,6 +246,21 @@ describe("Shell", () => {
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "nome ↑" }));
     expect(chip).toHaveTextContent("nome ↑");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("menu Ordem: foco no item marcado e as setas andam pelos itens", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: /^Ordem/ }));
+    const menu = await screen.findByRole("menu");
+    const items = within(menu).getAllByRole("menuitemradio");
+    const checked = items.findIndex((i) => i.getAttribute("aria-checked") === "true");
+    await waitFor(() => expect(items[checked]).toHaveFocus());
+    fireEvent.keyDown(items[checked], { key: "ArrowDown" });
+    expect(items[(checked + 1) % items.length]).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(items[items.length - 1]).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(items[0]).toHaveFocus();
   });
 
   it("as pílulas mostram só os grupos com opções; Esc fecha o menu", async () => {
@@ -422,7 +436,7 @@ describe("Shell", () => {
       })),
     );
     expect(screen.getByText(/Importando de GOG/i)).toBeInTheDocument();
-    expect(screen.getByText(/Epic Games ✕/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Falha ao importar de Epic Games/ })).toBeInTheDocument();
   });
 
   it("mostra o progresso das conquistas e as falhas no fim", async () => {
@@ -440,6 +454,8 @@ describe("Shell", () => {
     await screen.findByText("1/2");
     act(() => updateActivity((s) => ({ ...s, launchTimedOut: [1] })));
     expect(await screen.findByText("Hollow Tide demorou para abrir.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Hollow Tide demorou para abrir.").closest('[role="status"]')).not.toBeNull(),
+    );
   });
 });

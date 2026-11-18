@@ -163,7 +163,6 @@ export default function FilterMenu(props: {
         className="chip"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-pressed={props.selected.length > 0}
         data-open={open}
         onClick={() => setOpen((o) => !o)}
       >

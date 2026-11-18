@@ -1,11 +1,13 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { DUR, EASE_SMOOTH } from "./motion";
 import "./components.css";
 
 /**
  * Menu suspenso preso a um âncora. Abre com escala 0.97 em DUR.fast e fecha com 0.99 em DUR.quick.
- * Esc e clique fora fecham; o foco volta ao âncora. O pai do âncora precisa ser `position: relative`.
+ * Esc, clique fora e foco que sai (Tab) fecham; o foco volta ao âncora no Esc. Num `role="menu"`, o foco
+ * entra no item marcado (ou no primeiro) e as setas, Home e End andam pelos itens (guia 1.8.4).
+ * O pai do âncora precisa ser `position: relative`.
  */
 export default function Popover({
   open,
@@ -46,6 +48,31 @@ export default function Popover({
     };
   }, [open, onClose, anchorRef]);
 
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => {
+      const items = menuItems(ref.current);
+      (items.find((i) => i.getAttribute("aria-checked") === "true") ?? items[0])?.focus();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const items = menuItems(ref.current);
+    if (items.length === 0) return;
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const last = items.length - 1;
+    const next =
+      e.key === "ArrowDown" ? (i + 1) % items.length
+      : e.key === "ArrowUp" ? (i <= 0 ? last : i - 1)
+      : e.key === "Home" ? 0
+      : e.key === "End" ? last
+      : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    items[next].focus();
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -56,10 +83,19 @@ export default function Popover({
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
           exit={{ opacity: 0, scale: 0.99, transition: { duration: DUR.quick, ease: "easeOut" } }}
+          onKeyDown={onKeyDown}
+          onBlur={(e) => {
+            const to = e.relatedTarget;
+            if (to && !e.currentTarget.contains(to) && !anchorRef.current?.contains(to)) onClose();
+          }}
         >
           {children}
         </motion.div>
       )}
     </AnimatePresence>
   );
+}
+
+function menuItems(root: HTMLElement | null): HTMLElement[] {
+  return [...(root?.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]') ?? [])];
 }

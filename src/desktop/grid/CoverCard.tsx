@@ -127,6 +127,7 @@ function CoverCardBase({
             className="cover-ach"
             data-complete={game.achievements.unlocked >= game.achievements.total}
             title={t("grid.achievements", game.achievements)}
+            role="img"
             aria-label={t("grid.achievements", game.achievements)}
           >
             <span aria-hidden>

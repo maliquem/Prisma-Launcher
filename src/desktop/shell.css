@@ -122,6 +122,10 @@ body,
 .search:hover .search-bg {
   border-color: var(--text-dim);
 }
+.search:has(input:focus-visible) .search-bg {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 .search:focus-within .search-bg {
   border-color: var(--primary);
 }
@@ -165,7 +169,6 @@ body,
 }
 .search-adv:hover,
 .search-adv:focus-visible {
-  outline: none;
   color: var(--text);
   background: var(--surface-2);
 }
@@ -184,6 +187,19 @@ body,
   color: var(--text);
 }
 
+.status-fail {
+  color: var(--danger);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.status-fail svg {
+  width: 12px;
+  height: 12px;
+}
+.status-activity {
+  display: contents;
+}
 .status-link {
   font-size: 11px;
   color: var(--secondary);
@@ -289,9 +305,11 @@ body,
   color: var(--text-2);
   cursor: pointer;
 }
+.sort-item:focus-visible {
+  outline-offset: -2px;
+}
 .sort-item:hover,
 .sort-item:focus-visible {
-  outline: none;
   background: var(--surface-2);
   color: var(--text);
 }
@@ -351,9 +369,11 @@ body,
   color: var(--text-2);
   cursor: pointer;
 }
+.filter-option:focus-visible {
+  outline-offset: -2px;
+}
 .filter-option:hover,
 .filter-option:focus-visible {
-  outline: none;
   background: var(--surface-2);
   color: var(--text);
 }
@@ -410,7 +430,6 @@ body,
 }
 .filter-link:hover,
 .filter-link:focus-visible {
-  outline: none;
   color: var(--text);
   background: var(--surface-2);
 }
@@ -508,7 +527,6 @@ body,
   background: var(--bg);
   color: var(--text);
   font: 300 20px/1 var(--font-sans);
-  outline: none;
   transition: var(--tx-color);
 }
 .adv-search:focus-visible {

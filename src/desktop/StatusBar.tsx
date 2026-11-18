@@ -3,10 +3,11 @@ import * as api from "../data/api";
 import { errorText } from "../data/errors";
 import { formatCount } from "../data/format";
 import { useT } from "../data/i18n";
-import { usePrisma } from "../data/queries";
+import { usePrisma, useRefreshLibrary } from "../data/queries";
 import type { SourceId } from "../data/types";
 import Button from "../ui/Button";
 import { useToast } from "../ui/Toast";
+import { AlertIcon } from "../ui/icons";
 import { useLibrary } from "./LibraryContext";
 
 export default function StatusBar() {
@@ -15,6 +16,7 @@ export default function StatusBar() {
   const toast = useToast();
   const activity = useActivity();
   const prisma = usePrisma().data;
+  const refresh = useRefreshLibrary();
 
   const total = lib.games.length;
   const ready = lib.games.filter((g) => g.metadataState !== "pending").length;
@@ -64,6 +66,8 @@ export default function StatusBar() {
         </b>
       </span>
 
+      {/* Atividade anunciada ao leitor de tela quando muda (guia 1.1.3). */}
+      <span role="status" className="status-activity">
       {activity.refreshing && <span className="label">{t("status.refreshing")}</span>}
       {activity.achievements && (
         <span className="label" data-tone="secondary">
@@ -83,15 +87,21 @@ export default function StatusBar() {
           {t("activity.importing", { source: t(`source.${s}`) })}
         </span>
       ))}
+      </span>
       {failed.map((s) => (
-        <span
-          className="label"
+        // Falha com o motivo para o teclado e o leitor de tela; clicar tenta de novo.
+        <Button
+          variant="ghost"
+          size="sm"
+          className="status-link status-fail"
           key={`f-${s}`}
-          data-tone="tertiary"
-          title={t("activity.importFailed", { source: t(`source.${s}`) })}
+          disabled={refresh.isPending}
+          title={`${t("activity.importFailed", { source: t(`source.${s}`) })} · ${t("common.retry")}`}
+          aria-label={`${t("activity.importFailed", { source: t(`source.${s}`) })}. ${t("common.retry")}`}
+          onClick={() => refresh.mutate(undefined, { onError: (e) => toast.show(errorText(e), { tone: "error" }) })}
         >
-          {t(`source.${s}`)} ✕
-        </span>
+          <AlertIcon /> {t(`source.${s}`)}
+        </Button>
       ))}
 
       <div className="topbar-spacer" />

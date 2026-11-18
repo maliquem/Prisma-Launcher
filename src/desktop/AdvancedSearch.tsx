@@ -9,6 +9,7 @@ import { useSaveSmartList } from "../data/queries";
 import AnimatedNumber from "../ui/AnimatedNumber";
 import Button from "../ui/Button";
 import Popover from "../ui/Popover";
+import { modalOpen } from "../ui/focusTrap";
 import Segmented from "../ui/Segmented";
 import { useToast } from "../ui/Toast";
 import FilterMenu from "./FilterMenu";
@@ -67,6 +68,7 @@ export default function AdvancedSearch() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [name, setName] = useState(editing?.name ?? "");
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState<number | null>(null);
 
   const show: Show = f.favorites ? "favorites" : f.installed ? "installed" : "all";
   const count = lib.visible.length;
@@ -91,23 +93,39 @@ export default function AdvancedSearch() {
   /** Copia os jogos de agora para uma coleção comum, que não muda mais sozinha. */
   async function onFreeze() {
     if (!name.trim() || busy) return;
+    let id: number | null = null;
     try {
       setBusy(true);
-      const id = await api.createCollection(name.trim());
-      for (const g of lib.visible) await api.addToCollection(id, g.id);
+      setCopied(0);
+      id = await api.createCollection(name.trim());
+      for (const [i, g] of lib.visible.entries()) {
+        await api.addToCollection(id, g.id);
+        setCopied(i + 1);
+      }
       toast.show(t("advanced.frozen", { name: name.trim(), games: formatCount(count) }));
       setSaveOpen(false);
     } catch (err) {
+      // Não deixa meia coleção para trás.
+      if (id !== null) await api.deleteCollection(id).catch(() => {});
       toast.show(errorText(err), { tone: "error" });
     } finally {
       setBusy(false);
+      setCopied(null);
       void qc.invalidateQueries({ queryKey: keys.collections });
       void qc.invalidateQueries({ queryKey: keys.games });
     }
   }
 
   return (
-    <div className="library-header adv">
+    <div
+      className="library-header adv"
+      onKeyDown={(e) => {
+        // Esc sai da Busca avançada; com um menu aberto, o Esc fecha só o menu.
+        if (e.key !== "Escape" || moreOpen || saveOpen || modalOpen()) return;
+        e.preventDefault();
+        lib.closeAdvanced();
+      }}
+    >
       <div className="adv-top">
         <button type="button" className="filter-link" onClick={() => lib.closeAdvanced()}>
           {t("page.back")}
@@ -119,7 +137,7 @@ export default function AdvancedSearch() {
         type="search"
         autoFocus
         spellCheck={false}
-        aria-label={t("topbar.searchLabel")}
+        aria-label={t("advanced.title")}
         placeholder={t("advanced.placeholder")}
         value={lib.state.search}
         onChange={(e) => lib.setSearch(e.target.value)}
@@ -205,8 +223,10 @@ export default function AdvancedSearch() {
                 <span>{t("advanced.name")}</span>
                 <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
               </label>
-              <p className="adv-hint">
-                {t("topbar.sortLabel")} {t(`sort.${sortValue(lib.state.sort)}`)}
+              <p className="adv-hint" role="status">
+                {copied !== null
+                  ? t("advanced.freezing", { done: formatCount(copied), total: formatCount(count) })
+                  : `${t("topbar.sortLabel")} ${t(`sort.${sortValue(lib.state.sort)}`)}`}
               </p>
               <div className="adv-actions">
                 <Button type="button" variant="ghost" size="sm" disabled={!name.trim() || busy} onClick={onFreeze}>

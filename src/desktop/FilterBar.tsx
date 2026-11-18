@@ -164,7 +164,7 @@ export function FilterBar({ side = false }: { side?: boolean }) {
             {n > 0 ? ` ${n}` : ""}
           </button>
           <Popover open={open} onClose={() => setOpen(false)} anchorRef={btnRef}>
-            <div className="filter-stack" aria-label={t("filters.title")}>
+            <div className="filter-stack" role="group" aria-label={t("filters.title")}>
               {groups.map(({ key, set, ...g }) => (
                 <section key={key}>
                   <h3>{g.label}</h3>

@@ -85,7 +85,7 @@ export function ListsChip() {
         {markedIds.length > 0 ? ` ${markedIds.length}` : ""}
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} placement="bottom-end">
-        <div className="lists-menu" aria-label={t("lists.title")}>
+        <div className="lists-menu" role="group" aria-label={t("lists.title")}>
           {lib.lists.length === 0 && <p className="lists-empty">{t("lists.empty")}</p>}
           {lib.lists.map((l) => {
             const on = markedIds.includes(l.id);

@@ -17,7 +17,9 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { useGame, useRefreshLibrary, useSetSetting, useSetting } from "../../data/queries";
 import { COLOR_MODE_KEY, useGameColorStyle } from "../../data/theme";
+import Button from "../../ui/Button";
 import EmptyLibrary from "../../ui/EmptyLibrary";
+import LoadError from "../../ui/LoadError";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
@@ -198,7 +200,9 @@ export default function GridView() {
 
   const empty = lib.games.length === 0;
   let body;
-  if (lib.isLoading || (empty && activity.refreshing)) {
+  if (lib.loadError) {
+    body = <LoadError error={lib.loadError} onRetry={lib.retryLoad} />;
+  } else if (lib.isLoading || (empty && activity.refreshing)) {
     body = <SkeletonGrid />;
   } else if (empty) {
     body = (
@@ -209,7 +213,21 @@ export default function GridView() {
       />
     );
   } else if (visible.length === 0) {
-    body = <p className="grid-none mono">{t("grid.noMatches")}</p>;
+    body = (
+      <div className="grid-none">
+        <p className="mono">{t("grid.noMatches")}</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            lib.clearFilters();
+            lib.setSearch("");
+          }}
+        >
+          {t("grid.clearFilters")}
+        </Button>
+      </div>
+    );
   } else {
     body = (
       <div
@@ -218,6 +236,7 @@ export default function GridView() {
         tabIndex={0}
         role="grid"
         aria-label={t("grid.label")}
+        aria-activedescendant={selectedIndex >= 0 ? `${cellBase}-${selectedId}` : undefined}
         onKeyDown={onKeyDown}
         style={{ height: virtualizer.getTotalSize() }}
       >

@@ -31,6 +31,11 @@
   width: 100%;
   outline: none;
 }
+/* Sem capa selecionada, o contorno vai na grade inteira (guia 1.3.8). */
+.grid-rows:focus-visible:not(:has(.cover-card[data-selected="true"])) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 /* Linhas só para a acessibilidade (aria-owns); as capas ficam soltas, em top/left. */
 .grid-row {
   position: absolute;
@@ -152,8 +157,15 @@
 }
 .grid-none {
   margin: 24px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
   color: var(--text-dim);
   font-size: 12px;
+}
+.grid-none p {
+  margin: 0;
 }
 
 /* Destaque "continuar jogando": texto à esquerda, arte à direita esmaecida por máscara. */

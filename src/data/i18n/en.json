@@ -1096,5 +1096,7 @@
   "emu.unsavedBody": "This emulator's changes haven't been saved yet.",
   "achPage.emptyGamesFilter": "No games in this filter.",
   "achPage.clearFilter": "Clear filter",
-  "welcome.stepDone": "seen"
+  "welcome.stepDone": "seen",
+  "grid.clearFilters": "Clear filters and search",
+  "advanced.freezing": "Copying {done} of {total}…"
 }

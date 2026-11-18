@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
@@ -39,11 +39,13 @@ export default function ContinueStrip({
   const logo = useTrimmedLogo(assetUrl(art?.logo?.path ?? art?.logo?.thumbPath));
   const [logoBroken, setLogoBroken] = useState<string | null>(null);
 
+  const reduced = useReducedMotion();
   useEffect(() => {
-    if (paused || games.length < 2) return;
+    // Com movimento reduzido o destaque não gira sozinho (WCAG 2.2.2); os pontos ainda trocam.
+    if (paused || reduced || games.length < 2) return;
     const id = setTimeout(() => setIndex((n) => (n + 1) % games.length), ROTATE_MS);
     return () => clearTimeout(id);
-  }, [paused, games.length, index]);
+  }, [paused, reduced, games.length, index]);
 
   const when =
     game.lastPlayed === null
@@ -105,7 +107,7 @@ export default function ContinueStrip({
           <div className="continue-readout mono">
             {t("grid.continueReadout", { time: formatPlaytime(game.playtimeSecs), when })}
             {game.achievements && game.achievements.total > 0 && (
-              <span className="continue-ach" aria-label={t("grid.achievements", game.achievements)}>
+              <span className="continue-ach" role="img" aria-label={t("grid.achievements", game.achievements)}>
                 <span aria-hidden>
                   · {game.achievements.unlocked}/{game.achievements.total}
                 </span>

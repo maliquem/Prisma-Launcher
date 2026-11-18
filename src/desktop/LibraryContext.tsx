@@ -49,6 +49,9 @@ export type FlagFilter = "installed" | "favorites" | "hidden" | "needsConfirm";
 export interface LibraryApi {
   games: GameSummary[];
   isLoading: boolean;
+  /** A lista de jogos não carregou (null quando carregou). */
+  loadError: unknown;
+  retryLoad: () => void;
   /** Jogos depois da busca, dos filtros e da ordem. */
   visible: GameSummary[];
   counts: FilterCounts;
@@ -239,6 +242,8 @@ export function LibraryProvider({
     () => ({
       games,
       isLoading: gamesQuery.isPending,
+      loadError: gamesQuery.isError ? gamesQuery.error : null,
+      retryLoad: () => void gamesQuery.refetch(),
       visible,
       counts,
       continueGames: cont,
@@ -269,6 +274,9 @@ export function LibraryProvider({
     [
       games,
       gamesQuery.isPending,
+      gamesQuery.isError,
+      gamesQuery.error,
+      gamesQuery.refetch,
       visible,
       counts,
       cont,
