@@ -42,7 +42,11 @@ export function FirstRun() {
       <Button type="submit" disabled={!name.trim() || enable.isPending}>
         {t("social.first.enable")}
       </Button>
-      {enable.isError && <p className="err-line">{errorText(enable.error, t)}</p>}
+      {enable.isError && (
+        <p className="err-line" role="alert">
+          {errorText(enable.error, t)}
+        </p>
+      )}
     </form>
   );
 }

@@ -57,6 +57,7 @@ export function Composer({ conv, placeholder, onSend }: Props) {
     >
       <div className="cbox">
         <input
+          autoFocus
           value={text}
           maxLength={MAX_TEXT}
           placeholder={placeholder ?? t("social.composer.placeholder")}
@@ -74,7 +75,11 @@ export function Composer({ conv, placeholder, onSend }: Props) {
           <SendIcon />
         </button>
       </div>
-      {send.isError && <div className="cerr">{t("social.composer.failed")}</div>}
+      {send.isError && (
+        <div className="cerr" role="alert">
+          {t("social.composer.failed")}
+        </div>
+      )}
     </form>
   );
 }

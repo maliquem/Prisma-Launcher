@@ -86,6 +86,7 @@ export function AddFriend({ initial = "" }: { initial?: string }) {
         <label>
           <span className="ey">{t("social.add.theirs")}</span>
           <input
+            autoFocus
             value={text}
             spellCheck={false}
             placeholder="ABCD-1234"
@@ -97,8 +98,16 @@ export function AddFriend({ initial = "" }: { initial?: string }) {
           {t("social.add.submit")}
         </Button>
       </form>
-      {add.isSuccess && <p className="ok-line">{t("social.add.sent")}</p>}
-      {add.isError && <p className="err-line">{errorText(add.error, t)}</p>}
+      {add.isSuccess && (
+        <p className="ok-line" role="status">
+          {t("social.add.sent")}
+        </p>
+      )}
+      {add.isError && (
+        <p className="err-line" role="alert">
+          {errorText(add.error, t)}
+        </p>
+      )}
       <p className="hint">{t("social.add.relayHint")}</p>
     </div>
   );

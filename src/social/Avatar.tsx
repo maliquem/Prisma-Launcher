@@ -25,10 +25,12 @@ type Props = {
   size?: number;
   presence?: PresenceDot;
   className?: string;
+  /** O nome já está em texto ao lado: a foto fica fora do leitor de tela. */
+  decorative?: boolean;
 };
 
 /** Fotinha redonda: foto ou inicial num gradiente, com a bolinha de presença opcional. */
-export function Avatar({ id, name, photo, size = 36, presence, className }: Props) {
+export function Avatar({ id, name, photo, size = 36, presence, className, decorative }: Props) {
   const [a1, a2] = avatarColors(id);
   const style = { "--sz": `${size}px`, "--a1": a1, "--a2": a2 } as CSSProperties;
   return (
@@ -37,8 +39,10 @@ export function Avatar({ id, name, photo, size = 36, presence, className }: Prop
       style={style}
       data-p={presence}
       data-id={id}
-      role="img"
-      aria-label={name}
+      // Com o nome em texto ao lado, o leitor de tela não precisa ouvir o nome duas vezes.
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : name}
+      aria-hidden={decorative || undefined}
     >
       {photo ? <img src={photo} alt="" /> : initials(name).slice(0, 1)}
     </span>

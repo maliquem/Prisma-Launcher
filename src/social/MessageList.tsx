@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { formatRelativeDay } from "../data/format";
-import { useT } from "../data/i18n";
+import { getLang, useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { usePrisma } from "../data/queries";
 import { socialMessages } from "../data/social/api";
 import type { Delivery, MessageRow } from "../data/social/types";
+import LoadError from "../ui/LoadError";
 import { Avatar } from "./Avatar";
 import { InviteCard } from "./InviteCard";
 import { CheckIcon, ChecksIcon, ClockIcon } from "./icons";
@@ -66,7 +67,7 @@ function Status({ rcpt, names }: { rcpt: [string, Delivery][]; names: Record<str
 }
 
 const hhmm = (at: number) =>
-  new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  new Date(at * 1000).toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit" });
 
 type ViewProps = {
   rows: MessageRow[];
@@ -114,7 +115,7 @@ export function MessageView({ rows, me, names, size = "desk", prismaInstalled, f
                 </div>
               ) : (
                 <div className="m">
-                  {it.cont ? <span className="gap" /> : <Avatar id={m.author} name={name} size={avSize} />}
+                  {it.cont ? <span className="gap" /> : <Avatar decorative id={m.author} name={name} size={avSize} />}
                   <div className="mb">
                     {!it.cont && (
                       <div className="who">
@@ -141,7 +142,11 @@ type Props = {
   size?: "desk" | "tv";
 };
 
-/** Mensagens da conversa (as 200 mais novas), rolando para o fim quando chega uma nova. */
+/**
+ * Mensagens da conversa (as 200 mais novas). Desce até o fim quando chega uma nova só se já estava
+ * perto do fim ou se a mensagem é minha: quem rolou para ler as antigas não é puxado.
+ * shortcut: sem "carregar mais antigas" depois das 200; criar paginação se pedirem o histórico inteiro.
+ */
 export function MessageList({ conv, me, names, size = "desk" }: Props) {
   const t = useT();
   const q = useQuery({
@@ -160,14 +165,27 @@ export function MessageList({ conv, me, names, size = "desk" }: Props) {
     if (q.data) seen.current = new Set(q.data.map(([m]) => m.id));
   }, [q.data]);
 
+  const atEnd = useRef(true);
+  const lastMine = rows.length > 0 && rows[rows.length - 1][0].author === me;
   useLayoutEffect(() => {
     const el = box.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [rows.length]);
+    if (el && (atEnd.current || lastMine)) el.scrollTop = el.scrollHeight;
+  }, [rows.length, lastMine]);
 
   return (
-    <div className="msgs" ref={box} role="log" aria-live="polite">
-      {rows.length === 0 && !q.isPending ? (
+    <div
+      className="msgs"
+      ref={box}
+      role="log"
+      aria-live="polite"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      }}
+    >
+      {q.isError ? (
+        <LoadError error={q.error} onRetry={() => void q.refetch()} />
+      ) : rows.length === 0 && !q.isPending ? (
         <div className="empty">{t("social.empty")}</div>
       ) : (
         <MessageView

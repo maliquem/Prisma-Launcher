@@ -84,6 +84,7 @@ export function ProfileEditor() {
       <label className="prof-field">
         <span>{t("social.profile.name")}</span>
         <input
+          autoFocus
           value={name}
           maxLength={NAME_MAX}
           onChange={(e) => setName(e.target.value)}

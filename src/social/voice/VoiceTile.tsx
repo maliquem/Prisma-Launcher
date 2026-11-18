@@ -22,9 +22,9 @@ export function VoiceTile({ member, name, me, size = 128 }: { member: VoiceMembe
       <div className="vav" ref={ref} style={{ width: size, height: size }}>
         <span className="vring b" />
         <span className="vring" />
-        <Avatar id={member.nodeId} name={name} size={size} />
+        <Avatar decorative id={member.nodeId} name={name} size={size} />
         {member.muted && (
-          <span className="vmute" aria-label={t("social.voice.muted")}>
+          <span className="vmute" role="img" aria-label={t("social.voice.muted")}>
             <MicOffIcon />
           </span>
         )}

@@ -15,7 +15,7 @@ export function FriendsNavButton({ onClick }: { onClick: () => void }) {
       <NavIcon name="friends" />
       {t("nav.friends")}
       {n > 0 && (
-        <span className="badge" key={n} aria-label={t("social.unreadCount", { n })}>
+        <span className="badge" key={n} role="img" aria-label={t("social.unreadCount", { n })}>
           {n > 99 ? "99+" : n}
         </span>
       )}

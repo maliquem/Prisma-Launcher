@@ -42,7 +42,7 @@ export function Requests({ friends }: { friends: Friend[] }) {
       </div>
       {asks.map((f) => (
         <div className="req" key={f.nodeId}>
-          <Avatar id={f.nodeId} name={f.name} size={32} />
+          <Avatar decorative id={f.nodeId} name={f.name} size={32} />
           <span className="nm">
             <b>{f.name}</b>
             <small>{t("social.req.friend")}</small>
@@ -57,7 +57,7 @@ export function Requests({ friends }: { friends: Friend[] }) {
       ))}
       {groups.map((g) => (
         <div className="req" key={g.conv}>
-          <Avatar id={g.conv} name={g.name} size={32} />
+          <Avatar decorative id={g.conv} name={g.name} size={32} />
           <span className="nm">
             <b>{g.name}</b>
             <small>{t("social.req.group", { name: names[g.from] ?? t("social.unknown") })}</small>

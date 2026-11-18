@@ -42,7 +42,7 @@ export function NewGroup({ friends, onCreated }: { friends: Friend[]; onCreated:
       <h2>{t("social.group.new")}</h2>
       <label className="addf-in">
         <span className="ey">{t("social.group.name")}</span>
-        <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        <input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
       </label>
       <span className="ey">{t("social.group.who", { n: pick.length, max: MAX_GROUP - 1 })}</span>
       <div className="pick">
@@ -54,7 +54,7 @@ export function NewGroup({ friends, onCreated }: { friends: Friend[]; onCreated:
               disabled={!pick.includes(f.nodeId) && full}
               onChange={() => toggle(f.nodeId)}
             />
-            <Avatar id={f.nodeId} name={f.name} size={28} />
+            <Avatar decorative id={f.nodeId} name={f.name} size={28} />
             {f.name}
           </label>
         ))}
@@ -63,7 +63,11 @@ export function NewGroup({ friends, onCreated }: { friends: Friend[]; onCreated:
       <Button type="submit" disabled={!name.trim() || !pick.length || create.isPending}>
         {t("social.group.create")}
       </Button>
-      {create.isError && <p className="err-line">{errorText(create.error, t)}</p>}
+      {create.isError && (
+        <p className="err-line" role="alert">
+          {errorText(create.error, t)}
+        </p>
+      )}
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { dismissNotice, useNotices } from "../../data/social/notices";
 import type { Notice, NoticeTarget } from "../../data/social/types";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
@@ -11,13 +11,15 @@ export const MAX_VISIBLE = 3;
 /** Cada aviso fica 5 s depois de aparecer. */
 export const NOTICE_MS = 5000;
 
-function Timed({ n, onOpen }: { n: Notice; onOpen: (t: NoticeTarget | null) => void }) {
+function Timed({ n, paused, onOpen }: { n: Notice; paused: boolean; onOpen: (t: NoticeTarget | null) => void }) {
   // Saindo: some para o leitor de tela antes de a animação acabar.
   const present = useIsPresent();
+  // Com o ponteiro ou o foco na pilha o tempo para; ao sair, conta de novo os 5 s.
   useEffect(() => {
+    if (paused) return;
     const id = setTimeout(() => dismissNotice(n.id), NOTICE_MS);
     return () => clearTimeout(id);
-  }, [n.id]);
+  }, [n.id, paused]);
   return (
     <motion.div
       layout
@@ -47,15 +49,23 @@ type Props = {
 /** Pilha de avisos no canto: dentro do launcher, na tela cheia ou na janela própria. */
 export function NotificationCenter({ placement, onOpen, onEmpty }: Props) {
   const all = useNotices();
+  const [paused, setPaused] = useState(false);
   const empty = all.length === 0;
   useEffect(() => {
     if (empty) onEmpty?.();
   }, [empty, onEmpty]);
   return (
-    <div className={`ntf-stack ntf-${placement}${placement === "tv" ? " social-tv" : ""}`} aria-live="polite">
+    <div className={`ntf-stack ntf-${placement}${placement === "tv" ? " social-tv" : ""}`} aria-live="polite"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
+      }}
+    >
       <AnimatePresence initial={false}>
         {all.slice(0, MAX_VISIBLE).map((n) => (
-          <Timed key={n.id} n={n} onOpen={onOpen} />
+          <Timed key={n.id} n={n} paused={paused} onOpen={onOpen} />
         ))}
       </AnimatePresence>
     </div>

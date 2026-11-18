@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../../data/i18n";
 import { pushNotice, resetNotices } from "../../data/social/notices";
@@ -81,5 +81,19 @@ describe("centro de avisos", () => {
     expect(shown()).toEqual(["Aviso 4", "Aviso 5"]);
     act(() => vi.advanceTimersByTime(5000));
     expect(shown()).toEqual([]);
+  });
+
+  it("ponteiro em cima segura o aviso", () => {
+    const { container } = render(<NotificationCenter placement="desk" onOpen={() => {}} />);
+    act(() => {
+      pushNotice({ id: "p1", kind: "message", title: "Fica", body: "", avatarOf: "ana", avatarName: "Ana", target: null });
+    });
+    const stack = container.querySelector(".ntf-stack")!;
+    fireEvent.mouseEnter(stack);
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(screen.getByText("Fica")).toBeInTheDocument();
+    fireEvent.mouseLeave(stack);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.queryAllByRole("status")).toEqual([]);
   });
 });

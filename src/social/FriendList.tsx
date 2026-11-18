@@ -73,8 +73,14 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
   const avatars = Object.fromEntries(friends.map((f) => [f.nodeId, f.avatar]));
   const now = Date.now() / 1000;
 
-  const count = (conv?: string) =>
-    conv && unread[conv] ? <span className="ct">{unread[conv]}</span> : null;
+  const count = (conv?: string) => {
+    const n = conv ? unread[conv] : 0;
+    return n ? (
+      <span className="ct" role="img" aria-label={t("social.unreadCount", { n })}>
+        {n > 99 ? "99+" : n}
+      </span>
+    ) : null;
+  };
 
   const sub = (f: Friend) => {
     const p = presence[f.nodeId];
@@ -98,9 +104,11 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
         key={f.nodeId}
         className={["fr", off && "off", conv && conv === selected && "sel"].filter(Boolean).join(" ")}
         aria-current={conv && conv === selected ? "true" : undefined}
+        aria-disabled={!conv || undefined}
         onClick={() => conv && onOpen(conv)}
       >
         <Avatar
+          decorative
           id={f.nodeId}
           name={f.name}
           photo={photoOf(f.avatar)}
@@ -127,7 +135,7 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
           aria-label={t("social.profile.edit")}
           title={t("social.profile.edit")}
         >
-          <Avatar id={me.nodeId} name={me.name} photo={photoOf(me.avatar)} size={40} presence={myDot(me.status)} />
+          <Avatar decorative id={me.nodeId} name={me.name} photo={photoOf(me.avatar)} size={40} presence={myDot(me.status)} />
           <span className="nm">
             <b>{me.name}</b>
             <small>

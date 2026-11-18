@@ -18,6 +18,7 @@ import { ProfileEditor } from "../../social/ProfileEditor";
 import { Requests } from "../../social/Requests";
 import { VoiceDock } from "../../social/voice/VoiceDock";
 import { VoicePane } from "../../social/voice/VoicePane";
+import LoadError from "../../ui/LoadError";
 import ViewSwap from "../../ui/ViewSwap";
 import "../../social/social.css";
 
@@ -55,7 +56,13 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
     return () => setOpenConversation(null);
   }, [openId, onOpenConv]);
 
-  if (!status.data) return null;
+  if (!status.data) {
+    return status.isError ? (
+      <div className="social-page social-first">
+        <LoadError error={status.error} onRetry={() => void status.refetch()} />
+      </div>
+    ) : null;
+  }
   if (!on || !status.data.nodeId) {
     return (
       <div className="social-page social-first">
@@ -108,6 +115,8 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
       />
     );
     view = conv.id;
+  } else if (friends.isError) {
+    body = <LoadError error={friends.error} onRetry={() => void friends.refetch()} />;
   } else {
     body = (
       <div className="empty">
