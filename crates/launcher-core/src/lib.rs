@@ -308,6 +308,8 @@ pub struct Core {
     steam_journal: PathBuf,
     /// Reiniciando a Steam para desligar o overlay dela: a devolução automática espera.
     steam_restarting: std::sync::atomic::AtomicBool,
+    /// Desligar (ao jogar) e devolver (no tique) leem e regravam o mesmo diário: um de cada vez.
+    steam_journal_lock: std::sync::Mutex<()>,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
@@ -346,8 +348,9 @@ fn build_providers(
     vec![
         Arc::new(SteamLocalArt::new(steam_root)),
         Arc::new(XboxLocalArt::new(registry.clone())),
+        // Intervalo próprio: com 5000 jogos da Steam, o backfill não dispara tudo de uma vez.
         Arc::new(SteamGridDb::new(
-            http.clone(),
+            Arc::new(Http::new(Duration::from_millis(250))),
             credentials.clone(),
             STEAMGRIDDB_BASE_URL,
         )),
@@ -736,6 +739,7 @@ impl Core {
             downloads_dir,
             steam_journal,
             steam_restarting: Default::default(),
+            steam_journal_lock: Default::default(),
             prisma,
             achievement_sources,
             media,
@@ -2002,6 +2006,7 @@ impl Core {
         let root = steam_root(self.registry.as_ref()).ok_or_else(missing)?;
         let account = active_account(&root).ok_or_else(missing)?;
         let file = root.join("userdata").join(account.to_string()).join("config").join("localconfig.vdf");
+        let _one_at_a_time = self.steam_journal_lock.lock().unwrap_or_else(|e| e.into_inner());
         overlay::steam_overlay::disable(&file, &game.source_id, &self.steam_journal).map_err(CoreError::Io)?;
         Ok(())
     }
@@ -2063,6 +2068,7 @@ impl Core {
             }
             return;
         }
+        let _one_at_a_time = self.steam_journal_lock.lock().unwrap_or_else(|e| e.into_inner());
         if !overlay::steam_overlay::pending(&self.steam_journal) || running {
             return;
         }
