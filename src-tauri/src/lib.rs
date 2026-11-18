@@ -192,6 +192,10 @@ pub fn run() {
                 }
                 return;
             }
+            // A regra do X vale só para a principal; HUD, navegador e avisos fecham de verdade.
+            if win.label() != tray::MAIN_WINDOW {
+                return;
+            }
             // O X: com um jogo em andamento vai para a bandeja (a contagem do tempo precisa do
             // launcher vivo); fora disso vale `window.on_close` (perguntar, bandeja ou sair).
             if let WindowEvent::CloseRequested { api, .. } = event

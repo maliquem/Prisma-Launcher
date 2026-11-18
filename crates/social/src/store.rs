@@ -159,10 +159,10 @@ impl Store {
         })
     }
 
-    /// Apaga o amigo e o que estava na fila para ele.
+    /// Apaga o amigo e o que ainda seria (re)enviado a ele ('sent' sem recibo também).
     pub fn remove_friend(&self, node_id: &str) -> Result<(), DbError> {
         self.db.with(|c| {
-            c.execute("DELETE FROM social_delivery WHERE peer = ?1 AND state = 'queued'", [node_id])?;
+            c.execute("DELETE FROM social_delivery WHERE peer = ?1 AND state IN ('queued', 'sent')", [node_id])?;
             c.execute("DELETE FROM social_friends WHERE node_id = ?1", [node_id]).map(|_| ())
         })
     }
@@ -183,14 +183,18 @@ impl Store {
     }
 
     pub fn conversation(&self, id: &str) -> Result<Option<Conversation>, DbError> {
-        Ok(self.conversations()?.into_iter().find(|c| c.id == id))
+        Ok(self.select_conversations("WHERE id = ?1", [id])?.pop())
     }
 
     pub fn conversations(&self) -> Result<Vec<Conversation>, DbError> {
+        self.select_conversations("", [])
+    }
+
+    fn select_conversations<P: rusqlite::Params>(&self, filter: &str, p: P) -> Result<Vec<Conversation>, DbError> {
         self.db.with(|c| {
             let mut convs: Vec<Conversation> = c
-                .prepare("SELECT id, kind, name, owner FROM social_conversations")?
-                .query_map([], |r| {
+                .prepare(&format!("SELECT id, kind, name, owner FROM social_conversations {filter}"))?
+                .query_map(p, |r| {
                     Ok(Conversation {
                         id: r.get(0)?,
                         kind: enum_from(r.get(1)?)?,
@@ -208,8 +212,14 @@ impl Store {
         })
     }
 
+    /// Apaga a conversa, as mensagens e as entregas (que não voltam a ser reenviadas).
     pub fn delete_conversation(&self, id: &str) -> Result<(), DbError> {
-        self.db.with(|c| c.execute("DELETE FROM social_conversations WHERE id = ?1", [id]).map(|_| ()))
+        self.db.with(|c| {
+            c.execute("DELETE FROM social_delivery WHERE msg_id IN (SELECT id FROM social_messages WHERE conv = ?1)", [id])?;
+            c.execute("DELETE FROM social_messages WHERE conv = ?1", [id])?;
+            c.execute("DELETE FROM social_members WHERE conv = ?1", [id])?;
+            c.execute("DELETE FROM social_conversations WHERE id = ?1", [id]).map(|_| ())
+        })
     }
 
     /// Guarda a mensagem e o estado por destinatário. `false` se o id já existia (chegou repetida).
@@ -237,7 +247,8 @@ impl Store {
         })
     }
 
-    /// As `limit` mais recentes antes de `before` (exclusivo), em ordem de envio, com a entrega de cada uma.
+    /// As `limit` mais recentes antes de `before` (exclusivo; mais, se o segundo mais velho tiver outras), em ordem
+    /// de envio, com a entrega de cada uma.
     pub fn messages(
         &self,
         conv: &str,
@@ -245,14 +256,17 @@ impl Store {
         limit: usize,
     ) -> Result<Vec<MessageRow>, DbError> {
         self.db.with(|c| {
-            let mut msgs: Vec<Message> = c
+            let msgs: Vec<Message> = c
                 .prepare(&format!(
-                    "SELECT {MSG_COLS} FROM social_messages m WHERE m.conv = ?1 AND m.at < ?2
-                     ORDER BY m.at DESC, m.id DESC LIMIT ?3"
+                    // A página vai até o segundo da `limit`-ésima mais nova e leva esse segundo inteiro: a próxima
+                    // (`at < before`) não pula as que dividem o mesmo segundo. Dentro dele, ordem de chegada.
+                    "SELECT {MSG_COLS} FROM social_messages m WHERE m.conv = ?1 AND m.at < ?2 AND m.at >= COALESCE(
+                       (SELECT at FROM social_messages WHERE conv = ?1 AND at < ?2 ORDER BY at DESC LIMIT 1 OFFSET ?3),
+                       -9223372036854775808)
+                     ORDER BY m.at, m.rowid"
                 ))?
-                .query_map(params![conv, before.unwrap_or(i64::MAX), limit as i64], message_row)?
+                .query_map(params![conv, before.unwrap_or(i64::MAX), limit.max(1) as i64 - 1], message_row)?
                 .collect::<rusqlite::Result<_>>()?;
-            msgs.reverse();
             let mut st = c.prepare("SELECT peer, state FROM social_delivery WHERE msg_id = ?1 ORDER BY peer")?;
             msgs.into_iter()
                 .map(|m| {
@@ -262,6 +276,12 @@ impl Store {
                     Ok((m, d))
                 })
                 .collect()
+        })
+    }
+
+    pub fn message_author(&self, id: &str) -> Result<Option<String>, DbError> {
+        self.db.with(|c| {
+            c.query_row("SELECT author FROM social_messages WHERE id = ?1", [id], |r| r.get(0)).optional()
         })
     }
 
@@ -405,6 +425,56 @@ mod tests {
         s.remove_friend("B").unwrap();
         assert!(s.friend("B").unwrap().is_none());
         assert!(s.queued_for("B").unwrap().is_empty());
+    }
+
+    #[test]
+    fn remove_friend_drops_sent_without_ack() {
+        let (_d, s) = store();
+        s.upsert_friend(&friend("B")).unwrap();
+        s.insert_message(&msg("m1", 1), &[("B".into(), Delivery::Queued)]).unwrap();
+        assert!(s.mark_sent("m1", "B").unwrap());
+        s.remove_friend("B").unwrap();
+        assert!(s.queued_for("B").unwrap().is_empty());
+        assert!(s.queued_peers().unwrap().is_empty());
+    }
+
+    #[test]
+    fn delete_conversation_drops_messages_and_queue() {
+        let (_d, s) = store();
+        s.insert_message(&msg("m1", 1), &[("B".into(), Delivery::Queued)]).unwrap();
+        s.delete_conversation("c").unwrap();
+        assert!(s.messages("c", None, 10).unwrap().is_empty());
+        assert!(s.queued_peers().unwrap().is_empty());
+    }
+
+    #[test]
+    fn messages_page_keeps_same_second_together() {
+        let (_d, s) = store();
+        for i in 0..5 {
+            s.insert_message(&msg(&format!("z{i}"), 7), &[]).unwrap();
+        }
+        let page: Vec<String> = s.messages("c", None, 2).unwrap().into_iter().map(|(m, _)| m.id).collect();
+        assert_eq!(page, ["z0", "z1", "z2", "z3", "z4"], "o segundo inteiro, na ordem de chegada");
+        assert!(s.messages("c", Some(7), 2).unwrap().is_empty());
+    }
+
+    #[test]
+    fn message_author_by_id() {
+        let (_d, s) = store();
+        s.insert_message(&msg("m1", 1), &[]).unwrap();
+        assert_eq!(s.message_author("m1").unwrap().as_deref(), Some("A"));
+        assert_eq!(s.message_author("m2").unwrap(), None);
+    }
+
+    #[test]
+    fn conversation_by_id() {
+        let (_d, s) = store();
+        for id in ["g1", "g2"] {
+            let c = Conversation { id: id.into(), kind: ConvKind::Group, name: id.into(), owner: None, members: vec!["A".into()] };
+            s.upsert_conversation(&c).unwrap();
+        }
+        assert_eq!(s.conversation("g2").unwrap().unwrap().name, "g2");
+        assert!(s.conversation("g3").unwrap().is_none());
     }
 
     #[test]

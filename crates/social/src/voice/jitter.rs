@@ -19,6 +19,10 @@ impl JitterBuffer {
         {
             return; // chegou tarde: o quadro já tocou (ou virou PLC)
         }
+        // Ninguém tirando (saída de áudio falhou): recomeça em vez de guardar a chamada inteira.
+        if self.next.is_none() && self.slots.len() >= self.target * 4 {
+            self.slots.clear();
+        }
         self.slots.insert(seq, payload);
         // Mais de 4x o alvo atrasado: pula o mais velho para não acumular atraso.
         while let Some(n) = self.next
@@ -103,6 +107,15 @@ mod tests {
         assert!(j.pop().is_some());
         for s in 1..=20u16 {
             j.push(s, vec![s as u8]);
+        }
+        assert!(j.slots.len() <= 4);
+    }
+
+    #[test]
+    fn jitter_caps_without_pop() {
+        let mut j = JitterBuffer::new(20);
+        for s in 0..1000u16 {
+            j.push(s, vec![0]);
         }
         assert!(j.slots.len() <= 4);
     }

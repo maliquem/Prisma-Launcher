@@ -170,7 +170,7 @@ impl Social {
         self.set_voice(None).await;
     }
 
-    pub async fn voice_mute(&self, muted: bool) {
+    pub async fn voice_mute(self: &Arc<Self>, muted: bool) {
         let Some(c) = self.call() else { return };
         let conv = {
             let mut c = c.lock().unwrap();
@@ -178,11 +178,11 @@ impl Social {
             c.conv.clone()
         };
         self.fire_roster();
-        self.beat(&conv).await;
+        self.beat(&conv);
     }
 
     /// Ensurdecer também silencia o microfone.
-    pub async fn voice_deafen(&self, deaf: bool) {
+    pub async fn voice_deafen(self: &Arc<Self>, deaf: bool) {
         let Some(c) = self.call() else { return };
         let muted = {
             let mut c = c.lock().unwrap();
@@ -202,7 +202,7 @@ impl Social {
         }
     }
 
-    async fn device_lost(&self) {
+    async fn device_lost(self: &Arc<Self>) {
         self.fire(SocialEvent::VoiceError { code: "device".into() });
         self.voice_mute(true).await;
     }
@@ -276,7 +276,8 @@ impl Social {
     }
 
     /// O sinal de vida (e o meu mudo) para todos da chamada.
-    async fn beat(&self, conv: &str) {
+    /// Um envio por pessoa, cada um com prazo: quem fechou o app sem sair não atrasa o tique dos outros.
+    fn beat(self: &Arc<Self>, conv: &str) {
         let Some(c) = self.call_in(conv) else { return };
         let (muted, peers) = {
             let c = c.lock().unwrap();
@@ -284,7 +285,10 @@ impl Social {
         };
         let f = Frame::VoiceMute { conv: conv.to_string(), muted };
         for id in peers {
-            let _ = self.send_to(id, &f).await;
+            let (s, f) = (self.clone(), f.clone());
+            tokio::spawn(async move {
+                let _ = tokio::time::timeout(Duration::from_secs(2), s.send_to(id, &f)).await;
+            });
         }
     }
 
@@ -307,7 +311,7 @@ impl Social {
         self.fire(SocialEvent::VoiceRoster { conv, members });
     }
 
-    async fn tick(&self, n: u32) {
+    async fn tick(self: &Arc<Self>, n: u32) {
         let Some(c) = self.call() else { return };
         let (conv, gone, levels) = {
             let mut c = c.lock().unwrap();
@@ -321,13 +325,14 @@ impl Social {
             self.fire_roster();
         }
         if n.is_multiple_of(BEAT_EVERY) {
-            self.beat(&conv).await;
+            self.beat(&conv);
         }
     }
 }
 
 async fn tick_loop(weak: Weak<Social>) {
     let mut every = tokio::time::interval(TICK);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut n = 0u32;
     loop {
         every.tick().await;
