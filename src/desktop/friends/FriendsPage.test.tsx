@@ -32,7 +32,11 @@ const api = vi.hoisted(() => ({
   socialOpenFriends: vi.fn(async () => {}),
 }));
 vi.mock("../../data/social/api", () => api);
-vi.mock("../../data/queries", () => ({ usePrisma: () => ({ data: { installed: false } }) }));
+vi.mock("../../data/queries", () => ({
+  usePrisma: () => ({ data: { installed: false } }),
+  useSetting: (_k: string, def: string) => ({ value: def }),
+  useSetSetting: () => ({ mutate: () => {} }),
+}));
 
 import FriendsPage from "./FriendsPage";
 import { FriendsNavButton } from "./FriendsNav";

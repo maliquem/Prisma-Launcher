@@ -366,7 +366,7 @@ describe("Shell", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "100%" }));
     expect(screen.queryByRole("button", { name: /^Pela metade/ })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "TODOS" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Todos" }));
 
     fireEvent.click(screen.getByRole("button", { name: /^Completo/ }));
     expect(await screen.findByRole("heading", { name: "Completo" })).toBeInTheDocument();

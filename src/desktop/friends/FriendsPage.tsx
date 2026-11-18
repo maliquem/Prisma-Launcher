@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useT } from "../../data/i18n";
 import { setOpenConversation } from "../../data/social/events";
 import { clearOpenRequest, useOpenRequest } from "../../data/social/notices";
@@ -19,6 +19,7 @@ import { Requests } from "../../social/Requests";
 import { VoiceDock } from "../../social/voice/VoiceDock";
 import { VoicePane } from "../../social/voice/VoicePane";
 import LoadError from "../../ui/LoadError";
+import ResizeHandle, { useResizableWidth } from "../../ui/ResizeHandle";
 import ViewSwap from "../../ui/ViewSwap";
 import "../../social/social.css";
 
@@ -40,6 +41,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
   const convs = useConversations(on);
   const mine = useSocialSettings(on).data;
   const [right, setRight] = useState<Right>({ kind: "none" });
+  const side = useResizableWidth({ key: "ui.friends_side_width", def: 300, min: 240, max: 480 });
 
   const openReq = useOpenRequest();
   useEffect(() => {
@@ -127,7 +129,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
   }
 
   return (
-    <div className="social-page">
+    <div className="social-page" style={{ "--side-w": `${side.width}px` } as CSSProperties}>
       <div className="side-col">
         <Requests friends={list} />
         <FriendList
@@ -149,6 +151,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
           onOpen={(id) => setRight({ kind: "voice", id })}
         />
       </div>
+      <ResizeHandle size={side} label={t("list.resize")} />
       <section className="panes">
         <ViewSwap view={view}>{body}</ViewSwap>
       </section>

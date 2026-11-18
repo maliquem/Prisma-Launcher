@@ -101,7 +101,7 @@ A janela de Amigos tem uma faixa fina em cima com os mesmos três botões. Fecha
 O seletor **Grade**/**Detalhe** na barra de cima alterna entre dois jeitos de ver os jogos. Você também escolhe o modo em Configurações > Biblioteca.
 
 - **Grade**: capas em cartões. Quando há jogos jogados recentemente, a faixa **CONTINUAR JOGANDO** fica no alto e passa sozinha pelos últimos jogos; o botão de pausa ao lado dos pontinhos para a troca. Cada cartão mostra se o jogo está **INSTALADO** ou **NÃO INSTALADO**, e tem **JOGAR** e **Detalhes**. O tamanho das capas muda no controle **Tamanho das capas**.
-- **Detalhe**: uma lista à esquerda, com os grupos **INSTALADOS** e **NÃO INSTALADOS**, e os detalhes do jogo selecionado à direita. A largura da lista pode ser ajustada.
+- **Detalhe**: uma lista à esquerda, com os grupos **INSTALADOS** e **NÃO INSTALADOS**, e os detalhes do jogo selecionado à direita. A largura da lista pode ser ajustada arrastando a borda dela (ou com as setas, com a borda selecionada); o mesmo vale para a coluna da esquerda de Conquistas e de Amigos.
 
 Um jogo que não está instalado não abre: o botão **JOGAR** fica desativado. Se o jogo tiver mais de uma forma de abrir, como uma ação da loja, o botão mostra um menu para você escolher.
 
@@ -238,7 +238,7 @@ A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
 - **Topo**: DESBLOQUEADAS (total), JOGOS EM 100%, JOGOS COM CONQUISTAS e MÉDIA DE CONCLUSÃO.
 - **ÚLTIMAS DESBLOQUEADAS**: as conquistas mais recentes, de qualquer jogo.
 - **MAIS RARAS**: as conquistas desbloqueadas que poucos jogadores têm.
-- **JOGOS**: a lista de jogos com capa, barra de progresso e a conta de conquistas. Os filtros são **TODOS**, **100%**, **EM ANDAMENTO** e **NENHUMA**.
+- **JOGOS**: a lista de jogos com capa, barra de progresso e a conta de conquistas. Os filtros são **Todos**, **100%**, **Em andamento** e **Nenhuma**. Arraste a borda da coluna para deixá-la mais larga.
 - Clicar num jogo abre a lista completa das conquistas dele, com **Voltar** e **Abrir a página do jogo**.
 
 As conquistas são buscadas em **Configurações > Biblioteca > Atualizar conquistas**, ou na tela de boas-vindas. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.

@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { assetUrl } from "../../data/assets";
 import { useT } from "../../data/i18n";
 import { useAchievementHighlights } from "../../data/queries";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { AchievementStar } from "../../ui/AchievementStar";
 import Button from "../../ui/Button";
+import ResizeHandle, { useResizableWidth } from "../../ui/ResizeHandle";
 import Segmented from "../../ui/Segmented";
 import { useLibrary } from "../LibraryContext";
 import GameAchievements from "./GameAchievements";
@@ -20,6 +21,8 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
   const list = useMemo(() => achGames(lib.games), [lib.games]);
   // Sem escolha, abre no jogo da conquista mais recente.
   const recent = useAchievementHighlights(1).data?.recent[0]?.gameId;
+  // O mínimo cabe os quatro filtros em PT numa linha.
+  const side = useResizableWidth({ key: "ui.ach_side_width", def: 360, min: 360, max: 600 });
 
   // Biblioteca ainda carregando: nada, em vez do aviso de "nenhum jogo".
   if (lib.isLoading) return <div className="achp" />;
@@ -42,7 +45,7 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
   const selId = [picked, recent].find((id) => id != null && shown.some((g) => g.game.id === id)) ?? shown[0]?.game.id;
   const sel = shown.find((g) => g.game.id === selId);
   return (
-    <div className="achp">
+    <div className="achp" style={{ "--side-w": `${side.width}px` } as CSSProperties}>
       <aside className="achp-side">
         <div className="achp-sum">
           <span className="achp-lbl mono">{t("achPage.collection")}</span>
@@ -85,6 +88,7 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
           ))}
         </ul>
       </aside>
+      <ResizeHandle size={side} label={t("list.resize")} />
       {sel && (
         <GameAchievements
           key={sel.game.id}

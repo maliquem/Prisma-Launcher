@@ -289,9 +289,9 @@ svg.si {
 .comp .cerr { margin: 6px 20px 0; font-size: 12.5px; color: var(--danger); }
 
 /* ---------- página Amigos (desktop) ---------- */
-.social-page { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100%; min-height: 0; }
+.social-page { display: grid; grid-template-columns: var(--side-w, 300px) auto minmax(0, 1fr); height: 100%; min-height: 0; }
 .social-page.social-first { grid-template-columns: 1fr; place-items: center; overflow: auto; }
-.side-col { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); --under: var(--bg); }
+.side-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); --under: var(--bg); }
 .side { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .mecard { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
 .mecard .nm { flex: 1; min-width: 0; }
@@ -552,6 +552,7 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 /* Janela estreita (até 560px): lista mais fina e cabeçalho que quebra a linha. */
 @media (max-width: 860px) {
   .social-page { grid-template-columns: 200px minmax(0, 1fr); }
+  .social-page > .list-resizer { display: none; }
   .chead { flex-wrap: wrap; height: auto; min-height: 76px; padding: 12px 16px; row-gap: 8px; }
   .addf, .first-run { padding: 24px 20px; }
   .addf-mine { flex-wrap: wrap; gap: 16px; }

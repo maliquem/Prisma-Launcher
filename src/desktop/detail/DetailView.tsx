@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useGame, useRefreshLibrary, useSetSetting, useSetting } from "../../data/queries";
+import { useGame, useRefreshLibrary, useSetting } from "../../data/queries";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import EmptyLibrary from "../../ui/EmptyLibrary";
+import ResizeHandle, { useResizableWidth } from "../../ui/ResizeHandle";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import GamePage from "../game/GamePage";
@@ -13,45 +14,6 @@ import GameList from "./GameList";
 import "../game/game.css";
 
 export const LIST_WIDTH_KEY = "ui.list_width";
-const LIST_MIN = 240;
-const LIST_MAX = 480;
-const clampWidth = (w: number) => Math.round(Math.min(LIST_MAX, Math.max(LIST_MIN, w)));
-
-/** Largura da lista: a salva, ou a do arrasto em andamento; grava ao soltar. */
-function useListWidth() {
-  const saved = Number(useSetting(LIST_WIDTH_KEY, "300").value);
-  const setSetting = useSetSetting();
-  const [dragging, setDragging] = useState<number | null>(null);
-  const start = useRef({ x: 0, w: 0 });
-  const width = dragging ?? clampWidth(Number.isFinite(saved) ? saved : 300);
-  const save = (w: number) => setSetting.mutate({ key: LIST_WIDTH_KEY, value: String(clampWidth(w)) });
-
-  const handle = {
-    width,
-    dragging: dragging !== null,
-    onPointerDown(e: PointerEvent<HTMLDivElement>) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      start.current = { x: e.clientX, w: width };
-      setDragging(width);
-    },
-    onPointerMove(e: PointerEvent<HTMLDivElement>) {
-      if (dragging === null) return;
-      setDragging(clampWidth(start.current.w + e.clientX - start.current.x));
-    },
-    onPointerUp() {
-      if (dragging === null) return;
-      save(dragging);
-      setDragging(null);
-    },
-    onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-      const step = e.key === "ArrowRight" ? 16 : e.key === "ArrowLeft" ? -16 : 0;
-      if (!step) return;
-      e.preventDefault();
-      save(width + step);
-    },
-  };
-  return handle;
-}
 
 /**
  * Modo Detalhe: coluna à esquerda (cabeçalho, Ordem e lista; largura ajustável pela alça) e a
@@ -68,7 +30,7 @@ export default function DetailView() {
   // novo chegar, para a cor não piscar de volta à paleta da usuária durante o skeleton.
   const gameColor = useSetting(COLOR_MODE_KEY, "mine").value === "game";
   const shown = useGame(gameColor ? selectedId : null, { keepPrevious: true });
-  const list = useListWidth();
+  const list = useResizableWidth({ key: LIST_WIDTH_KEY, def: 300, min: 240, max: 480 });
 
   // Sem seleção, a primeira da lista.
   useEffect(() => {
@@ -99,22 +61,7 @@ export default function DetailView() {
         </div>
         <GameList />
       </div>
-      <div
-        className="list-resizer"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t("list.resize")}
-        aria-valuenow={list.width}
-        aria-valuemin={LIST_MIN}
-        aria-valuemax={LIST_MAX}
-        tabIndex={0}
-        data-dragging={list.dragging}
-        onPointerDown={list.onPointerDown}
-        onPointerMove={list.onPointerMove}
-        onPointerUp={list.onPointerUp}
-        onPointerCancel={list.onPointerUp}
-        onKeyDown={list.onKeyDown}
-      />
+      <ResizeHandle size={list} label={t("list.resize")} />
       <GameColorScope
         className="detail-page"
         palette={shown.data?.palette}

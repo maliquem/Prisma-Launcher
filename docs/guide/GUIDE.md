@@ -101,7 +101,7 @@ The Friends window has a thin strip at the top with the same three buttons. Clos
 The **Grid**/**Detail** switch in the top bar changes between two ways to see the games. You can also choose the mode in Settings > Library.
 
 - **Grid**: game covers as cards. When you have recently played games, the **CONTINUE PLAYING** row appears at the top and cycles through your latest games; the pause button next to the dots stops it. Each card shows whether the game is **INSTALLED** or **NOT INSTALLED**, and has **PLAY** and **Details**. You change the size of the covers with the **Cover size** control.
-- **Detail**: a list on the left, with the groups **INSTALLED** and **NOT INSTALLED**. The details of the selected game are on the right. You can adjust the width of the list.
+- **Detail**: a list on the left, with the groups **INSTALLED** and **NOT INSTALLED**. The details of the selected game are on the right. You can adjust the width of the list by dragging its edge (or with the arrow keys, with the edge selected); the same works for the left column of Achievements and Friends.
 
 A game that is not installed does not open. The **PLAY** button is disabled. If the game has more than one way to open, such as a store action, the button shows a menu so you can choose.
 
@@ -238,7 +238,7 @@ The **Achievements** tab, in the top bar, gathers the achievements of all games:
 - **Top**: UNLOCKED (total), GAMES AT 100%, GAMES WITH ACHIEVEMENTS, and AVERAGE COMPLETION.
 - **LATEST UNLOCKED**: the most recent achievements, from any game.
 - **RAREST**: the unlocked achievements that few players have.
-- **GAMES**: the list of games, with cover, progress bar, and achievement count. The filters are **ALL**, **100%**, **IN PROGRESS**, and **NONE**.
+- **GAMES**: the list of games, with cover, progress bar, and achievement count. The filters are **All**, **100%**, **In progress**, and **None**. Drag the edge of the column to make it wider.
 - Clicking a game opens its full list of achievements, with **Back** and **Open game page**.
 
 Achievements are fetched in **Settings > Library > Refresh achievements**, or on the welcome screen. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
