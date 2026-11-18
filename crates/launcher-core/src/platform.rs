@@ -125,12 +125,45 @@ pub fn split(v: &str) -> Vec<String> {
     out
 }
 
-/// A marca que os recomps gravam: `{"platform": "PS1", "original": "Breath of Fire IV"}`.
+/// A marca que os recomps gravam: `{"platform": "PS1", "original": "Breath of Fire IV",
+/// "manual": {"en": "https://…", "pt-BR": "https://…"}}`. `manual` também pode ser um endereço só.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct RecompMark {
     pub platform: Option<String>,
     /// Nome do jogo original, usado na busca de metadados.
     pub original: Option<String>,
+    #[serde(default)]
+    pub manual: Option<ManualLinks>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum ManualLinks {
+    One(String),
+    ByLang(HashMap<String, String>),
+}
+
+impl RecompMark {
+    /// O manual no idioma (`pt-BR`, depois `pt`), senão o inglês, senão qualquer um.
+    pub fn manual_for(&self, lang: &str) -> Option<String> {
+        let pick = match self.manual.as_ref()? {
+            ManualLinks::One(url) => Some(url.clone()),
+            ManualLinks::ByLang(m) => {
+                let base = lang.split('-').next().unwrap_or(lang);
+                [lang, base, "en"]
+                    .iter()
+                    .find_map(|l| m.get(*l))
+                    .or_else(|| m.values().min())
+                    .cloned()
+            }
+        };
+        pick.map(|u| u.trim().to_string()).filter(|u| !u.is_empty())
+    }
+}
+
+/// Fontes cujos jogos podem trazer `recomp.json`.
+pub fn may_have_mark(source: SourceId) -> bool {
+    matches!(source, SourceId::Manual | SourceId::Recomp)
 }
 
 /// Lê `recomp.json` na pasta do executável ou na de cima. Arquivo inválido conta como ausente.
@@ -150,7 +183,7 @@ pub fn recomp_mark(install_dir: &Path) -> Option<RecompMark> {
 /// O jogo como a busca de metadados deve vê-lo: um recomp com marca procura pelo `original`.
 pub fn search_game(game: &Game) -> std::borrow::Cow<'_, Game> {
     use std::borrow::Cow;
-    if game.source != SourceId::Manual {
+    if !may_have_mark(game.source) {
         return Cow::Borrowed(game);
     }
     match recomp_mark(&game.install_dir).and_then(|m| m.original) {
@@ -162,15 +195,16 @@ pub fn search_game(game: &Game) -> std::borrow::Cow<'_, Game> {
     }
 }
 
-/// Jogo manual com "recomp" no nome ou na pasta, sem marca.
+/// Jogo da fonte Recomps, ou manual com "recomp" no nome ou na pasta, sem marca.
 fn looks_like_recomp(game: &Game) -> bool {
-    game.source == SourceId::Manual
-        && (game.name.to_lowercase().contains("recomp")
-            || game
-                .install_dir
-                .to_string_lossy()
-                .to_lowercase()
-                .contains("recomp"))
+    game.source == SourceId::Recomp
+        || (game.source == SourceId::Manual
+            && (game.name.to_lowercase().contains("recomp")
+                || game
+                    .install_dir
+                    .to_string_lossy()
+                    .to_lowercase()
+                    .contains("recomp")))
 }
 
 /// A plataforma de um jogo, das fontes já lidas. `metadata` é a lista do IGDB, com o primeiro
@@ -201,7 +235,7 @@ pub fn resolve(
     }
     match game.source {
         SourceId::Steam | SourceId::Gog | SourceId::Epic | SourceId::Xbox => vec!["PC".to_string()],
-        SourceId::Manual | SourceId::Emulator => Vec::new(),
+        SourceId::Manual | SourceId::Emulator | SourceId::Recomp => Vec::new(),
     }
 }
 
@@ -214,7 +248,7 @@ pub fn platforms_by_game(db: &Db, games: &[Game]) -> Result<HashMap<i64, Vec<Str
     Ok(games
         .iter()
         .map(|g| {
-            let mark = (g.source == SourceId::Manual && !edited.contains_key(&g.id))
+            let mark = (may_have_mark(g.source) && !edited.contains_key(&g.id))
                 .then(|| recomp_mark(&g.install_dir))
                 .flatten();
             let list = resolve(

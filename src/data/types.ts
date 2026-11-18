@@ -1,7 +1,7 @@
 // Espelho TypeScript dos tipos serializados pelo núcleo Rust (serde).
 // Datas são epoch em segundos. Caminhos de arquivo chegam como string.
 
-export type SourceId = "steam" | "epic" | "gog" | "xbox" | "manual" | "emulator";
+export type SourceId = "steam" | "epic" | "gog" | "xbox" | "manual" | "emulator" | "recomp";
 
 export type LaunchSpec =
   | { kind: "uri"; uri: string }
@@ -94,6 +94,8 @@ export interface GameDetail extends Game {
   overrides: Record<string, string>;
   /** Nome vindo da fonte, sem a edição `name`. */
   importedName: string;
+  /** Só na fonte Recomps: se há manual no `recomp.json` e launcher para abrir. */
+  recomp?: { manual: boolean; launcher: boolean } | null;
 }
 
 export interface AchievementView {

@@ -2,7 +2,7 @@
 
 [English](GUIDE.md)
 
-O Prisma Launcher é um programa para Windows que junta, num lugar só, os jogos da Steam, da Epic Games, da GOG, do app Xbox e os jogos que você adiciona à mão. Ele também conversa com o Prisma, o app que fica por cima do jogo.
+O Prisma Launcher é um programa para Windows que junta, num lugar só, os jogos da Steam, da Epic Games, da GOG, do app Xbox, os recomps instalados e os jogos que você adiciona à mão. Ele também conversa com o Prisma, o app que fica por cima do jogo.
 
 Este guia explica cada tela: o que ela faz e o que ela não faz. O launcher está disponível em português (Brasil) e em inglês.
 
@@ -107,6 +107,10 @@ Na aba **Programa**, você escolhe um executável com **ESCOLHER EXECUTÁVEL** o
 
 Na aba **ROMs**, escolha a pasta com **ESCOLHER PASTA**, a **Plataforma**, o **Emulador** e **Quando varrer de novo**. A prévia lista as ROMs que vão entrar, com nome, arquivo e plataforma. O botão **ADICIONAR 12 ROMS** (com o número de ROMs) cadastra a pasta e importa as ROMs. A pasta fica cadastrada, e ROMs novas entram sozinhas no momento escolhido.
 
+### Recomps
+
+A fonte **Recomps** entra sozinha na importação, sem nada para configurar. Ela traz os recomps que gravam a entrada em Aplicativos instalados do Windows e deixam um `recomp.json` na pasta, como Wyrmbreath IV e Savage Arms 2, e os jogos instalados pelo RecompLauncher e pelo Quiver Launcher. **JOGAR** abre o jogo pelo launcher do recomp; nos jogos do Quiver, abre o programa do jogo direto. Um recomp desinstalado some da lista na próxima importação.
+
 ### Busca
 
 - O campo de busca, sempre visível na barra de cima, procura pelo nome do jogo. O atalho é `/`.
@@ -137,7 +141,7 @@ Um jogo pode ser marcado como **Oculto** na tela de edição. Ele sai da bibliot
 Clique em um jogo na biblioteca para abrir a página dele. **VOLTAR** volta para a biblioteca.
 
 - **Topo**: a capa, o nome e a linha **ÚLTIMA SESSÃO**, com o dia e o tempo da última vez que você jogou. Se o jogo não está instalado, aparece **NÃO INSTALADO**.
-- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual, e **ESCOLHER METADADOS**, para trocar as informações do jogo.
+- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo.
 - **Estatísticas**: tempo total, sessões, média por sessão, conquistas e a data em que o jogo foi adicionado.
 - **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo.
 - **SOBRE e DADOS**: estúdio, lançamento, fonte, plataforma, gênero, nota, tags, pasta de instalação e links.
@@ -168,7 +172,7 @@ O que você muda aqui vale só para este jogo.
 - **Favorito** e **Oculto**.
 - **Fonte do texto** e **Fonte da arte** escolhem de onde vêm as informações: **Automática**, IGDB, Steam, GOG, Steam (local), Xbox (local) ou SteamGridDB.
 - **Sincronizar tempo de jogo e última vez com a Steam**: desligado, o launcher conta só as sessões abertas por ele.
-- Tempo de jogo, versão, notas e manual do jogo.
+- Tempo de jogo, versão, notas e manual do jogo. Nos recomps, a versão vem do launcher do recomp; o que você escrever aqui vale no lugar dela.
 
 ### Mídia
 

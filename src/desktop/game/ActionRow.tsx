@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
-import { openManual } from "../../data/api";
+import { openManual, openRecompLauncher } from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { usePlayActions, useSetFavorite } from "../../data/queries";
@@ -107,13 +107,22 @@ export default function ActionRow({
           <StarIcon filled={fav} />
         </motion.span>
       </Button>
-      {game.overrides.manual && (
+      {(game.overrides.manual || game.recomp?.manual) && (
         <Button
           variant="outline"
           className="confirm-meta"
           onClick={() => openManual(game.id).catch((e) => toast.show(errorText(e), { tone: "error" }))}
         >
           {t("page.manual")}
+        </Button>
+      )}
+      {game.recomp?.launcher && (
+        <Button
+          variant="outline"
+          className="confirm-meta"
+          onClick={() => openRecompLauncher(game.id).catch((e) => toast.show(errorText(e), { tone: "error" }))}
+        >
+          {t("page.openLauncher")}
         </Button>
       )}
       {game.metadataState === "needs_confirm" && (

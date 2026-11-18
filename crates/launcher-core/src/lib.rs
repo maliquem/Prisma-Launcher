@@ -222,6 +222,17 @@ pub struct GameDetail {
     pub overrides: HashMap<String, String>,
     /// Nome importado da fonte, sem a edição `name`: o que volta ao remover o override.
     pub imported_name: String,
+    /// Só na fonte Recomps: o que a página oferece além do Jogar.
+    pub recomp: Option<RecompExtras>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecompExtras {
+    /// O `recomp.json` traz o endereço do manual.
+    pub manual: bool,
+    /// Há um launcher para abrir sem `--play` (a autora e o RecompLauncher; o Quiver não).
+    pub launcher: bool,
 }
 
 /// Tudo o que toca o sistema; `CoreDeps::windows()` traz as versões reais.
@@ -243,6 +254,8 @@ pub struct CoreDeps {
     pub thumbnailer: Arc<dyn Thumbnailer>,
     /// Pasta Vídeos do usuário (o Game Bar grava em `Captures` dentro dela).
     pub videos_dir: Option<PathBuf>,
+    /// `%APPDATA%`: dados do RecompLauncher e do Quiver (fonte Recomps).
+    pub app_data: PathBuf,
 }
 
 impl CoreDeps {
@@ -260,6 +273,7 @@ impl CoreDeps {
             prisma_pipe: prisma_link::default_pipe_name().ok(),
             thumbnailer: Arc::new(sys::thumbs::ShellThumbnailer),
             videos_dir: sys::thumbs::videos_folder(),
+            app_data: std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default(),
         }
     }
 }
@@ -281,6 +295,8 @@ pub struct Core {
     /// A primeira importação já varreu as pastas de ROMs "ao abrir".
     roms_startup_done: std::sync::atomic::AtomicBool,
     sources: Vec<Arc<dyn Source>>,
+    /// A fonte Recomps também responde a versão e o launcher na página do jogo.
+    recomps: Arc<sources::recomp::RecompSource>,
     queue: MetadataQueue,
     tracker: Mutex<Tracker>,
     registry: Arc<dyn RegistryReader>,
@@ -632,6 +648,7 @@ impl Core {
             prisma_pipe,
             thumbnailer,
             videos_dir,
+            app_data,
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
@@ -665,11 +682,13 @@ impl Core {
             None => sources::epic::EpicSource::new(),
         };
         let epic_dir = epic.dir().to_path_buf();
+        let recomps = Arc::new(sources::recomp::RecompSource::new(registry.clone(), app_data));
         let sources: Vec<Arc<dyn Source>> = vec![
             Arc::new(sources::steam::SteamSource::new(registry.clone())),
             Arc::new(epic),
             Arc::new(sources::gog::GogSource::new(registry.clone())),
             Arc::new(sources::xbox::XboxSource::new(registry.clone())),
+            recomps.clone(),
         ];
         let prisma = prisma_pipe.map(|pipe| {
             // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.
@@ -709,6 +728,7 @@ impl Core {
             library_lock: Mutex::new(()),
             roms_startup_done: Default::default(),
             sources,
+            recomps,
             queue,
             tracker: Mutex::new(tracker),
             registry,
@@ -1279,6 +1299,8 @@ impl Core {
 
     pub fn game_detail(&self, id: i64) -> Result<GameDetail, CoreError> {
         let game = self.game(id)?;
+        let (game_source, install_dir) = (game.source, game.install_dir.clone());
+        let (launch, source_id) = (game.launch.clone(), game.source_id.clone());
         let mut art = HashMap::new();
         for kind in [
             ArtKind::Cover,
@@ -1310,6 +1332,10 @@ impl Core {
             session_count: self.session_count(id)?.0,
             overrides: Games::overrides(&self.db, id)?,
             imported_name: Games::imported_name(&self.db, id)?.unwrap_or_default(),
+            recomp: (game_source == SourceId::Recomp).then(|| RecompExtras {
+                manual: platform::recomp_mark(&install_dir).and_then(|m| m.manual_for("en")).is_some(),
+                launcher: recomp_launcher(&launch, &source_id).is_some(),
+            }),
         })
     }
 
@@ -1471,12 +1497,31 @@ impl Core {
     }
 
     /// Abre o manual do jogo (link ou arquivo) no programa padrão do Windows.
+    /// O manual editado; sem edição, o do `recomp.json` no idioma do launcher.
     pub fn open_manual(&self, id: i64) -> Result<(), CoreError> {
-        self.game(id)?;
-        let manual = Games::overrides(&self.db, id)?
-            .remove("manual")
-            .ok_or(CoreError::NotFound { id })?;
+        let game = self.game(id)?;
+        let manual = match Games::overrides(&self.db, id)?.remove("manual") {
+            Some(m) => Some(m),
+            None if platform::may_have_mark(game.source) => {
+                let lang = Settings::get(&self.db, "lang")?.unwrap_or_default();
+                platform::recomp_mark(&game.install_dir).and_then(|m| m.manual_for(&lang))
+            }
+            None => None,
+        };
+        let manual = manual.ok_or(CoreError::NotFound { id })?;
         self.shell.open_uri(&manual).map_err(CoreError::Io)
+    }
+
+    /// Abre o launcher do recomp sem `--play`: lá estão o Update, as opções e o manual com imagens.
+    pub fn open_recomp_launcher(&self, id: i64) -> Result<(), CoreError> {
+        let game = self.game(id)?;
+        let exe = (game.source == SourceId::Recomp)
+            .then(|| recomp_launcher(&game.launch, &game.source_id))
+            .flatten()
+            .ok_or(CoreError::NotFound { id })?;
+        self.shell
+            .spawn(exe, &[], exe.parent())
+            .map_err(CoreError::Io)
     }
 
     /// O que as fontes escolhidas trariam, campo a campo, sem gravar nada. `picks` leva o
@@ -1528,7 +1573,7 @@ impl Core {
                 TermField::Developers => list(Field::Developer),
                 TermField::Publishers => list(Field::Publisher),
                 TermField::Platform => {
-                    let mark = (game.source == SourceId::Manual)
+                    let mark = platform::may_have_mark(game.source)
                         .then(|| platform::recomp_mark(&game.install_dir))
                         .flatten();
                     let p = platform::resolve(&game, None, mark.as_ref(), src(Field::Platforms).as_deref());
@@ -1589,7 +1634,10 @@ impl Core {
                 last_played: F::new(base.last_played, ov.contains_key("stats.last_played").then_some(game.last_played).flatten()),
                 playtime_secs: F::new(Some(base.playtime_secs), ov.contains_key("stats.playtime").then_some(game.playtime_secs)),
                 session_count: F::new(Some(measured_sessions), ov.contains_key("stats.sessions").then_some(sessions)),
-                version: F::new(None, s("version")),
+                version: F::new(
+                    (game.source == SourceId::Recomp).then(|| self.recomps.version(&game.source_id)).flatten(),
+                    s("version"),
+                ),
                 manual: F::new(None, s("manual")),
                 notes: F::new(None, s("notes")),
                 added_at: F::new(Some(base.added_at), n("added_at")),
@@ -2681,4 +2729,13 @@ fn script_env(game: &Game, stage: Stage) -> Vec<(String, String)> {
         ("PRISMA_INSTALL_DIR".into(), game.install_dir.to_string_lossy().into_owned()),
         ("PRISMA_STAGE".into(), stage.as_str().into()),
     ]
+}
+
+/// O exe do launcher de um recomp: o do `LaunchSpec` dos que abrem por ele (a autora e o
+/// RecompLauncher). Os do Quiver abrem o próprio jogo.
+fn recomp_launcher<'a>(launch: &'a sources::LaunchSpec, source_id: &str) -> Option<&'a Path> {
+    match launch {
+        sources::LaunchSpec::Exe { path, .. } if !source_id.starts_with("quiver:") => Some(path),
+        _ => None,
+    }
 }

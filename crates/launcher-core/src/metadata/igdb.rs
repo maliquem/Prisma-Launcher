@@ -143,7 +143,7 @@ impl Igdb {
             SourceId::Gog => 5,
             SourceId::Epic => 26,
             // O IGDB guarda o id da Microsoft Store, que o pacote não tem: o Xbox vai pelo nome.
-            SourceId::Xbox | SourceId::Manual | SourceId::Emulator => return Ok(Vec::new()),
+            SourceId::Xbox | SourceId::Manual | SourceId::Emulator | SourceId::Recomp => return Ok(Vec::new()),
         };
         let body = format!(
             "fields game.name,game.first_release_date,game.cover.url; \

@@ -401,6 +401,11 @@ pub async fn open_manual(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
 }
 
 #[tauri::command]
+pub async fn open_recomp_launcher(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.open_recomp_launcher(id)?)
+}
+
+#[tauri::command]
 pub async fn open_media_folder(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     Ok(state.core.open_media_folder(id)?)
 }

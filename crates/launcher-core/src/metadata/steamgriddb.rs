@@ -145,7 +145,7 @@ impl MetadataProvider for SteamGridDb {
         let store_url = match game.source {
             SourceId::Steam => Some(format!("{}/games/steam/{}", self.base_url, game.source_id)),
             SourceId::Gog => Some(format!("{}/games/gog/{}", self.base_url, game.source_id)),
-            SourceId::Epic | SourceId::Xbox | SourceId::Manual | SourceId::Emulator => None,
+            SourceId::Epic | SourceId::Xbox | SourceId::Manual | SourceId::Emulator | SourceId::Recomp => None,
         };
         if let Some(url) = store_url {
             match self.get::<SgdbGame>(&url).await {
