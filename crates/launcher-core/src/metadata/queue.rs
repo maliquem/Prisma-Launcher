@@ -16,6 +16,8 @@ use crate::library::{Db, DbError, Game, Games, MetadataState};
 use crate::media::{ArtAttempts, MediaCache, MediaStore, ScreenshotStore};
 
 const MAX_ATTEMPTS: u32 = 3;
+/// `Retry-After` maior que isto não é esperado: o erro volta e o jogo fica para depois.
+const MAX_RETRY_AFTER_SECS: u64 = 30;
 const DEFAULT_EXT: &str = "jpg";
 /// Os provedores cuja arte é um caminho de arquivo local.
 const LOCAL_ART_PROVIDERS: [&str; 2] = ["steam_local", "xbox_local"];
@@ -26,6 +28,16 @@ const ALL_ART: [ArtKind; 4] = [
     ArtKind::Logo,
     ArtKind::Icon,
 ];
+
+/// O que aconteceu com uma arte em `store_art`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArtOutcome {
+    Stored,
+    /// Falhou de um jeito que pode passar (rede, 5xx, disco): não marca como tentada.
+    Retry,
+    /// Falhou para sempre (4xx, endereço que não é http): conta como tentada.
+    Rejected,
+}
 
 fn is_web_url(s: &str) -> bool {
     reqwest::Url::parse(s).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
@@ -51,7 +63,8 @@ pub struct MetadataQueue {
 }
 
 /// Executa uma chamada de provedor com até 3 tentativas. Espera `retry_after` em
-/// `RateLimited` (se houver) e 1 s, 2 s, 4 s em `Http(>=500)`/`Network`.
+/// `RateLimited` (se houver, até 30 s; mais que isso desiste na hora) e 1 s, 2 s, 4 s em
+/// `Http(>=500)`/`Network`.
 async fn with_retry<T, F, Fut>(mut call: F) -> Result<T, ProviderError>
 where
     F: FnMut() -> Fut,
@@ -66,6 +79,9 @@ where
         attempt += 1;
         let backoff = Duration::from_secs(1 << (attempt - 1));
         let wait = match &err {
+            ProviderError::RateLimited {
+                retry_after: Some(s),
+            } if *s > MAX_RETRY_AFTER_SECS => return Err(err),
             ProviderError::RateLimited { retry_after } => {
                 retry_after.map_or(backoff, Duration::from_secs)
             }
@@ -146,20 +162,25 @@ impl MetadataQueue {
         updated
     }
 
-    /// Estado final: `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
-    /// algum pediu confirmação; senão continua `Pending` se alguma falha pode passar
-    /// (rede, HTTP 5xx, limite de uso depois das tentativas, chave ausente); senão `None`.
+    /// Estado final: continua `Pending` se nenhum texto entrou e algum provedor falhou de um
+    /// jeito que passa sozinho (rede, HTTP 5xx, limite de uso), mesmo que alguma arte tenha
+    /// entrado; senão `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
+    /// algum pediu confirmação; senão `Pending` se faltou chave; senão `None`.
     async fn process_game(&self, game: &Game) -> Result<bool, DbError> {
         let searched = crate::platform::search_game(game);
         let game = &*searched;
         let mut applied = false;
+        let mut text_saved = false;
         let mut needs_confirm = false;
         let mut retry_later = false;
+        // Falha passageira que não é chave ausente: sem chave, ficar `Pending` seria para sempre.
+        let mut offline = false;
         for provider in &self.providers {
             let cands = match with_retry(|| provider.find(game)).await {
                 Ok(c) => c,
                 Err(e) => {
                     retry_later |= is_transient(&e);
+                    offline |= is_transient(&e) && !matches!(e, ProviderError::NoCredentials);
                     if !matches!(e, ProviderError::NoCredentials) {
                         tracing::warn!(
                             "metadata: {} find failed for game {}: {e}",
@@ -172,9 +193,13 @@ impl MetadataQueue {
             };
             match decide(cands) {
                 Decision::Apply(c) => match self.apply(game.id, provider.as_ref(), &c).await {
-                    Ok(saved) => applied |= saved,
+                    Ok((saved, text)) => {
+                        applied |= saved;
+                        text_saved |= text;
+                    }
                     Err(QueueError::Provider(e)) => {
                         retry_later |= is_transient(&e);
+                        offline |= is_transient(&e) && !matches!(e, ProviderError::NoCredentials);
                         tracing::warn!(
                             "metadata: {} apply failed for game {}: {e}",
                             provider.name(),
@@ -192,6 +217,14 @@ impl MetadataQueue {
                 Decision::Confirm(_) => needs_confirm = true,
                 Decision::Nothing => {}
             }
+        }
+        if offline && !text_saved {
+            // Só arte (ou nada) entrou: o texto volta na próxima atualização. Regravar é
+            // idempotente (arquivo com nome de hash, gravação por upsert).
+            if applied {
+                (self.sink)(CoreEvent::MetadataUpdated { game_id: game.id });
+            }
+            return Ok(applied);
         }
         let state = if applied {
             MetadataState::Done
@@ -218,13 +251,13 @@ impl MetadataQueue {
     }
 
     /// Busca o conteúdo do candidato e grava texto e arte. Falha de arte não é fatal.
-    /// Devolve se gravou alguma coisa (texto ou ao menos uma arte).
+    /// Devolve se gravou alguma coisa (texto, arte ou capturas) e se gravou texto.
     async fn apply(
         &self,
         game_id: i64,
         provider: &dyn MetadataProvider,
         cand: &Candidate,
-    ) -> Result<bool, QueueError> {
+    ) -> Result<(bool, bool), QueueError> {
         let fetched: Fetched = with_retry(|| provider.fetch(cand)).await?;
         let mut saved = false;
         if !fetched.text.is_empty() {
@@ -237,43 +270,49 @@ impl MetadataQueue {
             )?;
             saved = true;
         }
+        let text_saved = saved;
         for (kind, src) in &fetched.art {
-            saved |= self.store_art(game_id, provider, *kind, src).await?;
+            saved |= self.store_art(game_id, provider, *kind, src).await? == ArtOutcome::Stored;
         }
         if !fetched.screenshots.is_empty() {
             ScreenshotStore::replace(&self.db, game_id, provider.name(), &fetched.screenshots)?;
             saved = true;
         }
-        Ok(saved)
+        Ok((saved, text_saved))
     }
 
-    /// Baixa (ou lê do disco) uma arte e a guarda. Devolve se gravou. Falha de download ou de
-    /// gravação não é fatal: só esta arte fica de fora.
+    /// Baixa (ou lê do disco) uma arte e a guarda. Falha de download ou de gravação não é
+    /// fatal: só esta arte fica de fora, e o resultado diz se vale tentar de novo.
     async fn store_art(
         &self,
         game_id: i64,
         provider: &dyn MetadataProvider,
         kind: ArtKind,
         src: &str,
-    ) -> Result<bool, DbError> {
+    ) -> Result<ArtOutcome, DbError> {
         // Só a arte local da Steam e do Xbox é um caminho no disco; o resto é sempre URL.
         let loaded = if LOCAL_ART_PROVIDERS.contains(&provider.name()) {
-            std::fs::read(src).map_err(|e| e.to_string())
+            std::fs::read(src).map_err(|e| (e.to_string(), ArtOutcome::Retry))
         } else if !is_web_url(src) {
-            Err(format!("not an http(s) url: {src}"))
+            Err((format!("not an http(s) url: {src}"), ArtOutcome::Rejected))
         } else {
-            with_retry(|| self.http.get_bytes(src))
-                .await
-                .map_err(|e| e.to_string())
+            with_retry(|| self.http.get_bytes(src)).await.map_err(|e| {
+                let outcome = if is_transient(&e) {
+                    ArtOutcome::Retry
+                } else {
+                    ArtOutcome::Rejected
+                };
+                (e.to_string(), outcome)
+            })
         };
         let bytes = match loaded {
             Ok(b) => b,
-            Err(e) => {
+            Err((e, outcome)) => {
                 tracing::warn!(
                     "metadata: art {} of game {game_id} skipped: {e}",
                     kind.as_str()
                 );
-                return Ok(false);
+                return Ok(outcome);
             }
         };
         let stored = match self.media.store(game_id, kind, &bytes, &ext_of(src)) {
@@ -283,11 +322,11 @@ impl MetadataQueue {
                     "metadata: storing art {} of game {game_id} failed: {e}",
                     kind.as_str()
                 );
-                return Ok(false);
+                return Ok(ArtOutcome::Retry);
             }
         };
         MediaStore::save(&self.db, game_id, kind, provider.name(), &stored)?;
-        Ok(true)
+        Ok(ArtOutcome::Stored)
     }
 
     /// Completa a arte que falta, um tipo de cada vez.
@@ -296,8 +335,10 @@ impl MetadataQueue {
     /// tipo e ainda não foram perguntados, na ordem configurada; o primeiro que trouxer a arte
     /// encerra o tipo. Provedor perguntado fica marcado em `art_attempts`, com ou sem resultado,
     /// então ninguém é consultado duas vezes pela mesma arte: esgotados todos, o launcher desiste
-    /// e espera a escolha manual. Falha passageira (rede, 5xx, limite, chave ausente) não marca
-    /// nada, para que a busca volte quando a chave entrar. Devolve quantas artes entraram.
+    /// e espera a escolha manual. Falha passageira (rede, 5xx, limite, chave ausente, inclusive
+    /// no download da arte) não marca nada, para que a busca volte quando a chave entrar. A
+    /// arte local (Steam, Xbox) que ainda não está no disco também não marca: a Steam só baixa
+    /// o `librarycache` quando o jogo aparece na biblioteca dela. Devolve quantas artes entraram.
     pub async fn backfill_art(&self) -> usize {
         let (games, stored, asked) = match (
             Games::list(&self.db),
@@ -336,15 +377,22 @@ impl MetadataQueue {
                 let Some(fetched) = self.art_of(game, provider.as_ref()).await else {
                     continue; // falha passageira: nada marcado, tenta de novo depois
                 };
+                let local = LOCAL_ART_PROVIDERS.contains(&provider.name());
                 for kind in quero {
-                    if let Some((_, src)) = fetched.art.iter().find(|(k, _)| *k == kind)
-                        && self
+                    let outcome = match fetched.art.iter().find(|(k, _)| *k == kind) {
+                        Some((_, src)) => self
                             .store_art(game.id, provider.as_ref(), kind, src)
                             .await
-                            .unwrap_or(false)
-                    {
+                            .unwrap_or(ArtOutcome::Retry),
+                        None if local => ArtOutcome::Retry, // ler o disco de novo é barato
+                        None => ArtOutcome::Rejected,
+                    };
+                    if outcome == ArtOutcome::Stored {
                         done += 1;
                         falta.retain(|k| *k != kind);
+                    }
+                    if outcome == ArtOutcome::Retry {
+                        continue;
                     }
                     if let Err(e) = ArtAttempts::mark(
                         &self.db,
@@ -706,9 +754,9 @@ mod tests {
     async fn backfill_falls_through_to_the_next_provider_and_then_gives_up() {
         let server = icon_server().await;
         let vazio = Fake::with_art(
-            "steam_local",
+            "gog",
             &[ArtKind::Icon],
-            vec![Ok(vec![cand("steam_local", "1", 1.0)])],
+            vec![Ok(vec![cand("gog", "1", 1.0)])],
             vec![Ok(Fetched::default())],
         );
         let tem = Fake::with_art(
@@ -758,6 +806,119 @@ mod tests {
 
         assert_eq!(e.queue.backfill_art().await, 0, "sem chave, nada entra");
         assert_eq!(e.queue.backfill_art().await, 1, "com a chave, entra");
+    }
+
+    /// O download da arte falhou de um jeito que passa (aqui, 500): nada fica marcado, e a
+    /// próxima busca baixa a arte.
+    #[tokio::test]
+    async fn backfill_does_not_mark_a_failed_download() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::path("/icone.jpg"))
+            .respond_with(wiremock::ResponseTemplate::new(500))
+            .up_to_n_times(MAX_ATTEMPTS as u64)
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::path("/icone.jpg"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_bytes(b"icone".to_vec()))
+            .mount(&server)
+            .await;
+        let art = || {
+            Ok(Fetched {
+                art: vec![(ArtKind::Icon, format!("{}/icone.jpg", server.uri()))],
+                ..Default::default()
+            })
+        };
+        let p = Fake::with_art(
+            "steamgriddb",
+            &[ArtKind::Icon],
+            vec![
+                Ok(vec![cand("steamgriddb", "1", 1.0)]),
+                Ok(vec![cand("steamgriddb", "1", 1.0)]),
+            ],
+            vec![art(), art()],
+        );
+        let e = env(vec![p]);
+
+        assert_eq!(e.queue.backfill_art().await, 0, "o servidor falhou");
+        assert!(ArtAttempts::asked(&e.db).unwrap().is_empty());
+        assert_eq!(e.queue.backfill_art().await, 1, "na volta, a arte entra");
+    }
+
+    /// A Steam ainda não baixou a arte do jogo: `steam_local` volta a ser perguntado.
+    #[tokio::test]
+    async fn backfill_asks_local_art_again_until_the_file_shows_up() {
+        let p = Fake::with_art(
+            "steam_local",
+            &[ArtKind::Icon],
+            vec![
+                Ok(vec![cand("steam_local", "1", 1.0)]),
+                Ok(vec![cand("steam_local", "1", 1.0)]),
+            ],
+            vec![Ok(Fetched::default()), Ok(Fetched::default())],
+        );
+        let e = env(vec![p.clone()]);
+        e.queue.backfill_art().await;
+        e.queue.backfill_art().await;
+        assert_eq!(*p.find_calls.lock().unwrap(), 2);
+        assert!(ArtAttempts::asked(&e.db).unwrap().is_empty());
+    }
+
+    /// Sem rede, só a arte local entrou: o jogo continua `Pending` para o texto vir depois.
+    #[tokio::test]
+    async fn local_art_alone_while_offline_keeps_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("capa.png");
+        std::fs::write(&file, b"capa").unwrap();
+        let local = Fake::new(
+            "steam_local",
+            vec![
+                Ok(vec![cand("steam_local", "1", 1.0)]),
+                Ok(vec![cand("steam_local", "1", 1.0)]),
+            ],
+            vec![
+                Ok(Fetched {
+                    art: vec![(ArtKind::Cover, file.to_string_lossy().into_owned())],
+                    ..Default::default()
+                }),
+                Ok(Fetched::default()),
+            ],
+        );
+        let offline = || Err(ProviderError::Network("sem rede".into()));
+        let igdb = Fake::new(
+            "igdb",
+            vec![
+                offline(),
+                offline(),
+                offline(),
+                Ok(vec![cand("igdb", "1", 1.0)]),
+            ],
+            vec![Ok(text("oi"))],
+        );
+        let e = env(vec![local, igdb]);
+        assert_eq!(e.queue.process_pending().await, 1, "a capa entrou");
+        assert_eq!(state(&e), MetadataState::Pending);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Done);
+        assert_eq!(
+            MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description],
+            "oi"
+        );
+    }
+
+    #[tokio::test]
+    async fn long_retry_after_gives_up_at_once() {
+        let calls = Mutex::new(0);
+        let r: Result<(), _> = with_retry(|| {
+            *calls.lock().unwrap() += 1;
+            async {
+                Err(ProviderError::RateLimited {
+                    retry_after: Some(3600),
+                })
+            }
+        })
+        .await;
+        assert!(matches!(r, Err(ProviderError::RateLimited { .. })));
+        assert_eq!(*calls.lock().unwrap(), 1);
     }
 
     #[tokio::test]

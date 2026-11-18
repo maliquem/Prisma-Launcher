@@ -56,25 +56,6 @@ impl Sessions {
         })
     }
 
-    /// As últimas `limit` sessões do jogo, da mais recente para a mais antiga.
-    pub fn recent(db: &Db, game_id: i64, limit: usize) -> Result<Vec<SessionInfo>, DbError> {
-        db.with(|c| {
-            c.prepare(
-                "SELECT id, started_at, ended_at, last_seen_at - started_at FROM play_sessions
-                 WHERE game_id = ?1 ORDER BY started_at DESC, id DESC LIMIT ?2",
-            )?
-            .query_map(params![game_id, limit as i64], |r| {
-                Ok(SessionInfo {
-                    id: r.get(0)?,
-                    started_at: r.get(1)?,
-                    ended_at: r.get(2)?,
-                    seconds: r.get(3)?,
-                })
-            })?
-            .collect()
-        })
-    }
-
     /// Sessões iniciadas a partir de `since` e, se forem menos de `min`, completa com as
     /// `min` mais recentes. Da mais recente para a mais antiga.
     pub fn window(

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use rusqlite::types::Type;
@@ -236,9 +236,9 @@ impl Games {
         db.with(|c| {
             let tx = c.unchecked_transaction()?;
             let mut report = ReconcileReport::default();
-            let mut seen: Vec<&str> = Vec::with_capacity(found.len());
+            let mut seen: HashSet<&str> = HashSet::with_capacity(found.len());
             for g in found.iter().filter(|g| g.source == source) {
-                seen.push(&g.source_id);
+                seen.insert(&g.source_id);
                 let launch = serde_json::to_string(&g.launch)
                     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
                 let install_dir = g.install_dir.to_string_lossy();
@@ -278,7 +278,7 @@ impl Games {
                 .query_map([source.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             for (id, sid) in present {
-                if !seen.contains(&sid.as_str()) {
+                if !seen.contains(sid.as_str()) {
                     tx.execute("UPDATE games SET installed = 0 WHERE id = ?1", [id])?;
                     report.missing += 1;
                 }

@@ -6,7 +6,7 @@ mod palette;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use crate::library::{Db, DbError, Games};
 use crate::metadata::ArtKind;
@@ -14,6 +14,21 @@ use crate::metadata::ArtKind;
 pub use cache::{MediaCache, StoredMedia};
 pub(crate) use cache::{jpeg_of_width, make_thumb};
 pub use palette::{MIN_CHROMA, Palette, extract};
+
+/// Arquivo que o `MediaCache` gravou para este jogo com este hash (`<id>/<tipo>-<hash>.<ext>`
+/// ou `<id>/thumb-<hash>.jpg`): só esses podem ser apagados, nunca um arquivo do usuário.
+fn is_cached_file(path: &Path, game_id: i64, hash: &str) -> bool {
+    let in_game_dir = path
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|d| d == game_id.to_string().as_str());
+    let named_by_hash = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.split_once('-'))
+        .is_some_and(|(_, h)| h == hash);
+    in_game_dir && named_by_hash
+}
 
 /// Ordem padrão de preferência entre provedores de arte.
 const DEFAULT_ART_ORDER: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
@@ -102,6 +117,8 @@ fn palette_column(kind: ArtKind, palette: Option<&Palette>) -> Option<String> {
 }
 
 impl MediaStore {
+    /// Grava a arte do provedor. Se ela troca de arquivo, o anterior (e a miniatura) sai do
+    /// disco quando mais nenhuma linha de `media` aponta para ele.
     pub fn save(
         db: &Db,
         game_id: i64,
@@ -109,7 +126,15 @@ impl MediaStore {
         provider: &str,
         media: &StoredMedia,
     ) -> Result<(), DbError> {
-        db.with(|c| {
+        let orphans = db.with(|c| {
+            let old: Option<(String, Option<String>, String)> = c
+                .query_row(
+                    "SELECT path, thumb_path, hash FROM media
+                     WHERE game_id = ?1 AND kind = ?2 AND provider = ?3",
+                    params![game_id, kind.as_str(), provider],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
             c.execute(
                 "INSERT INTO media (game_id, kind, provider, path, thumb_path, hash, palette)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -128,9 +153,32 @@ impl MediaStore {
                     media.hash,
                     palette_column(kind, media.palette.as_ref()),
                 ],
-            )
-            .map(|_| ())
-        })
+            )?;
+            let Some((path, thumb, hash)) = old else {
+                return Ok(Vec::new());
+            };
+            let mut orphans = Vec::new();
+            for p in [Some(path), thumb].into_iter().flatten() {
+                let used: bool = c.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM media WHERE path = ?1 OR thumb_path = ?1)",
+                    [&p],
+                    |r| r.get(0),
+                )?;
+                if !used {
+                    orphans.push(p);
+                }
+            }
+            Ok(orphans
+                .into_iter()
+                .filter(|p| is_cached_file(Path::new(p), game_id, &hash))
+                .collect::<Vec<_>>())
+        })?;
+        for p in orphans {
+            if let Err(e) = std::fs::remove_file(&p) {
+                tracing::debug!("arte antiga {p} não apagada: {e}");
+            }
+        }
+        Ok(())
     }
 
     /// A mídia do provedor preferido: o do override `pref.art`, depois `steam_local`,
@@ -217,7 +265,8 @@ impl MediaStore {
         for ((game, kind), (_, _, path, thumb)) in best {
             let entry = out.entry(game).or_default();
             if kind == ArtKind::Cover.as_str() {
-                entry.0 = thumb.map(PathBuf::from);
+                // Capa que o `image` não lê fica sem miniatura: a grade mostra o original.
+                entry.0 = Some(PathBuf::from(thumb.unwrap_or(path)));
             } else {
                 entry.1 = Some(PathBuf::from(thumb.unwrap_or(path)));
             }
@@ -461,6 +510,42 @@ mod tests {
             )
         })
         .unwrap()
+    }
+
+    /// A capa antiga sai do disco quando ninguém mais a usa; arquivo fora do cache nunca sai.
+    #[test]
+    fn replacing_art_deletes_the_old_file_once_unused() {
+        let (db, id) = game();
+        let dir = tempfile::tempdir().unwrap();
+        let cache = MediaCache::new(dir.path().to_path_buf());
+        let a = cache.store(id, ArtKind::Cover, &three_color_png(), "png").unwrap();
+        let b = cache.store(id, ArtKind::Cover, b"outra capa", "jpg").unwrap();
+        let a_thumb = a.thumb_path.clone().unwrap();
+        MediaStore::save(&db, id, ArtKind::Cover, "igdb", &a).unwrap();
+        MediaStore::save(&db, id, ArtKind::Cover, "steamgriddb", &a).unwrap();
+
+        MediaStore::save(&db, id, ArtKind::Cover, "igdb", &b).unwrap();
+        assert!(a.path.is_file(), "o steamgriddb ainda usa a capa A");
+        MediaStore::save(&db, id, ArtKind::Cover, "steamgriddb", &b).unwrap();
+        assert!(!a.path.exists() && !a_thumb.exists());
+        assert!(b.path.is_file());
+
+        let user = dir.path().join("minha-capa.png");
+        std::fs::write(&user, b"do usuario").unwrap();
+        let mut theirs = stored("x", None);
+        theirs.path = user.clone();
+        MediaStore::save(&db, id, ArtKind::Logo, "user", &theirs).unwrap();
+        MediaStore::save(&db, id, ArtKind::Logo, "user", &b).unwrap();
+        assert!(user.is_file(), "arquivo fora do cache fica");
+    }
+
+    /// Capa sem miniatura (o `image` não a lê) aparece na grade pelo arquivo original.
+    #[test]
+    fn cover_without_thumb_falls_back_to_the_file() {
+        let (db, id) = game();
+        MediaStore::save(&db, id, ArtKind::Cover, "igdb", &stored("capa.avif", None)).unwrap();
+        let thumbs = MediaStore::list_thumbs(&db).unwrap();
+        assert_eq!(thumbs[&id].0.as_deref(), Some(Path::new("capa.avif")));
     }
 
     #[test]

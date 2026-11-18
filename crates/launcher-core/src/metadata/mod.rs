@@ -208,7 +208,7 @@ impl MetadataStore {
     pub fn text(db: &Db, game_id: i64) -> Result<HashMap<Field, String>, DbError> {
         let mut text = Self::source_text(db, game_id)?;
         for field in EDITABLE_TEXT {
-            if let Some(edited) = Self::edited_values(db, field)?.remove(&game_id) {
+            if let Some(edited) = Self::edited_values(db, field, Some(game_id))?.remove(&game_id) {
                 match edited {
                     Some(v) => text.insert(field, v),
                     None => text.remove(&field),
@@ -218,11 +218,16 @@ impl MetadataStore {
         Ok(text)
     }
 
-    /// Valor editado de um campo de texto em cada jogo editado: `None` é lista editada vazia.
-    pub fn edited_values(db: &Db, field: Field) -> Result<HashMap<i64, Option<String>>, DbError> {
+    /// Valor editado de um campo de texto em cada jogo editado (ou só em `game_id`): `None` é
+    /// lista editada vazia.
+    pub fn edited_values(
+        db: &Db,
+        field: Field,
+        game_id: Option<i64>,
+    ) -> Result<HashMap<i64, Option<String>>, DbError> {
         let sql = match field {
             Field::Description | Field::ReleaseDate => {
-                "SELECT game_id, value FROM game_overrides WHERE key = ?1"
+                "SELECT o.game_id, o.value FROM game_overrides o WHERE o.key = ?1"
             }
             Field::Genres | Field::Developer | Field::Publisher => {
                 "SELECT o.game_id, (SELECT group_concat(name, ', ') FROM (
@@ -240,10 +245,14 @@ impl MetadataStore {
             Field::Publisher => "terms.publishers",
             _ => unreachable!(),
         };
-        db.with(|c| {
-            c.prepare(sql)?
-                .query_map([key], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect()
+        let row = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?));
+        db.with(|c| match game_id {
+            // Um jogo só: a chave primária (game_id, key) evita varrer a tabela.
+            Some(id) => c
+                .prepare(&format!("{sql} AND o.game_id = ?2"))?
+                .query_map(rusqlite::params![key, id], row)?
+                .collect(),
+            None => c.prepare(sql)?.query_map([key], row)?.collect(),
         })
     }
 
@@ -277,7 +286,7 @@ impl MetadataStore {
     /// aplicadas. Uma consulta para a biblioteca toda.
     pub fn values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
         let mut values = Self::source_values_by_game(db, field)?;
-        for (id, edited) in Self::edited_values(db, field)? {
+        for (id, edited) in Self::edited_values(db, field, None)? {
             match edited {
                 Some(v) => values.insert(id, v),
                 None => values.remove(&id),
