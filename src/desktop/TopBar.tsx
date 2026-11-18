@@ -10,6 +10,7 @@ import { NavIcon } from "../ui/NavIcon";
 import { FriendsNavButton } from "./friends/FriendsNav";
 import Segmented from "../ui/Segmented";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
+import WindowControls from "../ui/WindowControls";
 
 const NAV: NavItem[] = ["library", "recent", "favorites"];
 // shortcut: a ordem não é gravada, então a "ordem salva" é a padrão; trocar quando houver preferência de ordem.
@@ -88,10 +89,11 @@ export default function TopBar({
 
   return (
     <GameColorScope palette={palette}>
-      <header className="topbar">
-        <span className="brand">
+      {/* Sem a moldura do Windows, esta barra é a da janela: arrasta pelo vazio, duplo clique maximiza. */}
+      <header className="topbar" data-tauri-drag-region>
+        <span className="brand" data-tauri-drag-region>
           <PrismaMark />
-          {t("nav.brand")}
+          <span className="brand-text">{t("nav.brand")}</span>
         </span>
 
         <nav className="topnav" aria-label={t("nav.label")}>
@@ -101,10 +103,11 @@ export default function TopBar({
               type="button"
               className="topnav-item"
               aria-current={current === item ? "page" : undefined}
+              title={t(`nav.${item}`)}
               onClick={() => go(item)}
             >
               <NavIcon name={item} />
-              {t(`nav.${item}`)}
+              <span className="topnav-label">{t(`nav.${item}`)}</span>
               {current === item && (
                 <motion.span
                   layoutId="topnav-underline"
@@ -119,13 +122,14 @@ export default function TopBar({
             type="button"
             className="topnav-item"
             aria-current={page === "achievements" ? "page" : undefined}
+            title={t("nav.achievements")}
             onClick={() => {
               leave();
               onPage?.("achievements");
             }}
           >
             <NavIcon name="achievements" />
-            {t("nav.achievements")}
+            <span className="topnav-label">{t("nav.achievements")}</span>
             {page === "achievements" && (
               <motion.span
                 layoutId="topnav-underline"
@@ -140,7 +144,7 @@ export default function TopBar({
           )}
         </nav>
 
-        <div className="topbar-spacer" />
+        <div className="topbar-spacer" data-tauri-drag-region />
 
         <label className="search" title={`${t("topbar.search")} (/)`}>
           <span className="search-bg" aria-hidden />
@@ -214,6 +218,7 @@ export default function TopBar({
         >
           <GearIcon />
         </Button>
+        <WindowControls className="topbar-win" />
       </header>
     </GameColorScope>
   );

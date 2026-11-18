@@ -10,10 +10,11 @@ export function FriendsNavButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       className="topnav-item"
+      title={t("nav.friends")}
       onClick={onClick}
     >
       <NavIcon name="friends" />
-      {t("nav.friends")}
+      <span className="topnav-label">{t("nav.friends")}</span>
       {n > 0 && (
         <span className="badge" key={n} role="img" aria-label={t("social.unreadCount", { n })}>
           {n > 99 ? "99+" : n}

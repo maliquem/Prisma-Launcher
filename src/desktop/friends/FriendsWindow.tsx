@@ -10,6 +10,8 @@ import { useSocial } from "../../data/social/useSocial";
 import { useAppearance } from "../../data/settings";
 import { PushToTalk } from "../../social/voice/usePushToTalk";
 import { ToastProvider } from "../../ui/Toast";
+import { PrismaMark } from "../../ui/icons";
+import WindowControls from "../../ui/WindowControls";
 import FriendsPage from "./FriendsPage";
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
@@ -62,6 +64,14 @@ function Inner() {
 
   return (
     <main className="friends-window" aria-label={t("nav.friends")}>
+      {/* Faixa da janela sem moldura: arrasta, duplo clique maximiza; o X só esconde. */}
+      <header className="win-strip" data-tauri-drag-region>
+        <span className="win-title" data-tauri-drag-region>
+          <PrismaMark size={16} />
+          {t("nav.friends")}
+        </span>
+        <WindowControls />
+      </header>
       <FriendsPage onOpenConv={onOpenConv} />
       <PushToTalk />
     </main>

@@ -110,6 +110,23 @@ export const CloseIcon = () => (
     <path d="M4 4l8 8M12 4l-8 8" />
   </Svg>
 );
+/** Botões da janela (barra de título própria). */
+export const MinimizeIcon = () => (
+  <Svg size={12}>
+    <path d="M3.5 8h9" />
+  </Svg>
+);
+export const MaximizeIcon = () => (
+  <Svg size={12}>
+    <rect x="3.5" y="3.5" width="9" height="9" rx="1" />
+  </Svg>
+);
+export const RestoreIcon = () => (
+  <Svg size={12}>
+    <rect x="3.5" y="5.5" width="7" height="7" rx="1" />
+    <path d="M5.5 5.5v-2h7v7h-2" />
+  </Svg>
+);
 export const CheckIcon = () => (
   <Svg>
     <path d="M3 8.5l3.2 3L13 4.5" />
