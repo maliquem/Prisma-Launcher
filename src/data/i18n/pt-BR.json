@@ -1062,5 +1062,11 @@
   "social.profile.notePh": "Um recado curto (opcional)",
   "tv.section.friends": "Amigos",
   "social.tv.clearNote": "Apagar recado",
-  "social.tv.photoDesktop": "A foto se troca no modo desktop."
+  "social.tv.photoDesktop": "A foto se troca no modo desktop.",
+  "toast.error": "Erro:",
+  "common.undo": "Desfazer",
+  "common.delete": "Apagar",
+  "common.remove": "Remover",
+  "state.loadFailed": "Não foi possível carregar.",
+  "confirm.title": "Confirmar"
 }

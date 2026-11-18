@@ -1062,5 +1062,11 @@
   "social.profile.name": "Nickname",
   "social.profile.status": "Status",
   "social.profile.note": "Note",
-  "social.profile.notePh": "A short note (optional)"
+  "social.profile.notePh": "A short note (optional)",
+  "toast.error": "Error:",
+  "common.undo": "Undo",
+  "common.delete": "Delete",
+  "common.remove": "Remove",
+  "state.loadFailed": "Couldn't load this.",
+  "confirm.title": "Confirm"
 }

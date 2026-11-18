@@ -156,6 +156,8 @@ function ShellInner({
         searchRef.current?.focus();
         searchRef.current?.select();
       } else if (e.key === "," && e.ctrlKey) {
+        // Com um diálogo aberto, o atalho não abre outra tela por baixo (guia 1.7.10).
+        if (modalOpen()) return;
         e.preventDefault();
         openSettings();
       }

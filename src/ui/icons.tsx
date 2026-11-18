@@ -80,6 +80,35 @@ export const ChevronIcon = () => (
   </Svg>
 );
 
+export const CloseIcon = () => (
+  <Svg size={12}>
+    <path d="M4 4l8 8M12 4l-8 8" />
+  </Svg>
+);
+export const CheckIcon = () => (
+  <Svg>
+    <path d="M3 8.5l3.2 3L13 4.5" />
+  </Svg>
+);
+export const PlusIcon = () => (
+  <Svg>
+    <path d="M8 3v10M3 8h10" />
+  </Svg>
+);
+/** Erro: triângulo com exclamação (o aviso não depende só da cor). */
+export const AlertIcon = () => (
+  <Svg>
+    <path d="M8 2.2L14.5 13.5h-13z" />
+    <path d="M8 6.5v3M8 11.6v.1" />
+  </Svg>
+);
+export const InfoIcon = () => (
+  <Svg>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M8 7.5v3.5M8 5v.1" />
+  </Svg>
+);
+
 /** Marca do Prisma Launcher (hexágono do mockup do Plano 10); o mesmo desenho do ícone do app. */
 export const PrismaMark = ({ size = 18 }: { size?: number }) => (
   <svg

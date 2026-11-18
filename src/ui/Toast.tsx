@@ -11,19 +11,34 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useT } from "../data/i18n";
 import Button from "./Button";
+import { AlertIcon, CloseIcon, InfoIcon } from "./icons";
 import { DUR, EASE_SMOOTH } from "./motion";
 import "./components.css";
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastOptions {
   tone?: "info" | "error";
-  /** Milissegundos até sumir; 0 fixa o aviso até a usuária fechar. */
+  /** Milissegundos até sumir; 0 fixa o aviso até a usuária fechar. Erro fica até fechar. */
   duration?: number;
+  /** Um botão no aviso ("Desfazer", "Tentar de novo"); clicar também fecha o aviso. */
+  action?: ToastAction;
 }
 
 interface ToastItem {
   id: number;
   message: string;
   tone: "info" | "error";
+  action?: ToastAction;
+}
+
+interface Timer {
+  handle?: ReturnType<typeof setTimeout>;
+  end: number;
+  left: number;
 }
 
 interface ToastApi {
@@ -41,35 +56,64 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const t = useT();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
-  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const timers = useRef(new Map<number, Timer>());
+  const paused = useRef(false);
 
   const dismiss = useCallback((id: number) => {
     const timer = timers.current.get(id);
-    if (timer !== undefined) clearTimeout(timer);
+    if (timer?.handle !== undefined) clearTimeout(timer.handle);
     timers.current.delete(id);
     setItems((xs) => xs.filter((x) => x.id !== id));
   }, []);
+
+  const arm = useCallback(
+    (id: number, timer: Timer) => {
+      timer.end = Date.now() + timer.left;
+      timer.handle = setTimeout(() => dismiss(id), timer.left);
+    },
+    [dismiss],
+  );
 
   const show = useCallback(
     (message: string, opts: ToastOptions = {}) => {
       const id = nextId.current++;
       const tone = opts.tone ?? "info";
-      setItems((xs) => [...xs, { id, message, tone }]);
-      const duration = opts.duration ?? (tone === "error" ? 8000 : 5000);
+      setItems((xs) => [...xs, { id, message, tone, action: opts.action }]);
+      // Erro não some sozinho (guia 1.8.9); aviso com ação dá mais tempo para clicar.
+      const duration = opts.duration ?? (tone === "error" ? 0 : opts.action ? 10000 : 5000);
       if (duration > 0) {
-        timers.current.set(
-          id,
-          setTimeout(() => dismiss(id), duration),
-        );
+        const timer: Timer = { end: 0, left: duration };
+        timers.current.set(id, timer);
+        if (!paused.current) arm(id, timer);
       }
       return () => dismiss(id);
     },
-    [dismiss],
+    [arm, dismiss],
   );
+
+  // Com o ponteiro ou o foco nos avisos, o tempo para (guia 1.5.5).
+  const pause = useCallback(() => {
+    if (paused.current) return;
+    paused.current = true;
+    timers.current.forEach((timer) => {
+      if (timer.handle === undefined) return;
+      clearTimeout(timer.handle);
+      timer.handle = undefined;
+      timer.left = Math.max(1000, timer.end - Date.now());
+    });
+  }, []);
+  const resume = useCallback(() => {
+    if (!paused.current) return;
+    paused.current = false;
+    timers.current.forEach((timer, id) => arm(id, timer));
+  }, [arm]);
 
   useEffect(() => {
     const pending = timers.current;
-    return () => pending.forEach((timer) => clearTimeout(timer));
+    return () =>
+      pending.forEach((timer) => {
+        if (timer.handle !== undefined) clearTimeout(timer.handle);
+      });
   }, []);
 
   const api = useMemo(() => ({ show }), [show]);
@@ -77,7 +121,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="toasts" role="status" aria-live="polite">
+      <div
+        className="toasts"
+        role="status"
+        aria-live="polite"
+        onMouseEnter={pause}
+        onMouseLeave={resume}
+        onFocus={pause}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resume();
+        }}
+      >
         <AnimatePresence initial={false}>
           {items.map((x) => (
             <motion.div
@@ -87,11 +141,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               data-tone={x.tone}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
-              exit={{ opacity: 0, transition: { duration: DUR.medium, ease: "easeOut" } }}
+              exit={{ opacity: 0, transition: { duration: DUR.medium, ease: EASE_SMOOTH } }}
+              aria-live={x.tone === "error" ? "assertive" : undefined}
             >
-              <span>{x.message}</span>
+              <span className="toast-icon">{x.tone === "error" ? <AlertIcon /> : <InfoIcon />}</span>
+              <span className="toast-msg">
+                {x.tone === "error" && <span className="sr-only">{t("toast.error")} </span>}
+                {x.message}
+              </span>
+              {x.action && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="toast-action"
+                  onClick={() => {
+                    x.action?.onClick();
+                    dismiss(x.id);
+                  }}
+                >
+                  {x.action.label}
+                </Button>
+              )}
               <Button variant="icon" size="sm" aria-label={t("common.close")} onClick={() => dismiss(x.id)}>
-                ✕
+                <CloseIcon />
               </Button>
             </motion.div>
           ))}

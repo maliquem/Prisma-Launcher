@@ -15,6 +15,8 @@
   --on-secondary: #000000;
   --tertiary: #f2c14e;
   --on-tertiary: #000000;
+  /* Erro, gravando, sair: o mesmo vermelho no overlay e no social. */
+  --danger: #e5484d;
 
   --radius-pill: 999px;
   --radius-sm: 4px;
@@ -158,4 +160,10 @@ body,
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Foco do teclado em todo lugar (guia 1.3.8): quem tem foco próprio sobrescreve, nunca só apaga. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
