@@ -86,7 +86,12 @@ function Editor({
     else onClose();
   }
 
+  // Do primeiro clique até a última arte: o ref barra o segundo Enter antes de a tela redesenhar.
+  const [submitting, setSubmitting] = useState(false);
+  const busy = useRef(false);
+
   async function submit() {
+    if (busy.current) return;
     setError(null);
     const bad = tabs.find((k) => draft.errors[k].length > 0);
     if (bad) {
@@ -95,15 +100,26 @@ function Editor({
       return;
     }
     const patch = draft.toPatch();
+    busy.current = true;
+    setSubmitting(true);
     try {
       if (syncChanged) await setOverride.mutateAsync({ id, key: "steam.sync", value: syncEdit ? null : "off" });
       if (Object.keys(patch).length > 0) await save.mutateAsync({ id, patch });
       for (const [kind, url] of Object.entries(pendingArt)) {
         await artChange.mutateAsync({ id, run: () => setArtUrl(id, kind as ArtKind, url) });
+        // Já aplicada: tentar de novo depois de uma falha não a baixa outra vez.
+        setPendingArt((p) => {
+          const rest = { ...p };
+          delete rest[kind as ArtKind];
+          return rest;
+        });
       }
       onClose();
     } catch (e) {
       onError(e);
+    } finally {
+      busy.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -206,7 +222,7 @@ function Editor({
         <Button variant="outline" className="edit-btn" onClick={() => (dirty ? setAsking(true) : onClose())}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" className="edit-btn edit-primary" disabled={save.isPending}>
+        <Button type="submit" className="edit-btn edit-primary" disabled={submitting}>
           {t("common.save")}
         </Button>
       </div>

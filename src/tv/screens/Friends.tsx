@@ -19,7 +19,7 @@ import { Avatar, type PresenceDot } from "../../social/Avatar";
 import { directWith, groupFriends } from "../../social/FriendList";
 import { MessageList } from "../../social/MessageList";
 import { dotOf, myDot, photoOf, statusText } from "../../social/presence";
-import { STATUSES } from "../../social/ProfileEditor";
+import { NAME_MAX, NOTE_MAX, STATUSES } from "../../social/ProfileEditor";
 import { Typing } from "../../social/Typing";
 import { VoiceTile } from "../../social/voice/VoiceTile";
 import { toggleVoice, useVoiceCall } from "../../data/social/voice";
@@ -106,9 +106,6 @@ function KbLayer({
 }
 
 type Item = { id: string; name: string; av: string; photo: string | null; dot?: PresenceDot; sub: string; off: boolean };
-
-const NAME_MAX = 32;
-const NOTE_MAX = 60;
 
 /** Amigos na tela cheia (a aba Amigos): lista à esquerda, conversa ou perfil à direita, Y escreve, LB/RB troca de aba. */
 export function Friends({

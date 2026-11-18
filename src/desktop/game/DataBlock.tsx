@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { openExternal } from "../../data/api";
 import { useT } from "../../data/i18n";
-import type { FieldValue, GameDetail, GameEdit, MetadataState, TermField } from "../../data/types";
+import type { GameDetail, GameEdit, MetadataState, TermField } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
+import { eff } from "../edit/game/useEditDraft";
 import SectionTitle from "./SectionTitle";
 
 const META_KEY: Record<MetadataState, string> = {
@@ -14,8 +15,6 @@ const META_KEY: Record<MetadataState, string> = {
 
 const CRITIC: Record<string, string> = { metacritic: "Metacritic", igdb: "IGDB" };
 
-/** O valor que vale: o editado, se houver. */
-export const eff = <T,>(f: FieldValue<T> | undefined): T | null => (f ? (f.edited ?? f.source) : null);
 export const termList = (edit: GameEdit | undefined, f: TermField) => eff(edit?.general.terms[f]) ?? [];
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -98,8 +97,8 @@ export default function DataBlock({ game, edit }: { game: GameDetail; edit?: Gam
       "links",
       t("data.links"),
       <span className="data-tags">
-        {edit.links.map((l) => (
-          <button key={l.url} type="button" className="data-tag data-link mono" title={l.url} onClick={() => void openExternal(l.url)}>
+        {edit.links.map((l, i) => (
+          <button key={`${i}-${l.url}`} type="button" className="data-tag data-link mono" title={l.url} onClick={() => void openExternal(l.url)}>
             {l.name}
           </button>
         ))}

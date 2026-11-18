@@ -1,4 +1,5 @@
 import { getLang, t } from "./i18n";
+import type { FpsLimit } from "./types";
 
 /** Espaço fino sem quebra (U+202F), separador de milhar. */
 const THIN_SPACE = " ";
@@ -38,3 +39,7 @@ export function formatCount(n: number): string {
   const digits = String(Math.abs(Math.trunc(n)));
   return sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, THIN_SPACE);
 }
+
+/** Limite de FPS como valor de lista ("off", "auto" ou o número) e de volta. */
+export const fpsValue = (f: FpsLimit) => (typeof f === "string" ? f : String(f.manual));
+export const fpsParse = (v: string): FpsLimit => (v === "off" || v === "auto" ? v : { manual: Number(v) });

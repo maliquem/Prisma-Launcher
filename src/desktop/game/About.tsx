@@ -3,7 +3,8 @@ import { openExternal } from "../../data/api";
 import { useT } from "../../data/i18n";
 import type { GameDetail, GameEdit } from "../../data/types";
 import { descriptionHtml } from "../edit/game/sanitize";
-import { eff, termList } from "./DataBlock";
+import { eff } from "../edit/game/useEditDraft";
+import { termList } from "./DataBlock";
 import SectionTitle from "./SectionTitle";
 
 export default function About({ game, edit }: { game: GameDetail; edit?: GameEdit }) {

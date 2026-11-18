@@ -6,15 +6,13 @@ import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { usePrisma, usePrismaOptions } from "../data/queries";
 import type { GameOption, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
-import { EnableGame } from "../desktop/game/PrismaBar";
+import { EnableGame, REPLAY_SECS, RESOLUTIONS } from "../desktop/game/PrismaBar";
 import Button from "../ui/Button";
 import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
 import { FPS_STEPS } from "./HomePanel";
 import { PadSelect } from "./PadSelect";
 
-const REPLAY_SECS = [15, 30, 60, 120];
-const RESOLUTIONS: ReplayResolution[] = ["native", "1080p", "1440p", "2160p"];
 
 function Card({ n, title, wide, children }: { n: string; title: string; wide?: boolean; children: ReactNode }) {
   return (
@@ -146,7 +144,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
 
   useEffect(() => {
     if (volume === null) return;
-    const id = setTimeout(() => void game({ volume }).then(() => setVolume(null)), 250);
+    const id = setTimeout(() => void game({ volume }).then(() => setVolume((v) => (v === volume ? null : v))), 250);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [volume]);

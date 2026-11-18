@@ -93,7 +93,8 @@ export interface Draft {
 /** Um campo do rascunho, ou um termo (`terms.genres`). */
 export type DraftPath = keyof Draft | `terms.${TermField}`;
 
-const eff = <T,>(f: FieldValue<T>): T | null => f.edited ?? f.source;
+/** O valor que vale: o editado, se houver. */
+export const eff = <T,>(f: FieldValue<T> | undefined): T | null => (f ? (f.edited ?? f.source) : null);
 
 export function draftOf(e: GameEdit): Draft {
   const over = Object.fromEntries(

@@ -6,7 +6,8 @@ import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { useAchievements, usePrisma, usePrismaOptions } from "../data/queries";
 import { useFriends, usePresence, useSocialStatus } from "../data/social/queries";
-import type { FpsLimit, GameOption, PrismaSet } from "../data/types";
+import { fpsParse, fpsValue } from "../data/format";
+import type { GameOption, PrismaSet } from "../data/types";
 import InvitePanel from "../desktop/game/InvitePanel";
 import Button from "../ui/Button";
 import { MeterIcon, PrismaMark, ReplayIcon, ShareIcon, SoundIcon } from "../ui/icons";
@@ -15,9 +16,6 @@ import { clock } from "./nav";
 import { PadSelect } from "./PadSelect";
 
 export const FPS_STEPS = [30, 60, 90, 120, 144, 165, 240];
-
-const fpsValue = (f: FpsLimit) => (typeof f === "string" ? f : String(f.manual));
-const fpsParse = (v: string): FpsLimit => (v === "off" || v === "auto" ? v : { manual: Number(v) });
 
 /** Gravar com o tempo correndo enquanto grava. */
 function useTicker(on: boolean) {
@@ -66,7 +64,7 @@ export function HomePanel({
   // Volume: vale ao soltar (um pedido por arraste, como na barra).
   useEffect(() => {
     if (vol === null) return;
-    const id = setTimeout(() => void game({ volume: vol }).then(() => setVol(null)), 250);
+    const id = setTimeout(() => void game({ volume: vol }).then(() => setVol((v) => (v === vol ? null : v))), 250);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vol]);

@@ -142,6 +142,15 @@ describe("entrada", () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
+  test("Esc segurado e janela sem foco: o próximo Esc ainda volta", () => {
+    const { onAction } = mount();
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    act(() => void window.dispatchEvent(new Event("blur")));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" })));
+    expect(onAction.mock.calls).toEqual([["back"]]);
+  });
+
   test("Esc curto é voltar", () => {
     const { onAction, onExitHold } = mount();
     act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));

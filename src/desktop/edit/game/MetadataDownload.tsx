@@ -29,7 +29,13 @@ function show(field: string, v: string | null) {
 /** O valor de uma linha no formato do rascunho. */
 function value(row: PreviewRow): unknown {
   if (row.field.startsWith("terms.")) return row.incoming.split(",").map((s) => s.trim()).filter(Boolean);
-  if (row.field === "links") return JSON.parse(row.incoming) as Link[];
+  if (row.field === "links") {
+    try {
+      return JSON.parse(row.incoming) as Link[];
+    } catch {
+      return undefined; // JSON quebrado da fonte: os links do rascunho ficam como estão.
+    }
+  }
   if (row.field === "criticScore" || row.field === "communityScore") return Number(row.incoming);
   return row.incoming;
 }
@@ -77,7 +83,10 @@ export default function MetadataDownload({
     for (const r of rows ?? []) {
       if (!r.checked) continue;
       if (r.field.startsWith("art.")) onArt(r.field.slice(4) as ArtKind, r.incoming);
-      else values[r.field as DraftPath] = value(r);
+      else {
+        const v = value(r);
+        if (v !== undefined) values[r.field as DraftPath] = v;
+      }
     }
     draft.merge(values);
     onClose();

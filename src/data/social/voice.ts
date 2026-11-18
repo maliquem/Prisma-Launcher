@@ -40,8 +40,6 @@ export const useVoiceCall = () => useSyncExternalStore(call.subscribe, call.get)
 export const useVoiceDeaf = () => useSyncExternalStore(deaf.subscribe, deaf.get);
 export const useVoiceError = () => useSyncExternalStore(error.subscribe, error.get);
 
-/** Estou mudo agora (eu sou o primeiro do roster). */
-export const voiceMuted = (): boolean => call.get()?.members[0]?.muted ?? false;
 export const voiceConv = (): string | null => call.get()?.conv ?? null;
 
 export const levelOf = (id: string): number => levels.get(id) ?? 0;

@@ -9,8 +9,8 @@ import { toAvatarPng } from "./photo";
 import { myDot, photoOf } from "./presence";
 
 export const STATUSES: Status[] = ["online", "away", "busy", "invisible"];
-const NAME_MAX = 32;
-const NOTE_MAX = 60;
+export const NAME_MAX = 32;
+export const NOTE_MAX = 60;
 
 /** Meu perfil: foto, apelido, status e recado. Cada campo grava sozinho (o status ao clicar, o texto ao sair). */
 export function ProfileEditor() {

@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getActivity, resetActivity } from "./activity";
-import { handleCoreEvent, seedActivity } from "./events";
+import { GAMES_BATCH_MS, handleCoreEvent, seedActivity } from "./events";
 import type { CoreEvent, PrismaStatus } from "./types";
 
 const status: PrismaStatus = {
@@ -24,13 +24,13 @@ describe("handleCoreEvent: invalidações", () => {
   it.each<[CoreEvent, unknown[][]]>([
     [{ type: "libraryChanged" }, [["games"], ["game"]]],
     [{ type: "refreshFinished" }, [["games"], ["game"]]],
-    [{ type: "metadataUpdated", gameId: 4 }, [["games"], ["game", 4], ["candidates", 4]]],
-    [{ type: "needsConfirmation", gameId: 4 }, [["games"], ["game", 4], ["candidates", 4]]],
+    [{ type: "metadataUpdated", gameId: 4 }, [["game", 4], ["candidates", 4]]],
+    [{ type: "needsConfirmation", gameId: 4 }, [["game", 4], ["candidates", 4]]],
     [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game", 4]]],
     [{ type: "sessionEnded", gameId: 4, seconds: 60 }, [["games"], ["game", 4]]],
     [
       { type: "achievementsUpdated", gameId: 4 },
-      [["achievements", 4], ["games"], ["achievementHighlights"]],
+      [["achievements", 4], ["achievementHighlights"]],
     ],
     [{ type: "capturesUpdated", gameId: 4 }, [["captures", 4]]],
     [{ type: "prismaChanged", status }, [["prisma"]]],
@@ -46,6 +46,26 @@ describe("handleCoreEvent: invalidações", () => {
     { type: "launchTimedOut", gameId: 4 },
   ])("não invalida nada: %j", (e) => {
     expect(invalidated(e)).toEqual([]);
+  });
+});
+
+describe("handleCoreEvent: lista agrupada", () => {
+  it("uma rajada de eventos relê a lista uma vez, no fim da janela", () => {
+    vi.useFakeTimers();
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    const games = () => spy.mock.calls.filter((c) => c[0]?.queryKey?.[0] === "games").length;
+    for (let id = 1; id <= 50; id++) handleCoreEvent(qc, { type: "metadataUpdated", gameId: id });
+    handleCoreEvent(qc, { type: "achievementsUpdated", gameId: 2 });
+    expect(games()).toBe(0);
+    vi.advanceTimersByTime(GAMES_BATCH_MS);
+    expect(games()).toBe(1);
+    // Uma releitura imediata cancela a que estava na fila.
+    handleCoreEvent(qc, { type: "metadataUpdated", gameId: 3 });
+    handleCoreEvent(qc, { type: "libraryChanged" });
+    vi.advanceTimersByTime(GAMES_BATCH_MS);
+    expect(games()).toBe(2);
+    vi.useRealTimers();
   });
 });
 

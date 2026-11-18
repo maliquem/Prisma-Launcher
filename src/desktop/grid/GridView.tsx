@@ -56,11 +56,24 @@ function useCoverSize(): [number, (n: number) => void] {
   const saved = Number(useSetting(COVER_SIZE_KEY, String(MIN_COVER)).value) || MIN_COVER;
   const { mutate } = useSetSetting();
   const [size, setSize] = useState<number | null>(null);
+  // Tamanho ainda não gravado: sair da tela dentro da espera grava na hora, em vez de perder.
+  const pending = useRef<number | null>(null);
   useEffect(() => {
     if (size === null || size === saved) return;
-    const id = setTimeout(() => mutate({ key: COVER_SIZE_KEY, value: String(size) }), 300);
+    pending.current = size;
+    const id = setTimeout(() => {
+      pending.current = null;
+      mutate({ key: COVER_SIZE_KEY, value: String(size) });
+    }, 300);
     return () => clearTimeout(id);
   }, [size, saved, mutate]);
+  useEffect(
+    () => () => {
+      if (pending.current !== null) mutate({ key: COVER_SIZE_KEY, value: String(pending.current) });
+      pending.current = null;
+    },
+    [mutate],
+  );
   return [size ?? saved, setSize];
 }
 
