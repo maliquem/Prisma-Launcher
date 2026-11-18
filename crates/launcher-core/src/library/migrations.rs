@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 13;
+pub const SCHEMA_VERSION: i64 = 14;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -143,6 +143,13 @@ CREATE TABLE IF NOT EXISTS rom_folders (id INTEGER PRIMARY KEY, path TEXT NOT NU
   profile_id INTEGER REFERENCES emulator_profiles(id) ON DELETE SET NULL, scan TEXT NOT NULL DEFAULT 'startup',
   last_scan INTEGER);
 ALTER TABLE game_actions ADD COLUMN profile_id INTEGER;
+";
+
+/// Índices pelo termo e pela etiqueta: limpar termo ou etiqueta órfã (e a checagem de chave
+/// estrangeira ao apagá-los) procura por `term_id`/`tag_id`, que a chave primária não cobre.
+const V14: &str = "
+CREATE INDEX IF NOT EXISTS game_terms_term ON game_terms(term_id);
+CREATE INDEX IF NOT EXISTS game_tags_tag ON game_tags(tag_id);
 ";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {

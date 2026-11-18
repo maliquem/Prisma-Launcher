@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use image::DynamicImage;
 use image::codecs::jpeg::JpegEncoder;
@@ -152,10 +153,17 @@ fn write_if_missing(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if path.is_file() {
         return Ok(());
     }
-    // Grava em arquivo temporário e renomeia, para nunca deixar um arquivo pela metade.
-    let tmp = path.with_extension("tmp");
+    // Grava em arquivo temporário e renomeia, para nunca deixar um arquivo pela metade. O nome
+    // é único: duas gravações ao mesmo tempo no mesmo `.tmp` deixariam o arquivo truncado.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("{}.{n}.tmp", std::process::id()));
     fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, path)
+    fs::rename(&tmp, path).or_else(|e| {
+        let _ = fs::remove_file(&tmp);
+        // Outra gravação do mesmo conteúdo chegou antes (e o arquivo dela está inteiro).
+        if path.is_file() { Ok(()) } else { Err(e) }
+    })
 }
 
 /// Miniatura JPEG de `width` px de largura dos bytes de uma imagem; `None` se ilegível.

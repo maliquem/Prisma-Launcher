@@ -1,6 +1,6 @@
 //! Arte do SteamGridDB (capa, fundo, logotipo, ícone). Só arte, sem texto.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,8 @@ pub struct SteamGridDb {
     http: Arc<Http>,
     credentials: Arc<dyn Credentials>,
     base_url: String,
+    /// A chave que o servidor recusou (401/403): não é usada de novo até mudar.
+    rejected: Mutex<Option<String>>,
 }
 
 impl SteamGridDb {
@@ -29,19 +31,31 @@ impl SteamGridDb {
             http,
             credentials,
             base_url: base_url.into().trim_end_matches('/').to_string(),
+            rejected: Mutex::new(None),
         }
     }
 
-    /// GET com a chave lida na hora, para que uma chave nova valha sem reiniciar.
+    /// GET com a chave lida na hora, para que uma chave nova valha sem reiniciar. Chave
+    /// recusada (401/403) vira `NoCredentials` e não sai mais pela rede até ser trocada.
     async fn get<T: DeserializeOwned>(&self, url: &str) -> Result<T, ProviderError> {
         let key = self
             .credentials
             .get(KEY_STEAMGRIDDB)
             .filter(|k| !k.trim().is_empty())
             .ok_or(ProviderError::NoCredentials)?;
+        if self.rejected.lock().unwrap().as_ref() == Some(&key) {
+            return Err(ProviderError::NoCredentials);
+        }
         let auth = format!("Bearer {}", key.trim());
-        let env: Envelope<T> = self.http.get_json(url, &[("Authorization", &auth)]).await?;
-        Ok(env.data)
+        match self.http.get_json::<Envelope<T>>(url, &[("Authorization", &auth)]).await {
+            Ok(env) => Ok(env.data),
+            Err(ProviderError::Http(401 | 403)) => {
+                tracing::warn!("steamgriddb: chave recusada; só volta com uma chave nova");
+                *self.rejected.lock().unwrap() = Some(key);
+                Err(ProviderError::NoCredentials)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     fn search_url(&self, name: &str) -> Result<String, ProviderError> {

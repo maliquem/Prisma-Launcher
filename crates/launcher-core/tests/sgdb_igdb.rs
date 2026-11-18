@@ -81,6 +81,28 @@ async fn sgdb_without_key_is_no_credentials() {
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 
+/// Chave revogada: vira `NoCredentials` e a próxima consulta nem sai pela rede, até a chave mudar.
+#[tokio::test]
+async fn sgdb_rejected_key_is_no_credentials_until_it_changes() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(header("Authorization", "Bearer velha"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let c = creds(&[("steamgriddb.key", "velha")]);
+    let p = sgdb(&server, c.clone());
+    let g = game(SourceId::Steam, "620", "Portal 2");
+    for _ in 0..2 {
+        let err = p.find(&g).await.unwrap_err();
+        assert!(matches!(err, ProviderError::NoCredentials));
+    }
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    c.set("steamgriddb.key", "nova").unwrap();
+    let _ = p.find(&g).await;
+    assert!(server.received_requests().await.unwrap().len() > 1, "chave nova sai pela rede");
+}
+
 #[tokio::test]
 async fn sgdb_finds_by_steam_id_with_full_confidence() {
     let server = MockServer::start().await;
