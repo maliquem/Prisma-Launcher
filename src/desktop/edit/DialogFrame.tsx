@@ -32,6 +32,8 @@ export default function DialogFrame({
 }) {
   const t = useT();
   const ref = useRef<HTMLDivElement | null>(null);
+  // Fecha só se o clique começou no fundo: arrastar uma seleção de texto para fora não fecha.
+  const downOnBackdrop = useRef(false);
   useFocusTrap(ref);
   const [opener] = useState<Element | null>(() =>
     typeof document === "undefined" ? null : document.activeElement,
@@ -68,7 +70,8 @@ export default function DialogFrame({
   return (
     <motion.div
       className="dialog-backdrop"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => (downOnBackdrop.current = e.target === e.currentTarget)}
+      onClick={(e) => e.target === e.currentTarget && downOnBackdrop.current && onClose()}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { duration: DUR.fast } }}
       exit={{ opacity: 0, transition: { duration: DUR.quick } }}

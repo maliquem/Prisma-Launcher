@@ -346,6 +346,17 @@ svg.si {
 .pill:active { transform: scale(0.96); }
 .pill:disabled { opacity: 0.5; cursor: default; }
 .pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pill.icon { width: 36px; padding: 0; }
+
+/* Mais opções da conversa: remover, bloquear, sair do grupo. */
+.cmore { position: relative; flex: none; }
+.cmenu { display: flex; flex-direction: column; }
+.cmenu-item {
+  padding: 8px 10px; border: 0; border-radius: var(--radius-xs); background: none; text-align: left;
+  font: 400 13px/1.2 var(--font-sans); color: var(--danger); cursor: pointer; transition: var(--tx-color);
+}
+.cmenu-item:hover, .cmenu-item:focus-visible { background: var(--surface-2); }
+.cmenu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 
 .reqs { padding: 0 10px 8px; border-bottom: 1px solid var(--line); animation: soc-fadeUp var(--duration-medium) var(--ease-smooth-out); }
 .req { display: flex; align-items: center; gap: 10px; padding: 6px 10px; }

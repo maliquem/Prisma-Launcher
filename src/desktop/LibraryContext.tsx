@@ -2,18 +2,16 @@ import {
   createContext,
   useCallback,
   useContext,
+  useDeferredValue,
   useMemo,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { errorText } from "../data/errors";
-import { keys } from "../data/keys";
-import { useGame, useGames, useSetSetting, useSetting, useSmartLists } from "../data/queries";
+import { useGame, useGames, useSetting, useSmartLists } from "../data/queries";
 import { COLOR_CHROME_KEY, COLOR_MODE_KEY } from "../data/theme";
-import { useToast } from "../ui/Toast";
+import { useSave } from "./settings/useSave";
 import type { GameSummary, SmartList } from "../data/types";
 import {
   emptyFilters,
@@ -136,9 +134,7 @@ export function LibraryProvider({
 }) {
   const gamesQuery = useGames();
   const modeSetting = useSetting(MODE_KEY, "grid");
-  const { mutate: saveSetting } = useSetSetting();
-  const qc = useQueryClient();
-  const toast = useToast();
+  const save = useSave();
 
   const [state, setState] = useState<LibraryState>(initialLibraryState);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -158,9 +154,12 @@ export function LibraryProvider({
   const mode: LibraryMode = modeSetting.value === "detail" ? "detail" : "grid";
 
   // Na Busca avançada a busca é sobre a biblioteca toda, sem as listas marcadas.
+  // A busca adiada: a caixa responde na hora e a grade alcança quando der.
+  const search = useDeferredValue(state.search);
+  const { sort, filters, advanced } = state;
   const visible = useMemo(
-    () => visibleGames(games, state, state.advanced ? [] : markedRules),
-    [games, state, markedRules],
+    () => visibleGames(games, { search, sort, filters }, advanced ? [] : markedRules),
+    [games, search, sort, filters, advanced, markedRules],
   );
   const counts = useMemo(() => filterCounts(games), [games]);
   const cont = useMemo(() => recentlyPlayed(games), [games]);
@@ -173,23 +172,6 @@ export function LibraryProvider({
     (f: (x: Filters) => Filters) =>
       setState((s) => ({ ...s, filters: f(s.filters) })),
     [],
-  );
-
-  /** Grava na hora na cache (atualização otimista); se falhar, volta o valor e avisa. */
-  const save = useCallback(
-    (key: string, value: string, previous: string) => {
-      qc.setQueryData(keys.setting(key), value);
-      saveSetting(
-        { key, value },
-        {
-          onError: (e) => {
-            qc.setQueryData(keys.setting(key), previous);
-            toast.show(errorText(e), { tone: "error" });
-          },
-        },
-      );
-    },
-    [qc, saveSetting, toast],
   );
 
   const setMode = useCallback(

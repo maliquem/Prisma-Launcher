@@ -5,7 +5,7 @@ import { GameColorScope } from "../data/theme";
 import { useChromePalette, useLibrary } from "./LibraryContext";
 import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
-import { PrismaMark } from "../ui/icons";
+import { PlusIcon, PrismaMark } from "../ui/icons";
 import { NavIcon } from "../ui/NavIcon";
 import { FriendsNavButton } from "./friends/FriendsNav";
 import Segmented from "../ui/Segmented";
@@ -39,14 +39,6 @@ function TvIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
       <path d="M2 5V2.5h3M11 2.5h3V5M14 11v2.5h-3M5 13.5H2V11" />
-    </svg>
-  );
-}
-
-function PlusIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <path d="M8 3v10M3 8h10" />
     </svg>
   );
 }
@@ -198,7 +190,7 @@ export default function TopBar({
           title={t("topbar.add")}
           onClick={lib.addGame}
         >
-          <PlusIcon />
+          <PlusIcon size={16} />
         </Button>
         <Button
           variant="icon"

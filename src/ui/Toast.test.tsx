@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEffect, type ReactNode } from "react";
-import { ToastProvider, useToast, type ToastOptions } from "./Toast";
+import { MAX_TOASTS, ToastProvider, useToast, type ToastOptions } from "./Toast";
 import { useConfirm } from "../desktop/edit/ConfirmDialog";
 
 function Shower({ msg, opts }: { msg: string; opts?: ToastOptions }) {
@@ -36,6 +36,19 @@ describe("Toast", () => {
     });
     expect(screen.queryByText("feito")).toBeNull();
     expect(screen.getByText("falhou")).toBeInTheDocument();
+  });
+
+  it("a pilha tem teto: o erro mais antigo sai", () => {
+    render(
+      <ToastProvider>
+        {Array.from({ length: MAX_TOASTS + 2 }, (_, i) => (
+          <Shower key={i} msg={`erro ${i}`} opts={{ tone: "error" }} />
+        ))}
+      </ToastProvider>,
+    );
+    expect(screen.queryByText("erro 0")).toBeNull();
+    expect(screen.queryByText("erro 1")).toBeNull();
+    expect(screen.getByText(`erro ${MAX_TOASTS + 1}`)).toBeInTheDocument();
   });
 
   it("ação roda e fecha o aviso", () => {

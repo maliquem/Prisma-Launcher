@@ -95,7 +95,12 @@ export default function ActionRow({
         aria-pressed={fav}
         aria-label={t("page.favorite")}
         title={t("page.favorite")}
-        onClick={() => favorite.mutate({ id: game.id, on: !fav })}
+        onClick={() =>
+          favorite.mutate(
+            { id: game.id, on: !fav },
+            { onError: (e) => toast.show(errorText(e), { tone: "error" }) },
+          )
+        }
       >
         <motion.span
           key={fav ? "on" : "off"}

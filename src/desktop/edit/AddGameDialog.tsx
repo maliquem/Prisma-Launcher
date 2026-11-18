@@ -30,11 +30,15 @@ function RomsPanel({ onClose }: { onClose: () => void }) {
     let live = true;
     setPreview(null);
     setError(null);
-    api
-      .previewRoms({ id: null, path, platform, profileId: null, scan: "manual", lastScan: null })
-      .then((r) => live && setPreview(r), (e) => live && setError(errorText(e)));
+    // Espera a digitação parar: cada prévia varre a pasta inteira no núcleo.
+    const id = setTimeout(() => {
+      api
+        .previewRoms({ id: null, path, platform, profileId: null, scan: "manual", lastScan: null })
+        .then((r) => live && setPreview(r), (e) => live && setError(errorText(e)));
+    }, 400);
     return () => {
       live = false;
+      clearTimeout(id);
     };
   }, [path, platform]);
 

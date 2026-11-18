@@ -5,7 +5,8 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
-import type { FpsLimit, GameOption, GameOptions as Opts, PrismaOptions } from "../../data/types";
+import { fpsParse, fpsValue } from "../../data/format";
+import type { GameOption, GameOptions as Opts, PrismaOptions } from "../../data/types";
 import { enableGameOptions } from "../../desktop/game/PrismaBar";
 import { useToast } from "../../ui/Toast";
 import { OptionRow } from "../ui/OptionRow";
@@ -15,8 +16,6 @@ import { markOnce, OVERLAY_WARNED_KEY, steamRestartOverlayOff, useOverlayGame } 
 const FPS = ["off", "auto", "30", "60", "120", "144"];
 const VOLUMES = ["none", "40", "60", "80", "100"];
 
-const fpsValue = (f: FpsLimit) => (typeof f === "string" ? f : String(f.manual));
-const fpsParse = (v: string): FpsLimit => (v === "off" || v === "auto" ? v : { manual: Number(v) });
 const hdrValue = (v: boolean | null) => (v === null ? "win" : v ? "on" : "off");
 
 /** Valores enquanto o Prisma não responde ou não está ligado; as linhas ficam desativadas. */

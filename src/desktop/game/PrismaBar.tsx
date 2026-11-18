@@ -33,8 +33,8 @@ type MenuId = "meter" | "pad" | "sound" | "share" | "replay";
 
 const FPS_MIN = 20;
 const FPS_MAX = 1023;
-const REPLAY_SECS = [15, 30, 60, 120] as const;
-const RESOLUTIONS: ReplayResolution[] = ["native", "1080p", "1440p", "2160p"];
+export const REPLAY_SECS = [15, 30, 60, 120] as const;
+export const RESOLUTIONS: ReplayResolution[] = ["native", "1080p", "1440p", "2160p"];
 
 /** Chave liga/desliga com a bolinha que desliza. */
 function Switch({
@@ -251,7 +251,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   useEffect(() => {
     if (volume === null) return;
     const id = setTimeout(() => {
-      void game({ volume }).then(() => setVolume(null));
+      void game({ volume }).then(() => setVolume((v) => (v === volume ? null : v)));
     }, 250);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps

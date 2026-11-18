@@ -96,6 +96,8 @@ When the window is narrow, the bar adjusts to fit: below 1520 pixels wide the se
 
 The Friends window has a thin strip at the top with the same three buttons. Closing it there only hides the window; your friends stay connected.
 
+In a conversation with a friend, the **More options** button (the three dots, top corner) has **Remove friend** and **Block**. In a group conversation, it has **Leave group**. Each one asks for confirmation first. Removing keeps the conversation; to reconnect, either of you sends a new request. Someone you block can no longer send you messages or friend requests.
+
 ### Grid and Detail
 
 The **Grid**/**Detail** switch in the top bar changes between two ways to see the games. You can also choose the mode in Settings > Library.

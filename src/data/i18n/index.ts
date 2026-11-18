@@ -68,10 +68,6 @@ export function useT(): typeof t {
   return t;
 }
 
-export function useLang(): Lang {
-  return useSyncExternalStore(subscribe, getLang, getLang);
-}
-
 export const dictionaries = dicts;
 
 export function hasKey(key: string): boolean {

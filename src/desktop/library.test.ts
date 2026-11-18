@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameSummary } from "../data/types";
 import {
-  continueGame,
   filterCounts,
   activeNav,
   emptyFilters,
@@ -173,24 +172,6 @@ describe("visibleGames", () => {
       key: "last_played",
       dir: "desc",
     });
-  });
-});
-
-describe("continueGame", () => {
-  it("devolve o instalado jogado mais recentemente", () => {
-    const gs = [
-      game({ name: "A", lastPlayed: 10 }),
-      game({ name: "B", lastPlayed: 50, installed: false }),
-      game({ name: "C", lastPlayed: 30 }),
-    ];
-    expect(continueGame(gs)?.name).toBe("C");
-  });
-
-  it("devolve null quando nada foi jogado ou nada está instalado", () => {
-    expect(
-      continueGame([game({}), game({ lastPlayed: 5, installed: false })]),
-    ).toBeNull();
-    expect(continueGame([])).toBeNull();
   });
 });
 

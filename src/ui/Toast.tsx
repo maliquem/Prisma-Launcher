@@ -60,6 +60,9 @@ export function useErrorToast(): (e: unknown) => void {
   return useCallback((e: unknown) => void show(errorText(e, t), { tone: "error" }), [show, t]);
 }
 
+/** Avisos na tela ao mesmo tempo. */
+export const MAX_TOASTS = 4;
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const t = useT();
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -86,7 +89,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (message: string, opts: ToastOptions = {}) => {
       const id = nextId.current++;
       const tone = opts.tone ?? "info";
-      setItems((xs) => [...xs, { id, message, tone, action: opts.action }]);
+      // Erro fica até fechar, então a pilha tem teto: o mais antigo sai (o timer dele só encontra nada).
+      setItems((xs) => [...xs, { id, message, tone, action: opts.action }].slice(-MAX_TOASTS));
       // Erro não some sozinho (guia 1.8.9); aviso com ação dá mais tempo para clicar.
       const duration = opts.duration ?? (tone === "error" ? 0 : opts.action ? 10000 : 5000);
       if (duration > 0) {

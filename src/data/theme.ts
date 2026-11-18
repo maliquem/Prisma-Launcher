@@ -1,5 +1,5 @@
 import { createElement, useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { contrast, ensureContrast, isGamePalette, isHex, shiftNeutral, textOn, type NeutralTone } from "./color";
+import { ensureContrast, isGamePalette, isHex, shiftNeutral, textOn, type NeutralTone } from "./color";
 import { useSetting } from "./queries";
 
 export const PALETTE_KEY = "ui.palette";
@@ -176,15 +176,6 @@ export function resolveTheme(
     "--text-dim": ensureContrast(n(base.textDim), n(base.surface2), 4.5),
     "--line-field": ensureContrast(n(base.line), bg, 3),
     ...roleVars(withGamePalette(userRoles(settings), gamePalette), bg),
-  };
-}
-
-/** Contraste mínimo de cada papel contra o fundo, útil para testes e diagnóstico. */
-export function roleContrast(vars: ThemeVars): Record<string, number> {
-  return {
-    primary: contrast(vars["--primary"], vars["--bg"]),
-    secondary: contrast(vars["--secondary"], vars["--bg"]),
-    tertiary: contrast(vars["--tertiary"], vars["--bg"]),
   };
 }
 

@@ -112,14 +112,21 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
       escTimer = null;
       if (!escFired) fire("back", "key");
     };
+    // Janela perdeu o foco com Esc segurado: o keyup não chega, e o próximo Esc seria engolido.
+    const blur = () => {
+      if (escTimer) clearTimeout(escTimer);
+      escTimer = null;
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
     return () => {
       cancelAnimationFrame(raf);
       stopSony();
       if (escTimer) clearTimeout(escTimer);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
     };
   }, []);
 

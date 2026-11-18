@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { assetUrl } from "../../data/assets";
+import { errorText } from "../../data/errors";
 import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
 import { useAchievements, useCaptures, useGame, useSetFavorite } from "../../data/queries";
@@ -14,6 +15,7 @@ import { GameOptions } from "./GameOptions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { ChevronRightIcon } from "../../ui/icons";
+import { useToast } from "../../ui/Toast";
 
 const META_KEY: Record<MetadataState, string> = {
   done: "data.metaDone",
@@ -93,6 +95,7 @@ export function GamePage({
   const focus = useFocus();
   const launch = useLaunch();
   const fav = useSetFavorite();
+  const toast = useToast();
   const g = useGame(id).data;
   const ach = useAchievements(id).data;
   const caps = useCaptures(id).data ?? [];
@@ -188,7 +191,12 @@ export function GamePage({
           <Btn
             className={`tv-pill big ic${g.favorite ? " on" : ""}`}
             label={t("page.favorite")}
-            onPress={() => fav.mutate({ id: g.id, on: !g.favorite })}
+            onPress={() =>
+              fav.mutate(
+                { id: g.id, on: !g.favorite },
+                { onError: (e) => toast.show(errorText(e), { tone: "error" }) },
+              )
+            }
           >
             <Star />
           </Btn>

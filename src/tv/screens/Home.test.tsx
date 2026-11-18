@@ -23,7 +23,7 @@ import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
 import { LibraryProvider } from "../../desktop/LibraryContext";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
-import { Home } from "./Home";
+import { Home, libraryRows } from "./Home";
 
 const game = (id: number, name: string, extra: Partial<GameSummary> = {}): GameSummary =>
   ({
@@ -119,5 +119,32 @@ describe("Início da tela cheia", () => {
     act(() => focus.setFocus(card(1)));
     act(() => void focus.act("prev"));
     expect(screen.getByRole("tab", { name: "Amigos" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("Home: biblioteca em fileiras", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => game(i + 1, `G${String(i + 1).padStart(3, "0")}`));
+
+  test("rótulo: letras na ordem por nome, posições nas outras", () => {
+    const gs = [game(1, "alpha"), game(2, "😀 Smile"), game(3, ""), ...many(6)];
+    expect(libraryRows(gs, { key: "name", dir: "asc" }).map((r) => r.label)).toEqual(["A–G", "G–G"]);
+    expect(libraryRows(gs, { key: "last_played", dir: "desc" }).map((r) => r.label)).toEqual(["1–7", "8–9"]);
+    expect(libraryRows([game(1, "😀"), game(2, "")], { key: "name", dir: "asc" })[0].label).toBe("😀–#");
+  });
+
+  test("monta só as fileiras perto do foco", async () => {
+    games = many(140); // 20 fileiras
+    games[0] = { ...games[0], favorite: true, lastPlayed: 100 }; // algo na Home para começar
+    mount();
+    await waitFor(() => expect(card(1)).toBeTruthy());
+    act(() => focus.setFocus(card(1)));
+    act(() => void focus.act("next"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Biblioteca" })).toHaveAttribute("aria-selected", "true"));
+    expect(card(35)).toBeTruthy(); // fileira 4
+    expect(card(36)).toBeNull(); // fileira 5, fora da janela
+    expect(document.querySelectorAll(".tv-row").length).toBe(20);
+    act(() => focus.setFocus(card(29)));
+    await waitFor(() => expect(card(63)).toBeTruthy()); // fileira 8
+    expect(card(64)).toBeNull();
   });
 });

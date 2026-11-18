@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { useSetSetting, useSetting } from "../data/queries";
+import { useSetting } from "../data/queries";
+import { useSave } from "../desktop/settings/useSave";
 import "./components.css";
 
 type Range = { key: string; def: number; min: number; max: number };
@@ -7,12 +8,13 @@ type Range = { key: string; def: number; min: number; max: number };
 /** Largura de uma coluna lateral: a salva em `key`, ou a do arrasto em andamento; grava ao soltar. */
 export function useResizableWidth({ key, def, min, max }: Range) {
   const clamp = (w: number) => Math.round(Math.min(max, Math.max(min, w)));
-  const saved = Number(useSetting(key, String(def)).value);
-  const setSetting = useSetSetting();
+  // Grava na cache na hora: ao soltar, a coluna não volta ao valor antigo até a releitura; falha volta e avisa.
+  const save = useSave();
   const [dragging, setDragging] = useState<number | null>(null);
   const start = useRef({ x: 0, w: 0 });
-  const width = dragging ?? clamp(Number.isFinite(saved) ? saved : def);
-  const save = (w: number) => setSetting.mutate({ key, value: String(clamp(w)) });
+  const stored = Number(useSetting(key, String(def)).value);
+  const width = dragging ?? clamp(Number.isFinite(stored) ? stored : def);
+  const commit = (w: number) => save(key, String(clamp(w)), String(stored));
 
   return {
     width,
@@ -30,14 +32,14 @@ export function useResizableWidth({ key, def, min, max }: Range) {
     },
     onPointerUp() {
       if (dragging === null) return;
-      save(dragging);
+      commit(dragging);
       setDragging(null);
     },
     onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
       const step = e.key === "ArrowRight" ? 16 : e.key === "ArrowLeft" ? -16 : 0;
       if (!step) return;
       e.preventDefault();
-      save(width + step);
+      commit(width + step);
     },
   };
 }

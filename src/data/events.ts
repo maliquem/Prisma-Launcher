@@ -5,10 +5,35 @@ import { refreshMark, seedRefreshing, setRefreshing, updateActivity } from "./ac
 import { keys } from "./keys";
 import type { CoreEvent } from "./types";
 
+/** Janela em que os pedidos de reler a lista inteira viram um só. */
+export const GAMES_BATCH_MS = 500;
+const pendingGames = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
+
+/**
+ * Relê a lista de jogos no fim da janela: uma varredura de metadados ou conquistas manda um
+ * evento por jogo, e cada um relendo milhares de linhas trava a biblioteca.
+ */
+function invGamesSoon(qc: QueryClient): void {
+  if (pendingGames.has(qc)) return;
+  pendingGames.set(
+    qc,
+    setTimeout(() => {
+      pendingGames.delete(qc);
+      void qc.invalidateQueries({ queryKey: keys.games });
+    }, GAMES_BATCH_MS),
+  );
+}
+
 /** Aplica um evento do núcleo: invalida as consultas afetadas e atualiza a atividade. */
 export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
-  const inv = (queryKey: readonly unknown[]) =>
+  const inv = (queryKey: readonly unknown[]) => {
+    if (queryKey === keys.games) {
+      // Releitura imediata cobre a que estava na fila.
+      clearTimeout(pendingGames.get(qc));
+      pendingGames.delete(qc);
+    }
     void qc.invalidateQueries({ queryKey });
+  };
 
   switch (e.type) {
     case "libraryChanged":
@@ -20,7 +45,7 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       break;
     case "metadataUpdated":
     case "needsConfirmation":
-      inv(keys.games);
+      invGamesSoon(qc);
       inv(keys.game(e.gameId));
       // A busca de metadados rodou de novo: a lista guardada de candidatos ficou velha.
       inv(keys.candidates(e.gameId));
@@ -32,7 +57,7 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       break;
     case "achievementsUpdated":
       inv(keys.achievements(e.gameId));
-      inv(keys.games);
+      invGamesSoon(qc);
       inv(keys.achievementHighlights);
       break;
     case "achievementsProgress":

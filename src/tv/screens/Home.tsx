@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
@@ -6,7 +6,7 @@ import { useCaptures, useCollections, useGame } from "../../data/queries";
 import type { GameSummary, SmartList } from "../../data/types";
 import { useLaunch } from "../../desktop/grid/useLaunch";
 import { useLibrary } from "../../desktop/LibraryContext";
-import { matchRules, type Rules } from "../../desktop/library";
+import { matchRules, type Rules, type Sort } from "../../desktop/library";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
@@ -25,6 +25,27 @@ export const stepSection = (s: Section, d: 1 | -1): Section =>
   SECTIONS[(SECTIONS.indexOf(s) + d + SECTIONS.length) % SECTIONS.length];
 
 type Row = { key: string; label: string; games: GameSummary[]; wide?: boolean };
+
+/** Fileiras montadas acima e abaixo da fileira em foco; as outras são só a altura. */
+const ROW_WINDOW = 4;
+
+const initial = (s: string) => [...s.trim()][0]?.toUpperCase() ?? "#";
+
+/**
+ * A biblioteca em fileiras de 7. Na ordem por nome o rótulo é a faixa de letras; nas outras
+ * ordens as letras não dizem nada, e o rótulo é a faixa de posições.
+ */
+export function libraryRows(games: readonly GameSummary[], sort: Sort): Row[] {
+  const out: Row[] = [];
+  for (let i = 0; i < games.length; i += 7) {
+    const part = games.slice(i, i + 7);
+    const name = (g: GameSummary) => initial(g.sortName ?? g.name);
+    const label =
+      sort.key === "name" ? `${name(part[0])}–${name(part[part.length - 1])}` : `${i + 1}–${i + part.length}`;
+    out.push({ key: `lib-${i}`, label, games: part });
+  }
+  return out;
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -85,15 +106,17 @@ function RowView({
   label,
   index,
   count,
+  wide,
   children,
 }: {
   label: string;
   index: number;
   count: number;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className="tv-row" data-snap aria-label={label}>
+    <section className="tv-row" data-snap data-ri={index} data-wide={wide || undefined} aria-label={label}>
       <div className="tv-lbl">
         <b>{pad(index + 1)}</b>
         {label}
@@ -244,28 +267,33 @@ export function Home({
         ...lib.lists.map((l) => ({ key: `list-${l.id}`, label: l.name, games: listGames(games, l, now) })),
       ].filter((r) => r.games.length > 0);
     }
-    if (section === "library") {
-      const out: Row[] = [];
-      for (let i = 0; i < lib.visible.length; i += 7) {
-        const part = lib.visible.slice(i, i + 7);
-        out.push({ key: `lib-${i}`, label: `${part[0].name[0]}–${part[part.length - 1].name[0]}`, games: part });
-      }
-      return out;
-    }
+    if (section === "library") return libraryRows(lib.visible, lib.state.sort);
     if (section === "collections")
       return (collections ?? [])
         .map((c) => ({ key: `col-${c.id}`, label: c.name, games: games.filter((g) => g.collections.includes(c.id)) }))
         .filter((r) => r.games.length > 0);
     return [];
-  }, [section, lib.games, lib.continueGames, lib.lists, lib.visible, collections, t]);
+  }, [section, lib.games, lib.continueGames, lib.lists, lib.visible, lib.state.sort, collections, t]);
 
   // Herói: o jogo do cartão de fileira em foco; antes disso, o primeiro da primeira fileira.
   const [hero, setHero] = useState<{ id: number; label: string } | null>(null);
   const f = focus.focused;
+  // Fileira em foco, por seção: ao trocar de seção a janela volta ao começo.
+  const [at, setAt] = useState({ section, ri: 0 });
+  const ri = at.section === section ? at.ri : 0;
   useEffect(() => {
     if (f?.dataset.g && f.dataset.row && root.current?.contains(f))
       setHero({ id: Number(f.dataset.g), label: f.dataset.row });
+    const r = f && root.current?.contains(f) ? f.closest<HTMLElement>("[data-ri]") : null;
+    if (r) setAt({ section, ri: Number(r.dataset.ri) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f]);
+  // Altura de uma fileira montada, para as de fora da janela guardarem o lugar na rolagem.
+  const [rowH, setRowH] = useState(0);
+  useLayoutEffect(() => {
+    const h = root.current?.querySelector<HTMLElement>(".tv-row[data-ri]:not([data-wide])")?.offsetHeight;
+    if (h && h !== rowH) setRowH(h);
+  });
   const heroId = hero?.id ?? rows[0]?.games[0]?.id ?? lib.continueGames[0]?.id ?? null;
   const heroLabel = hero?.label ?? rows[0]?.label ?? "";
   const firstRow = root.current?.querySelector(".tv-row");
@@ -337,13 +365,17 @@ export function Home({
         )}
         {section === "captures"
           ? lib.continueGames.map((g, i) => <CaptureRow key={g.id} game={g} index={i} onOpen={onOpenGame} />)
-          : rows.map((r, ri) => (
-              <RowView key={r.key} label={r.label} index={ri} count={r.games.length}>
-                {r.games.map((g) => (
-                  <TvCard key={g.id} game={g} row={r.label} wide={r.wide} onOpen={onOpenGame} />
-                ))}
-              </RowView>
-            ))}
+          : rows.map((r, i) =>
+              Math.abs(i - ri) > ROW_WINDOW ? (
+                <section key={r.key} className="tv-row" data-snap aria-hidden style={{ height: rowH || undefined }} />
+              ) : (
+                <RowView key={r.key} label={r.label} index={i} count={r.games.length} wide={r.wide}>
+                  {r.games.map((g) => (
+                    <TvCard key={g.id} game={g} row={r.label} wide={r.wide} onOpen={onOpenGame} />
+                  ))}
+                </RowView>
+              ),
+            )}
       </div>
       <HintBar
         items={

@@ -30,6 +30,9 @@ const api = vi.hoisted(() => ({
   socialSettingsGet: vi.fn(async () => ({ status: "busy", note: "em reunião" })),
   socialSettingsSet: vi.fn(async () => {}),
   socialOpenFriends: vi.fn(async () => {}),
+  socialRemove: vi.fn(async () => {}),
+  socialBlock: vi.fn(async () => {}),
+  socialLeaveGroup: vi.fn(async () => {}),
 }));
 vi.mock("../../data/social/api", () => api);
 vi.mock("../../data/queries", () => ({
@@ -129,6 +132,33 @@ describe("página Amigos", () => {
     expect(api.socialAdd).not.toHaveBeenCalled();
     fireEvent.click(within(box.closest(".addf") as HTMLElement).getByRole("button", { name: /^add$/i }));
     await waitFor(() => expect(api.socialAdd).toHaveBeenCalledWith(link));
+  });
+
+  it("block_friend_asks_then_closes_conversation", async () => {
+    wrap(<FriendsPage />);
+    fireEvent.click(await screen.findByText("Ana"));
+    fireEvent.click(await screen.findByRole("button", { name: "More options" }));
+    expect(screen.getByRole("menuitem", { name: "Remove friend" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Block" }));
+    const dialog = await screen.findByRole("dialog", { name: "Block Ana?" });
+    expect(api.socialBlock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
+    await waitFor(() => expect(api.socialBlock).toHaveBeenCalledWith("ana"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "More options" })).toBeNull());
+  });
+
+  it("group_offers_only_leave", async () => {
+    api.socialConversations.mockResolvedValue([
+      { id: "g1", kind: "group", name: "Turma", owner: "ana", members: ["me", "ana", "leo"] },
+    ]);
+    wrap(<FriendsPage />);
+    fireEvent.click(await screen.findByText("Turma"));
+    fireEvent.click(await screen.findByRole("button", { name: "More options" }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Leave group"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Leave group" }));
+    const dialog = await screen.findByRole("dialog", { name: "Leave Turma?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Leave group" }));
+    await waitFor(() => expect(api.socialLeaveGroup).toHaveBeenCalledWith("g1"));
   });
 
   it("first_run_asks_name", async () => {

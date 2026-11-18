@@ -7,13 +7,14 @@ import { useT } from "../../data/i18n";
 import { AlertIcon } from "../../ui/icons";
 import { keys } from "../../data/keys";
 import { useGames, useHasCredential, usePrisma } from "../../data/queries";
-import type { PrismaDownloadOutcome, SourceId } from "../../data/types";
+import type { PrismaDownloadOutcome } from "../../data/types";
 import Button from "../../ui/Button";
 import AddGameDialog from "../edit/AddGameDialog";
 import Autostart from "../settings/Autostart";
 import CapturesFolder from "../settings/CapturesFolder";
 import Keys, { CREDENTIALS } from "../settings/Keys";
 import { AutoUpdateCheck, LanguageChoice, OnCloseChoice, StartFullscreenChoice } from "../settings/General";
+import { SOURCES } from "../library";
 import { importAchievementsAfterScan } from "./afterScan";
 
 export interface StepProps {
@@ -204,7 +205,6 @@ function Captures() {
   );
 }
 
-const SOURCES: SourceId[] = ["steam", "epic", "gog", "xbox", "manual", "emulator", "recomp"];
 
 function SavedKeys() {
   const t = useT();
