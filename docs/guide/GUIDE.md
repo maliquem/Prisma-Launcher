@@ -55,7 +55,7 @@ Shows the language the launcher picked from Windows. Portuguese (Brazil) is the 
 
 ### API keys
 
-This screen has the keys for IGDB (Client ID and Client Secret, from Twitch), SteamGridDB, and the Steam Web API. Each key has step-by-step instructions and a link to the right page. Paste the key into the field and click **SAVE**.
+This screen has the keys for IGDB (Client ID and Client Secret, from Twitch), SteamGridDB, and the Steam Web API. Each key has step-by-step instructions and a link to the right page. Paste the key into the field and click **Save**.
 
 When you save or remove a key, games left without metadata go back into the queue and are fetched on the next library update. More details in [Settings and API keys](#settings-and-api-keys).
 
@@ -204,7 +204,7 @@ Actions are the ways to open the game besides the main one. They appear in the m
 
 ### Scripts
 
-Scripts are small PowerShell programs that run when you play. There are three moments: **Before launch**, **After launch**, and **After exit**. Check **Also run the global script** to also run the script for all games. That script is in Settings > Scripts.
+Scripts are small PowerShell programs that run when you play. There are three moments: **Before launch**, **After launch**, and **After exit**. Check **Also run the global script** to also run the script for all games. That script is in Settings > Advanced.
 
 The order when you play is:
 
@@ -223,7 +223,7 @@ If **Before launch** fails or takes more than 60 seconds, the game does not open
 
 Steam and RetroAchievements provide achievements. The other stores come later.
 
-RetroAchievements works for cartridge ROM games, such as NES, SNES, Mega Drive, Game Boy, GBA, and N64. Disc systems, such as PS1 and Saturn, and ROMs inside `.zip` or `.7z` files do not work yet. It needs a username and a key, in **Settings > API keys**.
+RetroAchievements works for cartridge ROM games, such as NES, SNES, Mega Drive, Game Boy, GBA, and N64. Disc systems, such as PS1 and Saturn, and ROMs inside `.zip` or `.7z` files do not work yet. It needs a username and a key, in **Settings > Integrations**.
 
 The **Achievements** tab, in the top bar, gathers the achievements of all games:
 
@@ -233,7 +233,7 @@ The **Achievements** tab, in the top bar, gathers the achievements of all games:
 - **GAMES**: the list of games, with cover, progress bar, and achievement count. The filters are **ALL**, **100%**, **IN PROGRESS**, and **NONE**.
 - Clicking a game opens its full list of achievements, with **Back** and **Open game page**.
 
-Achievements are fetched in **Settings > Library > REFRESH ACHIEVEMENTS**, or on the welcome screen. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
+Achievements are fetched in **Settings > Library > Refresh achievements**, or on the welcome screen. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
 
 Hidden achievements appear as **Hidden achievement**.
 
@@ -255,7 +255,7 @@ In the viewer, **Previous** and **Next** go through the captures. **OPEN IN WIND
 
 ## Emulators and ROMs
 
-Emulators are in **Settings > Emulators**, under the **MANAGE EMULATORS** button. **Esc** or **Back** returns to Settings. The screen has three tabs: **Emulators**, **Platforms**, and **ROM folders**.
+Emulators are in **Settings > Emulators**, under the **Manage emulators** button. **Esc** or **Back** returns to Settings. The screen has three tabs: **Emulators**, **Platforms**, and **ROM folders**.
 
 ### Emulators
 
@@ -292,7 +292,7 @@ Each folder has:
 
 Prisma is a separate app, installed on its own. The launcher connects to it to show and control Prisma's features in your games. Without Prisma installed and connected, the **PRISMA** bar does not appear on the game page.
 
-In **Settings > Prisma** you see the status:
+In **Settings > Integrations** you see the status:
 
 - **Prisma is not installed**: the **Get to know Prisma** button leads to the Prisma page.
 - **Prisma installed, not connected**: Prisma is on the PC, but the launcher cannot talk to it. Open Prisma and check that it is running.
@@ -403,51 +403,113 @@ Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; th
 
 ## Settings and API keys
 
-Open Settings with the **Settings** button in the top bar. The screen has the sections **Appearance**, **Library**, **API keys**, **Prisma**, **General**, and **Scripts**.
+The Settings page has everything on one screen. On the left are the **BACK** button, the title, the **Search** field, and the numbered index of 7 categories, from 01 to 07. The index follows the scroll. Click a category, or press Enter on it, to go to it. The up and down arrows, Home, and End move through the index, and Enter goes to the chosen category. **Ctrl+F** moves the cursor to the **Search** field. The search filters the options as you type, and **Esc** clears the search. If nothing matches, "Nothing found for …" appears with the **Clear search** button.
 
-### Appearance
+### 01 General
+
+- **Language**: Portuguese (Brazil) or English. The change is immediate.
+
+**Opening and closing**
+
+- **When the launcher opens**: **Open in a window** or **Open in full screen**.
+- **Start with Windows** and **Start hidden in the tray**.
+- **When closing the window**: **Ask**, **Go to the tray**, or **Close the launcher**. When the question appears, the **Remember my choice** option saves your answer. You can change it later in this same section.
+- **When a game starts, send the launcher to the tray**: the window disappears from the taskbar while you play, and comes back when the game closes.
+
+**Updates**
+
+- **Check for updates automatically**: the daily check. You can also turn it off on the welcome screen.
+- **New version**: the **Check now** button looks for a new version right away.
+
+**Help**
+
+- **Getting started**: the **Open the welcome screen** and **Guide** buttons. **Guide** opens this guide on GitHub, in the language you chose.
+
+### 02 Appearance
+
+**Theme and colors**
 
 - **Theme**: **System**, **Light**, or **Dark**.
 - **Palette**: **Prisma**, **Violet**, **Lagoon**, **Forest**, or **Custom**. Custom has a **Primary color**, a **Secondary color**, and a **Tertiary color**. If a color does not have enough contrast, the launcher shows the adjusted color.
 - **Neutral tone**: **Neutral**, **Warm**, or **Cool**.
+
+**Game color**
+
 - **Game color**: **My colors** or **The game's palette**. With the second option, the game page uses the colors of the cover.
 - **Tint the bars with the game's color**: the list in Detail mode and the top bar also change color. This only works with **The game's palette**.
 
-### Library
+**Motion**
 
-- **REFRESH LIBRARY** looks for new games in the connected stores.
-- **REFRESH ACHIEVEMENTS** fetches the achievements of all games, in the background.
-- **Library mode**: Grid or Detail.
+- **Opening animation** and **Animations when entering and leaving full screen**: the Prisma hexagon draws itself when the launcher opens and when the screen switches. When off, the screen switches instantly. They never play while Windows animation effects are off.
 
-### API keys
+### 03 Library
+
+**Display**
+
+- **Library mode**: **Grid** or **Detail**. The **Grid**/**Detail** switch in the top bar also changes the mode.
+
+**Refresh**
+
+- **Store games**: the **Refresh library** button looks for new games in the connected stores.
+- **Achievements**: the **Refresh achievements** button fetches the achievements of all games, in the background.
+
+**Captures**
+
+- **Extra captures folder**: choose or clear the extra folder. See [Captures](#captures).
+
+### 04 Emulators
+
+- **Manage emulators**: opens the emulators screen, with the emulators, the platforms, and the ROM folders. See [Emulators and ROMs](#emulators-and-roms).
+
+### 05 Integrations
+
+**Prisma**
+
+Shows the connection status with Prisma and the capabilities it reported. If Prisma is not installed, the **Get to know Prisma** button appears. See [Prisma in the launcher](#prisma-in-the-launcher).
+
+#### API keys
 
 Keys are stored in the Windows Credential Manager, Windows' own password vault. After you save them, they do not show again on the screen. You can only paste a new key or remove the current one.
 
-- **SAVE** stores the key. **REMOVE** deletes the key.
+- **Save** stores the key. **Remove** deletes the key.
 - **How to get it** shows the steps and the link for each key.
 - **RetroAchievements: username** and **RetroAchievements: Web API key** are used by the achievements of ROM games.
 - The links go to the official pages: the SteamGridDB keys page, the Twitch console for IGDB, and the Steam Web API keys page. The RetroAchievements link goes to the settings page of retroachievements.org.
 
-### Prisma
+### 06 Social
 
-Shows the connection status with Prisma and the capabilities it reported. See [Prisma in the launcher](#prisma-in-the-launcher).
+**Presence**
 
-### General
+- **Show what I'm playing**: turns on or off whether your friends can see the game you are playing.
 
-- **Language**: Portuguese (Brazil) or English. The change is immediate.
-- **When a game starts, send the launcher to the tray**: the window disappears from the taskbar while you play, and comes back when the game closes.
-- **When closing the window**: **Ask**, **Go to the tray**, or **Close the launcher**. When the question appears, the **Remember my choice** option saves your answer. You can change it later in this same section.
-- **When the launcher opens**: **Open in a window** or **Open in full screen**.
-- **Opening animation** and **Animations when entering and leaving full screen**: the Prisma hexagon draws itself when the launcher opens and when the screen switches. When off, the screen switches instantly. They never play while Windows animation effects are off.
-- **Start with Windows** and **Start hidden in the tray**.
-- **Check for updates automatically** and **Check now**.
-- **EXTRA CAPTURES FOLDER**: choose or clear the extra folder. See [Captures](#captures).
-- **Open the welcome screen** and **Guide**, which opens this guide.
-- **Guide**: opens this guide on GitHub, in the language you chose.
+**Notifications**
 
-### Scripts
+- **Notifications**: choose which ones show up: **Messages**, **Friend requests**, **Game invites**, **Group invites**, and **Friends who come online or start playing**.
+- **Do not disturb**: no notifications appear while it is on.
 
-The scripts in the **Scripts** section run on every game, before the game's own script, when the game allows it. They follow the same three steps as the **Scripts** tab of each game. See [Edit game](#edit-game).
+**Voice**
+
+**Voice** and **Turn off** only show with Social on. With it off, the category says Social is off and shows only **Presence** and **Notifications**.
+
+- **Microphone** and **Sound output**: choose the devices. The default is the Windows one.
+- **Microphone mode**: **Open mic** or **Push to talk**. For push to talk, choose the **Talk key**.
+- **Each friend's volume**: adjust the volume of each one.
+- **Show who's talking over games**: when it is on, choose the **Screen corner** where the notice shows.
+
+**Turn off**
+
+- **Turn off Social**: the **Turn off** button makes you appear offline to friends. Your list and chats are kept.
+
+### 07 Advanced
+
+#### Global scripts
+
+The global scripts run on every game, before the game's own script, when the game allows it. They follow the same three steps as the **Scripts** tab of each game. See [Edit game](#edit-game).
+
+**Social relay**
+
+- **Relay**: **Default (n0, free)** or **Custom**. With **Custom**, paste the address in the **Relay address** field and click **Save** (or press Enter). It must start with `https://`.
+- Fixed warning, always visible: all your friends must use the same relay. Anyone on a different one can't reach you.
 
 ## Where the data is kept
 
@@ -472,23 +534,23 @@ Do not delete `library.db` while the launcher is open. If you need to copy the d
 
 ### A ROM game won't start
 
-- If the launcher shows **No emulator configured for {platform}**, there is no emulator with a profile for that platform. Add an emulator with a profile for it in **MANAGE EMULATORS**, or choose the platform's **Default emulator** in the **Platforms** tab.
+- If the launcher shows **No emulator configured for {platform}**, there is no emulator with a profile for that platform. Add an emulator with a profile for it in **Manage emulators**, or choose the platform's **Default emulator** in the **Platforms** tab.
 - Check that the emulator's executable still exists. If it was moved or deleted, use **CHANGE EXECUTABLE** in the **Emulators** tab.
 
 ### The game does not show up in the library
 
-- Click **REFRESH LIBRARY** in Settings > Library.
+- Click **Refresh library** in Settings > Library.
 - Check that the store is installed and that the game shows up there. Standalone games come in with the **Add game** option.
 
 ### Game with no cover, no text, or wrong data
 
 - If the page shows **no metadata** or **needs confirmation**, click **CHOOSE METADATA** and pick the right game.
-- If nothing shows up, check your connection and the API keys in Settings > API keys. Then, in **Edit**, use **DOWNLOAD METADATA**.
+- If nothing shows up, check your connection and the API keys in Settings > Integrations. Then, in **Edit**, use **DOWNLOAD METADATA**.
 - To go back to what came from the store, use **REVERT TO ORIGINAL**.
 
 ### The library opened empty, with a notice about a damaged file
 
-The notice shows where the old file was kept. The launcher saved the damaged database as a file named `library.db.corrompido-` followed by numbers, in the same data folder. Then it created a new library. Run **REFRESH LIBRARY** to bring back the games from the stores. Standalone games, lists, and collections may need to be added again. The old file is kept, in case you want to check it.
+The notice shows where the old file was kept. The launcher saved the damaged database as a file named `library.db.corrompido-` followed by numbers, in the same data folder. Then it created a new library. Run **Refresh library** to bring back the games from the stores. Standalone games, lists, and collections may need to be added again. The old file is kept, in case you want to check it.
 
 To avoid this, close the launcher before copying the data folder. If the file is only locked by another program, such as an antivirus or a backup tool, the launcher does not replace it: it shows an error, and you can open it again later.
 
@@ -525,7 +587,7 @@ This happens because the installer does not have a publisher signature yet. See 
 ### Captures do not show up
 
 - Check that the capture was recorded during a game session. Captures from outside the sessions do not appear on the game page.
-- If the capture is in an extra folder, check that the folder is chosen in Settings > General.
+- If the capture is in an extra folder, check that the folder is chosen in Settings > Library.
 - Captures moved or deleted in Windows disappear from the list.
 
 ### The controller does not respond in full screen

@@ -4,6 +4,7 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { useToast } from "../../ui/Toast";
+import { Check } from "./layout";
 
 /** "Abrir com o Windows" e, abaixo, "Abrir escondido na bandeja". Também usado na boas-vindas. */
 export default function Autostart() {
@@ -23,24 +24,15 @@ export default function Autostart() {
   }
 
   return (
-    <div className="set-field">
-      <label className="edit-check">
-        <input
-          type="checkbox"
-          checked={cur.enabled}
-          onChange={(e) => change({ ...cur, enabled: e.target.checked })}
-        />
-        <span>{t("settings.autostart")}</span>
-      </label>
-      <label className="edit-check" data-disabled={!cur.enabled}>
-        <input
-          type="checkbox"
-          checked={cur.minimized}
-          disabled={!cur.enabled}
-          onChange={(e) => change({ ...cur, minimized: e.target.checked })}
-        />
-        <span>{t("settings.autostartMinimized")}</span>
-      </label>
-    </div>
+    <>
+      <Check label={t("settings.autostart")} checked={cur.enabled} onChange={(v) => change({ ...cur, enabled: v })} />
+      <Check
+        sub
+        label={t("settings.autostartMinimized")}
+        checked={cur.minimized}
+        disabled={!cur.enabled}
+        onChange={(v) => change({ ...cur, minimized: v })}
+      />
+    </>
   );
 }

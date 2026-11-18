@@ -22,6 +22,8 @@ import {
 import { THEME_KEY, parseTheme } from "../../data/settings";
 import Tooltip from "../../ui/Tooltip";
 import Choice from "./Choice";
+import { MotionChecks } from "./General";
+import { Category, Check, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
 /** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
@@ -126,117 +128,113 @@ export default function Appearance() {
   }
 
   return (
-    <section className="set-section" aria-labelledby="set-appearance">
-      <h2 id="set-appearance" className="set-title">
-        {t("settings.appearance")}
-      </h2>
+    <Category id="appearance" title={t("settings.appearance")}>
+      <Group title={t("settings.grp.theme")}>
+        <Choice
+          label={t("settings.theme")}
+          value={theme}
+          options={APPEARANCE_OPTIONS.theme.map((v) => ({
+            value: v,
+            label: t(`settings.theme.${v}`),
+          }))}
+          onChange={(v) => save(THEME_KEY, v, theme)}
+        />
 
-      <Choice
-        label={t("settings.theme")}
-        value={theme}
-        options={APPEARANCE_OPTIONS.theme.map((v) => ({
-          value: v,
-          label: t(`settings.theme.${v}`),
-        }))}
-        onChange={(v) => save(THEME_KEY, v, theme)}
-      />
+        <Row name={t("settings.palette")}>
+          <div className="set-swatches" role="group" aria-label={t("settings.palette")}>
+            {PRESETS.map((p) => {
+              const name = t(`settings.palette.${p.id}`);
+              return (
+                <Tooltip key={p.id} content={name}>
+                  <button
+                    type="button"
+                    aria-label={name}
+                    aria-pressed={!isCustom && activePreset.id === p.id}
+                    className="set-swatch"
+                    style={{
+                      background: `conic-gradient(${p.primary} 0 120deg, ${p.secondary} 0 240deg, ${p.tertiary} 0)`,
+                    }}
+                    onClick={() => save(PALETTE_KEY, p.id, palette)}
+                  />
+                </Tooltip>
+              );
+            })}
+            <Tooltip content={t("settings.palette.custom")}>
+              <button
+                type="button"
+                aria-label={t("settings.palette.custom")}
+                aria-pressed={isCustom}
+                className="set-swatch"
+                data-custom
+                onClick={pickCustom}
+              />
+            </Tooltip>
+          </div>
+        </Row>
 
-      <div className="set-field">
-        <span className="set-label mono" id="lbl-palette">
-          {t("settings.palette")}
-        </span>
-        <div className="set-swatches" role="group" aria-labelledby="lbl-palette">
-          {PRESETS.map((p) => {
-            const name = t(`settings.palette.${p.id}`);
-            return (
-              <Tooltip key={p.id} content={name}>
-                <button
-                  type="button"
-                  aria-label={name}
-                  aria-pressed={!isCustom && activePreset.id === p.id}
-                  className="set-swatch"
-                  style={{
-                    background: `conic-gradient(${p.primary} 0 120deg, ${p.secondary} 0 240deg, ${p.tertiary} 0)`,
-                  }}
-                  onClick={() => save(PALETTE_KEY, p.id, palette)}
-                />
-              </Tooltip>
-            );
-          })}
-          <Tooltip content={t("settings.palette.custom")}>
-            <button
-              type="button"
-              aria-label={t("settings.palette.custom")}
-              aria-pressed={isCustom}
-              className="set-swatch"
-              data-custom
-              onClick={pickCustom}
-            />
-          </Tooltip>
-        </div>
-      </div>
+        {isCustom && (
+          <Row stack name={t("settings.palette.custom")}>
+            <div className="set-custom">
+              {ROLES.map(({ role, key }) => {
+                const value = current(role, key);
+                const adjusted = ensureContrast(value, bg);
+                return (
+                  <div key={role} className="set-color">
+                    <label className="set-color-name" htmlFor={`color-${role}`}>
+                      {t(`settings.color.${role}`)}
+                    </label>
+                    <ColorInput
+                      id={`color-${role}`}
+                      value={value}
+                      onPreview={(v) => qc.setQueryData(keys.setting(key), v)}
+                      onCommit={(v, previous) => save(key, v, previous)}
+                    />
+                    <span className="set-hex">{value}</span>
+                    {adjusted !== value && (
+                      <span className="set-adjusted" data-testid={`adjusted-${role}`}>
+                        <i style={{ background: adjusted }} aria-hidden />
+                        <span>{t("settings.color.adjusted", { color: adjusted })}</span>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Row>
+        )}
 
-      {isCustom && (
-        <div className="set-custom">
-          {ROLES.map(({ role, key }) => {
-            const value = current(role, key);
-            const adjusted = ensureContrast(value, bg);
-            return (
-              <div key={role} className="set-color">
-                <label className="set-label mono" htmlFor={`color-${role}`}>
-                  {t(`settings.color.${role}`)}
-                </label>
-                <ColorInput
-                  id={`color-${role}`}
-                  value={value}
-                  onPreview={(v) => qc.setQueryData(keys.setting(key), v)}
-                  onCommit={(v, previous) => save(key, v, previous)}
-                />
-                <span className="set-hex mono">{value}</span>
-                {adjusted !== value && (
-                  <span className="set-adjusted" data-testid={`adjusted-${role}`}>
-                    <i style={{ background: adjusted }} aria-hidden />
-                    <span className="mono">{t("settings.color.adjusted", { color: adjusted })}</span>
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+        <Choice
+          label={t("settings.tone")}
+          value={tone}
+          options={APPEARANCE_OPTIONS.tone.map((v) => ({ value: v, label: t(`settings.tone.${v}`) }))}
+          onChange={(v) => save(NEUTRAL_TONE_KEY, v, tone)}
+        />
+      </Group>
 
-      <Choice
-        label={t("settings.tone")}
-        value={tone}
-        options={APPEARANCE_OPTIONS.tone.map((v) => ({ value: v, label: t(`settings.tone.${v}`) }))}
-        onChange={(v) => save(NEUTRAL_TONE_KEY, v, tone)}
-      />
+      <Group title={t("settings.grp.gameColor")}>
+        <Choice
+          label={t("settings.colorMode")}
+          value={colorMode}
+          options={APPEARANCE_OPTIONS.colorMode.map((v) => ({
+            value: v,
+            label: t(`settings.colorMode.${v}`),
+          }))}
+          hint={t("settings.colorMode.hint")}
+          onChange={(v) => save(COLOR_MODE_KEY, v, colorMode)}
+        />
+        <Check
+          sub
+          label={t("settings.colorChrome")}
+          hint={t("settings.colorChrome.hint")}
+          checked={chrome}
+          disabled={colorMode !== "game"}
+          onChange={(v) => save(COLOR_CHROME_KEY, v ? "true" : "false", chrome ? "true" : "false")}
+        />
+      </Group>
 
-      <Choice
-        label={t("settings.colorMode")}
-        value={colorMode}
-        options={APPEARANCE_OPTIONS.colorMode.map((v) => ({
-          value: v,
-          label: t(`settings.colorMode.${v}`),
-        }))}
-        hint={t("settings.colorMode.hint")}
-        onChange={(v) => save(COLOR_MODE_KEY, v, colorMode)}
-      />
-
-      <div className="set-field">
-        <label className="edit-check" data-disabled={colorMode !== "game"}>
-          <input
-            type="checkbox"
-            checked={chrome}
-            disabled={colorMode !== "game"}
-            onChange={(e) =>
-              save(COLOR_CHROME_KEY, e.target.checked ? "true" : "false", chrome ? "true" : "false")
-            }
-          />
-          <span>{t("settings.colorChrome")}</span>
-        </label>
-        <p className="set-hint">{t("settings.colorChrome.hint")}</p>
-      </div>
-    </section>
+      <Group title={t("settings.grp.motion")}>
+        <MotionChecks />
+      </Group>
+    </Category>
   );
 }

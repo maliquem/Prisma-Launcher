@@ -4,6 +4,7 @@ import { useSetting } from "../../data/queries";
 import type { Stage } from "../../data/types";
 import HelpPopover from "../edit/game/HelpPopover";
 import { STAGES } from "../edit/game/tabs/Scripts";
+import { Group, Row } from "./layout";
 import { useSave } from "./useSave";
 import "../edit/game/game-edit.css";
 
@@ -16,13 +17,10 @@ function GlobalScript({ stage }: { stage: Stage }) {
   const [body, setBody] = useState<string | null>(null);
   const id = `set-script-${stage}`;
   return (
-    <div className="set-field">
-      <label className="mono set-label" htmlFor={id}>
-        {t(`gameEdit.scripts.${stage}`)}
-      </label>
+    <Row stack name={t(`gameEdit.scripts.${stage}`)} htmlFor={id}>
       <textarea
         id={id}
-        className="mono ge-code"
+        className="field mono ge-code"
         rows={4}
         spellCheck={false}
         value={body ?? saved}
@@ -32,7 +30,7 @@ function GlobalScript({ stage }: { stage: Stage }) {
           setBody(null);
         }}
       />
-    </div>
+    </Row>
   );
 }
 
@@ -40,17 +38,11 @@ function GlobalScript({ stage }: { stage: Stage }) {
 export default function Scripts() {
   const t = useT();
   return (
-    <section className="set-section" aria-labelledby="set-scripts">
-      <div className="set-row">
-        <h2 id="set-scripts" className="set-title">
-          {t("settings.scripts")}
-        </h2>
-        <HelpPopover />
-      </div>
-      <p className="set-hint">{t("settings.scriptsHint")}</p>
+    <Group title={t("settings.grp.scripts")} extra={<HelpPopover />}>
+      <p className="set-hint set-intro">{t("settings.scriptsHint")}</p>
       {STAGES.map((s) => (
         <GlobalScript key={s} stage={s} />
       ))}
-    </section>
+    </Group>
   );
 }

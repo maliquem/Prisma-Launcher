@@ -6,6 +6,7 @@ import { useClearCredential, useHasCredential, useSetCredential } from "../../da
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { useConfirm } from "../edit/ConfirmDialog";
+import { Group, Opt } from "./layout";
 
 /** Chaves do cofre (constantes de `sys/credentials.rs`) com o texto do passo a passo. */
 export const CREDENTIALS = [
@@ -84,9 +85,9 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
   }
 
   return (
-    <div className="set-key" data-testid={`key-${credKey}`}>
+    <Opt className="set-key" data-testid={`key-${credKey}`}>
       <div className="set-key-head">
-        <label className="set-label mono" htmlFor={`key-${credKey}`}>
+        <label className="set-label set-name mono" htmlFor={`key-${credKey}`}>
           {label}
         </label>
         <span
@@ -109,6 +110,7 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
       <div className="set-row">
         <input
           id={`key-${credKey}`}
+          className="field set-key-input"
           type="password"
           autoComplete="off"
           spellCheck={false}
@@ -144,7 +146,7 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
             aria-label={`${t("settings.key.remove")}: ${label}`}
             onClick={async () => {
               const ok = await confirm({
-                title: t("settings.key.removeTitle", { name }),
+                title: t("settings.key.removeTitle", { name: label }),
                 message: t("settings.key.removeBody"),
                 confirmLabel: t("settings.key.remove"),
               });
@@ -167,7 +169,7 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
           {t("settings.key.openPage")}
         </button>
       </p>
-    </div>
+    </Opt>
   );
 }
 
@@ -185,12 +187,9 @@ export default function Keys({ bare = false }: { bare?: boolean }) {
       </>
     );
   return (
-    <section className="set-section" aria-labelledby="set-keys">
-      <h2 id="set-keys" className="set-title">
-        {t("settings.keys")}
-      </h2>
-      <p className="set-hint">{t("settings.keysIntro")}</p>
+    <Group title={t("settings.keys")}>
+      <p className="set-hint set-intro">{t("settings.keysIntro")}</p>
       {rows}
-    </section>
+    </Group>
   );
 }

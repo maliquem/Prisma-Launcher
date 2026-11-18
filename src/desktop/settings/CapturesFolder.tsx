@@ -2,6 +2,7 @@ import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { useSetting } from "../../data/queries";
 import Button from "../../ui/Button";
+import { Row } from "./layout";
 import { useSave } from "./useSave";
 
 export const EXTRA_CAPTURES_KEY = "captures.extra_dir";
@@ -13,9 +14,8 @@ export default function CapturesFolder() {
   const dir = useSetting(EXTRA_CAPTURES_KEY, "").value;
 
   return (
-    <div className="set-field">
-      <span className="set-label mono">{t("settings.capturesFolder")}</span>
-      <p className="set-value mono" data-testid="captures-folder">
+    <Row stack name={t("settings.capturesFolder")} hint={t("settings.capturesFolderHint")}>
+      <p className="set-value set-path" data-testid="captures-folder">
         {dir || t("settings.capturesFolderNone")}
       </p>
       <div className="set-row">
@@ -35,7 +35,6 @@ export default function CapturesFolder() {
           </Button>
         )}
       </div>
-      <p className="set-hint">{t("settings.capturesFolderHint")}</p>
-    </div>
+    </Row>
   );
 }

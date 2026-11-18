@@ -55,7 +55,7 @@ Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o 
 
 ### Chaves de API
 
-Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **SALVAR**.
+Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**.
 
 Ao gravar ou remover uma chave, os jogos que ficaram sem metadados voltam para a fila e são buscados na próxima atualização da biblioteca. Mais detalhes em [Configurações e chaves de API](#configurações-e-chaves-de-api).
 
@@ -204,7 +204,7 @@ Ações são os jeitos de abrir o jogo além do principal. Elas aparecem no menu
 
 ### Scripts
 
-Scripts são pequenos programas em PowerShell que rodam ao jogar. Há três momentos: **Antes de iniciar**, **Depois de iniciar** e **Depois de sair**. Marque **Rodar também o script global** para usar também o script de todos os jogos, que fica em Configurações > Scripts.
+Scripts são pequenos programas em PowerShell que rodam ao jogar. Há três momentos: **Antes de iniciar**, **Depois de iniciar** e **Depois de sair**. Marque **Rodar também o script global** para usar também o script de todos os jogos, que fica em Configurações > Avançado.
 
 A ordem ao jogar é esta:
 
@@ -223,7 +223,7 @@ Se o **Antes de iniciar** falhar ou passar de 60 segundos, o jogo não abre. Use
 
 A Steam e o RetroAchievements trazem conquistas. As outras lojas entram depois.
 
-O RetroAchievements vale para jogos de ROM de cartucho, como NES, SNES, Mega Drive, Game Boy, GBA e N64. Sistemas de disco, como PS1 e Saturn, e ROMs dentro de `.zip` ou `.7z` ainda não entram. Ele precisa de usuário e chave, em **Configurações > Chaves de API**.
+O RetroAchievements vale para jogos de ROM de cartucho, como NES, SNES, Mega Drive, Game Boy, GBA e N64. Sistemas de disco, como PS1 e Saturn, e ROMs dentro de `.zip` ou `.7z` ainda não entram. Ele precisa de usuário e chave, em **Configurações > Integrações**.
 
 A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
 
@@ -233,7 +233,7 @@ A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
 - **JOGOS**: a lista de jogos com capa, barra de progresso e a conta de conquistas. Os filtros são **TODOS**, **100%**, **EM ANDAMENTO** e **NENHUMA**.
 - Clicar num jogo abre a lista completa das conquistas dele, com **Voltar** e **Abrir a página do jogo**.
 
-As conquistas são buscadas em **Configurações > Biblioteca > ATUALIZAR CONQUISTAS**, ou na tela de boas-vindas. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.
+As conquistas são buscadas em **Configurações > Biblioteca > Atualizar conquistas**, ou na tela de boas-vindas. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.
 
 Conquistas ocultas aparecem como **Conquista oculta**.
 
@@ -255,7 +255,7 @@ No visualizador, **Anterior** e **Próxima** passam pelas capturas. **ABRIR NO W
 
 ## Emuladores e ROMs
 
-Os emuladores ficam em **Configurações > Emuladores**, no botão **GERENCIAR EMULADORES**. **Esc** ou **Voltar** retorna às configurações. A tela tem três abas: **Emuladores**, **Plataformas** e **Pastas de ROMs**.
+Os emuladores ficam em **Configurações > Emuladores**, no botão **Gerenciar emuladores**. **Esc** ou **Voltar** retorna às configurações. A tela tem três abas: **Emuladores**, **Plataformas** e **Pastas de ROMs**.
 
 ### Emuladores
 
@@ -292,7 +292,7 @@ Cada pasta tem:
 
 O Prisma é um app separado, instalado à parte. O launcher se conecta a ele para mostrar e controlar as funções do Prisma no jogo. Sem o Prisma instalado e conectado, a barra do Prisma não aparece na página do jogo.
 
-Em **Configurações > Prisma** você vê o estado:
+Em **Configurações > Integrações** você vê o estado:
 
 - **Prisma não instalado**: o botão **Conhecer o Prisma** leva à página do Prisma.
 - **Prisma instalado, desconectado**: o Prisma está no PC, mas o launcher não consegue falar com ele. Abra o Prisma e confira se ele está rodando.
@@ -403,51 +403,113 @@ As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de ab
 
 ## Configurações e chaves de API
 
-Abra as configurações pelo botão **Configurações**, na barra de cima. A tela tem as seções **Aparência**, **Biblioteca**, **Chaves de API**, **Prisma**, **Geral** e **Scripts**.
+A página de Configurações tem tudo numa tela só. À esquerda ficam o botão **VOLTAR**, o título, o campo **Buscar** e o índice de 7 categorias, numeradas de 01 a 07. O índice acompanha a rolagem. Clique numa categoria, ou aperte Enter sobre ela, para ir até ela. As setas ↑ e ↓, Home e End andam pelo índice, e Enter leva à categoria escolhida. **Ctrl+F** leva o cursor até o campo **Buscar**. A busca filtra as opções enquanto você digita, e **Esc** limpa a busca. Se nada bater, aparece "Nada encontrado para …" com o botão **Limpar busca**.
 
-### Aparência
+### 01 Geral
+
+- **Idioma**: português (Brasil) ou inglês. A troca é imediata.
+
+**Abrir e fechar**
+
+- **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
+- **Abrir com o Windows** e **Abrir escondido na bandeja**.
+- **Ao fechar a janela**: **Perguntar**, **Ir para a bandeja** ou **Fechar o launcher**. Ao aparecer a pergunta, a opção **Lembrar minha escolha** guarda a resposta. Dá para mudar depois nesta mesma seção.
+- **Ao iniciar o jogo, mandar o launcher para a bandeja**: a janela some da barra de tarefas enquanto você joga, e volta quando o jogo fecha.
+
+**Atualizações**
+
+- **Procurar atualizações automaticamente**: a busca diária. Também dá para desligar na tela de boas-vindas.
+- **Versão nova**: o botão **Procurar agora** procura uma versão nova na hora.
+
+**Ajuda**
+
+- **Primeiros passos**: os botões **Abrir a tela de boas-vindas** e **Guia**. O **Guia** abre este guia no GitHub, no idioma que você escolheu.
+
+### 02 Aparência
+
+**Tema e cores**
 
 - **Tema**: **Sistema**, **Claro** ou **Escuro**.
 - **Paleta**: **Prisma**, **Violeta**, **Lagoa**, **Floresta** ou **Personalizada**. A personalizada tem a **Cor primária**, a **Cor secundária** e a **Cor terciária**. Se uma cor não tiver contraste suficiente, o launcher mostra a cor ajustada.
 - **Tom dos neutros**: **Neutro**, **Quente** ou **Frio**.
+
+**Cor do jogo**
+
 - **Cor do jogo**: **As minhas cores** ou **A paleta do jogo**. Com a segunda opção, a página do jogo usa as cores da capa.
 - **Colorir as barras com a cor do jogo**: a lista do modo Detalhe e a barra de cima também mudam de cor. Só vale com a paleta do jogo.
 
-### Biblioteca
+**Movimento**
 
-- **ATUALIZAR BIBLIOTECA** procura jogos novos nas lojas conectadas.
-- **ATUALIZAR CONQUISTAS** busca as conquistas de todos os jogos, em segundo plano.
-- **Modo da biblioteca**: Grade ou Detalhe.
+- **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: o hexágono do Prisma se desenha ao abrir o launcher e ao trocar de tela. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
 
-### Chaves de API
+### 03 Biblioteca
+
+**Exibição**
+
+- **Modo da biblioteca**: **Grade** ou **Detalhe**. O seletor **Grade**/**Detalhe** na barra de cima também troca o modo.
+
+**Atualizar**
+
+- **Jogos das lojas**: o botão **Atualizar biblioteca** procura jogos novos nas lojas conectadas.
+- **Conquistas**: o botão **Atualizar conquistas** busca as conquistas de todos os jogos, em segundo plano.
+
+**Capturas**
+
+- **Pasta extra de capturas**: escolha ou limpe a pasta extra. Veja [Capturas](#capturas).
+
+### 04 Emuladores
+
+- **Gerenciar emuladores**: abre a tela de emuladores, com os emuladores, as plataformas e as pastas de ROMs. Veja [Emuladores e ROMs](#emuladores-e-roms).
+
+### 05 Integrações
+
+**Prisma**
+
+Mostra o estado da conexão com o Prisma e os recursos que ele informou. Se o Prisma não estiver instalado, aparece o botão **Conhecer o Prisma**. Veja [O Prisma no launcher](#o-prisma-no-launcher).
+
+#### Chaves de API
 
 As chaves são guardadas no Gerenciador de Credenciais do Windows, o cofre de senhas do próprio Windows. Depois de salvas, elas não aparecem de novo na tela: só dá para colar uma chave nova ou remover a atual.
 
-- **SALVAR** guarda a chave. **REMOVER** apaga a chave.
+- **Salvar** guarda a chave. **Remover** apaga a chave.
 - **Como obter** mostra o passo a passo e o link para cada chave.
 - **RetroAchievements: usuário** e **RetroAchievements: chave da Web API** são usados pelas conquistas dos jogos de ROM.
 - Os links levam às páginas oficiais: a página de chaves da SteamGridDB, o console da Twitch para IGDB, e a página de chaves da Web API da Steam. O link do RetroAchievements leva à página de configurações do retroachievements.org.
 
-### Prisma
+### 06 Social
 
-Mostra o estado da conexão com o Prisma e os recursos que ele informou. Veja [O Prisma no launcher](#o-prisma-no-launcher).
+**Presença**
 
-### Geral
+- **Mostrar o que estou jogando**: liga ou desliga para os amigos verem o jogo que você está jogando.
 
-- **Idioma**: português (Brasil) ou inglês. A troca é imediata.
-- **Ao iniciar o jogo, mandar o launcher para a bandeja**: a janela some da barra de tarefas enquanto você joga, e volta quando o jogo fecha.
-- **Ao fechar a janela**: **Perguntar**, **Ir para a bandeja** ou **Fechar o launcher**. Ao aparecer a pergunta, a opção **Lembrar minha escolha** guarda a resposta. Dá para mudar depois nesta mesma seção.
-- **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
-- **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: o hexágono do Prisma se desenha ao abrir o launcher e ao trocar de tela. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
-- **Abrir com o Windows** e **Abrir escondido na bandeja**.
-- **Procurar atualizações automaticamente** e **Procurar agora**.
-- **PASTA EXTRA DE CAPTURAS**: escolha ou limpe a pasta extra. Veja [Capturas](#capturas).
-- **Abrir a tela de boas-vindas** e **Guia**, que abre este guia.
-- **Guia**: abre este guia no GitHub, no idioma que você escolheu.
+**Avisos**
 
-### Scripts
+- **Avisos**: escolha quais avisos aparecem: **Mensagens**, **Pedidos de amizade**, **Convites para jogar**, **Convites de grupo** e **Amigos que entram ou começam a jogar**.
+- **Não perturbe**: nenhum aviso aparece enquanto estiver ligado.
 
-Os scripts da seção **Scripts** rodam em todo jogo, antes do script do próprio jogo, quando o jogo permite. Eles seguem as mesmas três etapas da aba **Scripts** do jogo. Veja [Editar jogo](#editar-jogo).
+**Voz**
+
+**Voz** e **Desligar** só aparecem com o social ligado. Com ele desligado, a categoria avisa que o social está desligado e mostra só **Presença** e **Avisos**.
+
+- **Microfone** e **Saída de som**: escolha os dispositivos. O padrão é o do Windows.
+- **Modo do microfone**: **Voz contínua** ou **Aperte para falar**. No modo de apertar para falar, escolha a **Tecla de falar**.
+- **Volume de cada amigo**: ajuste o volume de cada um.
+- **Mostrar quem fala por cima dos jogos**: com ela ligada, escolha o **Canto da tela** em que o aviso aparece.
+
+**Desligar**
+
+- **Desligar o social**: o botão **Desligar** deixa você offline para os amigos. A lista e as conversas continuam guardadas.
+
+### 07 Avançado
+
+#### Scripts globais
+
+Os scripts globais rodam em todo jogo, antes do script do próprio jogo, quando o jogo permite. Eles seguem as mesmas três etapas da aba **Scripts** do jogo. Veja [Editar jogo](#editar-jogo).
+
+**Relay do Social**
+
+- **Relay**: **Padrão (n0, gratuito)** ou **Próprio**. Com **Próprio**, cole o endereço no campo **Endereço do relay** e clique em **Salvar** (ou aperte Enter). Ele precisa começar com `https://`.
+- Aviso fixo, sempre visível: todos os seus amigos precisam usar o mesmo relay. Quem estiver em outro não consegue falar com você.
 
 ## Onde ficam os dados
 
@@ -472,23 +534,23 @@ Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de 
 
 ### O jogo de ROM não abre
 
-- Se o launcher mostrar **Nenhum emulador configurado para {plataforma}**, não há emulador com perfil para essa plataforma. Cadastre um emulador com um perfil para ela em **GERENCIAR EMULADORES**, ou escolha o **Emulador padrão** da plataforma na aba **Plataformas**.
+- Se o launcher mostrar **Nenhum emulador configurado para {plataforma}**, não há emulador com perfil para essa plataforma. Cadastre um emulador com um perfil para ela em **Gerenciar emuladores**, ou escolha o **Emulador padrão** da plataforma na aba **Plataformas**.
 - Confira se o executável do emulador ainda existe. Se ele foi movido ou apagado, use **TROCAR EXECUTÁVEL** na aba **Emuladores**.
 
 ### O jogo não aparece na biblioteca
 
-- Clique em **ATUALIZAR BIBLIOTECA** em Configurações > Biblioteca.
+- Clique em **Atualizar biblioteca** em Configurações > Biblioteca.
 - Confira se a loja está instalada e se o jogo aparece nela. Jogos avulsos entram pela opção **Adicionar jogo**.
 
 ### Jogo sem capa, sem texto ou com dados errados
 
 - Se a página mostra **sem metadados** ou **precisa confirmar**, clique em **ESCOLHER METADADOS** e escolha o jogo certo.
-- Se nada aparece, confira a conexão e as chaves de API em Configurações > Chaves de API. Depois, em **Editar**, use **BAIXAR METADADOS**.
+- Se nada aparece, confira a conexão e as chaves de API em Configurações > Integrações. Depois, em **Editar**, use **BAIXAR METADADOS**.
 - Para voltar ao que veio da loja, use **VOLTAR AO ORIGINAL**.
 
 ### A biblioteca abriu vazia, com um aviso de arquivo estragado
 
-O aviso mostra onde o arquivo antigo ficou. O launcher guardou o banco danificado com um nome como `library.db.corrompido-` seguido de números, na mesma pasta de dados, e criou uma biblioteca nova. Rode **ATUALIZAR BIBLIOTECA** para trazer os jogos das lojas de novo. Jogos avulsos, listas e coleções podem precisar ser adicionados de novo. O arquivo antigo fica guardado, se você quiser conferi-lo.
+O aviso mostra onde o arquivo antigo ficou. O launcher guardou o banco danificado com um nome como `library.db.corrompido-` seguido de números, na mesma pasta de dados, e criou uma biblioteca nova. Rode **Atualizar biblioteca** para trazer os jogos das lojas de novo. Jogos avulsos, listas e coleções podem precisar ser adicionados de novo. O arquivo antigo fica guardado, se você quiser conferi-lo.
 
 Para evitar isso, feche o launcher antes de copiar a pasta de dados. Se o arquivo só estiver travado por outro programa, como um antivírus ou um backup, o launcher não o troca: ele mostra um erro, e basta abrir de novo depois.
 
@@ -525,7 +587,7 @@ Isso acontece porque o instalador ainda não tem assinatura de editor. Veja [Ins
 ### As capturas não aparecem
 
 - Confira se a captura foi gravada durante uma sessão do jogo. Capturas de fora das sessões não aparecem na página dele.
-- Se a captura está numa pasta extra, confira se ela está escolhida em Configurações > Geral.
+- Se a captura está numa pasta extra, confira se ela está escolhida em Configurações > Biblioteca.
 - Capturas movidas ou apagadas pelo Windows somem da lista.
 
 ### O controle não responde na tela cheia

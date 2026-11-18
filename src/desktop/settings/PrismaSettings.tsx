@@ -4,6 +4,8 @@ import { useT } from "../../data/i18n";
 import { usePrisma } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
+import Keys from "./Keys";
+import { Category, Group, Row } from "./layout";
 
 export default function PrismaSettings() {
   const t = useT();
@@ -22,21 +24,16 @@ export default function PrismaSettings() {
   }
 
   return (
-    <section className="set-section" aria-labelledby="set-prisma">
-      <h2 id="set-prisma" className="set-title">
-        {t("settings.prisma")}
-      </h2>
+    <Group title={t("settings.prisma")}>
       {s && (
         <>
-          <div className="set-field">
-            <span className="set-label mono">{t("settings.prismaStatus")}</span>
+          <Row name={t("settings.prismaStatus")}>
             <p className="set-value" data-testid="prisma-status">
               {status}
             </p>
-          </div>
+          </Row>
           {s.connected && (
-            <div className="set-field">
-              <span className="set-label mono">{t("settings.prismaCaps")}</span>
+            <Row stack name={t("settings.prismaCaps")}>
               {s.caps.length > 0 ? (
                 <ul className="set-caps">
                   {s.caps.map((c) => (
@@ -48,10 +45,10 @@ export default function PrismaSettings() {
               ) : (
                 <p className="set-hint">{t("settings.prismaNoCaps")}</p>
               )}
-            </div>
+            </Row>
           )}
           {!s.installed && (
-            <div className="set-row">
+            <Row name={t("settings.row.prismaLearn")} hint={t("settings.row.prismaLearnHint")}>
               <Button
                 variant="outline"
                 className="edit-btn"
@@ -63,10 +60,21 @@ export default function PrismaSettings() {
               >
                 {t("status.learnPrisma")}
               </Button>
-            </div>
+            </Row>
           )}
         </>
       )}
-    </section>
+    </Group>
+  );
+}
+
+/** Integrações: o Prisma e as chaves de API dos serviços. */
+export function Integrations() {
+  const t = useT();
+  return (
+    <Category id="integrations" title={t("settings.integrations")}>
+      <PrismaSettings />
+      <Keys />
+    </Category>
   );
 }
