@@ -2,6 +2,7 @@
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -35,11 +36,19 @@ pub trait ScriptRunner: Send + Sync {
 /// `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -`, com o corpo pela entrada padrão.
 pub struct PowerShellRunner;
 
+/// Depois que o PowerShell sai, quanto esperar o fim da saída: um filho que herdou o pipe
+/// (`Start-Process`, daemon) o segura aberto.
+const DRAIN_GRACE: Duration = Duration::from_secs(2);
+
 /// Lê tudo de `r` (para o processo não travar com o pipe cheio) e guarda até `MAX_OUTPUT`.
-fn drain(r: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+fn drain(r: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut kept = Vec::new();
-        let Some(mut r) = r else { return kept };
+        let Some(mut r) = r else {
+            let _ = tx.send(kept);
+            return;
+        };
         let mut buf = [0u8; 8192];
         while let Ok(n) = r.read(&mut buf) {
             if n == 0 {
@@ -48,8 +57,9 @@ fn drain(r: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
             let room = MAX_OUTPUT.saturating_sub(kept.len());
             kept.extend_from_slice(&buf[..n.min(room)]);
         }
-        kept
-    })
+        let _ = tx.send(kept);
+    });
+    rx
 }
 
 impl ScriptRunner for PowerShellRunner {
@@ -89,8 +99,11 @@ impl ScriptRunner for PowerShellRunner {
                 Err(e) => break (None, { tracing::warn!("script: {e}"); false }),
             }
         };
-        let mut bytes = out.join().unwrap_or_default();
-        bytes.extend(err.join().unwrap_or_default());
+        // Prazo para as duas leituras juntas; o que não chegar fica de fora.
+        let until = Instant::now() + DRAIN_GRACE;
+        let take = |rx: mpsc::Receiver<Vec<u8>>| rx.recv_timeout(until.saturating_duration_since(Instant::now())).unwrap_or_default();
+        let mut bytes = take(out);
+        bytes.extend(take(err));
         bytes.truncate(MAX_OUTPUT);
         ScriptRun { code, output: String::from_utf8_lossy(&bytes).into_owned(), timed_out }
     }
@@ -126,6 +139,28 @@ pub mod fake {
                 _ => ScriptRun { code: Some(0), output: String::new(), timed_out: false },
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod drain_tests {
+    use super::*;
+
+    /// Pipe que um filho segura aberto: nunca chega ao fim.
+    struct Held;
+    impl Read for Held {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            thread::sleep(Duration::from_secs(30));
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn held_pipe_does_not_block_past_the_deadline() {
+        let start = Instant::now();
+        assert!(drain(Some(Held)).recv_timeout(Duration::from_millis(100)).is_err());
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert_eq!(drain(Some(&b"oi"[..])).recv_timeout(DRAIN_GRACE).unwrap(), b"oi");
     }
 }
 

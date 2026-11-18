@@ -346,12 +346,13 @@ impl PrismaBridge {
     pub fn hold_pad_base(&self, on: bool) -> Result<(), PrismaError> {
         let mut before = self.pad_before.lock().unwrap_or_else(|e| e.into_inner());
         if !on {
-            let Some(name) = before.take() else {
+            let Some(name) = before.clone() else {
                 return Ok(());
             };
-            return self
-                .ask(cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })
-                .map(drop);
+            // Só esquece o perfil de antes depois de voltar a ele: com timeout, tenta de novo.
+            self.ask(cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })?;
+            *before = None;
+            return Ok(());
         }
         let active = match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles)? {
             Reply::PadProfiles { active, .. } => active,
@@ -1167,7 +1168,12 @@ mod tests {
     fn full_screen_holds_the_base_pad_profile() {
         let active = Arc::new(Mutex::new(String::from("Desktop")));
         let a = active.clone();
+        let fail = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let f = fail.clone();
         let (name, rx) = spawn_server(&["controllers.mapping"], move |req| match req {
+            Request::SetPadProfile { .. } if f.load(std::sync::atomic::Ordering::SeqCst) => {
+                Some(Reply::Failed { code: "busy".into(), reason: "ocupado".into() })
+            }
             Request::PadProfiles => Some(Reply::PadProfiles {
                 profiles: vec!["Desktop".into(), "Base".into()],
                 active: a.lock().unwrap().clone(),
@@ -1203,6 +1209,14 @@ mod tests {
         // Fechar de novo não manda nada.
         b.hold_pad_base(false).unwrap();
         assert!(set(&rx).is_empty());
+        // A volta falhou: o perfil de antes não se perde e a próxima tentativa o manda.
+        *active.lock().unwrap() = "Desktop".into();
+        b.hold_pad_base(true).unwrap();
+        fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(b.hold_pad_base(false).is_err());
+        fail.store(false, std::sync::atomic::Ordering::SeqCst);
+        b.hold_pad_base(false).unwrap();
+        assert_eq!(set(&rx), ["Base", "Desktop", "Desktop"]);
         // Mapeamento desligado: nada muda.
         *active.lock().unwrap() = String::new();
         b.hold_pad_base(true).unwrap();

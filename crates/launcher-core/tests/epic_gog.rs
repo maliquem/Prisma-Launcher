@@ -40,7 +40,7 @@ fn epic_reads_manifests() {
 
 #[test]
 fn epic_skips_incomplete_and_broken() {
-    let (_tmp, dir) = manifests(&["a.item", "broken.item", "incomplete.item", "nofields.item"]);
+    let (_tmp, dir) = manifests(&["a.item", "broken.item", "dlc.item", "incomplete.item", "nofields.item"]);
     let games = EpicSource::with_dir(dir).scan().unwrap();
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].source_id, "Sugar");

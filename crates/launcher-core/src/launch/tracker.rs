@@ -70,6 +70,14 @@ impl Track {
         }
     }
 
+    /// Pasta rasa demais para rastrear (`D:\Hades`, `C:\RetroArch-Win64`): vale o nome do exe aberto.
+    pub fn or_exe_name(self, exe: Option<&Path>) -> Track {
+        match exe.and_then(Path::file_name) {
+            Some(f) if matches!(self, Track::Folder(_)) && !self.usable() => Track::ExeName(f.to_string_lossy().into_owned()),
+            _ => self,
+        }
+    }
+
     fn matches(&self, exe: &Path) -> bool {
         match self {
             Track::Folder(dir) => belongs_to(exe, dir),
@@ -431,6 +439,17 @@ mod tests {
         f.clock.advance(2);
         t.tick();
         assert!(t.is_active());
+    }
+
+    #[test]
+    fn shallow_folder_falls_back_to_exe_name() {
+        let exe = Path::new(r"D:\Hades\Hades.exe");
+        let shallow = Track::Folder(PathBuf::from(r"D:\Hades"));
+        assert_eq!(shallow.or_exe_name(Some(exe)), Track::ExeName("Hades.exe".into()));
+        let deep = Track::Folder(PathBuf::from(r"D:\Jogos\Hades"));
+        assert_eq!(deep.clone().or_exe_name(Some(exe)), deep);
+        assert_eq!(Track::None.or_exe_name(Some(exe)), Track::None);
+        assert_eq!(Track::Folder(PathBuf::from(r"D:\Hades")).or_exe_name(None), Track::Folder(PathBuf::from(r"D:\Hades")));
     }
 
     #[test]

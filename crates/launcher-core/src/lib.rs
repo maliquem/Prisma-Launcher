@@ -1956,6 +1956,11 @@ impl Core {
             }
             other => (other, track),
         };
+        let exe = match &spec {
+            sources::LaunchSpec::Exe { path, .. } => Some(path.as_path()),
+            _ => None,
+        };
+        let track = track.or_exe_name(exe);
         // Spec §9: antes de iniciar (o global, depois o do jogo), companheiros, ação, depois de iniciar.
         let env = script_env(&game, Stage::Pre);
         for body in self.stage_bodies(id, Stage::Pre)? {

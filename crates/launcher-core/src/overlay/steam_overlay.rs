@@ -30,15 +30,21 @@ struct Journal {
 }
 
 fn read_journal(path: &Path) -> Journal {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    let Ok(t) = fs::read_to_string(path) else { return Journal::default() };
+    serde_json::from_str(&t).unwrap_or_else(|_| {
+        // Diário ilegível: guardado de lado para o próximo `disable` não apagar as entradas.
+        let _ = fs::rename(path, path.with_extension("corrupt"));
+        Journal::default()
+    })
 }
 
 fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     let tmp = path.with_extension("tmp-prisma");
-    fs::write(&tmp, text)?;
+    let mut f = fs::File::create(&tmp)?;
+    io::Write::write_all(&mut f, text.as_bytes())?;
+    // No disco antes do rename: queda de energia não deixa o localconfig vazio.
+    f.sync_all()?;
+    drop(f);
     fs::rename(&tmp, path)
 }
 
@@ -79,6 +85,10 @@ pub fn restore(journal: &Path) -> io::Result<usize> {
     let mut done = 0;
     for e in j.entries {
         let ok = fs::read_to_string(&e.file).ok().and_then(|text| {
+            // A chave não existia antes e segue ausente: já está como era.
+            if e.before.is_none() && get_app_value(&text, &e.appid, KEY).is_none() {
+                return Some(());
+            }
             let new = set_app_value(&text, &e.appid, KEY, e.before.as_deref())?;
             write_atomic(&e.file, &new).ok()
         });
@@ -269,5 +279,26 @@ mod tests {
         let (_d2, file2, journal2) = setup("\"UserLocalConfigStore\"\n{\n}\n");
         assert!(!disable(&file2, "20", &journal2).unwrap());
         assert!(!journal2.exists());
+    }
+
+    #[test]
+    fn absent_key_still_absent_counts_as_restored() {
+        let (_d, file, journal) = setup(BASE);
+        assert!(disable(&file, "10", &journal).unwrap());
+        // A escrita do localconfig "falhou": a chave segue ausente.
+        fs::write(&file, BASE).unwrap();
+        assert_eq!(restore(&journal).unwrap(), 1);
+        assert!(!pending(&journal));
+        assert_eq!(fs::read_to_string(&file).unwrap(), BASE);
+    }
+
+    #[test]
+    fn corrupt_journal_is_set_aside_not_overwritten() {
+        let (_d, file, journal) = setup(BASE);
+        fs::create_dir_all(journal.parent().unwrap()).unwrap();
+        fs::write(&journal, "{ quebrado").unwrap();
+        assert!(disable(&file, "20", &journal).unwrap());
+        assert_eq!(fs::read_to_string(journal.with_extension("corrupt")).unwrap(), "{ quebrado");
+        assert!(pending(&journal));
     }
 }

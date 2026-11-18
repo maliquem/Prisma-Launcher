@@ -112,6 +112,11 @@ impl SteamAchievements {
         appid: u32,
         language: &str,
     ) -> Result<Option<AchievementSet>, ProviderError> {
+        // Sem conta não há como saber o que está desbloqueado: erro, para o Core manter os
+        // desbloqueios já salvos em vez de gravar tudo como bloqueado.
+        let Some(account) = self.root.as_deref().and_then(active_account) else {
+            return Err(ProviderError::Network("conta ativa da Steam desconhecida".into()));
+        };
         let base = &self.api_base;
         let url = format!(
             "{base}/ISteamUserStats/GetSchemaForGame/v2/?key={key}&appid={appid}&l={language}"
@@ -139,7 +144,7 @@ impl SteamAchievements {
             .collect();
 
         let mut unlocked = Vec::new();
-        if let Some(account) = self.root.as_deref().and_then(active_account) {
+        {
             let steamid = STEAMID64_BASE + u64::from(account);
             let url = format!(
                 "{base}/ISteamUserStats/GetPlayerAchievements/v1/?key={key}&steamid={steamid}&appid={appid}&l={language}"

@@ -1,0 +1,9 @@
+{
+  "FormatVersion": 0,
+  "bIsIncompleteInstall": false,
+  "AppName": "SugarDlc",
+  "MainGameAppName": "Sugar",
+  "DisplayName": "Celeste - Farewell",
+  "InstallLocation": "C:\\Epic Games\\Celeste",
+  "LaunchExecutable": "Celeste.exe"
+}
