@@ -155,6 +155,27 @@ async fn request_flood_is_capped() {
     assert_eq!(pending, 20);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn stale_requests_free_their_slots() {
+    let w = World::new();
+    let b = w.peer("Bia").await;
+    let mut others = Vec::new();
+    for i in 0..20 {
+        let p = w.peer(&format!("p{i}")).await;
+        p.social.learn_addr(b.social.node().addr());
+        let _ = p.social.add_by_link(&b.social.my_link()).await;
+        others.push(p);
+    }
+    let pending = |b: &Peer| b.social.friends().unwrap().into_iter().filter(|f| f.state == FriendState::RequestReceived).count();
+    until("as 20 vagas enchem", || pending(&b) == 20).await;
+    w.clock.advance(crate::service::REQUEST_TTL + 1);
+    let late = w.peer("Tardio").await;
+    late.social.learn_addr(b.social.node().addr());
+    late.social.add_by_link(&b.social.my_link()).await.unwrap();
+    until("o pedido novo entra", || b.social.store().friend(&late.id().to_string()).unwrap().is_some()).await;
+    assert_eq!(pending(&b), 1, "os vencidos saem");
+}
+
 fn presence_of(p: &Peer, other: &Peer) -> Option<crate::service::PresenceView> {
     p.social.presence().into_iter().find(|(id, _)| *id == other.id()).map(|(_, v)| v)
 }
@@ -548,6 +569,27 @@ async fn slow_peer_does_not_hold_others() {
     tx.send((slow, f())).await.unwrap();
     tx.send((quick, f())).await.unwrap();
     until("o rápido passa", || seen.lock().unwrap().contains(&quick)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn per_peer_drops_floods() {
+    let (tx, rx) = tokio::sync::mpsc::channel(8);
+    let seen = Arc::new(Mutex::new(0usize));
+    let s = seen.clone();
+    let peer = iroh::SecretKey::from_bytes(&[3; 32]).public();
+    tokio::spawn(crate::service::per_peer(rx, move |_, _| {
+        let s = s.clone();
+        async move {
+            *s.lock().unwrap() += 1;
+            true
+        }
+    }));
+    for _ in 0..1000 {
+        tx.send((peer, crate::proto::Frame::Typing { conv: "c".into() })).await.unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    let n = *seen.lock().unwrap();
+    assert!((1..=crate::service::PEER_BURST as usize + 1).contains(&n), "{n}");
 }
 
 #[test]

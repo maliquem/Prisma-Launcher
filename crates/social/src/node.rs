@@ -18,6 +18,8 @@ const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const READ_WAIT: Duration = Duration::from_secs(10);
 /// Quem me liga manda logo um quadro; calado até aqui, a conexão fecha (estranho segurando vaga).
 const FIRST_WAIT: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(10) };
+/// Teto de conexões que chegam abertas ao mesmo tempo (amigos + desconhecidos esperando o primeiro quadro).
+const MAX_INBOUND: usize = 256;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RelayChoice {
@@ -60,6 +62,7 @@ struct Inner {
     /// A última conexão aberta com cada amigo, para ler sem esperar um envio em andamento.
     live: Mutex<HashMap<EndpointId, Connection>>,
     opened: AtomicUsize,
+    inbound: AtomicUsize,
     dgram_sink: Mutex<Option<DatagramSink>>,
     dgram_sent: AtomicUsize,
     dgram_recv: AtomicUsize,
@@ -98,6 +101,7 @@ impl Node {
             conns: Mutex::default(),
             live: Mutex::default(),
             opened: AtomicUsize::new(0),
+            inbound: AtomicUsize::new(0),
             dgram_sink: Mutex::default(),
             dgram_sent: AtomicUsize::new(0),
             dgram_recv: AtomicUsize::new(0),
@@ -105,19 +109,26 @@ impl Node {
         let accept = inner.clone();
         tokio::spawn(async move {
             while let Some(incoming) = accept.ep.accept().await {
+                if accept.inbound.load(Ordering::Relaxed) >= MAX_INBOUND {
+                    incoming.refuse();
+                    continue;
+                }
+                accept.inbound.fetch_add(1, Ordering::Relaxed);
                 let me = accept.clone();
                 tokio::spawn(async move {
                     let Ok(conn) = async { incoming.accept()?.await.map_err(Into::into) }
                         .await
                         .map_err(|e: Box<dyn std::error::Error + Send + Sync>| tracing::debug!("conexão recusada: {e}"))
                     else {
+                        me.inbound.fetch_sub(1, Ordering::Relaxed);
                         return;
                     };
                     let peer = conn.remote_id();
                     *me.slot(peer).lock().await = Some(conn.clone());
-                    me.live.lock().unwrap().insert(peer, conn.clone());
+                    me.adopt(peer, &conn);
                     me.clone().spawn_datagrams(peer, conn.clone());
-                    me.read_loop(peer, conn, Some(FIRST_WAIT)).await;
+                    me.clone().read_loop(peer, conn, Some(FIRST_WAIT)).await;
+                    me.inbound.fetch_sub(1, Ordering::Relaxed);
                 });
             }
         });
@@ -151,7 +162,7 @@ impl Node {
                         .map_err(|e| SocialError::Net(e.to_string()))?;
                     self.inner.opened.fetch_add(1, Ordering::Relaxed);
                     *guard = Some(c.clone());
-                    self.inner.live.lock().unwrap().insert(to.id, c.clone());
+                    self.inner.adopt(to.id, &c);
                     let me = self.inner.clone();
                     let (peer, rc) = (to.id, c.clone());
                     me.clone().spawn_datagrams(peer, rc.clone());
@@ -159,7 +170,13 @@ impl Node {
                     c
                 }
             };
-            match send_on(&conn, f).await {
+            // Par que segura a conexão e não aceita streams não prende o slot (e quem envia) para sempre.
+            let Ok(sent) = tokio::time::timeout(READ_WAIT, send_on(&conn, f)).await else {
+                conn.close(1u32.into(), b"lento");
+                *guard = None;
+                return Err(SocialError::Net("sem resposta".into()));
+            };
+            match sent {
                 Ok(()) => return Ok(()),
                 // A conexão guardada morreu sem a gente saber: abre outra uma vez.
                 Err(e) if attempt == 0 => {
@@ -198,6 +215,12 @@ impl Node {
             c.close(0u32.into(), b"tchau");
         }
         self.inner.live.lock().unwrap().remove(peer);
+    }
+
+    /// Quantas entradas os mapas por par têm (para os testes).
+    #[cfg(test)]
+    pub(crate) fn tracked(&self) -> (usize, usize) {
+        (self.inner.conns.lock().unwrap().len(), self.inner.live.lock().unwrap().len())
     }
 
     /// Quantas conexões este nó abriu (para os testes conferirem o reuso).
@@ -241,6 +264,31 @@ impl Inner {
         self.conns.lock().unwrap().entry(peer).or_default().clone()
     }
 
+    /// Guarda a conexão nova como a viva. A velha do mesmo lado (o par religou, ou a gente) fecha; a do outro
+    /// lado fica, porque na ligação simultânea os dois lados fechariam uma conexão diferente cada.
+    fn adopt(&self, peer: EndpointId, conn: &Connection) {
+        let old = self.live.lock().unwrap().insert(peer, conn.clone());
+        if let Some(old) = old.filter(|o| o.stable_id() != conn.stable_id() && o.side() == conn.side()) {
+            old.close(0u32.into(), b"trocada");
+        }
+    }
+
+    /// A conexão acabou: tira dos mapas o que ainda aponta para ela (desconhecidos não acumulam).
+    fn forget(&self, peer: EndpointId, conn: &Connection) {
+        let same = |c: &Connection| c.stable_id() == conn.stable_id();
+        let mut live = self.live.lock().unwrap();
+        if live.get(&peer).is_some_and(same) {
+            live.remove(&peer);
+        }
+        drop(live);
+        let mut conns = self.conns.lock().unwrap();
+        // Slot ocupado é um envio em andamento: fica, e ele mesmo troca a conexão.
+        let idle = conns.get(&peer).is_some_and(|s| s.try_lock().is_ok_and(|g| g.as_ref().is_none_or(same)));
+        if idle {
+            conns.remove(&peer);
+        }
+    }
+
     fn spawn_datagrams(self: Arc<Self>, peer: EndpointId, conn: Connection) {
         tokio::spawn(async move {
             while let Ok(d) = conn.read_datagram().await {
@@ -255,6 +303,11 @@ impl Inner {
 
     /// `first_wait`: prazo para o primeiro quadro aceito, nas conexões que chegam.
     async fn read_loop(self: Arc<Self>, peer: EndpointId, conn: Connection, first_wait: Option<Duration>) {
+        self.read_frames(peer, &conn, first_wait).await;
+        self.forget(peer, &conn);
+    }
+
+    async fn read_frames(&self, peer: EndpointId, conn: &Connection, first_wait: Option<Duration>) {
         let mut first = true;
         let deadline = first_wait.map(|w| tokio::time::Instant::now() + w);
         loop {

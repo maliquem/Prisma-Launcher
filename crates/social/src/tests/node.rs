@@ -55,6 +55,19 @@ async fn stranger_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn refused_stranger_leaves_no_entries() {
+    let (a, _ra) = node(Arc::new(ListGate::default())).await;
+    let (b, _rb) = node(Arc::new(ListGate::default())).await;
+    a.send(&b.addr(), &typing()).await.unwrap();
+    let gone = async {
+        while b.tracked() != (0, 0) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(3), gone).await.expect("os mapas de B esquecem o estranho");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn silent_stranger_is_dropped() {
     let (b, _rb) = node(Arc::new(ListGate::default())).await;
     let ep = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)

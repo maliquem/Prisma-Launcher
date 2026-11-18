@@ -27,7 +27,7 @@ impl FriendLink {
         let mut name = String::new();
         for (k, v) in u.query_pairs() {
             match &*k {
-                "relay" => relay = Url::parse(&v).ok().filter(|r| matches!(r.scheme(), "https" | "http")),
+                "relay" => relay = Url::parse(&v).ok().filter(|r| r.scheme() == "https"),
                 "nome" => name = v.chars().take(64).collect(),
                 _ => {}
             }

@@ -21,6 +21,8 @@ use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Messag
 
 /// Quantos pedidos de amizade esperando resposta cabem de uma vez.
 pub const MAX_PENDING_REQUESTS: usize = 20;
+/// Pedido sem resposta por esse tempo para de ocupar vaga (o recebido) e de ser repetido (o enviado).
+pub const REQUEST_TTL: i64 = 7 * 24 * 3600;
 /// O sinal de "escrevendo" sai no máximo a cada tanto (segundos).
 const TYPING_EVERY: i64 = 3;
 /// Tamanho máximo de uma mensagem de texto, em caracteres.
@@ -187,6 +189,7 @@ pub trait PrismaInvites: Send + Sync {
 /// O filtro de quem entra: pedido de amizade de qualquer um (com limite), o resto só de amigos.
 struct SocialGate {
     store: Store,
+    clock: Arc<dyn Clock>,
 }
 
 impl Gate for SocialGate {
@@ -195,7 +198,7 @@ impl Gate for SocialGate {
         match (state, frame) {
             (Some(FriendState::Blocked), _) => false,
             (Some(_), Frame::FriendRequest { .. }) => true,
-            (None, Frame::FriendRequest { .. }) => pending_requests(&self.store) < MAX_PENDING_REQUESTS,
+            (None, Frame::FriendRequest { .. }) => pending_requests(&self.store, self.clock.now()) < MAX_PENDING_REQUESTS,
             (Some(FriendState::RequestSent | FriendState::Friend), Frame::FriendAccept { .. }) => true,
             (Some(FriendState::Friend), _) => true,
             (
@@ -234,8 +237,16 @@ impl SocialGate {
     }
 }
 
-fn pending_requests(store: &Store) -> usize {
-    store.friends().map(|v| v.iter().filter(|f| f.state == FriendState::RequestReceived).count()).unwrap_or(0)
+/// Pedidos recebidos dentro do prazo. `last_seen` de um pedido é quando ele chegou (sem hora: de antes do prazo existir).
+fn pending_requests(store: &Store, now: i64) -> usize {
+    store
+        .friends()
+        .map(|v| v.iter().filter(|f| f.state == FriendState::RequestReceived && fresh_request(f, now)).count())
+        .unwrap_or(0)
+}
+
+fn fresh_request(f: &Friend, now: i64) -> bool {
+    f.last_seen.is_none_or(|t| now - t < REQUEST_TTL)
 }
 
 impl Social {
@@ -248,7 +259,7 @@ impl Social {
         emit: Emit,
     ) -> Result<Arc<Social>, SocialError> {
         let (tx, rx) = mpsc::channel(256);
-        let gate = Arc::new(SocialGate { store: store.clone() });
+        let gate = Arc::new(SocialGate { store: store.clone(), clock: clock.clone() });
         let node = Node::start(NodeConfig { secret: identity.secret, relay: cfg.relay.clone() }, gate, tx).await?;
         let social = Arc::new(Social {
             node,
@@ -490,7 +501,7 @@ impl Social {
             avatar: existing.and_then(|f| f.avatar),
             relay,
             state,
-            last_seen: None,
+            last_seen: Some(self.clock.now()),
         })?;
         self.fire(SocialEvent::FriendsChanged);
         self.send_to(addr.id, &Frame::FriendRequest { name: self.name(), relay: self.relay_hint() }).await
@@ -588,17 +599,29 @@ impl Social {
                     }
                     Some(FriendState::Blocked) => {}
                     Some(FriendState::RequestReceived) | None => {
-                        if self.store.friend(&id)?.is_none() && pending_requests(&self.store) >= MAX_PENDING_REQUESTS {
-                            return Ok(());
+                        let now = self.clock.now();
+                        let existing = self.store.friend(&id)?;
+                        if existing.is_none() {
+                            // Vencidos saem da lista: um monte de desconhecidos não segura as vagas para sempre.
+                            for f in self.store.friends()? {
+                                if f.state == FriendState::RequestReceived && !fresh_request(&f, now) {
+                                    self.store.remove_friend(&f.node_id)?;
+                                }
+                            }
+                            if pending_requests(&self.store, now) >= MAX_PENDING_REQUESTS {
+                                return Ok(());
+                            }
                         }
                         let name = clean_name(&name);
+                        // O relé veio de um desconhecido: só https e curto, como nas configurações.
+                        let relay = relay.filter(|r| r.len() <= 256 && r.starts_with("https://"));
                         self.store.upsert_friend(&Friend {
                             node_id: id.clone(),
                             name: name.clone(),
                             avatar: None,
                             relay,
                             state: FriendState::RequestReceived,
-                            last_seen: None,
+                            last_seen: existing.and_then(|f| f.last_seen).or(Some(now)),
                         })?;
                         self.fire(SocialEvent::FriendRequest { node_id: id, name });
                         self.fire(SocialEvent::FriendsChanged);
@@ -621,6 +644,7 @@ impl Social {
                     self.fire(SocialEvent::FriendsChanged);
                 }
                 let game = game.map(|g| clean_name(&g));
+                let voice = voice.filter(|v| clean_id(v));
                 let view = PresenceView { online: true, status, game, since, voice, note: clean_note(note) };
                 let was_online = {
                     let mut st = self.state.lock().unwrap();
@@ -652,7 +676,7 @@ impl Social {
                 }
             }
             Frame::Msg { id: msg_id, conv, at, text, invite } => {
-                if !self.is_member(&conv, &peer) || text.chars().count() > MAX_TEXT {
+                if !clean_id(&msg_id) || !self.is_member(&conv, &peer) || text.chars().count() > MAX_TEXT {
                     return Ok(());
                 }
                 let kind = match invite {
@@ -664,9 +688,15 @@ impl Social {
                 };
                 // A hora vem do relógio do outro: adiantada, a mensagem ficaria presa no fim da conversa.
                 let at = at.min(self.clock.now());
-                let m = Message { id: msg_id.clone(), conv: conv.clone(), author: id.clone(), text, at, kind };
-                if self.store.insert_message(&m, &[])? {
-                    self.fire(SocialEvent::Message { conv, id: msg_id.clone(), author: id });
+                let mut m = Message { id: msg_id.clone(), conv: conv.clone(), author: id.clone(), text, at, kind };
+                let mut fresh = self.store.insert_message(&m, &[])?;
+                // Id já usado por outra pessoa (um membro do grupo pode adiantar o id de outro): guarda à parte.
+                if !fresh && self.store.message_author(&msg_id)?.is_some_and(|a| a != id) {
+                    m.id = format!("{msg_id}-{}", &id[..16]);
+                    fresh = self.store.insert_message(&m, &[])?;
+                }
+                if fresh {
+                    self.fire(SocialEvent::Message { conv, id: m.id, author: id });
                 }
                 // Sempre confirma, mesmo repetida: o outro lado pode não ter visto o primeiro Ack.
                 self.send_to(peer, &Frame::Ack { id: msg_id }).await?;
@@ -676,7 +706,7 @@ impl Social {
                 }
             }
             Frame::GroupInvite { conv, name, owner, members } => {
-                if self.store.conversation(&conv)?.is_some() || members.len() >= MAX_GROUP {
+                if !clean_id(&conv) || self.store.conversation(&conv)?.is_some() || members.len() >= MAX_GROUP {
                     return Ok(());
                 }
                 let name = clean_name(&name);
@@ -833,7 +863,7 @@ impl Social {
             .friends()
             .unwrap_or_default()
             .into_iter()
-            .filter(|f| f.state == FriendState::RequestSent)
+            .filter(|f| f.state == FriendState::RequestSent && fresh_request(f, self.clock.now()))
             .filter_map(|f| f.node_id.parse::<EndpointId>().ok())
             .collect();
         let ask = Frame::FriendRequest { name: self.name(), relay: self.relay_hint() };
@@ -1203,6 +1233,14 @@ impl Social {
     }
 }
 
+/// Fila de cada pessoa: cheia, o excesso cai (o que importa volta: `Msg` sem `Ack` é reenviada).
+const PEER_QUEUE: usize = 256;
+/// Ritmo por pessoa: rajada de até `PEER_BURST` quadros, depois `PEER_RATE` por segundo.
+pub(crate) const PEER_BURST: f64 = 120.0;
+const PEER_RATE: f64 = 10.0;
+/// Sem quadros por esse tempo, o trabalhador da pessoa acaba (desconhecidos não acumulam).
+const PEER_IDLE: Duration = Duration::from_secs(120);
+
 /// Um trabalhador por pessoa: a ordem de cada uma fica, e quem espera a rede (até 10 s por envio) não segura os
 /// quadros dos outros, como o sinal de vida da voz. `handle` devolve false quando o serviço acabou.
 pub(crate) async fn per_peer<F, Fut>(mut rx: mpsc::Receiver<(EndpointId, Frame)>, handle: F)
@@ -1210,13 +1248,23 @@ where
     F: Fn(EndpointId, Frame) -> Fut + Clone + Send + 'static,
     Fut: std::future::Future<Output = bool> + Send + 'static,
 {
-    let mut workers: HashMap<EndpointId, mpsc::UnboundedSender<Frame>> = HashMap::new();
+    let mut workers: HashMap<EndpointId, mpsc::Sender<Frame>> = HashMap::new();
     while let Some((peer, frame)) = rx.recv().await {
+        workers.retain(|_, tx| !tx.is_closed());
         let tx = workers.entry(peer).or_insert_with(|| {
-            let (tx, mut rx) = mpsc::unbounded_channel();
+            let (tx, mut rx) = mpsc::channel(PEER_QUEUE);
             let handle = handle.clone();
             tokio::spawn(async move {
-                while let Some(f) = rx.recv().await {
+                let (mut tokens, mut last) = (PEER_BURST, tokio::time::Instant::now());
+                // shortcut: um quadro que chega no instante em que o ocioso acaba se perde; reenvio cobre.
+                while let Ok(Some(f)) = tokio::time::timeout(PEER_IDLE, rx.recv()).await {
+                    let now = tokio::time::Instant::now();
+                    tokens = (tokens + now.duration_since(last).as_secs_f64() * PEER_RATE).min(PEER_BURST);
+                    last = now;
+                    if tokens < 1.0 {
+                        continue;
+                    }
+                    tokens -= 1.0;
                     if !handle(peer, f).await {
                         break;
                     }
@@ -1224,9 +1272,7 @@ where
             });
             tx
         });
-        if tx.send(frame).is_err() {
-            break;
-        }
+        let _ = tx.try_send(frame);
     }
 }
 
@@ -1238,6 +1284,11 @@ pub fn is_invite_link(link: &str) -> bool {
         .iter()
         .find_map(|p| link.strip_prefix(p));
     code.is_some_and(|c| (1..=16).contains(&c.len()) && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'))
+}
+
+/// Id que vem da rede (mensagem, conversa): curto, letras, números e hífen. Os nossos têm 32 a 64.
+fn clean_id(s: &str) -> bool {
+    (1..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 fn clean_name(s: &str) -> String {
