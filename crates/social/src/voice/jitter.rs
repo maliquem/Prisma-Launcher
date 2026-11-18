@@ -19,9 +19,13 @@ impl JitterBuffer {
         {
             return; // chegou tarde: o quadro já tocou (ou virou PLC)
         }
-        // Ninguém tirando (saída de áudio falhou): recomeça em vez de guardar a chamada inteira.
-        if self.next.is_none() && self.slots.len() >= self.target * 4 {
-            self.slots.clear();
+        // Ninguém tirando ainda: descarta o mais velho em vez de guardar a chamada inteira. Apagar
+        // tudo deixaria menos que `target` e a primeira tirada sairia muda.
+        while self.next.is_none()
+            && self.slots.len() >= self.target * 4
+            && let Some(&old) = self.slots.keys().min_by_key(|&&k| k.wrapping_sub(seq) as i16)
+        {
+            self.slots.remove(&old);
         }
         self.slots.insert(seq, payload);
         // Mais de 4x o alvo atrasado: pula o mais velho para não acumular atraso.
