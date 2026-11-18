@@ -140,7 +140,7 @@ describe("Welcome", () => {
     renderWelcome();
     go("Lojas");
     const found = await screen.findByTestId("stores-found");
-    expect(found).toHaveTextContent("Steam: achada (2 conta(s))");
+    expect(found).toHaveTextContent("Steam: achada (2 contas)");
     expect(found).toHaveTextContent("conta Bia");
     expect(found).toHaveTextContent("Epic: achada");
     expect(found).toHaveTextContent("GOG Galaxy: não achada");
@@ -157,7 +157,7 @@ describe("Welcome", () => {
     go("Resumo");
     const summary = screen.getByTestId("summary");
     await waitFor(() => expect(summary).toHaveTextContent("Steam: 2 jogos"));
-    expect(summary).toHaveTextContent("Avulsos: 1 jogos");
+    expect(summary).toHaveTextContent("Avulsos: 1 jogo");
     await waitFor(() => expect(summary).toHaveTextContent("Chaves de API gravadas: 1 de 6"));
     go("Ir para a biblioteca");
     await waitFor(() => expect(store.get("welcome.done")).toBe("true"));

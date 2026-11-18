@@ -274,6 +274,13 @@
   font-style: normal;
   color: var(--text-dim);
 }
+.achp-filter-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text-2);
+}
 .achp-none {
   padding: 0 40px;
   color: var(--text-dim);

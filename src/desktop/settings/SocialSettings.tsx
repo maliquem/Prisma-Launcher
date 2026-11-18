@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
+import { AlertIcon } from "../../ui/icons";
 import { keys } from "../../data/keys";
 import { socialDisable } from "../../data/social/api";
 import { useSocialSave, useSocialSettings, useSocialStatus } from "../../data/social/queries";
@@ -45,6 +46,11 @@ export default function SocialSettings() {
   }, [relay]);
 
   const fail = (e: unknown) => setErr(errorText(e));
+  // Cada gravação limpa o erro da anterior.
+  const put = (x: Parameters<typeof save>[0]) => {
+    setErr("");
+    save(x).catch(fail);
+  };
   const on = status?.enabled ?? false;
   const notify = s?.notify ?? {};
 
@@ -53,8 +59,7 @@ export default function SocialSettings() {
       setErr(t("social.set.relayBad"));
       return;
     }
-    setErr("");
-    save({ relay: url.trim() }).catch(fail);
+    put({ relay: url.trim() });
   };
 
   const title = (
@@ -85,7 +90,7 @@ export default function SocialSettings() {
         onChange={(v) => {
           setErr("");
           setCustom(v === "custom");
-          if (v === "default" && s?.relay) save({ relay: "" }).catch(fail);
+          if (v === "default" && s?.relay) put({ relay: "" });
         }}
         hint={<span className="set-warn">{t("social.set.relayWarn")}</span>}
       />
@@ -100,6 +105,8 @@ export default function SocialSettings() {
               type="url"
               spellCheck={false}
               placeholder="https://"
+              aria-invalid={err === t("social.set.relayBad") || undefined}
+              aria-describedby={err ? "social-err" : undefined}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && saveRelay()}
@@ -111,7 +118,8 @@ export default function SocialSettings() {
         </div>
       )}
       {err && (
-        <p className="set-hint" role="alert">
+        <p className="err-text" id="social-err" role="alert">
+          <AlertIcon />
           {err}
         </p>
       )}
@@ -121,7 +129,7 @@ export default function SocialSettings() {
           <input
             type="checkbox"
             checked={s?.showGame ?? true}
-            onChange={(e) => save({ showGame: e.target.checked }).catch(fail)}
+            onChange={(e) => put({ showGame: e.target.checked })}
           />
           <span>{t("social.set.showGame")}</span>
         </label>
@@ -135,13 +143,13 @@ export default function SocialSettings() {
               type="checkbox"
               checked={notify[k] !== false}
               disabled={!!s?.dnd}
-              onChange={(e) => save({ notify: { [k]: e.target.checked } }).catch(fail)}
+              onChange={(e) => put({ notify: { [k]: e.target.checked } })}
             />
             <span>{t(`social.set.notify.${k}`)}</span>
           </label>
         ))}
         <label className="edit-check">
-          <input type="checkbox" checked={!!s?.dnd} onChange={(e) => save({ dnd: e.target.checked }).catch(fail)} />
+          <input type="checkbox" checked={!!s?.dnd} onChange={(e) => put({ dnd: e.target.checked })} />
           <span>{t("social.set.dnd")}</span>
         </label>
         <p className="set-hint">{t("social.set.dndHint")}</p>

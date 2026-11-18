@@ -37,6 +37,11 @@
   color: var(--text-2);
   border-color: var(--secondary);
 }
+.welcome-steps button svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: var(--secondary);
+}
 .welcome-steps button[aria-current="step"] {
   color: var(--on-primary);
   background: var(--primary);

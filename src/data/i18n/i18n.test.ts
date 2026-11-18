@@ -17,6 +17,15 @@ describe("i18n", () => {
     expect(t("format.daysAgo", { n: 3 })).toBe("3 days ago");
   });
 
+  it("count 1 usa a chave _one; 0 e 2 ficam no plural", () => {
+    setLang("pt-BR");
+    expect(t("emu.profileCount", { count: 1 })).toBe("1 perfil ativo");
+    expect(t("emu.profileCount", { count: 0 })).toBe("0 perfis ativos");
+    setLang("en");
+    expect(t("emu.profileCount", { count: 1 })).toBe("1 active profile");
+    expect(t("emu.profileCount", { count: 2 })).toBe("2 active profiles");
+  });
+
   it("chave ausente mostra a chave e avisa", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(t("nao.existe")).toBe("nao.existe");

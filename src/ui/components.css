@@ -322,3 +322,15 @@
   color: var(--text-dim);
   font-size: 12px;
 }
+
+/* Linha de erro de um campo ou ação: ícone e cor de erro, não só a cor (guia 1.5.2). */
+.err-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.err-text svg { flex: none; margin-top: 2px; }

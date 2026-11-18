@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
-import { useT } from "../../data/i18n";
+import { getLang, useT } from "../../data/i18n";
 import { useAchievements, useGame } from "../../data/queries";
 import type { AchievementView } from "../../data/types";
 import { useLibrary } from "../../desktop/LibraryContext";
@@ -30,7 +30,8 @@ const FILTER_KEY: Record<AchItemFilter, string> = {
   locked: "achievements.locked",
   rare: "achievements.rare",
 };
-const pct1 = (r: number) => `${r.toFixed(1)}%`;
+const pct1 = (r: number) =>
+  `${r.toLocaleString(getLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
 /** Jogos com conquistas, maior porcentagem primeiro. */
 function useAchList(): AchGame[] {

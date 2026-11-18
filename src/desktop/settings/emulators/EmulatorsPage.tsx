@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import * as api from "../../../data/api";
 import { errorText } from "../../../data/errors";
@@ -31,6 +31,7 @@ import { EmuLogo, ProfileSelect, profileLabel } from "../../emulators/parts";
 import "./emulators.css";
 import { CloseIcon } from "../../../ui/icons";
 import { useConfirm } from "../../edit/ConfirmDialog";
+import LoadError from "../../../ui/LoadError";
 
 type Tab = "emus" | "plats" | "folders";
 export const SCAN_MODES: ScanMode[] = ["startup", "daily", "manual"];
@@ -253,9 +254,11 @@ function ProfileCard({
 function EmulatorEditor({
   emu,
   onDeleted,
+  dirtyRef,
 }: {
   emu: Emulator;
   onDeleted(): void;
+  dirtyRef: MutableRefObject<boolean>;
 }) {
   const t = useT();
   const fail = useFail();
@@ -269,6 +272,10 @@ function EmulatorEditor({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setDraft(emu), [saved]);
   const dirty = JSON.stringify(draft) !== saved;
+  useEffect(() => {
+    dirtyRef.current = dirty;
+    return () => void (dirtyRef.current = false);
+  }, [dirty, dirtyRef]);
   const isRa = draft.preset === "retroarch";
 
   const setProfile = (i: number, p: Partial<EmulatorProfile>) =>
@@ -411,10 +418,11 @@ function EmulatorEditor({
   );
 }
 
-function EmulatorsTab() {
+function EmulatorsTab({ canLeave, dirtyRef }: { canLeave(): Promise<boolean>; dirtyRef: MutableRefObject<boolean> }) {
   const t = useT();
   const fail = useFail();
-  const emus = useEmulators().data ?? [];
+  const emuQ = useEmulators();
+  const emus = emuQ.data ?? [];
   const save = useSaveEmulator();
   const [sel, setSel] = useState<number | null>(null);
   const [found, setFound] = useState<Emulator[] | null>(null);
@@ -422,6 +430,7 @@ function EmulatorsTab() {
   const current = emus.find((e) => e.id === sel) ?? emus[0] ?? null;
 
   async function add() {
+    if (!(await canLeave())) return;
     try {
       const exe = await api.pickExe();
       if (!exe) return;
@@ -445,6 +454,7 @@ function EmulatorsTab() {
   }
 
   async function addFound(e: Emulator) {
+    if (!(await canLeave())) return;
     try {
       const id = await save.mutateAsync(e);
       setFound((f) => f?.filter((x) => x.exe !== e.exe) ?? null);
@@ -510,7 +520,7 @@ function EmulatorsTab() {
                 type="button"
                 className="emu-row"
                 aria-pressed={e.id === current?.id}
-                onClick={() => setSel(e.id)}
+                onClick={() => void (e.id === current?.id ? null : canLeave().then((ok) => ok && setSel(e.id)))}
               >
                 <EmuLogo emu={e} />
                 <span className="emu-row-text">
@@ -530,13 +540,18 @@ function EmulatorsTab() {
             </motion.li>
           ))}
         </ul>
-        {emus.length === 0 && <p className="set-hint">{t("emu.empty")}</p>}
+        {emuQ.isError ? (
+          <LoadError error={emuQ.error} onRetry={() => void emuQ.refetch()} />
+        ) : (
+          emuQ.isSuccess && emus.length === 0 && <p className="set-hint">{t("emu.empty")}</p>
+        )}
       </aside>
       {current && (
         <EmulatorEditor
           key={current.id}
           emu={current}
           onDeleted={() => setSel(null)}
+          dirtyRef={dirtyRef}
         />
       )}
     </div>
@@ -548,7 +563,8 @@ function EmulatorsTab() {
 function PlatformsTab() {
   const t = useT();
   const fail = useFail();
-  const emus = useEmulators().data ?? [];
+  const emuQ = useEmulators();
+  const emus = emuQ.data ?? [];
   const defaults = useEmulatorDefaults().data ?? {};
   const games = useGames().data ?? [];
   const set = useSetEmulatorDefault();
@@ -635,7 +651,11 @@ function PlatformsTab() {
           })}
         </tbody>
       </table>
-      {rows.length === 0 && <p className="set-hint">{t("emu.platsEmpty")}</p>}
+      {emuQ.isError ? (
+        <LoadError error={emuQ.error} onRetry={() => void emuQ.refetch()} />
+      ) : (
+        emuQ.isSuccess && rows.length === 0 && <p className="set-hint">{t("emu.platsEmpty")}</p>
+      )}
     </div>
   );
 }
@@ -684,7 +704,8 @@ function when(ts: number | null, never: string): string {
 function FoldersTab() {
   const t = useT();
   const fail = useFail();
-  const folders = useRomFolders().data ?? [];
+  const foldersQ = useRomFolders();
+  const folders = foldersQ.data ?? [];
   const save = useSaveRomFolder();
   const del = useDeleteRomFolder();
   const scan = useScanRoms();
@@ -816,8 +837,10 @@ function FoldersTab() {
           </AnimatePresence>
         </tbody>
       </table>
-      {folders.length === 0 && (
-        <p className="set-hint">{t("emu.foldersEmpty")}</p>
+      {foldersQ.isError ? (
+        <LoadError error={foldersQ.error} onRetry={() => void foldersQ.refetch()} />
+      ) : (
+        foldersQ.isSuccess && folders.length === 0 && <p className="set-hint">{t("emu.foldersEmpty")}</p>
       )}
       <p className="set-hint">{t("emu.foldersHint")}</p>
       {confirmDialog}
@@ -826,15 +849,29 @@ function FoldersTab() {
 }
 
 /** Configurações → Emuladores: cadastro com perfis, padrão por plataforma e pastas de ROMs. */
-export default function EmulatorsPage() {
+export default function EmulatorsPage({ canLeave: leaveRef }: { canLeave?: MutableRefObject<(() => Promise<boolean>) | null> }) {
   const t = useT();
   const [tab, setTab] = useState<Tab>("emus");
+  const dirtyRef = useRef(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const canLeave = useCallback(
+    async () =>
+      !dirtyRef.current ||
+      confirm({ title: t("emu.unsavedTitle"), message: t("emu.unsavedBody"), confirmLabel: t("common.discard") }),
+    [confirm, t],
+  );
+  useEffect(() => {
+    if (!leaveRef) return;
+    leaveRef.current = canLeave;
+    return () => void (leaveRef.current = null);
+  }, [leaveRef, canLeave]);
   return (
     <div className="emu-page" data-testid="emulators-page">
+      {confirmDialog}
       <Segmented<Tab>
         label={t("emu.tabs")}
         value={tab}
-        onChange={setTab}
+        onChange={(v) => void canLeave().then((ok) => ok && setTab(v))}
         options={[
           { value: "emus", label: t("emu.tab.emus") },
           { value: "plats", label: t("emu.tab.plats") },
@@ -843,7 +880,7 @@ export default function EmulatorsPage() {
       />
       <ViewSwap view={tab}>
         {tab === "emus" ? (
-          <EmulatorsTab />
+          <EmulatorsTab canLeave={canLeave} dirtyRef={dirtyRef} />
         ) : tab === "plats" ? (
           <PlatformsTab />
         ) : (

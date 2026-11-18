@@ -4,6 +4,7 @@ import * as api from "../../data/api";
 import { useActivity } from "../../data/activity";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
+import { AlertIcon } from "../../ui/icons";
 import { keys } from "../../data/keys";
 import { useGames, useHasCredential, usePrisma } from "../../data/queries";
 import type { PrismaDownloadOutcome, SourceId } from "../../data/types";
@@ -122,7 +123,11 @@ function Prisma() {
         />
       )}
       {message && (
-        <p className="welcome-text" role={outcome?.kind === "opened" ? "status" : "alert"}>
+        <p
+          className={outcome?.kind === "opened" ? "welcome-text" : "welcome-text err-text"}
+          role={outcome?.kind === "opened" ? "status" : "alert"}
+        >
+          {outcome?.kind !== "opened" && <AlertIcon />}
           {message}
         </p>
       )}

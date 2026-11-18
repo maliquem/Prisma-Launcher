@@ -4,6 +4,7 @@ import { useT } from "../../data/i18n";
 import { useAchievementHighlights } from "../../data/queries";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { AchievementStar } from "../../ui/AchievementStar";
+import Button from "../../ui/Button";
 import Segmented from "../../ui/Segmented";
 import { useLibrary } from "../LibraryContext";
 import GameAchievements from "./GameAchievements";
@@ -20,6 +21,8 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
   // Sem escolha, abre no jogo da conquista mais recente.
   const recent = useAchievementHighlights(1).data?.recent[0]?.gameId;
 
+  // Biblioteca ainda carregando: nada, em vez do aviso de "nenhum jogo".
+  if (lib.isLoading) return <div className="achp" />;
   if (list.length === 0) {
     return (
       <div className="achp">
@@ -30,8 +33,9 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
 
   const sum = totals(list);
   const shown = filterGames(list, filter);
-  const selId = [picked, recent].find((id) => id != null && list.some((g) => g.game.id === id)) ?? shown[0]?.game.id ?? list[0].game.id;
-  const sel = list.find((g) => g.game.id === selId) as AchGame;
+  // O jogo aberto à direita é sempre um dos que o filtro mostra.
+  const selId = [picked, recent].find((id) => id != null && shown.some((g) => g.game.id === id)) ?? shown[0]?.game.id;
+  const sel = shown.find((g) => g.game.id === selId);
   return (
     <div className="achp">
       <aside className="achp-side">
@@ -60,6 +64,14 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
           onChange={setFilter}
           options={ACH_FILTERS.map((f) => ({ value: f, label: t(`achPage.filter.${f}`) }))}
         />
+        {shown.length === 0 && (
+          <div className="achp-filter-none">
+            <p>{t("achPage.emptyGamesFilter")}</p>
+            <Button variant="outline" size="sm" onClick={() => setFilter("all")}>
+              {t("achPage.clearFilter")}
+            </Button>
+          </div>
+        )}
         <ul className="achp-games">
           {shown.map((g, i) => (
             <li key={g.game.id} style={{ "--i": i } as React.CSSProperties}>
@@ -68,7 +80,14 @@ export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: numb
           ))}
         </ul>
       </aside>
-      <GameAchievements key={sel.game.id} game={sel.game} onOpenPage={() => onOpenPage(sel.game.id)} />
+      {sel && (
+        <GameAchievements
+          key={sel.game.id}
+          game={sel.game}
+          known={sel}
+          onOpenPage={() => onOpenPage(sel.game.id)}
+        />
+      )}
     </div>
   );
 }

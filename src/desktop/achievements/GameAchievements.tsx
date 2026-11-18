@@ -7,6 +7,7 @@ import type { AchievementView, GameSummary } from "../../data/types";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { AchievementStar } from "../../ui/AchievementStar";
 import Button from "../../ui/Button";
+import LoadError from "../../ui/LoadError";
 import Segmented from "../../ui/Segmented";
 import { AchievementIcon } from "../game/AchievementParts";
 import {
@@ -28,16 +29,26 @@ const FILTER_KEY: Record<AchItemFilter, string> = {
 };
 
 /** Lado direito da Estante: arte do jogo, progresso, filtros, ordem e as conquistas em grade. */
-export default function GameAchievements({ game, onOpenPage }: { game: GameSummary; onOpenPage: () => void }) {
+export default function GameAchievements({
+  game,
+  known,
+  onOpenPage,
+}: {
+  game: GameSummary;
+  /** Contagem do resumo da biblioteca, mostrada enquanto a lista completa carrega. */
+  known?: { unlocked: number; total: number };
+  onOpenPage: () => void;
+}) {
   const t = useT();
-  const data = useAchievements(game.id).data;
+  const q = useAchievements(game.id);
+  const data = q.data;
   const art = useGame(game.id).data?.art;
   const [filter, setFilter] = useState<AchItemFilter>("all");
   const [sort, setSort] = useState<AchSort>("recent");
   const [shown, setShown] = useState<Set<string>>(new Set());
   const items = data?.items ?? [];
-  const total = data?.total ?? 0;
-  const unlocked = data?.unlocked ?? 0;
+  const total = data?.total ?? known?.total ?? 0;
+  const unlocked = data?.unlocked ?? known?.unlocked ?? 0;
   const done = total > 0 && unlocked === total;
   const now = Math.floor(Date.now() / 1000);
   const last = Math.max(0, ...items.map((a) => a.unlockedAt ?? 0));
@@ -121,6 +132,7 @@ export default function GameAchievements({ game, onOpenPage }: { game: GameSumma
           options={ACH_SORTS.map((s) => ({ value: s, label: t(`achPage.sort.${s}`) }))}
         />
       </div>
+      {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       {data && list.length === 0 && <p className="achp-none">{t("achPage.emptyFilter")}</p>}
       <ul key={`${filter}-${sort}`} className="achp-tiles">
         {list.map((a, i) => (
@@ -138,7 +150,8 @@ export default function GameAchievements({ game, onOpenPage }: { game: GameSumma
   );
 }
 
-const pct1 = (r: number) => `${r.toFixed(1)}%`;
+const pct1 = (r: number) =>
+  `${r.toLocaleString(getLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
 function Tile({
   a,

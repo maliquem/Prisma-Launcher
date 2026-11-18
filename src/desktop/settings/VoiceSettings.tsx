@@ -25,13 +25,16 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
 
   useEffect(() => {
     if (!capturing) return;
+    // Na fase de captura e sem propagar: o Esc que cancela não fecha as Configurações. Tab segue andando.
     const on = (e: KeyboardEvent) => {
+      if (e.code === "Tab") return;
       e.preventDefault();
+      e.stopImmediatePropagation();
       setCapturing(false);
       if (e.code !== "Escape") save({ pttKey: e.code }).catch(fail);
     };
-    window.addEventListener("keydown", on, { once: true });
-    return () => window.removeEventListener("keydown", on);
+    window.addEventListener("keydown", on, { capture: true });
+    return () => window.removeEventListener("keydown", on, { capture: true });
   }, [capturing, save, fail]);
 
   if (!s) return null;

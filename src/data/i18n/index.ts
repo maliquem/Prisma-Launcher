@@ -41,12 +41,15 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-/** Texto traduzido; `{nome}` é trocado por `params.nome`. Chave ausente mostra a própria chave. */
+/**
+ * Texto traduzido; `{nome}` é trocado por `params.nome`. Chave ausente mostra a própria chave.
+ * Com `count === 1`, usa `chave_one` se existir (pt e en: só o 1 é singular; 0 fica no plural).
+ */
 export function t(
   key: string,
   params?: Record<string, string | number>,
 ): string {
-  const raw = dicts[current][key];
+  const raw = (params?.count === 1 ? dicts[current][`${key}_one`] : undefined) ?? dicts[current][key];
   if (raw === undefined) {
     if (import.meta.env.DEV) {
       console.warn(`[i18n] chave ausente (${current}): ${key}`);

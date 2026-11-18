@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../data/i18n";
+import { modalOpen } from "../../ui/focusTrap";
 import Button from "../../ui/Button";
 import ViewSwap from "../../ui/ViewSwap";
 import Appearance from "./Appearance";
@@ -27,11 +28,15 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
   const root = useRef<HTMLDivElement | null>(null);
   // A subpágina Emuladores fica no lugar das seções; voltar (ou Esc) volta às configurações.
   const [sub, setSub] = useState<"emulators" | null>(null);
-  const back = sub ? () => setSub(null) : onBack;
+  // Emuladores com rascunho não salvo pergunta antes de sair.
+  const canLeave = useRef<(() => Promise<boolean>) | null>(null);
+  const back = sub
+    ? () => void (canLeave.current?.() ?? Promise.resolve(true)).then((ok) => ok && setSub(null))
+    : onBack;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !isTyping(e.target)) {
+      if (e.key === "Escape" && !isTyping(e.target) && !modalOpen()) {
         e.preventDefault();
         back();
       }
@@ -40,9 +45,10 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [back]);
 
+  // Ao abrir e a cada troca de subpágina: o botão que abriu sumiu, o foco não cai no body.
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
-  }, []);
+  }, [sub]);
 
   return (
     <div
@@ -60,7 +66,7 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
       </div>
       <ViewSwap view={sub ?? "main"}>
         {sub === "emulators" ? (
-          <EmulatorsPage />
+          <EmulatorsPage canLeave={canLeave} />
         ) : (
           <div className="settings-body">
             <Appearance />
