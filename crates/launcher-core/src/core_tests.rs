@@ -43,6 +43,7 @@ fn deps_with(
         processes: procs.clone(),
         scripts: Arc::new(crate::launch::scripts::fake::FakeScriptRunner::new(Default::default())),
         process_control: Arc::new(crate::launch::companions::fake::FakeProcessControl::new(Default::default())),
+        app_data: epic.with_file_name("appdata"),
         epic_manifests: Some(epic),
         prisma_pipe: None,
         thumbnailer: Arc::new(FakeThumbnailer::new()),
@@ -475,6 +476,7 @@ fn import_library_emits_events_and_keeps_manual_games() {
             SourceId::Steam,
             SourceId::Epic,
             SourceId::Gog,
+            SourceId::Recomp,
             SourceId::Manual,
             SourceId::Emulator
         ]
@@ -2289,6 +2291,105 @@ fn open_manual_opens_the_saved_manual() {
     f.core.set_override(id, "manual", Some("C:/Jogos/manual.pdf")).unwrap();
     f.core.open_manual(id).unwrap();
     assert_eq!(f.shell.calls(), vec![ShellCall::Uri("C:/Jogos/manual.pdf".into())]);
+}
+
+/// Recomp do RecompLauncher numa pasta temporária com `recomp.json`.
+fn add_recomp(f: &Fixture, sid: &str, mark: &str) -> (i64, PathBuf) {
+    let dir = f.dir.path().join(format!("recomp-{}", sid.replace(':', "-")));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("recomp.json"), mark).unwrap();
+    let launcher = f.dir.path().join("rl").join("recomplauncher.exe");
+    let g = ImportedGame {
+        source: SourceId::Recomp,
+        source_id: sid.into(),
+        name: "Wyrmbreath IV".into(),
+        install_dir: dir.clone(),
+        launch: sources::LaunchSpec::Exe {
+            path: launcher.clone(),
+            args: vec!["--play".into(), "x".into()],
+            workdir: None,
+        },
+    };
+    let id = Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Recomp, &[g]).unwrap().added[0];
+    (id, launcher)
+}
+
+#[test]
+fn recomp_version_comes_from_the_source_and_the_edit_wins() {
+    let f = fixture();
+    let data = f.dir.path().join("appdata").join("com.recomplauncher.app");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("library.json"), r#"{"installed": {"bof4": {"version": "1.2.0"}}}"#).unwrap();
+    let (id, _) = add_recomp(&f, "recomplauncher:bof4", "{}");
+    let v = f.core.game_edit(id).unwrap().advanced.version;
+    assert_eq!(v.source.as_deref(), Some("1.2.0"));
+    assert_eq!(v.edited, None);
+    f.core.set_override(id, "version", Some("2.0")).unwrap();
+    assert_eq!(f.core.game_edit(id).unwrap().advanced.version.edited.as_deref(), Some("2.0"));
+}
+
+#[test]
+fn recomp_manual_follows_the_language_and_falls_back_to_english() {
+    let f = fixture();
+    let mark = r#"{"platform": "PS1", "manual": {"en": "https://m/en", "pt-BR": "https://m/pt"}}"#;
+    let (id, _) = add_recomp(&f, "own:WyrmbreathIV", mark);
+    f.core.set_setting("lang", "pt-BR").unwrap();
+    f.core.open_manual(id).unwrap();
+    f.core.set_setting("lang", "fr").unwrap();
+    f.core.open_manual(id).unwrap();
+    f.core.set_override(id, "manual", Some("C:/meu.pdf")).unwrap();
+    f.core.open_manual(id).unwrap();
+    assert_eq!(
+        f.shell.calls(),
+        vec![
+            ShellCall::Uri("https://m/pt".into()),
+            ShellCall::Uri("https://m/en".into()),
+            ShellCall::Uri("C:/meu.pdf".into()),
+        ]
+    );
+    let (bare, _) = add_recomp(&f, "own:SemManual", "{}");
+    assert_eq!(code(f.core.open_manual(bare)), "not_found");
+}
+
+#[test]
+fn recomp_detail_says_what_the_page_can_open() {
+    let f = fixture();
+    let (id, _) = add_recomp(&f, "own:WyrmbreathIV", r#"{"manual": "https://m"}"#);
+    let r = f.core.game_detail(id).unwrap().recomp.unwrap();
+    assert!(r.manual && r.launcher);
+    let (q, _) = add_recomp(&f, "quiver:abc", "{}");
+    let r = f.core.game_detail(q).unwrap().recomp.unwrap();
+    assert!(!r.manual && !r.launcher);
+    let steam = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert!(f.core.game_detail(steam).unwrap().recomp.is_none());
+}
+
+#[test]
+fn open_recomp_launcher_opens_it_without_play() {
+    let f = fixture();
+    let (id, launcher) = add_recomp(&f, "recomplauncher:bof4", "{}");
+    f.core.open_recomp_launcher(id).unwrap();
+    assert_eq!(
+        f.shell.calls(),
+        vec![ShellCall::Spawn {
+            exe: launcher.clone(),
+            args: vec![],
+            workdir: launcher.parent().map(Path::to_path_buf),
+        }]
+    );
+    let (q, _) = add_recomp(&f, "quiver:abc", "{}");
+    assert_eq!(code(f.core.open_recomp_launcher(q)), "not_found");
+    let steam = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert_eq!(code(f.core.open_recomp_launcher(steam)), "not_found");
+}
+
+#[test]
+fn recomp_source_searches_by_the_original_name() {
+    let f = fixture();
+    let (id, _) = add_recomp(&f, "own:WyrmbreathIV", r#"{"platform": "PS1", "original": "Breath of Fire IV"}"#);
+    let game = Games::get(&f.core.db, id).unwrap().unwrap();
+    assert_eq!(platform::search_game(&game).name, "Breath of Fire IV");
+    assert_eq!(platform::recomp_mark(&game.install_dir).unwrap().platform.as_deref(), Some("PS1"));
 }
 
 /// Fonte que demora 200 ms por jogo: mostra se a atualização roda jogos ao mesmo tempo.

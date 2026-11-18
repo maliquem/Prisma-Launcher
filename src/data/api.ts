@@ -193,6 +193,7 @@ export async function pickFolder(): Promise<string | null> {
 export const openExternal = (url: string) => openUrl(url);
 
 export const openManual = (id: number) => invoke<void>("open_manual", { id });
+export const openRecompLauncher = (id: number) => invoke<void>("open_recomp_launcher", { id });
 export const getGameEdit = (id: number) => invoke<GameEdit>("get_game_edit", { id });
 export const saveGameEdit = (id: number, patch: GameEditPatch) =>
   invoke<void>("save_game_edit", { id, patch });

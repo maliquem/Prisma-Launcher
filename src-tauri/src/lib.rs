@@ -234,6 +234,7 @@ pub fn run() {
             commands::fetch_metadata_preview,
             commands::open_media_folder,
             commands::open_manual,
+            commands::open_recomp_launcher,
             commands::add_manual_game,
             commands::scan_folder,
             commands::metadata_candidates,

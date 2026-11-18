@@ -22,6 +22,7 @@ vi.mock("../../data/api", () => ({
   getGameEdit: vi.fn(async () => editData),
   openExternal: vi.fn(async () => {}),
   openManual: vi.fn(async () => {}),
+  openRecompLauncher: vi.fn(async () => {}),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
   getCaptures: vi.fn(async () => []),
   prepareCaptures: vi.fn(async () => {}),
@@ -700,5 +701,24 @@ describe("GamePage: campos da edição", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "MANUAL" }));
     expect(api.openManual).toHaveBeenCalledWith(1);
+  });
+
+  it("recomp mostra Manual e Abrir launcher conforme a fonte", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.queryByRole("button", { name: "ABRIR LAUNCHER" })).toBeNull();
+    detail = makeDetail({ source: "recomp", recomp: { manual: true, launcher: true } });
+    cleanup();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "ABRIR LAUNCHER" }));
+    expect(api.openRecompLauncher).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole("button", { name: "MANUAL" }));
+    expect(api.openManual).toHaveBeenCalledWith(1);
+    detail = makeDetail({ source: "recomp", recomp: { manual: false, launcher: false } });
+    cleanup();
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.queryByRole("button", { name: "ABRIR LAUNCHER" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "MANUAL" })).toBeNull();
   });
 });

@@ -70,7 +70,7 @@ export interface LibraryState {
   editingList: number | null;
 }
 
-export const SOURCES: readonly SourceId[] = ["steam", "epic", "gog", "manual", "emulator"];
+export const SOURCES: readonly SourceId[] = ["steam", "epic", "gog", "manual", "emulator", "recomp"];
 
 export const DEFAULT_SORT: Sort = { key: "last_played", dir: "desc" };
 
@@ -307,7 +307,7 @@ export interface FilterCounts {
 /** Contagem de cada linha do painel de filtros. Os jogos ocultos só entram em `hidden`. */
 export function filterCounts(games: readonly GameSummary[]): FilterCounts {
   const c: FilterCounts = {
-    sources: { steam: 0, epic: 0, gog: 0, manual: 0, emulator: 0 },
+    sources: { steam: 0, epic: 0, gog: 0, manual: 0, emulator: 0, recomp: 0 },
     platforms: {},
     installed: 0,
     favorites: 0,

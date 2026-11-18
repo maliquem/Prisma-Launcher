@@ -2,7 +2,7 @@
 
 [Português](GUIA.md)
 
-Prisma Launcher is a Windows program. It gathers your games from Steam, Epic Games, GOG, and the games you add by hand, all in one place. It also talks to Prisma, the app that runs on top of the game.
+Prisma Launcher is a Windows program. It gathers your games from Steam, Epic Games, GOG, your installed recomps, and the games you add by hand, all in one place. It also talks to Prisma, the app that runs on top of the game.
 
 This guide explains each screen: what it does and what it does not do. The launcher is available in Portuguese (Brazil) and English.
 
@@ -106,6 +106,10 @@ On the **Program** tab, you choose an executable with **CHOOSE EXECUTABLE**. Or 
 
 On the **ROMs** tab, choose the folder with **CHOOSE FOLDER**, the **Platform**, the **Emulator**, and **Rescan when**. The preview lists the ROMs that will be added, with name, file, and platform. The **ADD 12 ROMS** button (with the number of ROMs) saves the folder and imports the ROMs. The folder stays saved, and new ROMs come in by themselves at the time you chose.
 
+### Recomps
+
+The **Recomps** source joins the import on its own, with nothing to set up. It brings in recomps that register in Windows Installed apps and leave a `recomp.json` in their folder, such as Wyrmbreath IV and Savage Arms 2, plus the games installed by RecompLauncher and Quiver Launcher. **PLAY** opens the game through the recomp's launcher; for Quiver games, it opens the game's program directly. An uninstalled recomp leaves the list on the next import.
+
 ### Search
 
 - The search field, always visible in the top bar, looks for the game name. The shortcut is `/`.
@@ -136,7 +140,7 @@ You can mark a game as **Hidden** on the edit screen. It leaves the normal libra
 Click a game in the library to open its page. **BACK** returns to the library.
 
 - **Top**: the cover, the name, and the **LAST SESSION** line, with the day and time you last played. If the game is not installed, **NOT INSTALLED** appears.
-- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual. **CHOOSE METADATA** appears too, to change the game's information.
+- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual (for recomps, in the launcher's language, or in English). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information.
 - **Statistics**: total time, sessions, average per session, achievements, and the date the game was added.
 - **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
 - **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links.
@@ -167,7 +171,7 @@ What you change here only applies to this game.
 - **Favorite** and **Hidden**.
 - **Text source** and **Art source** choose where the information comes from: **Automatic**, IGDB, Steam, GOG, Steam (local), or SteamGridDB.
 - **Sync playtime and last played with Steam**: when this is off, the launcher only counts the sessions it opened itself.
-- Play time, version, notes, and the game's manual.
+- Play time, version, notes, and the game's manual. For recomps, the version comes from the recomp's launcher; whatever you type here takes its place.
 
 ### Media
 

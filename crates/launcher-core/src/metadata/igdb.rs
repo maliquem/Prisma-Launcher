@@ -142,7 +142,7 @@ impl Igdb {
             SourceId::Steam => 1,
             SourceId::Gog => 5,
             SourceId::Epic => 26,
-            SourceId::Manual | SourceId::Emulator => return Ok(Vec::new()),
+            SourceId::Manual | SourceId::Emulator | SourceId::Recomp => return Ok(Vec::new()),
         };
         let body = format!(
             "fields game.name,game.first_release_date,game.cover.url; \

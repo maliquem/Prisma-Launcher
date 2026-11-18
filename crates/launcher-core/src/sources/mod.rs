@@ -12,6 +12,8 @@ pub enum SourceId {
     Gog,
     Manual,
     Emulator,
+    /// Recomps: os da autora (registro + `recomp.json`), os do RecompLauncher e os do Quiver.
+    Recomp,
 }
 
 impl SourceId {
@@ -23,6 +25,7 @@ impl SourceId {
             SourceId::Gog => "gog",
             SourceId::Manual => "manual",
             SourceId::Emulator => "emulator",
+            SourceId::Recomp => "recomp",
         }
     }
 
@@ -34,6 +37,7 @@ impl SourceId {
             SourceId::Gog => "GOG",
             SourceId::Manual => "Manual",
             SourceId::Emulator => "Emuladores",
+            SourceId::Recomp => "Recomps",
         }
     }
 
@@ -44,6 +48,7 @@ impl SourceId {
             "gog" => Some(SourceId::Gog),
             "manual" => Some(SourceId::Manual),
             "emulator" => Some(SourceId::Emulator),
+            "recomp" => Some(SourceId::Recomp),
             _ => None,
         }
     }
@@ -135,6 +140,7 @@ pub mod epic;
 pub mod gog;
 pub mod import;
 pub mod manual;
+pub mod recomp;
 pub mod steam;
 pub mod vdf;
 
