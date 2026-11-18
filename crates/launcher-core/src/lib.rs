@@ -2263,6 +2263,15 @@ impl Core {
             .ok_or(CoreError::Prisma(PrismaError::Unavailable))
     }
 
+    /// Tela cheia aberta ou fechada: segura o perfil Base do controle no Prisma enquanto ela
+    /// está aberta (veja `PrismaBridge::hold_pad_base`). Sem o Prisma, nada a fazer.
+    pub fn prisma_pad_base(&self, on: bool) -> Result<(), CoreError> {
+        match &self.prisma {
+            Some(b) => b.hold_pad_base(on).map_err(CoreError::Prisma),
+            None => Ok(()),
+        }
+    }
+
     pub fn prisma_open_page(&self, page: prisma_link::Page) -> Result<(), CoreError> {
         self.bridge()?.open_page(page).map_err(CoreError::Prisma)
     }

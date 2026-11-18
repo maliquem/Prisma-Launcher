@@ -347,6 +347,8 @@ Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (co
 
 Controles Xbox, PlayStation e Nintendo são reconhecidos pelo fabricante. Outros controles usam o layout do Xbox.
 
+Com o Prisma aberto, o controle usa o perfil **Base** enquanto a tela cheia está aberta: ele chega ao launcher só como controle, sem virar teclado e mouse, e cada botão conta uma vez. Ao sair da tela cheia ou fechar o launcher, o controle volta ao perfil de antes. Um controle com perfil próprio nos Controles do Prisma fica no perfil dele.
+
 O controle só responde quando a janela do launcher está em foco. No Xbox, o Windows abre a Game Bar com o botão Guia: para o launcher recebê-lo sozinho, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.
 
 ### Menu

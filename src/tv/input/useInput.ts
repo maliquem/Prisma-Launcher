@@ -25,6 +25,12 @@ const KEYS: Record<string, Action> = {
 };
 const EXIT_HOLD_MS = 1000;
 const MOVES = new Set<Action>(["up", "down", "left", "right"]);
+/**
+ * Controle que o Prisma ou a Steam também mandam como teclado (setas, Enter, Esc): a mesma ação
+ * pelos dois caminhos neste intervalo conta uma vez.
+ * shortcut: um Esc solto depois disso volta de novo; se aparecer, comparar com o botão ainda apertado.
+ */
+export const DUP_MS = 250;
 
 /**
  * Lê controles (Gamepad API, um quadro por vez, só com a janela em foco) e teclado, e chama
@@ -37,6 +43,14 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
 
   useEffect(() => {
     const reps = new Map<number, Repeater>();
+    const fired = { pad: new Map<Action, number>(), key: new Map<Action, number>() };
+    const fire = (a: Action, src: "pad" | "key") => {
+      const now = performance.now();
+      const other = fired[src === "pad" ? "key" : "pad"].get(a);
+      if (other !== undefined && now - other < DUP_MS) return;
+      fired[src].set(a, now);
+      cb.current.onAction(a);
+    };
     let raf = 0;
     // Depois de a janela voltar ao foco, o primeiro quadro só registra o que já está apertado
     // (o A que fechou o jogo não pode relançá-lo).
@@ -59,13 +73,13 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
         const k = padKind(p.id);
         let r = reps.get(p.index);
         if (!r) reps.set(p.index, (r = new Repeater()));
-        const fired = r.step(padActions(k, p.buttons, p.axes), now);
+        const acts = r.step(padActions(k, p.buttons, p.axes), now);
         if (!primed) continue;
-        if (fired.length) {
+        if (acts.length) {
           setKind(k);
           notePadActivity();
         }
-        for (const a of fired) cb.current.onAction(a);
+        for (const a of acts) fire(a, "pad");
       }
       for (const i of reps.keys()) if (!seen.has(i)) reps.delete(i);
       primed = true;
@@ -90,13 +104,13 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
       const a = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
       if (!a || (e.repeat && !MOVES.has(a))) return;
       e.preventDefault();
-      cb.current.onAction(a);
+      fire(a, "key");
     };
     const up = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !escTimer) return;
       clearTimeout(escTimer);
       escTimer = null;
-      if (!escFired) cb.current.onAction("back");
+      if (!escFired) fire("back", "key");
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);

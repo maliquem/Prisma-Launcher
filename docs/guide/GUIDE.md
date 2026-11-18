@@ -347,6 +347,8 @@ When you open a game, you see **Play**, **Details**, the **Game options** (with 
 
 Xbox, PlayStation, and Nintendo controllers are recognized by their brand. Other controllers use the Xbox layout.
 
+With Prisma open, the controller uses the **Base** profile while full screen is open: it reaches the launcher only as a controller, without acting as keyboard and mouse, and each button counts once. When you leave full screen or close the launcher, the controller goes back to its previous profile. A controller with its own profile in Prisma's Controllers keeps that profile.
+
 The controller only responds when the launcher window is in focus. On Xbox controllers, Windows opens Game Bar with the Guide button: to let the launcher have it alone, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.
 
 ### Menu

@@ -132,6 +132,9 @@ export const prismaSet = (gameId: number, change: PrismaSet) =>
   invoke<PrismaSetReply>("prisma_set", { gameId, change });
 export const prismaExeCandidates = (gameId: number) =>
   invoke<string[]>("prisma_exe_candidates", { gameId });
+/** Tela cheia aberta ou fechada: segura ou devolve o perfil Base do controle no Prisma. */
+export const prismaPadBase = (on: boolean) => invoke<void>("prisma_pad_base", { on });
+
 export const prismaSetExe = (gameId: number, exe: string) =>
   invoke<void>("prisma_set_exe", { gameId, exe });
 export const prismaLearnMore = () => invoke<void>("prisma_learn_more");

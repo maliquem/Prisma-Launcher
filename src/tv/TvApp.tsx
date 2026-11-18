@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { prismaPadBase } from "../data/api";
 import { useT } from "../data/i18n";
 import { useScreenMode } from "../data/screenMode";
 import { LibraryProvider } from "../desktop/LibraryContext";
@@ -199,8 +200,32 @@ function Tv() {
   );
 }
 
+/** A cada quanto a tela cheia em foco confere o perfil do controle no Prisma. */
+const PAD_BASE_MS = 500;
+
+/**
+ * No Prisma, o launcher usa o perfil Desktop, que manda o controle também como teclado e mouse
+ * (setas, Enter, Esc): a tela cheia contaria cada botão duas vezes. Enquanto ela está aberta, o
+ * controle fica no perfil Base, e o de antes volta ao sair. O Prisma escolhe o perfil de novo a
+ * cada troca de foco ou de tela cheia, por isso o Base é conferido enquanto a janela tem o foco.
+ */
+function usePadBase() {
+  useEffect(() => {
+    const hold = () => {
+      if (document.hasFocus()) void prismaPadBase(true).catch(() => {});
+    };
+    hold();
+    const timer = setInterval(hold, PAD_BASE_MS);
+    return () => {
+      clearInterval(timer);
+      void prismaPadBase(false).catch(() => {});
+    };
+  }, []);
+}
+
 /** Tela cheia para controle: biblioteca compartilhada com o desktop, entrada e foco próprios. */
 export default function TvApp() {
+  usePadBase();
   return (
     <ToastProvider>
       <OverlayBlocked />

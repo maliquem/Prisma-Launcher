@@ -167,7 +167,12 @@ pub struct PrismaBridge {
     timeouts: Timeouts,
     /// pid e exe do jogo aberto pelo launcher, dos sinais de início e fim.
     game: Mutex<Option<(u32, String)>>,
+    /// Perfil do controle de antes da tela cheia, enquanto ela segura o Base.
+    pad_before: Mutex<Option<String>>,
 }
+
+/// Perfil do Prisma sem mapeamento: o controle chega como controle, sem virar teclado e mouse.
+const PAD_BASE: &str = "Base";
 
 impl PrismaBridge {
     /// Sobe a thread da ponte. Ela termina quando a última referência à ponte cai.
@@ -221,6 +226,7 @@ impl PrismaBridge {
             status,
             timeouts,
             game: Mutex::new(None),
+            pad_before: Mutex::new(None),
         })
     }
 
@@ -331,6 +337,38 @@ impl PrismaBridge {
 
     pub fn save_replay(&self) -> Result<(), PrismaError> {
         self.send(cap::SAVE_REPLAY, Request::SaveReplay)
+    }
+
+    /// Tela cheia aberta (`on`): põe o perfil Base e anota o de antes. Chamar de novo repõe o
+    /// Base se o Prisma trocou (ele escolhe o perfil de novo a cada troca de foco ou de tela
+    /// cheia). Fechada: devolve o perfil de antes. A troca do Prisma só vale até o foco mudar
+    /// de programa, então o launcher fechado no meio não deixa o Base preso.
+    pub fn hold_pad_base(&self, on: bool) -> Result<(), PrismaError> {
+        let mut before = self.pad_before.lock().unwrap_or_else(|e| e.into_inner());
+        if !on {
+            let Some(name) = before.take() else {
+                return Ok(());
+            };
+            return self
+                .ask(cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })
+                .map(drop);
+        }
+        let active = match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles)? {
+            Reply::PadProfiles { active, .. } => active,
+            _ => return Ok(()),
+        };
+        // Vazio: mapeamento desligado, o controle já chega como controle.
+        if active.is_empty() || active == PAD_BASE {
+            return Ok(());
+        }
+        self.ask(
+            cap::CONTROLLERS_MAPPING,
+            Request::SetPadProfile {
+                name: PAD_BASE.into(),
+            },
+        )?;
+        before.get_or_insert(active);
+        Ok(())
     }
 
     /// Manda um pedido que sempre tem resposta e espera por ela; `Reply::Failed` vira erro.
@@ -1123,6 +1161,53 @@ mod tests {
         }));
         b.signal(GameSignal::Stopped { pid: 77 });
         assert!(!b.options(Some(exe)).game_running);
+    }
+
+    #[test]
+    fn full_screen_holds_the_base_pad_profile() {
+        let active = Arc::new(Mutex::new(String::from("Desktop")));
+        let a = active.clone();
+        let (name, rx) = spawn_server(&["controllers.mapping"], move |req| match req {
+            Request::PadProfiles => Some(Reply::PadProfiles {
+                profiles: vec!["Desktop".into(), "Base".into()],
+                active: a.lock().unwrap().clone(),
+                mapping: true,
+                stopped: false,
+            }),
+            Request::SetPadProfile { name } => {
+                *a.lock().unwrap() = name.clone();
+                Some(Reply::Done)
+            }
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let set = |rx: &mpsc::Receiver<Request>| -> Vec<String> {
+            rx.try_iter()
+                .filter_map(|r| match r {
+                    Request::SetPadProfile { name } => Some(name),
+                    _ => None,
+                })
+                .collect()
+        };
+        b.hold_pad_base(true).unwrap();
+        assert_eq!(set(&rx), ["Base"]);
+        // Já no Base: nada a mandar.
+        b.hold_pad_base(true).unwrap();
+        assert!(set(&rx).is_empty());
+        // O Prisma voltou ao Desktop ao ver a tela cheia: o Base volta, e o de antes continua o Desktop.
+        *active.lock().unwrap() = "Desktop".into();
+        b.hold_pad_base(true).unwrap();
+        b.hold_pad_base(false).unwrap();
+        assert_eq!(set(&rx), ["Base", "Desktop"]);
+        // Fechar de novo não manda nada.
+        b.hold_pad_base(false).unwrap();
+        assert!(set(&rx).is_empty());
+        // Mapeamento desligado: nada muda.
+        *active.lock().unwrap() = String::new();
+        b.hold_pad_base(true).unwrap();
+        b.hold_pad_base(false).unwrap();
+        assert!(set(&rx).is_empty());
     }
 
     #[test]

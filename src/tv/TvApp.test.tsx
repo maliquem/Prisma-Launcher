@@ -43,6 +43,7 @@ vi.mock("../data/api", () => ({
   launchGame: vi.fn(async () => {}),
   listTags: vi.fn(async () => []),
   prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
+  prismaPadBase: vi.fn(async () => {}),
 }));
 vi.mock("../data/assets", () => ({ assetUrl: () => undefined }));
 
@@ -66,6 +67,22 @@ beforeEach(() => {
     const top = g ? 500 : 100;
     return { left: x, top, right: x + 200, bottom: top + 300, width: 200, height: 300, x, y: top, toJSON() {} } as DOMRect;
   });
+});
+
+test("o controle fica no perfil Base do Prisma enquanto a tela cheia está aberta", async () => {
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const pad = vi.mocked(api.prismaPadBase);
+  pad.mockClear();
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { unmount } = render(
+    <QueryClientProvider client={qc}>
+      <TvApp />
+    </QueryClientProvider>,
+  );
+  expect(pad).toHaveBeenLastCalledWith(true);
+  unmount();
+  expect(pad).toHaveBeenLastCalledWith(false);
+  focus.mockRestore();
 });
 
 test("X abre a página e B devolve o foco ao cartão que a abriu", async () => {

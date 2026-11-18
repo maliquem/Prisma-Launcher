@@ -42,6 +42,7 @@ vi.mock("../../data/api", () => ({
   launchGame: vi.fn(async () => {}),
   quitLauncher: vi.fn(async () => {}),
   prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
+  prismaPadBase: vi.fn(async () => {}),
 }));
 vi.mock("../../data/assets", () => ({ assetUrl: () => undefined }));
 

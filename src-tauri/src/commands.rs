@@ -621,6 +621,17 @@ pub async fn prisma_set(
     )
 }
 
+/// Tela cheia aberta ou fechada: segura ou devolve o perfil Base do controle no Prisma.
+#[tauri::command]
+pub async fn prisma_pad_base(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_pad_base(on))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
 /// Exes que podem ser o do jogo (lê a pasta de instalação).
 #[tauri::command]
 pub async fn prisma_exe_candidates(

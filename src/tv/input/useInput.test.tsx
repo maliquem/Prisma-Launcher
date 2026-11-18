@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Action } from "./pad";
-import { InputProvider, usePadKind } from "./useInput";
+import { DUP_MS, InputProvider, usePadKind } from "./useInput";
 
 let sony: { index: number; id: string; buttons: boolean[]; axes: number[] }[] = [];
 vi.mock("../../data/sonyPads", () => ({ sonyPads: () => sony, watchSonyPads: () => () => {} }));
@@ -55,6 +55,25 @@ describe("entrada", () => {
     frames(3);
     expect(onAction.mock.calls).toEqual([["confirm"]]);
     expect(screen.getByTestId("kind").textContent).toBe("ps");
+  });
+
+  test("controle que também chega como teclado conta uma vez", () => {
+    const { onAction } = mount();
+    const enter = () => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })));
+    // Teclado antes do quadro do controle, e o contrário.
+    enter();
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(2);
+    pads = [pad(0, "Xbox (Vendor: 045e)")];
+    act(() => vi.advanceTimersByTime(DUP_MS));
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(1);
+    enter();
+    expect(onAction.mock.calls).toEqual([["confirm"], ["confirm"]]);
+    // Passado o intervalo, o teclado volta a valer.
+    act(() => vi.advanceTimersByTime(DUP_MS));
+    enter();
+    expect(onAction).toHaveBeenCalledTimes(3);
   });
 
   test("com o DualSense já na Gamepad API, o lido pelo Rust não dispara em dobro", () => {

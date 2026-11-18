@@ -276,6 +276,7 @@ pub fn run() {
             commands::prisma_options,
             commands::prisma_exe_candidates,
             commands::prisma_set_exe,
+            commands::prisma_pad_base,
             commands::prisma_set,
             commands::prisma_learn_more,
             commands::get_achievements,
@@ -336,6 +337,8 @@ pub fn run() {
             {
                 // Saindo: as sessões fechadas aqui não trazem a janela de volta.
                 state.return_mark.clear();
+                // Saindo com a tela cheia aberta: o controle volta ao perfil de antes.
+                let _ = state.core.prisma_pad_base(false);
                 state.core.close_sessions();
                 state.core.flush_db();
             }
