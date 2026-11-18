@@ -44,6 +44,7 @@ function Achievements() {
       <p className="welcome-text">{t("welcome.ach.text")}</p>
       <div className="set-row">
         <Button
+          variant="outline"
           disabled={queued}
           onClick={() => {
             setQueued(true);
@@ -110,7 +111,7 @@ function Prisma() {
         ))}
       </ul>
       <div className="set-row">
-        <Button disabled={busy} onClick={download}>
+        <Button variant="outline" disabled={busy} onClick={download}>
           {busy ? t("welcome.prisma.downloading") : t("welcome.prisma.download")}
         </Button>
       </div>

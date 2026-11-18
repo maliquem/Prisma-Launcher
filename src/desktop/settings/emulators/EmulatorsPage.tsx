@@ -470,7 +470,7 @@ function EmulatorsTab({ canLeave, dirtyRef }: { canLeave(): Promise<boolean>; di
     <div className="emu-layout">
       <aside className="emu-side">
         <div className="set-row">
-          <Button className="edit-btn edit-primary" onClick={() => void add()}>
+          <Button variant="outline" className="edit-btn" onClick={() => void add()}>
             {t("emu.add")}
           </Button>
           <Button
@@ -735,7 +735,7 @@ function FoldersTab() {
   return (
     <div className="emu-tab">
       <div className="set-row">
-        <Button className="edit-btn edit-primary" onClick={() => void add()}>
+        <Button variant="outline" className="edit-btn" onClick={() => void add()}>
           {t("emu.addFolder")}
         </Button>
         <Button

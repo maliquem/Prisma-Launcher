@@ -15,7 +15,7 @@ Formato das regras: **regra** — porquê. *(fonte)*
 
 ### 1.1 Consistência visual
 
-1. **Cor só por token** (`--bg`, `--surface`, `--surface-2`, `--line`, `--text`, `--text-2`, `--text-dim`,
+1. **Cor só por token** (`--bg`, `--surface`, `--surface-2`, `--line`, `--line-field`, `--text`, `--text-2`, `--text-dim`,
    `--primary`, `--secondary`, `--tertiary` e os `--on-*`). Nada de hex/rgb no CSS de tela. — As cores vêm de
    `resolveTheme` (paleta, cor personalizada, cor do jogo, tema claro); valor fixo não acompanha. *(Fluent 2, design
    tokens: https://fluent2.microsoft.design/design-tokens)*
@@ -28,7 +28,9 @@ Formato das regras: **regra** — porquê. *(fonte)*
    painéis, diálogos, menus, textarea), `--radius-xs` 3px (miniaturas), `50%` só em fotinhas e bolinhas. —
    Poucos raios dão a cara "editorial"; 16px em tudo é visual de template. *(spec Plano 5 §3 e §4)*
 5. **Sem sombra e sem vidro.** Separar por linha de 1px em `--line`. Exceções: diálogos, menus suspensos e toasts
-   (uma sombra discreta) e o overlay (vidro sobre o jogo, já aprovado). — Direção C. *(spec Plano 5 §4)*
+   (uma sombra discreta) e o overlay (vidro sobre o jogo, já aprovado). Borda de campo, busca, chip e segmentado
+   usa `--line-field` (3:1 contra o fundo); `--line` fica para divisórias. — Direção C. *(spec Plano 5 §4;
+   WCAG 1.4.11)*
 6. **Espaçamento na escala de 4px:** 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 64, 96. Fora disso, comentar o porquê. —
    Ritmo igual entre telas; evita o "13px aqui, 14px ali". *(prática comum; sem fonte primária)*
 7. **Tipografia em papéis:**
@@ -37,7 +39,9 @@ Formato das regras: **regra** — porquê. *(fonte)*
    - Geist (`--font-sans`) no corpo: 14px corpo/botão, 13px secundário e botão pequeno, 12px rótulo (`.label`).
      Geist 600 em títulos de diálogo.
    - JetBrains Mono (`--font-mono`) só em rótulo de seção (11px, caixa alta, `letter-spacing: 0.12em`), atalhos e
-     leituras pequenas (classe `.mono`).
+     leituras pequenas (classe `.mono`). Texto técnico que a pessoa digita ou confere (caminho, argumentos,
+     variáveis, scripts) fica em mono sem caixa alta, como foi escrito.
+   - Piso de 12px: abaixo disso só o rótulo de seção mono de 11px.
    — Três famílias com papel fixo mantêm a hierarquia; nome de jogo nunca em caixa alta. *(spec Plano 5 §4)*
 8. **Ícones de `src/ui/icons.tsx`** (desktop), `src/social/icons.tsx` (social) e `src/tv/glyphs` (botões do
    controle, Kenney CC0). Nada de emoji ou caractere como ícone (✕ ✓ ✎ +); traço `currentColor`, 16/18/20px. — Um
@@ -198,8 +202,9 @@ Todo componente que mostra dados tem os cinco estados desenhados: **carregando, 
 ### 1.8 Acessibilidade (WCAG 2.2 AA)
 
 1. **Contraste:** texto ≥ 4,5:1 (texto grande ≥ 3:1); ícone, borda de campo e anel de foco ≥ 3:1 contra o fundo. A
-   paleta já passa por `ensureContrast` (3:1); texto sobre a primária usa `--on-primary`. `--text-dim` só em texto
-   secundário, nunca em informação essencial pequena. — *(WCAG 1.4.3, 1.4.11)*
+   paleta já passa por `ensureContrast` (3:1); texto sobre a primária usa `--on-primary`. `--text-dim` sai do tema
+   com 4,5:1 sobre `--surface-2` e `--line-field` com 3:1 sobre `--bg` (teste em `theme.test.tsx`); ainda assim
+   `--text-dim` só em texto secundário, nunca em informação essencial pequena. — *(WCAG 1.4.3, 1.4.11)*
 2. **Nome acessível em todo controle:** botão de ícone com `aria-label` (o `Button` avisa no dev), imagem com `alt`
    (decorativa: `alt=""`), campo com `<label>`. — Leitor de tela lê "botão" sem nome. *(WCAG 4.1.2)*
 3. **HTML semântico primeiro:** `<button>` para ação, `<a>` para ir a outro lugar, `<ul>/<li>` para listas, `<h1>`–
@@ -214,7 +219,8 @@ Todo componente que mostra dados tem os cinco estados desenhados: **carregando, 
 8. **Texto ampliável:** com zoom de 200% e espaçamento de texto aumentado nada some nem sobrepõe; nada de altura fixa
    em caixa de texto. — *(WCAG 1.4.4, 1.4.12: https://w3c.github.io/wcag/understanding/text-spacing)*
 9. **Tempo:** nada some antes de a pessoa ler sem um jeito de reabrir (toast de erro fica; o histórico de avisos
-   existe). — *(WCAG 2.2.1)*
+   existe). Conteúdo que troca sozinho (o destaque "continuar jogando") tem botão de pausar e para no hover e no
+   foco. — *(WCAG 2.2.1, 2.2.2)*
 10. **Movimento:** ver 1.6.7; nada pisca mais de 3 vezes por segundo. — *(WCAG 2.3.1)*
 
 ### 1.9 Textos em PT e EN
@@ -392,7 +398,10 @@ Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O 
   da janela e das Configurações (#7); `HelpPopover` e `MetadataDownload` recebem o foco (#9); ✓/✎/+ da Biblioteca,
   ✕ do visualizador de capturas, setas da TV e dos emuladores, "▶ JOGAR" e "← VOLTAR" viraram ícones (#10);
   `--surface` sobre a primária virou `--on-primary`; erros do Social na cor de erro; escalonamento no teto
-  `STAGGER_MAX`; troca de aba da edição sem desfoque.
+  `STAGGER_MAX`; troca de aba da edição sem desfoque. Com aprovação: `--text-dim` a 4,5:1 e `--line-field` a 3:1
+  nos campos; mono sem caixa alta em texto técnico; um `solid` por área nas Configurações (as seções usam
+  `outline`, o editor de emulador e o fim da Boas-vindas ficam com o `solid`); pausa e pontos de 24px no destaque;
+  piso de 12px na tela do jogo e na edição.
 - **Ainda pendente:** `.pill` do Social e os seis "botões que reagem ao A" da TV como componentes próprios
   (#8); `<button>` à mão no `PrismaBar` e `Row` sem `htmlFor`; campos de Chaves, relay, microfone e scripts fora de
   `.field`; ✕ em `DialogFrame.tsx`, `StatusBar.tsx` e `tabs/Actions.tsx` (com ↑↓), ●/○ da barra de status, ⇧ do
@@ -400,9 +409,6 @@ Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O 
   `grid-template-rows` do Social (vem do mock aprovado, fica como exceção); altura animada do cartão de perfil de
   emulador; download do Prisma sem Cancelar; perfil de Amigos sem "Salvo"; amigos sem `<ul>/<li>` e janela sem `h1`;
   `"ease-out"`/`"ease-in"` soltos na abertura aprovada (`LogoMotion.tsx`).
-- **Espera decisão (muda o visual aprovado):** contraste de `--text-dim`, `.mono` em caixa alta, borda de campo a
-  3:1, um `solid` por área nas Configurações, pausa e pontos maiores no destaque "continuar jogando", piso de fonte
-  (9–11px).
 
 1. **Sem escala de espaçamento e tipografia em token.** ~500 paddings/margins/gaps e ~200 `font-size` em px soltos
    nos 16 CSS (ex.: `social.css:533` `font: 500 11px`).

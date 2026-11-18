@@ -114,7 +114,7 @@ body,
 .search-bg {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-field);
   border-radius: var(--radius-pill);
   background: var(--bg);
   transition: var(--tx-color);
@@ -269,7 +269,7 @@ body,
 .chip {
   height: 30px;
   padding: 0 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-field);
   border-radius: var(--radius-pill);
   background: none;
   font: 500 13px/1 var(--font-sans);
@@ -529,7 +529,7 @@ body,
   width: min(640px, 100%);
   height: 52px;
   padding: 0 24px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-field);
   border-radius: var(--radius-pill);
   background: var(--bg);
   color: var(--text);

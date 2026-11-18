@@ -20,6 +20,7 @@ export default function CapturesFolder() {
       </p>
       <div className="set-row">
         <Button
+          variant="outline"
           className="edit-btn"
           onClick={async () => {
             const picked = await api.pickFolder();
@@ -29,7 +30,7 @@ export default function CapturesFolder() {
           {t("settings.capturesFolderPick")}
         </Button>
         {dir && (
-          <Button className="edit-btn" onClick={() => save(EXTRA_CAPTURES_KEY, "", dir)}>
+          <Button variant="ghost" className="edit-btn" onClick={() => save(EXTRA_CAPTURES_KEY, "", dir)}>
             {t("settings.capturesFolderClear")}
           </Button>
         )}

@@ -111,7 +111,7 @@ export default function SocialSettings() {
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && saveRelay()}
             />
-            <Button className="edit-btn edit-primary" disabled={!url.trim()} onClick={saveRelay}>
+            <Button variant="outline" className="edit-btn" disabled={!url.trim()} onClick={saveRelay}>
               {t("common.save")}
             </Button>
           </div>

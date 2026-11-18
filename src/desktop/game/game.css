@@ -154,7 +154,7 @@
 }
 .list-hours {
   flex: none;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
@@ -241,7 +241,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   color: var(--text-2);
 }
@@ -368,7 +368,7 @@
 }
 .prisma-bar-title {
   margin-right: 6px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   color: var(--secondary);
 }
@@ -466,7 +466,7 @@
   gap: 16px;
 }
 .pmenu-label {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -564,7 +564,7 @@
   border-left: 1px solid var(--line);
 }
 .stat-label {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   color: var(--text-dim);
 }
@@ -671,7 +671,7 @@
   font-size: 12px;
 }
 .data-row dt {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--text-dim);
 }
@@ -696,12 +696,12 @@
 }
 .data-tag {
   padding: 2px 6px;
-  font-size: 10px;
+  font-size: 12px;
   background: var(--surface-2);
 }
 .data-folder {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
@@ -740,7 +740,7 @@
 }
 .dialog-note {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .dialog-error {
@@ -756,7 +756,7 @@
   border-bottom: 1px solid var(--line);
 }
 .invite-label {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .invite-value {
@@ -767,7 +767,7 @@
 }
 .invite-copy {
   padding: 6px 10px;
-  font-size: 10px;
+  font-size: 12px;
   background: var(--surface-2);
   color: var(--text);
 }
@@ -787,13 +787,13 @@
   flex: 1;
 }
 .ach-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .ach-all {
   margin-left: auto;
   padding: 2px 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--primary);
   background: none;
   border: 0;
@@ -850,7 +850,7 @@
   color: var(--text-dim);
 }
 .ach-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .ach-filters {
@@ -860,7 +860,7 @@
 .ach-filter {
   min-height: 24px;
   padding: 3px 8px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
   background: none;
   border: 1px solid var(--line);
@@ -925,7 +925,7 @@
   position: absolute;
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--text);
   background: color-mix(in srgb, var(--bg) 75%, transparent);
 }
@@ -958,7 +958,7 @@
   padding: 10px 16px;
 }
 .viewer-info {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .viewer-actions {
@@ -969,7 +969,7 @@
 .viewer-nav {
   position: relative;
   padding: 6px 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--line);

@@ -30,7 +30,7 @@
 .ge-tab {
   position: relative;
   padding: 8px 12px 10px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -98,7 +98,7 @@
   gap: 8px;
 }
 .ge-label > label {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .ge-label .edit-link {
@@ -216,7 +216,7 @@ textarea.desc-area {
 
 /* Campos só de leitura e tempo em h/min/s (Avançado, Instalação). */
 span.ge-label {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .ge-readonly {
@@ -231,7 +231,7 @@ span.ge-label {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .ge-unit input {
@@ -258,7 +258,7 @@ span.ge-label {
   min-width: 0;
 }
 .ge-art .ge-label > span {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .ge-art-preview {
@@ -275,7 +275,7 @@ span.ge-label {
   object-fit: contain;
 }
 .ge-res {
-  font-size: 11px;
+  font-size: 12px;
   margin: 0;
 }
 .ge-res-low {
@@ -300,7 +300,7 @@ span.ge-label {
   border-radius: var(--radius-sm);
   background: none;
   cursor: pointer;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .ge-art-pick:hover,
@@ -353,7 +353,7 @@ span.ge-label {
 }
 .ge-sub {
   margin: 8px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-2);
 }
 .ge-card {
@@ -383,7 +383,7 @@ span.ge-label {
   gap: 8px;
 }
 .ge-warn {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--tertiary);
 }
 .ge-code {
@@ -399,7 +399,7 @@ span.ge-label {
 }
 .ge-script-out p {
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--tertiary);
 }
 .ge-script-out p[data-ok] {
@@ -409,7 +409,7 @@ span.ge-label {
   margin: 0;
   max-height: 180px;
   overflow: auto;
-  font-size: 11px;
+  font-size: 12px;
   white-space: pre-wrap;
 }
 .ge-help {
@@ -424,7 +424,7 @@ span.ge-label {
 }
 .ge-help-title {
   margin: 0;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
@@ -441,7 +441,7 @@ span.ge-label {
 }
 .ge-meta-table th {
   text-align: left;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
   padding: 4px 6px;
 }

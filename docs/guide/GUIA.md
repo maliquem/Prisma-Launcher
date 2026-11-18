@@ -91,7 +91,7 @@ A biblioteca é a tela principal. Ela mostra todos os jogos, com os filtros e a 
 
 O seletor **Grade**/**Detalhe** na barra de cima alterna entre dois jeitos de ver os jogos. Você também escolhe o modo em Configurações > Biblioteca.
 
-- **Grade**: capas em cartões. Quando há jogos jogados recentemente, a faixa **CONTINUAR JOGANDO** fica no alto. Cada cartão mostra se o jogo está **INSTALADO** ou **NÃO INSTALADO**, e tem **JOGAR** e **Detalhes**. O tamanho das capas muda no controle **Tamanho das capas**.
+- **Grade**: capas em cartões. Quando há jogos jogados recentemente, a faixa **CONTINUAR JOGANDO** fica no alto e passa sozinha pelos últimos jogos; o botão de pausa ao lado dos pontinhos para a troca. Cada cartão mostra se o jogo está **INSTALADO** ou **NÃO INSTALADO**, e tem **JOGAR** e **Detalhes**. O tamanho das capas muda no controle **Tamanho das capas**.
 - **Detalhe**: uma lista à esquerda, com os grupos **INSTALADOS** e **NÃO INSTALADOS**, e os detalhes do jogo selecionado à direita. A largura da lista pode ser ajustada.
 
 Um jogo que não está instalado não abre: o botão **JOGAR** fica desativado. Se o jogo tiver mais de uma forma de abrir, como uma ação da loja, o botão mostra um menu para você escolher.

@@ -118,7 +118,8 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
           onKeyDown={(e) => e.key === "Enter" && onSave()}
         />
         <Button
-          className="edit-btn edit-primary"
+          variant="outline"
+          className="edit-btn"
           disabled={value.trim() === "" || busy}
           aria-label={`${t("settings.key.save")}: ${label}`}
           onClick={onSave}

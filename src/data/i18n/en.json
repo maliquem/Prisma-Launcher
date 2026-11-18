@@ -1119,5 +1119,7 @@
   "overlay.tagLegend": "NOW: applies while the game is running. ON LAUNCH: applies the next time the game starts.",
   "overlay.fpsMax": "Max FPS",
   "overlay.optimize": "Optimize on launch",
-  "overlay.padProfile": "Controller profile"
+  "overlay.padProfile": "Controller profile",
+  "grid.pauseRotation": "Pause the highlight",
+  "grid.resumeRotation": "Resume the highlight"
 }

@@ -125,7 +125,7 @@
 .seg {
   display: inline-flex;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-field);
   border-radius: var(--radius-pill);
 }
 .seg-item {

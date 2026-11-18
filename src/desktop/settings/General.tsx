@@ -180,7 +180,7 @@ export default function General() {
 
       <div className="set-field">
         <div className="set-row">
-          <Button className="edit-btn" onClick={() => save(WELCOME_DONE_KEY, "false", "true")}>
+          <Button className="edit-btn" variant="outline" onClick={() => save(WELCOME_DONE_KEY, "false", "true")}>
             {t("settings.openWelcome")}
           </Button>
           <Button className="edit-btn" variant="outline" onClick={() => void api.openExternal(guideUrl())}>

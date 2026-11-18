@@ -1119,5 +1119,7 @@
   "overlay.tagLegend": "AGORA: vale com o jogo aberto. AO ABRIR: vale na próxima vez que o jogo abrir.",
   "overlay.fpsMax": "FPS máximo",
   "overlay.optimize": "Otimizar ao abrir",
-  "overlay.padProfile": "Perfil do controle"
+  "overlay.padProfile": "Perfil do controle",
+  "grid.pauseRotation": "Pausar o destaque",
+  "grid.resumeRotation": "Continuar o destaque"
 }

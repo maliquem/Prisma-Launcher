@@ -54,7 +54,8 @@ export default function Library() {
       <div className="set-field">
         <div className="set-row">
           <Button
-            className="edit-btn edit-primary"
+            variant="outline"
+            className="edit-btn"
             aria-disabled={refreshing}
             onClick={onRefresh}
           >

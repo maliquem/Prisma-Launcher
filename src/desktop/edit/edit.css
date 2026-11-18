@@ -25,7 +25,7 @@
 .edit-field > label,
 .edit-field > legend {
   padding: 0;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .edit-dialog .dialog-note {
@@ -99,7 +99,7 @@
   flex: 1;
 }
 .edit-count {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .edit-row-actions {
@@ -111,7 +111,7 @@
   align-self: flex-start;
   min-height: 24px;
   padding: 2px 0;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--primary);
   background: none;
   border: 0;
@@ -137,7 +137,7 @@
 .confirm-meta {
   flex: none;
   padding: 9px 12px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
   color: var(--on-tertiary);
   background: var(--tertiary);
@@ -193,7 +193,7 @@
 .cand-meta {
   display: flex;
   gap: 12px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 .cand-meta span:last-child {
@@ -216,7 +216,7 @@
 .add-path {
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -16,7 +16,7 @@
   font-size: 13px;
   color: var(--text);
   background: var(--surface-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-field);
   border-radius: var(--radius-pill);
   outline: 2px solid transparent;
   outline-offset: 1px;
@@ -104,7 +104,7 @@ textarea.field,
   gap: 6px;
   padding: 4px 6px 4px 12px;
   font-size: 11px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-field);
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   animation: chip-in var(--duration-fast) var(--ease-bounce);

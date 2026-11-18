@@ -35,6 +35,15 @@ describe("resolveTheme", () => {
     for (const k of ROLE_VARS) expect(v[k]).toMatch(/^#[0-9a-f]{6}$/);
   });
 
+  it("texto apagado a 4,5:1 e borda de campo a 3:1, no escuro, no claro e com tom", () => {
+    for (const dark of [true, false])
+      for (const tone of ["neutral", "warm", "cool"]) {
+        const v = resolveTheme({ "ui.neutral_tone": tone }, dark);
+        expect(contrast(v["--text-dim"], v["--surface-2"])).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(v["--line-field"], v["--bg"])).toBeGreaterThanOrEqual(3);
+      }
+  });
+
   it("valores inválidos caem no padrão", () => {
     const padrao = resolveTheme({}, true);
     const ruim = resolveTheme(

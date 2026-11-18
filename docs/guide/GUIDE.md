@@ -91,7 +91,7 @@ The library is the main screen. It shows all your games, with the filters and or
 
 The **Grid**/**Detail** switch in the top bar changes between two ways to see the games. You can also choose the mode in Settings > Library.
 
-- **Grid**: game covers as cards. When you have recently played games, the **CONTINUE PLAYING** row appears at the top. Each card shows whether the game is **INSTALLED** or **NOT INSTALLED**, and has **PLAY** and **Details**. You change the size of the covers with the **Cover size** control.
+- **Grid**: game covers as cards. When you have recently played games, the **CONTINUE PLAYING** row appears at the top and cycles through your latest games; the pause button next to the dots stops it. Each card shows whether the game is **INSTALLED** or **NOT INSTALLED**, and has **PLAY** and **Details**. You change the size of the covers with the **Cover size** control.
 - **Detail**: a list on the left, with the groups **INSTALLED** and **NOT INSTALLED**. The details of the selected game are on the right. You can adjust the width of the list.
 
 A game that is not installed does not open. The **PLAY** button is disabled. If the game has more than one way to open, such as a store action, the button shows a menu so you can choose.

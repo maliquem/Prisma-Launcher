@@ -8,7 +8,8 @@
   --line: #1c2733;
   --text: #e6eaf0;
   --text-2: #aeb8c5;
-  --text-dim: #748194;
+  --text-dim: #7a8799;
+  --line-field: #5a626b;
   --primary: #ff5a1f;
   --on-primary: #000000;
   --secondary: #2fb8a6;
@@ -75,7 +76,8 @@
     --line: #d5dbe3;
     --text: #0f1720;
     --text-2: #3d4856;
-    --text-dim: #66717f;
+    --text-dim: #606a77;
+    --line-field: #898d92;
     color-scheme: light;
   }
 }
@@ -134,6 +136,17 @@ body,
   font-family: var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+/* O que a pessoa digita ou confere (argumentos, caminhos, variáveis, scripts) fica como foi escrito. */
+.field.mono,
+textarea.mono,
+.emu-preview,
+.emu-path,
+.emu-path-cell,
+.emu-row-text small,
+.emu-vars .edit-btn {
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

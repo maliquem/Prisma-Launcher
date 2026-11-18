@@ -171,7 +171,10 @@ export function resolveTheme(
     "--line": n(base.line),
     "--text": n(base.text),
     "--text-2": n(base.text2),
-    "--text-dim": n(base.textDim),
+    // Texto apagado com 4,5:1 até sobre --surface-2 (guia 1.8.1); borda de campo e controle com 3:1
+    // contra o fundo (WCAG 1.4.11). --line fica para divisórias.
+    "--text-dim": ensureContrast(n(base.textDim), n(base.surface2), 4.5),
+    "--line-field": ensureContrast(n(base.line), bg, 3),
     ...roleVars(withGamePalette(userRoles(settings), gamePalette), bg),
   };
 }

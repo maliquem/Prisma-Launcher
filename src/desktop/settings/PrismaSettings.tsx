@@ -53,7 +53,8 @@ export default function PrismaSettings() {
           {!s.installed && (
             <div className="set-row">
               <Button
-                className="edit-btn edit-primary"
+                variant="outline"
+                className="edit-btn"
                 onClick={() =>
                   void api
                     .prismaLearnMore()

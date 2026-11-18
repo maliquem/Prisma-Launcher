@@ -10,7 +10,7 @@ import { DUR, EASE_LINEAR, EASE_SMOOTH } from "../../ui/motion";
 import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
 import { AchievementStar } from "../../ui/AchievementStar";
 import { useLaunching } from "./useLaunch";
-import { PlayIcon } from "../../ui/icons";
+import { PauseIcon, PlayIcon } from "../../ui/icons";
 
 /** Tempo de cada jogo no destaque antes de passar para o próximo. */
 export const ROTATE_MS = 8000;
@@ -30,7 +30,10 @@ export default function ContinueStrip({
 }) {
   const t = useT();
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  // Pausa pedida pelo botão (WCAG 2.2.2): fica até a pessoa mandar continuar.
+  const [stopped, setStopped] = useState(false);
+  const paused = hovered || stopped;
   const i = index % games.length;
   const game = games[i];
   const busy = useLaunching(game.id);
@@ -68,11 +71,11 @@ export default function ContinueStrip({
       data-testid="continue-strip"
       aria-roledescription="carousel"
       aria-label={t("grid.continue")}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) setHovered(false);
       }}
     >
       <AnimatePresence initial={false}>
@@ -135,6 +138,17 @@ export default function ContinueStrip({
       </AnimatePresence>
       {games.length > 1 && (
         <div className="continue-dots">
+          {!reduced && (
+            <Button
+              variant="icon"
+              size="sm"
+              className="continue-pause"
+              aria-label={stopped ? t("grid.resumeRotation") : t("grid.pauseRotation")}
+              onClick={() => setStopped(!stopped)}
+            >
+              {stopped ? <PlayIcon /> : <PauseIcon />}
+            </Button>
+          )}
           {games.map((g, n) => (
             <button
               key={g.id}
