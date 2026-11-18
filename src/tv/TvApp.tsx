@@ -80,14 +80,29 @@ function Tv() {
   }, [openReq, openFriends]);
   // O Início fica montado (inerte) sob a página do jogo; ao voltar, o foco volta a quem a abriu.
   const opener = useRef<HTMLElement | null>(null);
+  // Fecha tudo o que está por cima do Início (menu, jogo, edição, telas de linhas).
+  const clearTop = useCallback(() => {
+    opener.current = null;
+    setEditing(false);
+    setOv(null);
+    setGameId(null);
+    setSettings(false);
+    setAch(null);
+    if (friends) setSection(before.current);
+  }, [friends]);
   const open = useCallback(
     (id: number) => {
-      // Aberta da busca: o cartão da busca some; o foco volta ao Início.
+      // Aberta da busca: o cartão da busca some; o foco volta ao Início. Por cima de
+      // Configurações, Conquistas ou Amigos, essas telas fecham para o jogo aparecer.
       opener.current = ov ? null : focus.focused;
       setOv(null);
+      setEditing(false);
+      setSettings(false);
+      setAch(null);
+      if (friends) setSection(before.current);
       setGameId(id);
     },
-    [focus, ov],
+    [focus, ov, friends],
   );
   const back = useCallback(() => {
     setEditing(false);
@@ -104,13 +119,21 @@ function Tv() {
   // Ordem (ledger): handler do elemento em foco, depois direções no foco, depois a tela do topo.
   const onAction = useCallback(
     (a: Action) => {
+      // Edição ainda sem foco dentro dela: B não pode cair na página do jogo atrás e fechar as duas.
+      if (a === "back" && editing && !ov && !document.querySelector("[data-tv-edit]")?.contains(focus.focused)) {
+        setEditing(false);
+        return;
+      }
       if (focus.act(a)) return;
       if (DIRS.has(a)) {
         if (!focus.move(a as "up" | "down" | "left" | "right")) bump(focus.focused);
-      } else if (a === "menu" && !ov) setOv("menu");
+      } else if (a === "back" && !ov && (editing || gameId !== null)) {
+        // A tela ainda carrega (ou falhou) e não tem foco: B sai mesmo assim (guia 1.7.6).
+        back();
+      } else if (a === "menu" && !ov && !document.querySelector(".tv-kb")) setOv("menu");
       else if (a === "filters" && !ov && gameId === null && !settings && !friends && !ach) setOv("filters");
     },
-    [focus, ov, gameId, settings, friends, ach],
+    [focus, ov, gameId, settings, friends, ach, editing, back],
   );
 
   return (
@@ -151,31 +174,20 @@ function Tv() {
           <Menu
             onClose={closeOv}
             onSearch={() => setOv("search")}
+            onLibrary={() => {
+              clearTop();
+              setSection("library");
+            }}
             onSettings={() => {
-              opener.current = null;
-              setEditing(false);
-              setOv(null);
-              setGameId(null);
-              setAch(null);
-              if (friends) setSection(before.current);
+              clearTop();
               setSettings(true);
             }}
             onFriends={() => {
-              opener.current = null;
-              setEditing(false);
-              setOv(null);
-              setGameId(null);
-              setSettings(false);
-              setAch(null);
+              clearTop();
               openFriends(null);
             }}
             onAchievements={() => {
-              opener.current = null;
-              setEditing(false);
-              setOv(null);
-              setGameId(null);
-              setSettings(false);
-              if (friends) setSection(before.current);
+              clearTop();
               setAch({ start: null });
             }}
             onExit={() => void exit()}

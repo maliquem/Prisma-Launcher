@@ -1076,5 +1076,9 @@
   "emu.removeFolderTitle": "Remover esta pasta de ROMs?",
   "emu.removeFolderBody": "{path} deixa de ser varrida e os jogos dela passam a não instalados.",
   "settings.key.removeTitle": "Remover a chave do {name}?",
-  "settings.key.removeBody": "A chave sai do cofre do Windows. Para usar de novo, cole outra vez."
+  "settings.key.removeBody": "A chave sai do cofre do Windows. Para usar de novo, cole outra vez.",
+  "tv.open": "Abrir",
+  "tv.kb.type": "Digitar",
+  "tv.kb.erase": "Apagar",
+  "social.tv.scroll": "Rolar conversa"
 }

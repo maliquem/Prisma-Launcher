@@ -132,8 +132,10 @@ export function Achievements({ startGame, onBack }: { startGame: number | null; 
 
 function Hints({ game, switchable }: { game: boolean; switchable: boolean }) {
   const t = useT();
+  const secret = useFocus().focused?.dataset.secret !== undefined;
   const items: [HintAction, string][] = game
     ? [
+        ...(secret ? [["confirm", t("achievements.reveal")] as [HintAction, string]] : []),
         ["lbrb", t("tv.ach.filter")],
         ...(switchable ? [["ltrt", t("tv.ach.switch")] as [HintAction, string]] : []),
         ["details", t("tv.ach.sort")],
@@ -327,6 +329,7 @@ function Tile({ a, i, secret, onReveal }: { a: AchievementView; i: number; secre
     <Press
       className={`tv-at${a.unlockedAt === null ? " is-locked" : ""}${isRare(a) ? " is-rare" : ""}`}
       data-api={a.apiName}
+      data-secret={secret ? "" : undefined}
       onPress={() => secret && onReveal()}
     >
       <span className="tv-bd" style={{ "--i": Math.min(i, 16) } as React.CSSProperties}>

@@ -25,22 +25,34 @@ const META_KEY: Record<MetadataState, string> = {
 function Btn({
   className,
   label,
+  inert,
   onPress,
   children,
 }: {
   className: string;
   label?: string;
+  /** Só para olhar: o foco passa, A não faz nada e a barra não mostra A. */
+  inert?: boolean;
   onPress(): void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
+    if (a !== "confirm" || inert) return false;
     onPress();
     return true;
   });
   return (
-    <button ref={ref} type="button" tabIndex={-1} className={className} aria-label={label} data-f onClick={onPress}>
+    <button
+      ref={ref}
+      type="button"
+      tabIndex={-1}
+      className={className}
+      aria-label={label}
+      data-f
+      data-inert={inert ? "" : undefined}
+      onClick={inert ? undefined : onPress}
+    >
       {children}
     </button>
   );
@@ -224,7 +236,12 @@ export function GamePage({
           {ach && ach.total > 0 ? (
             <div className="tv-strip" data-sx data-pad="96">
               {ach.items.map((a) => (
-                <div key={a.apiName} className={`tv-ach${a.unlockedAt ? " got" : ""}`} data-f>
+                <Btn
+                  key={a.apiName}
+                  className={`tv-ach${a.unlockedAt ? " got" : ""}`}
+                  inert={!onAchievements}
+                  onPress={() => onAchievements?.(g.id)}
+                >
                   <span className="tv-bd">
                     {assetUrl(a.unlockedAt ? a.iconPath : a.iconLockedPath) && (
                       <img src={assetUrl(a.unlockedAt ? a.iconPath : a.iconLockedPath)} alt="" />
@@ -235,7 +252,7 @@ export function GamePage({
                     <small>{a.hidden && !a.unlockedAt ? "" : a.description}</small>
                   </span>
                   {a.rarity !== null && <span className="tv-pc">{Math.round(a.rarity)}%</span>}
-                </div>
+                </Btn>
               ))}
               {onAchievements && (
                 <Btn className="tv-ach tv-ach-all got" onPress={() => onAchievements(g.id)}>
@@ -252,7 +269,8 @@ export function GamePage({
           {caps.length > 0 ? (
             <div className="tv-strip" data-sx data-pad="96">
               {caps.slice(0, 24).map((c, k) => (
-                <div key={c.path ?? c.url ?? k} className="tv-card wide" data-f>
+                // Sem visualizador de capturas na TV: o foco só passeia pela fileira, A não faz nada.
+                <div key={c.path ?? c.url ?? k} className="tv-card wide" data-f data-inert>
                   <div className="tv-cover wide" data-rt>
                     <img src={assetUrl(c.thumbPath ?? c.path)} alt="" />
                   </div>
@@ -305,7 +323,7 @@ export function GamePage({
       </aside>
       <HintBar
         items={[
-          ["confirm", t("tv.select")],
+          ...(focus.focused?.dataset.inert === undefined ? [["confirm", t("tv.select")] as [HintAction, string]] : []),
           ["details", t("tv.game.options")],
           ["filters", t("page.edit")],
           ...(onAchievements && ach && ach.total > 0

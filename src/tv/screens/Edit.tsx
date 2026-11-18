@@ -21,12 +21,13 @@ import { ART_PROVIDERS, TEXT_PROVIDERS } from "../../desktop/edit/launchSpec";
 import { useToast } from "../../ui/Toast";
 import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
-import { Keyboard } from "../ui/Keyboard";
+import { Keyboard, KeyboardHints } from "../ui/Keyboard";
 import { OptionRow } from "../ui/OptionRow";
 import { ActionRow, DesktopOnly, Section, useRowsScreen } from "./Settings";
 
 /** Campo de texto curto: teclado na tela numa camada; OK grava, B desiste. */
 function TextEntry({ label, initial, onDone, onClose }: { label: string; initial: string; onDone(v: string): void; onClose(): void }) {
+  const t = useT();
   const [v, setV] = useState(initial);
   const ref = useRef<HTMLDivElement>(null);
   useLayer(ref, onClose);
@@ -48,6 +49,7 @@ function TextEntry({ label, initial, onDone, onClose }: { label: string; initial
           }}
         />
       </div>
+      <KeyboardHints back={t("common.cancel")} />
     </div>
   );
 }
@@ -94,7 +96,7 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
   const [entry, setEntry] = useState<Entry | null>(null);
   useRowsScreen(root, onBack, !!g && !!ge);
 
-  if (!g || !ge) return <div ref={root} className="tv-screen tv-lines" />;
+  if (!g || !ge) return <div ref={root} className="tv-screen tv-lines" data-tv-edit />;
 
   const onError = (e: unknown) => toast.show(errorText(e), { tone: "error" });
   const over = (key: string, value: string | null) => setOverride.mutate({ id, key, value }, { onError });
@@ -157,7 +159,7 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
   let n = 0;
 
   return (
-    <div ref={root} className="tv-screen tv-lines">
+    <div ref={root} className="tv-screen tv-lines" data-tv-edit>
       <div className="tv-rhead">
         <div className="tv-sub">{t("edit.title")}</div>
         <h1>{g.name}</h1>

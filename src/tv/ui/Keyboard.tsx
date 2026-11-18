@@ -1,15 +1,31 @@
 import { useRef, useState } from "react";
 import { useT } from "../../data/i18n";
 import { useFocusAction } from "../focus/Focus";
+import { HintBar } from "./HintBar";
 
 // Pontuação na última fileira: datas (2000-04-27) e listas separadas por vírgula.
 const KEYS = "abcdefghijklmnopqrstuvwxyz0123456789-,.':&!?/".split("");
 
-function Key({ label, aria, wide, on, onPress }: { label: string; aria?: string; wide?: boolean; on?: boolean; onPress(): void }) {
+function Key({
+  label,
+  aria,
+  wide,
+  on,
+  onPress,
+  onErase,
+}: {
+  label: string;
+  aria?: string;
+  wide?: boolean;
+  on?: boolean;
+  onPress(): void;
+  onErase(): void;
+}) {
   const ref = useRef<HTMLButtonElement>(null);
   useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onPress();
+    if (a === "confirm") onPress();
+    else if (a === "details") onErase();
+    else return false;
     return true;
   });
   return (
@@ -28,7 +44,21 @@ function Key({ label, aria, wide, on, onPress }: { label: string; aria?: string;
   );
 }
 
-/** Teclado na tela para o controle: letras, números, pontuação, espaço, apagar e OK. */
+/** Dicas do teclado na tela: A digita, X apaga, B com o texto de quem abriu (Fechar, Cancelar). */
+export function KeyboardHints({ back }: { back: string }) {
+  const t = useT();
+  return (
+    <HintBar
+      items={[
+        ["confirm", t("tv.kb.type")],
+        ["details", t("tv.kb.erase")],
+        ["back", back],
+      ]}
+    />
+  );
+}
+
+/** Teclado na tela para o controle: letras, números, pontuação, espaço, apagar e OK. X em qualquer tecla apaga. */
 export function Keyboard({
   value,
   onChange,
@@ -47,15 +77,16 @@ export function Keyboard({
     cur.current = v;
     onChange(v);
   };
+  const erase = () => set(cur.current.slice(0, -1));
   return (
     <div className="tv-kb">
       {KEYS.map((k) => (
-        <Key key={k} label={k.toUpperCase()} onPress={() => set(cur.current + (caps ? k.toUpperCase() : k))} />
+        <Key key={k} label={k.toUpperCase()} onPress={() => set(cur.current + (caps ? k.toUpperCase() : k))} onErase={erase} />
       ))}
-      <Key wide label="⇧" aria={t("tv.kb.shift")} on={caps} onPress={() => setCaps((c) => !c)} />
-      <Key wide label={t("tv.kb.space")} onPress={() => set(cur.current + " ")} />
-      <Key wide label={t("tv.kb.backspace")} onPress={() => set(cur.current.slice(0, -1))} />
-      <Key wide label="OK" onPress={() => onDone(cur.current)} />
+      <Key wide label="⇧" aria={t("tv.kb.shift")} on={caps} onPress={() => setCaps((c) => !c)} onErase={erase} />
+      <Key wide label={t("tv.kb.space")} onPress={() => set(cur.current + " ")} onErase={erase} />
+      <Key wide label={t("tv.kb.backspace")} onPress={erase} onErase={erase} />
+      <Key wide label="OK" onPress={() => onDone(cur.current)} onErase={erase} />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useLibrary } from "../../desktop/LibraryContext";
 import { useFocus } from "../focus/Focus";
 import { TvCard } from "../screens/Home";
 import { HintBar } from "../ui/HintBar";
-import { Keyboard } from "../ui/Keyboard";
+import { Keyboard, KeyboardHints } from "../ui/Keyboard";
 import { useLayer } from "./layer";
 
 /** Busca: teclado na tela e cartões que se atualizam ao digitar. Ao fechar, a busca some. */
@@ -47,13 +47,17 @@ export function Search({ onClose, onOpenGame }: { onClose(): void; onOpenGame(id
           </div>
         </div>
       </div>
-      <HintBar
-        items={[
-          ["confirm", t("tv.select")],
-          ["details", t("tv.details")],
-          ["back", t("tv.close")],
-        ]}
-      />
+      {focus.focused?.closest(".tv-kb") ? (
+        <KeyboardHints back={t("tv.close")} />
+      ) : (
+        <HintBar
+          items={[
+            ["confirm", t("tv.play")],
+            ["details", t("tv.details")],
+            ["back", t("tv.close")],
+          ]}
+        />
+      )}
     </div>
   );
 }

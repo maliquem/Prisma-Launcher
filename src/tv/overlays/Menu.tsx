@@ -26,6 +26,7 @@ function Item({ icon, label, i, onPress }: { icon: NavIconName; label: string; i
 export function Menu({
   onClose,
   onSearch,
+  onLibrary,
   onSettings,
   onFriends,
   onAchievements,
@@ -33,6 +34,7 @@ export function Menu({
 }: {
   onClose(): void;
   onSearch(): void;
+  onLibrary(): void;
   onSettings(): void;
   onFriends(): void;
   onAchievements(): void;
@@ -55,7 +57,7 @@ export function Menu({
         </div>
         <ul>
           <Item icon="search" i={0} label={t("tv.menu.search")} onPress={onSearch} />
-          <Item icon="library" i={1} label={t("tv.menu.library")} onPress={onClose} />
+          <Item icon="library" i={1} label={t("tv.menu.library")} onPress={onLibrary} />
           <Item icon="achievements" i={2} label={t("tv.menu.achievements")} onPress={onAchievements} />
           <Item icon="friends" i={3} label={t("tv.menu.friends")} onPress={onFriends} />
           <Item icon="settings" i={4} label={t("tv.menu.settings")} onPress={onSettings} />

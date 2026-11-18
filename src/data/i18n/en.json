@@ -1076,5 +1076,9 @@
   "emu.removeFolderTitle": "Remove this ROM folder?",
   "emu.removeFolderBody": "{path} won't be scanned anymore and its games become not installed.",
   "settings.key.removeTitle": "Remove the {name} key?",
-  "settings.key.removeBody": "The key is removed from the Windows vault. To use it again, paste it again."
+  "settings.key.removeBody": "The key is removed from the Windows vault. To use it again, paste it again.",
+  "tv.open": "Open",
+  "tv.kb.type": "Type",
+  "tv.kb.erase": "Delete",
+  "social.tv.scroll": "Scroll chat"
 }

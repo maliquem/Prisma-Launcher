@@ -411,11 +411,11 @@ html.notice-window, html.notice-window body { background: transparent; }
 /* ---------- tela cheia: tudo maior ---------- */
 .social-tv .msgs { padding: 28px 48px 8px; }
 .social-tv .bub { font-size: 22px; padding: 14px 20px; }
-.social-tv .who { font-size: 18px; }
+.social-tv .who { font-size: 20px; }
 .social-tv .m .gap { width: 52px; }
-.social-tv .ttext { font-size: 18px; }
+.social-tv .ttext { font-size: 20px; }
 .social-tv .tstack .av { margin-left: -12px; border-width: 3px; }
-.social-tv .st { font-size: 14px; height: 18px; }
+.social-tv .st { font-size: 15px; height: 20px; }
 
 /* ---------- Amigos na tela cheia ---------- */
 .tvf { display: grid; grid-template-columns: 420px 1fr; gap: 40px; padding: 96px 96px 120px; background: var(--bg, var(--surface-2)); }
@@ -508,7 +508,7 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 .tvf-voice { display: flex; flex-wrap: wrap; gap: 18px 28px; padding: 18px 32px 0; }
 .tvf-voice .vt { width: 120px; }
 .tvf-voice .vt b { font-size: 18px; }
-.tvf-voice .vt .cn { font-size: 13px; }
+.tvf-voice .vt .cn { font-size: 15px; }
 
 @media (prefers-reduced-motion: reduce) {
   .st[data-s="queued"] svg,

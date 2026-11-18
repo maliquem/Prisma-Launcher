@@ -46,6 +46,7 @@ vi.mock("../data/api", () => ({
 }));
 vi.mock("../data/assets", () => ({ assetUrl: () => undefined }));
 
+import * as api from "../data/api";
 import { setLang } from "../data/i18n";
 import TvApp from "./TvApp";
 
@@ -182,4 +183,40 @@ test("LB do Início abre a aba Amigos e B volta ao Início", async () => {
   await waitFor(() => expect(document.querySelector(".tvf")).toBeNull());
   expect(screen.getByRole("tab", { name: "Início" })).toHaveAttribute("aria-selected", "true");
   await waitFor(() => expect(focused()?.dataset.g).toBeTruthy());
+});
+
+test("B enquanto a página do jogo carrega volta ao Início", async () => {
+  const real = vi.mocked(api.getGame).getMockImplementation()!;
+  // O jogo 2 nunca termina de carregar (nem no herói, nem na página).
+  vi.mocked(api.getGame).mockImplementation((id) => (id === 2 ? new Promise(() => {}) : real(id)));
+  try {
+    mountApp();
+    await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+    key("ArrowRight");
+    key("x");
+    await waitFor(() => expect(document.querySelector(".tv-game")).toBeTruthy());
+    expect(screen.queryByRole("region", { name: "Opções do jogo" })).toBeNull();
+    key("Backspace");
+    await waitFor(() => expect(document.querySelector(".tv-game")).toBeNull());
+    await waitFor(() => expect(focused()?.dataset.g).toBe("2"));
+  } finally {
+    vi.mocked(api.getGame).mockImplementation(real);
+  }
+});
+
+test("buscar por cima das Configurações abre o jogo sem a tela atrás", async () => {
+  mountApp();
+  await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
+  key("m");
+  fireEvent.click(await screen.findByText("Configurações", { selector: ".tv-menu *" }));
+  await waitFor(() => expect(focused()?.closest(".tv-lines")).toBeTruthy());
+  key("m");
+  fireEvent.click(await screen.findByText("Buscar", { selector: ".tv-menu *" }));
+  fireEvent.click(await screen.findByRole("button", { name: "B" }));
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(focused()?.closest(".tv-res")).toBeTruthy());
+  key("x");
+  await screen.findByRole("region", { name: "Opções do jogo" });
+  expect(document.querySelector(".tv-lines")).toBeNull();
+  expect(document.querySelector(".tv-search")).toBeNull();
 });

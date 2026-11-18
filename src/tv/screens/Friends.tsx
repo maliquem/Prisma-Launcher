@@ -28,7 +28,7 @@ import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
-import { Keyboard } from "../ui/Keyboard";
+import { Keyboard, KeyboardHints } from "../ui/Keyboard";
 
 /** Respostas de um toque, na ordem do mockup. */
 export const QUICK = ["go", "in", "five", "gg", "brb"] as const;
@@ -85,6 +85,7 @@ function KbLayer({
   onDone(v: string): void;
   onClose(): void;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [v, setV] = useState(initial);
   useLayer(ref, onClose);
@@ -99,6 +100,7 @@ function KbLayer({
         </div>
         <Keyboard value={v} onChange={setV} onDone={(x) => onDone(x)} />
       </div>
+      <KeyboardHints back={t("common.cancel")} />
     </div>
   );
 }
@@ -209,6 +211,11 @@ export function Friends({
     if (kb) return false;
     if (a === "filters" && (!on || cur || adding)) setKb("text");
     else if ((a === "prev" || a === "next") && onSection) onSection(a === "next" ? 1 : -1);
+    else if ((a === "prevGame" || a === "nextGame") && cur) {
+      // LT/RT rolam o histórico: as mensagens não são focáveis.
+      const box = root.current?.querySelector<HTMLElement>(".msgs");
+      box?.scrollBy({ top: (a === "nextGame" ? 1 : -1) * box.clientHeight * 0.6, behavior: "smooth" });
+    }
     else if (a === "details" && on && curId) {
       setErr("");
       void toggleVoice(curId).catch((e) => setErr(errorText(e)));
@@ -355,12 +362,14 @@ export function Friends({
     );
   }
 
+  const onReq = !!root.current?.contains(focus.focused) && !!focus.focused?.classList.contains("req");
+
   return (
     <div ref={root} className="tv-screen tvf social-tv">
       <aside className="tvf-side">
         <h1 className="tv-lbl">{t("nav.friends")}</h1>
         {on && (
-          <ul>
+          <ul data-sy data-pad="40">
             <Pressable as="li" className={profile ? "sel me" : "me"} label={t("social.profile.edit")} onPress={() => setMode("profile")}>
               <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={44} presence={myDot(myStatus)} />
               <span>
@@ -382,8 +391,8 @@ export function Friends({
                 as="li"
                 key={`r-${f.nodeId}`}
                 className="req"
-                onPress={() => void socialAnswer(f.nodeId, true).then(refresh, () => {})}
-                onAlt={() => void socialAnswer(f.nodeId, false).then(refresh, () => {})}
+                onPress={() => void socialAnswer(f.nodeId, true).then(refresh, fail)}
+                onAlt={() => void socialAnswer(f.nodeId, false).then(refresh, fail)}
               >
                 <Avatar id={f.nodeId} name={f.name} size={44} />
                 <span>
@@ -397,14 +406,13 @@ export function Friends({
                 as="li"
                 key={`g-${g.conv}`}
                 className="req"
-                onPress={() => {
-                  dropGroupInvite(g.conv);
-                  void socialAnswerGroup(g.conv, true).then(refresh, () => {});
-                }}
-                onAlt={() => {
-                  dropGroupInvite(g.conv);
-                  void socialAnswerGroup(g.conv, false).catch(() => {});
-                }}
+                onPress={() =>
+                  void socialAnswerGroup(g.conv, true).then(() => {
+                    dropGroupInvite(g.conv);
+                    refresh();
+                  }, fail)
+                }
+                onAlt={() => void socialAnswerGroup(g.conv, false).then(() => dropGroupInvite(g.conv), fail)}
               >
                 <Avatar id={g.conv} name={g.name} size={44} />
                 <span>
@@ -440,15 +448,25 @@ export function Friends({
         {err && <p className="err-line">{err}</p>}
       </section>
       <HintBar
-        items={[
+        items={onReq ? [
+          ["confirm", t("social.req.accept")],
+          ["details", t("social.req.decline")],
+          ["lbrb", t("tv.sections")],
+          ["back", t("tv.back")],
+        ] : [
           ["confirm", t("tv.select")],
           ...(profile
             ? focus.focused?.dataset.note !== undefined
               ? [["details", t("social.tv.clearNote")] as ["details", string]]
               : []
-            : [["filters", t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")] as ["filters", string]]),
+            : !on || cur || adding
+              ? [["filters", t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")] as ["filters", string]]
+              : []),
           ...(on && cur
-            ? [["details", t(call?.conv === cur.id ? "social.tv.voiceLeave" : "social.tv.voiceJoin")] as ["details", string]]
+            ? [
+                ["details", t(call?.conv === cur.id ? "social.tv.voiceLeave" : "social.tv.voiceJoin")] as ["details", string],
+                ["ltrt", t("social.tv.scroll")] as ["ltrt", string],
+              ]
             : []),
           ["lbrb", t("tv.sections")],
           ["back", t("tv.back")],

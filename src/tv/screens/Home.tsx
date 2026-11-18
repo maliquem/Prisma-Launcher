@@ -106,7 +106,7 @@ function RowView({
   );
 }
 
-function CaptureCard({ gameId, src, onOpen }: { gameId: number; src?: string; onOpen(id: number): void }) {
+function CaptureCard({ gameId, row, src, onOpen }: { gameId: number; row: string; src?: string; onOpen(id: number): void }) {
   const ref = useRef<HTMLDivElement>(null);
   // shortcut: A numa captura abre a página do jogo, onde as capturas estão; abrir o arquivo direto fica para depois.
   useFocusAction(ref, (a) => {
@@ -115,7 +115,7 @@ function CaptureCard({ gameId, src, onOpen }: { gameId: number; src?: string; on
     return true;
   });
   return (
-    <div ref={ref} className="tv-card wide" data-f data-g={gameId} onClick={() => onOpen(gameId)}>
+    <div ref={ref} className="tv-card wide" data-f data-g={gameId} data-row={row} onClick={() => onOpen(gameId)}>
       <div className="tv-cover wide" data-rt>
         {src && <img src={src} alt="" />}
       </div>
@@ -129,7 +129,7 @@ function CaptureRow({ game, index, onOpen }: { game: GameSummary; index: number;
   return (
     <RowView label={game.name} index={index} count={caps.length}>
       {caps.slice(0, 12).map((c, k) => (
-        <CaptureCard key={c.path ?? c.url ?? k} gameId={game.id} src={assetUrl(c.thumbPath ?? c.path)} onOpen={onOpen} />
+        <CaptureCard key={c.path ?? c.url ?? k} gameId={game.id} row={game.name} src={assetUrl(c.thumbPath ?? c.path)} onOpen={onOpen} />
       ))}
     </RowView>
   );
@@ -140,16 +140,19 @@ function HeroButton({
   glyph,
   label,
   onPress,
+  onDetails,
 }: {
   full?: boolean;
   glyph: "confirm" | "details";
   label: string;
   onPress(): void;
+  onDetails(): void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onPress();
+    if (a === "confirm") onPress();
+    else if (a === "details") onDetails();
+    else return false;
     return true;
   });
   return (
@@ -198,8 +201,8 @@ function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(
           {!g.installed && ` · ${t("tv.notInstalled")}`}
         </div>
         <div className="tv-acts">
-          <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g.id)} />
-          <HeroButton glyph="details" label={t("tv.details")} onPress={() => onOpen(g.id)} />
+          <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g.id)} onDetails={() => onOpen(g.id)} />
+          <HeroButton glyph="details" label={t("tv.details")} onPress={() => onOpen(g.id)} onDetails={() => onOpen(g.id)} />
         </div>
       </div>
     </section>
@@ -350,7 +353,13 @@ export function Home({
                 ["lbrb", t("tv.sections")],
                 ["menu", t("tv.menu")],
               ]
-            : [
+            : section === "captures"
+              ? [
+                  ["confirm", t("tv.open")],
+                  ["lbrb", t("tv.sections")],
+                  ["menu", t("tv.menu")],
+                ]
+              : [
                 ["confirm", t("tv.play")],
                 ["details", t("tv.details")],
                 ["filters", t("tv.filters")],
