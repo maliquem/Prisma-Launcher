@@ -334,3 +334,66 @@
   line-height: 1.45;
 }
 .err-text svg { flex: none; margin-top: 2px; }
+
+/* Botões da janela sem moldura (barra de título própria, aprovada em 2026-11-18). */
+.win-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.win-controls .win-btn.btn-icon {
+  border-color: transparent;
+  color: var(--text-2);
+}
+.win-controls .win-btn.btn-icon:hover:not(:disabled) {
+  color: var(--text);
+}
+.win-controls .win-close.btn-icon:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: var(--danger);
+}
+/* Outra janela na frente: botões e marca apagados, como a barra do Windows. */
+:root[data-window-active="false"] .win-controls .win-btn.btn-icon,
+:root[data-window-active="false"] .brand,
+:root[data-window-active="false"] .brand svg {
+  color: var(--text-dim);
+}
+/* O Tauri só arrasta pelo próprio elemento marcado: o símbolo e o texto deixam o clique para ele. */
+.brand > *,
+.win-title > * {
+  pointer-events: none;
+}
+/* Faixa fina de título das janelas secundárias (Amigos). */
+.win-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 32px;
+  padding: 0 2px 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+.win-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 13px/1 var(--font-display);
+  color: var(--text);
+}
+.win-title svg {
+  color: var(--primary);
+}
+.win-strip .win-controls {
+  gap: 0;
+}
+.win-strip .win-btn.btn-icon {
+  width: 40px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+:root[data-window-active="false"] .win-title,
+:root[data-window-active="false"] .win-title svg {
+  color: var(--text-dim);
+}

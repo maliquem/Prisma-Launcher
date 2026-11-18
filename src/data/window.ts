@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, type Window } from "@tauri-apps/api/window";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "./api";
 import { keys } from "./keys";
@@ -63,4 +63,47 @@ export function windowLabel(): string {
   } catch {
     return "main";
   }
+}
+
+function currentWindow(): Window | null {
+  try {
+    return getCurrentWindow();
+  } catch {
+    return null; // fora do Tauri (testes, vite no navegador)
+  }
+}
+
+/**
+ * Janela sem moldura: se está maximizada e as ações dos botões da barra de título. Marca no
+ * `<html>` se a janela está na frente (`data-window-active`), para a barra se apagar quando outra
+ * janela está ativa. Fechar passa pelo mesmo pedido do X do Windows (bandeja, pergunta ou esconder).
+ */
+export function useWindowFrame() {
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    const win = currentWindow();
+    if (!win) return;
+    const root = document.documentElement;
+    const sync = () => void win.isMaximized().then(setMaximized).catch(() => {});
+    sync();
+    const offs = [
+      win.onResized(sync),
+      win.onFocusChanged(({ payload }) => {
+        root.dataset.windowActive = String(payload);
+      }),
+    ];
+    return () => {
+      for (const off of offs) void off.then((f) => f()).catch(() => {});
+    };
+  }, []);
+  const act = (f: (w: Window) => Promise<void>) => () => {
+    const w = currentWindow();
+    if (w) void f(w).catch(() => {});
+  };
+  return {
+    maximized,
+    minimize: act((w) => w.minimize()),
+    toggleMaximize: act((w) => w.toggleMaximize()),
+    close: act((w) => w.close()),
+  };
 }

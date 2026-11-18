@@ -761,7 +761,9 @@ pub async fn social_open_friends(
     let mut b = WebviewWindowBuilder::new(&app, FRIENDS_WINDOW, WebviewUrl::App(url.into()))
         .title(title.chars().take(80).collect::<String>())
         .min_inner_size(560.0, 420.0)
-        .inner_size(900.0, 640.0);
+        .inner_size(900.0, 640.0)
+        // Barra de título do Prisma (faixa fina na página); a borda segue redimensionando.
+        .decorations(false);
     match friends_geometry(&state.core) {
         Some((x, y, w, h)) if on_some_monitor(&app, x, y) => b = b.position(x, y).inner_size(w, h),
         Some((_, _, w, h)) => b = b.center().inner_size(w, h),

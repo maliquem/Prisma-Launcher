@@ -8,6 +8,8 @@ body,
 .shell {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* A coluna não cresce até o conteúdo mínimo da barra: nada empurra a página para o lado. */
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
   background: var(--bg);
   color: var(--text);
@@ -44,6 +46,11 @@ body,
 }
 .topbar-spacer {
   flex: 1;
+}
+/* Botões da janela no canto, depois de uma linha fina. */
+.topbar-win {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
 }
 
 .brand {
@@ -679,4 +686,58 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A barra cabe na janela mínima (1024px), em PT e EN (mock 2026-11-18, opção A). */
+@media (max-width: 1519px) {
+  .topbar {
+    gap: 12px;
+    padding: 18px 24px;
+  }
+  .search {
+    width: 180px;
+  }
+  .brand-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Abaixo do tamanho padrão o menu fica só com os ícones; o nome segue na dica e no leitor de tela. */
+@media (max-width: 1279px) {
+  .topnav {
+    gap: 4px;
+    margin-left: 8px;
+  }
+  .topnav-item {
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  .topnav-item:focus-visible {
+    border-radius: var(--radius-pill);
+  }
+  .topnav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .topnav-underline {
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+  }
+  .topnav .topnav-item .badge {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    margin-left: 0;
+  }
 }

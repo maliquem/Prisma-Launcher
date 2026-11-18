@@ -86,7 +86,15 @@ Mostra quantos jogos vieram de cada loja, quantos são avulsos, quantas chaves d
 
 ## Biblioteca
 
-A biblioteca é a tela principal. Ela mostra todos os jogos, com os filtros e a ordem que você escolher. A barra de cima tem as abas Biblioteca, Recentes, Favoritos e Conquistas.
+A biblioteca é a tela principal. Ela mostra todos os jogos, com os filtros e a ordem que você escolher. A barra de cima tem as abas Biblioteca, Recentes, Favoritos, Conquistas e Amigos.
+
+### A barra de cima e a janela
+
+A barra de cima também é a barra da janela: os botões **Minimizar**, **Maximizar** (ou **Restaurar**) e **Fechar** ficam no canto direito. Para mover a janela, arraste pelo espaço vazio da barra; um duplo clique nele maximiza ou restaura. Arrastar a janela até a borda da tela encaixa ela, como em qualquer janela do Windows, e as bordas continuam redimensionando. Quando outra janela está na frente, a marca e os botões ficam apagados.
+
+Com a janela estreita, a barra se ajusta para caber: abaixo de 1520 pixels de largura a busca fica menor e a marca mostra só o símbolo; abaixo de 1280 pixels as abas mostram só os ícones. Pare o mouse sobre um ícone para ver o nome.
+
+A janela de Amigos tem uma faixa fina em cima com os mesmos três botões. Fechar ali só esconde a janela; os amigos continuam conectados.
 
 ### Grade e Detalhe
 

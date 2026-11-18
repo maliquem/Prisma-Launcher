@@ -86,7 +86,15 @@ Shows how many games came from each store, how many are standalone, how many of 
 
 ## Library
 
-The library is the main screen. It shows all your games, with the filters and order you choose. The top bar has the tabs Library, Recent, Favorites, and Achievements.
+The library is the main screen. It shows all your games, with the filters and order you choose. The top bar has the tabs Library, Recent, Favorites, Achievements, and Friends.
+
+### The top bar and the window
+
+The top bar is also the window's title bar: the **Minimize**, **Maximize** (or **Restore down**), and **Close** buttons sit in the right corner. To move the window, drag the empty space in the bar; double-click it to maximize or restore. Dragging the window to the edge of the screen snaps it, like any Windows window, and the edges still resize it. When another window is in front, the logo and the buttons dim.
+
+When the window is narrow, the bar adjusts to fit: below 1520 pixels wide the search gets smaller and the logo shows only its symbol; below 1280 pixels the tabs show only their icons. Hover over an icon to see its name.
+
+The Friends window has a thin strip at the top with the same three buttons. Closing it there only hides the window; your friends stay connected.
 
 ### Grid and Detail
 

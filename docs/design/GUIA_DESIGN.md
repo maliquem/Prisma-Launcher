@@ -268,6 +268,12 @@ Usar estas antes de escrever uma nova:
     leva `data-inert`.
 11. **Caixa de seleção:** `.check` ou dentro de `.edit-check`/`.dialog` já sai com o desenho da casa; opção que
     depende de outra desligada leva `data-disabled` no `<label>`.
+12. **Janela sem moldura:** `<WindowControls />` (`ui/WindowControls.tsx`) traz minimizar, maximizar/restaurar e
+    fechar com `aria-label`; o estado e as ações vêm de `useWindowFrame()` (`data/window.ts`, a fronteira do Tauri),
+    que marca `data-window-active` no `<html>` para apagar a barra quando a janela não está na frente. Arrastar e duplo clique vêm de `data-tauri-drag-region` no fundo da barra e nos itens que não são
+    controle (marca, espaçador). O Tauri só arrasta pelo próprio elemento marcado, então os filhos da marca e do
+    título levam `pointer-events: none`. Fechar passa pelo mesmo pedido do X do Windows. Janela secundária usa a faixa
+    `.win-strip` (32px) com `.win-title`.
 
 ---
 
@@ -388,6 +394,17 @@ mock aprovado, vale o mock (divergências na seção 4).
   grupo existentes, com `Row`/`Check`; as mesmas peças aparecem empilhadas na Boas-vindas.
 
 ---
+
+### 2.9 Barra de título própria (2026-11-18)
+- Mock: opção A de `docs/superpowers/specs/assets/2026-11-18-barra-titulo-mock.html`. Código: `desktop/TopBar.tsx`,
+  `desktop/shell.css`, `ui/WindowControls.tsx`, `desktop/friends/FriendsWindow.tsx`.
+- Sem a moldura do Windows (`decorations: false` na principal e em Amigos). A barra de cima é a barra da janela,
+  como Steam e Playnite: botões no canto direito depois de uma linha de 1px em `--line`; fechar fica na cor de erro
+  (fundo `--danger` a 18%) no hover; janela inativa apaga marca e botões para `--text-dim`.
+- Cabe na janela mínima (1024×640) em PT e EN: abaixo de 1520px, margens 24px, intervalos 12px, busca 180px e só o
+  símbolo da marca; abaixo de 1280px, menu só com ícones de 36px (nome em `title` e no leitor de tela), sublinhado
+  e contador de não lidas mantidos. A coluna da `.shell` é `minmax(0, 1fr)`: nada empurra a página de lado.
+- Amigos: faixa fina `.win-strip` de 32px com símbolo + "Amigos" e botões de 40×28; o X só esconde.
 
 ## 3. Checklist antes de entregar uma tela
 
