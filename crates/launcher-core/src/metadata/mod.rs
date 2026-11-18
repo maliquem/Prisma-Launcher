@@ -8,6 +8,7 @@ mod steam_local;
 mod steamgriddb;
 mod store_gog;
 mod store_steam;
+mod xbox_local;
 
 use std::collections::HashMap;
 
@@ -25,6 +26,7 @@ pub use steam_local::SteamLocalArt;
 pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
 pub use store_gog::{DEFAULT_BASE_URL as GOG_BASE_URL, GogStore};
 pub use store_steam::{DEFAULT_BASE_URL as STEAM_STORE_BASE_URL, SteamStore, community_score};
+pub use xbox_local::XboxLocalArt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

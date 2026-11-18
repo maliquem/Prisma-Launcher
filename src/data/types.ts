@@ -1,7 +1,7 @@
 // Espelho TypeScript dos tipos serializados pelo núcleo Rust (serde).
 // Datas são epoch em segundos. Caminhos de arquivo chegam como string.
 
-export type SourceId = "steam" | "epic" | "gog" | "manual" | "emulator";
+export type SourceId = "steam" | "epic" | "gog" | "xbox" | "manual" | "emulator";
 
 export type LaunchSpec =
   | { kind: "uri"; uri: string }
@@ -124,6 +124,7 @@ export interface StoreScan {
   steam: { accounts: { id: number; name: string }[]; active: number | null } | null;
   epic: boolean;
   gog: boolean;
+  xbox: boolean;
 }
 
 /** Resultado do download do Prisma na boas-vindas. */

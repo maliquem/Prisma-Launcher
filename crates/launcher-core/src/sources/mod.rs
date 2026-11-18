@@ -10,6 +10,7 @@ pub enum SourceId {
     Steam,
     Epic,
     Gog,
+    Xbox,
     Manual,
     Emulator,
 }
@@ -21,6 +22,7 @@ impl SourceId {
             SourceId::Steam => "steam",
             SourceId::Epic => "epic",
             SourceId::Gog => "gog",
+            SourceId::Xbox => "xbox",
             SourceId::Manual => "manual",
             SourceId::Emulator => "emulator",
         }
@@ -32,6 +34,7 @@ impl SourceId {
             SourceId::Steam => "Steam",
             SourceId::Epic => "Epic",
             SourceId::Gog => "GOG",
+            SourceId::Xbox => "Xbox",
             SourceId::Manual => "Manual",
             SourceId::Emulator => "Emuladores",
         }
@@ -42,6 +45,7 @@ impl SourceId {
             "steam" => Some(SourceId::Steam),
             "epic" => Some(SourceId::Epic),
             "gog" => Some(SourceId::Gog),
+            "xbox" => Some(SourceId::Xbox),
             "manual" => Some(SourceId::Manual),
             "emulator" => Some(SourceId::Emulator),
             _ => None,
@@ -101,6 +105,8 @@ pub struct StoreScan {
     pub steam: Option<SteamFound>,
     pub epic: bool,
     pub gog: bool,
+    /// O app Xbox está registrado para este usuário.
+    pub xbox: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -118,7 +124,7 @@ pub struct SteamAccount {
     pub name: String,
 }
 
-/// Steam pela raiz no registro e `loginusers.vdf`; Epic pela pasta de manifestos; GOG pelo registro.
+/// Steam pela raiz no registro e `loginusers.vdf`; Epic pela pasta de manifestos; GOG e Xbox pelo registro.
 pub fn detect_stores(reg: &dyn crate::sys::registry::RegistryReader, epic_dir: &std::path::Path) -> StoreScan {
     let steam = steam::steam_root(reg).filter(|r| r.is_dir()).map(|root| SteamFound {
         accounts: steam::steam_accounts(&root),
@@ -128,6 +134,7 @@ pub fn detect_stores(reg: &dyn crate::sys::registry::RegistryReader, epic_dir: &
         steam,
         epic: epic_dir.is_dir(),
         gog: gog::galaxy_installed(reg),
+        xbox: xbox::xbox_app_installed(reg),
     }
 }
 
@@ -137,6 +144,7 @@ pub mod import;
 pub mod manual;
 pub mod steam;
 pub mod vdf;
+pub mod xbox;
 
 #[cfg(test)]
 mod detect_tests {
@@ -180,7 +188,13 @@ mod detect_tests {
         std::fs::create_dir_all(&epic).unwrap();
         let reg = FakeRegistry::default()
             .with(Hive::CurrentUser, r"Software\Valve\Steam", "SteamPath", &steam.to_string_lossy().replace('\\', "/"))
-            .with(Hive::LocalMachine, r"SOFTWARE\GOG.com\GalaxyClient\paths", "client", r"C:\GOG Galaxy");
+            .with(Hive::LocalMachine, r"SOFTWARE\GOG.com\GalaxyClient\paths", "client", r"C:\GOG Galaxy")
+            .with(
+                Hive::CurrentUser,
+                &format!(r"{}\Microsoft.GamingApp_1.0.0.0_x64__8wekyb3d8bbwe", xbox::PACKAGES_KEY),
+                "PackageRootFolder",
+                r"C:\Program Files\WindowsApps\Xbox",
+            );
 
         let scan = detect_stores(&reg, &epic);
 
@@ -195,6 +209,7 @@ mod detect_tests {
         assert_eq!(found.active, Some(20));
         assert!(scan.epic);
         assert!(scan.gog);
+        assert!(scan.xbox);
     }
 
     #[test]

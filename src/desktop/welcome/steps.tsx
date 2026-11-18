@@ -174,6 +174,7 @@ function Stores() {
           </li>
           <li>{scan.epic ? t("welcome.stores.epicFound") : t("welcome.stores.epicMissing")}</li>
           <li>{scan.gog ? t("welcome.stores.gogFound") : t("welcome.stores.gogMissing")}</li>
+          <li>{scan.xbox ? t("welcome.stores.xboxFound") : t("welcome.stores.xboxMissing")}</li>
         </ul>
       )}
       <p className="welcome-text" aria-live="polite">
@@ -203,7 +204,7 @@ function Captures() {
   );
 }
 
-const SOURCES: SourceId[] = ["steam", "epic", "gog", "manual", "emulator"];
+const SOURCES: SourceId[] = ["steam", "epic", "gog", "xbox", "manual", "emulator"];
 
 function SavedKeys() {
   const t = useT();

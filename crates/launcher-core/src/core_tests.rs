@@ -475,6 +475,7 @@ fn import_library_emits_events_and_keeps_manual_games() {
             SourceId::Steam,
             SourceId::Epic,
             SourceId::Gog,
+            SourceId::Xbox,
             SourceId::Manual,
             SourceId::Emulator
         ]
@@ -493,13 +494,13 @@ fn providers_are_built_in_the_documented_order() {
     let creds: Arc<dyn Credentials> = Arc::new(MemoryCredentials::default());
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(0));
     let http = Arc::new(Http::new(Duration::ZERO));
-    let names: Vec<&str> = build_providers(None, &creds, &clock, &http)
+    let names: Vec<&str> = build_providers(None, &(Arc::new(FakeRegistry::default()) as Arc<dyn RegistryReader>), &creds, &clock, &http)
         .iter()
         .map(|p| p.name())
         .collect();
     assert_eq!(
         names,
-        ["steam_local", "steamgriddb", "igdb", "steam", "gog"]
+        ["steam_local", "xbox_local", "steamgriddb", "igdb", "steam", "gog"]
     );
 }
 

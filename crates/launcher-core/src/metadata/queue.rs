@@ -17,8 +17,8 @@ use crate::media::{ArtAttempts, MediaCache, MediaStore, ScreenshotStore};
 
 const MAX_ATTEMPTS: u32 = 3;
 const DEFAULT_EXT: &str = "jpg";
-/// O único provedor cuja arte é um caminho de arquivo local.
-const LOCAL_ART_PROVIDER: &str = "steam_local";
+/// Os provedores cuja arte é um caminho de arquivo local.
+const LOCAL_ART_PROVIDERS: [&str; 2] = ["steam_local", "xbox_local"];
 /// Os tipos de arte que a busca por tipo tenta completar.
 const ALL_ART: [ArtKind; 4] = [
     ArtKind::Cover,
@@ -256,8 +256,8 @@ impl MetadataQueue {
         kind: ArtKind,
         src: &str,
     ) -> Result<bool, DbError> {
-        // Só a arte local da Steam é um caminho no disco; o resto é sempre URL.
-        let loaded = if provider.name() == LOCAL_ART_PROVIDER {
+        // Só a arte local da Steam e do Xbox é um caminho no disco; o resto é sempre URL.
+        let loaded = if LOCAL_ART_PROVIDERS.contains(&provider.name()) {
             std::fs::read(src).map_err(|e| e.to_string())
         } else if !is_web_url(src) {
             Err(format!("not an http(s) url: {src}"))

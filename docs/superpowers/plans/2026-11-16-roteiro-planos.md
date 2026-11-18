@@ -132,6 +132,8 @@ os termos.
 Inclui as conquistas do RetroAchievements no modelo de conquistas que já existe.
 
 ### Plano 13 · Xbox e Microsoft Store
+Feito como 13b: `docs/superpowers/specs/2026-11-18-plano-13b-xbox-design.md`. Jogos instalados pelo app Xbox,
+sem login; os não instalados ficam para o Plano 15.
 
 ### Plano 14 · Recomps e decomps
 Os recomps de PS1 da autora primeiro, integrados ao Quiver Launcher e ao Recomp Launcher.

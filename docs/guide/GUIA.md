@@ -2,7 +2,7 @@
 
 [English](GUIDE.md)
 
-O Prisma Launcher é um programa para Windows que junta, num lugar só, os jogos da Steam, da Epic Games, da GOG e os jogos que você adiciona à mão. Ele também conversa com o Prisma, o app que fica por cima do jogo.
+O Prisma Launcher é um programa para Windows que junta, num lugar só, os jogos da Steam, da Epic Games, da GOG, do app Xbox e os jogos que você adiciona à mão. Ele também conversa com o Prisma, o app que fica por cima do jogo.
 
 Este guia explica cada tela: o que ela faz e o que ela não faz. O launcher está disponível em português (Brasil) e em inglês.
 
@@ -48,8 +48,9 @@ Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o 
 
 ### Lojas
 
-- O launcher procura a Steam, a Epic Games e a GOG Galaxy e mostra o que achou. Se houver mais de uma conta da Steam no PC, a tela mostra qual conta a importação vai usar.
+- O launcher procura a Steam, a Epic Games, a GOG Galaxy e o app Xbox e mostra o que achou. Se houver mais de uma conta da Steam no PC, a tela mostra qual conta a importação vai usar.
 - A busca começa sozinha ao entrar no passo. Os jogos encontrados entram na biblioteca.
+- Do app Xbox entram os jogos instalados para a sua conta do Windows: Microsoft Store e Game Pass para PC, inclusive os que estão na pasta `XboxGames` de outro disco. Não precisa entrar na conta Microsoft. Eles abrem como no menu Iniciar, e o tempo de jogo é contado como nas outras lojas. O ícone e o fundo vêm do próprio jogo instalado, quando ele traz.
 - **Adicionar jogos avulsos** serve para jogos que não vêm de nenhuma loja. Você escolhe um executável ou uma pasta, e o launcher procura os executáveis dentro dela.
 
 ### Chaves de API
@@ -165,7 +166,7 @@ O que você muda aqui vale só para este jogo.
 ### Avançado
 
 - **Favorito** e **Oculto**.
-- **Fonte do texto** e **Fonte da arte** escolhem de onde vêm as informações: **Automática**, IGDB, Steam, GOG, Steam (local) ou SteamGridDB.
+- **Fonte do texto** e **Fonte da arte** escolhem de onde vêm as informações: **Automática**, IGDB, Steam, GOG, Steam (local), Xbox (local) ou SteamGridDB.
 - **Sincronizar tempo de jogo e última vez com a Steam**: desligado, o launcher conta só as sessões abertas por ele.
 - Tempo de jogo, versão, notas e manual do jogo.
 
