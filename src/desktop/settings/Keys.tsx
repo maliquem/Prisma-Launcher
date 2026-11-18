@@ -5,6 +5,7 @@ import { useT } from "../../data/i18n";
 import { useClearCredential, useHasCredential, useSetCredential } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
+import { useConfirm } from "../edit/ConfirmDialog";
 
 /** Chaves do cofre (constantes de `sys/credentials.rs`) com o texto do passo a passo. */
 export const CREDENTIALS = [
@@ -49,6 +50,7 @@ export const CREDENTIALS = [
 function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; steps: string; url: string }) {
   const t = useT();
   const toast = useToast();
+  const [confirm, confirmDialog] = useConfirm();
   const has = useHasCredential(credKey);
   const set = useSetCredential();
   const clear = useClearCredential();
@@ -139,16 +141,23 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
             className="edit-btn"
             disabled={busy}
             aria-label={`${t("settings.key.remove")}: ${label}`}
-            onClick={() =>
+            onClick={async () => {
+              const ok = await confirm({
+                title: t("settings.key.removeTitle", { name }),
+                message: t("settings.key.removeBody"),
+                confirmLabel: t("settings.key.remove"),
+              });
+              if (!ok) return;
               clear.mutate(credKey, {
                 onSuccess: () => toast.show(t("settings.key.removedToast")),
-                onError: (e) => toast.show(errorText(e), { tone: "error" }),
-              })
-            }
+                onError: (e) => toast.show(errorText(e, t), { tone: "error" }),
+              });
+            }}
           >
             {t("settings.key.remove")}
           </Button>
         )}
+        {confirmDialog}
       </div>
       <p className="set-hint">
         <span className="mono">{t("settings.key.stepsTitle")}: </span>

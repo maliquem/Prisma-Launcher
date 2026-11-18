@@ -10,6 +10,7 @@ import { MessageList } from "./MessageList";
 import { Typing } from "./Typing";
 import { joinVoice, useVoiceCall } from "../data/social/voice";
 import { MicIcon, PadIcon } from "./icons";
+import { useErrorToast } from "../ui/Toast";
 
 type Props = {
   conv: Conv;
@@ -31,6 +32,7 @@ export function convTitle(conv: Conv, me: string, names: Record<string, string>,
 /** Painel da direita: cabeçalho, mensagens, "escrevendo" e a caixa de texto. */
 export function Conversation({ conv, me, friends, presence, names, onVoice }: Props) {
   const t = useT();
+  const fail = useErrorToast();
   const typers = useTypers(conv.id).map((nodeId) => ({ nodeId, name: names[nodeId] ?? t("social.unknown") }));
   const [inviting, setInviting] = useState(false);
   const inVoice = useVoiceCall()?.conv === conv.id;
@@ -49,7 +51,7 @@ export function Conversation({ conv, me, friends, presence, names, onVoice }: Pr
   const invite = () => {
     setInviting(true);
     socialInvitePrisma(conv.id)
-      .catch(() => {})
+      .catch(fail)
       .finally(() => setInviting(false));
   };
 
@@ -70,7 +72,7 @@ export function Conversation({ conv, me, friends, presence, names, onVoice }: Pr
             type="button"
             className="pill"
             onClick={() => {
-              if (!inVoice) void joinVoice(conv.id).catch(() => {});
+              if (!inVoice) void joinVoice(conv.id).catch(fail);
               onVoice();
             }}
           >

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import Button from "./Button";
 import { AlertIcon, CloseIcon, InfoIcon } from "./icons";
@@ -50,6 +51,13 @@ const ToastContext = createContext<ToastApi>({ show: () => () => {} });
 
 export function useToast(): ToastApi {
   return useContext(ToastContext);
+}
+
+/** Para `.catch(fail)`: mostra a falha como aviso de erro em vez de engolir (guia 1.5.2). */
+export function useErrorToast(): (e: unknown) => void {
+  const { show } = useToast();
+  const t = useT();
+  return useCallback((e: unknown) => void show(errorText(e, t), { tone: "error" }), [show, t]);
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {

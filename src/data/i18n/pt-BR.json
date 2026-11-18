@@ -1068,5 +1068,13 @@
   "common.delete": "Apagar",
   "common.remove": "Remover",
   "state.loadFailed": "Não foi possível carregar.",
-  "confirm.title": "Confirmar"
+  "confirm.title": "Confirmar",
+  "lists.deleteTitle": "Apagar a lista “{name}”?",
+  "lists.deleteBody": "As regras e a ordem desta lista não voltam depois.",
+  "emu.removeTitle": "Remover o emulador {name}?",
+  "emu.removeBody": "Os perfis, argumentos e extensões dele saem junto, e as plataformas que o usavam ficam sem padrão.",
+  "emu.removeFolderTitle": "Remover esta pasta de ROMs?",
+  "emu.removeFolderBody": "{path} deixa de ser varrida e os jogos dela passam a não instalados.",
+  "settings.key.removeTitle": "Remover a chave do {name}?",
+  "settings.key.removeBody": "A chave sai do cofre do Windows. Para usar de novo, cole outra vez."
 }

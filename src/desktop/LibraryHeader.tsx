@@ -5,6 +5,8 @@ import { useT } from "../data/i18n";
 import { useDeleteSmartList } from "../data/queries";
 import { useToast } from "../ui/Toast";
 import Popover from "../ui/Popover";
+import { CloseIcon, PencilIcon } from "../ui/icons";
+import { useConfirm } from "./edit/ConfirmDialog";
 import { ActiveFilters, FilterBar } from "./FilterBar";
 import { useLibrary } from "./LibraryContext";
 import { SORTS, sortValue } from "./library";
@@ -64,6 +66,7 @@ export function ListsChip() {
   const lib = useLibrary();
   const toast = useToast();
   const del = useDeleteSmartList();
+  const [confirm, confirmDialog] = useConfirm();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const markedIds = lib.marked.map((l) => l.id);
@@ -107,17 +110,23 @@ export function ListsChip() {
                     lib.openAdvanced(l);
                   }}
                 >
-                  ✎
+                  <PencilIcon />
                 </button>
                 <button
                   type="button"
                   className="filter-link"
                   aria-label={t("lists.delete", { name: l.name })}
-                  onClick={() =>
-                    del.mutate(l.id, { onError: (e) => toast.show(errorText(e), { tone: "error" }) })
-                  }
+                  onClick={async () => {
+                    setOpen(false);
+                    const ok = await confirm({
+                      title: t("lists.deleteTitle", { name: l.name }),
+                      message: t("lists.deleteBody"),
+                      confirmLabel: t("common.delete"),
+                    });
+                    if (ok) del.mutate(l.id, { onError: (e) => toast.show(errorText(e, t), { tone: "error" }) });
+                  }}
                 >
-                  ×
+                  <CloseIcon />
                 </button>
               </div>
             );
@@ -134,6 +143,7 @@ export function ListsChip() {
           </button>
         </div>
       </Popover>
+      {confirmDialog}
     </span>
   );
 }

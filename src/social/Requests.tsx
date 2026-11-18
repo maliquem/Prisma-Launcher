@@ -5,23 +5,31 @@ import { socialAnswer, socialAnswerGroup } from "../data/social/api";
 import { dropGroupInvite, useGroupInvites } from "../data/social/events";
 import type { Friend } from "../data/social/types";
 import Button from "../ui/Button";
+import { useErrorToast } from "../ui/Toast";
 import { Avatar } from "./Avatar";
 
 /** Pedidos de amizade recebidos e convites de grupo, com Aceitar e Recusar. Some quando não há nenhum. */
 export function Requests({ friends }: { friends: Friend[] }) {
   const t = useT();
   const qc = useQueryClient();
+  const fail = useErrorToast();
   const groups = useGroupInvites();
   const asks = friends.filter((f) => f.state === "requestReceived");
   const names = Object.fromEntries(friends.map((f) => [f.nodeId, f.name]));
   if (!asks.length && !groups.length) return null;
 
   const answer = async (nodeId: string, accept: boolean) => {
-    await socialAnswer(nodeId, accept).catch(() => {});
+    await socialAnswer(nodeId, accept).catch(fail);
     void qc.invalidateQueries({ queryKey: keys.social.friends });
   };
   const answerGroup = async (conv: string, accept: boolean) => {
-    await socialAnswerGroup(conv, accept).catch(() => {});
+    try {
+      await socialAnswerGroup(conv, accept);
+    } catch (e) {
+      // O convite fica na lista para tentar de novo.
+      fail(e);
+      return;
+    }
     dropGroupInvite(conv);
     void qc.invalidateQueries({ queryKey: keys.social.conversations });
   };

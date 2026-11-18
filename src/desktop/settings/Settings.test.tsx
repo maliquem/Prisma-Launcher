@@ -314,6 +314,10 @@ describe("Chaves de API", () => {
     renderPage();
     const row = await screen.findByTestId("key-steam.web_api_key");
     fireEvent.click(await within(row).findByRole("button", { name: /^REMOVER/ }));
+    // Pede confirmação antes; Cancelar não remove.
+    const dialog = await screen.findByTestId("confirm-dialog");
+    expect(api.clearCredential).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^REMOVER/ }));
     await waitFor(() => expect(api.clearCredential).toHaveBeenCalledWith("steam.web_api_key"));
     await waitFor(() => expect(within(row).getByText("NÃO SALVA")).toBeInTheDocument());
   });

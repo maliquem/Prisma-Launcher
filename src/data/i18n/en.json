@@ -1068,5 +1068,13 @@
   "common.delete": "Delete",
   "common.remove": "Remove",
   "state.loadFailed": "Couldn't load this.",
-  "confirm.title": "Confirm"
+  "confirm.title": "Confirm",
+  "lists.deleteTitle": "Delete the list “{name}”?",
+  "lists.deleteBody": "This list's rules and order can't be restored.",
+  "emu.removeTitle": "Remove the emulator {name}?",
+  "emu.removeBody": "Its profiles, arguments and extensions go with it, and the platforms that used it lose their default.",
+  "emu.removeFolderTitle": "Remove this ROM folder?",
+  "emu.removeFolderBody": "{path} won't be scanned anymore and its games become not installed.",
+  "settings.key.removeTitle": "Remove the {name} key?",
+  "settings.key.removeBody": "The key is removed from the Windows vault. To use it again, paste it again."
 }

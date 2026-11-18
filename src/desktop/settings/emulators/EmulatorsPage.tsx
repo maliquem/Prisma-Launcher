@@ -29,6 +29,8 @@ import ViewSwap from "../../../ui/ViewSwap";
 import { useToast } from "../../../ui/Toast";
 import { EmuLogo, ProfileSelect, profileLabel } from "../../emulators/parts";
 import "./emulators.css";
+import { CloseIcon } from "../../../ui/icons";
+import { useConfirm } from "../../edit/ConfirmDialog";
 
 type Tab = "emus" | "plats" | "folders";
 export const SCAN_MODES: ScanMode[] = ["startup", "daily", "manual"];
@@ -259,6 +261,7 @@ function EmulatorEditor({
   const fail = useFail();
   const save = useSaveEmulator();
   const del = useDeleteEmulator();
+  const [confirm, confirmDialog] = useConfirm();
   const [draft, setDraft] = useState(emu);
   const [open, setOpen] = useState<number | null>(null);
   // Só o conteúdo salvo conta: recarregar a lista (trocar de aba, voltar à janela) não apaga a edição.
@@ -317,13 +320,19 @@ function EmulatorEditor({
         <Button
           variant="outline"
           className="edit-btn"
-          onClick={() =>
-            emu.id !== null &&
-            del.mutate(emu.id, { onSuccess: onDeleted, onError: fail })
-          }
+          onClick={async () => {
+            if (emu.id === null) return;
+            const ok = await confirm({
+              title: t("emu.removeTitle", { name: emu.name }),
+              message: t("emu.removeBody"),
+              confirmLabel: t("emu.remove"),
+            });
+            if (ok) del.mutate(emu.id, { onSuccess: onDeleted, onError: fail });
+          }}
         >
           {t("emu.remove")}
         </Button>
+        {confirmDialog}
       </div>
 
       <div className="emu-secth">
@@ -679,6 +688,7 @@ function FoldersTab() {
   const save = useSaveRomFolder();
   const del = useDeleteRomFolder();
   const scan = useScanRoms();
+  const [confirm, confirmDialog] = useConfirm();
 
   const edit = (f: RomFolder, p: Partial<RomFolder>) =>
     save.mutate({ ...f, ...p }, { onError: fail });
@@ -788,11 +798,17 @@ function FoldersTab() {
                     variant="outline"
                     className="edit-btn"
                     aria-label={t("emu.removeFolder", { path: f.path })}
-                    onClick={() =>
-                      f.id !== null && del.mutate(f.id, { onError: fail })
-                    }
+                    onClick={async () => {
+                      if (f.id === null) return;
+                      const ok = await confirm({
+                        title: t("emu.removeFolderTitle"),
+                        message: t("emu.removeFolderBody", { path: f.path }),
+                        confirmLabel: t("common.remove"),
+                      });
+                      if (ok) del.mutate(f.id, { onError: fail });
+                    }}
                   >
-                    ✕
+                    <CloseIcon />
                   </Button>
                 </td>
               </motion.tr>
@@ -804,6 +820,7 @@ function FoldersTab() {
         <p className="set-hint">{t("emu.foldersEmpty")}</p>
       )}
       <p className="set-hint">{t("emu.foldersHint")}</p>
+      {confirmDialog}
     </div>
   );
 }

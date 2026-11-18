@@ -12,6 +12,7 @@ import {
 } from "../../data/social/voice";
 import { HeadIcon, LeaveIcon, MicIcon, MicOffIcon, PadIcon } from "../icons";
 import { VoiceTile } from "./VoiceTile";
+import { useErrorToast } from "../../ui/Toast";
 
 type Props = { conv: string; title: string; names: Record<string, string>; onChat(): void };
 
@@ -24,7 +25,7 @@ export function VoicePane({ conv, title, names, onChat }: Props) {
   const aec = useAudioDevices().data?.echoCancel ?? true;
   const members = call?.conv === conv ? call.members : [];
   const muted = members[0]?.muted ?? false;
-  const fail = () => {};
+  const fail = useErrorToast();
 
   return (
     <div className="pane">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { dismissLaunchTimeout, useActivity } from "../data/activity";
+import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
 import { modalOpen } from "../ui/focusTrap";
@@ -182,7 +183,9 @@ function ShellInner({
       <TopBar
         page={page}
         onPage={onPage}
-        onOpenFriends={() => void socialOpenFriends(null).catch(() => {})}
+        onOpenFriends={() =>
+          void socialOpenFriends(null).catch((e: unknown) => toast.show(errorText(e, t), { tone: "error" }))
+        }
       />
       <div className="shell-body">
         <ViewSwap view={page}>
