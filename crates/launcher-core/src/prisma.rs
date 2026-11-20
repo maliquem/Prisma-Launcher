@@ -1099,6 +1099,22 @@ mod tests {
         assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
     }
 
+    /// Ponta a ponta com o Prisma de verdade: a versão de desenvolvimento dele roda ao lado da que
+    /// está em uso servindo `PRISMA_LINK_PIPE`, e `PRISMA_TEST_GAME` é um jogo com o HDR do Prisma
+    /// no config dela. `cargo test -p launcher-core launch_hdr_real_prisma -- --ignored`
+    #[test]
+    #[ignore]
+    fn launch_hdr_real_prisma() {
+        let name = std::env::var("PRISMA_LINK_PIPE").expect("PRISMA_LINK_PIPE");
+        let game = std::env::var("PRISMA_TEST_GAME").expect("PRISMA_TEST_GAME");
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert!(b.status().has(cap::LAUNCH_HDR), "{:?}", b.status());
+        assert!(b.launch_hdr(std::path::Path::new(&game), &[]));
+        // Fora do HDR do Prisma: o Prisma recusa e o launcher abre do jeito de sempre.
+        assert!(!b.launch_hdr(std::path::Path::new(r"C:\Windows\notepad.exe"), &[]));
+    }
+
     #[test]
     fn capture_dirs_answered() {
         let (name, rx) = spawn_server(&["capture_dirs"], |req| match req {
