@@ -164,3 +164,19 @@ Ordem de preferência global e um proxy próprio para o IGDB.
   quais dados entram.
 - A versão do DirectX alimenta o aviso do overlay para jogos DX9 (Plano 11). Guarde esse dado no banco, e não só
   na tela.
+
+### Plano 19 · Efeitos de som (penúltimo)
+- Sons curtos na interface, principalmente no modo tela cheia. Por exemplo: passar de um item para outro,
+  selecionar, abrir e fechar, e voltar.
+- Os sons vêm de uma biblioteca aberta, que permita distribuir junto com o launcher (CC0 ou parecida). A spec
+  escolhe a biblioteca e confere a licença de cada arquivo.
+- Ligado por padrão, com uma opção nas Configurações para desligar. A spec decide se a janela também toca sons
+  ou só a tela cheia, e se há controle de volume.
+
+### Plano 20 · Otimização de velocidade (último)
+- Vem depois de todos os recursos prontos. O alvo é a fluidez: abrir mais rápido, rolar e navegar sem nenhum
+  quadro travado e responder na hora ao mouse, ao teclado e ao controle.
+- Memória não é o foco: cortar o WebView2 deu ganho quase irrelevante.
+- Medir antes de mexer, com o mesmo método do teste do gpui-kit (branch `claude/cranky-einstein-b05a05`,
+  `spikes/gpui-grade/RELATORIO.md`): tempo até a biblioteca aparecer e a duração dos quadros ao rolar. Lá, o
+  Tauri teve um quadro de 33 ms por rodada ao decodificar capas.
