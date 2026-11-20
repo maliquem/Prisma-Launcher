@@ -388,6 +388,17 @@ impl PrismaBridge {
         }
     }
 
+    /// Pede ao Prisma que abra o jogo, quando a escolha dele na aba HDR do Prisma é o HDR do Prisma:
+    /// só assim o HDR entra antes do jogo criar a imagem. `false` quando o Prisma não abriu (sem
+    /// ele, versão antiga ou jogo com outra escolha), e então o launcher abre como sempre.
+    pub fn launch_hdr(&self, exe: &std::path::Path, args: &[String]) -> bool {
+        let req = Request::LaunchGame {
+            exe: exe.display().to_string(),
+            args: args.to_vec(),
+        };
+        self.ask(cap::LAUNCH_HDR, req).is_ok()
+    }
+
     /// pid do jogo `exe` se ele é o que está aberto; 0 senão.
     fn pid_for(&self, exe: &str) -> u32 {
         match &*self.game.lock().unwrap_or_else(|e| e.into_inner()) {
@@ -1058,6 +1069,37 @@ mod tests {
     }
 
     #[test]
+    fn launch_hdr_only_when_prisma_opens_it() {
+        let (name, rx) = spawn_server(&["launch.hdr"], |req| match req {
+            Request::LaunchGame { exe, .. } if exe.ends_with("hdr.exe") => Some(Reply::Done),
+            Request::LaunchGame { .. } => Some(Reply::Failed {
+                code: "not_supported".into(),
+                reason: "outro HDR".into(),
+            }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let args = vec!["-w".to_string()];
+        assert!(b.launch_hdr(std::path::Path::new(r"C:\J\hdr.exe"), &args));
+        assert_eq!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::LaunchGame {
+                exe: r"C:\J\hdr.exe".into(),
+                args
+            }
+        );
+        assert!(!b.launch_hdr(std::path::Path::new(r"C:\J\sdr.exe"), &[]));
+
+        // Prisma sem a capacidade: nem pergunta.
+        let (name, rx) = spawn_server(&[], |_| None);
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert!(!b.launch_hdr(std::path::Path::new(r"C:\J\hdr.exe"), &[]));
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
     fn capture_dirs_answered() {
         let (name, rx) = spawn_server(&["capture_dirs"], |req| match req {
             Request::CaptureDirs => dirs_reply(),
@@ -1111,6 +1153,8 @@ mod tests {
                 audio_out_id: String::new(),
                 audio_in_id: String::new(),
                 volume: Some(40),
+                eq_profiles: vec![],
+                eq_profile: String::new(),
                 muted: false,
                 share_mode: ShareMode::Screen,
                 replay: ReplayOptions {

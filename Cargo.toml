@@ -33,3 +33,7 @@ codegen-units = 1
 lto = true
 opt-level = 3
 strip = true
+
+# Desenvolvimento do HDR do Prisma pelo launcher: o prisma-link do branch local. Sai antes de juntar.
+[patch."https://github.com/maliquem/Prisma"]
+prisma-link = { path = "../../../../Prisma/.claude/worktrees/hdr-proto-7dbdf2/crates/prisma-link" }
