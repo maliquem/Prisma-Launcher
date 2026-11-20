@@ -205,11 +205,13 @@ gargalo não é a velocidade dos agentes, e sim a conferência visual e as revis
 - MCP `ripwire` para mapear quem chama quem antes de mexer.
 - `Workflow` para espalhar as fichas da Etapa 5 em paralelo, quando ela pedir.
 
+**Instalado em 2026-11-20:**
+- **Skills do gpui-kit:** `gpui-kit` e `gpui-kit-design-guides`, em `~/.claude/skills`. Todo agente que escreve
+  código GPUI carrega a `gpui-kit` antes de começar. Quem decide tela carrega também a `gpui-kit-design-guides`,
+  mas o `GUIA_DESIGN.md` do Prisma vale mais que ela quando os dois discordam.
+- **Documentação do gpui-kit para agentes:** `docs/gpui-kit/llms-full.txt`, lida por busca.
+
 **Não temos; você decide se instala:**
-- **Skills do gpui-kit:** `gpui-kit` e `gpui-kit-design-guides`, instaladas com `npx skills add longbridge/gpui-kit`.
-  Recomendo. São as instruções oficiais para agentes usarem o kit, e é onde o Haiku e o Sonnet mais erram.
-- **Documentação do gpui-kit para agentes:** `https://gpui-kit.com/llms-full.txt`, salva em `docs/gpui-kit/`.
-  Recomendo; é só baixar um arquivo de texto.
 - **`rust-anything`:** CLI que grava entradas e saídas do código TS e confere o Rust contra elas. Opcional, só
   para a Etapa 3. Os testes do Vitest já servem como casos; vale se algum módulo não tiver testes bons.
 - Não achei MCP próprio do GPUI. O catálogo de plugins não tem nada de GPUI.
