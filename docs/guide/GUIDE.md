@@ -101,7 +101,7 @@ In a conversation with a friend, the **More options** button (the three dots, to
 
 ### The bottom bar and the metadata queue
 
-In the bottom bar, the **Metadata 312/2,299** counter shows how many games already had their metadata fetched. Click it to open the queue: **Previous** (the last 5, with the result of each: **Fetched**, **No data**, **Confirm** or **Error**), **Now** (the game being fetched) and **Next** (the following 5, with a count of how many are still waiting). Each game shows its name and a small cover. With the queue idle, the list says **Nothing in the queue.** If the queue fails to load, the panel says so and offers **Try again**. Esc or a click outside closes the panel.
+In the bottom bar, the **Metadata 312/2,299** counter shows how many games already had their metadata fetched. Click it to open the queue: **Previous** (the last 5, with the result of each: **Fetched**, **No data**, **Needs confirming** or **Error**), **Now** (the game being fetched) and **Next** (the following 5, with a count of how many are still waiting). Each game shows its name and a small cover. With the queue idle, the list says **Nothing in the queue.** If the queue fails to load, the panel says so and offers **Try again**. Esc or a click outside closes the panel.
 
 ### Grid and Detail
 
@@ -516,7 +516,7 @@ Here you sign in to Epic Games and GOG so Prisma lists the games you bought and 
 Two buttons to redo the search:
 
 - **Fetch again the ones that were missed** sends the games left with **no metadata** back to the queue and runs the search now. Games that already have data do not change. The notice says how many went back in the queue.
-- **Delete all metadata** asks for confirmation, deletes the text and art downloaded from the providers and fetches everything again. Your games, play time, sessions, notes, the edits made in **Edit**, the art you picked and the source preferences stay. The right-game choice made in **CHOOSE METADATA** is not kept separately: after deleting, that game is fetched again and may ask for the choice again. The search uses the internet and can take a while; follow it on the counter in the bottom bar.
+- **Delete all metadata** asks for confirmation, deletes the text and art downloaded from the providers and fetches everything again. Your games, play time, sessions, notes, the edits made in **Edit**, the art you picked and the source preferences stay. The right-game choice made in **CHOOSE METADATA** stays too: after deleting, the search goes straight back to the game you picked, without asking again. The search uses the internet and can take a while; follow it on the counter in the bottom bar.
 
 #### Metadata sources
 

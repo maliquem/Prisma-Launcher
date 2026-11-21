@@ -8,6 +8,7 @@ import Button from "../ui/Button";
 import GeneratedCover from "../ui/GeneratedCover";
 import LoadError from "../ui/LoadError";
 import Popover from "../ui/Popover";
+import Skeleton from "../ui/Skeleton";
 import { AlertIcon, CheckIcon } from "../ui/icons";
 import { useLibrary } from "./LibraryContext";
 
@@ -51,7 +52,7 @@ function QueuePanel() {
 
   let body;
   if (q.isError) body = <LoadError error={q.error} onRetry={() => void q.refetch()} />;
-  else if (!s) body = <p className="queue-empty">{t("queue.loading")}</p>;
+  else if (!s) body = <Skeleton height={160} />;
   else if (!s.current && s.recent.length === 0 && s.upcoming.length === 0)
     body = <p className="queue-empty">{t("queue.empty")}</p>;
   else
@@ -76,7 +77,8 @@ function QueuePanel() {
     );
 
   return (
-    <div className="queue-pop" role="dialog" aria-label={t("queue.title")} data-testid="metadata-queue">
+    // tabIndex: a lista rola, e o teclado precisa chegar nela (guia, foco visível).
+    <div className="queue-pop" role="dialog" tabIndex={0} aria-busy={!s && !q.isError} aria-label={t("queue.title")} data-testid="metadata-queue">
       {body}
     </div>
   );
@@ -108,7 +110,9 @@ function Section({
           {items.map((e) => (
             <li className="queue-row" key={e.gameId} data-now={now || undefined}>
               <Cover entry={e} game={byId.get(e.gameId)} />
-              <span className="queue-name">{e.name}</span>
+              <span className="queue-name" title={e.name}>
+                {e.name}
+              </span>
               {now && <span className="queue-dot" aria-hidden="true" />}
               {e.result && <Result result={e.result} />}
             </li>

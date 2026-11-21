@@ -1926,9 +1926,11 @@ impl Core {
 
     /// Apaga os textos e as artes baixadas dos provedores e volta todos os jogos para a fila.
     /// Fica o que é do usuário: jogos, tempo, sessões, notas, edições (`game_overrides`,
-    /// termos), arte trocada à mão e as preferências de fonte. Devolve quantos jogos voltaram;
-    /// quem chama roda a fila depois.
+    /// termos), arte trocada à mão, a escolha de candidato feita à mão (a fila a reaplica) e as
+    /// preferências de fonte. Devolve quantos jogos voltaram; quem chama roda a fila depois.
     pub fn clear_metadata(&self) -> Result<usize, CoreError> {
+        // Antes de apagar: o jogo que a fila busca agora não se marca `Done` sem o texto apagado.
+        self.queue.invalidate();
         MediaStore::clear_downloaded(&self.db, self.queue.media_root())?;
         MetadataStore::clear_text(&self.db)?;
         let n = Games::reset_metadata_state(&self.db)?;

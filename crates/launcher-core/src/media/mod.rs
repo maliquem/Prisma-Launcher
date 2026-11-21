@@ -281,45 +281,49 @@ impl MediaStore {
     }
 
     /// Apaga a arte e as capturas oficiais baixadas dos provedores (a arte do usuário fica) e o
-    /// registro de quem já foi perguntado, para a busca poder refazer tudo. Os arquivos saem do
-    /// disco quando estão na pasta de mídia (`root`) e nenhuma arte do usuário aponta para eles
-    /// (o mesmo conteúdo reaproveita o arquivo). Devolve quantas linhas saíram.
+    /// registro de quem já foi perguntado, para a busca poder refazer tudo. Um arquivo só sai do
+    /// disco se está direto na pasta do jogo dentro de `root` (`<root>/<id>/arquivo`, onde o
+    /// `MediaCache` grava) e nenhuma arte que ficou aponta para ele (o mesmo conteúdo reaproveita o
+    /// arquivo). Devolve quantas linhas saíram.
     pub fn clear_downloaded(db: &Db, root: &Path) -> Result<usize, DbError> {
-        let (rows, files) = db.with(|c| {
+        let (rows, orphans) = db.with(|c| {
             let tx = c.unchecked_transaction()?;
-            let mut files: Vec<String> = Vec::new();
+            let mut files: Vec<(i64, String)> = Vec::new();
             for sql in [
-                "SELECT path, thumb_path FROM media WHERE provider <> 'user'",
-                "SELECT path, thumb_path FROM screenshots",
+                "SELECT game_id, path, thumb_path FROM media WHERE provider <> 'user'",
+                "SELECT game_id, path, thumb_path FROM screenshots",
             ] {
                 let mut st = tx.prepare(sql)?;
                 for r in st.query_map([], |r| {
-                    Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?))
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?))
                 })? {
-                    let (path, thumb) = r?;
-                    files.extend(path);
-                    files.extend(thumb);
+                    let (id, path, thumb) = r?;
+                    files.extend([path, thumb].into_iter().flatten().map(|f| (id, f)));
                 }
             }
             let rows = tx.execute("DELETE FROM media WHERE provider <> 'user'", [])?
                 + tx.execute("DELETE FROM screenshots", [])?;
             tx.execute("DELETE FROM art_attempts", [])?;
-            tx.commit()?;
-            Ok((rows, files))
-        })?;
-        for f in files {
-            let p = Path::new(&f);
-            let used = db.with(|c| {
-                c.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM media WHERE path = ?1 OR thumb_path = ?1)",
-                    [&f],
-                    |r| r.get::<_, bool>(0),
-                )
-            })?;
-            if !used && p.starts_with(root) {
-                if let Err(e) = std::fs::remove_file(p) {
-                    tracing::debug!("arquivo de mídia {f} não apagado: {e}");
+            let mut used =
+                tx.prepare("SELECT EXISTS(SELECT 1 FROM media WHERE path = ?1 OR thumb_path = ?1)")?;
+            let mut orphans = Vec::new();
+            for (id, f) in files {
+                if !used.query_row([&f], |r| r.get::<_, bool>(0))? {
+                    orphans.push((id, f));
                 }
+            }
+            drop(used);
+            tx.commit()?;
+            Ok((rows, orphans))
+        })?;
+        for (id, f) in orphans {
+            let p = Path::new(&f);
+            // Comparação por componentes: `<root>/<id>/../x` não passa.
+            if p.parent() != Some(root.join(id.to_string()).as_path()) {
+                continue;
+            }
+            if let Err(e) = std::fs::remove_file(p) {
+                tracing::debug!("arquivo de mídia {f} não apagado: {e}");
             }
         }
         Ok(rows)
@@ -778,12 +782,18 @@ mod tests {
         MediaStore::save(&db, id, ArtKind::Background, USER_PROVIDER, &m(&shared)).unwrap();
         MediaStore::save(&db, id, ArtKind::Icon, USER_PROVIDER, &m(&user_only)).unwrap();
         MediaStore::save(&db, id, ArtKind::Logo, "steam", &m(&foreign)).unwrap();
-        ScreenshotStore::replace(&db, id, "steam", &["https://x.test/a.jpg".into()]).unwrap();
+        ScreenshotStore::replace(&db, id, "steam", &["https://x.test/a.jpg".into(), "https://x.test/b.jpg".into()]).unwrap();
+        let (shot, escape) = (file(&dir, "shot-1.jpg"), file(root.path(), "fora.png"));
+        ScreenshotStore::set_files(&db, id, "steam", 0, &shot, None).unwrap();
+        let sneaky = dir.join("..").join("fora.png");
+        ScreenshotStore::set_files(&db, id, "steam", 1, &sneaky, None).unwrap();
         ArtAttempts::mark(&db, id, ArtKind::Cover, "steam", 1).unwrap();
         Games::set_override(&db, id, "name", Some("Meu nome")).unwrap();
         Games::set_override(&db, id, "art.hidden.logo", Some("1")).unwrap();
 
-        assert_eq!(MediaStore::clear_downloaded(&db, root.path()).unwrap(), 4);
+        assert_eq!(MediaStore::clear_downloaded(&db, root.path()).unwrap(), 5);
+        assert!(!shot.exists(), "captura baixada sai do disco");
+        assert!(escape.exists(), "caminho com `..` não sai da pasta do jogo");
 
         assert!(!down.exists(), "arte baixada sai do disco");
         assert!(shared.exists(), "o arquivo que a arte do usuário também usa fica");

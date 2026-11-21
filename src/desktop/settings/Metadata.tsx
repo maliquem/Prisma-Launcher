@@ -19,6 +19,7 @@ export default function Metadata() {
   const retry = useRequeueMissingMetadata();
 
   const onClear = async () => {
+    if (clear.isPending) return;
     const ok = await confirm({
       title: t("settings.metaClearTitle"),
       message: t("settings.metaClearBody"),
@@ -31,6 +32,7 @@ export default function Metadata() {
     });
   };
   const onRetry = () =>
+    !retry.isPending &&
     retry.mutate(undefined, {
       onSuccess: (n) => toast.show(t(n > 0 ? "settings.metaRetryDone" : "settings.metaRetryNone", { count: n })),
       onError: (e) => toast.show(errorText(e, t), { tone: "error" }),
@@ -39,13 +41,13 @@ export default function Metadata() {
   return (
     <Group title={t("settings.metadata")}>
       <Row name={t("settings.metaRetry")} hint={t("settings.metaRetryHint")}>
-        <Button variant="outline" className="edit-btn" disabled={retry.isPending} onClick={onRetry}>
-          {t("settings.metaRetry")}
+        <Button variant="outline" className="edit-btn" aria-disabled={retry.isPending} onClick={onRetry}>
+          {retry.isPending ? t("settings.metaRetrying") : t("settings.metaRetry")}
         </Button>
       </Row>
       <Row name={t("settings.metaClear")} hint={t("settings.metaClearHint")}>
-        <Button variant="outline" className="edit-btn" disabled={clear.isPending} onClick={() => void onClear()}>
-          {t("settings.metaClear")}
+        <Button variant="outline" className="edit-btn" aria-disabled={clear.isPending} onClick={() => void onClear()}>
+          {clear.isPending ? t("settings.metaClearing") : t("settings.metaClear")}
         </Button>
       </Row>
       {dialog}

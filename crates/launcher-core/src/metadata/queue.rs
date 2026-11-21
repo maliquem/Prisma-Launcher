@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -57,6 +57,10 @@ pub enum QueueError {
     NotFound,
 }
 
+/// A escolha feita à mão em `choose` (`provedor:id`), em `game_overrides`: a fila a reaplica
+/// quando o jogo volta a ser buscado (ex.: depois de "Apagar todos os metadados").
+pub const PICK_KEY: &str = "metadata.pick";
+
 /// Quantos jogos já feitos e quantos próximos o retrato da fila mostra.
 const SNAPSHOT_SIDE: usize = 5;
 
@@ -98,12 +102,44 @@ struct Progress {
     recent: VecDeque<QueueEntry>,
 }
 
-/// Solta a marca de "fila rodando" mesmo se a volta der pane.
+/// Uma volta por vez, sem perder pedido: quem chega com a volta rodando só deixa a marca
+/// `again`, e quem roda a vê antes ou logo depois de soltar a trava e roda de novo.
+#[derive(Default)]
+struct SingleFlight {
+    running: AtomicBool,
+    again: AtomicBool,
+}
+
+/// Solta a trava mesmo se a volta der pane.
 struct RunGuard<'a>(&'a AtomicBool);
 
 impl Drop for RunGuard<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+impl SingleFlight {
+    /// Roda `f` até não sobrar pedido; devolve a soma, ou 0 se outra volta já rodava.
+    async fn run<F, Fut>(&self, mut f: F) -> usize
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = usize>,
+    {
+        // A marca vem antes da trava: se a trava estava presa, quem a segura vê a marca.
+        self.again.store(true, Ordering::SeqCst);
+        let mut total = 0;
+        while self.again.load(Ordering::SeqCst) && !self.running.swap(true, Ordering::SeqCst) {
+            let _release = RunGuard(&self.running);
+            while self.again.swap(false, Ordering::SeqCst) {
+                total += f().await;
+            }
+        }
+        total
+    }
+
+    fn is_running(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
     }
 }
 
@@ -115,9 +151,11 @@ pub struct MetadataQueue {
     clock: Arc<dyn Clock>,
     sink: EventSink,
     progress: Mutex<Progress>,
-    running: AtomicBool,
-    /// Alguém pediu a fila com ela já rodando: ao fim da volta, outra começa.
-    rerun: AtomicBool,
+    pending_run: SingleFlight,
+    art_run: SingleFlight,
+    /// Sobe a cada "Apagar todos os metadados": o jogo que estava sendo buscado antes não se
+    /// marca `Done` depois (o texto dele pode ter sido apagado no meio) e volta na próxima volta.
+    epoch: AtomicU64,
 }
 
 /// Executa uma chamada de provedor com até 3 tentativas. Espera `retry_after` em
@@ -194,14 +232,28 @@ impl MetadataQueue {
             clock,
             sink,
             progress: Mutex::default(),
-            running: AtomicBool::new(false),
-            rerun: AtomicBool::new(false),
+            pending_run: SingleFlight::default(),
+            art_run: SingleFlight::default(),
+            epoch: AtomicU64::new(0),
         }
     }
 
     /// A raiz da pasta de mídia (para apagar só o que está dentro dela).
     pub fn media_root(&self) -> &Path {
         self.media.root()
+    }
+
+    /// Os dados foram apagados: o que estava em andamento não pode mais se marcar como feito.
+    pub fn invalidate(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Grava o estado final se o jogo segue `pending` e nada foi apagado desde `epoch`. A época é
+    /// lida dentro da trava do banco, então um apagar nunca cai entre a conferência e a gravação.
+    fn settle(&self, game_id: i64, state: MetadataState, epoch: u64) -> Result<bool, DbError> {
+        Games::set_metadata_state_if_pending(&self.db, game_id, state, || {
+            self.epoch.load(Ordering::SeqCst) == epoch
+        })
     }
 
     /// Os jogos já feitos, o atual e os próximos 5 (os pendentes depois do atual, na ordem do laço).
@@ -215,7 +267,7 @@ impl MetadataQueue {
         // começa do primeiro pendente.
         let after = match &current {
             Some(c) => c.game_id,
-            None if self.running.load(Ordering::SeqCst) => last,
+            None if self.pending_run.is_running() => last,
             None => 0,
         };
         let (next, pending) = Games::pending_after(&self.db, after, SNAPSHOT_SIDE)?;
@@ -254,19 +306,7 @@ impl MetadataQueue {
     /// metadados (estado `Done`). Com a fila já rodando, só pede uma volta a mais no fim dela
     /// (duas voltas juntas repetiriam as consultas) e devolve 0.
     pub async fn process_pending(&self) -> usize {
-        if self.running.swap(true, Ordering::SeqCst) {
-            self.rerun.store(true, Ordering::SeqCst);
-            return 0;
-        }
-        let _release = RunGuard(&self.running);
-        let mut updated = 0;
-        loop {
-            self.rerun.store(false, Ordering::SeqCst);
-            updated += self.run_pending().await;
-            if !self.rerun.load(Ordering::SeqCst) {
-                return updated;
-            }
-        }
+        self.pending_run.run(|| self.run_pending()).await
     }
 
     async fn run_pending(&self) -> usize {
@@ -309,6 +349,10 @@ impl MetadataQueue {
     /// entrado; senão `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
     /// algum pediu confirmação; senão `Pending` se faltou chave; senão `None`.
     async fn process_game(&self, game: &Game) -> Result<bool, DbError> {
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        if let Some(done) = self.reapply_pick(game, epoch).await? {
+            return Ok(done);
+        }
         let searched = crate::platform::search_game(game);
         let game = &*searched;
         let orders = SourceOrders::load(&self.db)?;
@@ -384,7 +428,7 @@ impl MetadataQueue {
         };
         // Só grava se o jogo ainda estiver pendente: uma escolha do usuário feita
         // enquanto a fila consultava os provedores prevalece.
-        if !Games::set_metadata_state_if_pending(&self.db, game.id, state)? {
+        if !self.settle(game.id, state, epoch)? {
             return Ok(false);
         }
         match state {
@@ -395,6 +439,43 @@ impl MetadataQueue {
             _ => {}
         }
         Ok(applied)
+    }
+
+    /// A escolha feita à mão (`PICK_KEY`) vale mais que a busca: reaplica o mesmo candidato.
+    /// `None`: sem escolha, ou o provedor dela não existe mais ou recusou o id, e a busca segue.
+    /// `Some(false)`: falha que passa (o jogo segue pendente).
+    async fn reapply_pick(&self, game: &Game, epoch: u64) -> Result<Option<bool>, DbError> {
+        let game_id = game.id;
+        let Some(pick) = Games::overrides(&self.db, game_id)?.remove(PICK_KEY) else {
+            return Ok(None);
+        };
+        let Some((provider, id)) = pick.split_once(':') else {
+            return Ok(None);
+        };
+        let Some(p) = self.providers.iter().find(|p| p.name() == provider) else {
+            return Ok(None);
+        };
+        let cand = Candidate {
+            provider: p.name(),
+            provider_id: id.to_string(),
+            name: game.name.clone(),
+            year: None,
+            cover_url: None,
+            confidence: 1.0,
+        };
+        match self.apply(game_id, p.as_ref(), &cand, None).await {
+            Ok(_) => {
+                if self.settle(game_id, MetadataState::Done, epoch)? {
+                    (self.sink)(CoreEvent::MetadataUpdated { game_id });
+                }
+                Ok(Some(true))
+            }
+            Err(QueueError::Provider(e)) if is_transient(&e) => Ok(Some(false)),
+            Err(e) => {
+                tracing::warn!("metadata: escolha {pick} do jogo {game_id} falhou: {e}");
+                Ok(None)
+            }
+        }
     }
 
     /// Busca o conteúdo do candidato e grava texto e arte. Falha de arte não é fatal.
@@ -492,6 +573,11 @@ impl MetadataQueue {
     /// arte local (Steam, Xbox) que ainda não está no disco também não marca: a Steam só baixa
     /// o `librarycache` quando o jogo aparece na biblioteca dela. Devolve quantas artes entraram.
     pub async fn backfill_art(&self) -> usize {
+        // Duas buscas juntas perguntariam o mesmo provedor duas vezes pela mesma arte.
+        self.art_run.run(|| self.backfill_art_once()).await
+    }
+
+    async fn backfill_art_once(&self) -> usize {
         let (games, stored, asked, orders) = match (
             Games::list(&self.db),
             ArtAttempts::already_stored(&self.db),
@@ -675,6 +761,7 @@ impl MetadataQueue {
             confidence: 1.0,
         });
         self.apply(game_id, p.as_ref(), &cand, None).await?;
+        Games::set_override(&self.db, game_id, PICK_KEY, Some(&format!("{provider}:{provider_id}")))?;
         Games::set_metadata_state(&self.db, game_id, MetadataState::Done)?;
         (self.sink)(CoreEvent::MetadataUpdated { game_id });
         Ok(())
@@ -896,7 +983,7 @@ mod tests {
             vec![Ok(fetched)],
         );
         let e = env(vec![p.clone()]);
-        Games::set_metadata_state_if_pending(&e.db, e.id, MetadataState::Done).unwrap();
+        Games::set_metadata_state_if_pending(&e.db, e.id, MetadataState::Done, || true).unwrap();
         assert_eq!(e.queue.process_pending().await, 0, "a fila ignora done");
 
         assert_eq!(e.queue.backfill_art().await, 1);
@@ -1611,5 +1698,64 @@ mod tests {
         assert_eq!(s.recent[0].result, Some(QueueResult::Error));
         assert_eq!(s.pending, 1, "segue pendente e volta como próximo");
         assert_eq!(s.upcoming[0].name, "Halo");
+    }
+
+    /// A escolha feita à mão fica guardada: com o jogo de volta à fila (ex.: "Apagar todos os
+    /// metadados"), o mesmo candidato volta sem nova busca nem pedido de confirmação.
+    #[tokio::test]
+    async fn a_hand_pick_is_reapplied_when_the_game_comes_back() {
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![cand("fake", "1", 0.8), cand("fake", "2", 0.78)])],
+            vec![Ok(text("escolhido")), Ok(text("de novo"))],
+        );
+        let e = env(vec![p.clone()]);
+        e.queue.choose(e.id, "fake", "2").await.unwrap();
+        assert_eq!(Games::overrides(&e.db, e.id).unwrap()[PICK_KEY], "fake:2");
+        Games::reset_metadata_state(&e.db).unwrap();
+        MetadataStore::clear_text(&e.db).unwrap();
+
+        assert_eq!(e.queue.process_pending().await, 1);
+        assert_eq!(*p.find_calls.lock().unwrap(), 1, "não busca de novo");
+        assert_eq!(*p.fetched_ids.lock().unwrap(), ["2", "2"]);
+        assert_eq!(state(&e), MetadataState::Done);
+        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "de novo");
+    }
+
+    /// Apagar no meio de uma busca: o jogo em andamento não se marca `Done` (o texto dele pode ter
+    /// sido apagado) e segue pendente para a próxima volta.
+    #[tokio::test]
+    async fn invalidate_blocks_the_final_state_of_a_game_in_flight() {
+        let e = env(vec![]);
+        let epoch = e.queue.epoch.load(Ordering::SeqCst);
+        e.queue.invalidate();
+        assert!(!e.queue.settle(e.id, MetadataState::Done, epoch).unwrap());
+        assert_eq!(state(&e), MetadataState::Pending);
+        assert!(e.queue.settle(e.id, MetadataState::Done, epoch + 1).unwrap());
+    }
+
+    /// Um pedido que chega com a volta rodando não se perde: a volta roda de novo, e quem pediu
+    /// sai na hora.
+    #[tokio::test]
+    async fn a_request_during_a_run_makes_the_run_go_again() {
+        use std::sync::atomic::AtomicUsize;
+        let flight = SingleFlight::default();
+        let calls = AtomicUsize::new(0);
+        let gate = tokio::sync::Notify::new();
+        let first = flight.run(|| async {
+            if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                gate.notified().await;
+            }
+            1
+        });
+        let second = async {
+            tokio::task::yield_now().await;
+            let n = flight.run(|| async { 99 }).await;
+            gate.notify_one();
+            n
+        };
+        let (a, b) = tokio::join!(first, second);
+        assert_eq!((a, b, calls.load(Ordering::SeqCst)), (2, 0, 2));
+        assert!(!flight.is_running());
     }
 }
