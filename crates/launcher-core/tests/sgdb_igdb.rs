@@ -636,3 +636,25 @@ async fn igdb_rom_prefers_the_release_on_its_platform() {
     let reqs = server.received_requests().await.unwrap();
     assert!(reqs.iter().all(|r| r.url.path() != "/external_games"));
 }
+
+#[tokio::test]
+async fn igdb_rom_bonus_never_ties_with_the_exact_name() {
+    let server = MockServer::start().await;
+    mount_token(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/games"))
+        .and(body_string_contains("platforms.abbreviation"))
+        .respond_with(json(
+            r#"[{"id":1,"name":"Tekken","platforms":[{"abbreviation":"PS1"}]},
+                {"id":2,"name":"Tekken 2","platforms":[{"abbreviation":"PS1"}]}]"#
+                .into(),
+        ))
+        .mount(&server)
+        .await;
+    let mut g = game(SourceId::Emulator, "abc", "Tekken");
+    g.launch = LaunchSpec::Emulator { rom: "D:/psx/tekken.bin".into(), profile: None, platform: "PS1".into() };
+    let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
+    let c = p.find(&g).await.unwrap();
+    let exact: Vec<_> = c.iter().filter(|c| c.confidence >= 1.0).map(|c| c.provider_id.as_str()).collect();
+    assert_eq!(exact, ["1"]);
+}

@@ -17,6 +17,7 @@ import type {
   GameEditPatch,
   GameSummary,
   HltbStatus,
+  BackloggdStatus,
   HltbTimes,
   LibraryActivity,
   MetadataPreview,
@@ -238,3 +239,13 @@ export const hltbLogout = () => invoke<void>("hltb_logout");
 export const hltbClear = () => invoke<void>("hltb_clear");
 export const hltbFlush = (force: boolean) => invoke<HltbStatus>("hltb_flush", { force });
 export const openHltbPage = (hltbId: number) => openUrl(`https://howlongtobeat.com/game/${hltbId}`);
+export const backloggdStatus = () => invoke<BackloggdStatus>("backloggd_status");
+export const backloggdSetEnabled = (on: boolean) => invoke<void>("backloggd_set_enabled", { on });
+export const backloggdGame = (id: number) => invoke<string | null>("backloggd_game", { id });
+export const backloggdLogin = () => invoke<void>("backloggd_login");
+export const backloggdLogout = () => invoke<void>("backloggd_logout");
+export const backloggdClear = () => invoke<void>("backloggd_clear");
+export const backloggdFlush = (force: boolean) => invoke<BackloggdStatus>("backloggd_flush", { force });
+export const backloggdMark = (id: number, status: number) => invoke<void>("backloggd_mark", { id, status });
+export const openBackloggdPage = (slug: string) =>
+  openUrl(`https://www.backloggd.com/games/${encodeURIComponent(slug)}/`);

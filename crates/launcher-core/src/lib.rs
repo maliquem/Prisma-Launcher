@@ -7,6 +7,7 @@ pub mod clock;
 pub mod edit;
 pub mod emulators;
 pub mod events;
+pub mod backloggd;
 pub mod hltb;
 pub mod launch;
 pub mod library;

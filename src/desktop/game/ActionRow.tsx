@@ -11,6 +11,7 @@ import Popover from "../../ui/Popover";
 import { useToast } from "../../ui/Toast";
 import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
+import BackloggdMenu from "./BackloggdMenu";
 
 /** Botões do hero: Jogar (cheio), Editar e Favorito (contornados). */
 export default function ActionRow({
@@ -112,6 +113,7 @@ export default function ActionRow({
           <StarIcon filled={fav} />
         </motion.span>
       </Button>
+      <BackloggdMenu game={game} />
       {(game.overrides.manual || game.recomp?.manual) && (
         <Button
           variant="outline"

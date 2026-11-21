@@ -15,6 +15,15 @@ vi.mock("../data/api", () => ({
   hltbLogout: vi.fn(async () => {}),
   hltbClear: vi.fn(async () => {}),
   hltbFlush: vi.fn(async () => status),
+  backloggdStatus: vi.fn(async () => ({ enabled: false, signedIn: false, queued: 0, state: "ok" })),
+  backloggdGame: vi.fn(async () => null),
+  backloggdSetEnabled: vi.fn(async () => {}),
+  backloggdLogin: vi.fn(async () => {}),
+  backloggdLogout: vi.fn(async () => {}),
+  backloggdClear: vi.fn(async () => {}),
+  backloggdFlush: vi.fn(async () => ({ enabled: false, signedIn: false, queued: 0, state: "ok" })),
+  backloggdMark: vi.fn(async () => {}),
+  openBackloggdPage: vi.fn(async () => {}),
   openHltbPage: vi.fn(async () => {}),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
 }));
@@ -104,6 +113,14 @@ describe("Configurações › How Long to Beat", () => {
     expect(screen.getByTestId("hltb-state").textContent).toContain("2");
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect(api.hltbLogout).toHaveBeenCalled();
+  });
+
+  it("sessão vencida com conta: oferece Entrar de novo, e Sair continua", async () => {
+    status = { ...status, user: "maria", state: "sign_in" };
+    wrap(<Hltb />);
+    fireEvent.click(await screen.findByRole("button", { name: "Entrar" }));
+    expect(api.hltbLogin).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Sair" })).toBeTruthy();
   });
 
   it("site mudado: avisa e oferece Tentar de novo", async () => {

@@ -35,13 +35,15 @@ export default function Hltb() {
             <p className="set-value" data-testid="hltb-account">
               {s.user ? t("settings.hltbSignedAs", { name: s.user }) : t("settings.hltbNoAccount")}
             </p>
-            {s.user ? (
-              <Button variant="outline" className="edit-btn" onClick={() => run(api.hltbLogout())}>
-                {t("settings.hltbSignOut")}
-              </Button>
-            ) : (
+            {/* Sessão vencida: entrar de novo sobrescreve o cookie; sair não apaga a fila. */}
+            {(!s.user || s.state === "sign_in") && (
               <Button variant="outline" className="edit-btn" onClick={() => run(api.hltbLogin())}>
                 {t("settings.hltbSignIn")}
+              </Button>
+            )}
+            {s.user && (
+              <Button variant="outline" className="edit-btn" onClick={() => run(api.hltbLogout())}>
+                {t("settings.hltbSignOut")}
               </Button>
             )}
           </Row>
@@ -55,7 +57,8 @@ export default function Hltb() {
               </Button>
             ) : (
               s.queued > 0 &&
-              s.state === "ok" && (
+              s.state === "ok" &&
+              s.user && (
                 <Button variant="outline" className="edit-btn" onClick={() => run(api.hltbFlush(false))}>
                   {t("settings.hltbSendNow")}
                 </Button>

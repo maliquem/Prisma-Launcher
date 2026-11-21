@@ -16,8 +16,10 @@ use serde_json::{Value, json};
 use crate::metadata::{Http, ProviderError};
 
 pub use glue::HltbStatus;
-pub use store::{Hltb, Queued};
+pub use store::{Hltb, Pending, Queued};
 pub use work::{Outcome, lookup, process_queue};
+pub(crate) use store::backoff;
+pub(crate) use work::{get_state, pick, put_state};
 
 pub const BASE_URL: &str = "https://howlongtobeat.com";
 /// Chave do cofre com o cookie de sessão (o login é feito pela pessoa, na janela do site).
@@ -140,23 +142,14 @@ impl Client {
         Ok(User { id, name: name.to_string(), labels })
     }
 
-    /// Soma `secs` ao tempo jogado ("progresso") do jogo no perfil, como o "Progress Timer" do site: lê o
-    /// formulário de edição do jogo (criando a entrada se ela não existe), soma e envia de volta.
-    pub async fn add_progress(
-        &self,
-        cookie: &str,
-        user: &User,
-        hltb_id: i64,
-        name: &str,
-        secs: i64,
-    ) -> Result<(), ProviderError> {
+    /// O formulário de edição do jogo no perfil (`editData`), criando a entrada do jogo se ela não existe.
+    pub async fn edit_form(&self, cookie: &str, user: &User, hltb_id: i64, name: &str) -> Result<Value, ProviderError> {
         let build = self.build_id().await?;
-        let h = [("Cookie", cookie), ("Content-Type", "application/json")];
-        let edit_url = format!(
-            "{}/_next/data/{build}/game/{hltb_id}/edit/{}.json?gameId={hltb_id}&userName={}",
-            self.base, user.name, user.name
-        );
-        let mut page: Value = self.http.get_json(&edit_url, &h).await?;
+        let mut url = self.url(&["_next", "data", &build, "game", &hltb_id.to_string(), "edit"])?;
+        url.path_segments_mut().map_err(|_| parse("endereço base inválido"))?.push(&format!("{}.json", user.name));
+        url.query_pairs_mut().append_pair("gameId", &hltb_id.to_string()).append_pair("userName", &user.name);
+        let h = [("Cookie", cookie)];
+        let mut page: Value = self.http.get_json(url.as_str(), &h).await?;
         if page.pointer("/pageProps/editData").is_none_or(Value::is_null) {
             let add = json!({
                 "game": {"game_id": hltb_id, "game_name": name},
@@ -165,26 +158,49 @@ impl Client {
                     "custom3": user.labels["custom3"], "platform": "PC", "storefront": "", "type": "playing"
                 }
             });
-            let url = format!("{}/api/game/{hltb_id}/user/{}/actionAdd", self.base, user.id);
-            let r: Value = self.http.post_text(&url, &h, add.to_string()).await?;
-            if r.get("error").is_some_and(|e| !e.is_null()) {
-                return Err(parse(format!("actionAdd: {}", r["error"])));
-            }
-            page = self.http.get_json(&edit_url, &h).await?;
+            let add_url = self.url(&["api", "game", &hltb_id.to_string(), "user", &user.id.to_string(), "actionAdd"])?;
+            let r: Value = self.post(add_url.as_str(), cookie, &format!("/game/{hltb_id}"), add).await?;
+            check(&r, "actionAdd")?;
+            page = self.http.get_json(url.as_str(), &h).await?;
         }
-        let edit = page
-            .pointer("/pageProps/editData")
+        page.pointer("/pageProps/editData")
             .filter(|e| e.is_object())
-            .ok_or_else(|| parse("editData ausente"))?;
-        let body = progress_body(edit, user, secs)?;
-        let r: Value = self
-            .http
-            .post_text(&format!("{}/api/submit", self.base), &h, body.to_string())
-            .await?;
-        match r.get("error") {
-            Some(e) if !e.is_null() => Err(parse(format!("submit: {e}"))),
-            _ => Ok(()),
-        }
+            .cloned()
+            .ok_or_else(|| parse("editData ausente"))
+    }
+
+    /// Grava `total` segundos como o tempo jogado ("progresso") do jogo, com o resto do formulário igual.
+    pub async fn submit(
+        &self,
+        cookie: &str,
+        user: &User,
+        hltb_id: i64,
+        edit: &Value,
+        total: i64,
+    ) -> Result<(), ProviderError> {
+        let body = progress_body(edit, user, total)?;
+        let url = self.url(&["api", "submit"])?;
+        let r: Value = self.post(url.as_str(), cookie, &format!("/submit/edit/{hltb_id}"), body).await?;
+        check(&r, "submit")
+    }
+
+    /// POST em JSON com os cabeçalhos que o próprio site manda (sem `Origin`/`Referer` ele pode recusar).
+    async fn post(&self, url: &str, cookie: &str, referer_path: &str, body: Value) -> Result<Value, ProviderError> {
+        let referer = format!("{}{referer_path}", self.base);
+        let h = [
+            ("Cookie", cookie),
+            ("Content-Type", "application/json"),
+            ("Origin", self.base.as_str()),
+            ("Referer", referer.as_str()),
+        ];
+        self.http.post_text(url, &h, body.to_string()).await
+    }
+
+    /// `base` mais os segmentos, cada um escapado (o nome da conta vem do site).
+    fn url(&self, segments: &[&str]) -> Result<reqwest::Url, ProviderError> {
+        let mut url = reqwest::Url::parse(&self.base).map_err(|e| parse(e.to_string()))?;
+        url.path_segments_mut().map_err(|_| parse("endereço base inválido"))?.pop_if_empty().extend(segments);
+        Ok(url)
     }
 
     /// O identificador da versão do site, necessário para o endereço `/_next/data/…`.
@@ -201,21 +217,57 @@ impl Client {
     }
 }
 
-/// O formulário de edição devolvido ao site com `general.progress` somado de `secs`.
-fn progress_body(edit: &Value, user: &User, secs: i64) -> Result<Value, ProviderError> {
+/// O tempo jogado que o perfil tem agora, em segundos.
+pub fn progress_secs(edit: &Value) -> Result<i64, ProviderError> {
     let before = edit.pointer("/general/progress").ok_or_else(|| parse("general.progress ausente"))?;
     let part = |k: &str| match before.get(k) {
         Some(Value::Number(n)) => n.as_i64().unwrap_or(0),
         Some(Value::String(s)) => s.trim().parse().unwrap_or(0),
         _ => 0,
     };
-    let total = part("hours") * 3600 + part("minutes") * 60 + part("seconds") + secs.max(0);
+    Ok(part("hours") * 3600 + part("minutes") * 60 + part("seconds"))
+}
+
+/// O formulário de edição devolvido ao site com `general.progress` = `total` segundos.
+fn progress_body(edit: &Value, user: &User, total: i64) -> Result<Value, ProviderError> {
+    let before = edit.pointer("/general/progress").ok_or_else(|| parse("general.progress ausente"))?.clone();
+    let total = total.max(0);
     let mut body = edit.clone();
     body["general"]["progress"] = json!({"hours": total / 3600, "minutes": total % 3600 / 60, "seconds": total % 60});
-    body["general"]["progressBefore"] = before.clone();
+    body["general"]["progressBefore"] = before;
     body["userId"] = json!(user.id);
     body["customLabels"] = user.labels.clone();
     Ok(body)
+}
+
+/// Resposta de escrita do site: sucesso é JSON sem `error`/`errors`.
+fn check(r: &Value, what: &str) -> Result<(), ProviderError> {
+    for k in ["error", "errors"] {
+        match r.get(k) {
+            Some(Value::Null) | None => {}
+            Some(Value::Array(a)) if a.is_empty() => {}
+            Some(e) => return Err(parse(format!("{what}: {e}"))),
+        }
+    }
+    Ok(())
+}
+
+/// Cabeçalhos `Cookie` a tentar, do menor para o maior: só os da sessão (`keep`), depois todos. O cofre do
+/// Windows guarda até ~1280 caracteres e o site junta cookies de anúncio que não servem para nada aqui.
+pub fn cookie_candidates(cookies: &[(String, String)], keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let join = |it: &mut dyn Iterator<Item = &(String, String)>| {
+        it.map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ")
+    };
+    let small = join(&mut cookies.iter().filter(|(k, _)| keep(k)));
+    let all = join(&mut cookies.iter());
+    let mut out = Vec::new();
+    if !small.is_empty() {
+        out.push(small);
+    }
+    if !all.is_empty() && !out.contains(&all) {
+        out.push(all);
+    }
+    out
 }
 
 fn parse(msg: impl Into<String>) -> ProviderError {

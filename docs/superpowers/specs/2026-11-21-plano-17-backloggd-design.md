@@ -16,7 +16,8 @@ Sem a integração ligada nada muda: nenhuma chamada de rede, nenhuma tabela esc
 ## Decisão dela e riscos (registrados)
 
 - Em 2026-11-21 ela foi avisada dos riscos abaixo e decidiu seguir ("Pode fazer, mas deixe um aviso dos riscos no
-  launcher"). O aviso vai nas Configurações, na primeira vez que liga e nos dois manuais.
+  launcher"). O aviso vai nas Configurações (texto fixo no grupo e uma confirmação **toda vez** que liga, mais
+  simples que lembrar a primeira vez) e nos dois manuais.
 - **robots.txt** (`User-agent: *`) proíbe `/api/*` ("Internal API use"), `/logs/*`, `/u/*/logs/*`, `/u/*/games/*`,
   `/u/*/plays/*`, `/games/*/*/`, `/lists/*`; bloqueia ClaudeBot/anthropic-ai por inteiro. O envio usa justamente
   caminhos desse tipo.
@@ -32,11 +33,14 @@ Sem a integração ligada nada muda: nenhuma chamada de rede, nenhuma tabela esc
 - O Backloggd usa o **slug do IGDB** no endereço: `https://www.backloggd.com/games/<slug>/` (conferido:
   `hades--1` abre "Hades (2020)", `hades` abre "Hades (1995)"; a página tem o id interno do Backloggd em
   `#game-page-meta[data-game-id]` e a capa vem de `images.igdb.com`).
-- O launcher guarda o **id** do IGDB, não o slug. Passo: id do IGDB → slug pela API do IGDB
-  (`fields slug; where id = N;`, com as chaves IGDB que ela já tem no cofre), guardado por jogo.
-  Sem chave do IGDB ou sem id, o jogo não é enviado (sem adivinhar por nome).
-- Conferir antes de registrar: `GET /games/<slug>/` responde 200 e o `data-name` bate com o nome guardado. Senão,
-  "sem correspondência", lembrado por 30 dias, como no HLTB.
+- **Corrigido na implementação:** o launcher **não** guarda o id do IGDB (os metadados guardam só o resultado).
+  Passo real: `Igdb::find` (pela loja, `external_games`; senão pelo nome) → `hltb::pick` (só correspondência
+  segura: uma exata da loja, ou nome ≥ 0,95 sem vizinho perto) → slug pela API do IGDB (`fields slug; where id =
+  N;`) → página do jogo. Assim Xbox, manuais e ROMs também funcionam; o nome nunca é adivinhado com folga.
+- Sem as chaves do IGDB (ou recusadas): estado `no_igdb`, a fila espera, a tela manda para Chaves de API.
+- Conferir antes de registrar: `GET /games/<slug>/` responde 200 e o `data-name` é **igual** (normalizado) ao nome
+  do IGDB; os dois vêm do IGDB, e um limite de 0,9 deixaria "Hades II" passar por "Hades". Senão, "sem
+  correspondência", lembrado por 30 dias, como no HLTB (404 também).
 
 ## Login
 
@@ -45,6 +49,9 @@ Sem a integração ligada nada muda: nenhuma chamada de rede, nenhuma tabela esc
   Rails usar; confirmar com a conta dela) e guarda no cofre do Windows (`backloggd.session`). Só os cookies de
   sessão, para caber no cofre (limite ~1280 caracteres).
 - Sessão vencida (redireciona para `/users/sign_in`): estado `sign_in`, mesmo tratamento do HLTB.
+- Sessão válida: o Prisma confere com `GET /users/sign_in` (o Devise manda quem já entrou para fora dela). Na
+  janela, o login termina quando o endereço sai de `/users/`. Cookies guardados: os que começam com `_backloggd`
+  ou `remember_user`; se o site não aceitar só esses, todos. **Não verificado com a conta dela.**
 
 ## Como registrar (descoberto em 2026-11-21, lendo o JS público do site com ela logada; nada foi enviado)
 
@@ -71,11 +78,14 @@ fila com a mesma espera crescente, estados `ok`/`sign_in`/`site_changed`, travas
 da revisão do HLTB (ver `plano-17-revisao-e-backloggd.md`). Só vale a pena extrair o que for idêntico (fila,
 espera) quando a segunda cópia existir; não antes.
 
-## Em aberto (decisões de tela dela)
+## Tela (feito)
 
-- Onde aparece na página do jogo (um botão "Backloggd" que abre a página do jogo, mais o estado "Registrado"?).
-- Quando marcar "zerado": por botão na página do jogo, ou nunca automático (só "jogando").
-- Configurações › Integrações: grupo "Backloggd" ao lado do HLTB, com o aviso de risco.
+- Página do jogo: botão **Backloggd** (só ligado e com conta), menu com Jogado, Zerado, Aposentado, Na estante,
+  Abandonado e "Abrir no Backloggd" quando o slug já é conhecido. "Jogado" nunca é automático; "Jogando" sai ao
+  começar uma sessão.
+- Configurações › Integrações: grupo "Backloggd" depois do HLTB, com o aviso de risco.
+- Escrita que não aparece na conferência: o registro é **descartado** e o estado vira `site_changed` (tentar de
+  novo poderia desligar o "Jogando" que acabou de ligar).
 
 ## Testes (sem rede)
 

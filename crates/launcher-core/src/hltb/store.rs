@@ -16,22 +16,53 @@ CREATE TABLE IF NOT EXISTS hltb_games (game_id INTEGER PRIMARY KEY, hltb_id INTE
   main INTEGER NOT NULL, plus INTEGER NOT NULL, full INTEGER NOT NULL, all_styles INTEGER NOT NULL,
   fetched_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS hltb_queue (session_id INTEGER PRIMARY KEY, game_id INTEGER NOT NULL,
-  seconds INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL DEFAULT 0);
+  seconds INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL DEFAULT 0, target INTEGER);
 ";
 
-/// Um jogo com sessões esperando, já somadas.
+/// Uma sessão esperando. `target`: o tempo total que o perfil teria depois de um envio que pode ter dado certo
+/// (resposta duvidosa); a próxima tentativa compara com o perfil antes de somar de novo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pending {
+    pub id: i64,
+    pub seconds: i64,
+    pub target: Option<i64>,
+}
+
+/// Um jogo com as sessões que esperam.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Queued {
     pub game_id: i64,
-    pub sessions: Vec<i64>,
-    pub seconds: i64,
+    pub sessions: Vec<Pending>,
+}
+
+impl Queued {
+    pub fn ids(&self) -> Vec<i64> {
+        self.sessions.iter().map(|p| p.id).collect()
+    }
+}
+
+/// Espera depois da falha número `tries + 1` (o Backloggd usa a mesma).
+pub(crate) fn backoff(tries: i64) -> i64 {
+    BACKOFF_SECS[(tries.max(0) as usize).min(BACKOFF_SECS.len() - 1)]
 }
 
 pub struct Hltb;
 
 impl Hltb {
     fn ensure(db: &Db) -> Result<(), DbError> {
-        db.with(|c| c.execute_batch(SCHEMA))
+        db.with(|c| {
+            c.execute_batch(SCHEMA)?;
+            // Fila criada pela primeira versão do Plano 17, antes de `target`.
+            let has: i64 = c.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('hltb_queue') WHERE name = 'target'",
+                [],
+                |r| r.get(0),
+            )?;
+            if has == 0 {
+                c.execute("ALTER TABLE hltb_queue ADD COLUMN target INTEGER", [])?;
+            }
+            Ok(())
+        })
     }
 
     /// `hltb_id = 0` guarda "sem correspondência segura" para não buscar de novo a cada abertura.
@@ -96,29 +127,45 @@ impl Hltb {
     /// Jogos com sessões vencidas (`next_try <= now`), uma entrada por jogo.
     pub fn due(db: &Db, now: i64) -> Result<Vec<Queued>, DbError> {
         Self::ensure(db)?;
-        let rows: Vec<(i64, i64, i64)> = db.with(|c| {
+        let rows: Vec<(i64, Pending)> = db.with(|c| {
             c.prepare(
-                "SELECT session_id, game_id, seconds FROM hltb_queue WHERE next_try <= ?1 ORDER BY session_id",
+                "SELECT game_id, session_id, seconds, target FROM hltb_queue WHERE next_try <= ?1
+                 ORDER BY session_id",
             )?
-            .query_map([now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .query_map([now], |r| Ok((r.get(0)?, Pending { id: r.get(1)?, seconds: r.get(2)?, target: r.get(3)? })))?
             .collect()
         })?;
         let mut out: Vec<Queued> = Vec::new();
-        for (session, game_id, seconds) in rows {
+        for (game_id, p) in rows {
             match out.iter_mut().find(|q| q.game_id == game_id) {
-                Some(q) => {
-                    q.sessions.push(session);
-                    q.seconds += seconds;
-                }
-                None => out.push(Queued { game_id, sessions: vec![session], seconds }),
+                Some(q) => q.sessions.push(p),
+                None => out.push(Queued { game_id, sessions: vec![p] }),
             }
         }
         Ok(out)
     }
 
+    /// Sessões na fila. Sem a tabela (integração nunca usada) é 0, sem criá-la.
     pub fn len(db: &Db) -> Result<i64, DbError> {
-        Self::ensure(db)?;
-        db.with(|c| c.query_row("SELECT COUNT(*) FROM hltb_queue", [], |r| r.get(0)))
+        db.with(|c| {
+            let exists: i64 =
+                c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'hltb_queue'", [], |r| r.get(0))?;
+            if exists == 0 {
+                return Ok(0);
+            }
+            c.query_row("SELECT COUNT(*) FROM hltb_queue", [], |r| r.get(0))
+        })
+    }
+
+    /// Guarda o total esperado no perfil antes de um envio (ver [`Pending::target`]).
+    pub fn set_target(db: &Db, sessions: &[i64], total: i64) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            for s in sessions {
+                tx.execute("UPDATE hltb_queue SET target = ?2 WHERE session_id = ?1", params![s, total])?;
+            }
+            tx.commit()
+        })
     }
 
     pub fn done(db: &Db, sessions: &[i64]) -> Result<(), DbError> {
@@ -138,7 +185,7 @@ impl Hltb {
             for s in sessions {
                 let tries: i64 =
                     tx.query_row("SELECT tries FROM hltb_queue WHERE session_id = ?1", [s], |r| r.get(0))?;
-                let wait = BACKOFF_SECS[(tries as usize).min(BACKOFF_SECS.len() - 1)];
+                let wait = backoff(tries);
                 tx.execute(
                     "UPDATE hltb_queue SET tries = tries + 1, next_try = ?2 WHERE session_id = ?1",
                     params![s, now + wait],

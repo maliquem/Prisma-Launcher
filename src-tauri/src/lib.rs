@@ -1,7 +1,9 @@
+mod backloggd;
 mod commands;
 mod error;
 mod hltb;
 mod overlay;
+mod site_login;
 mod social;
 mod state;
 mod tray;
@@ -99,6 +101,9 @@ pub fn run() {
                 }
                 match &event {
                     CoreEvent::SessionStarted { game_id } => {
+                        if let Some(core) = sink_core.get() {
+                            backloggd::on_session_start(&handle, core.clone(), *game_id);
+                        }
                         social::on_session(&handle, Some(*game_id));
                         overlay::on_session_start(&handle, *game_id);
                     }
@@ -141,6 +146,7 @@ pub fn run() {
             }
             state::spawn_tracker_loop(core.clone());
             hltb::spawn_hourly_flush(app.handle(), core.clone());
+            backloggd::spawn_hourly_flush(app.handle(), core.clone());
             let refreshing = Arc::new(AtomicBool::new(false));
             let achievements_refreshing = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
@@ -308,6 +314,14 @@ pub fn run() {
             hltb::hltb_logout,
             hltb::hltb_clear,
             hltb::hltb_flush,
+            backloggd::backloggd_status,
+            backloggd::backloggd_set_enabled,
+            backloggd::backloggd_game,
+            backloggd::backloggd_login,
+            backloggd::backloggd_logout,
+            backloggd::backloggd_clear,
+            backloggd::backloggd_flush,
+            backloggd::backloggd_mark,
             social::social_status,
             social::social_enable,
             social::social_disable,

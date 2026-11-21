@@ -140,8 +140,12 @@ export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
   void seedActivity().then(() => qc.invalidateQueries({ queryKey: keys.games }));
   // How Long to Beat: conta, fila ou tempos mudaram.
   const stopHltb = await listen("hltb-changed", () => void qc.invalidateQueries({ queryKey: keys.hltbAll }));
+  const stopBackloggd = await listen("backloggd-changed", () =>
+    void qc.invalidateQueries({ queryKey: keys.backloggdAll }),
+  );
   return () => {
     stop();
     stopHltb();
+    stopBackloggd();
   };
 }

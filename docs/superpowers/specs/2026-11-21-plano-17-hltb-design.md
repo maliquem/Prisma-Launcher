@@ -24,33 +24,39 @@ integração está ligada, e nunca tenta passar por hCaptcha.
 | Login | `POST /api/login` `{user_name, password, token}` | `token` é um **hCaptcha**: o launcher não loga sozinho (ver Conta). |
 | Sessão | cookie de sessão do site | `GET /api/user` → 401 sem login; com login, `data[0].user_id` e `user_name`. |
 | Entrada do jogo na lista | `GET /api/game/<id>/user/<uid>/gameGather`, `POST .../actionAdd` | Cria a entrada do jogo no perfil. |
-| Tempo jogado ("progresso") | `POST /api/submit` com o formulário de edição (`userId`, `gameId`, `title`, `general.progress {hours, minutes, seconds}`, `platform`, `storefront`, listas…) | O mesmo formulário do "Progress Timer" do site. O corpo exato é lido do próprio site (`GET /_next/data/<build>/game/<id>/edit/<usuária>.json`) e devolvido com `general.progress` somado. |
+| Tempo jogado ("progresso") | `POST /api/submit` com o formulário de edição (`userId`, `gameId`, `title`, `general.progress {hours, minutes, seconds}`, `platform`, `storefront`, listas…) | O mesmo formulário do "Progress Timer" do site. O corpo exato é lido do próprio site (`GET /_next/data/<build>/game/<id>/edit/<usuária>.json`) e devolvido com `general.progress` somado. `actionAdd` e `submit` levam `Origin: https://howlongtobeat.com` e `Referer` (`/game/<id>`, `/submit/edit/<id>`), como o site e o plugin do Playnite. Sucesso = JSON sem `error`/`errors`. |
 
 ## Conta (login)
 
 A usuária entra numa **janela do próprio launcher** que abre `howlongtobeat.com/login`; ela digita usuário, senha e
 resolve o hCaptcha lá. O launcher nunca vê a senha: ao chegar em `/user/<nome>`, lê o cookie de sessão da janela e o
-guarda no **cofre do Windows** (`hltb.session`, mais `hltb.user_id` e `hltb.user_name` em `settings`). "Sair" apaga
-o cofre. Sessão vencida (401) → estado "Entre de novo", fila parada, nada se perde.
+guarda no **cofre do Windows** (`hltb.session`; o nome da conta vai em `settings`, `hltb.user_name`). Guarda primeiro
+só os cookies `hltb*` (o cofre aceita ~1280 caracteres) e, se o site não reconhecer, todos; só depois de `/api/user`
+confirmar a conta. Falha volta à tela como erro. "Sair" apaga o cofre e mantém a fila. Sessão vencida (401) → estado "Entre de novo", fila parada, nada se perde.
 
 ## Dados
 
 Tabelas próprias, criadas no uso (`CREATE TABLE IF NOT EXISTS`), sem migração numerada, para não colidir com os
 planos 15, 16 e 18 que também mexem no esquema:
 
-- `hltb_games(game_id PK, hltb_id, name, main, plus, full, all_styles, fetched_at, confirmed)`: tempos em segundos.
-  Só entra com correspondência **segura** (`matching::decide` = `Apply`); sem ela o jogo fica sem bloco e nada é
-  enviado.
-- `hltb_queue(session_id PK, game_id, seconds, tries, next_try, state)`: sessões a enviar.
+- `hltb_games(game_id PK, hltb_id, name, main, plus, full, all_styles, fetched_at)`: tempos em segundos. Só entra
+  com correspondência **segura** (`matching::decide` = `Apply`, ou um único nome idêntico); sem ela fica a linha com
+  `hltb_id = 0` (o jogo fica sem bloco, nada é enviado e a busca só se repete depois de 30 dias).
+- `hltb_queue(session_id PK, game_id, seconds, tries, next_try, target)`: sessões a enviar. `target` é o total que o
+  perfil teria depois de um envio cuja resposta não deu para entender; a próxima tentativa lê o perfil e, se ele já
+  tem esse total (folga de 59 s), dá as sessões por enviadas em vez de somar de novo.
+- O estado (`ok`, `sign_in`, `site_changed`) fica em `settings` (`hltb.state`, `hltb.state_at`), não na fila.
 
 Atualização dos tempos: ao abrir a página do jogo (janela ou TV), se a linha não existe ou passaram 30 dias. Sem
 varredura da biblioteca toda: cada jogo é buscado só quando a pessoa o abre.
 
 ## Envio das sessões
 
-1. O evento `SessionEnded` (já existente) enfileira a sessão, se a integração está ligada, há conta e o jogo tem
-   correspondência segura e a sessão tem ≥ 60 s.
-2. O trabalhador envia uma por vez: lê o formulário de edição do jogo (cria a entrada com `actionAdd` se não
+1. O evento `SessionEnded` (já existente) grava a sessão na fila na hora, só no banco (vale também quando o launcher
+   fecha as sessões abertas ao sair), se a integração está ligada, há conta e a sessão tem ≥ 60 s.
+2. O trabalhador envia um jogo por vez, um envio por vez no processo (fim de sessão, envio de hora em hora, botões
+   e login nunca mandam a mesma sessão duas vezes). Busca o jogo no site (cópia de 30 dias); sem correspondência
+   segura as sessões são descartadas; sem rede, esperam. Lê o formulário de edição do jogo (cria a entrada com `actionAdd` se não
    existir), soma os segundos em `general.progress`, `POST /api/submit`. Sucesso → remove da fila.
 3. Falha de rede ou 5xx/429 → tenta de novo com espera crescente (1 min, 5 min, 30 min, 3 h; depois a cada 6 h).
    401 → "Entre de novo". Resposta que não bate com o esperado (campo faltando, `error` no corpo) → **"site mudou"**.
@@ -63,7 +69,8 @@ Efeitos: o bloco de duração some da página do jogo (os tempos já guardados c
 última atualização); a fila **para** (nada é descartado); em Integrações aparece o aviso "O How Long to Beat mudou e
 o Prisma não consegue ler/enviar agora. Suas sessões continuam guardadas." com **Tentar de novo**. Uma nova tentativa
 automática por dia, para voltar sozinho quando o Prisma for atualizado ou o site voltar. Desligar só para (fila e tempos ficam);
-**Sair** apaga o cookie e a fila; **Limpar dados do HLTB** apaga tempos e fila.
+**Sair** apaga o cookie e mantém a fila (sai quando a pessoa entrar de novo); **Limpar dados do HLTB** apaga
+tempos e fila.
 
 ## Interface (guia `docs/design/GUIA_DESIGN.md`, checklist da seção 3)
 
@@ -77,7 +84,8 @@ automática por dia, para voltar sozinho quando o Prisma for atualizado ou o sit
 - **Configurações › 05 Integrações**, novo grupo "How Long to Beat" (nome da marca fica em inglês), com `Row`/`Check`:
   - `Check` **Ligar o How Long to Beat** (dica: "Mostra a duração e a porcentagem da campanha. Desligado por
     padrão.").
-  - `Row` **Conta** (só com ligado, `sub`): "Entrar" (abre a janela de login; `outline`) / "Sair" e o nome da conta;
+  - `Row` **Conta** (só com ligado, `sub`): "Entrar" (abre a janela de login; `outline`; aparece também em "Entre de
+    novo") / "Sair" e o nome da conta;
     dica "Com a conta, cada sessão de jogo vai para o seu perfil. Você digita o login no site, o Prisma não vê a
     senha."
   - `Row` **Estado** (só com ligado): "Tudo certo", "N sessões na fila", "Entre de novo", "O site mudou" + **Tentar

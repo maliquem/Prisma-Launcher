@@ -1,13 +1,14 @@
 //! Busca dos tempos de um jogo e esvaziamento da fila de sessões.
 
-use super::store::Hltb;
-use super::{Client, KEY_SESSION, Times};
-use crate::library::{Db, Game, Settings};
+use std::sync::OnceLock;
+
+use super::store::{Hltb, Pending, Queued};
+use super::{Client, KEY_SESSION, Times, User, progress_secs};
+use crate::library::{Db, Game, Games, Settings};
 use crate::metadata::{Candidate, Decision, ProviderError, decide, score};
 use crate::sys::credentials::Credentials;
 
 pub const STATE_KEY: &str = "hltb.state";
-const STATE_AT_KEY: &str = "hltb.state_at";
 /// Os tempos de um jogo são buscados de novo depois disso.
 const STALE_SECS: i64 = 30 * 86_400;
 /// Com o site "mudado", o envio só tenta de novo depois disso (a menos que a pessoa peça).
@@ -47,15 +48,24 @@ fn classify(e: &ProviderError) -> Outcome {
 }
 
 pub fn set_state(db: &Db, state: &str, now: i64) {
-    let _ = Settings::set(db, STATE_KEY, state);
-    let _ = Settings::set(db, STATE_AT_KEY, &now.to_string());
+    put_state(db, STATE_KEY, state, now);
 }
 
 /// `ok`, `sign_in` ou `site_changed` (e há quanto tempo).
 pub fn state(db: &Db) -> (String, i64) {
-    let get = |k| Settings::get(db, k).ok().flatten();
-    let state = get(STATE_KEY).unwrap_or_else(|| "ok".into());
-    let at = get(STATE_AT_KEY).and_then(|s| s.parse().ok()).unwrap_or(0);
+    get_state(db, STATE_KEY)
+}
+
+/// Estado de uma integração nas configurações: `key` e, em `<key>_at`, desde quando.
+pub(crate) fn put_state(db: &Db, key: &str, state: &str, now: i64) {
+    let _ = Settings::set(db, key, state);
+    let _ = Settings::set(db, &format!("{key}_at"), &now.to_string());
+}
+
+pub(crate) fn get_state(db: &Db, key: &str) -> (String, i64) {
+    let get = |k: &str| Settings::get(db, k).ok().flatten();
+    let state = get(key).unwrap_or_else(|| "ok".into());
+    let at = get(&format!("{key}_at")).and_then(|s| s.parse().ok()).unwrap_or(0);
     (state, at)
 }
 
@@ -81,18 +91,8 @@ pub async fn lookup(db: &Db, client: &Client, game: &Game, now: i64) -> Result<O
         })
         .collect();
     let save = |r: Result<(), crate::library::DbError>| r.map_err(|e| ProviderError::Network(e.to_string()));
-    // Um único nome idêntico basta, mesmo com continuação parecida na lista ("Hades" e "Hades II"), que o
-    // `decide` genérico deixaria para confirmar. Dois idênticos (remake com o mesmo nome) continuam sem resposta.
-    let only_exact = {
-        let mut it = cands.iter().filter(|c| c.confidence >= 1.0);
-        match (it.next(), it.next()) {
-            (Some(c), None) => Some(c.clone()),
-            _ => None,
-        }
-    };
-    let decision = only_exact.map(Decision::Apply).unwrap_or_else(|| decide(cands));
-    match decision {
-        Decision::Apply(c) => {
+    match pick(cands) {
+        Some(c) => {
             let h = hits.iter().find(|h| h.game_id.to_string() == c.provider_id).ok_or_else(|| {
                 ProviderError::Parse("resultado escolhido sumiu da lista".into())
             })?;
@@ -108,15 +108,36 @@ pub async fn lookup(db: &Db, client: &Client, game: &Game, now: i64) -> Result<O
             save(Hltb::save_times(db, game.id, &t))?;
             Ok(Some(t))
         }
-        _ => {
+        None => {
             save(Hltb::save_no_match(db, game.id, now))?;
             Ok(None)
         }
     }
 }
 
+/// A correspondência segura entre os resultados de uma busca, ou nenhuma. Um único nome idêntico basta, mesmo com
+/// continuação parecida na lista ("Hades" e "Hades II"), que o `decide` genérico deixaria para confirmar. Dois
+/// idênticos (remake com o mesmo nome) continuam sem resposta.
+pub(crate) fn pick(cands: Vec<Candidate>) -> Option<Candidate> {
+    let only_exact = {
+        let mut it = cands.iter().filter(|c| c.confidence >= 1.0);
+        match (it.next(), it.next()) {
+            (Some(c), None) => Some(c.clone()),
+            _ => None,
+        }
+    };
+    match only_exact.map(Decision::Apply).unwrap_or_else(|| decide(cands)) {
+        Decision::Apply(c) => Some(c),
+        _ => None,
+    }
+}
+
 /// Envia o que está vencido na fila, um jogo por vez, parando na primeira falha.
 pub async fn process_queue(db: &Db, client: &Client, creds: &dyn Credentials, now: i64) -> Outcome {
+    // Fim de sessão, envio de hora em hora, botão e login podem disparar juntos: um envio por vez, e quem
+    // esperou encontra a fila já vazia (sem isso a mesma sessão iria duas vezes ao perfil).
+    static RUNNING: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    let _one = RUNNING.get_or_init(Default::default).lock().await;
     let (state, at) = state(db);
     if state == "site_changed" && now - at < SITE_CHANGED_RETRY_SECS {
         return Outcome::SiteChanged;
@@ -135,20 +156,13 @@ pub async fn process_queue(db: &Db, client: &Client, creds: &dyn Credentials, no
     };
     let mut sent = 0;
     for q in due {
-        let Some(row) = Hltb::row(db, q.game_id).ok().flatten().filter(|r| r.hltb_id > 0) else {
-            // Jogo sem correspondência segura: não há onde lançar o tempo.
-            let _ = Hltb::done(db, &q.sessions);
-            continue;
-        };
-        match client.add_progress(&cookie, &user, row.hltb_id, &row.name, q.seconds).await {
-            Ok(()) => {
-                let _ = Hltb::done(db, &q.sessions);
-                sent += 1;
-            }
+        match send_game(db, client, &cookie, &user, &q, now).await {
+            Ok(true) => sent += 1,
+            Ok(false) => {}
             Err(e) => {
                 let out = classify(&e);
                 if out == Outcome::Retry {
-                    let _ = Hltb::failed(db, &q.sessions, now);
+                    log_db(Hltb::failed(db, &q.ids(), now));
                 }
                 tracing::warn!(game = q.game_id, error = %e, "hltb: sessão não enviada");
                 return finish(db, out, now);
@@ -156,6 +170,52 @@ pub async fn process_queue(db: &Db, client: &Client, creds: &dyn Credentials, no
         }
     }
     finish(db, Outcome::Sent(sent), now)
+}
+
+/// Um jogo da fila: acha o jogo no site, lê o tempo do perfil e grava o novo total. `Ok(false)`: o jogo saiu
+/// da biblioteca ou não tem correspondência segura, e as sessões são descartadas (não há onde lançá-las).
+async fn send_game(
+    db: &Db,
+    client: &Client,
+    cookie: &str,
+    user: &User,
+    q: &Queued,
+    now: i64,
+) -> Result<bool, ProviderError> {
+    let db_err = |e: crate::library::DbError| ProviderError::Network(e.to_string());
+    let found = match Games::get(db, q.game_id).map_err(db_err)? {
+        Some(game) => lookup(db, client, &game, now).await?,
+        None => None,
+    };
+    let Some(t) = found else {
+        log_db(Hltb::done(db, &q.ids()));
+        return Ok(false);
+    };
+    let edit = client.edit_form(cookie, user, t.hltb_id, &t.name).await?;
+    let before = progress_secs(&edit)?;
+    // Envio anterior com resposta duvidosa que o site gravou: o perfil já tem o total esperado, não somar de
+    // novo. Folga de 59 s para o site que arredonda os segundos (toda sessão na fila tem pelo menos 60).
+    let (applied, rest): (Vec<&Pending>, Vec<&Pending>) =
+        q.sessions.iter().partition(|p| p.target.is_some_and(|target| before >= target - 59));
+    if !applied.is_empty() {
+        log_db(Hltb::done(db, &applied.iter().map(|p| p.id).collect::<Vec<_>>()));
+    }
+    if rest.is_empty() {
+        return Ok(true);
+    }
+    let ids: Vec<i64> = rest.iter().map(|p| p.id).collect();
+    let total = before + rest.iter().map(|p| p.seconds).sum::<i64>();
+    Hltb::set_target(db, &ids, total).map_err(db_err)?;
+    client.submit(cookie, user, t.hltb_id, &edit, total).await?;
+    log_db(Hltb::done(db, &ids));
+    Ok(true)
+}
+
+/// Erro do banco depois de o site já ter recebido: não desfaz o envio, só fica no log.
+fn log_db(r: Result<(), crate::library::DbError>) {
+    if let Err(e) = r {
+        tracing::warn!(error = %e, "hltb: fila não atualizada");
+    }
 }
 
 fn finish(db: &Db, out: Outcome, now: i64) -> Outcome {

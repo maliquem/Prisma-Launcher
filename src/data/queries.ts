@@ -133,6 +133,21 @@ export function useHltbGame(id: number) {
   });
 }
 
+/** Estado do Backloggd. Atualiza pelo evento `backloggd-changed`. */
+export const useBackloggdStatus = () =>
+  useQuery({ queryKey: keys.backloggdStatus, queryFn: api.backloggdStatus, staleTime: Infinity });
+
+/** O slug do jogo no Backloggd, se já foi achado; só roda com a integração ligada. */
+export function useBackloggdGame(id: number) {
+  const enabled = useBackloggdStatus().data?.enabled === true;
+  return useQuery({
+    queryKey: keys.backloggdGame(id),
+    queryFn: () => api.backloggdGame(id),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
 // ---- Mutações (cada uma invalida o que muda) ----
 
 type Invalidate = (qc: QueryClient) => void;

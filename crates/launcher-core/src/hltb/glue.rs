@@ -6,8 +6,9 @@ use std::time::Duration;
 use serde::Serialize;
 
 use super::work::{self, set_state, state};
-use super::{BASE_URL, Client, Hltb, KEY_SESSION, Times};
-use crate::library::{Db, Sessions, Settings};
+use super::{BASE_URL, Client, Hltb, KEY_SESSION, Times, cookie_candidates};
+use crate::library::{Db, DbError, Sessions, Settings};
+use crate::sys::credentials::Credentials;
 use crate::metadata::{Http, ProviderError};
 use crate::{Core, CoreError};
 
@@ -75,23 +76,15 @@ impl Core {
         }
     }
 
-    /// Guarda a sessão do site que a pessoa abriu na janela de login. O cookie só entra no cofre depois de o
-    /// site confirmar de quem ele é. Devolve o nome da conta.
-    pub async fn hltb_save_login(&self, cookie: &str) -> Result<String, CoreError> {
-        let user = client()
-            .user(cookie)
-            .await
-            .map_err(|e| CoreError::Io(std::io::Error::other(format!("hltb: {e}"))))?;
-        self.credentials.set(KEY_SESSION, cookie).map_err(CoreError::Credentials)?;
-        Settings::set(&self.db, USER_KEY, &user.name)?;
-        set_state(&self.db, "ok", self.clock.now());
-        Ok(user.name)
+    /// Guarda a sessão do site que a pessoa abriu na janela de login (os cookies que a janela tem). Devolve o
+    /// nome da conta.
+    pub async fn hltb_save_login(&self, cookies: &[(String, String)]) -> Result<String, CoreError> {
+        save_login(&self.db, self.credentials.as_ref(), &client(), cookies, self.clock.now()).await
     }
 
-    /// Sai da conta: apaga o cookie e as sessões que esperavam.
+    /// Sai da conta: apaga o cookie. As sessões que esperavam ficam para quando a pessoa entrar de novo.
     pub fn hltb_logout(&self) -> Result<(), CoreError> {
         self.credentials.delete(KEY_SESSION).map_err(CoreError::Credentials)?;
-        Hltb::clear_queue(&self.db)?;
         set_state(&self.db, "ok", self.clock.now());
         Ok(())
     }
@@ -101,23 +94,11 @@ impl Core {
         Ok(Hltb::clear_all(&self.db)?)
     }
 
-    /// Fim de uma sessão: com a integração ligada e a conta entrada, entra na fila (se o jogo tem
-    /// correspondência segura) e a fila é esvaziada.
-    pub async fn hltb_session_ended(&self, game_id: i64) -> Result<(), CoreError> {
-        if !enabled(&self.db) || self.credentials.get(KEY_SESSION).is_none() {
-            return Ok(());
-        }
-        let game = self.game(game_id)?;
-        let now = self.clock.now();
-        // A última sessão do jogo é a que acabou de fechar.
-        let Some(last) = Sessions::window(&self.db, game_id, i64::MAX, 1)?.into_iter().next() else {
-            return Ok(());
-        };
-        if let Ok(Some(_)) = work::lookup(&self.db, &client(), &game, now).await {
-            Hltb::enqueue(&self.db, last.id, game_id, last.seconds)?;
-        }
-        self.hltb_flush(false).await?;
-        Ok(())
+    /// Fim de uma sessão: com a integração ligada e a conta entrada, a sessão entra na fila. Só banco, sem
+    /// rede, para valer também na saída do launcher (que fecha as sessões abertas e sai em seguida); a busca do
+    /// jogo no site fica para o envio ([`Core::hltb_flush`]). Devolve se entrou.
+    pub fn hltb_session_ended(&self, game_id: i64) -> Result<bool, CoreError> {
+        Ok(enqueue_last(&self.db, self.credentials.as_ref(), game_id)?)
     }
 
     /// Envia a fila. `force` ("Tentar de novo"): libera as esperas e o estado "site mudou".
@@ -132,4 +113,39 @@ impl Core {
         }
         self.hltb_status()
     }
+}
+
+/// Põe na fila a última sessão do jogo (a que acabou de fechar), se a integração está ligada e há conta.
+pub(super) fn enqueue_last(db: &Db, creds: &dyn Credentials, game_id: i64) -> Result<bool, DbError> {
+    if !enabled(db) || creds.get(KEY_SESSION).is_none() {
+        return Ok(false);
+    }
+    match Sessions::window(db, game_id, i64::MAX, 1)?.into_iter().next() {
+        Some(last) => Hltb::enqueue(db, last.id, game_id, last.seconds),
+        None => Ok(false),
+    }
+}
+
+/// Tenta os cookies do menor conjunto (só os da sessão, `hltb*`) ao maior; o primeiro que o site reconhece vai
+/// ao cofre. O cookie só é guardado depois de o site confirmar de quem ele é.
+pub(super) async fn save_login(
+    db: &Db,
+    creds: &dyn Credentials,
+    client: &Client,
+    cookies: &[(String, String)],
+    now: i64,
+) -> Result<String, CoreError> {
+    let mut last = ProviderError::NoCredentials;
+    for cookie in cookie_candidates(cookies, |k| k.starts_with("hltb")) {
+        match client.user(&cookie).await {
+            Ok(user) => {
+                creds.set(KEY_SESSION, &cookie).map_err(CoreError::Credentials)?;
+                Settings::set(db, USER_KEY, &user.name)?;
+                set_state(db, "ok", now);
+                return Ok(user.name);
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(CoreError::Io(std::io::Error::other(format!("hltb: a conta não foi reconhecida ({last})"))))
 }
