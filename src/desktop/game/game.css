@@ -165,7 +165,7 @@
   min-height: 220px;
   box-sizing: border-box;
   margin: 16px 40px 32px;
-  overflow: hidden;
+  z-index: 2; /* o menu ⋯ sai da faixa e fica por cima da barra do Prisma */
   container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -178,6 +178,7 @@
   left: 38%;
   right: 0;
   overflow: hidden;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: var(--surface-2);
 }
 .hero-art .generated-cover span {
@@ -200,6 +201,7 @@
   bottom: 0;
   left: 38%;
   right: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   pointer-events: none;
   background:
     linear-gradient(90deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 70%, transparent) 22%, transparent 55%),
