@@ -660,6 +660,66 @@ fn credential_changes_requeue_games_without_metadata() {
     assert_eq!(state(done), MetadataState::Done);
 }
 
+/// "Apagar todos os metadados": some o que veio dos provedores e os jogos voltam para a fila;
+/// ficam o jogo, as sessões, as edições manuais e a arte que ela escolheu.
+#[test]
+fn clear_metadata_wipes_downloaded_data_and_keeps_what_is_hers() {
+    use crate::media::{MediaStore, StoredMedia, USER_PROVIDER};
+    use crate::metadata::{ArtKind, Field, MetadataStore};
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let dir = f.dir.path().join("media").join(id.to_string());
+    std::fs::create_dir_all(&dir).unwrap();
+    let mk = |name: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, b"x").unwrap();
+        StoredMedia { path, thumb_path: None, hash: "h".into(), palette: None }
+    };
+    let (down, mine) = (mk("cover-a.png"), mk("background-b.png"));
+    MediaStore::save(&f.core.db, id, ArtKind::Cover, "steam", &down).unwrap();
+    MediaStore::save(&f.core.db, id, ArtKind::Background, USER_PROVIDER, &mine).unwrap();
+    MetadataStore::save_text(&f.core.db, id, "steam", &[(Field::Description, "baixado".into())], 1).unwrap();
+    Games::set_override(&f.core.db, id, "name", Some("Meu nome")).unwrap();
+    Games::set_override(&f.core.db, id, "description", Some("Minha nota")).unwrap();
+    Games::set_metadata_state(&f.core.db, id, MetadataState::Done).unwrap();
+    f.core.db.with(|c| c.execute(
+        "INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (?1, 100, 160, 160)",
+        [id],
+    )).unwrap();
+    f.events.lock().unwrap().clear();
+
+    assert_eq!(f.core.clear_metadata().unwrap(), 1);
+
+    assert!(MetadataStore::source_text(&f.core.db, id).unwrap().is_empty());
+    assert_eq!(MetadataStore::text(&f.core.db, id).unwrap()[&Field::Description], "Minha nota");
+    assert!(!down.path.exists() && mine.path.exists());
+    assert!(MediaStore::best(&f.core.db, id, ArtKind::Cover).unwrap().is_none());
+    assert!(MediaStore::best(&f.core.db, id, ArtKind::Background).unwrap().is_some());
+    let g = Games::get(&f.core.db, id).unwrap().unwrap();
+    assert_eq!(g.metadata_state, MetadataState::Pending);
+    let ov = Games::overrides(&f.core.db, id).unwrap();
+    assert_eq!((ov["name"].as_str(), ov["description"].as_str()), ("Meu nome", "Minha nota"));
+    let sessions: i64 = f.core.db
+        .with(|c| c.query_row("SELECT COUNT(*) FROM play_sessions WHERE game_id = ?1", [id], |r| r.get(0)))
+        .unwrap();
+    assert_eq!(sessions, 1);
+    assert!(f.events.lock().unwrap().contains(&CoreEvent::LibraryChanged));
+}
+
+/// "Buscar de novo os que faltaram": só os sem dados voltam para a fila.
+#[test]
+fn requeue_missing_metadata_only_takes_games_without_data() {
+    let f = fixture();
+    let none = add_game(&f, "1", "C:/G/one");
+    let done = add_game(&f, "2", "C:/G/two");
+    Games::set_metadata_state(&f.core.db, none, MetadataState::None).unwrap();
+    Games::set_metadata_state(&f.core.db, done, MetadataState::Done).unwrap();
+    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 1);
+    let state = |id| Games::get(&f.core.db, id).unwrap().unwrap().metadata_state;
+    assert_eq!((state(none), state(done)), (MetadataState::Pending, MetadataState::Done));
+    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 0);
+}
+
 #[test]
 fn source_order_and_proxy_settings_requeue_games_without_metadata() {
     let f = fixture();

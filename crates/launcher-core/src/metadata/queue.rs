@@ -1,10 +1,14 @@
 //! Fila de metadados em segundo plano: consulta os provedores, decide sozinha quando o
 //! nome casa com clareza, pede confirmação quando não, e baixa texto e arte.
 
+use std::collections::VecDeque;
 use std::future::Future;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use serde::Serialize;
 
 use super::{
     ArtKind, Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError,
@@ -53,6 +57,56 @@ pub enum QueueError {
     NotFound,
 }
 
+/// Quantos jogos já feitos e quantos próximos o retrato da fila mostra.
+const SNAPSHOT_SIDE: usize = 5;
+
+/// Como terminou a busca de um jogo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueResult {
+    Done,
+    /// Nenhum provedor tinha o jogo.
+    NoData,
+    NeedsConfirm,
+    /// Falhou de um jeito que passa (rede, chave, limite): o jogo segue pendente.
+    Error,
+}
+
+/// Um jogo no retrato da fila; `result` só nos que já foram feitos.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueEntry {
+    pub game_id: i64,
+    pub name: String,
+    pub result: Option<QueueResult>,
+}
+
+/// O que a fila fez e vai fazer: os últimos feitos (do mais antigo ao mais novo), o jogo em
+/// andamento, os próximos e quantos pendentes restam nesta volta.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueSnapshot {
+    pub recent: Vec<QueueEntry>,
+    pub current: Option<QueueEntry>,
+    pub upcoming: Vec<QueueEntry>,
+    pub pending: usize,
+}
+
+#[derive(Default)]
+struct Progress {
+    current: Option<QueueEntry>,
+    recent: VecDeque<QueueEntry>,
+}
+
+/// Solta a marca de "fila rodando" mesmo se a volta der pane.
+struct RunGuard<'a>(&'a AtomicBool);
+
+impl Drop for RunGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 pub struct MetadataQueue {
     db: Arc<Db>,
     providers: Vec<Arc<dyn MetadataProvider>>,
@@ -60,6 +114,10 @@ pub struct MetadataQueue {
     http: Arc<Http>,
     clock: Arc<dyn Clock>,
     sink: EventSink,
+    progress: Mutex<Progress>,
+    running: AtomicBool,
+    /// Alguém pediu a fila com ela já rodando: ao fim da volta, outra começa.
+    rerun: AtomicBool,
 }
 
 /// Executa uma chamada de provedor com até 3 tentativas. Espera `retry_after` em
@@ -135,12 +193,83 @@ impl MetadataQueue {
             http,
             clock,
             sink,
+            progress: Mutex::default(),
+            running: AtomicBool::new(false),
+            rerun: AtomicBool::new(false),
         }
     }
 
+    /// A raiz da pasta de mídia (para apagar só o que está dentro dela).
+    pub fn media_root(&self) -> &Path {
+        self.media.root()
+    }
+
+    /// Os jogos já feitos, o atual e os próximos 5 (os pendentes depois do atual, na ordem do laço).
+    pub fn snapshot(&self) -> Result<QueueSnapshot, DbError> {
+        let (current, recent, last) = {
+            let p = self.progress.lock().unwrap_or_else(|e| e.into_inner());
+            let last = p.recent.back().map_or(0, |e| e.game_id);
+            (p.current.clone(), p.recent.iter().cloned().collect(), last)
+        };
+        // Rodando, os próximos vêm depois do atual (ou do último feito); parada, a próxima volta
+        // começa do primeiro pendente.
+        let after = match &current {
+            Some(c) => c.game_id,
+            None if self.running.load(Ordering::SeqCst) => last,
+            None => 0,
+        };
+        let (next, pending) = Games::pending_after(&self.db, after, SNAPSHOT_SIDE)?;
+        let upcoming = next
+            .into_iter()
+            .map(|(game_id, name)| QueueEntry { game_id, name, result: None })
+            .collect();
+        Ok(QueueSnapshot { recent, current, upcoming, pending })
+    }
+
+    fn begin(&self, game: &Game) {
+        let entry = QueueEntry { game_id: game.id, name: game.name.clone(), result: None };
+        self.progress.lock().unwrap_or_else(|e| e.into_inner()).current = Some(entry);
+        (self.sink)(CoreEvent::MetadataQueueChanged);
+    }
+
+    fn finish(&self, game: &Game, result: QueueResult) {
+        {
+            let mut p = self.progress.lock().unwrap_or_else(|e| e.into_inner());
+            if p.current.as_ref().is_some_and(|c| c.game_id == game.id) {
+                p.current = None;
+            }
+            if p.recent.len() == SNAPSHOT_SIDE {
+                p.recent.pop_front();
+            }
+            p.recent.push_back(QueueEntry {
+                game_id: game.id,
+                name: game.name.clone(),
+                result: Some(result),
+            });
+        }
+        (self.sink)(CoreEvent::MetadataQueueChanged);
+    }
+
     /// Processa os jogos `Pending`, um de cada vez. Devolve quantos receberam
-    /// metadados (estado `Done`).
+    /// metadados (estado `Done`). Com a fila já rodando, só pede uma volta a mais no fim dela
+    /// (duas voltas juntas repetiriam as consultas) e devolve 0.
     pub async fn process_pending(&self) -> usize {
+        if self.running.swap(true, Ordering::SeqCst) {
+            self.rerun.store(true, Ordering::SeqCst);
+            return 0;
+        }
+        let _release = RunGuard(&self.running);
+        let mut updated = 0;
+        loop {
+            self.rerun.store(false, Ordering::SeqCst);
+            updated += self.run_pending().await;
+            if !self.rerun.load(Ordering::SeqCst) {
+                return updated;
+            }
+        }
+    }
+
+    async fn run_pending(&self) -> usize {
         let games = match Games::list(&self.db) {
             Ok(g) => g,
             Err(e) => {
@@ -153,7 +282,20 @@ impl MetadataQueue {
             .iter()
             .filter(|g| g.metadata_state == MetadataState::Pending)
         {
-            match self.process_game(game).await {
+            self.begin(game);
+            let outcome = self.process_game(game).await;
+            // O estado que ficou no banco diz o resultado; `Pending` é falha que passa.
+            let result = match (&outcome, Games::get(&self.db, game.id)) {
+                (Ok(_), Ok(Some(g))) => match g.metadata_state {
+                    MetadataState::Done => QueueResult::Done,
+                    MetadataState::None => QueueResult::NoData,
+                    MetadataState::NeedsConfirm => QueueResult::NeedsConfirm,
+                    MetadataState::Pending => QueueResult::Error,
+                },
+                _ => QueueResult::Error,
+            };
+            self.finish(game, result);
+            match outcome {
                 Ok(true) => updated += 1,
                 Ok(false) => {}
                 Err(e) => tracing::warn!("metadata queue: game {} failed: {e}", game.id),
@@ -691,6 +833,14 @@ mod tests {
         server
     }
 
+    /// Os eventos do núcleo, sem os avisos de andamento da fila (testados à parte).
+    fn events(e: &Env) -> Vec<CoreEvent> {
+        let all = e.events.lock().unwrap().clone();
+        all.into_iter()
+            .filter(|ev| *ev != CoreEvent::MetadataQueueChanged)
+            .collect()
+    }
+
     fn state(e: &Env) -> MetadataState {
         Games::get(&e.db, e.id).unwrap().unwrap().metadata_state
     }
@@ -724,7 +874,7 @@ mod tests {
             "oi"
         );
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
         );
     }
@@ -1030,7 +1180,7 @@ mod tests {
         *p.target.lock().unwrap() = Some((e.db.clone(), e.id));
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::Done, "a escolha do usuário fica");
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test]
@@ -1046,7 +1196,7 @@ mod tests {
         assert!(MetadataStore::text(&e.db, e.id).unwrap().is_empty());
         assert!(p.fetched_ids.lock().unwrap().is_empty());
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::NeedsConfirmation { game_id: e.id }]
         );
     }
@@ -1056,7 +1206,7 @@ mod tests {
         let e = env(vec![Fake::new("fake", vec![Ok(vec![])], vec![])]);
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::None);
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test]
@@ -1075,7 +1225,7 @@ mod tests {
             "escolhido"
         );
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
         );
     }
@@ -1149,7 +1299,7 @@ mod tests {
             MetadataState::Pending,
             "tenta de novo na próxima atualização"
         );
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test(start_paused = true)]
@@ -1210,7 +1360,7 @@ mod tests {
         let e = env(vec![p]);
         assert_eq!(e.queue.process_pending().await, 0);
         assert_eq!(state(&e), MetadataState::None);
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test]
@@ -1269,7 +1419,7 @@ mod tests {
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::Done);
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
         );
     }
@@ -1361,5 +1511,105 @@ mod tests {
             MetadataState::Done,
             "só capturas contam como aplicado"
         );
+    }
+    /// Põe jogos "J2".."Jn" na biblioteca ao lado do "Halo" que o `env` já criou.
+    fn add_games(e: &Env, n: usize) {
+        let mut all = vec![ImportedGame {
+            source: SourceId::Steam,
+            source_id: "1".into(),
+            name: "Halo".into(),
+            install_dir: "C:/Halo".into(),
+            launch: LaunchSpec::Uri { uri: "steam://run/1".into() },
+        }];
+        for i in 2..=n {
+            all.push(ImportedGame {
+                source: SourceId::Steam,
+                source_id: i.to_string(),
+                name: format!("J{i}"),
+                install_dir: format!("C:/J{i}").into(),
+                launch: LaunchSpec::Uri { uri: format!("steam://run/{i}") },
+            });
+        }
+        Games::reconcile(&e.db, &FakeClock::new(1), SourceId::Steam, &all).unwrap();
+    }
+
+    fn queue_events(e: &Env) -> usize {
+        e.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|ev| **ev == CoreEvent::MetadataQueueChanged)
+            .count()
+    }
+
+    #[tokio::test]
+    async fn snapshot_shows_the_next_five_before_the_run() {
+        let e = env(vec![]);
+        add_games(&e, 8);
+        let s = e.queue.snapshot().unwrap();
+        assert!(s.recent.is_empty() && s.current.is_none());
+        assert_eq!(s.pending, 8);
+        let names: Vec<_> = s.upcoming.iter().map(|u| u.name.as_str()).collect();
+        assert_eq!(names, ["Halo", "J2", "J3", "J4", "J5"]);
+    }
+
+    #[tokio::test]
+    async fn snapshot_follows_the_current_game_and_keeps_the_last_five() {
+        let e = env(vec![]);
+        add_games(&e, 8);
+        let games = Games::list(&e.db).unwrap();
+        e.queue.begin(&games[2]);
+        let s = e.queue.snapshot().unwrap();
+        assert_eq!(s.current.unwrap().name, "J3");
+        assert_eq!(s.upcoming.first().unwrap().name, "J4", "os próximos vêm depois do atual");
+        assert_eq!(s.pending, 5);
+        assert_eq!(queue_events(&e), 1);
+
+        for g in &games[..7] {
+            e.queue.finish(g, QueueResult::Done);
+        }
+        let s = e.queue.snapshot().unwrap();
+        assert!(s.current.is_none());
+        let done: Vec<_> = s.recent.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(done, ["J3", "J4", "J5", "J6", "J7"], "só os 5 mais novos, do antigo ao novo");
+        assert!(s.recent.iter().all(|r| r.result == Some(QueueResult::Done)));
+    }
+
+    #[tokio::test]
+    async fn a_run_records_each_result_and_announces_each_step() {
+        // Halo: sem candidato (sem dados); J2: pedido de confirmação; J3: aplicado.
+        let ambiguous = vec![cand("fake", "1", 0.80), cand("fake", "2", 0.78)];
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![]), Ok(ambiguous), Ok(vec![cand("fake", "3", 1.0)])],
+            vec![Ok(text("oi"))],
+        );
+        let e = env(vec![p]);
+        add_games(&e, 3);
+        assert_eq!(e.queue.process_pending().await, 1);
+        let s = e.queue.snapshot().unwrap();
+        let got: Vec<_> = s.recent.iter().map(|r| (r.name.as_str(), r.result)).collect();
+        assert_eq!(
+            got,
+            [
+                ("Halo", Some(QueueResult::NoData)),
+                ("J2", Some(QueueResult::NeedsConfirm)),
+                ("J3", Some(QueueResult::Done)),
+            ]
+        );
+        assert_eq!(s.pending, 0);
+        assert_eq!(queue_events(&e), 6, "um aviso ao começar e outro ao terminar cada jogo");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failure_that_passes_shows_as_error_and_stays_pending() {
+        let net = || Err(ProviderError::Network("sem rede".into()));
+        let p = Fake::new("fake", vec![net(), net(), net()], vec![]);
+        let e = env(vec![p]);
+        e.queue.process_pending().await;
+        let s = e.queue.snapshot().unwrap();
+        assert_eq!(s.recent[0].result, Some(QueueResult::Error));
+        assert_eq!(s.pending, 1, "segue pendente e volta como próximo");
+        assert_eq!(s.upcoming[0].name, "Halo");
     }
 }

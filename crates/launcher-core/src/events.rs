@@ -34,6 +34,8 @@ pub enum CoreEvent {
     NeedsConfirmation {
         game_id: i64,
     },
+    /// A fila de metadados mudou de jogo: a lista de feitos, atual e próximos mudou.
+    MetadataQueueChanged,
     SessionStarted {
         game_id: i64,
     },
@@ -115,6 +117,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&CoreEvent::RefreshFinished).unwrap(),
             r#"{"type":"refreshFinished"}"#
+        );
+    }
+
+    #[test]
+    fn metadata_queue_changed_is_a_bare_tag() {
+        assert_eq!(
+            serde_json::to_string(&CoreEvent::MetadataQueueChanged).unwrap(),
+            r#"{"type":"metadataQueueChanged"}"#
         );
     }
 

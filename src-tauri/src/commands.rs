@@ -870,6 +870,44 @@ pub async fn scan_roms(state: State<'_, AppState>, ids: Option<Vec<i64>>) -> Cmd
     Ok(())
 }
 
+/// O que a fila de metadados fez, está fazendo e vai fazer (popover do contador da barra).
+#[tauri::command]
+pub async fn metadata_queue(state: State<'_, AppState>) -> CmdResult<launcher_core::metadata::QueueSnapshot> {
+    Ok(state.core.metadata_queue()?)
+}
+
+/// Busca os metadados e a arte que faltam, em segundo plano: a janela não espera os provedores.
+fn spawn_metadata_run(core: std::sync::Arc<launcher_core::Core>) {
+    tauri::async_runtime::spawn(async move {
+        core.process_metadata().await;
+        core.backfill_art().await;
+        let palettes = core.clone();
+        if let Err(e) = tauri::async_runtime::spawn_blocking(move || palettes.backfill_palettes()).await {
+            tracing::error!("palette task failed: {e}");
+        }
+    });
+}
+
+/// Apaga os textos e as artes baixadas e busca tudo de novo. Devolve quantos jogos voltaram para a fila.
+#[tauri::command]
+pub async fn clear_metadata(state: State<'_, AppState>) -> CmdResult<usize> {
+    let core = state.core.clone();
+    let wiper = core.clone();
+    let n = tauri::async_runtime::spawn_blocking(move || wiper.clear_metadata()).await.map_err(join_err)??;
+    spawn_metadata_run(core);
+    Ok(n)
+}
+
+/// Volta para a fila os jogos que ficaram sem metadados e roda a fila. Devolve quantos voltaram.
+#[tauri::command]
+pub async fn requeue_missing_metadata(state: State<'_, AppState>) -> CmdResult<usize> {
+    let n = state.core.requeue_missing_metadata()?;
+    if n > 0 {
+        spawn_metadata_run(state.core.clone());
+    }
+    Ok(n)
+}
+
 #[tauri::command]
 pub async fn emulator_platforms(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
     Ok(state.core.emulator_platforms()?)
