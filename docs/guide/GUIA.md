@@ -55,7 +55,7 @@ Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o 
 
 ### Chaves de API
 
-Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**.
+Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**. Sem as chaves do IGDB, o launcher usa o proxy do Prisma e o IGDB funciona do mesmo jeito; se você salvar as suas, elas passam a valer no lugar do proxy.
 
 Ao gravar ou remover uma chave, os jogos que ficaram sem metadados voltam para a fila e são buscados na próxima atualização da biblioteca. Mais detalhes em [Configurações e chaves de API](#configurações-e-chaves-de-api).
 
@@ -180,7 +180,7 @@ O que você muda aqui vale só para este jogo.
 ### Avançado
 
 - **Favorito** e **Oculto**.
-- **Fonte do texto** e **Fonte da arte** escolhem de onde vêm as informações: **Automática**, IGDB, Steam, GOG, Steam (local), Xbox (local) ou SteamGridDB.
+- **Fonte do texto** e **Fonte da arte** escolhem de onde vêm as informações: **Automática**, IGDB, Steam, GOG, Steam (local), Xbox (local) ou SteamGridDB. A escolha do jogo vale por cima da ordem global de **Configurações > Integrações > Fontes de metadados**.
 - **Sincronizar tempo de jogo e última vez com a Steam**: desligado, o launcher conta só as sessões abertas por ele.
 - Tempo de jogo, versão, notas e manual do jogo. Nos recomps, a versão vem do launcher do recomp; o que você escrever aqui vale no lugar dela.
 
@@ -477,11 +477,22 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 
 Mostra o estado da conexão com o Prisma e os recursos que ele informou. Se o Prisma não estiver instalado, aparece o botão **Conhecer o Prisma**. Veja [O Prisma no launcher](#o-prisma-no-launcher).
 
+#### Fontes de metadados
+
+Escolhe qual fonte vence quando mais de uma tem a informação. Há duas listas: **Texto** (descrição, notas, gêneros e datas) e **Arte** (capa, fundo, ícone e capturas). A fonte de cima vence.
+
+- A caixa de cada fonte liga ou desliga: uma fonte desligada não é consultada e o que ela traria não é guardado. O que já estava guardado fica como reserva, atrás das fontes ligadas.
+- As setas **Subir** e **Descer** mudam a posição. A mudança vale na hora.
+- **Restaurar ordem padrão** volta ao padrão: texto IGDB, Steam, GOG; arte Steam (arquivos locais), SteamGridDB, IGDB, Xbox (local).
+- A arte que você colocou e a fonte escolhida em cada jogo (**Fonte do texto**, **Fonte da arte**) valem por cima da ordem.
+- Mudar a ordem não busca nada de novo: só muda qual informação já guardada aparece. Ligar uma fonte devolve à fila os jogos sem metadados.
+
 #### Chaves de API
 
 As chaves são guardadas no Gerenciador de Credenciais do Windows, o cofre de senhas do próprio Windows. Depois de salvas, elas não aparecem de novo na tela: só dá para colar uma chave nova ou remover a atual.
 
 - **Salvar** guarda a chave. **Remover** apaga a chave.
+- **IGDB sem chaves**: não precisa criar conta na Twitch. Sem as chaves do IGDB, o launcher usa o proxy do Prisma. Com as chaves, ele usa as suas e não passa pelo proxy.
 - **Como obter** mostra o passo a passo e o link para cada chave.
 - **RetroAchievements: usuário** e **RetroAchievements: chave da Web API** são usados pelas conquistas dos jogos de ROM.
 - Os links levam às páginas oficiais: a página de chaves da SteamGridDB, o console da Twitch para IGDB, e a página de chaves da Web API da Steam. O link do RetroAchievements leva à página de configurações do retroachievements.org.
@@ -520,6 +531,10 @@ Os scripts globais rodam em todo jogo, antes do script do próprio jogo, quando 
 
 - **Relay**: **Padrão (n0, gratuito)** ou **Próprio**. Com **Próprio**, cole o endereço no campo **Endereço do relay** e clique em **Salvar** (ou aperte Enter). Ele precisa começar com `https://`.
 - Aviso fixo, sempre visível: todos os seus amigos precisam usar o mesmo relay. Quem estiver em outro não consegue falar com você.
+
+**Proxy do IGDB**
+
+- **Endereço do proxy**: deixe vazio para usar o do Prisma. Para usar um proxy próprio, cole o endereço (precisa começar com `https://`) e clique em **Salvar** (ou aperte Enter). Só vale quando você não salvou chaves próprias do IGDB.
 
 ## Onde ficam os dados
 
