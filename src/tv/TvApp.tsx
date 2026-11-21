@@ -8,6 +8,7 @@ import type { Action } from "./input/pad";
 import { InputProvider } from "./input/useInput";
 import { Stage } from "./Stage";
 import { Filters } from "./overlays/Filters";
+import { GameMenu } from "./overlays/GameMenu";
 import { Menu } from "./overlays/Menu";
 import { Search } from "./overlays/Search";
 import { TvStoreChoice } from "./overlays/StorePick";
@@ -39,7 +40,9 @@ function Tv() {
   const { exit } = useScreenMode();
   const focus = useFocus();
   const [gameId, setGameId] = useState<number | null>(null);
-  const [ov, setOv] = useState<"filters" | "menu" | "search" | null>(null);
+  const [ov, setOv] = useState<"filters" | "menu" | "search" | "game" | null>(null);
+  // Jogo da gaveta do Select.
+  const [menuGame, setMenuGame] = useState<number | null>(null);
   const closeOv = useCallback(() => setOv(null), []);
   // Telas de linhas por cima: cada uma é uma camada de foco, e ao sair o foco volta a quem a abriu.
   const [settings, setSettings] = useState(false);
@@ -93,10 +96,10 @@ function Tv() {
     if (friends) setSection(before.current);
   }, [friends]);
   const open = useCallback(
-    (id: number) => {
+    (id: number, from?: HTMLElement | null) => {
       // Aberta da busca: o cartão da busca some; o foco volta ao Início. Por cima de
       // Configurações, Conquistas ou Amigos, essas telas fecham para o jogo aparecer.
-      opener.current = ov ? null : focus.focused;
+      opener.current = from !== undefined ? from : ov ? null : focus.focused;
       setOv(null);
       setEditing(false);
       setSettings(false);
@@ -106,6 +109,8 @@ function Tv() {
     },
     [focus, ov, friends],
   );
+  // Quem tinha o foco ao abrir a gaveta: Editar aberto dela volta a ele.
+  const menuFrom = useRef<HTMLElement | null>(null);
   const back = useCallback(() => {
     setEditing(false);
     setGameId(null);
@@ -134,6 +139,15 @@ function Tv() {
         back();
       } else if (a === "menu" && !ov && !document.querySelector(".tv-kb")) setOv("menu");
       else if (a === "filters" && !ov && gameId === null && !settings && !friends && !ach) setOv("filters");
+      else if (a === "view" && !ov) {
+        // Gaveta do Select: o jogo do cartão em foco (Início, Conquistas) ou o da página aberta.
+        const card = focus.focused?.closest<HTMLElement>("[data-g]");
+        const id = card ? Number(card.dataset.g) : gameId !== null && !editing && !ach ? gameId : null;
+        if (id === null) return;
+        menuFrom.current = focus.focused;
+        setMenuGame(id);
+        setOv("game");
+      }
     },
     [focus, ov, gameId, settings, friends, ach, editing, back],
   );
@@ -197,6 +211,24 @@ function Tv() {
           />
         )}
         {ov === "search" && <Search onClose={closeOv} onOpenGame={open} />}
+        {ov === "game" && menuGame !== null && (
+          <GameMenu
+            gameId={menuGame}
+            onClose={closeOv}
+            onEdit={(id) => {
+              if (gameId !== id) open(id, menuFrom.current);
+              else setOv(null);
+              setEditing(true);
+            }}
+            onAchievements={(id) => {
+              setOv(null);
+              setAch({ start: id });
+            }}
+            onRemoving={(ids) => {
+              if (gameId !== null && ids.includes(gameId)) back();
+            }}
+          />
+        )}
         </TvStoreChoice>
       </Stage>
     </InputProvider>

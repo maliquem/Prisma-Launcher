@@ -138,6 +138,8 @@ Clique com o botão direito num jogo (cartão da Grade, linha do Detalhe, faixa 
 
 Item que não vale para o jogo não aparece; item bloqueado fica apagado e diz por quê. Na Grade, **Ctrl+clique** marca vários jogos e **Shift+clique** marca um intervalo; o botão direito num jogo marcado abre o menu do grupo (favoritar, esconder, coleção, estado, baixar metadados, remover). **Esc** desmarca.
 
+Na tela cheia, **Select** abre o mesmo menu numa gaveta à direita, para o jogo focado ou o da página aberta. Submenus, confirmações e os ajustes do Prisma abrem dentro da gaveta; **B** volta um passo e **Select** fecha. Copiar nome, pastas, atalho, arte e a escolha de outro jogo nos metadados ficam só na janela. As conquistas, na página do jogo, ficam no bloco **Conquistas**.
+
 ### Adicionar jogo
 
 O diálogo **Adicionar jogo** tem duas abas: **Programa** e **ROMs**.
@@ -424,6 +426,7 @@ Num jogo que está em mais de uma loja, **Jogar** abre uma gaveta com as lojas: 
 | Detalhes | Botão oeste (X no Xbox, Quadrado no PlayStation, Y no Nintendo) | X |
 | Filtros | Botão norte (Y no Xbox, Triângulo no PlayStation, X no Nintendo) | Y |
 | Menu | Start | M |
+| Menu do jogo | Select (View no Xbox, Share/Create no PlayStation, − no Nintendo) | V |
 | Seção anterior ou próxima | LB e RB | Q e E |
 | Entrar na tela cheia | Segure o Guia (Xbox) ou o PS por 1 segundo | — |
 | Sair da tela cheia | Segure o Guia ou o PS por 1 segundo | Segure Esc por 1 segundo |

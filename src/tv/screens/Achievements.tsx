@@ -104,7 +104,7 @@ export function Achievements({ startGame, onBack }: { startGame: number | null; 
   // Ao trocar de nível, o foco vai ao primeiro item (ou ao cartão do jogo de onde voltou).
   useEffect(() => {
     const el = root.current;
-    const card = gameId === null && lastGame.current !== null && el?.querySelector<HTMLElement>(`[data-game="${lastGame.current}"]`);
+    const card = gameId === null && lastGame.current !== null && el?.querySelector<HTMLElement>(`[data-g="${lastGame.current}"]`);
     const to = card || el?.querySelector<HTMLElement>(".tv-agrid [data-f]");
     if (to) focus.setFocus(to);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,6 +147,7 @@ function Hints({ game, switchable }: { game: boolean; switchable: boolean }) {
       ]
     : [
         ["confirm", t("tv.select")],
+        ["view", t("tv.gameMenu")],
         ["back", t("tv.back")],
       ];
   return <HintBar items={items} />;
@@ -206,7 +207,7 @@ export function Overview({ onOpen }: { onOpen(id: number): void }) {
               <Press
                 key={g.game.id}
                 className="tv-acard"
-                data-game={String(g.game.id)}
+                data-g={g.game.id}
                 onPress={() => onOpen(g.game.id)}
               >
                 <span className="tv-acv" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>

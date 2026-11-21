@@ -207,7 +207,7 @@ function Hero({ id, onOpen }: { id: number | null; onOpen(id: number): void }) {
   if (!g) return <section className="tv-hero" />;
   const facts = [g.year, g.developer, g.genres.join(" · "), storeNames(g, t)].filter(Boolean).join(" · ");
   return (
-    <section className="tv-hero">
+    <section className="tv-hero" data-g={g.id}>
       <div className="tv-lays">{art && <img key={art} className="tv-lay tv-par" src={art} alt="" />}</div>
       <div className="tv-txt">
         {logo ? (
@@ -391,12 +391,14 @@ export function Home({
           ach
             ? [
                 ["confirm", t("tv.select")],
+                ["view", t("tv.gameMenu")],
                 ["lbrb", t("tv.sections")],
                 ["menu", t("tv.menu")],
               ]
             : section === "captures"
               ? [
                   ["confirm", t("tv.open")],
+                  ["view", t("tv.gameMenu")],
                   ["lbrb", t("tv.sections")],
                   ["menu", t("tv.menu")],
                 ]
@@ -404,6 +406,7 @@ export function Home({
                 ["confirm", t("tv.play")],
                 ["details", t("tv.details")],
                 ["filters", t("tv.filters")],
+                ["view", t("tv.gameMenu")],
                 ["lbrb", t("tv.sections")],
                 ["menu", t("tv.menu")],
               ]

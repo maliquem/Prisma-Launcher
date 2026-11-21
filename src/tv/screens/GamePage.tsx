@@ -111,7 +111,6 @@ export function GamePage({
     if (a === "back") onBack();
     else if (a === "details") focusOptions();
     else if (a === "filters") onEdit(id);
-    else if (a === "view" && onAchievements && ach && ach.total > 0) onAchievements(id);
     else if (a === "right" || a === "left") {
       // O cartão lateral fica longe na vertical: sem vizinho, direita vai a Editar e esquerda volta a Jogar.
       if (focus.move(a)) return true;
@@ -321,9 +320,7 @@ export function GamePage({
           ...(focus.focused?.dataset.inert === undefined ? [["confirm", t("tv.select")] as [HintAction, string]] : []),
           ["details", t("tv.game.options")],
           ["filters", t("page.edit")],
-          ...(onAchievements && ach && ach.total > 0
-            ? [["view", t("tv.game.achievements")] as [HintAction, string]]
-            : []),
+          ["view", t("tv.gameMenu")],
           ["back", t("tv.back")],
           ["menu", t("tv.menu")],
         ]}

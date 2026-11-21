@@ -4,61 +4,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import {
-  useAddToCollection,
-  useBackloggdGame,
-  useBackloggdStatus,
-  useCaptures,
-  useCollections,
-  useCreateCollection,
-  useGameMenuInfo,
-  useHltbGame,
-  usePcgw,
-  usePrisma,
-  usePrismaOptions,
-  useRaMatch,
-  useRemoveFromCollection,
-  useRemoveGame,
-  useSaveGameEdit,
-  useSetFavorite,
-  useSetHidden,
-} from "../../data/queries";
-import {
-  BACKLOGGD_STATUSES,
-  type ArtKind,
-  type GameOption,
-  type GameSummary,
-  type PrismaSet,
-  type ShareMode,
-} from "../../data/types";
+import { useAddToCollection, useCreateCollection, usePrisma, usePrismaOptions } from "../../data/queries";
+import type { ArtKind, GameOption, GameSummary, PrismaSet, ShareMode } from "../../data/types";
 import Button from "../../ui/Button";
 import ContextMenu, { type MenuEntry, type MenuItem } from "../../ui/ContextMenu";
-import {
-  ArrowRightIcon,
-  CopyIcon,
-  DiskIcon,
-  DownloadIcon,
-  EyeOffIcon,
-  FlagIcon,
-  FolderIcon,
-  ImageIcon,
-  LinkIcon,
-  ListIcon,
-  PencilIcon,
-  PlayIcon,
-  PrismaIcon,
-  ShortcutIcon,
-  StarIcon,
-  StoreIcon,
-  TrashIcon,
-  UninstallIcon,
-} from "../../ui/icons";
+import { useGameEntries, useMenuActions, type MenuHost } from "../../ui/gameMenu";
+import { DownloadIcon, EyeOffIcon, FlagIcon, ImageIcon, ListIcon, PrismaIcon, StarIcon, TrashIcon } from "../../ui/icons";
 import { useErrorToast, useToast } from "../../ui/Toast";
-import { useConfirm, type ConfirmOptions } from "../edit/ConfirmDialog";
+import { useConfirm } from "../edit/ConfirmDialog";
 import DialogFrame from "../edit/DialogFrame";
-import { formatBytes } from "../edit/game/tabs/Install";
-import { storesOf } from "../grid/storeChoice";
-import { useLaunch } from "../grid/useLaunch";
 import { useLibrary } from "../LibraryContext";
 
 /** Pedido de abrir o menu: os jogos (um, ou os marcados na Grade), o ponto e quem recebe o foco de volta. */
@@ -129,87 +83,11 @@ function scrollToSection(id: number, section: string) {
  * O que sobrevive ao menu: ele fecha antes da ação rodar, então a confirmação e o nome da coleção
  * nova moram no provedor.
  */
-const Tools = createContext<{ confirm: (o: ConfirmOptions) => Promise<boolean>; nameCollection: (ids: number[]) => void }>({
+const Tools = createContext<Pick<MenuHost, "confirm" | "nameCollection" | "onRemoving">>({
   confirm: () => Promise.resolve(false),
   nameCollection: () => {},
+  onRemoving: () => {},
 });
-
-/** Ações comuns ao menu de um jogo e ao de um grupo. */
-function useShared() {
-  const t = useT();
-  const toast = useToast();
-  const fail = useErrorToast();
-  const lib = useLibrary();
-  const cols = useCollections().data ?? [];
-  const add = useAddToCollection();
-  const remove = useRemoveFromCollection();
-  const favorite = useSetFavorite();
-  const hidden = useSetHidden();
-  const removeGame = useRemoveGame();
-  const bk = useBackloggdStatus().data;
-  const { confirm, nameCollection } = useContext(Tools);
-
-  const collections = (games: GameSummary[]): MenuEntry[] => [
-    ...cols.map((c): MenuItem => {
-      const all = games.every((g) => g.collections.includes(c.id));
-      return {
-        label: c.name,
-        checked: all,
-        onSelect: () => {
-          for (const g of games)
-            if (all) void remove.mutateAsync({ id: c.id, gameId: g.id }).catch(fail);
-            else if (!g.collections.includes(c.id)) void add.mutateAsync({ id: c.id, gameId: g.id }).catch(fail);
-        },
-      };
-    }),
-    "-",
-    { label: t("menu.newCollection"), onSelect: () => nameCollection(games.map((g) => g.id)) },
-  ];
-
-  const states = (ids: number[]): MenuEntry[] =>
-    BACKLOGGD_STATUSES.map((s) => ({
-      label: t(`backloggd.status${s}`),
-      onSelect: () => {
-        // Um de cada vez: o Backloggd é um site, não aguenta rajada.
-        void ids
-          .reduce((p, id) => p.then(() => api.backloggdMark(id, s)), Promise.resolve())
-          .then(() => toast.show(t("backloggd.marked", { status: t(`backloggd.status${s}`) })))
-          .catch(fail);
-      },
-    }));
-
-  async function removeAll(games: GameSummary[]) {
-    const one = games.length === 1;
-    const ok = await confirm({
-      title: one ? t("menu.removeTitle", { name: games[0].name }) : t("menu.removeManyTitle", { n: games.length }),
-      message: t("menu.removeMsg"),
-      confirmLabel: t("common.remove"),
-    });
-    if (!ok) return;
-    if (games.some((g) => g.id === lib.state.selectedId)) {
-      lib.closePage();
-      lib.select(null);
-    }
-    let done = 0;
-    for (const g of games) await removeGame.mutateAsync(g.id).then(() => done++, fail);
-    if (done === 0) return;
-    toast.show(one ? t("menu.removed", { name: games[0].name }) : t("menu.removedMany", { n: done }));
-  }
-
-  return {
-    t,
-    toast,
-    fail,
-    lib,
-    favorite,
-    hidden,
-    backloggd: !!bk?.enabled && bk.signedIn,
-    collections,
-    states,
-    removeAll,
-    confirm,
-  };
-}
 
 /** "Nova coleção…": o nome, e os jogos do menu entram nela. */
 function NewCollection({ ids, onClose }: { ids: number[]; onClose: () => void }) {
@@ -400,149 +278,24 @@ function usePrismaEntries(id: number): MenuEntry | null {
   };
 }
 
-/** Links que o jogo tem: loja, PCGamingWiki, HowLongToBeat, Backloggd, RetroAchievements. */
-function useLinks(g: GameSummary): MenuEntry[] {
-  const t = useT();
-  const pcgw = usePcgw(g.id).data;
-  const hltb = useHltbGame(g.id).data;
-  const slug = useBackloggdGame(g.id).data;
-  const ra = useRaMatch(g.id).data;
-  const open = (url: string) => () => void api.openExternal(url);
-  return [
-    g.source === "steam" && {
-      label: t("menu.links.store"),
-      onSelect: open(`https://store.steampowered.com/app/${g.sourceId}`),
-    },
-    pcgw?.eligible && pcgw.state === "ok" && { label: "PCGamingWiki", onSelect: open(pcgw.url) },
-    !!hltb && { label: "HowLongToBeat", onSelect: () => void api.openHltbPage(hltb.hltbId) },
-    !!slug && { label: "Backloggd", onSelect: () => void api.openBackloggdPage(slug) },
-    ra?.state === "matched" &&
-      ra.game && { label: "RetroAchievements", onSelect: open(`https://retroachievements.org/game/${ra.game.id}`) },
-  ];
-}
-
-/** O menu de um jogo, na ordem do mock aprovado (Plano 19, item 19). */
+/** O menu de um jogo: a lista comum (`ui/gameMenu`) com o que só a janela tem. */
 function SingleMenu({ g, req, onClose }: { g: GameSummary; req: MenuRequest; onClose: (refocus: boolean) => void }) {
-  const s = useShared();
-  const { t, toast, fail, lib } = s;
-  const launch = useLaunch();
-  const info = useGameMenuInfo(g.id, true);
+  const t = useT();
+  const lib = useLibrary();
+  const tools = useContext(Tools);
   const prisma = usePrismaEntries(g.id);
-  const links = useLinks(g);
-  const captures = useCaptures(g.id).data ?? [];
-  const saveEdit = useSaveGameEdit();
-  if (info.isPending) return null;
-  const folders = info.data?.folders ?? [];
-  const uninstall = info.data?.uninstall ?? [];
-  const inst = g.installed;
-  const ready = storesOf(g).filter((x) => x.installed && !x.off);
-  const storeName = (rowId: number) => t(`source.${storesOf(g).find((x) => x.id === rowId)?.source ?? g.source}`);
-  const recent = g.lastPlayed !== null && Date.now() / 1000 - g.lastPlayed < 30 * 86400;
-
   const goTo = (section: string) => () => {
     if (lib.mode === "grid") lib.openPage(g.id);
     else lib.select(g.id);
     scrollToSection(g.id, section);
   };
-  const folder = (kind: api.GameFolder) => () => void api.openGameFolder(g.id, kind).catch(fail);
-  const uninstallRow = (rowId: number) => async () => {
-    const ok = await s.confirm({
-      title: t("menu.uninstallTitle", { name: g.name }),
-      message: t("menu.uninstallMsg", { store: storeName(rowId) }),
-      confirmLabel: t("menu.uninstallConfirm"),
-    });
-    if (ok) await api.uninstallGame(rowId).catch(fail);
-  };
-  const goto: MenuEntry[] = [
-    !!g.achievements?.total && { label: t("menu.goto.achievements"), onSelect: goTo("achievements") },
-    recent && { label: t("menu.goto.sessions"), onSelect: goTo("sessions") },
-    captures.length > 0 && { label: t("menu.goto.captures"), onSelect: goTo("captures") },
-  ];
-
-  const entries: MenuEntry[] = [
-    inst
-      ? { label: t("menu.play"), icon: <PlayIcon />, kbd: "Enter", main: true, onSelect: () => void launch(g) }
-      : { label: t("menu.install"), icon: <PlayIcon />, main: true, onSelect: () => void launch(g) },
-    ready.length > 1 && {
-      label: t("menu.playVia"),
-      icon: <StoreIcon />,
-      sub: ready.map((x) => ({
-        label: t(`source.${x.source}`),
-        onSelect: () => void launch({ ...g, storeDefault: x.id }),
-      })),
-    },
-    "-",
+  const entries = useGameEntries(g, {
+    tv: false,
+    ...tools,
+    edit: (id) => lib.editGame(id),
+    goTo,
     prisma,
-    { label: t("menu.links"), icon: <LinkIcon />, sub: links },
-    { label: t("menu.goto"), icon: <ArrowRightIcon />, sub: goto },
-    {
-      label: t("menu.copyName"),
-      icon: <CopyIcon />,
-      onSelect: () =>
-        void navigator.clipboard
-          .writeText(g.name)
-          .then(() => toast.show(t("menu.copied")))
-          .catch(fail),
-    },
-    "-",
-    {
-      label: t("menu.openFolder"),
-      icon: <FolderIcon />,
-      sub: [
-        inst
-          ? folders.includes("install") && { label: t("menu.folder.install"), onSelect: folder("install") }
-          : { label: t("menu.folder.notInstalled"), disabled: true },
-        folders.includes("captures") && { label: t("menu.folder.captures"), onSelect: folder("captures") },
-        folders.includes("saves") && { label: t("menu.folder.saves"), onSelect: folder("saves") },
-      ],
-    },
-    inst && {
-      label: t("menu.shortcut"),
-      icon: <ShortcutIcon />,
-      onSelect: () =>
-        void api
-          .createDesktopShortcut(g.id)
-          .then(() => toast.show(t("menu.shortcutDone")))
-          .catch(fail),
-    },
-    inst &&
-      !!g.installDir && {
-        label: t("menu.size"),
-        icon: <DiskIcon />,
-        onSelect: () => {
-          const stop = toast.show(t("gameEdit.measuring"));
-          void api
-            .measureInstallSize(g.installDir)
-            .then(async (n) => {
-              stop();
-              if (n === null) return;
-              await saveEdit.mutateAsync({ id: g.id, patch: { installSize: n } });
-              toast.show(t("menu.sizeDone", { size: formatBytes(n) }));
-            })
-            .catch((e: unknown) => {
-              stop();
-              fail(e);
-            });
-        },
-      },
-    "-",
-    {
-      label: t(g.favorite ? "menu.unfavorite" : "menu.favorite"),
-      icon: <StarIcon filled={g.favorite} />,
-      checked: g.favorite,
-      onSelect: () => void s.favorite.mutateAsync({ id: g.id, on: !g.favorite }).catch(fail),
-    },
-    {
-      label: t(g.hidden ? "menu.unhide" : "menu.hide"),
-      icon: <EyeOffIcon />,
-      checked: g.hidden,
-      onSelect: () => void s.hidden.mutateAsync({ id: g.id, on: !g.hidden }).catch(fail),
-    },
-    { label: t("menu.addToCollection"), icon: <ListIcon />, sub: s.collections([g]) },
-    s.backloggd && { label: t("menu.state"), icon: <FlagIcon />, sub: s.states([g.id]) },
-    "-",
-    { label: t("menu.edit"), icon: <PencilIcon />, kbd: "F3", onSelect: () => lib.editGame(g.id) },
-    {
+    metadata: {
       label: t("menu.metadata"),
       icon: <DownloadIcon />,
       sub: [
@@ -551,38 +304,19 @@ function SingleMenu({ g, req, onClose }: { g: GameSummary; req: MenuRequest; onC
         { label: t("menu.meta.choose"), onSelect: () => lib.chooseMetadata(g.id) },
       ],
     },
-    {
+    art: {
       label: t("menu.art"),
       icon: <ImageIcon />,
       sub: ART.map(([art, key]) => ({ label: t(key), onSelect: () => lib.editGame(g.id, { tab: "media", art }) })),
     },
-    "-",
-    uninstall.length === 1 && {
-      label: t("menu.uninstall"),
-      icon: <UninstallIcon />,
-      danger: true,
-      onSelect: () => void uninstallRow(uninstall[0])(),
-    },
-    uninstall.length > 1 && {
-      label: t("menu.uninstall"),
-      icon: <UninstallIcon />,
-      danger: true,
-      sub: uninstall.map((rowId) => ({ label: storeName(rowId), onSelect: () => void uninstallRow(rowId)() })),
-    },
-    {
-      label: t("menu.remove"),
-      icon: <TrashIcon />,
-      danger: true,
-      onSelect: () => void s.removeAll([g]),
-    },
-  ];
-
+  });
+  if (!entries) return null;
   return <ContextMenu x={req.x} y={req.y} entries={entries} label={t("menu.label", { name: g.name })} onClose={onClose} />;
 }
 
 /** O menu dos jogos marcados na Grade (Ctrl/Shift+clique). */
 function GroupMenu({ games, req, onClose }: { games: GameSummary[]; req: MenuRequest; onClose: (refocus: boolean) => void }) {
-  const s = useShared();
+  const s = useMenuActions(useContext(Tools));
   const { t, toast, fail } = s;
   const allFav = games.every((g) => g.favorite);
   const allHidden = games.every((g) => g.hidden);
@@ -645,7 +379,20 @@ export function GameMenuProvider({ children }: { children: ReactNode }) {
   const { select } = lib;
   const [confirm, confirmNode] = useConfirm();
   const [naming, setNaming] = useState<number[] | null>(null);
-  const tools = useMemo(() => ({ confirm, nameCollection: setNaming }), [confirm]);
+  const { closePage, state } = lib;
+  const shown = state.selectedId;
+  const tools = useMemo(
+    () => ({
+      confirm,
+      nameCollection: setNaming,
+      onRemoving: (ids: number[]) => {
+        if (shown === null || !ids.includes(shown)) return;
+        closePage();
+        select(null);
+      },
+    }),
+    [confirm, closePage, select, shown],
+  );
 
   const open = useCallback(
     (r: MenuRequest) => {

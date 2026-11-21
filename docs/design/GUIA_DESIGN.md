@@ -183,8 +183,8 @@ Todo componente que mostra dados tem os cinco estados desenhados: **carregando, 
    *(WCAG 2.4.11: https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)*
 4. **Ordem espacial previsível** pelo motor de `src/tv/focus` (feixe; sem candidato, tranco e fica). Nada de
    `tabIndex` positivo. — A direção apertada é a direção que o foco vai.
-5. **Mapa fixo de botões em toda tela:** A confirma, B volta, X detalhes/opções, Y filtros, Start menu, LB/RB seções
-   ou abas. Uma tela não reaproveita um botão para outra coisa sem mostrar na barra de dicas. — Memória muscular.
+5. **Mapa fixo de botões em toda tela:** A confirma, B volta, X detalhes/opções, Y filtros, Start menu, Select menu do
+   jogo focado, LB/RB seções ou abas. Uma tela não reaproveita um botão para outra coisa sem mostrar na barra de dicas. — Memória muscular.
    *(spec Plano 8 §3)*
 6. **B sempre volta um nível** e, no topo, não sai do app sem perguntar. Overlay: B/Esc fecha; gavetas: B fecha e
    aplica. — Saída garantida evita armadilha de foco. *(Game Accessibility Guidelines:
@@ -452,7 +452,14 @@ mock aprovado, vale o mock (divergências na seção 4).
   `menuitemcheckbox`/`menuitemradio` com `CheckIcon`. Jogar em negrito (`main`); Desinstalar e Remover em perigo e
   sempre confirmam.
 - Grade: Ctrl+clique marca, Shift+clique marca o intervalo, Esc desmarca; o menu de um jogo marcado é o do grupo, com
-  cabeçalho mono "N jogos selecionados". A gaveta Y da TV não muda.
+  cabeçalho mono "N jogos selecionados".
+- TV: **Select** abre a gaveta direita (`src/tv/overlays/GameMenu.tsx`) com os mesmos itens, ordem e grupos, para o
+  cartão focado em qualquer tela ou para o jogo da página aberta. A lista e as regras ficam em `src/ui/gameMenu.tsx`
+  (`useGameEntries` com um `MenuHost` por lugar); a janela e a TV só trocam o que cada uma tem. Submenu, confirmação
+  (foco começa em Cancelar), nome de coleção e Prisma (as linhas de `GameOptions`) abrem como níveis dentro da
+  gaveta; B volta um nível e o foco volta ao item que abriu; Select fecha. Fora da TV: copiar nome, pastas, atalho,
+  trocar arte, metadados além de "baixar os que faltam", Ir para sessões/capturas e a seleção de vários jogos.
+  Select deixou de abrir as Conquistas na página do jogo (o bloco Conquistas leva a elas).
 
 ## 3. Checklist antes de entregar uma tela
 

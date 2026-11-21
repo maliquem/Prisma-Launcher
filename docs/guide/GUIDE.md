@@ -138,6 +138,8 @@ Right-click a game (a Grid card, a Detail row, the highlight strip or the top of
 
 An item that doesn't apply to the game doesn't show; a blocked item is dimmed and says why. In the Grid, **Ctrl+click** marks several games and **Shift+click** marks a range; right-clicking a marked game opens the group menu (favorite, hide, collection, status, download metadata, remove). **Esc** unmarks.
 
+In full screen, **Select** opens the same menu in a drawer on the right, for the focused game or the open game page. Submenus, confirmations and Prisma's settings open inside the drawer; **B** goes back one step and **Select** closes. Copy name, folders, shortcut, art and choosing another game for metadata stay in the window. On the game page, achievements are in the **Achievements** block.
+
 ### Add game
 
 The **Add game** dialog has two tabs: **Program** and **ROMs**.
@@ -424,6 +426,7 @@ For a game that is in more than one store, **Play** opens a drawer with the stor
 | Details | West button (X on Xbox, Square on PlayStation, Y on Nintendo) | X |
 | Filters | North button (Y on Xbox, Triangle on PlayStation, X on Nintendo) | Y |
 | Menu | Start | M |
+| Game menu | Select (View on Xbox, Share/Create on PlayStation, − on Nintendo) | V |
 | Previous or next section | LB and RB | Q and E |
 | Enter full screen | Hold Guide (Xbox) or PS for 1 second | — |
 | Leave full screen | Hold Guide or PS for 1 second | Hold Esc for 1 second |

@@ -157,7 +157,7 @@ describe("GamePage", () => {
     await waitFor(() => expect(api.prismaSetExe).toHaveBeenCalledWith(7, "C:/Jogos/X/Jogo.exe"));
   });
 
-  test("Y edita o jogo e Select abre as conquistas completas", async () => {
+  test("Y edita o jogo; Select fica para a gaveta do jogo (TvApp)", async () => {
     achievements = {
       total: 1,
       unlocked: 0,
@@ -169,7 +169,7 @@ describe("GamePage", () => {
     expect(onEdit).toHaveBeenCalledWith(7);
     await screen.findByText("Uma");
     act(() => void focus.act("view"));
-    expect(onAchievements).toHaveBeenCalledWith(7);
+    expect(onAchievements).not.toHaveBeenCalled();
   });
 
   test("B volta", async () => {

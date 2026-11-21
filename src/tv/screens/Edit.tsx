@@ -29,7 +29,7 @@ import { OptionRow } from "../ui/OptionRow";
 import { ActionRow, DesktopOnly, Section, useRowsScreen } from "./Settings";
 
 /** Campo de texto curto: teclado na tela numa camada; OK grava, B desiste. */
-function TextEntry({ label, initial, onDone, onClose }: { label: string; initial: string; onDone(v: string): void; onClose(): void }) {
+export function TextEntry({ label, initial, onDone, onClose }: { label: string; initial: string; onDone(v: string): void; onClose(): void }) {
   const t = useT();
   const [v, setV] = useState(initial);
   const ref = useRef<HTMLDivElement>(null);

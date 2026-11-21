@@ -1574,3 +1574,44 @@
 .tv-screen .ra-mode-badge {
   padding: 4px 16px;
 }
+
+/* Gaveta do Select (menu do jogo): a lista do menu Start, pela direita, com valor e marca à direita. */
+.tv-gmenu .tv-drawer h2,
+.tv-gm-l {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-gmenu li {
+  gap: 22px;
+}
+.tv-gm-ic {
+  display: inline-flex;
+  justify-content: center;
+  width: 30px;
+  opacity: 0.8;
+}
+.tv-gm-ic svg {
+  width: 28px;
+  height: 28px;
+}
+.tv-gm-l {
+  flex: 1;
+  min-width: 0;
+}
+.tv-gm-v {
+  font: 500 20px var(--font-mono);
+  color: var(--text-dim);
+}
+.tv-gmenu li.danger {
+  color: var(--danger);
+}
+.tv-gmenu li[data-inert] {
+  opacity: 0.5;
+}
+/* Opções do Prisma dentro da gaveta: as linhas sem a caixa do bloco da página. */
+.tv-gmenu .tv-panel {
+  background: none;
+  border: 0;
+  padding: 0;
+}

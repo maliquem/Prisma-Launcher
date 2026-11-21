@@ -74,7 +74,7 @@ function mount(onOpenGame = vi.fn()) {
   return onOpenGame;
 }
 
-const card = (id: number) => document.querySelector<HTMLElement>(`[data-g="${id}"]`)!;
+const card = (id: number) => document.querySelector<HTMLElement>(`.tv-card[data-g="${id}"]`)!;
 
 beforeEach(() => {
   vi.clearAllMocks();
