@@ -168,3 +168,17 @@ async fn a_page_with_empty_tables_still_comes_back_with_unknowns() {
     assert_eq!((d.windowed, d.hdr, d.controller), (Tri::Unknown, Tri::Unknown, Tri::Unknown));
     assert!(d.groups.improvements.is_empty());
 }
+
+/// Manual, na máquina dela: bate no site de verdade (o Cloudflare pode barrar) e confere os nomes dos campos.
+/// `PCGW_LIVE=1 cargo test --package launcher-core --test pcgw live -- --ignored --nocapture`
+#[tokio::test]
+#[ignore]
+async fn live_portal_2() {
+    if std::env::var("PCGW_LIVE").is_err() {
+        return;
+    }
+    let c = PcgwClient::new(Arc::new(Http::new(Duration::from_secs(1))), launcher_core::metadata::PCGW_BASE_URL);
+    let r = c.lookup(&game(SourceId::Steam, "620", "Portal 2")).await;
+    println!("{r:#?}");
+    assert!(matches!(r, Ok(Some(_)) | Err(PcgwError::Blocked)), "{r:?}");
+}
