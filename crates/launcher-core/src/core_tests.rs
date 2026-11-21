@@ -3077,3 +3077,38 @@ fn prisma_refusing_hdr_falls_back_to_the_shell_without_the_marker() {
     assert_eq!(f.shell.calls().len(), 1, "o launcher abre como sempre");
     assert!(!f.core.game_detail(id).unwrap().overrides.contains_key("hdr.prisma"));
 }
+
+#[test]
+fn same_game_in_two_stores_lists_as_one_entry_with_summed_time_and_sessions() {
+    let f = fixture();
+    let steam = add_game(&f, "1", "C:/G/one");
+    let gog_game = ImportedGame {
+        source: SourceId::Gog,
+        source_id: "9".into(),
+        name: "Game 1".into(),
+        install_dir: PathBuf::from("C:/GOG/one"),
+        launch: sources::LaunchSpec::Uri { uri: "goggalaxy://openGameView/9".into() },
+    };
+    let gog = Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Gog, &[gog_game]).unwrap().added[0];
+    library::Entries::auto_group(&f.core.db).unwrap();
+    let now = f.clock.now();
+    for (id, at) in [(steam, now - 500), (gog, now - 100)] {
+        let s = Sessions::open(&f.core.db, id, at).unwrap();
+        Sessions::close(&f.core.db, s, at + 40).unwrap();
+    }
+
+    let list = f.core.list_games().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].id, list[0].playtime_secs, list[0].last_played), (steam, 80, Some(now - 60)));
+    let stores: Vec<_> = list[0].stores.iter().map(|s| (s.id, s.source)).collect();
+    assert_eq!(stores, [(steam, SourceId::Steam), (gog, SourceId::Gog)]);
+
+    let d = f.core.game_detail(steam).unwrap();
+    assert_eq!((d.session_count, d.sessions.len(), d.sessions[0].started_at), (2, 2, now - 100));
+
+    f.core.set_default_store(steam, Some(gog)).unwrap();
+    assert_eq!(f.core.list_games().unwrap()[0].store_default, Some(gog));
+    assert_eq!(code(f.core.set_default_store(steam, Some(999))), "invalid_argument");
+    f.core.separate_game(gog).unwrap();
+    assert_eq!(f.core.list_games().unwrap().len(), 2);
+}

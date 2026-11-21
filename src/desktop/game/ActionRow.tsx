@@ -3,8 +3,8 @@ import { motion } from "motion/react";
 import { openManual, openRecompLauncher } from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useInstallGame, usePlayActions, useSetFavorite } from "../../data/queries";
-import type { ActionRef, GameDetail, SourceId } from "../../data/types";
+import { usePlayActions, useSetFavorite } from "../../data/queries";
+import type { ActionRef, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import { DownloadIcon, StarIcon, PlayIcon } from "../../ui/icons";
 import Popover from "../../ui/Popover";
@@ -13,7 +13,7 @@ import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
 import BackloggdMenu from "./BackloggdMenu";
 
-const STORE_NAME: Partial<Record<SourceId, string>> = { steam: "Steam", epic: "Epic", gog: "GOG" };
+import { storePlan, storesOf } from "../grid/storeChoice";
 
 /** Botões do hero: Jogar (cheio), Editar e Favorito (contornados). */
 export default function ActionRow({
@@ -41,24 +41,21 @@ export default function ActionRow({
   const menu = actions.length > 1;
   const [open, setOpen] = useState(false);
   const playRef = useRef<HTMLButtonElement>(null);
-  // Comprado e não instalado numa loja: o botão principal abre a instalação no app da loja.
-  const store = !game.installed ? STORE_NAME[game.source] : undefined;
-  const install = useInstallGame();
+  // Comprado e não instalado: o botão principal instala pelo app da loja (ou pergunta em qual).
+  const plan = game.installed ? null : storePlan(game);
+  const install = plan && (plan.kind === "install" || plan.kind === "ask");
+  const target = plan?.kind === "install" ? storesOf(game).find((s) => s.id === plan.id) : undefined;
 
   return (
     <div className="action-row">
-      {store ? (
+      {install ? (
         <Button
           className="play-button"
           data-testid="install-button"
-          disabled={install.isPending}
-          title={t("page.installIn", { store })}
-          onClick={() =>
-            install.mutate(game.id, {
-              onSuccess: () => toast.show(t("page.installing", { store })),
-              onError: (e) => toast.show(errorText(e), { tone: "error" }),
-            })
-          }
+          disabled={busy}
+          aria-haspopup={target ? undefined : "dialog"}
+          title={target ? t("page.installIn", { store: t(`source.${target.source}`) }) : undefined}
+          onClick={() => onPlay()}
         >
           <DownloadIcon /> {t("page.install")}
         </Button>

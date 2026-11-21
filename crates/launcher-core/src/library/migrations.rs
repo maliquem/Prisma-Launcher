@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 16;
+pub const SCHEMA_VERSION: i64 = 17;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -173,6 +173,18 @@ CREATE TABLE IF NOT EXISTS store_links (
 );
 ";
 
+/// Plano 19: o mesmo jogo em várias lojas vira uma entrada. `group_id` aponta a linha principal da entrada
+/// (nula nela e nos jogos sozinhos); cada linha guarda o próprio tempo, sessões, edições e metadados.
+/// `store_off` tira a loja da escolha do Jogar; `store_default` (na principal) é a loja que abre sem perguntar;
+/// `group_lock` marca a linha separada à mão, que a junção automática não pega mais.
+const V17: &str = "
+ALTER TABLE games ADD COLUMN group_id INTEGER;
+ALTER TABLE games ADD COLUMN store_off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE games ADD COLUMN store_default INTEGER;
+ALTER TABLE games ADD COLUMN group_lock INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS games_group ON games(group_id);
+";
+
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
     conn.pragma_query_value(None, "user_version", |r| r.get(0))
 }
@@ -185,6 +197,10 @@ pub(super) fn has_user_tables(conn: &Connection) -> rusqlite::Result<bool> {
     )
 }
 
+fn has_group_columns(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('games') WHERE name = 'group_id')", [], |r| r.get(0))
+}
+
 /// Aplica as migrações pendentes numa única transação.
 pub(super) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     let from = current_version(conn)?;
@@ -193,8 +209,16 @@ pub(super) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         return Ok(());
     }
     let tx = conn.transaction()?;
-    for sql in &MIGRATIONS[from as usize..] {
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(from as usize) {
+        // A V17 só acrescenta colunas: um banco que voltou de versão já as tem e o ALTER falharia.
+        if i == 16 && has_group_columns(&tx)? {
+            continue;
+        }
         tx.execute_batch(sql)?;
+    }
+    // Banco que já tinha jogos ganha a junção na hora de subir para a V17.
+    if from > 0 && from < 17 {
+        super::entries::auto_group_in(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()

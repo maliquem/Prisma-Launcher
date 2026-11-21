@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AchievementsView, GameDetail } from "../../data/types";
@@ -43,6 +43,7 @@ vi.mock("../../data/assets", () => ({
 import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
+import { TvStoreChoice } from "../overlays/StorePick";
 import { GamePage } from "./GamePage";
 
 let focus: FocusApi;
@@ -57,7 +58,9 @@ function mount(onBack = vi.fn(), onEdit = vi.fn(), onAchievements = vi.fn()) {
     <QueryClientProvider client={qc}>
       <FocusProvider>
         <Grab />
-        <GamePage id={7} onBack={onBack} onEdit={onEdit} onAchievements={onAchievements} />
+        <TvStoreChoice>
+          <GamePage id={7} onBack={onBack} onEdit={onEdit} onAchievements={onAchievements} />
+        </TvStoreChoice>
       </FocusProvider>
     </QueryClientProvider>,
   );
@@ -161,5 +164,34 @@ describe("GamePage", () => {
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
     act(() => void focus.act("back"));
     expect(onBack).toHaveBeenCalled();
+  });
+
+  test("duas lojas instaladas: A pergunta na gaveta, B volta sem abrir e a escolha abre a loja", async () => {
+    detail = {
+      ...detail,
+      stores: [
+        { id: 7, source: "steam", installed: true, off: false },
+        { id: 9, source: "gog", installed: true, off: false },
+      ],
+    };
+    mount();
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("confirm"));
+    const pick = await screen.findByTestId("tv-store-pick");
+    expect(within(pick).getAllByRole("button").map((b) => b.textContent)).toEqual(["Steam", "GOG"]);
+    expect(api.launchGame).not.toHaveBeenCalled();
+    act(() => void focus.act("back"));
+    await waitFor(() => expect(screen.queryByTestId("tv-store-pick")).toBeNull());
+    expect(api.launchGame).not.toHaveBeenCalled();
+    expect(pick).toBeTruthy();
+
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("confirm"));
+    await screen.findByTestId("tv-store-pick");
+    await waitFor(() => expect(focus.focused?.textContent).toBe("Steam"));
+    act(() => focus.setFocus(within(screen.getByTestId("tv-store-pick")).getByText("GOG")));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(9));
+    await waitFor(() => expect(screen.queryByTestId("tv-store-pick")).toBeNull());
   });
 });

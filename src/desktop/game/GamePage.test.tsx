@@ -85,6 +85,7 @@ import Shell from "../Shell";
 import { ToastProvider } from "../../ui/Toast";
 import { LibraryProvider } from "../LibraryContext";
 import GamePage from "./GamePage";
+import DesktopStoreChoice from "./StorePickDialog";
 import { makeEdit } from "../edit/game/fixture";
 import { useLibrary, type LibraryApi } from "../LibraryContext";
 
@@ -141,7 +142,9 @@ function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => v
     <QueryClientProvider client={client}>
       <ToastProvider>
         <LibraryProvider onEditGame={props.onEditGame}>
-          <GamePage id={1} onBack={props.onBack} />
+          <DesktopStoreChoice>
+            <GamePage id={1} onBack={props.onBack} />
+          </DesktopStoreChoice>
         </LibraryProvider>
       </ToastProvider>
     </QueryClientProvider>,
@@ -799,11 +802,65 @@ describe("GamePage: campos da edição", () => {
     expect(screen.queryByTestId("play-button")).toBeNull();
     fireEvent.click(btn);
     await waitFor(() => expect(api.installGame).toHaveBeenCalledWith(1));
-    expect(await screen.findByText("Abrindo a Epic…")).toBeInTheDocument();
+    expect(await screen.findByText("Abrindo a Epic Games…")).toBeInTheDocument();
     cleanup();
     detail = makeDetail({ source: "manual", installed: false });
     renderPage();
     expect(await screen.findByTestId("play-button")).toBeDisabled();
     expect(screen.queryByTestId("install-button")).toBeNull();
+  });
+});
+
+describe("GamePage: o mesmo jogo em várias lojas", () => {
+  const two = (steam: boolean, gog: boolean): Partial<GameDetail> => ({
+    installed: steam || gog,
+    stores: [
+      { id: 1, source: "steam", installed: steam, off: false },
+      { id: 5, source: "gog", installed: gog, off: false },
+    ],
+  });
+
+  it("instalado nas duas: pergunta a loja e abre a escolhida; Esc desiste sem abrir", async () => {
+    detail = makeDetail(two(true, true));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    const dialog = await screen.findByTestId("store-pick");
+    expect(within(dialog).getByRole("heading", { name: "Jogar em qual loja?" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "GOG" }));
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(5));
+    await waitFor(() => expect(playButton()).not.toBeDisabled());
+
+    fireEvent.click(playButton());
+    fireEvent.keyDown(await screen.findByTestId("store-pick"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("store-pick")).toBeNull());
+    expect(api.launchGame).toHaveBeenCalledTimes(1);
+  });
+
+  it("com loja padrão, ou só uma instalada, abre direto sem perguntar", async () => {
+    detail = makeDetail({ ...two(true, true), storeDefault: 5 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(5));
+    cleanup();
+    resetLaunches();
+    detail = makeDetail(two(true, false));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(1));
+    expect(screen.queryByTestId("store-pick")).toBeNull();
+  });
+
+  it("nenhuma instalada: Instalar pergunta em qual loja", async () => {
+    detail = makeDetail(two(false, false));
+    renderPage();
+    fireEvent.click(await screen.findByTestId("install-button"));
+    const dialog = await screen.findByTestId("store-pick");
+    expect(within(dialog).getByRole("heading", { name: "Instalar em qual loja?" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "GOG" }));
+    await waitFor(() => expect(api.installGame).toHaveBeenCalledWith(5));
+    expect(api.launchGame).not.toHaveBeenCalled();
   });
 });

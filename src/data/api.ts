@@ -69,6 +69,14 @@ export const setFavorite = (id: number, on: boolean) =>
   invoke<void>("set_favorite", { id, on });
 export const setHidden = (id: number, on: boolean) =>
   invoke<void>("set_hidden", { id, on });
+/** Junta a entrada `other` na `into`: o mesmo jogo em outra loja vira uma entrada só. */
+export const joinGames = (into: number, other: number) => invoke<void>("join_games", { into, other });
+/** Tira a loja `id` da entrada: ela volta a ser um jogo sozinho, com tudo o que era dela. */
+export const separateGame = (id: number) => invoke<void>("separate_game", { id });
+export const setStoreOff = (id: number, off: boolean) => invoke<void>("set_store_off", { id, off });
+/** `store` nulo: o Jogar volta a perguntar. */
+export const setDefaultStore = (entry: number, store: number | null) =>
+  invoke<void>("set_default_store", { entry, store });
 export const setOverride = (id: number, key: string, value: string | null) =>
   invoke<void>("set_override", { id, key, value });
 export const addManualGame = (exe: string, name: string | null = null) =>

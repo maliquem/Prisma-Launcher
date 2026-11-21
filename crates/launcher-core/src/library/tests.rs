@@ -723,3 +723,50 @@ mod owned {
         assert!(Games::known_ids(&db, SourceId::Epic).unwrap().is_empty());
     }
 }
+
+#[test]
+fn v17_joins_store_duplicates_of_a_v16_db_without_losing_anything() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "DROP INDEX games_group;
+             ALTER TABLE games DROP COLUMN group_id; ALTER TABLE games DROP COLUMN store_off;
+             ALTER TABLE games DROP COLUMN store_default; ALTER TABLE games DROP COLUMN group_lock;
+             PRAGMA user_version = 16;
+             INSERT INTO games (id, source, source_id, name, install_dir, launch, added_at) VALUES
+               (1, 'steam', '1', 'Hades', 'C:/a', '{\"kind\":\"uri\",\"uri\":\"x:\"}', 1),
+               (2, 'gog', '2', 'Hades', 'C:/b', '{\"kind\":\"uri\",\"uri\":\"x:\"}', 1),
+               (3, 'epic', '3', 'Hades II', 'C:/c', '{\"kind\":\"uri\",\"uri\":\"x:\"}', 1);
+             INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at)
+               VALUES (1, 10, 70, 70), (2, 100, 130, 130);
+             INSERT INTO game_overrides (game_id, key, value) VALUES (2, 'sort_name', 'Hades GOG');
+             INSERT INTO metadata (game_id, field, provider, value, fetched_at)
+               VALUES (2, 'developer', 'gog', 'Supergiant', 1);
+             INSERT INTO collections (id, name) VALUES (1, 'Rogue');
+             INSERT INTO collection_games (collection_id, game_id) VALUES (1, 2);",
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    let gog = Games::get(&db, 2).unwrap().unwrap();
+    assert_eq!(gog.group_id, Some(1));
+    assert_eq!((gog.playtime_secs, gog.sort_name.as_str()), (30, "Hades GOG"));
+    assert_eq!(gog.collections, [1], "a linha juntada continua na coleção");
+    assert_eq!(Games::get(&db, 3).unwrap().unwrap().group_id, None);
+    assert_eq!(Games::get(&db, 1).unwrap().unwrap().collections, [1]);
+    let counts: (i64, i64, i64) = db
+        .with(|c| {
+            c.query_row(
+                "SELECT (SELECT COUNT(*) FROM games), (SELECT COUNT(*) FROM play_sessions),
+                        (SELECT COUNT(*) FROM metadata WHERE game_id = 2)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(counts, (3, 2, 1));
+}

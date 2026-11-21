@@ -10,6 +10,7 @@ import { Stage } from "./Stage";
 import { Filters } from "./overlays/Filters";
 import { Menu } from "./overlays/Menu";
 import { Search } from "./overlays/Search";
+import { TvStoreChoice } from "./overlays/StorePick";
 import { Edit } from "./screens/Edit";
 import { GamePage } from "./screens/GamePage";
 import { Home, stepSection, type Section } from "./screens/Home";
@@ -140,6 +141,7 @@ function Tv() {
   return (
     <InputProvider onAction={onAction} onExitHold={() => void exit()}>
       <Stage>
+        <TvStoreChoice>
         <main
           aria-label={t("tv.home")}
           inert={gameId !== null || settings || friends || !!ach}
@@ -195,6 +197,7 @@ function Tv() {
           />
         )}
         {ov === "search" && <Search onClose={closeOv} onOpenGame={open} />}
+        </TvStoreChoice>
       </Stage>
     </InputProvider>
   );

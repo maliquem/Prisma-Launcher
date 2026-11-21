@@ -106,6 +106,7 @@ impl Organize {
             c.prepare(
                 "SELECT c.id, c.name, COUNT(cg.game_id) FROM collections c
                  LEFT JOIN collection_games cg ON cg.collection_id = c.id
+                   AND cg.game_id NOT IN (SELECT id FROM games WHERE group_id IS NOT NULL)
                  GROUP BY c.id ORDER BY c.name",
             )?
             .query_map([], |r| {

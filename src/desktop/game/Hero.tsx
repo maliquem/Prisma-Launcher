@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
+import { storeNames } from "../grid/storeChoice";
 import type { ArtFile, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import GeneratedCover from "../../ui/GeneratedCover";
@@ -56,7 +57,7 @@ export default function Hero({
     .map((g) => g.trim())
     .filter(Boolean)
     .join(" · ");
-  const meta = [year, game.text.developer, genres, t(`source.${game.source}`)]
+  const meta = [year, game.text.developer, genres, storeNames(game, t)]
     .filter(Boolean)
     .join(" · ");
 

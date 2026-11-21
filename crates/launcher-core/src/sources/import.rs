@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
-use crate::library::{Db, DbError, Games, ReconcileReport};
+use crate::library::{Db, DbError, Entries, Games, ReconcileReport};
 use crate::sources::{Source, SourceError, SourceId};
 
 #[derive(Debug, thiserror::Error)]
@@ -62,6 +62,10 @@ pub fn import_all(
         }
     }
     if changed {
+        // Jogo novo pode ser o mesmo de outra loja: entra na entrada dele. Falhar aqui não desfaz a importação.
+        if let Err(e) = Entries::auto_group(db) {
+            tracing::warn!(error = %e, "falha ao juntar jogos de lojas diferentes");
+        }
         sink(CoreEvent::LibraryChanged);
     }
     results

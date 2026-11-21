@@ -67,6 +67,26 @@ pub struct Game {
     /// Ordenadas por nome.
     pub tags: Vec<String>,
     pub collections: Vec<i64>,
+    /// Linha principal da entrada; `None` na principal e no jogo sozinho.
+    #[serde(skip)]
+    pub group_id: Option<i64>,
+    #[serde(skip)]
+    pub store_off: bool,
+    /// Na principal: a loja que o Jogar abre sem perguntar.
+    pub store_default: Option<i64>,
+    /// As lojas da entrada (a principal primeiro); vazia no jogo sozinho. Só a lista e o detalhe preenchem.
+    pub stores: Vec<StoreRef>,
+}
+
+/// Uma loja de uma entrada: a linha do jogo naquela loja.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreRef {
+    pub id: i64,
+    pub source: SourceId,
+    pub installed: bool,
+    /// Desligada em Editar: fora da escolha do Jogar.
+    pub off: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -120,7 +140,8 @@ const SELECT: &str = "SELECT g.id, g.source, g.source_id, g.name, g.install_dir,
     (SELECT CASE WHEN EXISTS (SELECT 1 FROM play_sessions s WHERE s.game_id = g.id
                               AND s.started_at > json_extract(o.value, '$.since'))
             THEN NULL ELSE json_extract(o.value, '$.at') END
-     FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'stats.last_played')
+     FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'stats.last_played'),
+    g.group_id, g.store_off, g.store_default
     FROM games g";
 
 fn bad(col: usize, msg: String) -> rusqlite::Error {
@@ -154,6 +175,10 @@ fn base_row(r: &rusqlite::Row) -> rusqlite::Result<(Game, Option<i64>, Option<i6
         playtime_secs: r.get(12)?,
         tags: Vec::new(),
         collections: Vec::new(),
+        group_id: r.get(15)?,
+        store_off: r.get(16)?,
+        store_default: r.get(17)?,
+        stores: Vec::new(),
     };
     Ok((game, r.get(13)?, r.get(14)?))
 }
@@ -365,6 +390,11 @@ impl Games {
     /// Todos os jogos, com as edições (`name`, `launch`) aplicadas.
     pub fn list(db: &Db) -> Result<Vec<Game>, DbError> {
         db.with(|c| query_games(c, "", &[], true))
+    }
+
+    /// As outras linhas da entrada cuja principal é `main`, com as edições, em ordem de id.
+    pub fn members_of(db: &Db, main: i64) -> Result<Vec<Game>, DbError> {
+        db.with(|c| query_games(c, "WHERE g.group_id = ?1", &[&main], true))
     }
 
     pub fn get(db: &Db, id: i64) -> Result<Option<Game>, DbError> {

@@ -3,6 +3,7 @@ import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
 import { campaignPercent, formatPlaytime, formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
+import { storeNames, storesOf } from "../../desktop/grid/storeChoice";
 import { useAchievements, useCaptures, useGame, useHltbGame, useSetFavorite } from "../../data/queries";
 import type { MetadataState } from "../../data/types";
 import { useLaunch } from "../../desktop/grid/useLaunch";
@@ -165,7 +166,11 @@ export function GamePage({
       </div>
       <div ref={col} className="tv-gcol" data-sy data-pad="140">
         <div className="tv-tags">
-          <span className="tv-tag solid">{t(`source.${g.source}`)}</span>
+          {storesOf(g).map((s) => (
+            <span key={s.id} className="tv-tag solid">
+              {t(`source.${s.source}`)}
+            </span>
+          ))}
           {genre && <span className="tv-tag">{genre}</span>}
           {year && <span className="tv-tag">{year}</span>}
           <span className="tv-tag">
@@ -183,7 +188,7 @@ export function GamePage({
           {g.text.developer && ` · ${g.text.developer}`}
         </div>
         <div ref={play} className="tv-acts">
-          <Btn className="tv-pill big full" onPress={() => void launch(g.id)}>
+          <Btn className="tv-pill big full" onPress={() => void launch(g)}>
             <Glyph action="confirm" />
             {g.installed ? t("tv.play") : t("tv.install")}
           </Btn>
@@ -326,7 +331,7 @@ export function GamePage({
         )}
         {(
           [
-            [t("data.source"), t(`source.${g.source}`)],
+            [t("data.source"), storeNames(g, t)],
             [t("tv.game.exe"), exe],
             [t("tv.game.added"), new Date(g.addedAt * 1000).toLocaleDateString(getLang())],
             [t("data.metadata"), t(META_KEY[g.metadataState])],

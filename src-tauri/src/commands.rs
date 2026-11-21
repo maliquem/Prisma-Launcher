@@ -367,6 +367,26 @@ pub async fn set_hidden(state: State<'_, AppState>, id: i64, on: bool) -> CmdRes
 }
 
 #[tauri::command]
+pub async fn join_games(state: State<'_, AppState>, into: i64, other: i64) -> CmdResult<()> {
+    Ok(state.core.join_games(into, other)?)
+}
+
+#[tauri::command]
+pub async fn separate_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.separate_game(id)?)
+}
+
+#[tauri::command]
+pub async fn set_store_off(state: State<'_, AppState>, id: i64, off: bool) -> CmdResult<()> {
+    Ok(state.core.set_store_off(id, off)?)
+}
+
+#[tauri::command]
+pub async fn set_default_store(state: State<'_, AppState>, entry: i64, store: Option<i64>) -> CmdResult<()> {
+    Ok(state.core.set_default_store(entry, store)?)
+}
+
+#[tauri::command]
 pub async fn set_override(
     state: State<'_, AppState>,
     id: i64,

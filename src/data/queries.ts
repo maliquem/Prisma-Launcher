@@ -247,6 +247,19 @@ export function useSetFavorite() {
   });
 }
 
+// Lojas da entrada: mudam a lista, os detalhes abertos e a contagem das coleções.
+const entries = (qc: QueryClient) => {
+  collections(qc);
+  void qc.invalidateQueries({ queryKey: keys.gameAll });
+};
+export const useJoinGames = () =>
+  useCoreMutation((v: { into: number; other: number }) => api.joinGames(v.into, v.other), entries);
+export const useSeparateGame = () => useCoreMutation((id: number) => api.separateGame(id), entries);
+export const useSetStoreOff = () =>
+  useCoreMutation((v: { id: number; off: boolean }) => api.setStoreOff(v.id, v.off), entries);
+export const useSetDefaultStore = () =>
+  useCoreMutation((v: { entry: number; store: number | null }) => api.setDefaultStore(v.entry, v.store), entries);
+
 export function useSetHidden() {
   const qc = useQueryClient();
   return useMutation({

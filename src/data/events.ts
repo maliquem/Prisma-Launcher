@@ -56,7 +56,8 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
     case "sessionStarted":
     case "sessionEnded":
       inv(keys.games);
-      inv(keys.game(e.gameId));
+      // A sessão é da loja (linha); a entrada aberta pode ter outro id.
+      inv(keys.gameAll);
       break;
     case "achievementsUpdated":
       inv(keys.achievements(e.gameId));

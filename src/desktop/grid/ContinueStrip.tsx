@@ -25,7 +25,7 @@ export default function ContinueStrip({
   onDetails,
 }: {
   games: GameSummary[];
-  onPlay: (id: number) => void;
+  onPlay: (game: GameSummary) => void;
   onDetails: (id: number) => void;
 }) {
   const t = useT();
@@ -126,7 +126,7 @@ export default function ContinueStrip({
               className="continue-play"
               aria-busy={busy}
               aria-disabled={busy}
-              onClick={() => onPlay(game.id)}
+              onClick={() => onPlay(game)}
             >
               {busy ? t("page.busy") : <><PlayIcon /> {t("grid.play")}</>}
             </Button>

@@ -1,10 +1,12 @@
 import { useCallback, useSyncExternalStore } from "react";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
+import { useT } from "../../data/i18n";
 import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
+import { storePlan, storesOf, useStoreChoice, type Entry } from "./storeChoice";
 
-// Lançamentos em voo, por jogo. Compartilhado por todos os pontos de lançamento (página, faixa
+// Lançamentos em voo, por entrada (o id da linha principal, mesmo abrindo outra loja). Compartilhado por todos os pontos de lançamento (página, faixa
 // "continuar jogando", Ctrl+Enter na Grade): um segundo pedido do mesmo jogo antes da resposta
 // recebe a mesma promessa e não chama o núcleo de novo.
 const inFlight = new Map<number, Promise<void>>();
@@ -32,28 +34,47 @@ export function resetLaunches(): void {
 }
 
 /**
- * Abre o jogo; se falhar, mostra o erro num aviso. A promessa termina com a resposta (nunca
- * rejeita). Um lançamento por jogo de cada vez: repetir antes da resposta não abre de novo.
+ * Abre a entrada na loja certa (perguntando qual, se for o caso) ou instala; se falhar, mostra o
+ * erro num aviso. A promessa termina com a resposta (nunca rejeita). Um lançamento por entrada de
+ * cada vez: repetir antes da resposta não abre de novo. Com `action`, roda a ação da própria entrada.
  */
-export function useLaunch(): (id: number, action?: ActionRef) => Promise<void> {
+export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> {
   const toast = useToast();
+  const t = useT();
+  const choose = useStoreChoice();
   return useCallback(
-    (id: number, action?: ActionRef) => {
-      const running = inFlight.get(id);
+    async (game: Entry, action?: ActionRef) => {
+      const running = inFlight.get(game.id);
       if (running) return running;
+      let plan = action === undefined ? storePlan(game) : ({ kind: "launch", id: game.id } as const);
+      if (plan.kind === "ask") {
+        const s = await choose({ name: game.name, mode: plan.mode, options: plan.options });
+        if (!s || inFlight.has(game.id)) return;
+        plan = { kind: plan.mode, id: s.id };
+      }
+      const { kind, id } = plan;
+      const source = storesOf(game).find((s) => s.id === id)?.source ?? game.source;
       // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
-      const p = (action === undefined ? api.launchGame(id) : api.launchGame(id, action))
+      const p = (
+        kind === "install"
+          ? api.installGame(id).then(() => {
+              toast.show(t("page.installing", { store: t(`source.${source}`) }));
+            })
+          : action === undefined
+            ? api.launchGame(id)
+            : api.launchGame(id, action)
+      )
         .catch((e: unknown) => {
           toast.show(errorText(e), { tone: "error" });
         })
         .finally(() => {
-          inFlight.delete(id);
+          inFlight.delete(game.id);
           notify();
         });
-      inFlight.set(id, p);
+      inFlight.set(game.id, p);
       notify();
       return p;
     },
-    [toast],
+    [toast, t, choose],
   );
 }

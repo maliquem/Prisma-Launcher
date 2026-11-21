@@ -2,6 +2,7 @@
 
 mod db;
 mod edit;
+mod entries;
 mod games;
 mod migrations;
 mod organize;
@@ -15,7 +16,8 @@ pub use edit::{
     Action, ActionKind, Actions, Companion, CompanionRun, CompanionRuns, Companions, Link, Links, Script,
     Scripts, Stage, TermField, Terms, Tracking,
 };
-pub use games::{Flag, Game, Games, MetadataState, ReconcileReport, StoreLinks};
+pub use entries::Entries;
+pub use games::{Flag, Game, Games, MetadataState, ReconcileReport, StoreLinks, StoreRef};
 pub use migrations::SCHEMA_VERSION;
 pub use organize::{Collection, Organize};
 pub use pcgw::{Groups, Item, Pcgw, PcgwData, PcgwRow, PcgwState, Tri};

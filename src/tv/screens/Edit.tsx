@@ -9,8 +9,10 @@ import {
   useRemoveFromCollection,
   useSaveGameEdit,
   useSetFavorite,
+  useSetDefaultStore,
   useSetHidden,
   useSetOverride,
+  useSetStoreOff,
   useTagGame,
   useTags,
   useUntagGame,
@@ -18,6 +20,7 @@ import {
 import type { FieldValue, GameEditPatch, TermField } from "../../data/types";
 import { TERM_FIELDS } from "../../desktop/edit/game/useEditDraft";
 import { ART_PROVIDERS, TEXT_PROVIDERS } from "../../desktop/edit/launchSpec";
+import { storesOf } from "../../desktop/grid/storeChoice";
 import { useToast } from "../../ui/Toast";
 import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
@@ -92,6 +95,8 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
   const untag = useUntagGame();
   const add = useAddToCollection();
   const remove = useRemoveFromCollection();
+  const storeOff = useSetStoreOff();
+  const storeDefault = useSetDefaultStore();
   const root = useRef<HTMLDivElement>(null);
   const [entry, setEntry] = useState<Entry | null>(null);
   useRowsScreen(root, onBack, !!g && !!ge);
@@ -156,6 +161,8 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
     ...list.map((p) => ({ value: p, label: t(`provider.${p}`) })),
   ];
   const installed = ge.install.installed.edited;
+  const stores = storesOf(g);
+  const storesOn = stores.filter((s) => !s.off);
   let n = 0;
 
   return (
@@ -311,6 +318,35 @@ export function Edit({ id, onBack }: { id: number; onBack(): void }) {
             onChange={(v) => save({ installed: v === "" ? null : v === "1" })}
           />
         </Section>
+
+        {stores.length > 1 && (
+          <Section n={++n} title={t("gameEdit.tab.stores")}>
+            <p className="tv-note">{t("gameEdit.stores.instant")}</p>
+            {stores.map((s) => (
+              <OptionRow
+                key={s.id}
+                kind="toggle"
+                label={t(`source.${s.source}`)}
+                hint={t(s.installed ? "gameEdit.stores.installed" : "gameEdit.stores.notInstalled")}
+                value={!s.off}
+                // A última loja ligada não desliga: o Jogar ficaria sem onde abrir.
+                disabled={!s.off && storesOn.length === 1}
+                onChange={(on) => storeOff.mutate({ id: s.id, off: !on }, { onError })}
+              />
+            ))}
+            <OptionRow
+              kind="cycle"
+              label={t("gameEdit.stores.default")}
+              hint={t("gameEdit.stores.defaultHint")}
+              value={String(storesOn.some((s) => s.id === g.storeDefault) ? g.storeDefault : "")}
+              options={[
+                { value: "", label: t("gameEdit.stores.ask") },
+                ...storesOn.map((s) => ({ value: String(s.id), label: t(`source.${s.source}`) })),
+              ]}
+              onChange={(v) => storeDefault.mutate({ entry: id, store: v ? Number(v) : null }, { onError })}
+            />
+          </Section>
+        )}
 
         <Section n={++n} title={t("tv.edit.desktopTabs")}>
           <DesktopOnly />

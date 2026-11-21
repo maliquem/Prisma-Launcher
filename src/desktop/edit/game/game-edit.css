@@ -455,3 +455,37 @@ span.ge-label {
   overflow-wrap: anywhere;
   color: var(--text-2);
 }
+
+/* Lojas: uma linha por loja (ligar, estado, separar) e os resultados de "Juntar com". */
+.ge-stores,
+.ge-join-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.ge-stores li,
+.ge-join-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.ge-stores .edit-check {
+  min-width: 120px;
+}
+.ge-stores .btn,
+.ge-join-results .btn {
+  margin-left: auto;
+}
+.ge-join-name {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
