@@ -11,9 +11,12 @@ import type { PrismaDownloadOutcome } from "../../data/types";
 import Button from "../../ui/Button";
 import AddGameDialog from "../edit/AddGameDialog";
 import Autostart from "../settings/Autostart";
+import Backloggd from "../settings/Backloggd";
 import CapturesFolder from "../settings/CapturesFolder";
 import Keys, { CREDENTIALS } from "../settings/Keys";
 import { AutoUpdateCheck, LanguageChoice, OnCloseChoice, StartFullscreenChoice } from "../settings/General";
+import Hltb from "../settings/Hltb";
+import StoreAccounts from "../settings/Stores";
 import { SOURCES } from "../library";
 import { importAchievementsAfterScan } from "./afterScan";
 
@@ -178,6 +181,7 @@ function Stores() {
           <li>{scan.xbox ? t("welcome.stores.xboxFound") : t("welcome.stores.xboxMissing")}</li>
         </ul>
       )}
+      <StoreAccounts bare />
       <p className="welcome-text" aria-live="polite">
         {refreshing ? t("welcome.stores.scanning") : t("welcome.stores.scanned")}
       </p>
@@ -193,6 +197,19 @@ function Stores() {
 
 function ApiKeys() {
   return <Keys bare />;
+}
+
+/** HowLongToBeat e Backloggd (ligam e entram aqui mesmo) e o PCGamingWiki, que não tem chave nem conta. */
+function Services() {
+  const t = useT();
+  return (
+    <>
+      <p className="welcome-text">{t("welcome.services.intro")}</p>
+      <Hltb bare />
+      <Backloggd bare />
+      <p className="welcome-text">{t("welcome.services.pcgw")}</p>
+    </>
+  );
 }
 
 function Captures() {
@@ -251,6 +268,7 @@ export const STEPS: { id: string; Body: ComponentType<StepProps> }[] = [
   { id: "prisma", Body: Prisma },
   { id: "stores", Body: Stores },
   { id: "keys", Body: ApiKeys },
+  { id: "services", Body: Services },
   { id: "captures", Body: Captures },
   { id: "behavior", Body: Behavior },
   { id: "achievements", Body: Achievements },

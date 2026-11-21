@@ -415,6 +415,11 @@ mock aprovado, vale o mock (divergências na seção 4).
 - Jogo comprado e não instalado (Steam, Epic, GOG): o botão principal `solid` é **Instalar** (ícone de seta) no lugar
   de Jogar, com `title` "Instalar na Epic" e aviso "Abrindo a Epic…". Outras fontes não instaladas seguem com o Jogar
   desligado e o motivo.
+- Plano 19 (item 8): abaixo de cada loja, uma linha recuada (`Choice` com `sub`, `Segmented`) "Todos os jogos da conta" /
+  "Só os instalados"; o padrão é "Todos". A dica única do grupo explica que nada é apagado.
+- Plano 19 (item 9): a Boas-vindas reaproveita as peças de Configurações com `bare` (sem o título do grupo, que o passo
+  já tem): `Stores bare` (login + escolha, sem "Atualizar agora"), `Keys bare`, `Hltb bare`, `Backloggd bare`. O passo
+  "Serviços" junta HLTB, Backloggd e um texto do PCGamingWiki (sem chave nem conta). Tudo pulável.
 
 ## 3. Checklist antes de entregar uma tela
 

@@ -1403,7 +1403,9 @@ impl Core {
         let mut dates = MetadataStore::values_by_game(&self.db, Field::ReleaseDate)?;
         let mut developers = MetadataStore::values_by_game(&self.db, Field::Developer)?;
         let mut achievements = AchievementStore::counts(&self.db)?;
-        let (mut list, members): (Vec<GameSummary>, Vec<GameSummary>) = games
+        let only_installed: Vec<SourceId> =
+            stores::SCOPED.into_iter().filter(|s| stores::installed_only(&self.db, *s)).collect();
+        let (list, members): (Vec<GameSummary>, Vec<GameSummary>) = games
             .into_iter()
             .map(|game| {
                 let (cover_thumb, icon_thumb, banner_thumb) =
@@ -1428,12 +1430,19 @@ impl Core {
         for m in members {
             by_main.entry(m.group_id.unwrap_or_default()).or_default().push(m.game);
         }
-        for s in &mut list {
-            if let Some(ms) = by_main.remove(&s.id) {
-                Entries::fold(&mut s.game, &ms);
+        // Loja em "só instalados" esconde as linhas comprados e não instaladas; a entrada some só se nenhuma
+        // linha dela aparece (uma loja instalada, ou outra loja em "todos", mantém a entrada).
+        let shown = |g: &Game| g.installed || !only_installed.contains(&g.source);
+        let mut out = Vec::with_capacity(list.len());
+        for mut s in list {
+            let ms = by_main.remove(&s.id).unwrap_or_default();
+            if !shown(&s.game) && !ms.iter().any(shown) {
+                continue;
             }
+            Entries::fold(&mut s.game, &ms);
+            out.push(s);
         }
-        Ok(list)
+        Ok(out)
     }
 
     pub fn game_detail(&self, id: i64) -> Result<GameDetail, CoreError> {
@@ -2785,6 +2794,10 @@ impl Core {
         let order = OrderKind::of_key(key);
         let before = order.map(|kind| SourceOrder::load(&self.db, kind)).transpose()?;
         Settings::set(&self.db, key, value)?;
+        // A escolha "só instalados" ou "todos" de uma loja muda o que a biblioteca mostra.
+        if key.starts_with(stores::SCOPE_PREFIX) {
+            (self.sink)(CoreEvent::LibraryChanged);
+        }
         // Ligar uma fonte ou trocar o proxy pode destravar os jogos que ficaram sem metadados;
         // só mudar a posição não (a ordem vale para o que já está gravado).
         let turned_on = match (order, &before) {

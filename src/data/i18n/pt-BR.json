@@ -629,6 +629,8 @@
   "welcome.summary.source.epic_one": "Epic: {count} jogo",
   "welcome.summary.source.gog": "GOG: {count} jogos",
   "welcome.summary.source.gog_one": "GOG: {count} jogo",
+  "welcome.summary.source.xbox": "Xbox: {count} jogos",
+  "welcome.summary.source.xbox_one": "Xbox: {count} jogo",
   "welcome.summary.source.manual": "Avulsos: {count} jogos",
   "welcome.summary.source.manual_one": "Avulsos: {count} jogo",
   "welcome.summary.source.emulator": "ROMs: {count} jogos",
@@ -1403,5 +1405,12 @@
   "error.rate_limited": "A loja pediu para esperar um pouco. Tente de novo mais tarde.",
   "error.network": "Sem conexão com a loja.",
   "error.parse": "A loja respondeu algo que o Prisma não entendeu.",
-  "settings.storesRefreshNone": "Entre em uma loja primeiro."
+  "settings.storesRefreshNone": "Entre em uma loja primeiro.",
+  "settings.storeScope": "{name}: quais jogos entram na biblioteca",
+  "settings.storeScopeAll": "Todos os jogos da conta",
+  "settings.storeScopeInstalled": "Só os instalados",
+  "settings.storesScopeHint": "Cada loja traz todos os jogos da conta ou só os instalados. Em “Só os instalados”, os comprados e não instalados somem da biblioteca sem apagar nada (tempo, notas, edições); voltar para “Todos” traz tudo de volta.",
+  "welcome.step.services": "Serviços",
+  "welcome.services.intro": "HowLongToBeat e Backloggd são opcionais e começam desligados: ligue só o que quiser.",
+  "welcome.services.pcgw": "PCGamingWiki: não tem chave nem conta. O Prisma consulta sozinho a página de cada jogo de PC para mostrar melhorias e problemas e ajudar a achar o mesmo jogo em várias lojas."
 }

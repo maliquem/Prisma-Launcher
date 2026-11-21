@@ -111,10 +111,21 @@ export function Check({
   );
 }
 
-/** Grupo de opções: rótulo mono sobre a linha. */
-export function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+/** Grupo de opções: rótulo mono sobre a linha. `bare`: sem o rótulo, para a Boas-vindas, cujo passo já tem título. */
+export function Group({
+  title,
+  extra,
+  bare,
+  children,
+}: {
+  title: string;
+  extra?: ReactNode;
+  bare?: boolean;
+  children: ReactNode;
+}) {
   const where = useContext(Where);
   const id = useId();
+  if (bare) return <>{children}</>;
   return (
     <div className="set-group" role="group" aria-labelledby={id}>
       <div className="set-group-head">

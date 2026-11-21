@@ -2883,6 +2883,71 @@ mod stores_core {
             .unwrap();
         assert_eq!(code(f.core.install_game(manual)), "invalid_argument");
     }
+
+    fn names(f: &Fixture) -> Vec<String> {
+        let mut v: Vec<String> = f.core.list_games().unwrap().into_iter().map(|s| s.game.name).collect();
+        v.sort();
+        v
+    }
+
+    fn row(f: &Fixture, source: &str, sid: &str, name: &str, installed: bool) -> i64 {
+        f.core
+            .db
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO games (source, source_id, name, install_dir, launch, added_at, installed)
+                     VALUES (?1, ?2, ?3, '', '{\"kind\":\"uri\",\"uri\":\"x\"}', 1, ?4)",
+                    rusqlite::params![source, sid, name, installed],
+                )?;
+                Ok(c.last_insert_rowid())
+            })
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn only_installed_hides_owned_games_keeps_the_rows_and_all_brings_them_back() {
+        let mut f = fixture();
+        let store = fake(SourceId::Epic, owned(&[("Sugar", "Sugar Game")]));
+        f.core.set_stores(vec![store.clone()]);
+        row(&f, "epic", "Inst", "Instalado", true);
+        row(&f, "steam", "7", "Steam Owned", false);
+        f.core.refresh_stores().await;
+        assert_eq!(names(&f), ["Instalado", "Steam Owned", "Sugar Game"]);
+
+        f.events.lock().unwrap().clear();
+        f.core.set_setting("stores.scope.epic", "installed").unwrap();
+        assert!(events_of(&f).contains(&CoreEvent::LibraryChanged));
+        // Epic só instalados: o comprado some; a Steam (padrão: todos) e o instalado ficam.
+        assert_eq!(names(&f), ["Instalado", "Steam Owned"]);
+        assert_eq!(Games::list(&f.core.db).unwrap().len(), 3, "nada foi apagado");
+        // Com "só instalados" a loja nem é consultada.
+        f.core.refresh_stores().await;
+        assert_eq!(store.asked.lock().unwrap().len(), 1);
+
+        f.core.set_setting("stores.scope.epic", "all").unwrap();
+        assert_eq!(names(&f), ["Instalado", "Steam Owned", "Sugar Game"]);
+        f.core.set_setting("stores.scope.steam", "installed").unwrap();
+        assert_eq!(names(&f), ["Instalado", "Sugar Game"]);
+    }
+
+    #[test]
+    fn a_joined_entry_stays_while_any_of_its_stores_shows() {
+        let f = fixture();
+        row(&f, "steam", "1", "Hades", false);
+        let gog = row(&f, "gog", "2", "Hades", false);
+        Entries::auto_group(&f.core.db).unwrap();
+        for s in ["steam", "gog"] {
+            f.core.set_setting(&format!("stores.scope.{s}"), "installed").unwrap();
+        }
+        assert!(names(&f).is_empty(), "nenhuma loja instalada: a entrada some");
+        // A GOG instalada mantém a entrada, mesmo com a principal (Steam) escondida.
+        f.core.db.with(|c| c.execute("UPDATE games SET installed = 1 WHERE id = ?1", [gog])).unwrap();
+        assert_eq!(names(&f), ["Hades"]);
+        f.core.db.with(|c| c.execute("UPDATE games SET installed = 0 WHERE id = ?1", [gog])).unwrap();
+        // Uma loja em "todos" também mantém.
+        f.core.set_setting("stores.scope.gog", "all").unwrap();
+        assert_eq!(names(&f), ["Hades"]);
+    }
 }
 
 // ---- Plano 18: PCGamingWiki e HDR do Prisma ----

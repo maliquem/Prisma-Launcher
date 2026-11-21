@@ -74,6 +74,10 @@ impl Core {
     /// Quantos jogos entraram e, se a loja parou no meio, por quê (o parcial já está gravado).
     async fn refresh_store(&self, store: &dyn Store) -> Result<(usize, Option<StoreError>), StoreError> {
         let source = store.source();
+        // "Só instalados": não pede os comprados. O que já entrou antes fica no banco, escondido (ver `list_games`).
+        if super::installed_only(&self.db, source) {
+            return Ok((0, None));
+        }
         let known = Games::known_ids(&self.db, source)?;
         let owned = store.owned(&known).await?;
         StoreLinks::set_many(&self.db, source, &owned.links)?;

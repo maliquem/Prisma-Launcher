@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetActivity, setRefreshing } from "../../data/activity";
@@ -33,6 +33,18 @@ vi.mock("../../data/api", () => ({
     gog: false,
     xbox: false,
   })),
+  storeStatus: vi.fn(async () => [
+    { store: "steam", connected: true, account: null, login: false },
+    { store: "epic", connected: false, account: null, login: true },
+    { store: "gog", connected: false, account: null, login: true },
+  ]),
+  storeLogin: vi.fn(async () => null),
+  storeLogout: vi.fn(async () => {}),
+  refreshStores: vi.fn(async () => {}),
+  hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  hltbSetEnabled: vi.fn(async () => {}),
+  backloggdStatus: vi.fn(async () => ({ enabled: false, signedIn: false, queued: 0, state: "ok" })),
+  backloggdSetEnabled: vi.fn(async () => {}),
   getAutostart: vi.fn(async () => autostart),
   setAutostart: vi.fn(async (s: { enabled: boolean; minimized: boolean }) => {
     autostart = s;
@@ -147,6 +159,25 @@ describe("Welcome", () => {
     expect(found).toHaveTextContent("GOG Galaxy: não achada");
     expect(found).toHaveTextContent("App Xbox: não achado");
     expect(api.refreshLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("lojas: login e a escolha de todos ou só os instalados ficam no passo", async () => {
+    renderWelcome();
+    go("Lojas");
+    const epic = await screen.findByRole("radiogroup", { name: "Epic Games: quais jogos entram na biblioteca" });
+    expect(await screen.findAllByRole("button", { name: "Entrar" })).toHaveLength(2);
+    fireEvent.click(within(epic).getByRole("radio", { name: "Só os instalados" }));
+    await waitFor(() => expect(store.get("stores.scope.epic")).toBe("installed"));
+    expect(screen.queryByRole("button", { name: "Atualizar agora" })).toBeNull();
+  });
+
+  it("serviços: HowLongToBeat e Backloggd ligam ali mesmo e o PCGamingWiki só é explicado", async () => {
+    renderWelcome();
+    go("Serviços");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /HowLongToBeat|How Long to Beat/ }));
+    await waitFor(() => expect(api.hltbSetEnabled).toHaveBeenCalledWith(true));
+    expect(screen.getByRole("checkbox", { name: /Backloggd/ })).toBeInTheDocument();
+    expect(screen.getByText(/PCGamingWiki: não tem chave nem conta/)).toBeInTheDocument();
   });
 
   it("resumo conta jogos e chaves; ir para a biblioteca termina", async () => {
