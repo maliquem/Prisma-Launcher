@@ -46,11 +46,11 @@ describe("Configurações › Metadados", () => {
     expect(await screen.findByText("Metadados apagados. 3 jogos voltaram para a fila.")).toBeInTheDocument();
   });
 
-  it("Buscar de novo os que faltaram roda sem confirmação e diz quantos voltaram", async () => {
+  it("Buscar de novo os que faltaram roda sem confirmação e diz quantos entraram", async () => {
     renderGroup();
     fireEvent.click(screen.getByRole("button", { name: "Buscar de novo os que faltaram" }));
     await waitFor(() => expect(api.requeueMissingMetadata).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("2 jogos voltaram para a fila.")).toBeInTheDocument();
+    expect(await screen.findByText("2 jogos da biblioteca entraram na fila.")).toBeInTheDocument();
   });
 
   it("falha ao apagar vira aviso de erro", async () => {

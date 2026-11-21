@@ -567,7 +567,7 @@ Here you sign in to Epic Games and GOG so Prisma lists the games you bought and 
 
 Two buttons to redo the search:
 
-- **Fetch again the ones that were missed** sends the games left with **no metadata** back to the queue and runs the search now. Games that already have data do not change. The notice says how many went back in the queue.
+- **Fetch again the ones that were missed** puts the **library** games (the ones the grid shows, honoring each store's "installed only" and without the hidden ones) that were left with **no metadata** in the queue and runs the search now, starting with them. Games that already have data do not change. The notice says how many joined the queue.
 - **Delete all metadata** asks for confirmation, deletes the text and art downloaded from the providers and fetches everything again. Your games, play time, sessions, notes, the edits made in **Edit**, the art you picked and the source preferences stay. The right-game choice made in **CHOOSE METADATA** stays too: after deleting, the search goes straight back to the game you picked, without asking again. The search uses the internet and can take a while; follow it on the counter in the bottom bar.
 
 #### Metadata sources

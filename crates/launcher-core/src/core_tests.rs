@@ -706,18 +706,62 @@ fn clear_metadata_wipes_downloaded_data_and_keeps_what_is_hers() {
     assert!(f.events.lock().unwrap().contains(&CoreEvent::LibraryChanged));
 }
 
-/// "Buscar de novo os que faltaram": só os sem dados voltam para a fila.
+/// "Buscar de novo os que faltaram": voltam os sem dados (`none`, `pending` e `done` sem texto nem
+/// capa); quem já tem dados fica, e quem já esperava na fila também conta.
 #[test]
 fn requeue_missing_metadata_only_takes_games_without_data() {
+    use crate::metadata::{Field, MetadataStore};
     let f = fixture();
-    let none = add_game(&f, "1", "C:/G/one");
-    let done = add_game(&f, "2", "C:/G/two");
-    Games::set_metadata_state(&f.core.db, none, MetadataState::None).unwrap();
-    Games::set_metadata_state(&f.core.db, done, MetadataState::Done).unwrap();
-    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 1);
+    let (none, waiting, empty_done, done) = (
+        add_game(&f, "1", "C:/G/one"),
+        add_game(&f, "2", "C:/G/two"),
+        add_game(&f, "3", "C:/G/three"),
+        add_game(&f, "4", "C:/G/four"),
+    );
+    for (id, st) in [
+        (none, MetadataState::None),
+        (waiting, MetadataState::Pending),
+        (empty_done, MetadataState::Done),
+        (done, MetadataState::Done),
+    ] {
+        Games::set_metadata_state(&f.core.db, id, st).unwrap();
+    }
+    MetadataStore::save_text(&f.core.db, done, "steam", &[(Field::Description, "tem".into())], 1).unwrap();
+    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 3);
     let state = |id| Games::get(&f.core.db, id).unwrap().unwrap().metadata_state;
-    assert_eq!((state(none), state(done)), (MetadataState::Pending, MetadataState::Done));
-    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 0);
+    assert_eq!(
+        (state(none), state(waiting), state(empty_done), state(done)),
+        (MetadataState::Pending, MetadataState::Pending, MetadataState::Pending, MetadataState::Done)
+    );
+    // Quem esperava na fila ainda conta (é isso que faz o botão rodar a fila de novo).
+    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 3);
+}
+
+/// Depois de "Apagar todos", o botão fala só dos jogos que a biblioteca mostra: com a Steam em
+/// "só instalados", não contam os comprados não instalados nem os ocultos.
+#[test]
+fn requeue_missing_metadata_counts_only_what_the_library_shows() {
+    use crate::library::Flag;
+    use crate::stores::OwnedGame;
+    let f = fixture();
+    // Cada `add_game` desinstala os anteriores da Steam: o oculto vem primeiro, o à mostra por último.
+    let hidden = add_game(&f, "2", "C:/G/two");
+    add_game(&f, "1", "C:/G/one");
+    Games::set_flag(&f.core.db, hidden, Flag::Hidden, true).unwrap();
+    Games::add_owned(
+        &f.core.db,
+        f.clock.as_ref(),
+        SourceId::Steam,
+        &[OwnedGame { source_id: "9".into(), name: "Comprado".into() }],
+    )
+    .unwrap();
+    f.core.set_setting("stores.scope.steam", "installed").unwrap();
+    f.core.clear_metadata().unwrap();
+    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 1);
+
+    // Com a loja em "todos", o comprado volta a aparecer e conta; o oculto segue de fora.
+    f.core.set_setting("stores.scope.steam", "all").unwrap();
+    assert_eq!(f.core.requeue_missing_metadata().unwrap(), 2);
 }
 
 #[test]

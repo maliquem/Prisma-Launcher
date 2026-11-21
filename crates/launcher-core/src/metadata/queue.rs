@@ -93,6 +93,8 @@ pub struct QueueSnapshot {
 struct Progress {
     current: Option<QueueEntry>,
     recent: VecDeque<QueueEntry>,
+    /// Os que faltam na volta que está rodando, na ordem em que serão buscados.
+    todo: VecDeque<Game>,
 }
 
 /// Uma volta por vez, sem perder pedido: quem chega com a volta rodando só deixa a marca
@@ -249,25 +251,33 @@ impl MetadataQueue {
         })
     }
 
-    /// Os jogos já feitos, o atual e os próximos 5 (os pendentes depois do atual, na ordem do laço).
+    /// Os jogos `Pending`, na ordem da fila: primeiro os que a biblioteca mostra (um "só instalados"
+    /// não gasta a volta nos milhares de comprados que ela esconde), depois os outros, por id.
+    fn pending_order(&self) -> Result<VecDeque<Game>, DbError> {
+        let games = Games::list(&self.db)?;
+        let shown = crate::stores::shown_rows(&self.db, &games);
+        let mut todo: Vec<Game> =
+            games.into_iter().filter(|g| g.metadata_state == MetadataState::Pending).collect();
+        todo.sort_by_key(|g| (!shown.contains(&g.id), g.id));
+        Ok(todo.into())
+    }
+
+    /// Os jogos já feitos, o atual e os próximos 5, na ordem em que a fila os busca.
     pub fn snapshot(&self) -> Result<QueueSnapshot, DbError> {
-        let (current, recent, last) = {
+        let next = |todo: &VecDeque<Game>| -> (Vec<QueueEntry>, usize) {
+            let first = todo.iter().take(SNAPSHOT_SIDE);
+            (first.map(|g| QueueEntry { game_id: g.id, name: g.name.clone(), result: None }).collect(), todo.len())
+        };
+        let (current, recent, live) = {
             let p = self.progress.lock().unwrap_or_else(|e| e.into_inner());
-            let last = p.recent.back().map_or(0, |e| e.game_id);
-            (p.current.clone(), p.recent.iter().cloned().collect(), last)
+            let live = (p.current.is_some() || self.pending_run.is_running()).then(|| next(&p.todo));
+            (p.current.clone(), p.recent.iter().cloned().collect(), live)
         };
-        // Rodando, os próximos vêm depois do atual (ou do último feito); parada, a próxima volta
-        // começa do primeiro pendente.
-        let after = match &current {
-            Some(c) => c.game_id,
-            None if self.pending_run.is_running() => last,
-            None => 0,
+        // Rodando, os próximos são o que sobra da volta; parada, é a ordem de uma volta nova.
+        let (upcoming, pending) = match live {
+            Some(l) => l,
+            None => next(&self.pending_order()?),
         };
-        let (next, pending) = Games::pending_after(&self.db, after, SNAPSHOT_SIDE)?;
-        let upcoming = next
-            .into_iter()
-            .map(|(game_id, name)| QueueEntry { game_id, name, result: None })
-            .collect();
         Ok(QueueSnapshot { recent, current, upcoming, pending })
     }
 
@@ -303,18 +313,20 @@ impl MetadataQueue {
     }
 
     async fn run_pending(&self) -> usize {
-        let games = match Games::list(&self.db) {
+        let todo = match self.pending_order() {
             Ok(g) => g,
             Err(e) => {
                 tracing::warn!("metadata queue: listing games failed: {e}");
                 return 0;
             }
         };
+        self.progress.lock().unwrap_or_else(|e| e.into_inner()).todo = todo;
         let mut updated = 0;
-        for game in games
-            .iter()
-            .filter(|g| g.metadata_state == MetadataState::Pending)
-        {
+        loop {
+            let Some(game) = self.progress.lock().unwrap_or_else(|e| e.into_inner()).todo.pop_front() else {
+                break;
+            };
+            let game = &game;
             self.begin(game);
             let outcome = self.process_game(game).await;
             // O estado que ficou no banco diz o resultado; `Pending` é falha que passa.
@@ -1667,11 +1679,36 @@ mod tests {
         assert_eq!(names, ["Halo", "J2", "J3", "J4", "J5"]);
     }
 
+    /// Um "só instalados" não gasta a volta nos comprados que a biblioteca esconde: os à mostra
+    /// vêm antes, mesmo com id maior, e o painel mostra essa mesma ordem.
+    #[tokio::test]
+    async fn the_run_fetches_what_the_library_shows_before_hidden_purchases() {
+        use crate::stores::OwnedGame;
+        let e = env(vec![]);
+        Games::add_owned(
+            &e.db,
+            &FakeClock::new(1),
+            SourceId::Steam,
+            &[OwnedGame { source_id: "99".into(), name: "Comprado".into() }],
+        )
+        .unwrap();
+        add_games(&e, 3);
+        Settings::set(&e.db, "stores.scope.steam", "installed").unwrap();
+        let names = |e: &Env| -> Vec<String> {
+            e.queue.snapshot().unwrap().upcoming.into_iter().map(|u| u.name).collect()
+        };
+        assert_eq!(names(&e), ["Halo", "J2", "J3", "Comprado"]);
+        e.queue.process_pending().await;
+        let done: Vec<_> = e.queue.snapshot().unwrap().recent.iter().map(|r| r.name.clone()).collect();
+        assert_eq!(done, ["Halo", "J2", "J3", "Comprado"]);
+    }
+
     #[tokio::test]
     async fn snapshot_follows_the_current_game_and_keeps_the_last_five() {
         let e = env(vec![]);
         add_games(&e, 8);
         let games = Games::list(&e.db).unwrap();
+        e.queue.progress.lock().unwrap().todo = games[3..].iter().cloned().collect();
         e.queue.begin(&games[2]);
         let s = e.queue.snapshot().unwrap();
         assert_eq!(s.current.unwrap().name, "J3");

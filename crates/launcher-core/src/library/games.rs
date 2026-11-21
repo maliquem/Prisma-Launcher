@@ -543,29 +543,26 @@ impl Games {
         db.with(|c| c.execute("UPDATE games SET metadata_state = 'pending'", []))
     }
 
-    /// Os próximos `limit` jogos `pending` com id acima de `after`, na ordem em que a fila os
-    /// pega (por id, com o nome editado), e quantos pendentes há depois de `after`.
-    pub fn pending_after(
-        db: &Db,
-        after: i64,
-        limit: usize,
-    ) -> Result<(Vec<(i64, String)>, usize), DbError> {
+    /// Dos jogos `ids`, põe em `pending` os que estão sem metadados: `none`, `pending` (que já
+    /// esperam e contam) e `done` sem nenhum texto e sem capa. Devolve quantos são.
+    pub fn requeue_missing(db: &Db, ids: &HashSet<i64>) -> Result<usize, DbError> {
         db.with(|c| {
-            let total: i64 = c.query_row(
-                "SELECT COUNT(*) FROM games WHERE metadata_state = 'pending' AND id > ?1",
-                [after],
-                |r| r.get(0),
-            )?;
-            let next = c
-                .prepare(
-                    "SELECT g.id, COALESCE((SELECT o.value FROM game_overrides o
-                                            WHERE o.game_id = g.id AND o.key = 'name'), g.name)
-                     FROM games g WHERE g.metadata_state = 'pending' AND g.id > ?1
-                     ORDER BY g.id LIMIT ?2",
-                )?
-                .query_map(params![after, limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok((next, total as usize))
+            let tx = c.unchecked_transaction()?;
+            let mut n = 0;
+            {
+                let mut set = tx.prepare(
+                    "UPDATE games SET metadata_state = 'pending' WHERE id = ?1 AND (
+                       metadata_state IN ('none', 'pending')
+                       OR (metadata_state = 'done'
+                           AND NOT EXISTS (SELECT 1 FROM metadata WHERE game_id = ?1)
+                           AND NOT EXISTS (SELECT 1 FROM media WHERE game_id = ?1 AND kind = 'cover')))",
+                )?;
+                for id in ids {
+                    n += set.execute([id])?;
+                }
+            }
+            tx.commit()?;
+            Ok(n)
         })
     }
 
@@ -634,24 +631,22 @@ mod tests {
     }
 
     #[test]
-    fn pending_after_lists_next_pending_by_id_with_edited_names() {
+    fn reset_and_requeue_missing_only_touch_what_lacks_data() {
         let (db, clock) = setup();
         let games: Vec<_> = (1..=4)
             .map(|i| imported(SourceId::Steam, &i.to_string(), &format!("J{i}")))
             .collect();
         let ids = Games::reconcile(&db, &clock, SourceId::Steam, &games).unwrap().added;
-        Games::set_override(&db, ids[1], "name", Some("Editado")).unwrap();
-        Games::set_metadata_state(&db, ids[2], MetadataState::Done).unwrap();
-
-        let (all, total) = Games::pending_after(&db, 0, 2).unwrap();
-        assert_eq!(all, [(ids[0], "J1".to_string()), (ids[1], "Editado".to_string())]);
-        assert_eq!(total, 3, "o total conta os pendentes, não só os devolvidos");
-        let (rest, total) = Games::pending_after(&db, ids[1], 5).unwrap();
-        assert_eq!(rest, [(ids[3], "J4".to_string())]);
-        assert_eq!(total, 1);
-
+        for id in &ids[1..] {
+            Games::set_metadata_state(&db, *id, MetadataState::Done).unwrap();
+        }
+        Games::set_metadata_state(&db, ids[0], MetadataState::None).unwrap();
+        let state = |i: usize| Games::get(&db, ids[i]).unwrap().unwrap().metadata_state;
+        // J1 sem dados, J2..J4 "feitos" mas sem texto nem capa: todos faltam; fora do conjunto não mexe.
+        let some: HashSet<i64> = ids[..3].iter().copied().collect();
+        assert_eq!(Games::requeue_missing(&db, &some).unwrap(), 3);
+        assert_eq!((state(0), state(2), state(3)), (MetadataState::Pending, MetadataState::Pending, MetadataState::Done));
         assert_eq!(Games::reset_metadata_state(&db).unwrap(), 4);
-        assert_eq!(Games::pending_after(&db, 0, 9).unwrap().1, 4);
     }
 
     #[test]

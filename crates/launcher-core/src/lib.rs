@@ -1406,8 +1406,6 @@ impl Core {
         let mut dates = MetadataStore::values_by_game(&self.db, Field::ReleaseDate)?;
         let mut developers = MetadataStore::values_by_game(&self.db, Field::Developer)?;
         let mut achievements = AchievementStore::counts(&self.db)?;
-        let only_installed: Vec<SourceId> =
-            stores::SCOPED.into_iter().filter(|s| stores::installed_only(&self.db, *s)).collect();
         let (list, members): (Vec<GameSummary>, Vec<GameSummary>) = games
             .into_iter()
             .map(|game| {
@@ -1435,11 +1433,11 @@ impl Core {
         }
         // Loja em "só instalados" esconde as linhas comprados e não instaladas; a entrada some só se nenhuma
         // linha dela aparece (uma loja instalada, ou outra loja em "todos", mantém a entrada).
-        let shown = |g: &Game| g.installed || !only_installed.contains(&g.source);
+        let shown = stores::shown_rule(&self.db);
         let mut out = Vec::with_capacity(list.len());
         for mut s in list {
             let ms = by_main.remove(&s.id).unwrap_or_default();
-            if !shown(&s.game) && !ms.iter().any(shown) {
+            if !shown(&s.game) && !ms.iter().any(&shown) {
                 continue;
             }
             Entries::fold(&mut s.game, &ms);
@@ -1982,9 +1980,11 @@ impl Core {
         Ok(n)
     }
 
-    /// Volta para a fila os jogos que ficaram sem metadados. Devolve quantos voltaram.
+    /// Põe na fila os jogos que a biblioteca mostra e estão sem metadados (inclusive os que já
+    /// esperavam na fila). Devolve quantos são; a fila busca esses primeiro.
     pub fn requeue_missing_metadata(&self) -> Result<usize, CoreError> {
-        let n = Games::requeue_without_metadata(&self.db)?;
+        let shown = stores::shown_rows(&self.db, &Games::list(&self.db)?);
+        let n = Games::requeue_missing(&self.db, &shown)?;
         if n > 0 {
             (self.sink)(CoreEvent::LibraryChanged);
         }

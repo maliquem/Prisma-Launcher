@@ -567,7 +567,7 @@ Aqui você entra na Epic Games e na GOG para o Prisma listar os jogos que você 
 
 Dois botões para refazer a busca:
 
-- **Buscar de novo os que faltaram** devolve à fila os jogos que ficaram **sem metadados** e roda a busca agora. Os jogos que já têm dados não mudam. O aviso diz quantos voltaram para a fila.
+- **Buscar de novo os que faltaram** põe na fila os jogos **da biblioteca** (os que a grade mostra, respeitando "só os instalados" de cada loja e sem os ocultos) que ficaram **sem metadados** e roda a busca agora, começando por eles. Os jogos que já têm dados não mudam. O aviso diz quantos entraram na fila.
 - **Apagar todos os metadados** pede confirmação, apaga os textos e as artes baixados dos provedores e busca tudo de novo. Ficam seus jogos, o tempo jogado, as sessões, as notas, as edições feitas em **Editar**, a arte que você escolheu e as preferências de fonte. A escolha do jogo certo feita em **ESCOLHER METADADOS** também fica: depois de apagar, a busca volta direto no jogo que você escolheu, sem perguntar de novo. A busca usa a internet e pode levar um tempo; acompanhe pelo contador na barra de baixo.
 
 #### Fontes de metadados

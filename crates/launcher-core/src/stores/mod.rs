@@ -1,12 +1,12 @@
 //! Lojas com conta: jogos comprados e não instalados (Steam, Epic, GOG) e as conquistas da Epic e da GOG.
 //! Epic e GOG usam as APIs não oficiais dos launchers delas (as mesmas do Legendary e do gogdl).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use serde::Serialize;
 
-use crate::library::{Db, Settings};
+use crate::library::{Db, Game, Settings};
 use crate::metadata::ProviderError;
 use crate::sources::SourceId;
 
@@ -25,6 +25,33 @@ pub const SCOPED: [SourceId; 3] = [SourceId::Steam, SourceId::Epic, SourceId::Go
 pub fn installed_only(db: &Db, source: SourceId) -> bool {
     let key = format!("{SCOPE_PREFIX}{}", source.as_str());
     Settings::get(db, &key).ok().flatten().is_some_and(|v| v == "installed")
+}
+
+/// Uma linha aparece na biblioteca: instalada, ou de uma loja que não está em "só os instalados".
+pub fn shown_rule(db: &Db) -> impl Fn(&Game) -> bool {
+    let only: Vec<SourceId> = SCOPED.into_iter().filter(|s| installed_only(db, *s)).collect();
+    move |g| g.installed || !only.contains(&g.source)
+}
+
+/// Os ids das linhas que a biblioteca mostra: cada entrada (a principal e as outras lojas do mesmo
+/// jogo) que aparece na grade, menos as ocultas. A entrada some só se nenhuma linha dela aparece.
+pub fn shown_rows(db: &Db, games: &[Game]) -> HashSet<i64> {
+    let shown = shown_rule(db);
+    let mut members: HashMap<i64, Vec<&Game>> = HashMap::new();
+    for g in games.iter().filter(|g| shown(g)) {
+        if let Some(main) = g.group_id {
+            members.entry(main).or_default().push(g);
+        }
+    }
+    let mut out = HashSet::new();
+    for g in games.iter().filter(|g| g.group_id.is_none() && !g.hidden) {
+        let ms = members.remove(&g.id).unwrap_or_default();
+        if shown(g) || !ms.is_empty() {
+            out.insert(g.id);
+            out.extend(ms.iter().map(|m| m.id));
+        }
+    }
+    out
 }
 
 /// Um jogo comprado que a biblioteca ainda não tem.
