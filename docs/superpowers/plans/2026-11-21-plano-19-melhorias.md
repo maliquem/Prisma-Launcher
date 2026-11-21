@@ -131,8 +131,7 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
   redimensionado dinamicamente para caber nesse espaço. (Independente do tamanho da imagem. Pode ficar maior ou menor
   que a imagem original. o importante é cabe no espaço.) -Adicionar o número de conquistas do jogo. E tempo total
   (Ignore o fundo diferente, fiz colando em cima) -Faça um mockup antes".
-- Mockup aprovado em 2026-11-21 (356b5d8): `docs/superpowers/specs/assets/2026-11-21-faixa-destaque-mock.html`. O código só começa depois
-  da aprovação dela.
+- Mockup aprovado em 2026-11-21 (356b5d8): `docs/superpowers/specs/assets/2026-11-21-faixa-destaque-mock.html`.
 - Layout: logotipo grande numa caixa fixa (`object-fit: contain`, alinhado embaixo à esquerda); uma linha mono com
   os dados e a última sessão; Jogar, Editar e a estrela; blocos "Conquistas" (some sem conquistas) e "Tempo total".
 - Telas: `src/desktop/game/Hero.tsx` + `ActionRow.tsx`, `src/desktop/grid/ContinueStrip.tsx`, o herói de
