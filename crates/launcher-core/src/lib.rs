@@ -322,6 +322,24 @@ pub struct Core {
     capture_failures: Mutex<HashSet<String>>,
     /// O `Http` sem intervalo que os provedores de metadados também usam.
     http: Arc<Http>,
+    /// PCGamingWiki (Plano 18), com 1 s entre pedidos.
+    pcgw: metadata::PcgwClient,
+    /// Jogos com a consulta ao PCGamingWiki em andamento: uma por jogo.
+    pcgw_busy: Mutex<HashSet<i64>>,
+}
+
+/// O que a seção "Melhorias e problemas" lê: o guardado do PCGamingWiki, sem rede.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PcgwView {
+    /// Jogo de PC com página possível no wiki (emulador e recomp não).
+    pub eligible: bool,
+    /// O da última tentativa; `None` = nunca consultou.
+    pub state: Option<library::PcgwState>,
+    /// Página do jogo no wiki, ou a busca pelo nome quando não há página.
+    pub url: String,
+    pub data: Option<library::PcgwData>,
+    pub fetched_at: Option<i64>,
 }
 
 /// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
@@ -747,10 +765,17 @@ impl Core {
             videos_dir,
             capture_failures: Mutex::new(HashSet::new()),
             http: shared_http,
+            pcgw: metadata::PcgwClient::new(Arc::new(Http::new(Duration::from_secs(1))), metadata::PCGW_BASE_URL),
+            pcgw_busy: Mutex::new(HashSet::new()),
         };
         // Companheiros de uma execução anterior: as sessões dela já foram fechadas acima.
         core.close_companions(None);
         Ok(core)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_pcgw_base(&mut self, url: &str) {
+        self.pcgw = metadata::PcgwClient::new(Arc::new(Http::new(Duration::ZERO)), url);
     }
 
     #[cfg(test)]
@@ -1984,6 +2009,8 @@ impl Core {
             }
             _ => false,
         };
+        // Só para a página do jogo saber se o HDR do Prisma está em uso; falhar aqui não impede o jogo.
+        let _ = Games::set_override(&self.db, id, "hdr.prisma", by_prisma.then_some("1"));
         if by_prisma {
             tracing::info!(game = id, "jogo aberto pelo Prisma com o HDR do Prisma");
         } else if let Err(e) = launch::start(self.shell.as_ref(), &spec) {
@@ -2099,6 +2126,67 @@ impl Core {
 
     pub fn graphics_api(&self, game_id: i64) -> Result<Option<String>, CoreError> {
         Ok(overlay::graphics_api(&self.db, game_id)?)
+    }
+
+    /// O que o PCGamingWiki informou do jogo (só o guardado; a consulta é `refresh_pcgw`).
+    pub fn game_pcgw(&self, id: i64) -> Result<PcgwView, CoreError> {
+        let game = self.game(id)?;
+        let row = library::Pcgw::get(&self.db, id)?;
+        let url = match row.as_ref().filter(|r| r.data.is_some()) {
+            Some(r) => self.pcgw.page_url(&r.page, None),
+            None => self.pcgw.search_url(&game.name),
+        };
+        Ok(PcgwView {
+            eligible: metadata::pcgw_eligible(&game),
+            state: row.as_ref().map(|r| r.state),
+            url,
+            fetched_at: row.as_ref().filter(|r| r.data.is_some()).map(|r| r.fetched_at),
+            data: row.and_then(|r| r.data),
+        })
+    }
+
+    /// Consulta o PCGamingWiki se o prazo da última resposta passou (`force` ignora o prazo, mas não
+    /// repete antes de 1 minuto), guarda e emite `PcgwChanged`. `true` se perguntou ao wiki.
+    pub async fn refresh_pcgw(&self, id: i64, force: bool) -> bool {
+        let Ok(game) = self.game(id) else { return false };
+        if !metadata::pcgw_eligible(&game) {
+            return false;
+        }
+        let now = self.clock.now();
+        if let Ok(Some(row)) = library::Pcgw::get(&self.db, id) {
+            let last_try = row.retry_at - row.state.ttl_secs();
+            if if force { now - last_try < 60 } else { row.retry_at > now } {
+                return false;
+            }
+        }
+        if !self.pcgw_busy.lock().unwrap_or_else(|e| e.into_inner()).insert(id) {
+            return false;
+        }
+        let result = self.pcgw.lookup(&game).await;
+        self.pcgw_busy.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+        let saved = match result {
+            Ok(Some(found)) => {
+                // shortcut: `graphics_api` vazio não separa "nunca detectado" de "detectado e não é DX9".
+                if found.data.is_dx9_only() && overlay::graphics_api(&self.db, id).ok().flatten().is_none() {
+                    let _ = overlay::set_graphics_api(&self.db, id, Some("dx9"));
+                }
+                library::Pcgw::put_ok(&self.db, id, &found.page, &found.data, now)
+            }
+            Ok(None) => library::Pcgw::put_failure(&self.db, id, library::PcgwState::NotFound, now),
+            Err(metadata::PcgwError::Blocked) => {
+                tracing::info!(game = id, "PCGamingWiki barrou o pedido (Cloudflare)");
+                library::Pcgw::put_failure(&self.db, id, library::PcgwState::Blocked, now)
+            }
+            Err(e) => {
+                tracing::debug!(game = id, error = %e, "PCGamingWiki: falha");
+                library::Pcgw::put_failure(&self.db, id, library::PcgwState::Error, now)
+            }
+        };
+        if let Err(e) = saved {
+            tracing::warn!(game = id, error = %e, "PCGamingWiki: não gravou");
+        }
+        (self.sink)(CoreEvent::PcgwChanged { game_id: id });
+        true
     }
 
     /// Olha os módulos do processo do jogo e guarda a API gráfica (só `dx9` por enquanto).
