@@ -132,8 +132,10 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
   que a imagem original. o importante é cabe no espaço.) -Adicionar o número de conquistas do jogo. E tempo total
   (Ignore o fundo diferente, fiz colando em cima) -Faça um mockup antes".
 - Mockup aprovado em 2026-11-21 (356b5d8): `docs/superpowers/specs/assets/2026-11-21-faixa-destaque-mock.html`.
-- Layout: logotipo grande numa caixa fixa (`object-fit: contain`, alinhado embaixo à esquerda); uma linha mono com
-  os dados e a última sessão; Jogar, Editar e a estrela; blocos "Conquistas" (some sem conquistas) e "Tempo total".
+- Layout aprovado: o logo enche a largura da linha de dados até a altura máxima (`width:100%`, `height:auto`,
+  `max-height`), sem rótulo "Continuar jogando"; uma linha mono com os dados e a última sessão; Jogar, Editar e a
+  estrela; os números "Conquistas" (some sem conquistas) e "Tempo total" sem fundo próprio; na janela a faixa
+  acompanha a altura do logo.
 - Telas: `src/desktop/game/Hero.tsx` + `ActionRow.tsx`, `src/desktop/grid/ContinueStrip.tsx`, o herói de
   `src/tv/screens/Home.tsx` e o topo de `src/tv/screens/GamePage.tsx`. Usa `GameSummary.achievements` e
   `playtimeSecs`, que já existem. Encosta no item 1 (logo, já juntado), no item 4 (conquistas do RA, D) e no item 17
