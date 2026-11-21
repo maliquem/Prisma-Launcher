@@ -25,7 +25,10 @@ pub fn run() {
         // Precisa ser o primeiro plugin: uma segunda instância só traz a janela da primeira
         // para a frente e sai, sem abrir o banco.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            tray::show_main(app);
+            // O atalho de um jogo abre o jogo, não a janela (o link chega pelo deep link abaixo).
+            if !args.iter().any(|a| launcher_core::game_menu::parse_play_link(a).is_some()) {
+                tray::show_main(app);
+            }
             for a in &args {
                 social::open_link(app, a);
             }
@@ -179,11 +182,13 @@ pub fn run() {
                 app.deep_link().on_open_url(move |ev| {
                     for u in ev.urls() {
                         social::open_link(&h, u.as_str());
+                        commands::play_link(&h, u.as_str());
                     }
                 });
                 if let Ok(Some(urls)) = app.deep_link().get_current() {
                     for u in urls {
                         social::open_link(app.handle(), u.as_str());
+                        commands::play_link(app.handle(), u.as_str());
                     }
                 }
             }
@@ -260,6 +265,12 @@ pub fn run() {
             commands::art_info,
             commands::fetch_metadata_preview,
             commands::open_media_folder,
+            commands::game_menu_info,
+            commands::requeue_games_metadata,
+            commands::open_game_folder,
+            commands::uninstall_game,
+            commands::remove_game,
+            commands::create_desktop_shortcut,
             commands::open_manual,
             commands::open_recomp_launcher,
             commands::add_manual_game,

@@ -61,6 +61,8 @@ export const metadataQueue = () => invoke<QueueSnapshot>("metadata_queue");
 export const clearMetadata = () => invoke<number>("clear_metadata");
 /** Volta para a fila os jogos sem metadados e roda a fila; devolve quantos voltaram. */
 export const requeueMissingMetadata = () => invoke<number>("requeue_missing_metadata");
+/** Volta os jogos escolhidos para a fila de metadados. */
+export const requeueGamesMetadata = (ids: number[]) => invoke<number>("requeue_games_metadata", { ids });
 export const getLibraryActivity = () =>
   invoke<LibraryActivity>("library_activity");
 export const launchGame = (id: number, action: ActionRef | null = null) =>
@@ -265,6 +267,19 @@ export const searchArt = (id: number, kind: ArtKind) =>
 /** Largura e altura de uma imagem local. */
 export const artInfo = (path: string) => invoke<[number, number]>("art_info", { path });
 export const openMediaFolder = (id: number) => invoke<void>("open_media_folder", { id });
+/** Pasta que o menu do jogo abre; o caminho o núcleo acha pelo jogo. */
+export type GameFolder = "install" | "captures" | "saves";
+/** O que o menu do jogo pergunta ao abrir: pastas que existem e lojas (ids das linhas) que desinstalam. */
+export interface GameMenuInfo {
+  folders: GameFolder[];
+  uninstall: number[];
+}
+export const gameMenuInfo = (id: number) => invoke<GameMenuInfo>("game_menu_info", { id });
+export const openGameFolder = (id: number, kind: GameFolder) => invoke<void>("open_game_folder", { id, kind });
+export const uninstallGame = (id: number) => invoke<void>("uninstall_game", { id });
+/** Tira a entrada da biblioteca; a importação não a traz de volta. */
+export const removeGame = (id: number) => invoke<void>("remove_game", { id });
+export const createDesktopShortcut = (id: number) => invoke<void>("create_desktop_shortcut", { id });
 export const fetchMetadataPreview = (
   id: number,
   sources: MetadataSource[],

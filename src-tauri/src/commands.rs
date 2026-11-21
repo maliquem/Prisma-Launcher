@@ -8,6 +8,7 @@ use launcher_core::captures::Capture;
 use launcher_core::library::{Collection, SmartList};
 use launcher_core::metadata::{ArtCandidate, ArtKind, Candidate};
 use launcher_core::prisma::{PrismaOptions, PrismaSet, PrismaSetReply, PrismaStatus};
+use launcher_core::game_menu::{GameFolder, GameMenuInfo};
 use launcher_core::{CoreError, GameDetail, Page};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -498,6 +499,51 @@ pub async fn open_media_folder(state: State<'_, AppState>, id: i64) -> CmdResult
     Ok(state.core.open_media_folder(id)?)
 }
 
+/// O que o menu de botão direito do jogo pergunta ao abrir. Capturas olham pastas: numa thread.
+#[tauri::command]
+pub async fn game_menu_info(state: State<'_, AppState>, id: i64) -> CmdResult<GameMenuInfo> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.game_menu_info(id)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn open_game_folder(state: State<'_, AppState>, id: i64, kind: GameFolder) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.open_game_folder(id, kind)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn uninstall_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.uninstall_game(id)?)
+}
+
+#[tauri::command]
+pub async fn remove_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.remove_game(id)?)
+}
+
+/// Atalho na área de trabalho do usuário, com o ícone do launcher.
+#[tauri::command]
+pub async fn create_desktop_shortcut(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    use tauri::Manager;
+    let desktop = app.path().desktop_dir().map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+    let exe = std::env::current_exe().map_err(CoreError::Io)?;
+    state.core.create_desktop_shortcut(id, &desktop, &exe)?;
+    Ok(())
+}
+
+/// `prisma-launcher://play/<id>` (o atalho da área de trabalho): abre o jogo como o Jogar.
+pub fn play_link(app: &AppHandle, url: &str) {
+    use tauri::Manager;
+    let Some(id) = launcher_core::game_menu::parse_play_link(url) else { return };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = launch_game(app.clone(), app.state::<AppState>(), id, None).await {
+            tracing::warn!(id, "atalho não abriu o jogo: {e:?}");
+        }
+    });
+}
+
 #[tauri::command]
 pub async fn add_manual_game(
     state: State<'_, AppState>,
@@ -957,6 +1003,16 @@ pub async fn clear_metadata(state: State<'_, AppState>) -> CmdResult<usize> {
 #[tauri::command]
 pub async fn requeue_missing_metadata(state: State<'_, AppState>) -> CmdResult<usize> {
     let n = state.core.requeue_missing_metadata()?;
+    if n > 0 {
+        spawn_metadata_run(state.core.clone());
+    }
+    Ok(n)
+}
+
+/// Volta os jogos escolhidos para a fila de metadados e roda a fila.
+#[tauri::command]
+pub async fn requeue_games_metadata(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<usize> {
+    let n = state.core.requeue_games_metadata(&ids)?;
     if n > 0 {
         spawn_metadata_run(state.core.clone());
     }

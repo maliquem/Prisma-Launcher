@@ -277,6 +277,20 @@ fn query_games(
     Ok(games)
 }
 
+/// Os `source_id` da fonte que a pessoa tirou da biblioteca (`Entries::remove`).
+fn removed_ids(c: &Connection, source: SourceId) -> rusqlite::Result<HashSet<String>> {
+    let raw: Option<String> = c
+        .query_row("SELECT value FROM settings WHERE key = ?1", [super::entries::REMOVED_KEY], |r| r.get(0))
+        .optional()?;
+    let prefix = format!("{}:", source.as_str());
+    Ok(raw
+        .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|k| k.strip_prefix(&prefix).map(str::to_string))
+        .collect())
+}
+
 impl Games {
     /// Importa o resultado de uma fonte numa única transação. Nunca apaga linhas nem toca
     /// `game_overrides`. Jogos existentes recebem os dados importados e voltam a
@@ -293,7 +307,11 @@ impl Games {
             let tx = c.unchecked_transaction()?;
             let mut report = ReconcileReport::default();
             let mut seen: HashSet<&str> = HashSet::with_capacity(found.len());
-            for g in found.iter().filter(|g| g.source == source) {
+            let removed = removed_ids(&tx, source)?;
+            for g in found
+                .iter()
+                .filter(|g| g.source == source && !removed.contains(&g.source_id))
+            {
                 seen.insert(&g.source_id);
                 let launch = serde_json::to_string(&g.launch)
                     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
@@ -369,7 +387,8 @@ impl Games {
         db.with(|c| {
             let tx = c.unchecked_transaction()?;
             let mut added = Vec::new();
-            for g in owned {
+            let removed = removed_ids(&tx, source)?;
+            for g in owned.iter().filter(|g| !removed.contains(&g.source_id)) {
                 let Some(uri) = install_uri(source, &g.source_id) else { continue };
                 let launch = serde_json::to_string(&LaunchSpec::Uri { uri })
                     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;

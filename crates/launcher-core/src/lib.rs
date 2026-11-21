@@ -7,6 +7,7 @@ pub mod clock;
 pub mod edit;
 pub mod emulators;
 pub mod events;
+pub mod game_menu;
 pub mod backloggd;
 pub mod hltb;
 pub mod launch;
@@ -41,9 +42,10 @@ use captures::scan::{self, FileEntry};
 use captures::{Capture, CaptureKind, CaptureOrigin, mp4};
 use clock::Clock;
 use events::{CoreEvent, EventSink};
+use game_menu::{GameFolder, GameMenuInfo};
 use launch::Tracker;
 use library::{
-    Collection, Db, DbError, Entries, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings, Stage,
+    Collection, Db, DbError, Entries, Flag, Game, Games, MetadataState, Organize, SessionInfo, Sessions, Settings, Stage,
     SmartList, SmartLists,
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
@@ -1989,6 +1991,21 @@ impl Core {
         Ok(n)
     }
 
+    /// Volta os jogos `ids` para a fila de metadados (menu de vários jogos); id que não existe é pulado.
+    pub fn requeue_games_metadata(&self, ids: &[i64]) -> Result<usize, CoreError> {
+        let mut n = 0;
+        for &id in ids {
+            if Games::get_base(&self.db, id)?.is_some() {
+                Games::set_metadata_state(&self.db, id, MetadataState::Pending)?;
+                n += 1;
+            }
+        }
+        if n > 0 {
+            (self.sink)(CoreEvent::LibraryChanged);
+        }
+        Ok(n)
+    }
+
     /// Completa a arte que falta, perguntando a cada provedor uma vez por jogo e por tipo.
     /// A fila comum não volta em jogo já `Done`, então é por aqui que capa, fundo, logo e
     /// ícone que faltaram aparecem depois — inclusive quando uma chave nova é configurada.
@@ -2004,6 +2021,100 @@ impl Core {
     pub fn set_hidden(&self, id: i64, on: bool) -> Result<(), CoreError> {
         self.game(id)?;
         Ok(Games::set_flag(&self.db, id, Flag::Hidden, on)?)
+    }
+
+    // --- Menu de botão direito ---
+
+    /// As linhas da entrada de `id` (ela e as outras lojas), com as edições, a principal primeiro.
+    fn entry_rows(&self, id: i64) -> Result<Vec<Game>, CoreError> {
+        let main = self.game(id)?;
+        let main_id = main.group_id.unwrap_or(main.id);
+        let mut rows = vec![Games::get(&self.db, main_id)?.ok_or(CoreError::NotFound { id })?];
+        rows.extend(Games::members_of(&self.db, main_id)?);
+        Ok(rows)
+    }
+
+    /// Onde fica a pasta `kind` do jogo, se ela existe. Instalação e saves (`saves` dentro dela, como nos
+    /// recomps) vêm da primeira loja instalada; capturas, da pasta da Steam do jogo ou da captura mais recente.
+    fn folder_path(&self, rows: &[Game], kind: GameFolder) -> Option<PathBuf> {
+        let install = rows
+            .iter()
+            .find(|g| g.installed && !g.install_dir.as_os_str().is_empty() && g.install_dir.is_dir())
+            .map(|g| g.install_dir.clone());
+        match kind {
+            GameFolder::Install => install,
+            GameFolder::Saves => install.map(|d| d.join("saves")).filter(|d| d.is_dir()),
+            GameFolder::Captures => rows.iter().find_map(|g| {
+                let mut files = self.player_captures(g).ok()?;
+                files.sort_by_key(|(_, f)| std::cmp::Reverse(f.modified));
+                match files.first() {
+                    Some((_, f)) => f.path.parent().map(Path::to_path_buf),
+                    None if g.source == SourceId::Steam => {
+                        let root = steam_root(self.registry.as_ref())?;
+                        let dir = scan::steam_dir(&root, active_account(&root)?, &g.source_id);
+                        dir.is_dir().then_some(dir)
+                    }
+                    None => None,
+                }
+            }),
+        }
+    }
+
+    /// O que o menu do jogo pergunta ao abrir: as pastas que existem e as lojas que desinstalam.
+    pub fn game_menu_info(&self, id: i64) -> Result<GameMenuInfo, CoreError> {
+        let rows = self.entry_rows(id)?;
+        let folders = [GameFolder::Install, GameFolder::Captures, GameFolder::Saves]
+            .into_iter()
+            .filter(|k| self.folder_path(&rows, *k).is_some())
+            .collect();
+        let uninstall = rows
+            .iter()
+            .filter(|g| game_menu::uninstall_of(g).is_some())
+            .map(|g| g.id)
+            .collect();
+        Ok(GameMenuInfo { folders, uninstall })
+    }
+
+    /// Abre a pasta `kind` do jogo no Explorer.
+    pub fn open_game_folder(&self, id: i64, kind: GameFolder) -> Result<(), CoreError> {
+        let rows = self.entry_rows(id)?;
+        let dir = self.folder_path(&rows, kind).ok_or(CoreError::NotFound { id })?;
+        self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
+    }
+
+    /// Desinstala a linha `id` pela loja (Steam, GOG Galaxy) ou pelo desinstalador do recomp.
+    pub fn uninstall_game(&self, id: i64) -> Result<(), CoreError> {
+        let game = Games::get_base(&self.db, id)?.ok_or(CoreError::NotFound { id })?;
+        match game_menu::uninstall_of(&game) {
+            Some(game_menu::Uninstall::Uri(uri)) => self.shell.open_uri(&uri).map_err(CoreError::Io),
+            Some(game_menu::Uninstall::Spawn(exe)) => {
+                self.shell.spawn(&exe, &["--uninstall".into()], exe.parent()).map_err(CoreError::Io)
+            }
+            None => Err(CoreError::InvalidArgument("game cannot be uninstalled here".into())),
+        }
+    }
+
+    /// Grava em `desktop` um atalho que abre o jogo pelo launcher (`prisma-launcher://play/<id>`), com o
+    /// ícone de `icon`. Devolve o caminho do atalho.
+    pub fn create_desktop_shortcut(&self, id: i64, desktop: &Path, icon: &Path) -> Result<PathBuf, CoreError> {
+        let game = self.game(id)?;
+        let path = desktop.join(format!("{}.url", game_menu::file_name(&game.name)));
+        std::fs::write(&path, game_menu::shortcut_text(game.group_id.unwrap_or(id), icon)).map_err(CoreError::Io)?;
+        Ok(path)
+    }
+
+    /// Tira o jogo (a entrada inteira) da biblioteca; a importação não o traz de volta. Jogo rodando não sai.
+    pub fn remove_game(&self, id: i64) -> Result<(), CoreError> {
+        let rows = self.entry_rows(id)?;
+        let running = self.running_games();
+        if rows.iter().any(|g| running.iter().any(|r| r.0 == g.id)) {
+            return Err(CoreError::InvalidArgument("game is running".into()));
+        }
+        for gone in Entries::remove(&self.db, id)? {
+            // Só limpeza: arte que sobrar não aparece em lugar nenhum.
+            let _ = std::fs::remove_dir_all(self.media.dir(gone));
+        }
+        Ok(())
     }
 
     /// Junta a entrada de `other` à de `into` (o mesmo jogo em outra loja). Nada se perde.

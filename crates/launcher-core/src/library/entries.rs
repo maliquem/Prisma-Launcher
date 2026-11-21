@@ -16,6 +16,9 @@ const STORE_SOURCES: [&str; 4] = ["steam", "epic", "gog", "xbox"];
 
 pub struct Entries;
 
+/// Jogos de loja tirados da biblioteca (`"fonte:id"`, em JSON); a importação os pula.
+pub const REMOVED_KEY: &str = "library.removed";
+
 /// O que a junção automática sabe de uma entrada.
 #[derive(Default)]
 struct Seen {
@@ -235,6 +238,50 @@ impl Entries {
         })
     }
 
+    /// Tira a entrada de `id` (todas as lojas dela) da biblioteca: apaga as linhas e tudo o que aponta para
+    /// elas. As de loja entram em `REMOVED_KEY`, para a importação não trazer de volta; jogo manual não, porque
+    /// só volta se a pessoa o adicionar de novo. Devolve os ids apagados.
+    pub fn remove(db: &Db, id: i64) -> Result<Vec<i64>, DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let main = main_of(&tx, id)?;
+            let rows: Vec<(i64, String, String)> = tx
+                .prepare("SELECT id, source, source_id FROM games WHERE id = ?1 OR group_id = ?1 ORDER BY id")?
+                .query_map([main], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            // Toda tabela com `game_id`: as de HLTB e Backloggd nascem só quando usadas.
+            let tables: Vec<String> = tx
+                .prepare(
+                    "SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) p
+                     WHERE m.type = 'table' AND p.name = 'game_id'",
+                )?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut removed: Vec<String> = tx
+                .query_row("SELECT value FROM settings WHERE key = ?1", [REMOVED_KEY], |r| r.get::<_, String>(0))
+                .optional()?
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default();
+            for (row, source, sid) in &rows {
+                for t in &tables {
+                    tx.execute(&format!("DELETE FROM \"{t}\" WHERE game_id = ?1"), [row])?;
+                }
+                tx.execute("DELETE FROM games WHERE id = ?1", [row])?;
+                let key = format!("{source}:{sid}");
+                if source != "manual" && !removed.contains(&key) {
+                    removed.push(key);
+                }
+            }
+            let json = serde_json::to_string(&removed).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+            tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![REMOVED_KEY, json],
+            )?;
+            tx.commit()?;
+            Ok(rows.into_iter().map(|r| r.0).collect())
+        })
+    }
+
     /// Liga ou desliga a loja `id` na entrada; desligada, deixa de ser a padrão.
     pub fn set_off(db: &Db, id: i64, off: bool) -> Result<(), DbError> {
         db.with(|c| {
@@ -317,6 +364,47 @@ mod tests {
 
     fn group(db: &Db, id: i64) -> Option<i64> {
         Games::get(db, id).unwrap().unwrap().group_id
+    }
+
+    #[test]
+    fn remove_drops_the_whole_entry_and_import_skips_it() {
+        let db = Db::open_in_memory().unwrap();
+        let steam = add(&db, SourceId::Steam, "1", "Hades");
+        let gog = add(&db, SourceId::Gog, "2", "Hades");
+        let other = add(&db, SourceId::Steam, "3", "Celeste");
+        let manual = add(&db, SourceId::Manual, "m", "Doom");
+        Entries::join(&db, steam, gog).unwrap();
+        session(&db, gog, 10, 60);
+        page(&db, steam, "Hades");
+        let col = Organize::create_collection(&db, "RPG").unwrap();
+        Organize::add_to_collection(&db, col, steam).unwrap();
+
+        let mut gone = Entries::remove(&db, gog).unwrap();
+        gone.sort();
+        assert_eq!(gone, vec![steam, gog]);
+        assert!(Games::get(&db, steam).unwrap().is_none());
+        assert!(Games::get(&db, other).unwrap().is_some());
+        let left: i64 = db
+            .with(|c| c.query_row("SELECT COUNT(*) FROM play_sessions", [], |r| r.get(0)))
+            .unwrap();
+        assert_eq!(left, 0);
+
+        // A importação seguinte não traz de volta; a outra loja e o jogo novo, sim.
+        let again = |sid: &str| ImportedGame {
+            source: SourceId::Steam,
+            source_id: sid.into(),
+            name: sid.into(),
+            install_dir: "C:/x".into(),
+            launch: LaunchSpec::Uri { uri: "x://".into() },
+        };
+        let r = Games::reconcile(&db, &FakeClock::new(2), SourceId::Steam, &[again("1"), again("3"), again("9")]).unwrap();
+        assert_eq!(r.added.len(), 1);
+        assert_eq!(Games::by_source(&db, SourceId::Steam).unwrap().len(), 2);
+
+        // Jogo manual não entra na lista: adicionado de novo, volta.
+        Entries::remove(&db, manual).unwrap();
+        let raw = crate::library::Settings::get(&db, REMOVED_KEY).unwrap().unwrap();
+        assert_eq!(raw, r#"["steam:1","gog:2"]"#);
     }
 
     #[test]

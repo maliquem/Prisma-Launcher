@@ -42,6 +42,7 @@ export const keys = {
   termsAll: ["terms"] as const,
   artSearch: (id: number, kind: string) => ["artSearch", id, kind] as const,
   playActions: (id: number) => ["playActions", id] as const,
+  gameMenu: (id: number) => ["gameMenu", id] as const,
   social: {
     /** Prefixo de tudo do social. */
     all: ["social"] as const,

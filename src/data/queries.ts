@@ -268,6 +268,27 @@ export function useSetHidden() {
   });
 }
 
+/** Pastas e lojas que desinstalam, só enquanto o menu do jogo está aberto. */
+export function useGameMenuInfo(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.gameMenu(id),
+    queryFn: () => api.gameMenuInfo(id),
+    enabled,
+    staleTime: 0,
+  });
+}
+
+export function useRemoveGame() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.removeGame(id),
+    onSuccess: () => {
+      games(qc);
+      void qc.invalidateQueries({ queryKey: keys.collections });
+    },
+  });
+}
+
 export function useSetOverride() {
   const qc = useQueryClient();
   return useMutation({

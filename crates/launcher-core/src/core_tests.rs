@@ -3184,3 +3184,74 @@ fn same_game_in_two_stores_lists_as_one_entry_with_summed_time_and_sessions() {
     f.core.separate_game(gog).unwrap();
     assert_eq!(f.core.list_games().unwrap().len(), 2);
 }
+
+#[test]
+fn game_menu_opens_only_folders_that_exist_and_uninstalls_by_store() {
+    let f = fixture();
+    let install = f.dir.path().join("game");
+    std::fs::create_dir_all(install.join("saves")).unwrap();
+    // Uma importação só: outra chamada de `reconcile` daria o 620 como desinstalado.
+    let game = |sid: &str, dir: PathBuf| ImportedGame {
+        source: SourceId::Steam,
+        source_id: sid.into(),
+        name: format!("Game {sid}"),
+        install_dir: dir,
+        launch: sources::LaunchSpec::Uri { uri: format!("steam://rungameid/{sid}") },
+    };
+    let both = [game("620", install.clone()), game("9", f.dir.path().join("nada"))];
+    let added = Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Steam, &both).unwrap().added;
+    let (id, gone) = (added[0], added[1]);
+
+    let info = f.core.game_menu_info(id).unwrap();
+    assert_eq!(info.folders, vec![GameFolder::Install, GameFolder::Saves]);
+    assert_eq!(info.uninstall, vec![id]);
+    assert!(f.core.game_menu_info(gone).unwrap().folders.is_empty());
+
+    f.core.open_game_folder(id, GameFolder::Saves).unwrap();
+    assert_eq!(code(f.core.open_game_folder(id, GameFolder::Captures)), "not_found");
+    f.core.uninstall_game(id).unwrap();
+    assert_eq!(
+        f.shell.calls(),
+        vec![
+            ShellCall::Uri(install.join("saves").to_string_lossy().into_owned()),
+            ShellCall::Uri("steam://uninstall/620".into()),
+        ]
+    );
+}
+
+#[test]
+fn desktop_shortcut_opens_the_game_through_the_launcher() {
+    let f = fixture();
+    let id = add_game(&f, "620", "C:/x");
+    let desk = f.dir.path().join("desk");
+    std::fs::create_dir_all(&desk).unwrap();
+    let path = f.core.create_desktop_shortcut(id, &desk, Path::new("C:/p.exe")).unwrap();
+    assert_eq!(path, desk.join("Game 620.url"));
+    let text = std::fs::read_to_string(path).unwrap();
+    assert!(text.contains(&format!("URL={}", game_menu::play_link(id))));
+}
+
+#[test]
+fn removed_game_leaves_the_library_and_its_art() {
+    let f = fixture();
+    let id = add_game(&f, "620", "C:/x");
+    let art = f.core.media.dir(id);
+    std::fs::create_dir_all(&art).unwrap();
+    f.core.remove_game(id).unwrap();
+    assert!(Games::get(&f.core.db, id).unwrap().is_none());
+    assert!(!art.exists());
+    assert_eq!(code(f.core.remove_game(id)), "not_found");
+}
+
+#[test]
+fn requeue_games_metadata_only_touches_the_chosen_games() {
+    let f = fixture();
+    let a = add_game(&f, "1", "C:/a");
+    let b = add_game(&f, "2", "C:/b");
+    for id in [a, b] {
+        Games::set_metadata_state(&f.core.db, id, MetadataState::Done).unwrap();
+    }
+    assert_eq!(f.core.requeue_games_metadata(&[a, 999]).unwrap(), 1);
+    assert_eq!(f.core.game(a).unwrap().metadata_state, MetadataState::Pending);
+    assert_eq!(f.core.game(b).unwrap().metadata_state, MetadataState::Done);
+}
