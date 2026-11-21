@@ -151,6 +151,12 @@ Ordem de preferência global e um proxy próprio para o IGDB.
 - Não há API oficial. A spec decide como ler os dados, como enviar as sessões (isso pode exigir login) e o que
   fazer quando a página mudar.
 
+- **Backloggd (entrou aqui em 2026-11-21):** opcional e desligado por padrão, como o How Long to Beat. Serve
+  para registrar o jogo na conta do Backloggd da pessoa (jogando, zerado, tempo). O Backloggd não tem API
+  pública; usa o mesmo método do How Long to Beat (página do site, com o login da própria pessoa). Os jogos do
+  Backloggd vêm do IGDB, então o jogo é achado pelo id do IGDB que o launcher já guarda. A spec confere os termos
+  de uso do site antes.
+
 ### Plano 18 · PCGamingWiki: melhorias e problemas
 - Uma seção nova na página do jogo, "Melhorias e problemas". Ela lista o que a página do jogo no PCGamingWiki
   traz: correções, problemas conhecidos, ajustes e melhorias. Cada item tem o link para a seção dele, e há um
