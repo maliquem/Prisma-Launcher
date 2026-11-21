@@ -11,6 +11,7 @@ export const keys = {
   /** Lojas com jogos comprados (Steam, Epic, GOG) e a conta de cada uma. */
   storeStatus: ["storeStatus"] as const,
   captures: (id: number) => ["captures", id] as const,
+  pcgw: (id: number) => ["pcgw", id] as const,
   prisma: ["prisma"] as const,
   prismaOptions: ["prismaOptions"] as const,
   tags: ["tags"] as const,

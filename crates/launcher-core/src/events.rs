@@ -77,6 +77,10 @@ pub enum CoreEvent {
         store: SourceId,
         code: String,
     },
+    /// A consulta ao PCGamingWiki de um jogo terminou (com dado novo, página inexistente ou falha).
+    PcgwChanged {
+        game_id: i64,
+    },
     /// Download do Prisma na boas-vindas: `got` de `total` bytes (`total` 0 = desconhecido).
     PrismaDownloadProgress {
         got: u64,
@@ -119,6 +123,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&CoreEvent::AchievementsUpdated { game_id: 4 }).unwrap(),
             r#"{"type":"achievementsUpdated","gameId":4}"#
+        );
+    }
+
+    #[test]
+    fn pcgw_changed_serializes_camel_case() {
+        assert_eq!(
+            serde_json::to_string(&CoreEvent::PcgwChanged { game_id: 4 }).unwrap(),
+            r#"{"type":"pcgwChanged","gameId":4}"#
         );
     }
 

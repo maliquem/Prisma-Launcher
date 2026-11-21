@@ -5,6 +5,7 @@ mod edit;
 mod games;
 mod migrations;
 mod organize;
+mod pcgw;
 mod sessions;
 mod settings;
 mod smart_lists;
@@ -17,6 +18,7 @@ pub use edit::{
 pub use games::{Flag, Game, Games, MetadataState, ReconcileReport, StoreLinks};
 pub use migrations::SCHEMA_VERSION;
 pub use organize::{Collection, Organize};
+pub use pcgw::{Groups, Item, Pcgw, PcgwData, PcgwRow, PcgwState, Tri};
 pub use sessions::{SessionInfo, Sessions};
 pub use settings::Settings;
 pub use smart_lists::{SmartList, SmartLists};

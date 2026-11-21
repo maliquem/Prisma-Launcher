@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use super::*;
 use crate::clock::FakeClock;
 use crate::events::CoreEvent;
-use crate::library::MetadataState;
+use crate::library::{MetadataState, PcgwState};
 use crate::sys::credentials::MemoryCredentials;
 use crate::sys::processes::FakeProcesses;
 use crate::sys::registry::FakeRegistry;
@@ -2787,4 +2787,197 @@ mod stores_core {
             .unwrap();
         assert_eq!(code(f.core.install_game(manual)), "invalid_argument");
     }
+}
+
+// ---- Plano 18: PCGamingWiki e HDR do Prisma ----
+
+async fn pcgw_server(api: &str) -> wiremock::MockServer {
+    use serde_json::json;
+    use wiremock::matchers::{method, query_param};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    let cargo = |t: &'static str, row: serde_json::Value| {
+        Mock::given(method("GET"))
+            .and(query_param("action", "cargoquery"))
+            .and(query_param("tables", t))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "cargoquery": [{ "title": row }] })))
+    };
+    cargo("Infobox_game", json!({"Page": "Portal 2"})).mount(&server).await;
+    cargo("API", json!({"Direct3D versions": api})).mount(&server).await;
+    cargo("Video", json!({"HDR": "false"})).mount(&server).await;
+    cargo("Input", json!({"Controller support": "true"})).mount(&server).await;
+    Mock::given(method("GET"))
+        .and(query_param("action", "parse"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"parse": {"sections": []}})))
+        .mount(&server)
+        .await;
+    server
+}
+
+fn pcgw_changes(f: &Fixture) -> usize {
+    f.events.lock().unwrap().iter().filter(|e| matches!(e, CoreEvent::PcgwChanged { .. })).count()
+}
+
+#[tokio::test]
+async fn pcgw_refresh_stores_emits_respects_ttl_and_fills_dx9() {
+    let server = pcgw_server("9").await;
+    let mut f = fixture();
+    f.core.set_pcgw_base(&server.uri());
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert_eq!(f.core.game_pcgw(id).unwrap().state, None);
+
+    assert!(f.core.refresh_pcgw(id, false).await);
+    let v = f.core.game_pcgw(id).unwrap();
+    assert_eq!(v.state, Some(PcgwState::Ok));
+    assert!(v.eligible && v.url.ends_with("/wiki/Portal_2"), "{}", v.url);
+    assert_eq!(v.data.unwrap().api, ["dx9"]);
+    assert_eq!(pcgw_changes(&f), 1);
+    assert_eq!(f.core.graphics_api(id).unwrap().as_deref(), Some("dx9"));
+
+    // Dentro do prazo não pergunta de novo; forçar também espera 1 minuto.
+    assert!(!f.core.refresh_pcgw(id, false).await);
+    f.clock.advance(30);
+    assert!(!f.core.refresh_pcgw(id, true).await);
+    f.clock.advance(31);
+    assert!(f.core.refresh_pcgw(id, true).await);
+    assert_eq!(pcgw_changes(&f), 2);
+    // Passou a validade (7 dias): pergunta sem forçar.
+    f.clock.advance(7 * 86_400 + 1);
+    assert!(f.core.refresh_pcgw(id, false).await);
+}
+
+#[tokio::test]
+async fn pcgw_newer_direct3d_does_not_mark_dx9() {
+    let server = pcgw_server("9, 11").await;
+    let mut f = fixture();
+    f.core.set_pcgw_base(&server.uri());
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert!(f.core.refresh_pcgw(id, false).await);
+    assert_eq!(f.core.graphics_api(id).unwrap(), None);
+}
+
+#[tokio::test]
+async fn pcgw_blocked_keeps_last_good_data_and_ineligible_games_are_skipped() {
+    let server = pcgw_server("11").await;
+    let mut f = fixture();
+    f.core.set_pcgw_base(&server.uri());
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert!(f.core.refresh_pcgw(id, false).await);
+
+    server.reset().await;
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .respond_with(wiremock::ResponseTemplate::new(403).set_body_string("Just a moment..."))
+        .mount(&server)
+        .await;
+    f.clock.advance(7 * 86_400 + 1);
+    assert!(f.core.refresh_pcgw(id, false).await);
+    let v = f.core.game_pcgw(id).unwrap();
+    assert_eq!(v.state, Some(PcgwState::Blocked));
+    assert_eq!(v.data.unwrap().api, ["dx11"], "o último dado bom continua");
+
+    // Emulador e recomp não têm página no wiki: nem consulta.
+    let g = ImportedGame {
+        source: SourceId::Emulator,
+        source_id: "e1".into(),
+        name: "Rom".into(),
+        install_dir: PathBuf::from("C:/Roms"),
+        launch: sources::LaunchSpec::Uri { uri: "x://rom".into() },
+    };
+    let eid = Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Emulator, &[g]).unwrap().added[0];
+    assert!(!f.core.refresh_pcgw(eid, true).await);
+    assert!(!f.core.game_pcgw(eid).unwrap().eligible);
+}
+
+/// Prisma falso pelo pipe: responde `launch.hdr` e guarda o que recebeu.
+fn fake_prisma(
+    tag: &str,
+    answer: prisma_link::Reply,
+) -> (String, std::sync::mpsc::Receiver<prisma_link::Request>) {
+    let name = format!(r"\\.\pipe\prisma-link-test-hdr-{tag}-{}", std::process::id());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo { app_version: "1.11.2".into(), caps: vec!["launch.hdr".into()] };
+        let tx = Mutex::new(tx);
+        let _ = prisma_link::serve(&n, info, move |req| {
+            let _ = tx.lock().unwrap().send(req.clone());
+            Some(answer.clone())
+        });
+    });
+    (name, rx)
+}
+
+fn core_with_prisma(pipe: String) -> (Fixture, PathBuf) {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let shell = Arc::new(RecordingShell::new());
+    let procs = Arc::new(FakeProcesses::new());
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let e = events.clone();
+    let sink: EventSink = Arc::new(move |ev| e.lock().unwrap().push(ev));
+    let mut deps = deps_with(&clock, shell.clone(), &procs, dir.path().join("epic"));
+    deps.prisma_pipe = Some(pipe);
+    let core = Core::with_deps(paths(dir.path()), sink, deps).unwrap();
+    let start = Instant::now();
+    while !events.lock().unwrap().iter().any(|ev| matches!(ev, CoreEvent::PrismaChanged { status } if status.connected)) {
+        assert!(start.elapsed() < Duration::from_secs(5), "o Prisma não conectou");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let game_dir = dir.path().join("Jogo");
+    std::fs::create_dir_all(&game_dir).unwrap();
+    let exe = game_dir.join("jogo.exe");
+    std::fs::write(&exe, b"x").unwrap();
+    let f = Fixture { dir, core, clock, shell, procs, events, log: Default::default() };
+    (f, exe)
+}
+
+#[test]
+fn launch_by_prisma_hdr_skips_the_shell_and_still_tracks_the_session() {
+    let (pipe, rx) = fake_prisma("ok", prisma_link::Reply::Done);
+    let (f, exe) = core_with_prisma(pipe);
+    let id = f.core.add_manual_game(&exe, None).unwrap();
+
+    f.core.launch_game(id, None).unwrap();
+    // O Prisma recebeu o pedido com o exe do jogo e o launcher não abriu nada por conta própria.
+    match rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap() {
+        prisma_link::Request::LaunchGame { exe: got, args } => {
+            assert_eq!(PathBuf::from(got), exe);
+            assert!(args.is_empty());
+        }
+        other => panic!("pedido inesperado: {other:?}"),
+    }
+    assert!(f.shell.calls().is_empty(), "{:?}", f.shell.calls());
+    assert_eq!(f.core.game_detail(id).unwrap().overrides.get("hdr.prisma").map(String::as_str), Some("1"));
+    assert!(f.core.has_active_session());
+
+    // O processo aparece (quem o abriu não importa): vira sessão, entra em running_games e o tempo fecha.
+    f.procs.set(vec![(7, exe.clone())]);
+    f.clock.advance(2);
+    f.core.tick();
+    assert!(f.events.lock().unwrap().contains(&CoreEvent::SessionStarted { game_id: id }));
+    assert_eq!(f.core.running_games(), vec![(id, 7)]);
+    f.clock.advance(120);
+    f.core.tick();
+    f.procs.set(vec![]);
+    f.clock.advance(6);
+    f.core.tick();
+    assert!(f.core.running_games().is_empty());
+    let detail = f.core.game_detail(id).unwrap();
+    assert_eq!((detail.sessions.len(), detail.sessions[0].seconds), (1, 120));
+}
+
+#[test]
+fn prisma_refusing_hdr_falls_back_to_the_shell_without_the_marker() {
+    let (pipe, _rx) = fake_prisma(
+        "no",
+        prisma_link::Reply::Failed { code: "not_supported".into(), reason: "outro HDR".into() },
+    );
+    let (f, exe) = core_with_prisma(pipe);
+    let id = f.core.add_manual_game(&exe, None).unwrap();
+    // Uma marca antiga de um lançamento pelo Prisma não pode ficar.
+    Games::set_override(&f.core.db, id, "hdr.prisma", Some("1")).unwrap();
+    f.core.launch_game(id, None).unwrap();
+    assert_eq!(f.shell.calls().len(), 1, "o launcher abre como sempre");
+    assert!(!f.core.game_detail(id).unwrap().overrides.contains_key("hdr.prisma"));
 }

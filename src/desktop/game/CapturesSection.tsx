@@ -48,7 +48,7 @@ export default function CapturesSection({ id }: { id: number }) {
   return (
     <section className="cap-section">
       <div className="ach-head">
-        <SectionTitle n="05">{t("section.captures")}</SectionTitle>
+        <SectionTitle n="06">{t("section.captures")}</SectionTitle>
         <div
           className="ach-filters"
           role="group"
