@@ -171,7 +171,7 @@ Se o jogo tiver metadados errados, use **ESCOLHER METADADOS**. A lista mostra os
 
 ### O mesmo jogo em várias lojas
 
-Um jogo que você tem em mais de uma loja (Steam, Epic, GOG ou Xbox) aparece uma vez só na biblioteca, na busca, nas coleções e nas contagens. O tempo e as sessões somam as das lojas, e a página mostra todas as lojas na linha do jogo e em **Fonte**. O launcher junta sozinho os jogos com a mesma página no PCGamingWiki ou com o mesmo nome; remasterizações, edições e demos têm nome diferente e ficam separados.
+Um jogo que você tem em mais de uma loja (Steam, Epic, GOG ou Xbox) aparece uma vez só na biblioteca, na busca, nas coleções e nas contagens. O tempo e as sessões somam as das lojas, e a página mostra todas as lojas na linha do jogo e em **Fonte**. O launcher junta sozinho os jogos com a mesma página no PCGamingWiki ou com o mesmo nome; remasterizações, edições e demos têm nome diferente e ficam separados, e um jogo oculto também fica de fora.
 
 Ao clicar em **JOGAR**, o launcher pergunta **Jogar em qual loja?** quando o jogo está instalado em mais de uma. Instalado em uma só, abre direto nela. Em nenhuma, o botão vira **INSTALAR** e pergunta **Instalar em qual loja?**. **Esc** ou **Cancelar** desiste. Para não perguntar mais, escolha a loja padrão em **Editar jogo > Lojas**.
 

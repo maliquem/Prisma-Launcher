@@ -171,7 +171,7 @@ If the game has wrong metadata, use **CHOOSE METADATA**. The list shows the cand
 
 ### The same game in several stores
 
-A game you own in more than one store (Steam, Epic, GOG or Xbox) shows up only once in the library, search, collections and counts. Its time and sessions add up those of every store, and the page lists all the stores in the game's line and in **Source**. The launcher joins games with the same PCGamingWiki page or the same name on its own; remasters, editions and demos have a different name and stay apart.
+A game you own in more than one store (Steam, Epic, GOG or Xbox) shows up only once in the library, search, collections and counts. Its time and sessions add up those of every store, and the page lists all the stores in the game's line and in **Source**. The launcher joins games with the same PCGamingWiki page or the same name on its own; remasters, editions and demos have a different name and stay apart, and so does a hidden game.
 
 When you click **PLAY**, the launcher asks **Play from which store?** if the game is installed in more than one. Installed in only one, it opens there directly. In none, the button becomes **INSTALL** and asks **Install from which store?**. **Esc** or **Cancel** gives up. To stop asking, pick a default store in **Edit game > Stores**.
 

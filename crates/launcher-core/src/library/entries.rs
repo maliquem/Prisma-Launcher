@@ -45,34 +45,70 @@ impl Seen {
     }
 }
 
-/// Junta cada jogo de loja sozinho à única entrada em que ele cabe. Ambíguo (cabe em duas) fica sozinho.
-/// Devolve quantas linhas entraram numa entrada.
+/// As entradas que a junção automática conhece, indexadas por nome e por página.
+#[derive(Default)]
+struct Known {
+    entries: Vec<Seen>,
+    by_main: HashMap<i64, usize>,
+    index: HashMap<String, Vec<usize>>,
+}
+
+/// Chaves do índice: o nome e, se houver, a página ("p:" separa a página de um nome igual a ela).
+fn keys(name: &str, page: Option<&str>) -> Vec<String> {
+    std::iter::once(name.to_owned()).chain(page.map(|p| format!("p:{p}"))).collect()
+}
+
+impl Known {
+    fn note(&mut self, main: i64, source: String, page: Option<String>, name: String) {
+        let entries = &mut self.entries;
+        let i = *self.by_main.entry(main).or_insert_with(|| {
+            entries.push(Seen { main, ..Seen::default() });
+            entries.len() - 1
+        });
+        for key in keys(&name, page.as_deref()) {
+            let list = self.index.entry(key).or_default();
+            if !list.contains(&i) {
+                list.push(i);
+            }
+        }
+        self.entries[i].add(source, page, name);
+    }
+
+    /// As entradas em que a linha cabe; só olha as de mesmo nome ou mesma página.
+    fn fits(&self, source: &str, page: Option<&str>, name: &str) -> Vec<usize> {
+        let mut fit: Vec<usize> = keys(name, page)
+            .iter()
+            .filter_map(|k| self.index.get(k))
+            .flatten()
+            .copied()
+            .filter(|&i| self.entries[i].fits(source, page, name))
+            .collect();
+        fit.sort_unstable();
+        fit.dedup();
+        fit
+    }
+}
+
+/// Junta cada jogo de loja sozinho à única entrada em que ele cabe. Ambíguo (cabe em duas) fica sozinho,
+/// e oculto também: como principal, esconderia a entrada toda. Devolve quantas linhas entraram numa entrada.
 pub(super) fn auto_group_in(c: &Connection) -> rusqlite::Result<usize> {
     type Row = (i64, String, String, Option<i64>, bool, Option<String>);
     let rows: Vec<Row> = c
         .prepare(
             "SELECT g.id, g.source,
                     COALESCE((SELECT o.value FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'name'), g.name),
-                    g.group_id, g.group_lock,
+                    g.group_id, g.group_lock OR g.hidden,
                     (SELECT p.page FROM pcgw p WHERE p.game_id = g.id AND p.state = 'ok' AND p.page <> '')
              FROM games g ORDER BY g.id",
         )?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mains: HashSet<i64> = rows.iter().filter_map(|r| r.3).collect();
-    let mut entries: Vec<Seen> = Vec::new();
-    let mut by_main: HashMap<i64, usize> = HashMap::new();
-    let mut slot = |entries: &mut Vec<Seen>, main: i64| {
-        *by_main.entry(main).or_insert_with(|| {
-            entries.push(Seen { main, ..Seen::default() });
-            entries.len() - 1
-        })
-    };
+    let mut known = Known::default();
     // Entradas que já existem (juntadas antes, à mão ou não) entram primeiro.
     for (id, source, name, group, _, page) in &rows {
         if group.is_some() || mains.contains(id) {
-            let i = slot(&mut entries, group.unwrap_or(*id));
-            entries[i].add(source.clone(), page.clone(), normalize(name));
+            known.note(group.unwrap_or(*id), source.clone(), page.clone(), normalize(name));
         }
     }
     let mut joined = 0;
@@ -84,19 +120,14 @@ pub(super) fn auto_group_in(c: &Connection) -> rusqlite::Result<usize> {
         if name.is_empty() {
             continue;
         }
-        let fit: Vec<usize> = (0..entries.len())
-            .filter(|&i| entries[i].fits(&source, page.as_deref(), &name))
-            .collect();
-        match fit[..] {
+        match known.fits(&source, page.as_deref(), &name)[..] {
             [i] => {
-                join_rows(c, entries[i].main, &[id])?;
-                entries[i].add(source, page, name);
+                let main = known.entries[i].main;
+                join_rows(c, main, &[id])?;
+                known.note(main, source, page, name);
                 joined += 1;
             }
-            [] => {
-                let i = slot(&mut entries, id);
-                entries[i].add(source, page, name);
-            }
+            [] => known.note(id, source, page, name),
             _ => {}
         }
     }
@@ -303,6 +334,16 @@ mod tests {
             assert_eq!(group(&db, alone), None);
         }
         assert_eq!(Entries::auto_group(&db).unwrap(), 0, "repetir não junta de novo");
+    }
+
+    #[test]
+    fn hidden_row_stays_alone_so_it_never_hides_the_other_store() {
+        let db = Db::open_in_memory().unwrap();
+        let steam = add(&db, SourceId::Steam, "1", "Hades");
+        let gog = add(&db, SourceId::Gog, "2", "Hades");
+        Games::set_flag(&db, steam, Flag::Hidden, true).unwrap();
+        Entries::auto_group(&db).unwrap();
+        assert_eq!((group(&db, steam), group(&db, gog)), (None, None));
     }
 
     #[test]
