@@ -311,13 +311,13 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           ]}
           onChange={(v) => void game({ auto_hdr: v === "windows" ? null : v === "on" })}
         />
-        {hdr.caps.mode && g && (
+        {hdr.caps.mode && (
           <PadSelect<HdrMode>
             label={t("prisma.hdr.mode")}
             tag={launch}
-            value={g.hdrMode}
+            value={g?.hdrMode ?? "default"}
             disabled={off}
-            options={hdrModes(hdr.caps.nvidia, g.hdrMode).map((m) => ({ value: m, label: t(`prisma.hdr.modes.${m}`) }))}
+            options={hdrModes(hdr.caps.nvidia, g?.hdrMode ?? "default").map((m) => ({ value: m, label: t(`prisma.hdr.modes.${m}`) }))}
             onChange={(m) => void game({ hdr_mode: m })}
           />
         )}
@@ -345,13 +345,13 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
             onChange={(on) => void game({ shaders: on })}
           />
         )}
-        {hdr.caps.preset && g && (
+        {hdr.caps.preset && (
           <PadSelect
             label={t("prisma.shaders.preset")}
             tag={live}
-            value={g.shaderPreset}
+            value={g?.shaderPreset ?? ""}
             disabled={off}
-            options={presetOptions(g, t("prisma.shaders.noPreset"))}
+            options={presetOptions(g ?? { shaderPreset: "", shaderPresets: [] }, t("prisma.shaders.noPreset"))}
             onChange={(v) => void game({ shader_preset: v })}
           />
         )}

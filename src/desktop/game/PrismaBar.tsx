@@ -476,15 +476,15 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             }
           />
         </Row>
-        {hdr.caps.mode && g && (
+        {hdr.caps.mode && (
           <Row label={t("prisma.hdr.mode")}>
             <select
               className="field pmenu-select"
               aria-label={t("prisma.hdr.mode")}
-              value={g.hdrMode}
+              value={g?.hdrMode ?? "default"}
               onChange={(e) => void game({ hdr_mode: e.target.value as HdrMode })}
             >
-              {hdrModes(hdr.caps.nvidia, g.hdrMode).map((m) => (
+              {hdrModes(hdr.caps.nvidia, g?.hdrMode ?? "default").map((m) => (
                 <option key={m} value={m}>
                   {t(`prisma.hdr.modes.${m}`)}
                 </option>
