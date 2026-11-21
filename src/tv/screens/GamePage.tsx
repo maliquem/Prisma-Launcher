@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
-import { formatPlaytime, formatRelativeDay } from "../../data/format";
+import { campaignPercent, formatPlaytime, formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
-import { useAchievements, useCaptures, useGame, useSetFavorite } from "../../data/queries";
+import { useAchievements, useCaptures, useGame, useHltbGame, useSetFavorite } from "../../data/queries";
 import type { MetadataState } from "../../data/types";
 import { useLaunch } from "../../desktop/grid/useLaunch";
 import { useFocus, useFocusAction } from "../focus/Focus";
@@ -98,6 +98,7 @@ export function GamePage({
   const toast = useToast();
   const g = useGame(id).data;
   const ach = useAchievements(id).data;
+  const story = useHltbGame(id).data;
   const caps = useCaptures(id).data ?? [];
   const root = useRef<HTMLDivElement>(null);
   const col = useRef<HTMLDivElement>(null);
@@ -149,6 +150,7 @@ export function GamePage({
   const exe = g.launch.kind === "exe" ? g.launch.path.split(/[\\/]/).pop() : t("tv.game.byStore");
   const pct = ach && ach.total > 0 ? Math.round((ach.unlocked / ach.total) * 100) : null;
   const hours = Math.floor(g.playtimeSecs / 3600);
+  const storyPct = story && story.main > 0 ? campaignPercent(g.playtimeSecs, story.main) : null;
 
   return (
     <div ref={root} className="tv-screen tv-game">
@@ -312,6 +314,12 @@ export function GamePage({
             <i style={{ width: `${pct ?? 0}%` }} />
           </div>
         </div>
+        {story && storyPct !== null && (
+          <div className="tv-kv">
+            {t("tv.game.story")}
+            <b>{`${formatPlaytime(story.main)} · ${storyPct}%`}</b>
+          </div>
+        )}
         {(
           [
             [t("data.source"), t(`source.${g.source}`)],

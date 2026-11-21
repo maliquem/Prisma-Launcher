@@ -626,3 +626,36 @@ export interface RomPreview {
   name: string;
   platform: string;
 }
+
+/** Tempos do How Long to Beat, em segundos (0 = o site não tem o dado). */
+export interface HltbTimes {
+  hltbId: number;
+  name: string;
+  main: number;
+  plus: number;
+  full: number;
+  all: number;
+  fetchedAt: number;
+}
+
+/** Backloggd: ligado, sessão do site guardada, fila e estado. */
+export interface BackloggdStatus {
+  enabled: boolean;
+  signedIn: boolean;
+  /** Registros esperando para ir à conta. */
+  queued: number;
+  state: "ok" | "sign_in" | "no_igdb" | "site_changed";
+}
+
+/** Os `status_id` do Backloggd: Jogado, Zerado, Aposentado, Na estante, Abandonado. */
+export const BACKLOGGD_STATUSES = [5, 0, 3, 4, 2] as const;
+export type BackloggdStatusId = (typeof BACKLOGGD_STATUSES)[number];
+
+export interface HltbStatus {
+  enabled: boolean;
+  /** Nome da conta ligada. */
+  user: string | null;
+  /** Sessões esperando para ir ao perfil. */
+  queued: number;
+  state: "ok" | "sign_in" | "site_changed";
+}

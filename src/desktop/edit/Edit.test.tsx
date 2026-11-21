@@ -11,6 +11,23 @@ let collections: Collection[];
 let picked: { exe: string | null; folder: string | null; scan: string[] };
 
 vi.mock("../../data/api", () => ({
+  hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  hltbGame: vi.fn(async () => null),
+  hltbSetEnabled: vi.fn(async () => {}),
+  hltbLogin: vi.fn(async () => {}),
+  hltbLogout: vi.fn(async () => {}),
+  hltbClear: vi.fn(async () => {}),
+  hltbFlush: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  backloggdStatus: vi.fn(async () => ({ enabled: false, signedIn: false, queued: 0, state: "ok" })),
+  backloggdGame: vi.fn(async () => null),
+  backloggdSetEnabled: vi.fn(async () => {}),
+  backloggdLogin: vi.fn(async () => {}),
+  backloggdLogout: vi.fn(async () => {}),
+  backloggdClear: vi.fn(async () => {}),
+  backloggdFlush: vi.fn(async () => ({ enabled: false, signedIn: false, queued: 0, state: "ok" })),
+  backloggdMark: vi.fn(async () => {}),
+  openBackloggdPage: vi.fn(async () => {}),
+  openHltbPage: vi.fn(async () => {}),
   listGames: vi.fn(async () => [summary(detail)]),
   getGame: vi.fn(async () => detail),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),

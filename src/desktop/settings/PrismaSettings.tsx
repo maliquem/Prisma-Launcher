@@ -4,6 +4,8 @@ import { useT } from "../../data/i18n";
 import { usePrisma } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
+import Backloggd from "./Backloggd";
+import Hltb from "./Hltb";
 import Keys from "./Keys";
 import Stores from "./Stores";
 import SourceOrder from "./SourceOrder";
@@ -78,6 +80,8 @@ export function Integrations() {
       <PrismaSettings />
       <Stores />
       <SourceOrder />
+      <Hltb />
+      <Backloggd />
       <Keys />
     </Category>
   );

@@ -11,6 +11,7 @@ import Popover from "../../ui/Popover";
 import { useToast } from "../../ui/Toast";
 import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
+import BackloggdMenu from "./BackloggdMenu";
 
 const STORE_NAME: Partial<Record<SourceId, string>> = { steam: "Steam", epic: "Epic", gog: "GOG" };
 
@@ -134,6 +135,7 @@ export default function ActionRow({
           <StarIcon filled={fav} />
         </motion.span>
       </Button>
+      <BackloggdMenu game={game} />
       {(game.overrides.manual || game.recomp?.manual) && (
         <Button
           variant="outline"

@@ -7,6 +7,13 @@ export const keys = {
   achievements: (id: number) => ["achievements", id] as const,
   raMatch: (id: number) => ["raMatch", id] as const,
   achievementHighlights: ["achievementHighlights"] as const,
+  /** Prefixo de tudo do How Long to Beat. */
+  hltbAll: ["hltb"] as const,
+  hltbStatus: ["hltb", "status"] as const,
+  hltbGame: (id: number) => ["hltb", "game", id] as const,
+  backloggdAll: ["backloggd"] as const,
+  backloggdStatus: ["backloggd", "status"] as const,
+  backloggdGame: (id: number) => ["backloggd", "game", id] as const,
   autostart: ["autostart"] as const,
   stores: ["stores"] as const,
   /** Lojas com jogos comprados (Steam, Epic, GOG) e a conta de cada uma. */

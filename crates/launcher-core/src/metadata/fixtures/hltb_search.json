@@ -1,0 +1,47 @@
+{
+ "count": 20,
+ "pageCurrent": 1,
+ "pageTotal": 7,
+ "pageSize": 3,
+ "data": [
+  {
+   "game_id": 62941,
+   "game_name": "Hades",
+   "game_alias": "",
+   "game_type": "game",
+   "comp_main": 84950,
+   "comp_plus": 175340,
+   "comp_100": 343179,
+   "comp_all": 160295,
+   "comp_main_count": 2831,
+   "profile_platform": "Mac, Mobile, Nintendo Switch, PC, PlayStation 4, PlayStation 5, Xbox One, Xbox Series X/S",
+   "release_world": 2020
+  },
+  {
+   "game_id": 118218,
+   "game_name": "Hades II",
+   "game_alias": "Hades 2",
+   "game_type": "game",
+   "comp_main": 115261,
+   "comp_plus": 193587,
+   "comp_100": 380066,
+   "comp_all": 202328,
+   "comp_main_count": 434,
+   "profile_platform": "Nintendo Switch, Nintendo Switch 2, PC, PlayStation 5, Xbox Series X/S",
+   "release_world": 2025
+  },
+  {
+   "game_id": 6021,
+   "game_name": "Might & Magic Heroes VI: Shades of Darkness",
+   "game_alias": "Might and Magic Heroes VI: Shades of Darkness",
+   "game_type": "game",
+   "comp_main": 62520,
+   "comp_plus": 77940,
+   "comp_100": 0,
+   "comp_all": 68015,
+   "comp_main_count": 3,
+   "profile_platform": "PC",
+   "release_world": 2013
+  }
+ ]
+}

@@ -175,6 +175,36 @@ export const useHasCredential = (key: string) =>
     staleTime: Infinity,
   });
 
+/** Estado do How Long to Beat (ligado, conta, fila). Atualiza pelo evento `hltb-changed`. */
+export const useHltbStatus = () =>
+  useQuery({ queryKey: keys.hltbStatus, queryFn: api.hltbStatus, staleTime: Infinity });
+
+/** Tempos do jogo no How Long to Beat; `data` é `null` sem correspondência e só roda com a integração ligada. */
+export function useHltbGame(id: number) {
+  const enabled = useHltbStatus().data?.enabled === true;
+  return useQuery({
+    queryKey: keys.hltbGame(id),
+    queryFn: () => api.hltbGame(id),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
+/** Estado do Backloggd. Atualiza pelo evento `backloggd-changed`. */
+export const useBackloggdStatus = () =>
+  useQuery({ queryKey: keys.backloggdStatus, queryFn: api.backloggdStatus, staleTime: Infinity });
+
+/** O slug do jogo no Backloggd, se já foi achado; só roda com a integração ligada. */
+export function useBackloggdGame(id: number) {
+  const enabled = useBackloggdStatus().data?.enabled === true;
+  return useQuery({
+    queryKey: keys.backloggdGame(id),
+    queryFn: () => api.backloggdGame(id),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
 // ---- Mutações (cada uma invalida o que muda) ----
 
 type Invalidate = (qc: QueryClient) => void;

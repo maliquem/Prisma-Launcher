@@ -528,7 +528,9 @@
 
 .stat-blocks {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Quatro blocos; cinco com o How Long to Beat ligado. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   margin-bottom: 40px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -549,6 +551,44 @@
   margin-top: 10px;
   font: 200 40px/1.1 var(--font-display);
   white-space: nowrap;
+}
+.stat-link {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stat-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+.stat-link[data-stale] {
+  color: var(--text-dim);
+}
+.stat-sub {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.stat-bar {
+  display: block;
+  height: 2px;
+  margin-top: 12px;
+  background: var(--line);
+}
+.stat-bar i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition:
+    var(--tx-color),
+    width var(--duration-slow) var(--ease-smooth-out);
 }
 .stat-with-ring {
   display: flex;

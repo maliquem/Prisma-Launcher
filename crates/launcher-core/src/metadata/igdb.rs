@@ -206,6 +206,18 @@ impl Igdb {
     }
 }
 
+impl Igdb {
+    /// O `slug` do jogo, o nome no endereço que o Backloggd usa (`/games/<slug>/`).
+    pub async fn slug(&self, id: i64) -> Result<Option<String>, ProviderError> {
+        #[derive(Deserialize)]
+        struct S {
+            slug: Option<String>,
+        }
+        let rows: Vec<S> = self.query("games", format!("fields slug; where id = {id};")).await?;
+        Ok(rows.into_iter().next().and_then(|s| s.slug).filter(|s| !s.trim().is_empty()))
+    }
+}
+
 #[derive(Deserialize)]
 struct TokenResponse {
     access_token: String,
@@ -451,7 +463,14 @@ impl MetadataProvider for Igdb {
                             .any(|a| crate::platform::alias(a) == *w)
                     });
                     let base = score(&game.name, &g.name);
-                    if on_platform { (base + 0.1).min(1.0) } else if wanted.is_some() { base * 0.9 } else { base }
+                    // O bônus para em 0,99: só o nome igual é exato ("Tekken" não empata com "Tekken 2").
+                    if on_platform {
+                        if base >= 1.0 { 1.0 } else { (base + 0.1).min(0.99) }
+                    } else if wanted.is_some() {
+                        base * 0.9
+                    } else {
+                        base
+                    }
                 },
                 provider_id: g.id.to_string(),
                 year: g.first_release_date.map(|t| civil_from_unix(t).0),

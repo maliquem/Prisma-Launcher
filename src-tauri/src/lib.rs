@@ -1,6 +1,9 @@
+mod backloggd;
 mod commands;
 mod error;
+mod hltb;
 mod overlay;
+mod site_login;
 mod social;
 mod state;
 mod store_login;
@@ -99,10 +102,16 @@ pub fn run() {
                 }
                 match &event {
                     CoreEvent::SessionStarted { game_id } => {
+                        if let Some(core) = sink_core.get() {
+                            backloggd::on_session_start(&handle, core.clone(), *game_id);
+                        }
                         social::on_session(&handle, Some(*game_id));
                         overlay::on_session_start(&handle, *game_id);
                     }
                     CoreEvent::SessionEnded { game_id, .. } => {
+                        if let Some(core) = sink_core.get() {
+                            hltb::on_session_end(&handle, core.clone(), *game_id);
+                        }
                         social::on_session(&handle, None);
                         overlay::on_session_end(&handle, *game_id);
                     }
@@ -137,6 +146,8 @@ pub fn run() {
                 tracing::warn!("abrir com o Windows: não regravou o caminho: {e}");
             }
             state::spawn_tracker_loop(core.clone());
+            hltb::spawn_hourly_flush(app.handle(), core.clone());
+            backloggd::spawn_hourly_flush(app.handle(), core.clone());
             let refreshing = Arc::new(AtomicBool::new(false));
             let achievements_refreshing = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
@@ -308,6 +319,21 @@ pub fn run() {
             commands::open_capture,
             commands::capture_preview,
             commands::start_fullscreen,
+            hltb::hltb_status,
+            hltb::hltb_set_enabled,
+            hltb::hltb_game,
+            hltb::hltb_login,
+            hltb::hltb_logout,
+            hltb::hltb_clear,
+            hltb::hltb_flush,
+            backloggd::backloggd_status,
+            backloggd::backloggd_set_enabled,
+            backloggd::backloggd_game,
+            backloggd::backloggd_login,
+            backloggd::backloggd_logout,
+            backloggd::backloggd_clear,
+            backloggd::backloggd_flush,
+            backloggd::backloggd_mark,
             social::social_status,
             social::social_enable,
             social::social_disable,

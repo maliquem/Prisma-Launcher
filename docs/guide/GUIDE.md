@@ -152,8 +152,8 @@ You can mark a game as **Hidden** on the edit screen. It leaves the normal libra
 Click a game in the library to open its page. **BACK** returns to the library.
 
 - **Top**: the cover, the name, and the **LAST SESSION** line, with the day and time you last played. If the game is not installed, **NOT INSTALLED** appears.
-- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual (for recomps, in the launcher's language, or in English). **INSTALL** appears for games bought and not installed on Steam, Epic, or GOG (in place of **PLAY**: it opens the install in the store app and shows **Opening Epic…**, for example). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information.
-- **Statistics**: total time, sessions, average per session, achievements, and the date the game was added.
+- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual (for recomps, in the launcher's language, or in English). **INSTALL** appears for games bought and not installed on Steam, Epic, or GOG (in place of **PLAY**: it opens the install in the store app and shows **Opening Epic…**, for example). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information. With Backloggd on and the account linked, **Backloggd** appears: a menu to mark the game as **Played**, **Completed**, **Retired**, **Shelved** or **Abandoned** on your account, and **Open on Backloggd** once the game was found on the site.
+- **Statistics**: total time, sessions, average per session, achievements, and the date the game was added. With How Long to Beat on, a **STORY · HLTB** block also shows the campaign length and how much of it you have played (hover for Extras and Completionist; click to open the game on the site). In fullscreen the length shows as **Story**, on the game's line. With no safe match on the site, the block does not appear.
 - **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
 - **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links.
 - **Metadata**: shows whether the game's information is **confirmed**, **searching**, **needs confirmation**, or **no metadata**.
@@ -517,6 +517,27 @@ Chooses which source wins when more than one has the information. There are two 
 - Art you added yourself and the source chosen on each game (**Text source**, **Art source**) take priority over the order.
 - Changing the order does not search again: it only changes which saved information shows. Turning a source on sends the games without metadata back to the queue.
 - Turning **Steam** off under **Text** also stops the Steam store screenshots.
+
+**How Long to Beat**
+
+Off by default. When on, the launcher does two things: it shows the estimated campaign length of each game (looked up only when you open its page, and kept for 30 days) and sends every play session the launcher measures to your How Long to Beat profile, adding to the game's played time.
+
+- **Account**: **Sign in** opens the site's login page in a launcher window. You type your username and password and solve the captcha there; the launcher never sees the password, it only keeps the session in the Windows Credential Manager. **Sign out** deletes the session; sessions waiting in the queue stay saved for when you sign in again. With **Sign in again**, the **Sign in** button shows again.
+- **State**: **All good**, how many sessions are waiting in the queue, **Sign in again** (the site session expired) or a notice that the site changed. Sessions are never lost: they wait in the queue and go out when possible. Sessions under 1 minute are not sent. **Send now** empties the queue right away; **Try again** resumes sending after a site change.
+- **Clear HLTB data**: deletes the stored times and the queue. The account stays connected.
+- Only games whose name safely matches the site's are used; doubtful ones are left out, so time is never logged on the wrong game.
+- **Warning**: the site has no official API and its terms restrict automated access. Sending mimics what the site itself does and may stop working when the site changes. The first time, check on your profile that the logged time is right.
+
+**Backloggd**
+
+Off by default. When you turn it on, the launcher shows a risk warning and only turns on if you confirm. When on, it logs **Playing** on your Backloggd account when you open a game from the launcher, and **Played** with the status you pick in the **Backloggd** button on the game page. Time played is not sent to Backloggd.
+
+- **Account**: **Sign in** opens the site's sign-in page in a launcher window. You type your account there; the launcher never sees the password, it only keeps the session in the Windows Credential Manager. **Sign out** deletes the session; entries in the queue stay saved.
+- **State**: **All good**, how many entries are waiting in the queue, **Sign in again** (the site session expired), or a notice that the IGDB keys are missing or that the site changed. **Try again** resumes sending.
+- Games are found through IGDB (by store, otherwise by a safely matching name) and checked on the site by name. That is why the integration needs the IGDB keys in **API keys**. Games without a safe match are left out, so the wrong game is never marked.
+- Before writing, the launcher reads what your account already has: a game already on **Playing** is left alone. After writing, it checks. If the entry does not show up, it is dropped and the state says the site changed, so it never undoes what you marked.
+- **Clear Backloggd data**: deletes the matched games and the queue. The account stays connected.
+- **Warning**: Backloggd has no API and its robots.txt forbids automated access to the logging pages. The launcher mimics what the site does with your login; Backloggd may close your account, and sending may stop working or come out wrong when the site changes. The first time, check on your Backloggd profile that the game shows as **Playing** or with the status you picked.
 
 #### API keys
 

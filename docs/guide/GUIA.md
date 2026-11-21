@@ -152,8 +152,8 @@ Um jogo pode ser marcado como **Oculto** na tela de edição. Ele sai da bibliot
 Clique em um jogo na biblioteca para abrir a página dele. **VOLTAR** volta para a biblioteca.
 
 - **Topo**: a capa, o nome e a linha **ÚLTIMA SESSÃO**, com o dia e o tempo da última vez que você jogou. Se o jogo não está instalado, aparece **NÃO INSTALADO**.
-- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **INSTALAR**, nos jogos comprados e não instalados da Steam, da Epic ou da GOG (no lugar de **JOGAR**: abre a instalação no app da loja e mostra o aviso **Abrindo a Epic…**, por exemplo), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo.
-- **Estatísticas**: tempo total, sessões, média por sessão, conquistas e a data em que o jogo foi adicionado.
+- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **INSTALAR**, nos jogos comprados e não instalados da Steam, da Epic ou da GOG (no lugar de **JOGAR**: abre a instalação no app da loja e mostra o aviso **Abrindo a Epic…**, por exemplo), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo. Com o Backloggd ligado e a conta ligada, aparece **Backloggd**: um menu para marcar o jogo como **Jogado**, **Zerado**, **Aposentado**, **Na estante** ou **Abandonado** na sua conta, e **Abrir no Backloggd** quando o jogo já foi achado no site.
+- **Estatísticas**: tempo total, sessões, média por sessão, conquistas e a data em que o jogo foi adicionado. Com o How Long to Beat ligado, entra também o bloco **HISTÓRIA · HLTB**, com a duração da campanha e quanto dela você já jogou (passe o mouse para ver Extras e Completo; clique para abrir o jogo no site). Na tela cheia a duração aparece como **História**, na linha do jogo. Sem correspondência segura no site, o bloco não aparece.
 - **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo.
 - **SOBRE e DADOS**: estúdio, lançamento, fonte, plataforma, gênero, nota, tags, pasta de instalação e links.
 - **Metadados**: mostra se as informações do jogo estão **confirmados**, **buscando**, **precisa confirmar** ou **sem metadados**.
@@ -517,6 +517,27 @@ Escolhe qual fonte vence quando mais de uma tem a informação. Há duas listas:
 - A arte que você colocou e a fonte escolhida em cada jogo (**Fonte do texto**, **Fonte da arte**) valem por cima da ordem.
 - Mudar a ordem não busca nada de novo: só muda qual informação já guardada aparece. Ligar uma fonte devolve à fila os jogos sem metadados.
 - Desligar **Steam** no **Texto** também deixa de trazer as capturas da loja Steam.
+
+**How Long to Beat**
+
+Desligado por padrão. Ligado, o launcher faz duas coisas: mostra a duração estimada da campanha de cada jogo (buscada só quando você abre a página dele, e guardada por 30 dias) e envia ao seu perfil do How Long to Beat cada sessão de jogo que o launcher mede, somando ao tempo jogado do jogo.
+
+- **Conta**: **Entrar** abre a página de login do site numa janela do launcher. Você digita usuário e senha e resolve o captcha lá; o launcher não vê a senha, só guarda a sessão no Gerenciador de Credenciais do Windows. **Sair** apaga a sessão; as sessões que esperavam na fila ficam guardadas para quando você entrar de novo. Com **Entre de novo**, o botão **Entrar** volta a aparecer.
+- **Estado**: **Tudo certo**, quantas sessões esperam na fila, **Entre de novo** (a sessão do site venceu) ou aviso de que o site mudou. As sessões nunca se perdem: ficam na fila e saem quando der. Sessões com menos de 1 minuto não são enviadas. **Enviar agora** esvazia a fila na hora; **Tentar de novo** retoma o envio depois de uma mudança do site.
+- **Limpar dados do HLTB**: apaga os tempos guardados e a fila. A conta continua ligada.
+- Só entram jogos cujo nome bate com segurança com o do site; os duvidosos ficam de fora, para não lançar tempo no jogo errado.
+- **Atenção**: o site não tem API oficial e os termos dele restringem acesso automático. O envio imita o que o próprio site faz e pode parar de funcionar quando o site mudar. Na primeira vez, confira no seu perfil se o tempo lançado ficou certo.
+
+**Backloggd**
+
+Desligado por padrão. Ao ligar, o launcher mostra um aviso de risco e só liga se você confirmar. Ligado, ele registra na sua conta do Backloggd **Jogando** quando você abre um jogo pelo launcher, e **Jogado** com o estado que você escolher no botão **Backloggd** da página do jogo. O tempo jogado não vai para o Backloggd.
+
+- **Conta**: **Entrar** abre a página de entrar do site numa janela do launcher. Você digita a conta lá; o launcher não vê a senha, só guarda a sessão no Gerenciador de Credenciais do Windows. **Sair** apaga a sessão; os registros na fila ficam guardados.
+- **Estado**: **Tudo certo**, quantos registros esperam na fila, **Entre de novo** (a sessão do site venceu), aviso de que faltam as chaves do IGDB ou de que o site mudou. **Tentar de novo** retoma o envio.
+- O jogo é achado pelo IGDB (pela loja, senão pelo nome com correspondência segura) e conferido no site pelo nome. Por isso a integração precisa das chaves do IGDB em **Chaves de API**. Jogos sem correspondência segura ficam de fora, para não marcar o jogo errado.
+- Antes de escrever, o launcher lê o que a sua conta já tem: um jogo que já está em **Jogando** não é tocado. Depois de escrever, ele confere. Se o registro não aparecer, ele é descartado e o estado avisa que o site mudou, para nunca desfazer o que você marcou.
+- **Limpar dados do Backloggd**: apaga os jogos achados e a fila. A conta continua ligada.
+- **Atenção**: o Backloggd não tem API e o robots.txt dele proíbe acesso automático às páginas de registro. O launcher imita o que o site faz com o seu login; o Backloggd pode encerrar a sua conta, e o envio pode parar de funcionar ou sair errado quando o site mudar. Na primeira vez, confira no seu perfil do Backloggd se o jogo aparece como **Playing** ou com o estado que você escolheu.
 
 #### Chaves de API
 

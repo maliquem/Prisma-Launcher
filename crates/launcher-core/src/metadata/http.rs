@@ -131,6 +131,25 @@ impl Http {
         Self::decode(self.send(req, headers).await?).await
     }
 
+    /// Página de um site sem API: método, cabeçalhos e corpo livres. Devolve o endereço final (depois dos
+    /// redirecionamentos; o login vencido costuma levar à página de entrar) e o texto.
+    pub async fn page(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<String>,
+    ) -> Result<(String, String), ProviderError> {
+        let mut req = self.client.request(method, url);
+        if let Some(b) = body {
+            req = req.body(b);
+        }
+        let resp = self.send(req, headers).await?;
+        let at = resp.url().to_string();
+        let text = resp.text().await.map_err(|e| ProviderError::Network(e.without_url().to_string()))?;
+        Ok((at, text))
+    }
+
     pub async fn get_bytes(&self, url: &str) -> Result<Vec<u8>, ProviderError> {
         let mut resp = self.send(self.client.get(url), &[]).await?;
         let mut data = Vec::new();
