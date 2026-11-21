@@ -191,7 +191,7 @@ describe("GamePage", () => {
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
     act(() => void focus.act("confirm"));
     const pick = await screen.findByTestId("tv-store-pick");
-    expect(within(pick).getAllByRole("button").map((b) => b.textContent)).toEqual(["Steam", "GOG"]);
+    expect([...pick.querySelectorAll("[data-f]")].map((b) => b.textContent)).toEqual(["Steam", "GOG"]);
     expect(api.launchGame).not.toHaveBeenCalled();
     act(() => void focus.act("back"));
     await waitFor(() => expect(screen.queryByTestId("tv-store-pick")).toBeNull());

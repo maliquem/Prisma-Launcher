@@ -412,6 +412,8 @@ For a game that is in more than one store, **Play** opens a drawer with the stor
 
 Xbox, PlayStation, and Nintendo controllers are recognized by their brand. Other controllers use the Xbox layout.
 
+The mouse works too: hover an item to highlight it and click to pick it, like the A button. The wheel moves around the screen like the directional pad (with Shift, sideways). The buttons on the hint bar at the bottom are clickable as well and do the same as the controller button; in the LB/RB pair, each icon is its own button. The icons stay the controller ones. A still mouse never takes the highlight away from where the controller left it.
+
 With Prisma open, the controller uses the **Base** profile while full screen is open: it reaches the launcher only as a controller, without acting as keyboard and mouse, and each button counts once. When you leave full screen or close the launcher, the controller goes back to its previous profile. A controller with its own profile in Prisma's Controllers keeps that profile.
 
 The controller only responds when the launcher window is in focus. On Xbox controllers, Windows opens Game Bar with the Guide button: to let the launcher have it alone, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.

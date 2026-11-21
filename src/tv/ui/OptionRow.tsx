@@ -43,7 +43,6 @@ export function OptionRow(p: OptionRowProps) {
       aria-pressed={p.kind === "toggle" ? p.value : undefined}
       className={`tv-opt${on ? " on" : ""}${p.disabled ? " off" : ""}`}
       data-f
-      onClick={() => handle("confirm")}
     >
       <div>
         {p.label}

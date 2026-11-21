@@ -15,7 +15,7 @@ function Item({ icon, label, i, onPress }: { icon: NavIconName; label: string; i
     return true;
   });
   return (
-    <li ref={ref} data-f style={{ "--k": i } as React.CSSProperties} onClick={onPress}>
+    <li ref={ref} data-f style={{ "--k": i } as React.CSSProperties}>
       <NavIcon name={icon} />
       {label}
     </li>

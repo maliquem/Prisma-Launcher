@@ -21,6 +21,7 @@ export function Glyph({ action }: { action: HintAction }) {
       key={kind}
       role="img"
       aria-label={g.label}
+      data-btn={action}
       className={`tv-gl tv-gl-${kind}${g.wide ? " wide" : ""}`}
       style={g.color ? { color: g.color } : undefined}
     >

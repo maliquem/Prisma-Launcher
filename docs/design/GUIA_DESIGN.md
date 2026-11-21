@@ -198,6 +198,11 @@ Todo componente que mostra dados tem os cinco estados desenhados: **carregando, 
 10. **Teclado na janela:** tudo que o mouse faz, o Tab faz; Esc fecha o que está por cima (e só ele); atalhos globais
     quietos com diálogo aberto (`modalOpen()`). — Acessibilidade e quem usa teclado. *(WCAG 2.1.1, 2.1.2)*
 11. **Repetição ao segurar:** ~350ms de atraso, depois ~90ms. — Rápido sem pular itens.
+12. **Mouse e teclado na TV** (pela peça comum `src/tv/focus`, nunca tela por tela): passar o mouse foca sem rolar,
+    clicar é o A, a roda anda como o direcional e cada dica da barra é clicável com a ação do botão dela. Só movimento
+    real do cursor move o foco (o Chromium manda `mousemove` parado quando a tela rola). Os ícones continuam os do
+    controle. Elemento `[data-f]` não leva `onClick` próprio: o clique já chega como A. — Quem não tem controle
+    também usa, sem o mouse parado roubar o foco. *(Plano 19, item 17)*
 
 ### 1.8 Acessibilidade (WCAG 2.2 AA)
 

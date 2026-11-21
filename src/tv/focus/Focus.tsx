@@ -89,6 +89,7 @@ export function reveal(el: HTMLElement) {
 }
 
 const lastScroll = new WeakMap<HTMLElement, number>();
+const WHEEL_STEP = 100;
 
 /** `registerAction` com o handler mais recente, sem religar a cada render. */
 export function useFocusAction(ref: React.RefObject<HTMLElement | null>, fn: (a: Action) => boolean) {
@@ -114,7 +115,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
   const top = () => layers.current.at(-1)?.root ?? base.current;
 
-  const setFocus = useCallback((el: HTMLElement | null | undefined) => {
+  // `scroll` falso: o mouse aponta o que já está à vista; rolar a lista embaixo dele a faria pular.
+  const setFocus = useCallback((el: HTMLElement | null | undefined, scroll = true) => {
     // Nunca num elemento inerte (tela escondida embaixo): A ou B iriam para a tela errada.
     if (!el || el === cur.current || el.closest("[inert]")) return;
     orphan.current = null;
@@ -123,7 +125,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     cur.current = el;
     last.current = box(el);
     setFocused(el);
-    reveal(el);
+    if (scroll) reveal(el);
   }, []);
 
   const move = useCallback(
@@ -205,13 +207,49 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return false;
   }, []);
 
+  // Mouse: passar foca, clicar é o A, a roda anda como o direcional. Só vale o que está na camada de cima.
+  const pointed = (e: React.MouseEvent) => {
+    const el = (e.target as Element).closest?.<HTMLElement>("[data-f]");
+    return el && top()?.contains(el) && !el.closest("[inert]") ? el : null;
+  };
+  const lastPt = useRef("");
+  const onMouseMove = (e: React.MouseEvent) => {
+    // O Chromium manda mousemove com o cursor parado quando a tela rola ou muda embaixo dele: só
+    // conta se a posição mudou, e o primeiro evento só marca onde o cursor está.
+    const pt = `${e.screenX},${e.screenY}`;
+    const moved = lastPt.current !== "" && pt !== lastPt.current;
+    lastPt.current = pt;
+    const el = moved && pointed(e);
+    if (el) setFocus(el, false);
+  };
+  const onClick = (e: React.MouseEvent) => {
+    const el = pointed(e);
+    if (!el) return;
+    setFocus(el, false);
+    act("confirm");
+  };
+  // Um passo a cada 100 px de roda (um dente do mouse); o touchpad soma os pedaços.
+  const wheel = useRef({ x: 0, y: 0 });
+  const onWheel = (e: React.WheelEvent) => {
+    const w = wheel.current;
+    w.x += e.shiftKey ? e.deltaY : e.deltaX;
+    w.y += e.shiftKey ? 0 : e.deltaY;
+    for (const [k, neg, pos] of [["x", "left", "right"], ["y", "up", "down"]] as const) {
+      while (Math.abs(w[k]) >= WHEEL_STEP) {
+        const d = w[k] < 0 ? neg : pos;
+        w[k] -= Math.sign(w[k]) * WHEEL_STEP;
+        if (!act(d)) move(d);
+      }
+    }
+  };
+
   const api = useMemo<FocusApi>(
     () => ({ focused, setFocus, move, pushLayer, registerAction, act }),
     [focused, setFocus, move, pushLayer, registerAction, act],
   );
   return (
     <Ctx.Provider value={api}>
-      <div ref={base} className="tv-focus-root">
+      <div ref={base} className="tv-focus-root" onMouseMove={onMouseMove} onClick={onClick} onWheel={onWheel}>
         {children}
       </div>
     </Ctx.Provider>

@@ -152,9 +152,9 @@ test("Editar jogo abre a edição e B volta à página do jogo", async () => {
   fireEvent.click(await screen.findByText("Editar jogo", { selector: ".tv-game *" }));
   await waitFor(() => expect(focused()?.closest(".tv-lines")).toBeTruthy());
   key("Backspace");
-  // O clique não move o foco do controle: ele volta a quem o tinha na página (Jogar).
+  // O clique é o A: foca Editar jogo, e B devolve o foco a ele (a quem abriu).
   await waitFor(() => expect(focused()?.closest(".tv-game")).toBeTruthy());
-  expect(focused()?.textContent).toContain("Jogar");
+  expect(focused()?.textContent).toContain("Editar jogo");
   expect(document.querySelector(".tv-lines")).toBeNull();
 });
 

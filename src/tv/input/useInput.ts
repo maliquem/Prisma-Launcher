@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { sonyPads, watchSonyPads } from "../../data/sonyPads";
 import { GUIDE_HOLD_MS } from "../../data/screenMode";
 import { notePadActivity } from "../../data/social/api";
@@ -6,6 +6,9 @@ import { padActions, padKind, Repeater, type Action, type PadKind } from "./pad"
 
 const PadKindContext = createContext<PadKind>("xbox");
 export const usePadKind = () => useContext(PadKindContext);
+const PressContext = createContext<(a: Action) => void>(() => {});
+/** Dispara uma ação como se viesse do controle (clique numa dica da barra). */
+export const usePress = () => useContext(PressContext);
 
 const KEYS: Record<string, Action> = {
   ArrowUp: "up",
@@ -143,7 +146,14 @@ export function InputProvider({
   children: ReactNode;
 }) {
   const kind = useInput(onAction, onExitHold);
-  return createElement(PadKindContext.Provider, { value: kind }, children);
+  const latest = useRef(onAction);
+  latest.current = onAction;
+  const press = useCallback((a: Action) => latest.current(a), []);
+  return createElement(
+    PressContext.Provider,
+    { value: press },
+    createElement(PadKindContext.Provider, { value: kind }, children),
+  );
 }
 
 /** Para testes e telas soltas: fixa o tipo de controle. */

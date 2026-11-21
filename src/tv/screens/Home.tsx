@@ -90,7 +90,6 @@ export function TvCard({
       data-f
       data-g={game.id}
       data-row={row}
-      onClick={() => void launch(game)}
     >
       <div className={`tv-cover${wide ? " wide banner" : ""}`} data-rt>
         {cover ? <img src={cover} alt="" /> : <span className="tv-ct">{game.name}</span>}
@@ -141,7 +140,7 @@ function CaptureCard({ gameId, row, src, onOpen }: { gameId: number; row: string
     return true;
   });
   return (
-    <div ref={ref} className="tv-card wide" data-f data-g={gameId} data-row={row} onClick={() => onOpen(gameId)}>
+    <div ref={ref} className="tv-card wide" data-f data-g={gameId} data-row={row}>
       <div className="tv-cover wide" data-rt>
         {src && <img src={src} alt="" />}
       </div>
@@ -188,7 +187,6 @@ function HeroButton({
       tabIndex={-1}
       className={`tv-pill big${full ? " full" : ""}`}
       data-f
-      onClick={onPress}
     >
       <Glyph action={glyph} />
       {label}

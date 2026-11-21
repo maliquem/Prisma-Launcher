@@ -61,7 +61,6 @@ export function ActionRow({
       aria-disabled={disabled || undefined}
       className={`tv-opt tv-act${disabled ? " off" : ""}`}
       data-f
-      onClick={press}
     >
       <div>
         {label}

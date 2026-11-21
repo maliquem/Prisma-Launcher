@@ -37,7 +37,6 @@ function Key({
       aria-pressed={on}
       className={[wide && "wide", on && "on"].filter(Boolean).join(" ") || undefined}
       data-f
-      onClick={onPress}
     >
       {label}
     </button>

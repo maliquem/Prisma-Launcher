@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FocusProvider, reveal, useFocus, type FocusApi } from "./Focus";
@@ -234,4 +234,116 @@ test("segurar o direcional rola na hora em vez de reiniciar a rolagem suave", ()
   reveal(item);
   expect(scrollBy.mock.calls.map(([o]) => o.behavior)).toEqual(["smooth", "instant", "smooth"]);
   now.mockRestore();
+});
+
+describe("mouse", () => {
+  function Pressable({ name, x, y, onKey }: { name: string; x: number; y: number; onKey(a: string): void }) {
+    const ref = useRef<HTMLButtonElement>(null);
+    const { registerAction } = useFocus();
+    useEffect(() => (ref.current ? registerAction(ref.current, (a) => (onKey(`${name}:${a}`), true)) : undefined), [registerAction, name, onKey]);
+    return (
+      <button ref={ref} data-f data-x={x} data-y={y}>
+        <span>{name}</span>
+      </button>
+    );
+  }
+
+  test("só o movimento real do mouse move o foco, e sem rolar a lista", () => {
+    const onKey = vi.fn();
+    render(
+      <FocusProvider>
+        <Grab />
+        <div data-sy data-x={0} data-y={0} data-w={1000} data-h={300}>
+          <Pressable name="A" x={0} y={0} onKey={onKey} />
+          <Pressable name="B" x={0} y={250} onKey={onKey} />
+        </div>
+      </FocusProvider>,
+    );
+    const list = screen.getByText("A").closest("[data-sy]") as HTMLElement;
+    list.scrollBy = vi.fn();
+    act(() => api.setFocus(screen.getByText("A").parentElement));
+    (list.scrollBy as ReturnType<typeof vi.fn>).mockClear();
+    const b = screen.getByText("B");
+    // Primeiro evento só marca a posição; o mesmo ponto de novo é o Chromium com a tela rolando embaixo.
+    fireEvent.mouseMove(b, { screenX: 10, screenY: 10 });
+    fireEvent.mouseMove(b, { screenX: 10, screenY: 10 });
+    expect(api.focused?.textContent).toBe("A");
+    fireEvent.mouseMove(b, { screenX: 12, screenY: 10 });
+    expect(api.focused?.textContent).toBe("B");
+    expect(list.scrollBy).not.toHaveBeenCalled();
+    expect(onKey).not.toHaveBeenCalled();
+  });
+
+  test("clique foca e aperta A no item; fora de um item, nada", () => {
+    const onKey = vi.fn();
+    render(
+      <FocusProvider>
+        <Grab />
+        <Pressable name="A" x={0} y={0} onKey={onKey} />
+        <Pressable name="B" x={200} y={0} onKey={onKey} />
+        <p>texto</p>
+      </FocusProvider>,
+    );
+    act(() => api.setFocus(screen.getByText("A").parentElement));
+    fireEvent.click(screen.getByText("B"));
+    expect(api.focused?.textContent).toBe("B");
+    expect(onKey).toHaveBeenCalledWith("B:confirm");
+    fireEvent.click(screen.getByText("texto"));
+    expect(onKey).toHaveBeenCalledTimes(1);
+  });
+
+  test("com uma camada aberta, o mouse não alcança a tela de baixo", () => {
+    const onKey = vi.fn();
+    function Layer() {
+      const ref = useRef<HTMLDivElement>(null);
+      const { pushLayer } = useFocus();
+      useEffect(() => (ref.current ? pushLayer(ref.current) : undefined), [pushLayer]);
+      return (
+        <div ref={ref}>
+          <Pressable name="L" x={0} y={500} onKey={onKey} />
+        </div>
+      );
+    }
+    render(
+      <FocusProvider>
+        <Grab />
+        <Pressable name="A" x={0} y={0} onKey={onKey} />
+        <Layer />
+      </FocusProvider>,
+    );
+    expect(api.focused?.textContent).toBe("L");
+    fireEvent.click(screen.getByText("A"));
+    fireEvent.mouseMove(screen.getByText("A"), { screenX: 1, screenY: 1 });
+    fireEvent.mouseMove(screen.getByText("A"), { screenX: 5, screenY: 5 });
+    expect(api.focused?.textContent).toBe("L");
+    expect(onKey).not.toHaveBeenCalled();
+  });
+
+  test("roda anda como o direcional, um passo por dente", () => {
+    const onKey = vi.fn(() => false);
+    render(
+      <FocusProvider>
+        <Grab />
+        <button data-f data-x={0} data-y={0}>
+          1
+        </button>
+        <button data-f data-x={0} data-y={200}>
+          2
+        </button>
+        <button data-f data-x={0} data-y={400}>
+          3
+        </button>
+      </FocusProvider>,
+    );
+    act(() => api.setFocus(screen.getByText("1")));
+    fireEvent.wheel(screen.getByText("1"), { deltaY: 40 });
+    expect(api.focused?.textContent).toBe("1");
+    fireEvent.wheel(screen.getByText("1"), { deltaY: 60 });
+    expect(api.focused?.textContent).toBe("2");
+    fireEvent.wheel(screen.getByText("2"), { deltaY: 100 });
+    expect(api.focused?.textContent).toBe("3");
+    fireEvent.wheel(screen.getByText("3"), { deltaY: -200 });
+    expect(api.focused?.textContent).toBe("1");
+    expect(onKey).not.toHaveBeenCalled();
+  });
 });

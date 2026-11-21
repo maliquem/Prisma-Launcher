@@ -61,7 +61,7 @@ function Press({
     return true;
   });
   return (
-    <button ref={ref} type="button" tabIndex={-1} className={className} data-f onClick={onPress} {...rest}>
+    <button ref={ref} type="button" tabIndex={-1} className={className} data-f {...rest}>
       {children}
     </button>
   );
