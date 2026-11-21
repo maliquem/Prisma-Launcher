@@ -110,6 +110,22 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
 - `src-tauri`: centralizar na abertura em vez de abrir onde o mouse está; se a janela guarda a última posição,
   conferir que o centro só vale quando não há posição guardada válida (ou sempre, se ela não guardar).
 
+## Itens 14 e 15 · Foto de perfil em Amigos (janela e tela cheia)
+- Janela Amigos: o avatar mostra o ícone de imagem quebrada sobre o fundo laranja ("Foto não carrega. modo
+  Desktop"). TV, lista AMIGOS: também não carrega e vira uma elipse larga ("fica esticado").
+- Achar a causa de carregamento uma vez (URL, protocolo de asset ou CSP de `src-tauri/tauri.conf.json`; o item 1 já
+  mexeu na CSP) e corrigir na peça comum; na TV, avatar 1:1 com `object-fit: cover` e o círculo certo.
+
+## Item 16 · Engrenagem no botão de configurações
+- Barra de cima da janela, à direita do botão de tela cheia: trocar o ícone de sol/brilho por uma engrenagem
+  (`src/ui/icons`).
+
+## Item 17 · Mouse e teclado na tela cheia
+- "no modo tela cheia tem que deixar usar mouse e teclado tbm. Mas não precisa trocar os icones. So controlar e
+  apertar os botões que são de controle com o mouse". Na TV: passar o mouse move o foco, clicar ativa; teclado com
+  setas, Enter, Esc/Backspace (volta); as dicas de botões do controle continuam iguais e ficam clicáveis, disparando a
+  mesma ação. Toca a navegação de foco inteira (`src/tv/input/`), a barra de dicas e as telas da TV.
+
 ## Divisão em sessões filhas (no máximo 3 locais ao mesmo tempo)
 | Sessão | Itens | Modelo | Motivo |
 |---|---|---|---|
@@ -120,6 +136,8 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
 | E | 8 e 9 | Sonnet 5.5 alto | lojas e boas-vindas; abre depois de C juntada (Configurações e `games.rs`) |
 | F | 10 | Opus 5.5 alto | cruza biblioteca, launch, edição e TV; abre depois de A e C juntadas |
 | G | 11, 12 e 13 | Sonnet 5.5 alto | pequenos, seguem padrão; abre depois de C juntada (barra de status) |
+| H | 14, 15 e 16 | Sonnet 5.5 alto | correção de escopo claro; não toca a navegação da TV |
+| I | 17 | Opus 5.5 alto | navegação de foco da TV inteira; abre depois de B e F juntadas (Guia e escolha de loja na TV) |
 
 Arquivos comuns (`i18n/*.json`, manuais, `types.ts`, `api.ts`, `commands.rs`, `lib.rs`) a sessão principal
 resolve na junção. Cada filha da segunda leva parte do ramo da principal já com as que tocam os mesmos
