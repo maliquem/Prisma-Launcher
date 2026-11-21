@@ -95,8 +95,10 @@ export default function ContinueStrip({
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={game.id} {...slide} className="continue-text">
-          <div className="continue-title">
-            {logo && logoBroken !== logo ? (
+          <div className="continue-title band-title">
+            {logo === null ? (
+              <span className="sr-only">{game.name}</span>
+            ) : logo && logoBroken !== logo ? (
               <img
                 className="band-logo"
                 src={logo}

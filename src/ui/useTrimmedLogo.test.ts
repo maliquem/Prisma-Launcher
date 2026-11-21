@@ -1,5 +1,6 @@
+import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { alphaBounds } from "./useTrimmedLogo";
+import { alphaBounds, fitScale, useTrimmedLogo } from "./useTrimmedLogo";
 
 function rgba(w: number, h: number, on: [number, number][], alpha = 255) {
   const d = new Uint8ClampedArray(w * h * 4);
@@ -29,5 +30,25 @@ describe("logo recortado na CSP", () => {
       const imgSrc = csp.split(";").find((d) => d.trim().startsWith("img-src")) ?? "";
       expect(imgSrc.split(/\s+/)).toContain("blob:");
     }
+  });
+});
+
+describe("fitScale", () => {
+  it("logo enorme é reduzido para caber em 2048", () => {
+    expect(fitScale(8640, 4889)).toBeCloseTo(2048 / 8640);
+    expect(fitScale(3795, 6281)).toBeCloseTo(2048 / 6281);
+  });
+  it("logo comum fica no tamanho original", () => {
+    expect(fitScale(2172, 1048)).toBeCloseTo(2048 / 2172);
+    expect(fitScale(1107, 540)).toBe(1);
+    expect(fitScale(0, 0)).toBe(1);
+  });
+});
+
+describe("useTrimmedLogo", () => {
+  it("sem origem devolve undefined; recorte pendente devolve null", () => {
+    expect(renderHook(() => useTrimmedLogo(undefined)).result.current).toBeUndefined();
+    // O jsdom não carrega imagens: o recorte fica pendente.
+    expect(renderHook(() => useTrimmedLogo("asset://pendente.png")).result.current).toBeNull();
   });
 });

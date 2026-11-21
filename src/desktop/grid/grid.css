@@ -180,7 +180,7 @@
   margin: 0;
 }
 
-/* Destaque da Biblioteca: mesma faixa da página do jogo; a altura acompanha a do logo. */
+/* Destaque da Biblioteca: mesma faixa da página do jogo; a caixa do logo tem altura fixa (.band-title). */
 .continue-strip {
   --band-logo-h: 136px;
   --band-meta: 12px;

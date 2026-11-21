@@ -80,6 +80,9 @@ vi.mock("../../data/assets", () => ({
   assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
 }));
 
+// O jsdom não carrega imagens: o recorte nunca terminaria. Aqui o logo passa direto.
+vi.mock("../../ui/useTrimmedLogo", () => ({ useTrimmedLogo: (s?: string) => s }));
+
 import * as api from "../../data/api";
 import Shell from "../Shell";
 import { ToastProvider } from "../../ui/Toast";

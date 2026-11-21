@@ -1500,20 +1500,19 @@
   filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.55));
   animation: tv-fade var(--duration-slow) var(--ease-smooth-out) both;
 }
+/* Altura fixa na do logo: o texto não pula enquanto o logo carrega. */
 .tv-hero h1.has-logo,
 .tv-gcol h1.has-logo {
   display: block;
   overflow: visible;
+  height: var(--band-logo-h);
+  transition: var(--tx-color), height var(--duration-very-slow) var(--ease-smooth-out);
 }
 .tv-hero h1.has-logo .tv-logo,
 .tv-gcol h1.has-logo .tv-logo {
   width: 100%;
-  height: auto;
+  height: 100%;
   max-width: none;
-  max-height: var(--band-logo-h);
-  transition:
-    var(--tx-color),
-    max-height var(--duration-very-slow) var(--ease-smooth-out);
 }
 /* Pequeno, para não tampar a arte. */
 .tv-aart h2 .tv-logo {

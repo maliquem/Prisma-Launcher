@@ -1,7 +1,19 @@
 /* Peças comuns da faixa de destaque do jogo (janela e tela cheia). Quem usa define as medidas:
-   --band-logo-h (altura máxima do logo), --band-meta (corpo da linha de dados), --band-num (números)
+   --band-logo-h (altura da caixa do logo), --band-meta (corpo da linha de dados), --band-num (números)
    e --band-pad (respiro lateral, que também mede o espaço entre os blocos de número). */
 
+/* Caixa do título com a altura do logo, fixa: a faixa não encolhe enquanto o logo carrega nem muda de altura
+   entre jogos. O logo (ou o nome) fica encostado embaixo. */
+.band-title {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: var(--band-logo-h, 136px);
+}
+.band-title .band-logo {
+  height: 100%;
+  max-height: none;
+}
 /* O logo enche a largura da linha de dados e para na altura máxima, qualquer que seja o tamanho original. */
 .band-logo {
   display: block;

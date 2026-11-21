@@ -19,14 +19,14 @@ const artSrc = (a: ArtFile | undefined) => assetUrl(a?.path ?? a?.thumbPath);
  * Imagem que esquece a falha quando a origem muda. A falha fica presa ao endereço: zerar num efeito
  * apagava um erro que chegasse antes dele (logo recortado bloqueado) e deixava o título vazio.
  */
-function useBroken(src: string | undefined) {
-  const [brokenSrc, setBrokenSrc] = useState<string>();
+function useBroken(src: string | null | undefined) {
+  const [brokenSrc, setBrokenSrc] = useState<string | null>();
   return [!!src && brokenSrc === src, () => setBrokenSrc(src)] as const;
 }
 
 /**
  * Faixa do jogo: texto à esquerda (logo ou nome, dados com a última sessão, ações e números) e o quadro
- * da arte à direita; a altura acompanha a do logo. O quadro tem o mesmo `layoutId` da capa na grade: ela se expande até aqui e
+ * da arte à direita; a caixa do logo tem altura fixa (`.band-title`). O quadro tem o mesmo `layoutId` da capa na grade: ela se expande até aqui e
  * cruza com o background; a máscara entra depois que o quadro chega.
  */
 export default function Hero({
@@ -102,9 +102,9 @@ export default function Hero({
           transition={{ duration: DUR.fast, delay: DUR.fast }}
         />
         <div className="hero-text">
-          <h1 className="hero-title" title={game.name}>
+          <h1 className="hero-title band-title" title={game.name}>
             {showLogo && <img className="band-logo" src={logoSrc} alt="" draggable={false} onError={breakLogo} />}
-            <span className={showLogo ? "sr-only" : "band-name"}>{game.name}</span>
+            <span className={showLogo || logoSrc === null ? "sr-only" : "band-name"}>{game.name}</span>
           </h1>
           <BandMeta facts={facts} last={lastText} installed={game.installed} />
           <div className="hero-row">

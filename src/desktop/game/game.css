@@ -155,7 +155,7 @@
   font-size: 12px;
   color: var(--text-dim);
 }
-/* A faixa acompanha a altura do logo; o texto passa de 50% e entra na parte escura da arte. */
+/* A caixa do logo tem altura fixa (.band-title); o texto passa de 50% e entra na parte escura da arte. */
 .hero {
   --band-logo-h: 136px;
   --band-meta: 12px;
