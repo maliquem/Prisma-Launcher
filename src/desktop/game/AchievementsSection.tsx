@@ -28,7 +28,17 @@ export default function AchievementsSection({ id }: { id: number }) {
       </section>
     );
   }
-  if (!data || data.total === 0 || data.items.length === 0) return null;
+  if (!data || data.total === 0 || data.items.length === 0) {
+    // Jogo achado no RA, mas sem conquistas: a linha de origem fica, para trocar um casamento errado.
+    if (!q.isSuccess || ra?.state !== "matched") return null;
+    return (
+      <section className="ach-section">
+        <div className="ach-head">{head}</div>
+        <RaOrigin id={id} match={ra} />
+        {ra.game?.achievements === 0 && <p className="ra-state">{t("ra.noAchievements")}</p>}
+      </section>
+    );
+  }
   const ordered = orderAchievements(data.items);
   const items = ordered.slice(0, SHOWN);
 

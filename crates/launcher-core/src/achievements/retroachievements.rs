@@ -2,10 +2,12 @@
 //! de jogos do console e lê as conquistas e o progresso do usuário. Os sistemas aceitos vêm do próprio
 //! site (`API_GetConsoleIDs`); as listas ficam em cache no disco.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use async_trait::async_trait;
 use md5::{Digest, Md5};
@@ -27,6 +29,8 @@ pub const RA_API_BASE_URL: &str = "https://retroachievements.org/API";
 const MEDIA: &str = "https://media.retroachievements.org";
 /// Quanto tempo uma lista do site vale antes de pedir de novo.
 const CACHE_TTL_SECS: i64 = 7 * 86_400;
+/// Quanto tempo uma lista lida fica na memória antes de olhar o disco (e, vencido, o site) de novo.
+const MEMO_SECS: i64 = 3_600;
 /// ROM de cartucho maior que isto (disco de GameCube, PSP…) não é lida para o hash.
 const ROM_MAX_BYTES: u64 = 64 * 1024 * 1024;
 const SEARCH_MAX: usize = 30;
@@ -36,23 +40,25 @@ pub const OVERRIDE_KEY: &str = "ra.game";
 /// O hash do RetroAchievements: MD5 do conteúdo, sem os cabeçalhos que o RA ignora e com o N64 na
 /// ordem z64.
 pub fn rom_hash(platform: &str, bytes: &[u8]) -> String {
-    let mut data: Vec<u8> = match platform {
-        "NES" if bytes.starts_with(b"NES\x1a") => bytes[16.min(bytes.len())..].to_vec(),
-        "SNES" if bytes.len() % 1024 == 512 => bytes[512..].to_vec(),
-        "Atari 7800" if bytes.get(1..10) == Some(b"ATARI7800") => bytes[128.min(bytes.len())..].to_vec(),
-        "Lynx" if bytes.starts_with(b"LYNX\0") => bytes[64.min(bytes.len())..].to_vec(),
-        _ => bytes.to_vec(),
+    let body: &[u8] = match platform {
+        "NES" if bytes.starts_with(b"NES\x1a") => &bytes[16.min(bytes.len())..],
+        "SNES" if bytes.len() % 1024 == 512 => &bytes[512..],
+        "Atari 7800" if bytes.get(1..10) == Some(b"ATARI7800") => &bytes[128.min(bytes.len())..],
+        "Lynx" if bytes.starts_with(b"LYNX\0") => &bytes[64.min(bytes.len())..],
+        _ => bytes,
     };
+    // Só o N64 fora da ordem z64 precisa de cópia; o resto é o hash direto do que foi lido.
+    let mut data = Cow::Borrowed(body);
     if platform == "N64" {
-        match data.get(..4) {
+        match body.get(..4) {
             // v64: pares de bytes trocados.
-            Some([0x37, 0x80, 0x40, 0x12]) => data.chunks_exact_mut(2).for_each(|c| c.swap(0, 1)),
+            Some([0x37, 0x80, 0x40, 0x12]) => data.to_mut().chunks_exact_mut(2).for_each(|c| c.swap(0, 1)),
             // n64: palavras de 32 bits invertidas.
-            Some([0x40, 0x12, 0x37, 0x80]) => data.chunks_exact_mut(4).for_each(|c| c.reverse()),
+            Some([0x40, 0x12, 0x37, 0x80]) => data.to_mut().chunks_exact_mut(4).for_each(|c| c.reverse()),
             _ => {}
         }
     }
-    format!("{:x}", Md5::digest(&data))
+    format!("{:x}", Md5::digest(&*data))
 }
 
 /// "2023-04-05 06:07:08" (UTC) → unix.
@@ -244,10 +250,15 @@ struct Cached<T> {
     items: Vec<T>,
 }
 
+/// (tamanho, data de modificação): o hash guardado vale enquanto o arquivo não muda.
+type Stamp = (u64, Option<SystemTime>);
+
+/// Listas já lidas, com a hora (unix) da leitura, e os hashes de arquivo já feitos.
 #[derive(Default)]
 struct Memo {
-    consoles: Option<Arc<Vec<RaConsole>>>,
-    games: HashMap<u32, Arc<Vec<RaGame>>>,
+    consoles: Option<(i64, Arc<Vec<RaConsole>>)>,
+    games: HashMap<u32, (i64, Arc<Vec<RaGame>>)>,
+    hashes: HashMap<(PathBuf, String), (Stamp, Option<String>)>,
 }
 
 /// Nome de sistema do RA → o nome curto que o launcher usa; o que não está aqui casa pelo apelido comum
@@ -264,12 +275,21 @@ fn console_alias(ra_name: &str) -> String {
         ("game boy advance", "GBA"),
         ("game boy color", "GBC"),
         ("nintendo gamecube", "GameCube"),
+        ("genesis/mega drive", "Mega Drive"),
+        ("playstation portable", "PSP"),
+        ("3do interactive multiplayer", "3DO"),
     ];
     let low = ra_name.trim().to_lowercase();
     match TABLE.iter().find(|(k, _)| *k == low) {
         Some((_, v)) => (*v).to_string(),
         None => platform::alias(ra_name),
     }
+}
+
+/// O sistema do RA de uma plataforma do launcher. O RA não tem Neo Geo à parte: os jogos estão em Arcade.
+fn console_for<'a>(consoles: &'a [RaConsole], platform: &str) -> Option<&'a RaConsole> {
+    let want = if platform.eq_ignore_ascii_case("Neo Geo") { "Arcade" } else { platform };
+    consoles.iter().find(|c| console_alias(&c.name).eq_ignore_ascii_case(want))
 }
 
 /// Chave para comparar títulos: sem etiquetas `~Hack~`, sem `(USA)`/`[!]` no fim, sem pontuação e sem "The".
@@ -382,10 +402,10 @@ impl RetroAchievements {
             .and_then(|p| std::fs::read(p).ok())
             .and_then(|b| serde_json::from_slice(&b).ok());
         let now = self.clock.now();
-        if let Some(c) = disk.as_ref().filter(|c| (0..CACHE_TTL_SECS).contains(&(now - c.fetched_at))) {
-            let _ = c;
-            return Ok(Arc::new(disk.unwrap().items));
-        }
+        let disk = match disk {
+            Some(c) if (0..CACHE_TTL_SECS).contains(&(now - c.fetched_at)) => return Ok(Arc::new(c.items)),
+            other => other,
+        };
         match self.http.get_json::<Vec<R>>(url, &[]).await {
             Ok(rows) => {
                 let items: Vec<T> = rows.into_iter().filter_map(convert).collect();
@@ -413,7 +433,8 @@ impl RetroAchievements {
 
     async fn consoles(&self, key: &str) -> Result<Arc<Vec<RaConsole>>, ProviderError> {
         let mut memo = self.memo.lock().await;
-        if let Some(c) = &memo.consoles {
+        let now = self.clock.now();
+        if let Some((_, c)) = memo.consoles.as_ref().filter(|(t, _)| now - t < MEMO_SECS) {
             return Ok(c.clone());
         }
         let url = self.url("API_GetConsoleIDs.php", &[("y", key), ("a", "1"), ("g", "1")])?;
@@ -422,13 +443,14 @@ impl RetroAchievements {
                 (c.active && c.is_game_system).then_some(RaConsole { id: c.id, name: c.name })
             })
             .await?;
-        memo.consoles = Some(list.clone());
+        memo.consoles = Some((now, list.clone()));
         Ok(list)
     }
 
     async fn games(&self, console: u32, key: &str) -> Result<Arc<Vec<RaGame>>, ProviderError> {
         let mut memo = self.memo.lock().await;
-        if let Some(g) = memo.games.get(&console) {
+        let now = self.clock.now();
+        if let Some((_, g)) = memo.games.get(&console).filter(|(t, _)| now - t < MEMO_SECS) {
             return Ok(g.clone());
         }
         let url = self.url("API_GetGameList.php", &[("i", &console.to_string()), ("h", "1"), ("f", "1"), ("y", key)])?;
@@ -444,7 +466,7 @@ impl RetroAchievements {
                 })
             })
             .await?;
-        memo.games.insert(console, list.clone());
+        memo.games.insert(console, (now, list.clone()));
         Ok(list)
     }
 
@@ -462,9 +484,24 @@ impl RetroAchievements {
     /// O sistema do RA em que o jogo está, pela plataforma dele.
     fn console_of<'a>(&self, game: &Game, consoles: &'a [RaConsole]) -> Option<(&'a RaConsole, String)> {
         let platforms = platform::platforms_of(&self.db, game).ok()?;
-        platforms.into_iter().find_map(|p| {
-            consoles.iter().find(|c| console_alias(&c.name).eq_ignore_ascii_case(&p)).map(|c| (c, p))
-        })
+        platforms.into_iter().find_map(|p| console_for(consoles, &p).map(|c| (c, p)))
+    }
+
+    /// O hash do arquivo, refeito só quando o arquivo muda (a ROM tem até 64 MB e a página pede a cada minuto).
+    async fn hash_of(&self, rom: &Path, plat: &str) -> Option<String> {
+        let meta = std::fs::metadata(rom).ok()?;
+        let stamp: Stamp = (meta.len(), meta.modified().ok());
+        let key = (rom.to_path_buf(), plat.to_string());
+        if let Some((s, h)) = self.memo.lock().await.hashes.get(&key) {
+            if *s == stamp {
+                return h.clone();
+            }
+        }
+        let (r, p) = key.clone();
+        // Ler e fazer o hash de dezenas de MB fora das threads do tokio.
+        let hash = tokio::task::spawn_blocking(move || file_hash(&r, &p)).await.ok().flatten();
+        self.memo.lock().await.hashes.insert(key, (stamp, hash.clone()));
+        hash
     }
 
     /// Descobre o jogo do RA: escolha dela, marca do recomp, hash e título, nessa ordem.
@@ -504,10 +541,7 @@ impl RetroAchievements {
             return Ok(by_id_or_bare(id, MatchMethod::Mark));
         }
         if let LaunchSpec::Emulator { rom, .. } = &game.launch {
-            let (rom, plat) = (rom.clone(), plat.clone());
-            // Ler e fazer o hash de dezenas de MB fora das threads do tokio.
-            let hash = tokio::task::spawn_blocking(move || file_hash(&rom, &plat)).await.ok().flatten();
-            if let Some(g) = hash.and_then(|h| list.iter().find(|g| g.hashes.contains(&h))) {
+            if let Some(g) = self.hash_of(rom, &plat).await.and_then(|h| list.iter().find(|g| g.hashes.contains(&h))) {
                 return Ok(found(g, MatchMethod::Hash));
             }
         }
@@ -664,5 +698,22 @@ mod tests {
         assert_eq!(console_alias("SNES/Super Famicom"), "SNES");
         assert_eq!(console_alias("Game Boy Advance"), "GBA");
         assert_eq!(console_alias("Vectrex"), "Vectrex");
+    }
+
+    /// Toda plataforma que o launcher conhece acha o seu sistema na lista inteira do site (a de
+    /// `API_GetConsoleIDs`); só ficam de fora as que o RA não tem.
+    #[test]
+    fn every_launcher_platform_has_an_ra_system() {
+        let all: Vec<ApiConsole> =
+            serde_json::from_str(include_str!("../../tests/fixtures/ra/consoles.json")).unwrap();
+        let consoles: Vec<RaConsole> = all.into_iter().map(|c| RaConsole { id: c.id, name: c.name }).collect();
+        const RA_HAS_NOT: &[&str] = &["Switch", "Xbox 360"];
+        let missing: Vec<&str> = crate::emulators::presets::platforms()
+            .into_iter()
+            .filter(|p| !RA_HAS_NOT.contains(p) && console_for(&consoles, p).is_none())
+            .collect();
+        assert!(missing.is_empty(), "sem sistema no RA: {missing:?}");
+        let id = |p| console_for(&consoles, p).map(|c| c.id);
+        assert_eq!((id("Mega Drive"), id("PSP"), id("Neo Geo"), id("PS1")), (Some(1), Some(41), Some(27), Some(12)));
     }
 }

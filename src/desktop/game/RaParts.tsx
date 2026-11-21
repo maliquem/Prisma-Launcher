@@ -58,17 +58,20 @@ export function RaOrigin({ id, match }: { id: number; match: RaMatch }) {
   const t = useT();
   const pick = useRaPick(id);
   if (match.state !== "matched" || !match.game) return null;
+  // O diálogo fica fora do <p>: ele tem lista e botões, que não podem morar dentro de um parágrafo.
   return (
-    <p className="ra-origin">
-      <span className="mono">
-        {t("ra.origin")} · {match.method ? t(VIA[match.method]) : ""}
-      </span>
-      <span className="ra-origin-game">{match.game.title}</span>
-      <button type="button" className="ach-all mono" disabled={pick.busy} onClick={pick.openPicker}>
-        {t("ra.change")}
-      </button>
+    <>
+      <p className="ra-origin">
+        <span className="mono">
+          {t("ra.origin")} · {match.method ? t(VIA[match.method]) : ""}
+        </span>
+        <span className="ra-origin-game">{match.game.title}</span>
+        <button type="button" className="ach-all mono" disabled={pick.busy} onClick={pick.openPicker}>
+          {t("ra.change")}
+        </button>
+      </p>
       {pick.dialog}
-    </p>
+    </>
   );
 }
 

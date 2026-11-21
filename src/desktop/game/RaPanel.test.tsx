@@ -77,6 +77,14 @@ describe("painel do RetroAchievements na página do jogo", () => {
     expect(api.refreshAchievements).not.toHaveBeenCalled();
   });
 
+  it("achado mas sem conquistas no site: mantém o Trocar jogo", async () => {
+    items = [];
+    match = { ...match, game: { ...sonic, achievements: 0 } };
+    show(106);
+    expect(await screen.findByText(t("ra.noAchievements"))).toBeTruthy();
+    expect(screen.getByText(t("ra.change"))).toBeTruthy();
+  });
+
   it("sem login (off): painel antigo, sem linha do RA", async () => {
     match = { state: "off", console: null, method: null, game: null, candidates: [] };
     show(105);

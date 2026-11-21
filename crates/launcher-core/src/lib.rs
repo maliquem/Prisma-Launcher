@@ -157,11 +157,13 @@ impl CoreError {
     }
 }
 
-/// Erros do RetroAchievements: falta de chave é `credentials`; o resto (rede, HTTP, limite) é `io`.
+/// Erros do RetroAchievements: falta de chave é `credentials`; chave recusada pelo site é `invalid_argument`;
+/// o resto (rede, HTTP, limite) é `io`.
 impl From<ProviderError> for CoreError {
     fn from(e: ProviderError) -> CoreError {
         match e {
             ProviderError::NoCredentials => CoreError::Credentials("no credentials".into()),
+            ProviderError::Http(401 | 403) => CoreError::InvalidArgument("rejected".into()),
             e => CoreError::Io(io::Error::other(e.to_string())),
         }
     }
@@ -797,14 +799,18 @@ impl Core {
         Ok(self.ra.search(&self.game(id)?, text).await?)
     }
 
-    /// Fixa o jogo do RA (`Some(0)` = sem conquistas) ou volta ao automático (`None`) e refaz a busca dele.
+    /// Fixa o jogo do RA (`Some(0)` = sem conquistas) ou volta ao automático (`None`) e busca as conquistas dele.
     pub async fn ra_set_game(&self, id: i64, ra_id: Option<u64>) -> Result<(), CoreError> {
-        self.game(id)?;
+        let game = self.game(id)?;
         let value = ra_id.map(|n| n.to_string());
         Games::set_override(&self.db, id, achievements::retroachievements::OVERRIDE_KEY, value.as_deref())?;
-        // O conjunto antigo é de outro jogo: sai antes de buscar o novo.
-        AchievementStore::save(&self.db, id, "retroachievements", &achievements::AchievementSet::default())?;
-        self.refresh_achievements(Some(id)).await;
+        // Troca só com a resposta na mão: sem rede, o erro volta e as conquistas antigas ficam até a próxima busca.
+        // Sem jogo, sem conquistas no site ou "sem conquistas" esvaziam o conjunto.
+        let set = self.ra.fetch(&game, "en").await?.unwrap_or_default();
+        let changed = AchievementStore::save(&self.db, id, "retroachievements", &set)?;
+        if self.download_achievement_icons(id).await || changed {
+            (self.sink)(CoreEvent::AchievementsUpdated { game_id: id });
+        }
         Ok(())
     }
 

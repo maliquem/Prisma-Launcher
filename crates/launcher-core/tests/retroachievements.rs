@@ -190,6 +190,35 @@ async fn hash_beats_a_different_title() {
 }
 
 #[tokio::test]
+async fn changed_rom_is_hashed_again() {
+    let (env, tmp) = (Env::new().await, tempfile::tempdir().unwrap());
+    let rom = tmp.path().join("zelda.gb");
+    std::fs::write(&rom, b"cartucho").unwrap();
+    let body = GAMES_GB.replace("__HASH__", &rom_hash("Game Boy", b"cartucho").to_uppercase());
+    mock_games(&env.server, 4, &body).await;
+    let g = env.emu("Titulo Que Nao Existe", &rom, "Game Boy");
+    let ra = env.ra(true);
+    assert_eq!(ra.find(&g).await.unwrap().method, Some(MatchMethod::Hash));
+    // Outro arquivo no mesmo lugar: o hash guardado não vale mais.
+    std::fs::write(&rom, b"outro cartucho").unwrap();
+    assert_eq!(ra.find(&g).await.unwrap().state, MatchState::Unmatched);
+}
+
+#[tokio::test]
+async fn mega_drive_and_psp_use_the_site_names() {
+    let (env, tmp) = (Env::new().await, tempfile::tempdir().unwrap());
+    let one = r#"[{"ID": 500, "Title": "Sonic the Hedgehog", "NumAchievements": 20, "Points": 200, "Hashes": []}]"#;
+    mock_games(&env.server, 1, one).await;
+    mock_games(&env.server, 41, &one.replace("500", "501")).await;
+    let ra = env.ra(true);
+    let md = env.emu("Sonic the Hedgehog (USA, Europe)", &tmp.path().join("sonic.md"), "Mega Drive");
+    let psp = env.emu("Sonic the Hedgehog", &tmp.path().join("sonic.iso"), "PSP");
+    let m = ra.find(&md).await.unwrap();
+    assert_eq!((m.state, m.console.as_deref(), m.game.unwrap().id), (MatchState::Matched, Some("Genesis/Mega Drive"), 500));
+    assert_eq!(ra.find(&psp).await.unwrap().game.unwrap().id, 501);
+}
+
+#[tokio::test]
 async fn no_achievements_choice_unknown_console_and_unmatched() {
     let (env, tmp) = (Env::new().await, tempfile::tempdir().unwrap());
     let ra = env.ra(true);
@@ -198,8 +227,9 @@ async fn no_achievements_choice_unknown_console_and_unmatched() {
     assert_eq!(ra.find(&g).await.unwrap().state, MatchState::Excluded);
     assert!(ra.fetch(&g, "en").await.unwrap().is_none());
 
-    let vectrex = env.emu("Armor Attack", &tmp.path().join("a.bin"), "Vectrex");
-    assert_eq!(ra.find(&vectrex).await.unwrap().state, MatchState::Off);
+    // O RA não tem Switch.
+    let switch = env.emu("Zelda TOTK", &tmp.path().join("a.nsp"), "Switch");
+    assert_eq!(ra.find(&switch).await.unwrap().state, MatchState::Off);
     let none = env.emu("Jogo Que O RA Nao Tem", &missing_rom(tmp.path()), "PS1");
     assert_eq!(ra.find(&none).await.unwrap().state, MatchState::Unmatched);
 }
@@ -227,8 +257,8 @@ async fn status_reads_user_points_and_console_count() {
         .mount(&env.server)
         .await;
     let s = env.ra(true).status().await.unwrap();
-    // Só sistemas de jogo: "Events" fica de fora.
-    assert_eq!((s.user.as_str(), s.points, s.consoles), ("ana", 12_340, 4));
+    // Só sistemas de jogo ativos: "Events", "Hubs" e os 28 sem conquistas ficam de fora.
+    assert_eq!((s.user.as_str(), s.points, s.consoles), ("ana", 12_340, 52));
 }
 
 #[tokio::test]

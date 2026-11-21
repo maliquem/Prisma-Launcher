@@ -31,6 +31,7 @@ vi.mock("../../data/api", () => ({
     await refreshGate;
   }),
   prismaStatus: vi.fn(async () => prisma),
+  raStatus: vi.fn(async () => ({ user: "ana", points: 1234, consoles: 52 })),
   prismaLearnMore: vi.fn(async () => {}),
   pickFolder: vi.fn(async () => "D:/Capturas"),
   getAutostart: vi.fn(async () => autostart),
@@ -307,6 +308,24 @@ describe("Chaves de API", () => {
     vi.mocked(api.hasCredential).mockImplementation(async (key: string) => creds.has(key));
     fireEvent.click(within(row).getByRole("button", { name: /^Tentar de novo/ }));
     await waitFor(() => expect(within(row).getByText("Não salva")).toBeInTheDocument());
+  });
+
+  it("Testar do RetroAchievements: conectado, sem chave, chave recusada e sem rede", async () => {
+    renderPage();
+    const row = await screen.findByTestId("ra-test");
+    const test = within(row).getByRole("button", { name: "Testar" });
+    fireEvent.click(test);
+    expect(await within(row).findByText(/Conectado como ana/)).toBeInTheDocument();
+    const fails: [string, string][] = [
+      ["credentials", "Salve o usuário e a chave"],
+      ["invalid_argument", "Confira o usuário e a chave"],
+      ["io", "Confira a conexão"],
+    ];
+    for (const [code, text] of fails) {
+      vi.mocked(api.raStatus).mockRejectedValueOnce({ code, params: {} });
+      fireEvent.click(test);
+      expect(await within(row).findByRole("alert")).toHaveTextContent(text);
+    }
   });
 
   it("remover chama clearCredential", async () => {
