@@ -2829,7 +2829,15 @@ impl Core {
     }
 
     pub fn list_collections(&self) -> Result<Vec<Collection>, CoreError> {
-        Ok(Organize::collections(&self.db)?)
+        let mut all = Organize::collections(&self.db)?;
+        // Com alguma loja em "só instalados" a contagem é a do que a biblioteca mostra.
+        if stores::SCOPED.into_iter().any(|s| stores::installed_only(&self.db, s)) {
+            let shown = self.list_games()?;
+            for c in &mut all {
+                c.game_count = shown.iter().filter(|s| s.game.collections.contains(&c.id)).count() as i64;
+            }
+        }
+        Ok(all)
     }
 
     /// Todas as coleções, se `id` existir entre elas.

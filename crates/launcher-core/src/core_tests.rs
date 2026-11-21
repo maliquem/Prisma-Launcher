@@ -2924,7 +2924,14 @@ mod stores_core {
         f.core.refresh_stores().await;
         assert_eq!(store.asked.lock().unwrap().len(), 1);
 
+        // A contagem da coleção segue o que a biblioteca mostra.
+        let col = Organize::create_collection(&f.core.db, "C").unwrap();
+        for g in Games::list(&f.core.db).unwrap() {
+            Organize::add_to_collection(&f.core.db, col, g.id).unwrap();
+        }
+        assert_eq!(f.core.list_collections().unwrap()[0].game_count, 2);
         f.core.set_setting("stores.scope.epic", "all").unwrap();
+        assert_eq!(f.core.list_collections().unwrap()[0].game_count, 3);
         assert_eq!(names(&f), ["Instalado", "Steam Owned", "Sugar Game"]);
         f.core.set_setting("stores.scope.steam", "installed").unwrap();
         assert_eq!(names(&f), ["Instalado", "Sugar Game"]);
