@@ -94,6 +94,22 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
   somados. Jogar pergunta em qual loja abrir (janela e TV, com o controle); em Editar, desligar uma loja e escolher a
   padrão, e com a padrão escolhida ele para de perguntar. Nada se perde ao juntar ou separar.
 
+## Item 11 · Relatório de bug nos moldes do Prisma
+- O Prisma (v1.11.2, `src/pages/report.rs`, `src/report.rs`) preenche um formulário (área, o que aconteceu, passos,
+  foto opcional), junta versão, máquina e o fim do log com nomes de usuário, PC e caminhos apagados (`scrub`) e abre
+  no navegador `https://github.com/{REPO}/issues/new?title=…&body=…` (corta o texto se passar do limite da URL). O
+  envio direto usa um GitHub App do Prisma com device flow: o launcher não tem, então fica só o caminho do navegador.
+- Fazer igual no launcher, com `REPO = maliquem/Prisma-Launcher` (já citado no código), o log do launcher e o aviso
+  de que a página do GitHub é pública. Formulário em `DialogFrame`.
+
+## Item 12 · Botões de bug e Ko-fi no canto inferior direito
+- Ko-fi: `https://ko-fi.com/maliquem` (README do Prisma). Os dois botões de ícone no canto inferior direito da janela
+  (barra de status), com `aria-label`. Na tela cheia não aparecem (decisão padrão; ela pode pedir).
+
+## Item 13 · Janela abre no meio da tela
+- `src-tauri`: centralizar na abertura em vez de abrir onde o mouse está; se a janela guarda a última posição,
+  conferir que o centro só vale quando não há posição guardada válida (ou sempre, se ela não guardar).
+
 ## Divisão em sessões filhas (no máximo 3 locais ao mesmo tempo)
 | Sessão | Itens | Modelo | Motivo |
 |---|---|---|---|
@@ -103,6 +119,7 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
 | D | 4 | Sonnet 5.5 alto | parsers de config; abre quando B terminar |
 | E | 8 e 9 | Sonnet 5.5 alto | lojas e boas-vindas; abre depois de C juntada (Configurações e `games.rs`) |
 | F | 10 | Opus 5.5 alto | cruza biblioteca, launch, edição e TV; abre depois de A e C juntadas |
+| G | 11, 12 e 13 | Sonnet 5.5 alto | pequenos, seguem padrão; abre depois de C juntada (barra de status) |
 
 Arquivos comuns (`i18n/*.json`, manuais, `types.ts`, `api.ts`, `commands.rs`, `lib.rs`) a sessão principal
 resolve na junção. Cada filha da segunda leva parte do ramo da principal já com as que tocam os mesmos
