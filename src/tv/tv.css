@@ -373,14 +373,17 @@
   box-shadow: var(--tv-glow);
 }
 
-/* Herói */
+/* Herói: a faixa do jogo (logo, dados, botões e números); a arte fica à direita e se funde no fundo. */
 .tv-hero {
+  --band-logo-h: 210px;
+  --band-meta: 18px;
+  --band-num: 52px;
+  --band-pad: 96px;
   position: absolute;
   left: 0;
   right: 0;
   top: 112px;
   height: 440px;
-  padding: 0 96px;
   display: flex;
   align-items: center;
   transition:
@@ -389,12 +392,12 @@
 }
 .tv-lays {
   position: absolute;
-  left: 40%;
+  left: 38%;
   right: 0;
   top: 0;
   bottom: 0;
   overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 45%);
+  mask-image: linear-gradient(90deg, transparent, #000 55%);
 }
 .tv-lay {
   position: absolute;
@@ -410,43 +413,41 @@
     transform: scale(1.04);
   }
 }
+/* Largura de 64% do palco menos o respiro: o logo e a linha de dados podem passar da metade. */
 .tv-txt {
   position: relative;
-  max-width: 880px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 1133px;
+  margin-left: 96px;
 }
 .tv-hero h1 {
-  font: 200 96px/1 var(--font-display);
+  margin: 0;
+  font: 200 calc(var(--band-logo-h) * 0.42) / 1.05 var(--font-display);
   letter-spacing: -0.03em;
-  margin: 22px 0 16px;
-  white-space: nowrap;
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
-.tv-meta {
-  font-size: 22px;
-  color: var(--text-2);
-}
-.tv-read {
-  font-size: 20px;
-  color: var(--text-dim);
-  margin-top: 8px;
+.tv-brow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
 }
 .tv-acts {
   display: flex;
+  flex: none;
   gap: 16px;
-  margin-top: 30px;
 }
 .tv-home.deep .tv-hero {
+  --band-logo-h: 96px;
   height: 280px;
 }
-.tv-home.deep .tv-hero h1 {
-  font-size: 64px;
-}
-.tv-home.deep .tv-read {
+.tv-home.deep .tv-hero .band-meta {
   display: none;
-}
-.tv-home.deep .tv-acts {
-  margin-top: 18px;
 }
 
 /* Fileiras */
@@ -605,6 +606,10 @@
   stroke: var(--primary);
 }
 .tv-gcol {
+  --band-logo-h: 240px;
+  --band-meta: 18px;
+  --band-num: 52px;
+  --band-pad: 96px;
   position: absolute;
   left: 0;
   width: 1340px;
@@ -612,11 +617,6 @@
   bottom: 0;
   overflow: hidden;
   padding: 250px 60px 140px 96px;
-}
-.tv-tags {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 .tv-tag {
   display: inline-flex;
@@ -629,25 +629,18 @@
   font: 500 17px var(--font-sans);
   color: var(--text-2);
 }
-.tv-tag.solid {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--bg);
-}
 .tv-gcol h1 {
-  font: 200 120px/1 var(--font-display);
+  font: 200 calc(var(--band-logo-h) * 0.42) / 1.05 var(--font-display);
   letter-spacing: -0.035em;
-  margin: 30px 0 22px;
+  margin: 0 0 24px;
   text-wrap: balance;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
-.tv-by {
-  font-size: 22px;
-  color: var(--text-2);
-}
-.tv-gcol .tv-acts {
-  display: flex;
-  gap: 16px;
-  margin-top: 40px;
+.tv-gcol .band-meta {
+  margin-bottom: 24px;
 }
 .tv-feats {
   display: flex;
@@ -787,49 +780,6 @@
 .tv-side h3 {
   font: 300 30px var(--font-display);
   margin: 0 0 22px;
-}
-.tv-big2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid var(--line);
-}
-.tv-big2 b {
-  display: block;
-  font: 200 52px/1 var(--font-display);
-  font-variant-numeric: tabular-nums;
-}
-.tv-big2 small {
-  font-size: 20px;
-  color: var(--text-dim);
-}
-.tv-prog {
-  padding: 20px 0;
-  border-bottom: 1px solid var(--line);
-}
-.tv-pt {
-  display: flex;
-  justify-content: space-between;
-  font-size: 20px;
-  color: var(--text-2);
-}
-.tv-pt b {
-  color: var(--primary);
-  font-weight: 600;
-}
-.tv-bar2 {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--line);
-  margin-top: 12px;
-  overflow: hidden;
-}
-.tv-bar2 i {
-  display: block;
-  height: 100%;
-  background: var(--primary);
-  border-radius: 3px;
 }
 .tv-kv {
   display: flex;
@@ -1526,7 +1476,8 @@
   }
 }
 
-/* Logo do jogo no lugar do nome (herói, página do jogo, conquistas). */
+/* Logo do jogo no lugar do nome (herói, página do jogo, conquistas). Na faixa (herói e página do jogo) ele
+   enche a largura da linha de dados e para na altura máxima (--band-logo-h). */
 .tv-logo {
   display: block;
   max-width: 100%;
@@ -1535,22 +1486,20 @@
   filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.55));
   animation: tv-fade var(--duration-slow) var(--ease-smooth-out) both;
 }
-.tv-hero h1.has-logo {
+.tv-hero h1.has-logo,
+.tv-gcol h1.has-logo {
+  display: block;
   overflow: visible;
 }
-.tv-hero h1.has-logo .tv-logo {
-  max-width: 640px;
-  max-height: 170px;
+.tv-hero h1.has-logo .tv-logo,
+.tv-gcol h1.has-logo .tv-logo {
+  width: 100%;
+  height: auto;
+  max-width: none;
+  max-height: var(--band-logo-h);
   transition:
     var(--tx-color),
     max-height var(--duration-very-slow) var(--ease-smooth-out);
-}
-.tv-home.deep .tv-hero h1.has-logo .tv-logo {
-  max-height: 96px;
-}
-.tv-gcol h1.has-logo .tv-logo {
-  max-width: 760px;
-  max-height: 230px;
 }
 /* Pequeno, para não tampar a arte. */
 .tv-aart h2 .tv-logo {

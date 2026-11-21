@@ -21,7 +21,7 @@ vi.mock("../data/api", () => ({
 
 import * as api from "../data/api";
 import { ToastProvider } from "../ui/Toast";
-import BackloggdMenu from "./game/BackloggdMenu";
+import BackloggdItems from "./game/BackloggdMenu";
 import Backloggd from "./settings/Backloggd";
 
 const game = { id: 7 } as GameDetail;
@@ -86,19 +86,20 @@ describe("Configurações › Backloggd", () => {
 
 describe("Página do jogo › Backloggd", () => {
   it("marca o estado escolhido e abre a página do jogo no site", async () => {
-    wrap(<BackloggdMenu game={game} />);
-    fireEvent.click(await screen.findByTestId("backloggd-button"));
+    const close = vi.fn();
+    wrap(<BackloggdItems game={game} close={close} />);
     fireEvent.click(await screen.findByRole("menuitem", { name: "Zerado" }));
     await waitFor(() => expect(api.backloggdMark).toHaveBeenCalledWith(7, 0));
-    fireEvent.click(screen.getByTestId("backloggd-button"));
+    expect(close).toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Abrir no Backloggd" }));
     expect(api.openBackloggdPage).toHaveBeenCalledWith("hades--1");
   });
 
-  it("sem conta ou desligado: o botão não aparece", async () => {
-    status = { ...status, signedIn: false };
-    wrap(<BackloggdMenu game={game} />);
-    await waitFor(() => expect(api.backloggdStatus).toHaveBeenCalled());
-    expect(screen.queryByTestId("backloggd-button")).toBeNull();
+  it("sem a página do jogo no site, não oferece Abrir no Backloggd", async () => {
+    slug = null;
+    wrap(<BackloggdItems game={game} close={() => {}} />);
+    await screen.findByRole("menuitem", { name: "Zerado" });
+    await waitFor(() => expect(api.backloggdGame).toHaveBeenCalled());
+    expect(screen.queryByRole("menuitem", { name: "Abrir no Backloggd" })).toBeNull();
   });
 });

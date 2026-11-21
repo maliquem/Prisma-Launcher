@@ -1,15 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
-import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
+import { useAchievements } from "../../data/queries";
 import { storeNames } from "../grid/storeChoice";
 import type { ArtFile, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import GeneratedCover from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
+import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
-import { latestSession, sessionSeconds } from "./sessions";
 import { ArrowLeftIcon } from "../../ui/icons";
 
 const artSrc = (a: ArtFile | undefined) => assetUrl(a?.path ?? a?.thumbPath);
@@ -24,8 +24,8 @@ function useBroken(src: string | undefined) {
 }
 
 /**
- * Hero de 300 px: texto à esquerda (última vez, logo ou nome, meta e ações) e o quadro da arte
- * à direita. O quadro tem o mesmo `layoutId` da capa na grade: ela se expande até aqui e
+ * Faixa do jogo: texto à esquerda (logo ou nome, dados com a última sessão, ações e números) e o quadro
+ * da arte à direita; a altura acompanha a do logo. O quadro tem o mesmo `layoutId` da capa na grade: ela se expande até aqui e
  * cruza com o background; a máscara entra depois que o quadro chega.
  */
 export default function Hero({
@@ -57,22 +57,10 @@ export default function Hero({
     .map((g) => g.trim())
     .filter(Boolean)
     .join(" · ");
-  const meta = [year, game.text.developer, genres, storeNames(game, t)]
-    .filter(Boolean)
-    .join(" · ");
+  const facts = [year, game.text.developer, genres, storeNames(game, t)].filter(Boolean).join(" · ");
 
-  const now = Math.floor(Date.now() / 1000);
-  const last = latestSession(game.sessions);
-  const when = game.lastPlayed ?? last?.startedAt ?? null;
-  const lastText =
-    when === null
-      ? t("page.lastSessionNever")
-      : last
-        ? t("page.lastSession", {
-            when: formatRelativeDay(when, now),
-            time: formatPlaytime(sessionSeconds(last, now)),
-          })
-        : t("page.lastSessionDay", { when: formatRelativeDay(when, now) });
+  const ach = useAchievements(game.id).data;
+  const lastText = lastSessionText(t, game.lastPlayed, game.sessions);
 
   const frame = { duration: DUR.fast, ease: EASE_SMOOTH };
   return (
@@ -112,16 +100,15 @@ export default function Hero({
           transition={{ duration: DUR.fast, delay: DUR.fast }}
         />
         <div className="hero-text">
-          <div className="hero-last mono">
-            <i className="hero-dot" data-installed={game.installed} aria-hidden />
-            {lastText}
-          </div>
           <h1 className="hero-title" title={game.name}>
-            {showLogo && <img className="hero-logo" src={logoSrc} alt="" draggable={false} onError={breakLogo} />}
-            <span className={showLogo ? "sr-only" : undefined}>{game.name}</span>
+            {showLogo && <img className="band-logo" src={logoSrc} alt="" draggable={false} onError={breakLogo} />}
+            <span className={showLogo ? "sr-only" : "band-name"}>{game.name}</span>
           </h1>
-          {meta && <div className="hero-meta mono">{meta}</div>}
-          <div className="hero-bottom">{children}</div>
+          <BandMeta facts={facts} last={lastText} installed={game.installed} />
+          <div className="hero-row">
+            {children}
+            <BandStats playtimeSecs={game.playtimeSecs} achievements={ach} />
+          </div>
         </div>
       </div>
     </>

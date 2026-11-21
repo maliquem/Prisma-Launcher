@@ -82,6 +82,15 @@ beforeEach(() => {
 });
 
 describe("Início da tela cheia", () => {
+  test("o destaque traz a faixa de dados sem rótulo acima", async () => {
+    mount();
+    await waitFor(() => expect(card(1)).toBeTruthy());
+    act(() => focus.setFocus(card(1)));
+    await waitFor(() => expect(document.querySelector(".tv-hero .band-meta")).not.toBeNull());
+    expect(document.querySelector(".tv-hero .tv-brow .band-stats")).toHaveTextContent("TEMPO TOTAL");
+    expect(document.querySelector(".tv-hero .tv-read")).toBeNull();
+  });
+
   test("A no cartão inicia o jogo", async () => {
     mount();
     await waitFor(() => expect(card(2)).toBeTruthy());

@@ -107,7 +107,7 @@ In the bottom bar, the **Metadata 312/2,299** counter shows how many games alrea
 
 The **Grid**/**Detail** switch in the top bar changes between two ways to see the games. You can also choose the mode in Settings > Library.
 
-- **Grid**: game covers as cards. When you have recently played games, the **CONTINUE PLAYING** row appears at the top and cycles through your latest games; the pause button next to the dots stops it. Each card shows whether the game is **INSTALLED** or **NOT INSTALLED**, and has **PLAY** and **Details**. You change the size of the covers with the **Cover size** control.
+- **Grid**: game covers as cards. When you have recently played games, the highlight band appears at the top and cycles through your latest games (with no title: the game's logo, the data, the last session and the **Achievements** and **Total time** numbers already say what it is); the pause button next to the dots stops it. Each card shows whether the game is **INSTALLED** or **NOT INSTALLED**, and has **PLAY** and **Details**. You change the size of the covers with the **Cover size** control.
 - **Detail**: a list on the left, with the groups **INSTALLED** and **NOT INSTALLED**. The details of the selected game are on the right. You can adjust the width of the list by dragging its edge (or with the arrow keys, with the edge selected); the same works for the left column of Achievements and Friends.
 
 A game that is not installed does not open. The **PLAY** button is disabled. If the game has more than one way to open, such as a store action, the button shows a menu so you can choose.
@@ -155,8 +155,8 @@ You can mark a game as **Hidden** on the edit screen. It leaves the normal libra
 
 Click a game in the library to open its page. **BACK** returns to the library.
 
-- **Top**: the cover, the name, and the **LAST SESSION** line, with the day and time you last played. If the game is not installed, **NOT INSTALLED** appears.
-- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual (for recomps, in the launcher's language, or in English). **INSTALL** appears for games bought and not installed on Steam, Epic, or GOG (in place of **PLAY**: it opens the install in the store app and shows **Opening Epic…**, for example). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information. With Backloggd on and the account linked, **Backloggd** appears: a menu to mark the game as **Played**, **Completed**, **Retired**, **Shelved** or **Abandoned** on your account, and **Open on Backloggd** once the game was found on the site.
+- **Top (the game band)**: the game's logo (or its name, when there is no logo) fills the width of the band. Below it come the data on one line (year, studio, genres and store, ending in an ellipsis when space runs out) and the **LAST SESSION**, with the day and time you last played; the dot takes the accent color when the game is installed. On the right are the **Achievements** number (unlocked/total, with the star when you have them all; hidden when the game has none) and **Total time**.
+- **Buttons**: **PLAY** (or **INSTALL**), **Edit**, and **Favorite** stay in view. The **⋯ More actions** button opens a menu with the rest: **MANUAL** appears when the game has a manual (for recomps, in the launcher's language, or in English). **INSTALL** (in view, in place of **PLAY**) appears for games bought and not installed on Steam, Epic, or GOG (in place of **PLAY**: it opens the install in the store app and shows **Opening Epic…**, for example). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information. With Backloggd on and the account linked, the menu also has the **Backloggd** statuses, to mark the game as **Played**, **Completed**, **Retired**, **Shelved** or **Abandoned** on your account, and **Open on Backloggd** once the game was found on the site.
 - **Statistics**: total time, sessions, average per session, achievements, and the date the game was added. With How Long to Beat on, a **STORY · HLTB** block also shows the campaign length and how much of it you have played (hover for Extras and Completionist; click to open the game on the site). In fullscreen the length shows as **Story**, on the game's line. With no safe match on the site, the block does not appear.
 - **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
 - **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links.
@@ -381,12 +381,12 @@ The launcher has a full-screen mode, made for use with a controller in the livin
 
 ### Screens
 
-- **Home**: shows the **Continue playing** row, with each game's horizontal banner (from SteamGridDB, downloaded in the background). Without a banner, the card uses the cover.
+- **Home**: shows the highlight band, with each game's horizontal banner (from SteamGridDB, downloaded in the background). Without a banner, the card uses the cover. Under the banner are the logo, the data, the last session and the **Achievements** and **Total time** numbers.
 - **Library**: all games, with search, filters, and lists.
 - **Collections**: your collections.
 - **Captures**: the games' captures.
 
-When you open a game, you see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open. At the end are the **HDR** and **Shaders** sections, the same as in the Prisma bar in the window, with **Adjust in Prisma**.
+When you open a game, the top shows the logo, the data, the last session and the **Achievements** and **Total time** numbers (the **Your game** card no longer repeats time and achievements). You see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open. At the end are the **HDR** and **Shaders** sections, the same as in the Prisma bar in the window, with **Adjust in Prisma**.
 
 For a game that is in more than one store, **Play** opens a drawer with the stores: **A** picks and **B** goes back without opening. The **Edit game** screen has a **Stores** section to turn a store off and pick the default; separating and joining are in the window's **Edit game**.
 

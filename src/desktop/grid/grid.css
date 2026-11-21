@@ -168,16 +168,18 @@
   margin: 0;
 }
 
-/* Destaque "continuar jogando": texto à esquerda, arte à direita esmaecida por máscara. */
+/* Destaque da Biblioteca: mesma faixa da página do jogo; a altura acompanha a do logo. */
 .continue-strip {
+  --band-logo-h: 136px;
+  --band-meta: 12px;
+  --band-num: 32px;
+  --band-pad: 40px;
   position: relative;
-  display: flex;
-  align-items: center;
-  height: 300px;
+  min-height: 220px;
   box-sizing: border-box;
   margin-bottom: 36px;
-  padding: 0 40px;
   overflow: hidden;
+  container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -186,69 +188,44 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 42%;
+  left: 38%;
   right: 0;
   background-size: cover;
   background-position: center 30%;
-  mask-image: linear-gradient(90deg, transparent, #000 45%);
+  mask-image: linear-gradient(90deg, transparent, #000 55%);
 }
-/* Como no hero do jogo: rótulo no topo, logo numa faixa fixa e botões embaixo. */
+/* Largura de 64% da faixa: a linha de dados e o logo podem passar da metade. */
 .continue-text {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-self: stretch;
+  justify-content: center;
+  gap: 16px;
   box-sizing: border-box;
-  max-width: 46%;
+  width: 64cqw;
   min-width: 0;
-  padding: 28px 0 26px;
+  padding: 32px 0 32px 40px;
 }
 .continue-title {
+  min-width: 0;
+}
+.continue-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  height: 128px;
-  margin: 8px 0 10px;
+  gap: 12px;
   min-width: 0;
-}
-.continue-label {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: var(--primary);
-}
-.continue-logo {
-  display: block;
-  min-width: 0;
-  max-width: min(440px, 100%);
-  max-height: 100%;
-  object-fit: contain;
-  object-position: left center;
-  filter: drop-shadow(0 2px 12px rgb(0 0 0 / 0.45));
-}
-.continue-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 200 54px/1.05 var(--font-display);
-  color: var(--text);
-}
-.continue-readout {
-  font-size: 12px;
-  color: var(--text-2);
-}
-.continue-readout::first-letter {
-  text-transform: uppercase;
 }
 .continue-actions {
   display: flex;
-  gap: 10px;
-  margin-top: auto;
+  gap: 8px;
 }
-.continue-ach {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: 12px;
+/* Abaixo de 1100 px os números descem para uma linha própria embaixo dos botões. */
+@container (max-width: 1100px) {
+  .continue-row .band-stats {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 
 .empty-library {

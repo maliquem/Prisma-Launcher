@@ -107,7 +107,7 @@ Na barra de baixo, o contador **Metadados 312/2.299** diz quantos jogos já tive
 
 O seletor **Grade**/**Detalhe** na barra de cima alterna entre dois jeitos de ver os jogos. Você também escolhe o modo em Configurações > Biblioteca.
 
-- **Grade**: capas em cartões. Quando há jogos jogados recentemente, a faixa **CONTINUAR JOGANDO** fica no alto e passa sozinha pelos últimos jogos; o botão de pausa ao lado dos pontinhos para a troca. Cada cartão mostra se o jogo está **INSTALADO** ou **NÃO INSTALADO**, e tem **JOGAR** e **Detalhes**. O tamanho das capas muda no controle **Tamanho das capas**.
+- **Grade**: capas em cartões. Quando há jogos jogados recentemente, a faixa de destaque fica no alto e passa sozinha pelos últimos jogos (sem título: o logo do jogo, os dados, a última sessão e os números **Conquistas** e **Tempo total** já dizem o que é); o botão de pausa ao lado dos pontinhos para a troca. Cada cartão mostra se o jogo está **INSTALADO** ou **NÃO INSTALADO**, e tem **JOGAR** e **Detalhes**. O tamanho das capas muda no controle **Tamanho das capas**.
 - **Detalhe**: uma lista à esquerda, com os grupos **INSTALADOS** e **NÃO INSTALADOS**, e os detalhes do jogo selecionado à direita. A largura da lista pode ser ajustada arrastando a borda dela (ou com as setas, com a borda selecionada); o mesmo vale para a coluna da esquerda de Conquistas e de Amigos.
 
 Um jogo que não está instalado não abre: o botão **JOGAR** fica desativado. Se o jogo tiver mais de uma forma de abrir, como uma ação da loja, o botão mostra um menu para você escolher.
@@ -155,8 +155,8 @@ Um jogo pode ser marcado como **Oculto** na tela de edição. Ele sai da bibliot
 
 Clique em um jogo na biblioteca para abrir a página dele. **VOLTAR** volta para a biblioteca.
 
-- **Topo**: a capa, o nome e a linha **ÚLTIMA SESSÃO**, com o dia e o tempo da última vez que você jogou. Se o jogo não está instalado, aparece **NÃO INSTALADO**.
-- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **INSTALAR**, nos jogos comprados e não instalados da Steam, da Epic ou da GOG (no lugar de **JOGAR**: abre a instalação no app da loja e mostra o aviso **Abrindo a Epic…**, por exemplo), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo. Com o Backloggd ligado e a conta ligada, aparece **Backloggd**: um menu para marcar o jogo como **Jogado**, **Zerado**, **Aposentado**, **Na estante** ou **Abandonado** na sua conta, e **Abrir no Backloggd** quando o jogo já foi achado no site.
+- **Topo (a faixa do jogo)**: o logo do jogo (ou o nome, se não houver logo) enche a largura da faixa. Abaixo vêm os dados numa linha só (ano, estúdio, gêneros e loja, que terminam em reticências se faltar espaço) e a **ÚLTIMA SESSÃO**, com o dia e o tempo da última vez que você jogou; o ponto fica na cor de destaque quando o jogo está instalado. À direita ficam os números **Conquistas** (desbloqueadas/total, com a estrela quando você tem todas; somem se o jogo não tem conquistas) e **Tempo total**.
+- **Botões**: **JOGAR** (ou **INSTALAR**), **Editar** e **Favorito** ficam à vista. O botão **⋯ Mais ações** abre um menu com o resto: **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **INSTALAR** (à vista, no lugar de **JOGAR**), nos jogos comprados e não instalados da Steam, da Epic ou da GOG (no lugar de **JOGAR**: abre a instalação no app da loja e mostra o aviso **Abrindo a Epic…**, por exemplo), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo. Com o Backloggd ligado e a conta ligada, o menu também traz os estados do **Backloggd**, para marcar o jogo como **Jogado**, **Zerado**, **Aposentado**, **Na estante** ou **Abandonado** na sua conta, e **Abrir no Backloggd** quando o jogo já foi achado no site.
 - **Estatísticas**: tempo total, sessões, média por sessão, conquistas e a data em que o jogo foi adicionado. Com o How Long to Beat ligado, entra também o bloco **HISTÓRIA · HLTB**, com a duração da campanha e quanto dela você já jogou (passe o mouse para ver Extras e Completo; clique para abrir o jogo no site). Na tela cheia a duração aparece como **História**, na linha do jogo. Sem correspondência segura no site, o bloco não aparece.
 - **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo.
 - **SOBRE e DADOS**: estúdio, lançamento, fonte, plataforma, gênero, nota, tags, pasta de instalação e links.
@@ -381,12 +381,12 @@ O launcher tem um modo de tela cheia, pensado para usar com controle, na sala ou
 
 ### Telas
 
-- **Início**: mostra a faixa **Continuar jogando**, com o banner horizontal de cada jogo (o do SteamGridDB, baixado em segundo plano). Sem banner, o cartão usa a capa.
+- **Início**: mostra a faixa de destaque, com o banner horizontal de cada jogo (o do SteamGridDB, baixado em segundo plano). Sem banner, o cartão usa a capa. Sob o banner ficam o logo, os dados, a última sessão e os números **Conquistas** e **Tempo total**.
 - **Biblioteca**: todos os jogos, com busca, filtros e listas.
 - **Coleções**: as suas coleções.
 - **Capturas**: as capturas do jogo.
 
-Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto. No fim delas ficam as seções **HDR** e **Shaders**, as mesmas da barra do Prisma na janela, com **Ajustar no Prisma**.
+Ao abrir um jogo, o topo traz o logo, os dados, a última sessão e os números **Conquistas** e **Tempo total** (o cartão **Seu jogo** deixou de repetir o tempo e as conquistas). Você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto. No fim delas ficam as seções **HDR** e **Shaders**, as mesmas da barra do Prisma na janela, com **Ajustar no Prisma**.
 
 Num jogo que está em mais de uma loja, **Jogar** abre uma gaveta com as lojas: **A** escolhe e **B** volta sem abrir. A tela **Editar jogo** tem a seção **Lojas**, para desligar uma loja e escolher a padrão; separar e juntar ficam no **Editar jogo** da janela.
 

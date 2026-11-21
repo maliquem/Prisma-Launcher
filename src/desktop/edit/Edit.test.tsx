@@ -173,12 +173,13 @@ describe("CandidatesDialog", () => {
     const panel = await screen.findByRole("listbox", { name: "Estado" });
     fireEvent.click(within(panel).getByRole("option", { name: /^Precisa confirmar/ }));
     expect(within(panel).getByRole("option", { name: /^Precisa confirmar/ })).toHaveTextContent(/1/);
+    fireEvent.click(await screen.findByTestId("more-button"));
     fireEvent.click(await screen.findByTestId("choose-metadata"));
     const rows = await screen.findAllByTestId("candidate");
     fireEvent.click(within(rows[0]).getByRole("button", { name: /ESCOLHER/ }));
     await waitFor(() => expect(api.chooseCandidate).toHaveBeenCalledWith(1, "igdb", "11"));
     await waitFor(() => expect(screen.queryByTestId("candidates-dialog")).toBeNull());
-    await waitFor(() => expect(screen.queryByTestId("choose-metadata")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("more-button")).toBeNull());
     // O diálogo levou o foco, então o menu de filtros fechou: abre de novo para conferir a contagem.
     expect(screen.queryByRole("listbox", { name: "Estado" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Estado/ }));

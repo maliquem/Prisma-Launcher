@@ -155,15 +155,18 @@
   font-size: 12px;
   color: var(--text-dim);
 }
+/* A faixa acompanha a altura do logo; o texto passa de 50% e entra na parte escura da arte. */
 .hero {
+  --band-logo-h: 136px;
+  --band-meta: 12px;
+  --band-num: 32px;
+  --band-pad: 40px;
   position: relative;
-  display: flex;
-  align-items: center;
-  height: 300px;
+  min-height: 220px;
   box-sizing: border-box;
   margin: 16px 40px 32px;
-  padding: 0 40px;
   overflow: hidden;
+  container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -172,7 +175,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 42%;
+  left: 38%;
   right: 0;
   overflow: hidden;
   background: var(--surface-2);
@@ -190,77 +193,40 @@
   object-fit: cover;
   object-position: center 30%;
 }
-/* Máscara horizontal: o fundo do hero cobre a borda esquerda da arte. */
+/* Máscara horizontal: o fundo da faixa cobre a borda esquerda da arte e escurece um pouco em cima e embaixo. */
 .hero-mask {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 42%;
+  left: 38%;
   right: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, var(--surface), transparent 45%);
+  background:
+    linear-gradient(90deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 70%, transparent) 22%, transparent 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 55%, transparent), transparent 28%, transparent 72%, color-mix(in srgb, var(--surface) 70%, transparent));
 }
-/* Posições fixas: o rótulo perto do topo, o logo numa faixa de altura fixa e as ações embaixo. */
+/* Largura de 64% da faixa: a linha de dados e o logo podem passar da metade. */
 .hero-text {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-self: stretch;
+  justify-content: center;
+  gap: 16px;
   box-sizing: border-box;
-  max-width: 50%;
+  width: 64cqw;
   min-width: 0;
-  padding: 28px 0 26px;
-}
-.hero-bottom {
-  margin-top: auto;
-}
-.hero-last {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: var(--text-2);
-}
-.hero-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-dim);
-}
-.hero-dot[data-installed="true"] {
-  background: var(--secondary);
+  padding: 32px 0 32px 40px;
 }
 .hero-title {
+  margin: 0;
+  min-width: 0;
+}
+.hero-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  height: 128px;
-  margin: 8px 0 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 200 48px/1.05 var(--font-display);
-  color: var(--text);
-}
-.hero-title > span:not(.sr-only) {
+  gap: 12px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hero-logo {
-  display: block;
-  min-width: 0;
-  max-width: min(440px, 100%);
-  max-height: 100%;
-  object-fit: contain;
-  object-position: left center;
-}
-.hero-meta {
-  font-size: 12px;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .sr-only {
   position: absolute;
@@ -294,10 +260,8 @@
 
 .action-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 24px;
+  gap: 8px;
 }
 .play-text {
   display: inline-block;
@@ -320,8 +284,40 @@
   display: grid;
   place-items: center;
 }
-.action-note {
-  flex-basis: 100%;
+/* Arte sem cor suficiente: um ponto no "⋯" avisa que há uma nota no menu. */
+.icon-action[data-note] {
+  position: relative;
+}
+.icon-action[data-note]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tertiary);
+}
+.more-group,
+.more-note {
+  display: block;
+  padding: 8px 10px 4px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: normal;
+}
+.more-group {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+/* Abaixo de 1100 px os números descem para uma linha própria embaixo dos botões. */
+@container (max-width: 1100px) {
+  .hero-row .band-stats {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 
 .prisma-bar {
