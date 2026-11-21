@@ -126,6 +126,20 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
   setas, Enter, Esc/Backspace (volta); as dicas de botões do controle continuam iguais e ficam clicáveis, disparando a
   mesma ação. Toca a navegação de foco inteira (`src/tv/input/`), a barra de dicas e as telas da TV.
 
+## Item 18 · Novo formato da faixa de destaque (janela e tela cheia)
+- "Vamos mudar os cards, pra ficar nesse formato. Tanto no desktop, quanto na tela cheia. -Logo vai ser
+  redimensionado dinamicamente para caber nesse espaço. (Independente do tamanho da imagem. Pode ficar maior ou menor
+  que a imagem original. o importante é cabe no espaço.) -Adicionar o número de conquistas do jogo. E tempo total
+  (Ignore o fundo diferente, fiz colando em cima) -Faça um mockup antes".
+- Mockup primeiro: `docs/superpowers/specs/assets/2026-11-21-faixa-destaque-mock.html`. O código só começa depois
+  da aprovação dela.
+- Layout: logotipo grande numa caixa fixa (`object-fit: contain`, alinhado embaixo à esquerda); uma linha mono com
+  os dados e a última sessão; Jogar, Editar e a estrela; blocos "Conquistas" (some sem conquistas) e "Tempo total".
+- Telas: `src/desktop/game/Hero.tsx` + `ActionRow.tsx`, `src/desktop/grid/ContinueStrip.tsx`, o herói de
+  `src/tv/screens/Home.tsx` e o topo de `src/tv/screens/GamePage.tsx`. Usa `GameSummary.achievements` e
+  `playtimeSecs`, que já existem. Encosta no item 1 (logo, já juntado), no item 4 (conquistas do RA, D) e no item 17
+  (TV, I): abre depois de D juntada e antes da I.
+
 ## Divisão em sessões filhas (no máximo 3 locais ao mesmo tempo)
 | Sessão | Itens | Modelo | Motivo |
 |---|---|---|---|
@@ -137,14 +151,15 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
 | F | 10 | Opus 5.5 alto | cruza biblioteca, launch, edição e TV; abre depois de A e C juntadas |
 | G | 11, 12 e 13 | Sonnet 5.5 alto | pequenos, seguem padrão; abre depois de C juntada (barra de status) |
 | H | 14, 15 e 16 | Sonnet 5.5 alto | correção de escopo claro; não toca a navegação da TV |
-| I | 17 | Opus 5.5 alto | navegação de foco da TV inteira; abre depois de B e F juntadas (Guia e escolha de loja na TV) |
+| I | 17 | Opus 5.5 alto | navegação de foco da TV inteira; abre depois de B, F e J juntadas (Guia, escolha de loja e faixa na TV) |
+| J | 18 | Opus 5.5 alto | layout que a janela e a TV dividem (quatro telas); abre com o mockup aprovado e D juntada |
 
 Arquivos comuns (`i18n/*.json`, manuais, `types.ts`, `api.ts`, `commands.rs`, `lib.rs`) a sessão principal
 resolve na junção. Cada filha da segunda leva parte do ramo da principal já com as que tocam os mesmos
 arquivos juntadas, para duas filhas nunca mexerem no mesmo arquivo ao mesmo tempo. Só a F tem migração (V17).
 
 ## Fechamento
-- Cada filha: testes Rust e vitest, `tsc` limpo, `/ponytail:ponytail-review` em Opus alto e correção de tudo;
+- Cada filha: testes Rust e vitest, `tsc` limpo, `/ponytail:ponytail-review` rodado pela própria filha, no modelo dela, e correção de tudo;
   relatório com as pastas criadas.
 - Principal: junta em `plano-4-interface`, roda tudo de novo e a build `npx tauri build --no-bundle` pela fila;
   ela aprova a build.
