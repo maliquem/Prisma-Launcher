@@ -23,17 +23,26 @@ import Scripts from "./tabs/Scripts";
 import { TABS, useEditDraft, type EditDraft, type TabId } from "./useEditDraft";
 import "./game-edit.css";
 
+/** Onde a edição abre quando vem do menu de botão direito. */
+export interface EditOpen {
+  tab?: TabId;
+  /** Mídia: a busca no SteamGridDB desta arte já aberta. */
+  art?: ArtKind;
+  /** Abre "Baixar metadados" e já busca: os que faltam (o padrão) ou tudo de novo. */
+  meta?: "missing" | "all";
+}
+
 interface SteamSync {
   value: boolean | null;
   set(on: boolean): void;
 }
 
 /** O conteúdo de cada aba. */
-function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync, ra: RaMatch | undefined): Partial<Record<TabId, ReactNode>> {
+function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync, ra: RaMatch | undefined, art?: ArtKind): Partial<Record<TabId, ReactNode>> {
   return {
     general: <General draft={draft} onError={onError} />,
     advanced: <Advanced draft={draft} steamSync={sync.value} onSteamSync={sync.set} />,
-    media: <Media id={id} media={draft.edit.media} onError={onError} />,
+    media: <Media id={id} media={draft.edit.media} onError={onError} search={art} />,
     links: <Links draft={draft} />,
     install: <Install draft={draft} onError={onError} />,
     // Vale na hora, como Mídia: o mesmo jogo em várias lojas.
@@ -51,17 +60,19 @@ function Editor({
   onClose,
   onChooseMetadata,
   closeRequest,
+  open,
 }: {
   id: number;
   edit: GameEdit;
   onClose: () => void;
   onChooseMetadata: () => void;
   closeRequest: number;
+  open?: EditOpen;
 }) {
   const t = useT();
   const draft = useEditDraft(edit);
   const save = useSaveGameEdit();
-  const [tab, setTab] = useState<TabId>("general");
+  const [tab, setTab] = useState<TabId>(open?.tab ?? "general");
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [asking, setAsking] = useState(false);
@@ -77,13 +88,13 @@ function Editor({
   // Arte vinda de "Baixar metadados": só baixa no Salvar.
   const [pendingArt, setPendingArt] = useState<Partial<Record<ArtKind, string>>>({});
   const artChange = useArtChange();
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState(!!open?.meta);
   const metaBtn = useRef<HTMLButtonElement>(null);
   // Painel por cima (Baixar metadados ou Descartar?): o resto do formulário fica inerte.
   const layer = downloading || asking;
   const dirty = draft.dirty || syncChanged || Object.keys(pendingArt).length > 0;
   const ra = useRaMatch(id).data;
-  const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit }, ra);
+  const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit }, ra, open?.art);
   const tabs = TABS.filter((k) => views[k]);
 
   // Esc, ✕ e o fundo chegam aqui: com alterações, pergunta antes de fechar.
@@ -243,6 +254,7 @@ function Editor({
             steam={edit.advanced.source === "steam"}
             onArt={(kind, url) => setPendingArt((a) => ({ ...a, [kind]: url }))}
             onChooseCandidates={onChooseMetadata}
+            auto={open?.meta}
             onClose={() => {
               setDownloading(false);
               requestAnimationFrame(() => metaBtn.current?.focus());
@@ -283,10 +295,12 @@ export default function GameEditDialog({
   id,
   onClose,
   onChooseMetadata,
+  open,
 }: {
   id: number;
   onClose: () => void;
   onChooseMetadata: (id: number) => void;
+  open?: EditOpen;
 }) {
   const t = useT();
   const edit = useGameEdit(id);
@@ -306,6 +320,7 @@ export default function GameEditDialog({
           onClose={onClose}
           onChooseMetadata={() => onChooseMetadata(id)}
           closeRequest={closeRequest}
+          open={open}
         />
       ) : edit.isPending ? (
         <Skeleton height={160} />

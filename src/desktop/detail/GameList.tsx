@@ -10,6 +10,7 @@ import { initials } from "../../ui/GeneratedCover";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { morphItem, useMorph } from "../../ui/useMorph";
 import { useChromePalette, useLibrary } from "../LibraryContext";
+import { isMenuKey, keyPoint, useOpenGameMenu } from "../menu/GameMenu";
 
 type Row =
   | { kind: "header"; key: string; label: string; count: number }
@@ -34,6 +35,7 @@ export default function GameList() {
   const t = useT();
   const lib = useLibrary();
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const openMenu = useOpenGameMenu();
   const markerId = useId();
   const selectedId = lib.state.selectedId;
   // Com a opção "barras coloridas", o destaque da lista usa as cores do jogo selecionado.
@@ -75,6 +77,13 @@ export default function GameList() {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (isMenuKey(e)) {
+      const row = scrollRef.current?.querySelector('[role="option"][aria-selected="true"]');
+      if (!row || selectedId === null) return;
+      e.preventDefault();
+      openMenu({ ids: [selectedId], ...keyPoint(row), opener: scrollRef.current });
+      return;
+    }
     if (e.key === "ArrowDown") move(1);
     else if (e.key === "ArrowUp") move(-1);
     else if (e.key === "Home") move(-ordered.length);
@@ -127,6 +136,10 @@ export default function GameList() {
                 style={style}
                 title={g.name}
                 onClick={() => lib.select(g.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  openMenu({ ids: [g.id], x: e.clientX, y: e.clientY, opener: scrollRef.current });
+                }}
               >
                 {selected && (
                   // Desliza entre as linhas; se a linha anterior saiu da janela virtual, só aparece.

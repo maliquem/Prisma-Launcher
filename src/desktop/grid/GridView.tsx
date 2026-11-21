@@ -8,6 +8,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type RefObject,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -25,6 +26,7 @@ import { useToast } from "../../ui/Toast";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useMorph } from "../../ui/useMorph";
 import { useLibrary } from "../LibraryContext";
+import { isMenuKey, keyPoint, useOpenGameMenu } from "../menu/GameMenu";
 import ContinueStrip from "./ContinueStrip";
 import CoverCard from "./CoverCard";
 import { COVER_SIZES, GAP_X, gridLayout, MIN_COVER, PAD } from "./layout";
@@ -140,6 +142,42 @@ export default function GridView() {
     [visible, selectedId],
   );
 
+  // Seleção múltipla: Ctrl+clique marca ou desmarca, Shift+clique marca do selecionado até a capa, Esc limpa.
+  const [marked, setMarked] = useState<ReadonlySet<number>>(() => new Set());
+  const openMenu = useOpenGameMenu();
+  const onCardClick = useCallback(
+    (id: number, e: MouseEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        setMarked((m) => {
+          const n = new Set(m);
+          if (n.size === 0 && selectedId !== null && selectedId !== id) n.add(selectedId);
+          if (n.has(id)) n.delete(id);
+          else n.add(id);
+          return n;
+        });
+        select(id);
+      } else if (e.shiftKey && selectedIndex >= 0) {
+        const to = visible.findIndex((g) => g.id === id);
+        const [a, b] = to < selectedIndex ? [to, selectedIndex] : [selectedIndex, to];
+        setMarked(new Set(visible.slice(a, b + 1).map((g) => g.id)));
+      } else {
+        setMarked(new Set());
+        openPage(id);
+      }
+    },
+    [selectedId, selectedIndex, visible, select, openPage],
+  );
+  const onCardMenu = useCallback(
+    (id: number, e: MouseEvent) => {
+      e.preventDefault();
+      // Botão direito numa capa marcada abre o menu do grupo; fora dele, desfaz a marcação.
+      const group = marked.has(id) ? visible.filter((g) => marked.has(g.id)).map((g) => g.id) : [];
+      if (group.length < 2) setMarked(new Set());
+      openMenu({ ids: group.length > 1 ? group : [id], x: e.clientX, y: e.clientY, opener: rowsRef.current });
+    },
+    [marked, visible, openMenu],
+  );
+
   const moveTo = useCallback(
     (index: number) => {
       const i = Math.max(0, Math.min(visible.length - 1, index));
@@ -164,6 +202,20 @@ export default function GridView() {
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (visible.length === 0) return;
     const cur = selectedIndex;
+    if (isMenuKey(e)) {
+      const g = visible[cur];
+      const cell = g && document.getElementById(`${cellBase}-${g.id}`);
+      if (!cell) return;
+      e.preventDefault();
+      const group = marked.has(g.id) ? visible.filter((x) => marked.has(x.id)).map((x) => x.id) : [];
+      openMenu({ ids: group.length > 1 ? group : [g.id], ...keyPoint(cell), opener: rowsRef.current });
+      return;
+    }
+    if (e.key === "Escape" && marked.size > 0) {
+      e.preventDefault();
+      setMarked(new Set());
+      return;
+    }
     let next: number;
     switch (e.key) {
       case "ArrowRight":
@@ -273,12 +325,14 @@ export default function GridView() {
                 cellId={`${cellBase}-${g.id}`}
                 game={g}
                 selected={g.id === selectedId}
+                marked={marked.has(g.id)}
                 width={layout.cardW}
                 height={layout.coverH}
                 top={row.start - scrollMargin}
                 left={j * (layout.cardW + GAP_X)}
                 morph={morph}
-                onOpen={openPage}
+                onOpen={onCardClick}
+                onMenu={onCardMenu}
                 onPlay={launch}
                 colorStyle={g.id === selectedId ? selectedStyle : undefined}
                 enterIndex={stagger.current ? Math.min(row.index * cols + j, 6) : null}

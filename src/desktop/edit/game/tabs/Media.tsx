@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openMediaFolder, pickImage, removeArt, setArtFile, setArtUrl, setOverride } from "../../../../data/api";
 import { assetUrl } from "../../../../data/assets";
 import { useT } from "../../../../data/i18n";
@@ -16,13 +16,18 @@ export const EXPECTED: Record<ArtKind, [number, number]> = {
   banner: [460, 215],
 };
 
-function ArtCard({ id, kind, media, onError }: { id: number; kind: ArtKind; media: MediaEdit; onError(e: unknown): void }) {
+function ArtCard({ id, kind, media, onError, search }: { id: number; kind: ArtKind; media: MediaEdit; onError(e: unknown): void; search?: boolean }) {
   const t = useT();
   const art = media.art[kind];
   const info = useArtInfo(art?.path ?? null);
   const change = useArtChange();
   const [url, setUrl] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(!!search);
+  const ref = useRef<HTMLElement>(null);
+  // Veio do "Trocar arte" do menu: rola até a arte escolhida.
+  useEffect(() => {
+    if (search) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [search]);
   const [ew, eh] = EXPECTED[kind]!;
   const label = t(`gameEdit.media.${kind}`);
   const run = (fn: () => Promise<unknown>) => change.mutate({ id, run: async () => void (await fn()) }, { onError });
@@ -30,7 +35,7 @@ function ArtCard({ id, kind, media, onError }: { id: number; kind: ArtKind; medi
   const changed = media.user.includes(kind) || media.hidden.includes(kind);
 
   return (
-    <section className="ge-art" aria-label={label} data-kind={kind}>
+    <section ref={ref} className="ge-art" aria-label={label} data-kind={kind}>
       <div className="ge-label">
         <span className="mono">{label}</span>
         {changed && (
@@ -106,7 +111,7 @@ function ArtCard({ id, kind, media, onError }: { id: number; kind: ArtKind; medi
 }
 
 /** Ícone, capa e fundo. A arte é aplicada na hora, sem esperar o Salvar. */
-export default function Media({ id, media, onError }: { id: number; media: MediaEdit; onError(e: unknown): void }) {
+export default function Media({ id, media, onError, search }: { id: number; media: MediaEdit; onError(e: unknown): void; search?: ArtKind }) {
   const t = useT();
   return (
     <div className="ge-media">
@@ -118,7 +123,7 @@ export default function Media({ id, media, onError }: { id: number; media: Media
       </div>
       <div className="ge-art-row">
         {(Object.keys(EXPECTED) as ArtKind[]).map((k) => (
-          <ArtCard key={k} id={id} kind={k} media={media} onError={onError} />
+          <ArtCard key={k} id={id} kind={k} media={media} onError={onError} search={k === search} />
         ))}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type CSSProperties } from "react";
+import { memo, useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
@@ -15,8 +15,12 @@ interface Props {
   selected: boolean;
   width: number;
   height: number;
-  /** Clique na capa: abre a página do jogo. */
-  onOpen: (id: number) => void;
+  /** Clique na capa: abre a página do jogo (com Ctrl ou Shift, marca; quem decide é a grade). */
+  onOpen: (id: number, e: MouseEvent) => void;
+  /** Botão direito: o menu do jogo. */
+  onMenu?: (id: number, e: MouseEvent) => void;
+  /** Marcada na seleção múltipla (Ctrl/Shift+clique). */
+  marked?: boolean;
   /** Botão Play que aparece no hover. */
   onPlay?: (game: GameSummary) => void;
   /** Variáveis da cor do jogo (só na capa selecionada, no modo "cor do jogo"). */
@@ -38,6 +42,8 @@ function CoverCardBase({
   width,
   height,
   onOpen,
+  onMenu,
+  marked = false,
   onPlay,
   colorStyle,
   enterIndex = null,
@@ -66,12 +72,14 @@ function CoverCardBase({
       data-testid="cover-card"
       data-enter={enterIndex ?? "none"}
       data-selected={selected}
+      data-marked={marked || undefined}
       data-installed={game.installed}
       data-game-color={colorStyle ? "on" : "off"}
       style={{ ...colorStyle, width, top, left, "--cover-h": `${height}px` } as CSSProperties}
       role="gridcell"
-      aria-selected={selected}
-      onClick={() => onOpen(game.id)}
+      aria-selected={selected || marked}
+      onClick={(e) => onOpen(game.id, e)}
+      onContextMenu={onMenu && ((e) => onMenu(game.id, e))}
     >
       <span className="cover-ring" aria-hidden />
       <motion.div

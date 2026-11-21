@@ -46,7 +46,7 @@ export default function CapturesSection({ id }: { id: number }) {
   ];
 
   return (
-    <section className="cap-section">
+    <section className="cap-section" data-section="captures">
       <div className="ach-head">
         <SectionTitle n="06">{t("section.captures")}</SectionTitle>
         <div

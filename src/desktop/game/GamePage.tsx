@@ -115,7 +115,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
           <div className="page-columns">
             <div className="page-col">
               {hasChart && (
-                <section>
+                <section data-section="sessions">
                   <SectionTitle n="01">{t("section.sessions")}</SectionTitle>
                   <SessionsChart sessions={detail.sessions} />
                 </section>
@@ -140,6 +140,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
         ref={rootRef}
         className="game-page"
         data-testid="game-page"
+        data-game={id}
         tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

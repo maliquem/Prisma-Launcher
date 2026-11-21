@@ -68,6 +68,18 @@
   opacity: 1;
   transform: scale(1);
 }
+/* Marcada na seleção múltipla: o mesmo contorno e um véu da cor de destaque na capa. */
+.cover-card[data-marked] .cover-ring {
+  opacity: 1;
+  transform: scale(1);
+}
+.cover-card[data-marked] .cover-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+  pointer-events: none;
+}
 .grid-rows:focus-visible .cover-card[data-selected="true"] .cover-ring {
   outline: 2px solid var(--text);
   outline-offset: 2px;

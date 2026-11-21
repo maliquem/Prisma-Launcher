@@ -124,6 +124,20 @@ Um jogo que não está instalado não abre: o botão **JOGAR** fica desativado. 
 
 Se a biblioteca estiver vazia, a tela diz isso e oferece **Adicionar jogo** e **Atualizar biblioteca**.
 
+### Menu do botão direito
+
+Clique com o botão direito num jogo (cartão da Grade, linha do Detalhe, faixa de destaque ou topo da página do jogo) para abrir o menu dele. Pelo teclado, a tecla **Menu** ou **Shift+F10** abre o mesmo menu no jogo selecionado. As setas andam, **→** abre um submenu, **←** e **Esc** voltam, **Tab** fecha.
+
+- **Jogar** (ou **Instalar**) e **Jogar por loja**, quando o jogo está instalado em mais de uma loja.
+- **Prisma**: os ajustes do Prisma para o jogo (medidor, limite de FPS, HDR, controle, som, compartilhar, replay, Fullscreenizer, otimizar). Com o Prisma fechado, o item avisa que é preciso abri-lo.
+- **Links** (loja, PCGamingWiki, HowLongToBeat, Backloggd, RetroAchievements, só os que o jogo tem), **Ir para** (conquistas, sessões, capturas) e **Copiar nome**.
+- **Abrir pasta** (instalação, capturas, saves), **Criar atalho na área de trabalho** (o atalho abre o jogo pelo launcher) e **Calcular tamanho da instalação**.
+- **Favoritar**, **Esconder este jogo**, **Adicionar à coleção** (com **Nova coleção…**) e **Estado no Backloggd**, com a conta ligada.
+- **Editar…** (**F3**), **Metadados** (baixar os que faltam, baixar tudo de novo, escolher outro jogo) e **Trocar arte**.
+- **Desinstalar…** abre a desinstalação na loja (Steam, GOG) ou o desinstalador do recomp. **Remover da biblioteca…** tira o jogo da lista sem apagar nada do disco, e ele não volta ao atualizar as lojas. Os dois pedem confirmação.
+
+Item que não vale para o jogo não aparece; item bloqueado fica apagado e diz por quê. Na Grade, **Ctrl+clique** marca vários jogos e **Shift+clique** marca um intervalo; o botão direito num jogo marcado abre o menu do grupo (favoritar, esconder, coleção, estado, baixar metadados, remover). **Esc** desmarca.
+
 ### Adicionar jogo
 
 O diálogo **Adicionar jogo** tem duas abas: **Programa** e **ROMs**.

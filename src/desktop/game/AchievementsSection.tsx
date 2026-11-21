@@ -23,7 +23,7 @@ export default function AchievementsSection({ id }: { id: number }) {
   const head = <SectionTitle n="05">{t("section.achievements")}</SectionTitle>;
   if (ra && raWantsPanel(ra)) {
     return (
-      <section className="ach-section">
+      <section className="ach-section" data-section="achievements">
         <div className="ach-head">{head}</div>
         <RaChoose id={id} match={ra} />
       </section>
@@ -33,7 +33,7 @@ export default function AchievementsSection({ id }: { id: number }) {
     // Jogo achado no RA, mas sem conquistas: a linha de origem fica, para trocar um casamento errado.
     if (!q.isSuccess || ra?.state !== "matched") return null;
     return (
-      <section className="ach-section">
+      <section className="ach-section" data-section="achievements">
         <div className="ach-head">{head}</div>
         <RaOrigin id={id} match={ra} />
         {ra.game?.achievements === 0 && <p className="ra-state">{t("ra.noAchievements")}</p>}
@@ -44,7 +44,7 @@ export default function AchievementsSection({ id }: { id: number }) {
   const items = ordered.slice(0, SHOWN);
 
   return (
-    <section className="ach-section">
+    <section className="ach-section" data-section="achievements">
       <div className="ach-head">
         {head}
         <span className="ach-count mono" data-testid="ach-count">

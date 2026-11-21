@@ -124,6 +124,20 @@ A game that is not installed does not open. The **PLAY** button is disabled. If 
 
 If the library is empty, the screen says so. It offers **Add game** and **Refresh library**.
 
+### Right-click menu
+
+Right-click a game (a Grid card, a Detail row, the highlight strip or the top of the game page) to open its menu. From the keyboard, the **Menu** key or **Shift+F10** opens the same menu on the selected game. The arrows move, **→** opens a submenu, **←** and **Esc** go back, **Tab** closes.
+
+- **Play** (or **Install**) and **Play from store**, when the game is installed in more than one store.
+- **Prisma**: Prisma's settings for the game (meter, FPS limit, HDR, controller, sound, share, replay, Fullscreenizer, optimize). With Prisma closed, the item says it needs to be opened.
+- **Links** (store, PCGamingWiki, HowLongToBeat, Backloggd, RetroAchievements, only the ones the game has), **Go to** (achievements, sessions, captures) and **Copy name**.
+- **Open folder** (install, captures, saves), **Create desktop shortcut** (the shortcut opens the game through the launcher) and **Calculate install size**.
+- **Add to favorites**, **Hide this game**, **Add to collection** (with **New collection…**) and **Backloggd status**, with the account linked.
+- **Edit…** (**F3**), **Metadata** (download missing, download everything again, choose another game) and **Change art**.
+- **Uninstall…** opens the uninstall in the store (Steam, GOG) or the recomp's uninstaller. **Remove from library…** takes the game off the list without deleting anything from disk, and it doesn't come back when stores refresh. Both ask for confirmation.
+
+An item that doesn't apply to the game doesn't show; a blocked item is dimmed and says why. In the Grid, **Ctrl+click** marks several games and **Shift+click** marks a range; right-clicking a marked game opens the group menu (favorite, hide, collection, status, download metadata, remove). **Esc** unmarks.
+
 ### Add game
 
 The **Add game** dialog has two tabs: **Program** and **ROMs**.

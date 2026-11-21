@@ -4,6 +4,7 @@ import { assetUrl } from "../../data/assets";
 import { useT } from "../../data/i18n";
 import { useAchievements } from "../../data/queries";
 import { storeNames } from "../grid/storeChoice";
+import { useGameMenuTarget } from "../menu/GameMenu";
 import type { ArtFile, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import GeneratedCover from "../../ui/GeneratedCover";
@@ -60,6 +61,7 @@ export default function Hero({
   const facts = [year, game.text.developer, genres, storeNames(game, t)].filter(Boolean).join(" · ");
 
   const ach = useAchievements(game.id).data;
+  const menu = useGameMenuTarget(game.id);
   const lastText = lastSessionText(t, game.lastPlayed, game.sessions);
 
   const frame = { duration: DUR.fast, ease: EASE_SMOOTH };
@@ -70,7 +72,7 @@ export default function Hero({
           <ArrowLeftIcon /> {t("page.back")}
         </Button>
       )}
-      <div className="hero">
+      <div className="hero" {...menu}>
         <motion.div
           layoutId={"art-" + game.id}
           className="hero-art"

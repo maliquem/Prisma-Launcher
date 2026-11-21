@@ -259,7 +259,7 @@ Usar estas antes de escrever uma nova:
 3. **Erro curto ao lado do controle:** classe `.err-text` (ícone `AlertIcon` + texto, cor de erro) com `role="alert"`.
 4. **Toast com ação:** `toast.show(msg, { action: { label, onClick } })`; erro fica até fechar, com ação fica 10 s,
    o resto 5 s; o ponteiro ou o foco em cima seguram o aviso.
-5. **Menus em `Popover`:** `role="menu"` ganha foco no item marcado (ou no primeiro), setas/Home/End andam, Esc,
+5. **Menus em `Popover`** (o de botão direito é o `ContextMenu`, 2.12): `role="menu"` ganha foco no item marcado (ou no primeiro), setas/Home/End andam, Esc,
    clique fora e Tab para fora fecham. Item marcado mostra `CheckIcon`, não só a cor.
 6. **Painel por cima dentro de um diálogo** (ex.: Baixar metadados, "Descartar?"): o resto fica `inert`, o foco entra
    no painel, Esc fecha só o painel e o foco volta ao botão que o abriu.
@@ -437,6 +437,22 @@ mock aprovado, vale o mock (divergências na seção 4).
   e "Tempo total", sem fundo nem borda.
 - Só o Jogar é `solid`. Na página do jogo o resto das ações (manual, launcher, escolher metadados, Backloggd, aviso de
   arte sem cor) mora no botão "⋯" (`MoreMenu`, `Popover` + `.sort-menu`).
+
+### 2.12 Menu de botão direito do jogo (2026-11-21)
+- Mock aprovado: `docs/superpowers/specs/assets/2026-11-21-menu-contexto-mock.html` (as bolinhas de origem são só
+  do mock). Peça genérica `src/ui/ContextMenu.tsx` (`.popover.cmenu` em `components.css`, linhas de 32 px), itens em
+  `src/desktop/menu/GameMenu.tsx`; `GameMenuProvider` no `Shell` guarda o menu aberto, a confirmação e o nome da
+  coleção nova (o menu fecha antes da ação rodar).
+- Abre no cartão da Grade, na linha do Detalhe, na faixa de destaque e no herói da página; o botão direito também
+  seleciona o jogo. Tecla Menu ou Shift+F10 abre no item focado. Setas/Home/End andam, → abre submenu, ← e Esc voltam,
+  Tab fecha; ao fechar por teclado ou escolha o foco volta a quem abriu.
+- Abre no ponteiro e vira perto das bordas (`placeMenu`); submenu abre à esquerda sem espaço; rola em janela baixa.
+- Item que não se aplica some (`false` na lista; separadores sobrando caem em `cleanEntries`). Bloqueado fica à vista,
+  `aria-disabled`, com o porquê no próprio texto ("Prisma fechado: abra o Prisma para mudar"). Marcáveis usam
+  `menuitemcheckbox`/`menuitemradio` com `CheckIcon`. Jogar em negrito (`main`); Desinstalar e Remover em perigo e
+  sempre confirmam.
+- Grade: Ctrl+clique marca, Shift+clique marca o intervalo, Esc desmarca; o menu de um jogo marcado é o do grupo, com
+  cabeçalho mono "N jogos selecionados". A gaveta Y da TV não muda.
 
 ## 3. Checklist antes de entregar uma tela
 

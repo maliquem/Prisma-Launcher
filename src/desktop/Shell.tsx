@@ -12,12 +12,13 @@ import { socialOpenFriends } from "../data/social/api";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
-import GameEditDialog from "./edit/game/GameEditDialog";
+import GameEditDialog, { type EditOpen } from "./edit/game/GameEditDialog";
 import DetailView from "./detail/DetailView";
 import GamePage from "./game/GamePage";
 import GridView from "./grid/GridView";
 import { AnimatePresence, MotionConfig } from "motion/react";
 import { LibraryProvider, useLibrary } from "./LibraryContext";
+import { GameMenuProvider } from "./menu/GameMenu";
 import SettingsPage from "./settings/SettingsPage";
 import StatusBar from "./StatusBar";
 import LibraryHeader from "./LibraryHeader";
@@ -83,6 +84,8 @@ function isTyping(el: EventTarget | null): boolean {
 
 interface DialogState {
   edit: number | null;
+  /** Aba ou painel em que a edição abre (menu de botão direito). */
+  editOpen?: EditOpen;
   candidates: number | null;
   add: boolean;
 }
@@ -103,7 +106,8 @@ function Dialogs({
         <GameEditDialog
           key={state.edit}
           id={state.edit}
-          onClose={() => setState((s) => ({ ...s, edit: null }))}
+          open={state.editOpen}
+          onClose={() => setState((s) => ({ ...s, edit: null, editOpen: undefined }))}
           onChooseMetadata={(id) => setState((s) => ({ ...s, candidates: id }))}
         />
       )}
@@ -145,7 +149,8 @@ function ShellInner({
   const toast = useToast();
   const activity = useActivity();
   useRecoveredNotice();
-  const { searchRef, openSettings } = lib;
+  const { searchRef, openSettings, editGame } = lib;
+  const selectedId = page === "library" ? lib.state.selectedId : null;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -162,11 +167,16 @@ function ShellInner({
         if (modalOpen()) return;
         e.preventDefault();
         openSettings();
+      } else if (e.key === "F3" && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        // Editar o jogo selecionado, o atalho que o menu de botão direito mostra.
+        if (selectedId === null || isTyping(e.target) || modalOpen()) return;
+        e.preventDefault();
+        editGame(selectedId);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searchRef, openSettings]);
+  }, [searchRef, openSettings, editGame, selectedId]);
 
   // Lançamento que passou do tempo sem o processo aparecer: avisa e limpa.
   const timedOut = activity.launchTimedOut;
@@ -220,7 +230,7 @@ export default function Shell({
 }: {
   onOpenSettings?: () => void;
   onAddGame?: () => void;
-  onEditGame?: (id: number) => void;
+  onEditGame?: (id: number, open?: EditOpen) => void;
 }) {
   const [dialogs, setDialogs] = useState<DialogState>({
     edit: null,
@@ -236,9 +246,9 @@ export default function Shell({
     onOpenSettings?.();
   }, [onOpenSettings]);
   const editGame = useCallback(
-    (id: number) => {
-      setDialogs((s) => ({ ...s, edit: id }));
-      onEditGame?.(id);
+    (id: number, open?: EditOpen) => {
+      setDialogs((s) => ({ ...s, edit: id, editOpen: open }));
+      onEditGame?.(id, open);
     },
     [onEditGame],
   );
@@ -261,7 +271,9 @@ export default function Shell({
           onChooseMetadata={chooseMetadata}
         >
           <DesktopStoreChoice>
-            <ShellInner page={page} onPage={setPage} />
+            <GameMenuProvider>
+              <ShellInner page={page} onPage={setPage} />
+            </GameMenuProvider>
           </DesktopStoreChoice>
           <PushToTalk />
           <Dialogs state={dialogs} setState={setDialogs} />

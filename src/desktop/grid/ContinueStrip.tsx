@@ -10,6 +10,7 @@ import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { storeNames } from "./storeChoice";
 import { useLaunching } from "./useLaunch";
+import { useGameMenuTarget } from "../menu/GameMenu";
 import { PauseIcon, PlayIcon } from "../../ui/icons";
 
 /** Tempo de cada jogo no destaque antes de passar para o próximo. */
@@ -38,6 +39,7 @@ export default function ContinueStrip({
   const i = index % games.length;
   const game = games[i];
   const busy = useLaunching(game.id);
+  const menu = useGameMenuTarget(game.id);
   const detail = useGame(game.id, { keepPrevious: true }).data;
   const art = detail?.id === game.id ? detail.art : undefined;
   const bg = assetUrl(art?.background?.path ?? art?.background?.thumbPath) ?? assetUrl(game.coverThumb);
@@ -72,6 +74,7 @@ export default function ContinueStrip({
       data-testid="continue-strip"
       aria-roledescription="carousel"
       aria-label={t("grid.continue")}
+      {...menu}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}

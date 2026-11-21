@@ -13,6 +13,7 @@ import { useGame, useGames, useSetting, useSmartLists } from "../data/queries";
 import { COLOR_CHROME_KEY, COLOR_MODE_KEY } from "../data/theme";
 import { useSave } from "./settings/useSave";
 import type { GameSummary, SmartList } from "../data/types";
+import type { EditOpen } from "./edit/game/GameEditDialog";
 import {
   emptyFilters,
   filterCounts,
@@ -87,7 +88,7 @@ export interface LibraryApi {
   openSettings: () => void;
   addGame: () => void;
   /** Ponto de entrada da Task 9 (diálogo de edição do jogo). */
-  editGame: (id: number) => void;
+  editGame: (id: number, open?: EditOpen) => void;
   /** Abre a escolha de metadados (candidatos) do jogo. */
   chooseMetadata: (id: number) => void;
 }
@@ -129,7 +130,7 @@ export function LibraryProvider({
   children: ReactNode;
   onOpenSettings?: () => void;
   onAddGame?: () => void;
-  onEditGame?: (id: number) => void;
+  onEditGame?: (id: number, open?: EditOpen) => void;
   onChooseMetadata?: (id: number) => void;
 }) {
   const gamesQuery = useGames();

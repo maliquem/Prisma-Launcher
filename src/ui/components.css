@@ -181,6 +181,100 @@
   transform-origin: bottom left;
 }
 
+/* Menu de botão direito (guia 1.10.5): o visual do .popover, preso ao ponteiro, linhas de 32 px. */
+.popover.cmenu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 248px;
+  max-width: 320px;
+  padding: 6px;
+  overflow-y: auto;
+  outline: none;
+}
+.cmenu-head {
+  padding: 6px 10px 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.cmenu-sep {
+  flex: none;
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.cmenu-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  font: 400 13px/1 var(--font-sans);
+  color: var(--text-2);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cmenu-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.cmenu-ic {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+  color: var(--text-2);
+}
+.cmenu-value {
+  color: var(--text-dim);
+}
+.cmenu-kbd {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.cmenu-item:hover,
+.cmenu-item:focus-visible,
+.cmenu-item[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+.cmenu-item:focus-visible {
+  outline-offset: -2px;
+}
+.cmenu-item[data-main] .cmenu-label {
+  font-weight: 600;
+}
+.cmenu-item[aria-checked="true"] .cmenu-ic:first-child {
+  color: var(--primary);
+}
+.cmenu-item[data-danger] .cmenu-label,
+.cmenu-item[data-danger] .cmenu-ic {
+  color: var(--danger);
+}
+.cmenu-item[aria-disabled="true"] {
+  cursor: default;
+}
+.cmenu-item[aria-disabled="true"]:hover {
+  background: none;
+}
+.cmenu-item[aria-disabled="true"] .cmenu-label,
+.cmenu-item[aria-disabled="true"] .cmenu-ic {
+  color: var(--text-dim);
+}
+
 .tooltip-anchor {
   position: relative;
   display: inline-flex;

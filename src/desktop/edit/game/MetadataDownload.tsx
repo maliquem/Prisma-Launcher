@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useT } from "../../../data/i18n";
 import { useMetadataPreview } from "../../../data/queries";
@@ -48,6 +48,7 @@ export default function MetadataDownload({
   onArt,
   onChooseCandidates,
   onClose,
+  auto,
 }: {
   id: number;
   draft: EditDraft;
@@ -56,6 +57,8 @@ export default function MetadataDownload({
   onArt(kind: ArtKind, url: string): void;
   onChooseCandidates(): void;
   onClose(): void;
+  /** Vindo do menu de botão direito: busca ao abrir; com `all`, marca todas as linhas. */
+  auto?: "missing" | "all";
 }) {
   const t = useT();
   const preview = useMetadataPreview();
@@ -64,19 +67,27 @@ export default function MetadataDownload({
   const [rows, setRows] = useState<PreviewRow[] | null>(null);
   const [error, setError] = useState(false);
 
-  function fetch() {
+  function fetch(all = false) {
     setError(false);
     preview.mutate(
       { id, sources },
       {
         onSuccess: (p) => {
-          setRows(p.rows);
+          setRows(all ? p.rows.map((r) => ({ ...r, checked: true })) : p.rows);
           if (p.needsCandidate.length > 0) onChooseCandidates();
         },
         onError: () => setError(true),
       },
     );
   }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (!auto || started.current) return;
+    started.current = true;
+    fetch(auto === "all");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
 
   function apply() {
     const values: Partial<Record<DraftPath, unknown>> = {};
@@ -122,7 +133,7 @@ export default function MetadataDownload({
             </label>
           ))}
           <span className="ge-bar-gap" />
-          <Button variant="outline" className="edit-btn" disabled={preview.isPending || sources.length === 0} onClick={fetch}>
+          <Button variant="outline" className="edit-btn" disabled={preview.isPending || sources.length === 0} onClick={() => fetch()}>
             {preview.isPending ? t("gameEdit.meta.fetching") : t("gameEdit.meta.fetch")}
           </Button>
         </div>

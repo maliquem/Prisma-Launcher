@@ -207,6 +207,77 @@ export const ArrowRightIcon = () => (
   </Svg>
 );
 
+/* Menu de botão direito do jogo (Plano 19 item 19). */
+export const StoreIcon = () => (
+  <Svg>
+    <path d="M2.7 6h10.6l-.7 7.3H3.4zM5.3 6V4.7a2.7 2.7 0 0 1 5.4 0V6" />
+  </Svg>
+);
+export const PrismaIcon = () => (
+  <Svg>
+    <path d="M8 2 2 13.3h12zM8 2v11.3" />
+  </Svg>
+);
+export const LinkIcon = () => (
+  <Svg>
+    <path d="M6.7 9.3a2.7 2.7 0 0 0 3.8 0l2-2a2.7 2.7 0 0 0-3.8-3.8l-.7.7M9.3 6.7a2.7 2.7 0 0 0-3.8 0l-2 2a2.7 2.7 0 0 0 3.8 3.8l.7-.7" />
+  </Svg>
+);
+export const CopyIcon = () => (
+  <Svg>
+    <rect x="5.3" y="5.3" width="8" height="8" rx="1.3" />
+    <path d="M10.7 5.3v-2a.7.7 0 0 0-.7-.7H3.3a.7.7 0 0 0-.7.7V10a.7.7 0 0 0 .7.7h2" />
+  </Svg>
+);
+export const FolderIcon = () => (
+  <Svg>
+    <path d="M2 4.7a1.3 1.3 0 0 1 1.3-1.3H6l1.3 1.3h5.4A1.3 1.3 0 0 1 14 6v5.3a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 11.3z" />
+  </Svg>
+);
+export const ShortcutIcon = () => (
+  <Svg>
+    <path d="M9.3 2.7h4v4M13.3 2.7l-6 6M12 9.3v3.4a.7.7 0 0 1-.7.7H3.3a.7.7 0 0 1-.7-.7V4.7a.7.7 0 0 1 .7-.7h3.4" />
+  </Svg>
+);
+export const DiskIcon = () => (
+  <Svg>
+    <ellipse cx="8" cy="4" rx="5.3" ry="2" />
+    <path d="M2.7 4v8c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2V4M2.7 8c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2" />
+  </Svg>
+);
+export const EyeOffIcon = () => (
+  <Svg>
+    <path d="M2 2l12 12M7.1 4.1A6.6 6.6 0 0 1 8 4c3.3 0 6 4 6 4a10.7 10.7 0 0 1-1.7 2.1M4.4 4.4C2.9 5.4 2 8 2 8s2.7 4 6 4a5.7 5.7 0 0 0 2.9-.8M6.6 6.6a2 2 0 0 0 2.8 2.8" />
+  </Svg>
+);
+export const ListIcon = () => (
+  <Svg>
+    <path d="M2.7 4h10.6M2.7 8h10.6M2.7 12h6.6" />
+  </Svg>
+);
+export const FlagIcon = () => (
+  <Svg>
+    <path d="M3.3 14V2.7h7.4L9.3 5.3l1.4 2.7H3.3" />
+  </Svg>
+);
+export const ImageIcon = () => (
+  <Svg>
+    <rect x="2" y="2.7" width="12" height="10.6" rx="1.3" />
+    <circle cx="6" cy="6.7" r="1.3" />
+    <path d="M14 10.7l-3.3-3.4-6 6" />
+  </Svg>
+);
+export const UninstallIcon = () => (
+  <Svg>
+    <path d="M2.7 5.3h10.6v7.4a.7.7 0 0 1-.7.7H3.3a.7.7 0 0 1-.7-.7zM2 2.7h12v2.6H2zM6 9.3h4" />
+  </Svg>
+);
+export const TrashIcon = () => (
+  <Svg>
+    <path d="M2.7 4.7h10.6M6 4.7v-2h4v2M4 4.7l.7 8.6h6.6l.7-8.6" />
+  </Svg>
+);
+
 /** Marca do Prisma Launcher (hexágono do mockup do Plano 10); o mesmo desenho do ícone do app. */
 export const PrismaMark = ({ size = 18 }: { size?: number }) => (
   <svg
