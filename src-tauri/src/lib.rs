@@ -43,6 +43,7 @@ pub fn run() {
         .setup(|app| {
             let paths = state::resolve_paths(app.handle())?;
             let log_guard = launcher_core::init_logging(&paths.logs);
+            let logs = paths.logs.clone();
             // O escopo do `tauri.conf.json` é montado antes daqui, quando a pasta de mídia
             // pode ainda não existir — e aí ele fica sem o padrão canônico e bloqueia toda
             // imagem. Aqui a pasta já está no disco, então registrar de novo sempre vale.
@@ -159,6 +160,7 @@ pub fn run() {
                 start_fullscreen: AtomicBool::new(state::wants_fullscreen(
                     &std::env::args().collect::<Vec<_>>(),
                 )),
+                logs,
                 _log_guard: log_guard,
             });
             // Spec §4: a importação roda quando o app abre.
@@ -305,6 +307,7 @@ pub fn run() {
             commands::prisma_pad_base,
             commands::prisma_set,
             commands::prisma_learn_more,
+            commands::bug_report,
             commands::get_achievements,
             commands::ra_mode,
             commands::achievement_highlights,

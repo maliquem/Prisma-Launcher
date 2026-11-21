@@ -19,6 +19,7 @@ pub mod paths;
 pub mod platform;
 pub mod prisma;
 pub mod prisma_download;
+pub mod report;
 pub mod sources;
 pub mod stores;
 pub mod sys;

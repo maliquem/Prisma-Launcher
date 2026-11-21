@@ -212,6 +212,19 @@ body,
   color: var(--secondary);
   padding: 2px 0;
 }
+.status-icons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+.status-icons .btn-icon {
+  border-color: transparent;
+  color: var(--text-dim);
+}
+.status-icons .btn-icon:hover:not(:disabled) {
+  color: var(--text);
+}
 .dot-on {
   color: var(--secondary);
 }

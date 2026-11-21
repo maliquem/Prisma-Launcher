@@ -28,6 +28,8 @@ pub struct AppState {
     pub start_fullscreen: AtomicBool,
     /// A parte social (Plano 10), ligada ou não.
     pub social: Arc<crate::social::SocialHub>,
+    /// Pasta dos registros, para o relatório de bug.
+    pub logs: std::path::PathBuf,
     /// Mantém o log em arquivo vivo até o fim do programa.
     pub _log_guard: Option<WorkerGuard>,
 }
@@ -341,6 +343,15 @@ mod tests {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert_eq!(conf["app"]["windows"][0]["visible"], serde_json::json!(false));
+    }
+
+    /// A janela abre no meio da tela, não onde o Windows a puser (junto do mouse). Não guardamos a
+    /// posição da última vez, então centrar sempre vale.
+    #[test]
+    fn main_window_opens_centered() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["app"]["windows"][0]["center"], serde_json::json!(true));
     }
 
     /// O escopo do protocolo `asset:` tem de usar uma variável que o Tauri conhece e apontar

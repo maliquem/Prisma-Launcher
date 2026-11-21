@@ -166,6 +166,15 @@ export const prismaPadBase = (on: boolean) => invoke<void>("prisma_pad_base", { 
 
 export const prismaSetExe = (gameId: number, exe: string) =>
   invoke<void>("prisma_set_exe", { gameId, exe });
+export interface BugReportReady {
+  url: string;
+  /** O relatório inteiro, para copiar quando o texto não coube no endereço. */
+  full: string;
+  cut: boolean;
+}
+/** Relatório de bug: o endereço do GitHub já escrito (sem enviar nada). */
+export const bugReport = (a: { area: string; what: string; steps: string; photo: boolean; lang: string }) =>
+  invoke<BugReportReady>("bug_report", a);
 export const prismaLearnMore = () => invoke<void>("prisma_learn_more");
 
 export const getAchievements = (id: number) =>

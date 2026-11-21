@@ -109,6 +109,10 @@ In a conversation with a friend, the **More options** button (the three dots, to
 
 In the bottom bar, the **Metadata 312/2,299** counter shows how many games already had their metadata fetched. Click it to open the queue: **Previous** (the last 5, with the result of each: **Fetched**, **No data**, **Needs confirming** or **Error**), **Now** (the game being fetched) and **Next** (the following 5, with a count of how many are still waiting). Each game shows its name and a small cover. With the queue idle, the list says **Nothing in the queue.** If the queue fails to load, the panel says so and offers **Try again**. Esc or a click outside closes the panel.
 
+At the right end of the bottom bar there are two icon buttons (hidden in full screen). The **bug** one (**Report a bug**) opens a form: pick **Where the problem was**, say **what happened** (required), the **steps to repeat it** (optional) and, if you have a photo, tick the box as a reminder to paste it on the page. **Open on GitHub** opens the new-issue page in your browser, already written, with the version, PC details and the end of the launcher log, without your user name, PC name or file paths. Nothing is sent until you confirm there, and the GitHub page is public. If the text is too big for the address, it is cut and the whole report goes to the clipboard so you can paste it on the page (Ctrl+V). The **cup** one (**Support on Ko-fi**) opens the author's Ko-fi page.
+
+The launcher always opens in the middle of the screen.
+
 ### Grid and Detail
 
 The **Grid**/**Detail** switch in the top bar changes between two ways to see the games. You can also choose the mode in Settings > Library.

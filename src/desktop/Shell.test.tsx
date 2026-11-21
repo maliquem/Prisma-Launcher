@@ -30,6 +30,8 @@ vi.mock("../data/api", () => ({
   backloggdMark: vi.fn(async () => {}),
   openBackloggdPage: vi.fn(async () => {}),
   openHltbPage: vi.fn(async () => {}),
+  openExternal: vi.fn(async () => {}),
+  bugReport: vi.fn(async () => ({ url: "u", full: "f", cut: false })),
   listGames: vi.fn(async () => games),
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
   setSetting: vi.fn(async (key: string, value: string) => {
@@ -475,5 +477,14 @@ describe("Shell", () => {
     await waitFor(() =>
       expect(screen.getByText("Hollow Tide demorou para abrir.").closest('[role="status"]')).not.toBeNull(),
     );
+  });
+
+  it("botões de bug e Ko-fi no canto da barra de baixo", async () => {
+    renderShell();
+    await screen.findByText("1/2");
+    fireEvent.click(screen.getByRole("button", { name: "Apoiar no Ko-fi" }));
+    expect(api.openExternal).toHaveBeenCalledWith("https://ko-fi.com/maliquem");
+    fireEvent.click(screen.getByRole("button", { name: "Relatar um bug" }));
+    expect(await screen.findByRole("dialog", { name: "Relatar um bug" })).toBeInTheDocument();
   });
 });
