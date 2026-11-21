@@ -82,6 +82,11 @@ impl SourceOrder {
         }
     }
 
+    /// `Some(ligada)` se a fonte está na lista, `None` se não está.
+    fn listed(&self, provider: &str) -> Option<bool> {
+        self.0.iter().find(|(id, _)| id == provider).map(|(_, on)| *on)
+    }
+
     /// Só `false` quando a lista traz a fonte desligada: quem não está na lista conta como ligado.
     pub fn enabled(&self, provider: &str) -> bool {
         self.0.iter().all(|(id, on)| id != provider || *on)
@@ -96,6 +101,13 @@ pub struct SourceOrders {
 }
 
 impl SourceOrders {
+    /// A fila nem pergunta à fonte que está desligada em alguma lista e ligada em nenhuma. Quem só
+    /// existe em uma lista (Steam e GOG no texto, Steam local e Xbox na arte) conta só essa.
+    pub fn skips(&self, provider: &str) -> bool {
+        let l = [self.text.listed(provider), self.art.listed(provider)];
+        l.contains(&Some(false)) && !l.contains(&Some(true))
+    }
+
     pub fn load(db: &Db) -> Result<SourceOrders, DbError> {
         Ok(SourceOrders {
             text: SourceOrder::load(db, OrderKind::Text)?,
@@ -136,6 +148,19 @@ mod tests {
     fn unknown_ids_go_away_and_missing_ones_come_back_on() {
         let o = text("nope,steam,steam,-nada");
         assert_eq!(o.to_setting(), "steam,igdb,gog");
+    }
+
+    #[test]
+    fn skips_only_when_off_everywhere_it_is_listed() {
+        let o = |t: &str, a: &str| SourceOrders {
+            text: SourceOrder::parse(OrderKind::Text, Some(t)),
+            art: SourceOrder::parse(OrderKind::Art, Some(a)),
+        };
+        assert!(o("-gog", "").skips("gog"), "GOG só existe no texto");
+        assert!(o("", "-steam_local").skips("steam_local"));
+        assert!(o("-igdb", "-igdb").skips("igdb"));
+        assert!(!o("-igdb", "").skips("igdb"), "ainda ligado na arte");
+        assert!(!o("", "").skips("igdb") && !o("-gog", "").skips("outro"));
     }
 
     #[test]

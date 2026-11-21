@@ -177,9 +177,8 @@ impl MetadataQueue {
         // Falha passageira que não é chave ausente: sem chave, ficar `Pending` seria para sempre.
         let mut offline = false;
         for provider in &self.providers {
-            // Fonte desligada nas duas listas (Plano 16): nem é consultada.
-            let name = provider.name();
-            if !orders.text.enabled(name) && !orders.art.enabled(name) {
+            // Fonte desligada (Plano 16): nem é consultada.
+            if orders.skips(provider.name()) {
                 continue;
             }
             let cands = match with_retry(|| provider.find(game)).await {
@@ -1289,26 +1288,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn art_off_drops_art_but_keeps_text() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("capa.png");
-        std::fs::write(&file, b"capa").unwrap();
-        let both = || Fetched {
-            text: vec![(Field::Description, "oi".into())],
-            art: vec![(ArtKind::Cover, file.to_string_lossy().into_owned())],
-            ..Default::default()
-        };
-        let cover = |e: &Env| crate::media::MediaStore::best(&e.db, e.id, ArtKind::Cover).unwrap().is_some();
-        // `steam_local` lê a arte do disco, então o teste não precisa de servidor.
-        let p = Fake::new("steam_local", vec![Ok(vec![cand("steam_local", "1", 1.0)])], vec![Ok(both())]);
-        let e = env(vec![p]);
-        Settings::set(&e.db, crate::metadata::ORDER_ART_KEY, "-steam_local").unwrap();
+    async fn text_only_source_off_in_text_is_not_asked() {
+        let off = Fake::new("gog", vec![Ok(vec![cand("gog", "1", 1.0)])], vec![Ok(text("gog"))]);
+        let e = env(vec![off.clone()]);
+        Settings::set(&e.db, crate::metadata::ORDER_TEXT_KEY, "-gog").unwrap();
         e.queue.process_pending().await;
-        assert!(!cover(&e), "arte desligada não é gravada");
-        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "oi");
+        assert_eq!(*off.find_calls.lock().unwrap(), 0);
     }
 
-    /// O `backfill_art` pergunta pela ordem global de arte.
+    #[tokio::test]
+    async fn art_off_drops_art_but_keeps_text() {
+        let server = icon_server().await;
+        let both = || Fetched {
+            text: vec![(Field::Description, "oi".into())],
+            art: vec![(ArtKind::Icon, format!("{}/icone.jpg", server.uri()))],
+            ..Default::default()
+        };
+        let icon = |e: &Env| crate::media::MediaStore::best(&e.db, e.id, ArtKind::Icon).unwrap().is_some();
+        for (art_order, stored) in [("", true), ("-igdb", false)] {
+            let p = Fake::new("igdb", vec![Ok(vec![cand("igdb", "1", 1.0)])], vec![Ok(both())]);
+            let e = env(vec![p]);
+            Settings::set(&e.db, crate::metadata::ORDER_ART_KEY, art_order).unwrap();
+            e.queue.process_pending().await;
+            assert_eq!(icon(&e), stored, "ordem de arte {art_order:?}");
+            assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "oi");
+        }
+    }
+
     #[tokio::test]
     async fn backfill_follows_the_global_art_order() {
         let server = icon_server().await;
