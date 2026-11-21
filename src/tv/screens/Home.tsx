@@ -74,7 +74,7 @@ export function TvCard({
   const launch = useLaunch();
   const ref = useRef<HTMLDivElement>(null);
   useFocusAction(ref, (a) => {
-    if (a === "confirm") void launch(game.id);
+    if (a === "confirm") void launch(game);
     else if (a === "details") onOpen(game.id);
     else return false;
     return true;
@@ -87,7 +87,7 @@ export function TvCard({
       data-f
       data-g={game.id}
       data-row={row}
-      onClick={() => void launch(game.id)}
+      onClick={() => void launch(game)}
     >
       <div className={`tv-cover${wide ? " wide" : ""}`} data-rt>
         {cover ? <img src={cover} alt="" /> : <span className="tv-ct">{game.name}</span>}
@@ -224,7 +224,7 @@ function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(
           {!g.installed && ` · ${t("tv.notInstalled")}`}
         </div>
         <div className="tv-acts">
-          <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g.id)} onDetails={() => onOpen(g.id)} />
+          <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g)} onDetails={() => onOpen(g.id)} />
           <HeroButton glyph="details" label={t("tv.details")} onPress={() => onOpen(g.id)} onDetails={() => onOpen(g.id)} />
         </div>
       </div>

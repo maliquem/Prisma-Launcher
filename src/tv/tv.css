@@ -945,6 +945,9 @@
   color: var(--text);
   transform: translateX(10px);
 }
+.tv-pick-hint {
+  margin: 24px 0 0;
+}
 .tv-menu hr {
   border: 0;
   border-top: 1px solid var(--line);

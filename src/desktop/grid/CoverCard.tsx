@@ -18,7 +18,7 @@ interface Props {
   /** Clique na capa: abre a página do jogo. */
   onOpen: (id: number) => void;
   /** Botão Play que aparece no hover. */
-  onPlay?: (id: number) => void;
+  onPlay?: (game: GameSummary) => void;
   /** Variáveis da cor do jogo (só na capa selecionada, no modo "cor do jogo"). */
   colorStyle?: CSSProperties;
   /** Posição na entrada escalonada da primeira tela; `null` entra sem animação. */
@@ -102,7 +102,7 @@ function CoverCardBase({
             title={t("grid.playGame", { name: game.name })}
             onClick={(e) => {
               e.stopPropagation();
-              onPlay(game.id);
+              onPlay(game);
             }}
           >
             <svg viewBox="0 0 24 24" aria-hidden>

@@ -18,6 +18,7 @@ import Actions from "./tabs/Actions";
 import Links from "./tabs/Links";
 import Media from "./tabs/Media";
 import Achievements from "./tabs/Achievements";
+import Stores from "./tabs/Stores";
 import Scripts from "./tabs/Scripts";
 import { TABS, useEditDraft, type EditDraft, type TabId } from "./useEditDraft";
 import "./game-edit.css";
@@ -35,6 +36,8 @@ function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, s
     media: <Media id={id} media={draft.edit.media} onError={onError} />,
     links: <Links draft={draft} />,
     install: <Install draft={draft} onError={onError} />,
+    // Vale na hora, como Mídia: o mesmo jogo em várias lojas.
+    stores: <Stores id={id} onError={onError} />,
     actions: <Actions draft={draft} onError={onError} />,
     scripts: <Scripts id={id} draft={draft} onError={onError} />,
     // Só aparece para jogo de emulador/recomp com login no RetroAchievements.

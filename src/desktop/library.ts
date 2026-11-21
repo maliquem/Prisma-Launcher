@@ -252,6 +252,9 @@ export function rulesToFilters(r: Rules): { search: string; filters: Filters } {
 
 const inRange = (x: number | null, [lo, hi]: Range) =>
   x !== null && (lo === null || x >= lo) && (hi === null || x <= hi);
+/** Todas as lojas da entrada (o mesmo jogo juntado conta em cada uma). */
+const sourcesOf = (g: GameSummary) => (g.stores?.length ? g.stores.map((s) => s.source) : [g.source]);
+
 const anyOf = <T,>(want: readonly T[] | undefined, has: readonly T[]) =>
   !want?.length || want.some((x) => has.includes(x));
 
@@ -263,7 +266,7 @@ export function matchRules(g: GameSummary, r: Rules, now: number): boolean {
     if (!gameKeys(g).hay.some((h) => h.includes(q))) return false;
   }
   const gr = r.groups ?? {};
-  if (!anyOf(gr.source?.any, [g.source])) return false;
+  if (!anyOf(gr.source?.any, sourcesOf(g))) return false;
   if (!anyOf(gr.platform?.any, g.platforms)) return false;
   if (!anyOf(gr.genre?.any, g.genres)) return false;
   if (!anyOf(gr.collection?.any, g.collections)) return false;
@@ -338,7 +341,7 @@ export function filterCounts(games: readonly GameSummary[]): FilterCounts {
       c.hidden += 1;
       continue;
     }
-    c.sources[g.source] += 1;
+    for (const src of sourcesOf(g)) c.sources[src] += 1;
     for (const p of g.platforms) c.platforms[p] = (c.platforms[p] ?? 0) + 1;
     if (g.installed) c.installed += 1;
     if (g.favorite) c.favorites += 1;

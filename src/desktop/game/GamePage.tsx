@@ -55,11 +55,13 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
   const installed = detail?.installed ?? false;
   const busy = useLaunching(id);
 
-  /** Um lançamento por vez (a guarda fica em `useLaunch`): vale para o botão e para o Enter. */
+  /**
+   * Um lançamento por vez (a guarda fica em `useLaunch`): vale para os botões Jogar e Instalar e
+   * para o Enter. A loja (abrir ou instalar) vem das lojas da entrada.
+   */
   const play = useCallback((action?: ActionRef) => {
-    if (!installed) return;
-    void launch(id, action);
-  }, [id, installed, launch]);
+    if (detail) void launch(detail, action);
+  }, [detail, launch]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -73,7 +75,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
         e.preventDefault();
         // Segurar Enter não lança de novo.
         if (e.repeat) return;
-        play();
+        if (installed) play();
       } else if ((e.key === "Escape" || e.key === "Backspace") && onBack) {
         e.preventDefault();
         onBack();
@@ -81,7 +83,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [play, onBack]);
+  }, [play, installed, onBack]);
 
   // Aberta da Grade: leva o foco para a página, para o teclado seguir valendo.
   const hasBack = useRef(false);

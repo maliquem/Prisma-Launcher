@@ -169,6 +169,12 @@ If the game's cover does not have enough colors for the palette, the page shows 
 
 If the game has wrong metadata, use **CHOOSE METADATA**. The list shows the candidates with the question **Which one is the game?** Your choice applies to the game's text and images.
 
+### The same game in several stores
+
+A game you own in more than one store (Steam, Epic, GOG or Xbox) shows up only once in the library, search, collections and counts. Its time and sessions add up those of every store, and the page lists all the stores in the game's line and in **Source**. The launcher joins games with the same PCGamingWiki page or the same name on its own; remasters, editions and demos have a different name and stay apart.
+
+When you click **PLAY**, the launcher asks **Play from which store?** if the game is installed in more than one. Installed in only one, it opens there directly. In none, the button becomes **INSTALL** and asks **Install from which store?**. **Esc** or **Cancel** gives up. To stop asking, pick a default store in **Edit game > Stores**.
+
 ### Improvements and issues
 
 For PC games (Steam, GOG, Epic, Xbox, and the ones you added), the **IMPROVEMENTS AND ISSUES** section looks up what [PCGamingWiki](https://www.pcgamingwiki.com) knows about the game. Emulators and recomps do not have it.
@@ -183,7 +189,7 @@ Data from PCGamingWiki, CC BY-NC-SA 3.0 license.
 
 ## Edit game
 
-Click **Edit** on the game page. The screen has the tabs **General**, **Advanced**, **Media**, **Links**, **Installation**, **Actions**, and **Scripts**. Emulator games and recomps also have the **Achievements** tab. A tab with an error shows **This tab has an error**. If you leave with unsaved changes, the launcher asks **Discard changes?** with the options **Keep editing** and **Discard**.
+Click **Edit** on the game page. The screen has the tabs **General**, **Advanced**, **Media**, **Links**, **Installation**, **Stores**, **Actions**, and **Scripts**. Emulator games and recomps also have the **Achievements** tab. A tab with an error shows **This tab has an error**. If you leave with unsaved changes, the launcher asks **Discard changes?** with the options **Keep editing** and **Discard**.
 
 What you change here only applies to this game.
 
@@ -217,6 +223,16 @@ Add links for the game, such as the store page or a manual. Each link has a name
 - **Install folder**: **CHOOSE** sets the folder where the game is.
 - **Installed**: without **Override**, the library's value is used. With **Override**, you set manually whether the game is installed.
 - **Size**: **CALCULATE** measures the size of the install folder. It can take a while for large games.
+
+### Stores
+
+Changes on this tab apply right away, without saving.
+
+- **Stores for this game**: the stores the game is in, with **Installed** or **Not installed**. Uncheck a store so **PLAY** does not use it. The last enabled store can't be turned off. **Separate** takes the store out of the entry, and it becomes a game of its own again, which the launcher does not join back on its own.
+- **Default store for Play**: **Ask** or one of the enabled stores. With a default store, **PLAY** opens it directly.
+- **Join with another game**: search for the same game from another store by name and click **Join**. Use it for games the launcher did not join on its own.
+
+Nothing is lost when joining or separating: each store keeps its own time, sessions, notes, achievements, collections and edits.
 
 ### Actions
 
@@ -367,6 +383,8 @@ The launcher has a full-screen mode, made for use with a controller in the livin
 - **Captures**: the games' captures.
 
 When you open a game, you see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open. At the end are the **HDR** and **Shaders** sections, the same as in the Prisma bar in the window, with **Adjust in Prisma**.
+
+For a game that is in more than one store, **Play** opens a drawer with the stores: **A** picks and **B** goes back without opening. The **Edit game** screen has a **Stores** section to turn a store off and pick the default; separating and joining are in the window's **Edit game**.
 
 ### Controls
 

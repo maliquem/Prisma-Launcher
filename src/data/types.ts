@@ -29,6 +29,19 @@ export interface Game {
   /** Ordenadas por nome. */
   tags: string[];
   collections: number[];
+  /** Lojas da entrada (a principal primeiro); opcional só para os dados de teste. */
+  stores?: StoreRef[];
+  /** A loja que o Jogar abre sem perguntar. */
+  storeDefault?: number | null;
+}
+
+/** Uma loja (linha) do mesmo jogo juntada numa entrada. */
+export interface StoreRef {
+  id: number;
+  source: SourceId;
+  installed: boolean;
+  /** Desligada em Editar › Lojas: o Jogar não oferece. */
+  off: boolean;
 }
 
 /** Item de `list_games`: o jogo mais as miniaturas da lista. */

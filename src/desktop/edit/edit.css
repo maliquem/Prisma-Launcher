@@ -239,3 +239,14 @@
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* Escolha da loja ao jogar: uma linha por loja, o texto alinhado à esquerda. */
+.store-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.store-pick .btn {
+  justify-content: flex-start;
+}

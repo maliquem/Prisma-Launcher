@@ -194,7 +194,7 @@ export default function GridView() {
         e.preventDefault();
         // Segurar a tecla não lança nem abre de novo.
         if (e.repeat) return;
-        if (e.ctrlKey || e.metaKey) void launch(g.id);
+        if (e.ctrlKey || e.metaKey) void launch(g);
         else openPage(g.id);
         return;
       }

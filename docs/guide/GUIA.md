@@ -169,6 +169,12 @@ Se a capa do jogo não tiver cores suficientes para a paleta, a página mostra *
 
 Se o jogo tiver metadados errados, use **ESCOLHER METADADOS**. A lista mostra os candidatos com o pedido **Qual destes é o jogo?**. A escolha vale para o texto e para as imagens do jogo.
 
+### O mesmo jogo em várias lojas
+
+Um jogo que você tem em mais de uma loja (Steam, Epic, GOG ou Xbox) aparece uma vez só na biblioteca, na busca, nas coleções e nas contagens. O tempo e as sessões somam as das lojas, e a página mostra todas as lojas na linha do jogo e em **Fonte**. O launcher junta sozinho os jogos com a mesma página no PCGamingWiki ou com o mesmo nome; remasterizações, edições e demos têm nome diferente e ficam separados.
+
+Ao clicar em **JOGAR**, o launcher pergunta **Jogar em qual loja?** quando o jogo está instalado em mais de uma. Instalado em uma só, abre direto nela. Em nenhuma, o botão vira **INSTALAR** e pergunta **Instalar em qual loja?**. **Esc** ou **Cancelar** desiste. Para não perguntar mais, escolha a loja padrão em **Editar jogo > Lojas**.
+
 ### Melhorias e problemas
 
 Em jogos de PC (Steam, GOG, Epic, Xbox e os que você adicionou), a seção **MELHORIAS E PROBLEMAS** busca no [PCGamingWiki](https://www.pcgamingwiki.com) o que o wiki sabe do jogo. Emuladores e recomps não têm a seção.
@@ -183,7 +189,7 @@ Dados do PCGamingWiki, licença CC BY-NC-SA 3.0.
 
 ## Editar jogo
 
-Clique em **Editar** na página do jogo. A tela tem as abas **Geral**, **Avançado**, **Mídia**, **Links**, **Instalação**, **Ações** e **Scripts**. Jogos de emulador e recomps têm também a aba **Conquistas**. Uma aba com erro mostra **Esta aba tem erro**. Ao sair com alterações não salvas, o launcher pergunta **Descartar alterações?**, com as opções **Continuar editando** e **Descartar**.
+Clique em **Editar** na página do jogo. A tela tem as abas **Geral**, **Avançado**, **Mídia**, **Links**, **Instalação**, **Lojas**, **Ações** e **Scripts**. Jogos de emulador e recomps têm também a aba **Conquistas**. Uma aba com erro mostra **Esta aba tem erro**. Ao sair com alterações não salvas, o launcher pergunta **Descartar alterações?**, com as opções **Continuar editando** e **Descartar**.
 
 O que você muda aqui vale só para este jogo.
 
@@ -217,6 +223,16 @@ Adicione links do jogo, como a página da loja ou um manual. Cada link tem um no
 - **Pasta de instalação**: **ESCOLHER** informa a pasta onde o jogo está.
 - **Instalado**: sem **Substituir**, vale o que a biblioteca informa. Com **Substituir**, você define manualmente se o jogo está instalado.
 - **Tamanho**: **CALCULAR** mede o tamanho da pasta de instalação. Pode demorar em jogos grandes.
+
+### Lojas
+
+As mudanças desta aba valem na hora, sem salvar.
+
+- **Lojas deste jogo**: as lojas em que o jogo está, com **Instalado** ou **Não instalado**. Desmarque uma loja para o **JOGAR** não usá-la. A última loja ligada não desliga. **Separar** tira a loja da entrada, e ela volta a ser um jogo à parte, que o launcher não junta de novo sozinho.
+- **Loja padrão do Jogar**: **Perguntar** ou uma das lojas ligadas. Com uma loja padrão, o **JOGAR** abre direto nela.
+- **Juntar com outro jogo**: busque o mesmo jogo de outra loja pelo nome e clique em **Juntar**. Use para os jogos que o launcher não juntou sozinho.
+
+Nada se perde ao juntar ou separar: cada loja guarda o próprio tempo, sessões, notas, conquistas, coleções e edições.
 
 ### Ações
 
@@ -367,6 +383,8 @@ O launcher tem um modo de tela cheia, pensado para usar com controle, na sala ou
 - **Capturas**: as capturas do jogo.
 
 Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto. No fim delas ficam as seções **HDR** e **Shaders**, as mesmas da barra do Prisma na janela, com **Ajustar no Prisma**.
+
+Num jogo que está em mais de uma loja, **Jogar** abre uma gaveta com as lojas: **A** escolhe e **B** volta sem abrir. A tela **Editar jogo** tem a seção **Lojas**, para desligar uma loja e escolher a padrão; separar e juntar ficam no **Editar jogo** da janela.
 
 ### Controles
 

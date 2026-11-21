@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { openExternal } from "../../data/api";
 import { useT } from "../../data/i18n";
+import { storeNames } from "../grid/storeChoice";
 import type { GameDetail, GameEdit, MetadataState, TermField } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
 import { eff } from "../edit/game/useEditDraft";
@@ -71,7 +72,7 @@ export default function DataBlock({ game, edit }: { game: GameDetail; edit?: Gam
   }
   const size = edit?.install.installSize;
   if (size != null) add("size", t("data.size"), <span className="mono">{formatBytes(size)}</span>);
-  add("src", t("data.source"), <span className="mono">{t(`source.${game.source}`)}</span>);
+  add("src", t("data.source"), <span className="mono">{storeNames(game, t)}</span>);
   add(
     "meta",
     t("data.metadata"),

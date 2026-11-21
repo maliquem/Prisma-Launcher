@@ -5,6 +5,7 @@ import { useT } from "../data/i18n";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
 import { modalOpen } from "../ui/focusTrap";
 import { ToastProvider, useToast } from "../ui/Toast";
+import DesktopStoreChoice from "./game/StorePickDialog";
 import ViewSwap from "../ui/ViewSwap";
 import { useCloseRequested } from "../data/window";
 import { socialOpenFriends } from "../data/social/api";
@@ -259,7 +260,9 @@ export default function Shell({
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
         >
-          <ShellInner page={page} onPage={setPage} />
+          <DesktopStoreChoice>
+            <ShellInner page={page} onPage={setPage} />
+          </DesktopStoreChoice>
           <PushToTalk />
           <Dialogs state={dialogs} setState={setDialogs} />
           <UpdateWatcher />
