@@ -2325,6 +2325,34 @@ impl Core {
         Ok(Some(out))
     }
 
+    /// Se o emulador que abre o jogo conta as conquistas do RA como hardcore (lido da config dele).
+    /// `None`: jogo que não abre por emulador, emulador sem leitor ou config não achada.
+    pub fn ra_mode(&self, id: i64) -> Result<Option<emulators::cheevos::RaMode>, CoreError> {
+        let game = self.game(id)?;
+        // O mesmo caminho do `launch_game`: a ação de Jogar padrão pode abrir a ROM por outro perfil.
+        let default_action = self.play_actions(id)?.into_iter().find(|p| p.is_default).map(|p| p.action);
+        let spec = match default_action {
+            Some(edit::ActionRef::Id(aid)) => self
+                .db
+                .with(|c| library::Actions::list(c, id))?
+                .into_iter()
+                .find(|a| a.id == Some(aid))
+                .map_or(game.launch.clone(), |a| action_launch(&game, &a).0),
+            _ => game.launch.clone(),
+        };
+        let sources::LaunchSpec::Emulator { profile, platform, .. } = spec else { return Ok(None) };
+        let emus: Vec<_> =
+            emulators::Emulators::list(&self.db)?.into_iter().filter(|e| !e.exe.trim().is_empty()).collect();
+        let default = emulators::default_profile(&self.db, &platform)?;
+        let Some((emu, _)) = emulators::pick(&emus, profile, default, &platform) else { return Ok(None) };
+        #[cfg(windows)]
+        let documents = sys::thumbs::documents_folder();
+        #[cfg(not(windows))]
+        let documents = None;
+        let dirs = emulators::cheevos::Dirs { documents, app_data: std::env::var_os("APPDATA").map(PathBuf::from) };
+        Ok(emulators::cheevos::ra_mode(emu, &dirs))
+    }
+
     /// O exe do emulador para a ROM, com o rastreio pela pasta dele.
     fn emulator_command(
         &self,

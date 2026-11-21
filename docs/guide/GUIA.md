@@ -251,6 +251,8 @@ O RetroAchievements vale para os jogos de emulador (ROM ou disco) e para os reco
 
 Na página do jogo, sob o título **CONQUISTAS**, uma linha diz como o jogo foi achado (pelo título, pelo arquivo, escolhido por você). O progresso é buscado de novo ao fechar o jogo e ao abrir a página, se a última busca tiver mais de 10 minutos; o botão de atualizar continua valendo. Se o jogo existe no site mas ainda não tem conquistas, a página avisa e mantém **Trocar jogo**. Jogos de Neo Geo são procurados na lista de Arcade do site.
 
+Para jogo de emulador com conjunto no RetroAchievements, logo abaixo há um selo que diz como as conquistas vão valer: **Hardcore** (o modo hardcore está ligado no emulador), **Softcore** (está desligado) ou **Conquistas desligadas no emulador**, cada um com uma linha que explica. O launcher só lê a configuração do emulador (RetroArch, DuckStation e PCSX2, na pasta do exe no modo portátil ou na pasta padrão); em outro emulador, sem achar o arquivo, ou em jogo que não abre por emulador, o selo não aparece. O mesmo selo aparece na tela de Conquistas da janela e na tela cheia. Ele mostra a configuração de agora: se você mudar no emulador, ele se ajusta ao reabrir a página.
+
 Se houver mais de um jogo com o mesmo nome, ou nenhum, a página mostra **Escolher jogo no RetroAchievements**. **Trocar jogo** corrige um jogo errado. O mesmo está na aba **Conquistas** de **Editar jogo**: **Automático**, **Sem conquistas** ou **Escolher outro**. A escolha vale na hora, sem salvar; sem conexão, as conquistas antigas ficam e um aviso pede para tentar de novo. Um recomp pode indicar o número do jogo no `recomp.json`, com a chave `"retroachievements": 1234`.
 
 A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:

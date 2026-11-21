@@ -2518,6 +2518,34 @@ fn rom_folder_imports_and_plays_through_the_default_profile() {
 }
 
 #[test]
+fn ra_mode_reads_the_config_of_the_emulator_that_opens_the_game() {
+    use crate::emulators::{presets, Emulators, RomFolder, RomFolders, ScanMode};
+    use crate::emulators::cheevos::RaMode;
+    let f = fixture();
+    let roms = f.dir.path().join("roms");
+    std::fs::create_dir_all(roms.join("snes")).unwrap();
+    std::fs::write(roms.join("snes").join("Chrono Trigger (USA).sfc"), b"").unwrap();
+    let ra_dir = f.dir.path().join("RetroArch");
+    std::fs::create_dir_all(ra_dir.join("cores")).unwrap();
+    std::fs::write(ra_dir.join("cores").join("snes9x_libretro.dll"), b"").unwrap();
+    let ra = presets::build(presets::RETROARCH, &ra_dir.join("retroarch.exe")).unwrap();
+    Emulators::save(&f.core.db, &ra).unwrap();
+    let folder = RomFolder { id: None, path: roms.to_string_lossy().into_owned(), platform: None, profile_id: None, scan: ScanMode::Manual, last_scan: None };
+    let fid = RomFolders::save(&f.core.db, &folder).unwrap();
+    f.core.scan_roms(Some(vec![fid])).unwrap();
+    let id = Games::by_source(&f.core.db, SourceId::Emulator).unwrap()[0].id;
+
+    // O retroarch.cfg ao lado do exe vale antes das pastas do usuário.
+    std::fs::write(ra_dir.join("retroarch.cfg"), "cheevos_enable = \"true\"
+cheevos_hardcore_mode_enable = \"false\"
+").unwrap();
+    assert_eq!(f.core.ra_mode(id).unwrap(), Some(RaMode::Softcore));
+    // Jogo que não abre por emulador: não sei.
+    let other = add_game(&f, "77", "C:/G/x");
+    assert_eq!(f.core.ra_mode(other).unwrap(), None);
+}
+
+#[test]
 fn emulator_icon_comes_from_the_exe_and_is_kept() {
     let f = fixture();
     let exe = f.dir.path().join("Dolphin.exe");

@@ -10,6 +10,7 @@ import type {
   AchievementsView,
   RaGameView,
   RaMatch,
+  RaMode,
   RaStatus,
   ActionRef,
   ArtCandidate,
@@ -175,6 +176,7 @@ export const refreshAchievements = (id: number | null = null) =>
 
 export const raStatus = () => invoke<RaStatus>("ra_status");
 export const raMatch = (id: number) => invoke<RaMatch>("ra_match", { id });
+export const raMode = (id: number) => invoke<RaMode | null>("ra_mode", { id });
 export const raSearch = (id: number, text: string) =>
   invoke<RaGameView[]>("ra_search", { id, text });
 /** `0` = sem conquistas; `null` = automático. */

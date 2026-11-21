@@ -24,6 +24,7 @@ import { Glyph, type HintAction } from "../ui/Glyph";
 import { GameTitle } from "../ui/GameTitle";
 import { HintBar } from "../ui/HintBar";
 import { ChevronRightIcon } from "../../ui/icons";
+import RaModeNote from "../../ui/RaModeNote";
 
 const FILTER_KEY: Record<AchItemFilter, string> = {
   all: "achievements.all",
@@ -281,6 +282,7 @@ function GameLevel({ g, filter, sort }: { g: AchGame; filter: AchItemFilter; sor
             <i style={{ transform: `scaleX(${g.ratio})` }} />
           </span>
         </div>
+        <RaModeNote id={g.game.id} />
         {sel && <Detail key={sel.apiName} a={sel} now={now} revealed={shown.has(sel.apiName)} />}
       </aside>
       <div className="tv-aright">

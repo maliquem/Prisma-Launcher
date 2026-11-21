@@ -134,6 +134,9 @@ export interface RaMatch {
   candidates: RaGameView[];
 }
 
+/** Como o emulador do jogo conta as conquistas do RA (lido da config dele); nulo: não sei. */
+export type RaMode = "hardcore" | "softcore" | "off";
+
 /** Resultado do teste do login. */
 export interface RaStatus {
   user: string;
