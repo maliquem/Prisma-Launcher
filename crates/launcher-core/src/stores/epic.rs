@@ -125,6 +125,10 @@ impl EpicLibrary {
             }
             Err(e) => return Err(e.into()),
         };
+        // Saiu da conta enquanto a renovação rodava: não regrava a sessão que a pessoa acabou de apagar.
+        if self.saved().is_none() {
+            return Err(StoreError::NotConnected);
+        }
         self.save(&Saved {
             refresh_token: token.refresh_token.clone(),
             account_id: token.account_id.clone(),

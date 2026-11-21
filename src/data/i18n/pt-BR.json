@@ -1194,7 +1194,7 @@
   "page.installing": "Abrindo a {store}…",
   "error.not_connected": "Entre na loja em Configurações → Integrações → Lojas.",
   "error.session_expired": "A sessão da loja venceu. Entre de novo em Configurações → Integrações → Lojas.",
-  "error.login_failed": "Não deu para entrar na loja. Tente de novo.",
+  "error.login_failed": "A loja recusou o acesso. Entre de novo ou, na Steam, confira a chave em Chaves de API.",
   "error.private_profile": "O perfil de jogos da Steam está privado. Deixe-o público para listar os jogos comprados.",
   "error.rate_limited": "A loja pediu para esperar um pouco. Tente de novo mais tarde.",
   "error.network": "Sem conexão com a loja.",

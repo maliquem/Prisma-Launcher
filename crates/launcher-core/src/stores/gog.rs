@@ -140,6 +140,10 @@ impl GogLibrary {
             }
             Err(e) => return Err(e.into()),
         };
+        // Saiu da conta enquanto a renovação rodava: não regrava a sessão que a pessoa acabou de apagar.
+        if self.saved().is_none() {
+            return Err(StoreError::NotConnected);
+        }
         let user_id = id_text(&token.user_id);
         self.save(&Saved { refresh_token: token.refresh_token, user_id: user_id.clone(), name: saved.name })?;
         let a = Access { token: token.access_token, user_id, expires_at: self.clock.now() + token.expires_in };

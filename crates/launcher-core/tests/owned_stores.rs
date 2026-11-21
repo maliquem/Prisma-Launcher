@@ -531,6 +531,15 @@ async fn steam_private_profile_is_reported_but_an_empty_library_is_not() {
 }
 
 #[tokio::test]
+async fn steam_refused_key_is_login_failed_not_network() {
+    let server = MockServer::start().await;
+    let root = steam_root();
+    let s = steam(Some(&root), &server, true);
+    Mock::given(method("GET")).respond_with(ResponseTemplate::new(403)).mount(&server).await;
+    assert_eq!(s.owned(&HashSet::new()).await.unwrap_err(), StoreError::LoginFailed);
+}
+
+#[tokio::test]
 async fn steam_needs_key_and_active_account() {
     let server = MockServer::start().await;
     let root = steam_root();

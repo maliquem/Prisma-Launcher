@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 
 use super::{Owned, OwnedGame, Store, StoreError, StoreStatus};
-use crate::metadata::Http;
+use crate::metadata::{Http, ProviderError};
 use crate::sources::SourceId;
 use crate::sources::steam::{STEAMID64_BASE, active_account, steam_accounts};
 use crate::sys::credentials::{Credentials, KEY_STEAM_WEB_API};
@@ -84,7 +84,11 @@ impl Store for SteamOwned {
             "{}/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={steamid}&include_appinfo=1&include_played_free_games=1&format=json",
             self.api_base
         );
-        let reply: Reply = self.http.get_json(&url, &[]).await?;
+        // Chave recusada: a Steam responde 401/403 (não é falta de rede).
+        let reply: Reply = self.http.get_json(&url, &[]).await.map_err(|e| match e {
+            ProviderError::Http(401 | 403) => StoreError::LoginFailed,
+            other => other.into(),
+        })?;
         // Perfil de jogos privado: a resposta vem vazia, sem `game_count`; conta sem jogos traz `game_count: 0`.
         let inner = reply.response.ok_or(StoreError::PrivateProfile)?;
         if inner.game_count.is_none() && inner.games.is_none() {

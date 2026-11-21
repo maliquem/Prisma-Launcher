@@ -1194,7 +1194,7 @@
   "page.installing": "Opening {store}…",
   "error.not_connected": "Sign in to the store under Settings → Integrations → Stores.",
   "error.session_expired": "The store session expired. Sign in again under Settings → Integrations → Stores.",
-  "error.login_failed": "Couldn't sign in to the store. Try again.",
+  "error.login_failed": "The store refused access. Sign in again or, for Steam, check the key under API keys.",
   "error.private_profile": "The Steam game list is private. Make it public to list the games you bought.",
   "error.rate_limited": "The store asked to wait a bit. Try again later.",
   "error.network": "No connection to the store.",
