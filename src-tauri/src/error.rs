@@ -33,6 +33,12 @@ impl From<CoreError> for CommandError {
     }
 }
 
+impl From<launcher_core::stores::StoreError> for CommandError {
+    fn from(e: launcher_core::stores::StoreError) -> CommandError {
+        CommandError { code: e.code().to_string(), params: json!({}) }
+    }
+}
+
 /// Texto (português e inglês) da caixa de erro quando o núcleo não consegue abrir.
 pub fn startup_error_text(e: &CoreError) -> String {
     match e {

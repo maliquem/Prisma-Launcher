@@ -463,6 +463,37 @@ pub async fn choose_candidate(
         .await?)
 }
 
+/// Estado das lojas (Steam, Epic, GOG) para as Configurações.
+#[tauri::command]
+pub async fn store_status(state: State<'_, AppState>) -> CmdResult<Vec<launcher_core::stores::StoreStatus>> {
+    Ok(state.core.store_status())
+}
+
+#[tauri::command]
+pub async fn store_logout(state: State<'_, AppState>, store: launcher_core::sources::SourceId) -> CmdResult<()> {
+    state.core.store_logout(store);
+    Ok(())
+}
+
+/// Devolve na hora; a atualização das lojas roda em segundo plano e avisa por `core-event`
+/// (`storesStarted`, `storesFinished`, `storeFailed`, `libraryChanged`).
+#[tauri::command]
+pub async fn refresh_stores(state: State<'_, AppState>) -> CmdResult<()> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn(async move {
+        if core.refresh_stores().await > 0 {
+            core.process_metadata().await;
+        }
+    });
+    Ok(())
+}
+
+/// Abre a página de instalar do jogo no app da loja.
+#[tauri::command]
+pub async fn install_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.install_game(id)?)
+}
+
 #[tauri::command]
 pub async fn set_credential(
     state: State<'_, AppState>,

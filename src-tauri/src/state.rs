@@ -267,6 +267,18 @@ pub fn spawn_refresh(
         drop(guard);
         emit_core_event(&app, CoreEvent::RefreshFinished);
         if imported {
+            // Jogos comprados nas lojas (de 6 em 6 h) antes das conquistas, para os novos entrarem na busca.
+            let stores = core.clone();
+            if tauri::async_runtime::spawn(async move {
+                if stores.refresh_stores_if_due().await > 0 {
+                    stores.process_metadata().await;
+                }
+            })
+            .await
+            .is_err()
+            {
+                tracing::error!("stores task failed");
+            }
             spawn_all_achievements(core, &achievements_refreshing);
         }
     });
