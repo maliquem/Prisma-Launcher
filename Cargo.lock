@@ -1344,7 +1344,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.10",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -5248,7 +5248,7 @@ dependencies = [
 [[package]]
 name = "prisma-link"
 version = "0.1.0"
-source = "git+https://github.com/maliquem/Prisma?tag=v1.11.2#8084fcf7d42d077a0c0186ba57348013f7492838"
+source = "git+https://github.com/maliquem/Prisma?tag=v2.1.0#aa07274b81c3f1a00f84780ecb6aa381554255a8"
 dependencies = [
  "serde",
  "serde_json",
@@ -6701,6 +6701,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
 dependencies = [
  "proc-macro2",
+ "quote",
  "unicode-ident",
 ]
 
