@@ -222,6 +222,13 @@ describe("abas Mídia e Links", () => {
     expect(await screen.findByText("600x900")).not.toHaveAttribute("data-low");
   });
 
+  it("o banner da tela cheia tem o cartão dele, com a resolução esperada", async () => {
+    edit = makeEdit();
+    await openTab("Mídia");
+    const banner = await screen.findByRole("region", { name: "Banner" });
+    expect(banner).toHaveTextContent("Esperada: 460x215 px");
+  });
+
   it("subir troca a ordem no rascunho", async () => {
     edit = makeEdit({ links: twoLinks });
     await openTab("Links");

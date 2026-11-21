@@ -106,6 +106,15 @@ pub enum ArtKind {
 }
 
 impl ArtKind {
+    /// Todos os tipos, na ordem em que a fila tenta completar.
+    pub const ALL: [ArtKind; 5] = [
+        ArtKind::Cover,
+        ArtKind::Background,
+        ArtKind::Logo,
+        ArtKind::Icon,
+        ArtKind::Banner,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             ArtKind::Cover => "cover",

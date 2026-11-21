@@ -662,7 +662,7 @@ fn override_key_known(key: &str) -> bool {
             .is_some_and(|f| library::TermField::parse(f).is_some())
         || key
             .strip_prefix("art.hidden.")
-            .is_some_and(|k| ["icon", "cover", "background", "logo"].contains(&k))
+            .is_some_and(|k| ArtKind::parse(k).is_some())
 }
 
 fn name_is_free(all: &[Collection], name: &str, except: Option<i64>) -> Result<(), CoreError> {
@@ -1717,13 +1717,13 @@ impl Core {
         }
 
         let mut art = HashMap::new();
-        for kind in [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon] {
+        for kind in ArtKind::ALL {
             if let Some(m) = MediaStore::best(&self.db, id, kind)? {
                 art.insert(kind, ArtFile { path: m.path, thumb_path: m.thumb_path });
             }
         }
         let user = MediaStore::user_kinds(&self.db, id)?;
-        let hidden = [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon]
+        let hidden = ArtKind::ALL
             .into_iter()
             .filter(|k| ov.contains_key(&format!("art.hidden.{}", k.as_str())))
             .collect();

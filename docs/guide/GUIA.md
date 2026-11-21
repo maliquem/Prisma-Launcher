@@ -201,7 +201,7 @@ O que você muda aqui vale só para este jogo.
 
 ### Mídia
 
-Troque o **Ícone**, a **Capa**, o **Fundo** ou o **Logo** do jogo. Cada imagem pode vir de um **ARQUIVO** do seu PC, de uma **URL** ou de uma **BUSCAR** nas fontes de imagem. **REMOVER** tira a imagem. As imagens trocam na hora, sem precisar de **SALVAR**.
+Troque o **Ícone**, a **Capa**, o **Fundo**, o **Logo** ou o **Banner** do jogo (o banner horizontal aparece nos cartões largos da tela cheia). Cada imagem pode vir de um **ARQUIVO** do seu PC, de uma **URL** ou de uma **BUSCAR** nas fontes de imagem. **REMOVER** tira a imagem. As imagens trocam na hora, sem precisar de **SALVAR**.
 
 **ABRIR PASTA DE METADADOS** abre a pasta onde o launcher guarda as imagens baixadas.
 
@@ -593,7 +593,7 @@ Os scripts globais rodam em todo jogo, antes do script do próprio jogo, quando 
 Os dados ficam em três lugares. Para apagar tudo, feche o launcher antes e apague as pastas abaixo, depois remova as entradas do launcher no Gerenciador de Credenciais do Windows.
 
 - **Biblioteca**: `%APPDATA%\Prisma Launcher\library.db`. Ela guarda os jogos, o tempo jogado, as listas e as coleções.
-- **Imagens e dados de mídia**: `%LOCALAPPDATA%\Prisma Launcher\media`. Ali ficam as capas, os fundos, os ícones e os logos baixados.
+- **Imagens e dados de mídia**: `%LOCALAPPDATA%\Prisma Launcher\media`. Ali ficam as capas, os fundos, os ícones, os logos e os banners baixados.
 - **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. São os registros do launcher. Se algo der errado e você precisar de ajuda, eles mostram o que aconteceu.
 - **Downloads do Prisma**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. Ali fica o instalador do Prisma baixado pela tela de boas-vindas.
 - **Chaves de API**: no Gerenciador de Credenciais do Windows, uma entrada por chave, todas com **Prisma Launcher** no nome.

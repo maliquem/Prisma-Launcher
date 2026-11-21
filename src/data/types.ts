@@ -66,7 +66,7 @@ export type Field =
   | "publisher"
   | "platforms";
 
-export type ArtKind = "cover" | "background" | "logo" | "icon";
+export type ArtKind = "cover" | "background" | "logo" | "icon" | "banner";
 
 export interface ArtFile {
   path: string;

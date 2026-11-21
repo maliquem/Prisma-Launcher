@@ -9,7 +9,7 @@ export const START_FULLSCREEN_KEY = "ui.start_fullscreen";
 export const ANIM_OPEN_KEY = "ui.anim_open";
 /** "false" desliga o hexágono ao entrar e sair da tela cheia: a troca vira corte direto. */
 export const ANIM_TRANSITIONS_KEY = "ui.anim_transitions";
-/** Quanto segurar o botão Guia para abrir e para fechar a tela cheia (o mesmo tempo nos dois). */
+/** Quanto segurar o Guia para abrir e para fechar a tela cheia, e o Esc para fechar (o mesmo tempo em tudo). */
 export const GUIDE_HOLD_MS = 1000;
 
 async function transitionsOn() {

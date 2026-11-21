@@ -149,13 +149,7 @@ impl MetadataProvider for SteamGridDb {
     }
 
     fn art(&self) -> &'static [ArtKind] {
-        &[
-            ArtKind::Cover,
-            ArtKind::Background,
-            ArtKind::Logo,
-            ArtKind::Icon,
-            ArtKind::Banner,
-        ]
+        &ArtKind::ALL
     }
 
     async fn find(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError> {
@@ -198,8 +192,7 @@ impl MetadataProvider for SteamGridDb {
 
     async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
         let id = &c.provider_id;
-        let endpoints = [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon, ArtKind::Banner]
-            .map(|k| (k, self.art_url(k, id)));
+        let endpoints = ArtKind::ALL.map(|k| (k, self.art_url(k, id)));
         let mut art = Vec::new();
         for (kind, url) in endpoints {
             let images: Vec<SgdbImage> = match self.get(&url).await {
