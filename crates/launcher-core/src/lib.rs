@@ -1919,6 +1919,34 @@ impl Core {
         self.queue.process_pending().await
     }
 
+    /// O que a fila de metadados fez, está fazendo e vai fazer.
+    pub fn metadata_queue(&self) -> Result<metadata::QueueSnapshot, CoreError> {
+        Ok(self.queue.snapshot()?)
+    }
+
+    /// Apaga os textos e as artes baixadas dos provedores e volta todos os jogos para a fila.
+    /// Fica o que é do usuário: jogos, tempo, sessões, notas, edições (`game_overrides`,
+    /// termos), arte trocada à mão, a escolha de candidato feita à mão (a fila a reaplica) e as
+    /// preferências de fonte. Devolve quantos jogos voltaram; quem chama roda a fila depois.
+    pub fn clear_metadata(&self) -> Result<usize, CoreError> {
+        // Antes de apagar: o jogo que a fila busca agora não se marca `Done` sem o texto apagado.
+        self.queue.invalidate();
+        MediaStore::clear_downloaded(&self.db, self.queue.media_root())?;
+        MetadataStore::clear_text(&self.db)?;
+        let n = Games::reset_metadata_state(&self.db)?;
+        (self.sink)(CoreEvent::LibraryChanged);
+        Ok(n)
+    }
+
+    /// Volta para a fila os jogos que ficaram sem metadados. Devolve quantos voltaram.
+    pub fn requeue_missing_metadata(&self) -> Result<usize, CoreError> {
+        let n = Games::requeue_without_metadata(&self.db)?;
+        if n > 0 {
+            (self.sink)(CoreEvent::LibraryChanged);
+        }
+        Ok(n)
+    }
+
     /// Completa a arte que falta, perguntando a cada provedor uma vez por jogo e por tipo.
     /// A fila comum não volta em jogo já `Done`, então é por aqui que capa, fundo, logo e
     /// ícone que faltaram aparecem depois — inclusive quando uma chave nova é configurada.

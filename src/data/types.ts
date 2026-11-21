@@ -336,6 +336,24 @@ export interface PrismaSetReply {
   level: number | null;
 }
 
+/** Como terminou a busca de metadados de um jogo na fila. */
+export type QueueResult = "done" | "no_data" | "needs_confirm" | "error";
+
+export interface QueueEntry {
+  gameId: number;
+  name: string;
+  /** Só nos que já foram feitos. */
+  result: QueueResult | null;
+}
+
+/** `metadata_queue`: os últimos feitos (do mais antigo ao mais novo), o atual e os próximos. */
+export interface QueueSnapshot {
+  recent: QueueEntry[];
+  current: QueueEntry | null;
+  upcoming: QueueEntry[];
+  pending: number;
+}
+
 /** Evento `core-event` (serde: tag "type", camelCase). */
 export type CoreEvent =
   | { type: "refreshStarted" }
@@ -346,6 +364,7 @@ export type CoreEvent =
   | { type: "libraryChanged" }
   | { type: "metadataUpdated"; gameId: number }
   | { type: "needsConfirmation"; gameId: number }
+  | { type: "metadataQueueChanged" }
   | { type: "sessionStarted"; gameId: number }
   | { type: "sessionEnded"; gameId: number; seconds: number }
   | { type: "launchTimedOut"; gameId: number }

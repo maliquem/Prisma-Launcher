@@ -1,10 +1,14 @@
 //! Fila de metadados em segundo plano: consulta os provedores, decide sozinha quando o
 //! nome casa com clareza, pede confirmação quando não, e baixa texto e arte.
 
+use std::collections::VecDeque;
 use std::future::Future;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use serde::Serialize;
 
 use super::{
     ArtKind, Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError,
@@ -53,6 +57,92 @@ pub enum QueueError {
     NotFound,
 }
 
+/// A escolha feita à mão em `choose` (`provedor:id`), em `game_overrides`: a fila a reaplica
+/// quando o jogo volta a ser buscado (ex.: depois de "Apagar todos os metadados").
+pub const PICK_KEY: &str = "metadata.pick";
+
+/// Quantos jogos já feitos e quantos próximos o retrato da fila mostra.
+const SNAPSHOT_SIDE: usize = 5;
+
+/// Como terminou a busca de um jogo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueResult {
+    Done,
+    /// Nenhum provedor tinha o jogo.
+    NoData,
+    NeedsConfirm,
+    /// Falhou de um jeito que passa (rede, chave, limite): o jogo segue pendente.
+    Error,
+}
+
+/// Um jogo no retrato da fila; `result` só nos que já foram feitos.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueEntry {
+    pub game_id: i64,
+    pub name: String,
+    pub result: Option<QueueResult>,
+}
+
+/// O que a fila fez e vai fazer: os últimos feitos (do mais antigo ao mais novo), o jogo em
+/// andamento, os próximos e quantos pendentes restam nesta volta.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueSnapshot {
+    pub recent: Vec<QueueEntry>,
+    pub current: Option<QueueEntry>,
+    pub upcoming: Vec<QueueEntry>,
+    pub pending: usize,
+}
+
+#[derive(Default)]
+struct Progress {
+    current: Option<QueueEntry>,
+    recent: VecDeque<QueueEntry>,
+}
+
+/// Uma volta por vez, sem perder pedido: quem chega com a volta rodando só deixa a marca
+/// `again`, e quem roda a vê antes ou logo depois de soltar a trava e roda de novo.
+#[derive(Default)]
+struct SingleFlight {
+    running: AtomicBool,
+    again: AtomicBool,
+}
+
+/// Solta a trava mesmo se a volta der pane.
+struct RunGuard<'a>(&'a AtomicBool);
+
+impl Drop for RunGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+impl SingleFlight {
+    /// Roda `f` até não sobrar pedido; devolve a soma, ou 0 se outra volta já rodava.
+    async fn run<F, Fut>(&self, mut f: F) -> usize
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = usize>,
+    {
+        // A marca vem antes da trava: se a trava estava presa, quem a segura vê a marca.
+        self.again.store(true, Ordering::SeqCst);
+        let mut total = 0;
+        while self.again.load(Ordering::SeqCst) && !self.running.swap(true, Ordering::SeqCst) {
+            let _release = RunGuard(&self.running);
+            while self.again.swap(false, Ordering::SeqCst) {
+                total += f().await;
+            }
+        }
+        total
+    }
+
+    fn is_running(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+}
+
 pub struct MetadataQueue {
     db: Arc<Db>,
     providers: Vec<Arc<dyn MetadataProvider>>,
@@ -60,6 +150,12 @@ pub struct MetadataQueue {
     http: Arc<Http>,
     clock: Arc<dyn Clock>,
     sink: EventSink,
+    progress: Mutex<Progress>,
+    pending_run: SingleFlight,
+    art_run: SingleFlight,
+    /// Sobe a cada "Apagar todos os metadados": o jogo que estava sendo buscado antes não se
+    /// marca `Done` depois (o texto dele pode ter sido apagado no meio) e volta na próxima volta.
+    epoch: AtomicU64,
 }
 
 /// Executa uma chamada de provedor com até 3 tentativas. Espera `retry_after` em
@@ -135,12 +231,85 @@ impl MetadataQueue {
             http,
             clock,
             sink,
+            progress: Mutex::default(),
+            pending_run: SingleFlight::default(),
+            art_run: SingleFlight::default(),
+            epoch: AtomicU64::new(0),
         }
     }
 
+    /// A raiz da pasta de mídia (para apagar só o que está dentro dela).
+    pub fn media_root(&self) -> &Path {
+        self.media.root()
+    }
+
+    /// Os dados foram apagados: o que estava em andamento não pode mais se marcar como feito.
+    pub fn invalidate(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Grava o estado final se o jogo segue `pending` e nada foi apagado desde `epoch`. A época é
+    /// lida dentro da trava do banco, então um apagar nunca cai entre a conferência e a gravação.
+    fn settle(&self, game_id: i64, state: MetadataState, epoch: u64) -> Result<bool, DbError> {
+        Games::set_metadata_state_if_pending(&self.db, game_id, state, || {
+            self.epoch.load(Ordering::SeqCst) == epoch
+        })
+    }
+
+    /// Os jogos já feitos, o atual e os próximos 5 (os pendentes depois do atual, na ordem do laço).
+    pub fn snapshot(&self) -> Result<QueueSnapshot, DbError> {
+        let (current, recent, last) = {
+            let p = self.progress.lock().unwrap_or_else(|e| e.into_inner());
+            let last = p.recent.back().map_or(0, |e| e.game_id);
+            (p.current.clone(), p.recent.iter().cloned().collect(), last)
+        };
+        // Rodando, os próximos vêm depois do atual (ou do último feito); parada, a próxima volta
+        // começa do primeiro pendente.
+        let after = match &current {
+            Some(c) => c.game_id,
+            None if self.pending_run.is_running() => last,
+            None => 0,
+        };
+        let (next, pending) = Games::pending_after(&self.db, after, SNAPSHOT_SIDE)?;
+        let upcoming = next
+            .into_iter()
+            .map(|(game_id, name)| QueueEntry { game_id, name, result: None })
+            .collect();
+        Ok(QueueSnapshot { recent, current, upcoming, pending })
+    }
+
+    fn begin(&self, game: &Game) {
+        let entry = QueueEntry { game_id: game.id, name: game.name.clone(), result: None };
+        self.progress.lock().unwrap_or_else(|e| e.into_inner()).current = Some(entry);
+        (self.sink)(CoreEvent::MetadataQueueChanged);
+    }
+
+    fn finish(&self, game: &Game, result: QueueResult) {
+        {
+            let mut p = self.progress.lock().unwrap_or_else(|e| e.into_inner());
+            if p.current.as_ref().is_some_and(|c| c.game_id == game.id) {
+                p.current = None;
+            }
+            if p.recent.len() == SNAPSHOT_SIDE {
+                p.recent.pop_front();
+            }
+            p.recent.push_back(QueueEntry {
+                game_id: game.id,
+                name: game.name.clone(),
+                result: Some(result),
+            });
+        }
+        (self.sink)(CoreEvent::MetadataQueueChanged);
+    }
+
     /// Processa os jogos `Pending`, um de cada vez. Devolve quantos receberam
-    /// metadados (estado `Done`).
+    /// metadados (estado `Done`). Com a fila já rodando, só pede uma volta a mais no fim dela
+    /// (duas voltas juntas repetiriam as consultas) e devolve 0.
     pub async fn process_pending(&self) -> usize {
+        self.pending_run.run(|| self.run_pending()).await
+    }
+
+    async fn run_pending(&self) -> usize {
         let games = match Games::list(&self.db) {
             Ok(g) => g,
             Err(e) => {
@@ -153,7 +322,20 @@ impl MetadataQueue {
             .iter()
             .filter(|g| g.metadata_state == MetadataState::Pending)
         {
-            match self.process_game(game).await {
+            self.begin(game);
+            let outcome = self.process_game(game).await;
+            // O estado que ficou no banco diz o resultado; `Pending` é falha que passa.
+            let result = match (&outcome, Games::get(&self.db, game.id)) {
+                (Ok(_), Ok(Some(g))) => match g.metadata_state {
+                    MetadataState::Done => QueueResult::Done,
+                    MetadataState::None => QueueResult::NoData,
+                    MetadataState::NeedsConfirm => QueueResult::NeedsConfirm,
+                    MetadataState::Pending => QueueResult::Error,
+                },
+                _ => QueueResult::Error,
+            };
+            self.finish(game, result);
+            match outcome {
                 Ok(true) => updated += 1,
                 Ok(false) => {}
                 Err(e) => tracing::warn!("metadata queue: game {} failed: {e}", game.id),
@@ -167,6 +349,10 @@ impl MetadataQueue {
     /// entrado; senão `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
     /// algum pediu confirmação; senão `Pending` se faltou chave; senão `None`.
     async fn process_game(&self, game: &Game) -> Result<bool, DbError> {
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        if let Some(done) = self.reapply_pick(game, epoch).await? {
+            return Ok(done);
+        }
         let searched = crate::platform::search_game(game);
         let game = &*searched;
         let orders = SourceOrders::load(&self.db)?;
@@ -242,7 +428,7 @@ impl MetadataQueue {
         };
         // Só grava se o jogo ainda estiver pendente: uma escolha do usuário feita
         // enquanto a fila consultava os provedores prevalece.
-        if !Games::set_metadata_state_if_pending(&self.db, game.id, state)? {
+        if !self.settle(game.id, state, epoch)? {
             return Ok(false);
         }
         match state {
@@ -253,6 +439,43 @@ impl MetadataQueue {
             _ => {}
         }
         Ok(applied)
+    }
+
+    /// A escolha feita à mão (`PICK_KEY`) vale mais que a busca: reaplica o mesmo candidato.
+    /// `None`: sem escolha, ou o provedor dela não existe mais ou recusou o id, e a busca segue.
+    /// `Some(false)`: falha que passa (o jogo segue pendente).
+    async fn reapply_pick(&self, game: &Game, epoch: u64) -> Result<Option<bool>, DbError> {
+        let game_id = game.id;
+        let Some(pick) = Games::overrides(&self.db, game_id)?.remove(PICK_KEY) else {
+            return Ok(None);
+        };
+        let Some((provider, id)) = pick.split_once(':') else {
+            return Ok(None);
+        };
+        let Some(p) = self.providers.iter().find(|p| p.name() == provider) else {
+            return Ok(None);
+        };
+        let cand = Candidate {
+            provider: p.name(),
+            provider_id: id.to_string(),
+            name: game.name.clone(),
+            year: None,
+            cover_url: None,
+            confidence: 1.0,
+        };
+        match self.apply(game_id, p.as_ref(), &cand, None).await {
+            Ok(_) => {
+                if self.settle(game_id, MetadataState::Done, epoch)? {
+                    (self.sink)(CoreEvent::MetadataUpdated { game_id });
+                }
+                Ok(Some(true))
+            }
+            Err(QueueError::Provider(e)) if is_transient(&e) => Ok(Some(false)),
+            Err(e) => {
+                tracing::warn!("metadata: escolha {pick} do jogo {game_id} falhou: {e}");
+                Ok(None)
+            }
+        }
     }
 
     /// Busca o conteúdo do candidato e grava texto e arte. Falha de arte não é fatal.
@@ -350,6 +573,11 @@ impl MetadataQueue {
     /// arte local (Steam, Xbox) que ainda não está no disco também não marca: a Steam só baixa
     /// o `librarycache` quando o jogo aparece na biblioteca dela. Devolve quantas artes entraram.
     pub async fn backfill_art(&self) -> usize {
+        // Duas buscas juntas perguntariam o mesmo provedor duas vezes pela mesma arte.
+        self.art_run.run(|| self.backfill_art_once()).await
+    }
+
+    async fn backfill_art_once(&self) -> usize {
         let (games, stored, asked, orders) = match (
             Games::list(&self.db),
             ArtAttempts::already_stored(&self.db),
@@ -533,6 +761,7 @@ impl MetadataQueue {
             confidence: 1.0,
         });
         self.apply(game_id, p.as_ref(), &cand, None).await?;
+        Games::set_override(&self.db, game_id, PICK_KEY, Some(&format!("{provider}:{provider_id}")))?;
         Games::set_metadata_state(&self.db, game_id, MetadataState::Done)?;
         (self.sink)(CoreEvent::MetadataUpdated { game_id });
         Ok(())
@@ -691,6 +920,14 @@ mod tests {
         server
     }
 
+    /// Os eventos do núcleo, sem os avisos de andamento da fila (testados à parte).
+    fn events(e: &Env) -> Vec<CoreEvent> {
+        let all = e.events.lock().unwrap().clone();
+        all.into_iter()
+            .filter(|ev| *ev != CoreEvent::MetadataQueueChanged)
+            .collect()
+    }
+
     fn state(e: &Env) -> MetadataState {
         Games::get(&e.db, e.id).unwrap().unwrap().metadata_state
     }
@@ -724,7 +961,7 @@ mod tests {
             "oi"
         );
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
         );
     }
@@ -746,7 +983,7 @@ mod tests {
             vec![Ok(fetched)],
         );
         let e = env(vec![p.clone()]);
-        Games::set_metadata_state_if_pending(&e.db, e.id, MetadataState::Done).unwrap();
+        Games::set_metadata_state_if_pending(&e.db, e.id, MetadataState::Done, || true).unwrap();
         assert_eq!(e.queue.process_pending().await, 0, "a fila ignora done");
 
         assert_eq!(e.queue.backfill_art().await, 1);
@@ -1030,7 +1267,7 @@ mod tests {
         *p.target.lock().unwrap() = Some((e.db.clone(), e.id));
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::Done, "a escolha do usuário fica");
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test]
@@ -1046,7 +1283,7 @@ mod tests {
         assert!(MetadataStore::text(&e.db, e.id).unwrap().is_empty());
         assert!(p.fetched_ids.lock().unwrap().is_empty());
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::NeedsConfirmation { game_id: e.id }]
         );
     }
@@ -1056,7 +1293,7 @@ mod tests {
         let e = env(vec![Fake::new("fake", vec![Ok(vec![])], vec![])]);
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::None);
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test]
@@ -1075,7 +1312,7 @@ mod tests {
             "escolhido"
         );
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
         );
     }
@@ -1149,7 +1386,7 @@ mod tests {
             MetadataState::Pending,
             "tenta de novo na próxima atualização"
         );
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test(start_paused = true)]
@@ -1210,7 +1447,7 @@ mod tests {
         let e = env(vec![p]);
         assert_eq!(e.queue.process_pending().await, 0);
         assert_eq!(state(&e), MetadataState::None);
-        assert!(e.events.lock().unwrap().is_empty());
+        assert!(events(&e).is_empty());
     }
 
     #[tokio::test]
@@ -1269,7 +1506,7 @@ mod tests {
         e.queue.process_pending().await;
         assert_eq!(state(&e), MetadataState::Done);
         assert_eq!(
-            *e.events.lock().unwrap(),
+            events(&e),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
         );
     }
@@ -1361,5 +1598,164 @@ mod tests {
             MetadataState::Done,
             "só capturas contam como aplicado"
         );
+    }
+    /// Põe jogos "J2".."Jn" na biblioteca ao lado do "Halo" que o `env` já criou.
+    fn add_games(e: &Env, n: usize) {
+        let mut all = vec![ImportedGame {
+            source: SourceId::Steam,
+            source_id: "1".into(),
+            name: "Halo".into(),
+            install_dir: "C:/Halo".into(),
+            launch: LaunchSpec::Uri { uri: "steam://run/1".into() },
+        }];
+        for i in 2..=n {
+            all.push(ImportedGame {
+                source: SourceId::Steam,
+                source_id: i.to_string(),
+                name: format!("J{i}"),
+                install_dir: format!("C:/J{i}").into(),
+                launch: LaunchSpec::Uri { uri: format!("steam://run/{i}") },
+            });
+        }
+        Games::reconcile(&e.db, &FakeClock::new(1), SourceId::Steam, &all).unwrap();
+    }
+
+    fn queue_events(e: &Env) -> usize {
+        e.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|ev| **ev == CoreEvent::MetadataQueueChanged)
+            .count()
+    }
+
+    #[tokio::test]
+    async fn snapshot_shows_the_next_five_before_the_run() {
+        let e = env(vec![]);
+        add_games(&e, 8);
+        let s = e.queue.snapshot().unwrap();
+        assert!(s.recent.is_empty() && s.current.is_none());
+        assert_eq!(s.pending, 8);
+        let names: Vec<_> = s.upcoming.iter().map(|u| u.name.as_str()).collect();
+        assert_eq!(names, ["Halo", "J2", "J3", "J4", "J5"]);
+    }
+
+    #[tokio::test]
+    async fn snapshot_follows_the_current_game_and_keeps_the_last_five() {
+        let e = env(vec![]);
+        add_games(&e, 8);
+        let games = Games::list(&e.db).unwrap();
+        e.queue.begin(&games[2]);
+        let s = e.queue.snapshot().unwrap();
+        assert_eq!(s.current.unwrap().name, "J3");
+        assert_eq!(s.upcoming.first().unwrap().name, "J4", "os próximos vêm depois do atual");
+        assert_eq!(s.pending, 5);
+        assert_eq!(queue_events(&e), 1);
+
+        for g in &games[..7] {
+            e.queue.finish(g, QueueResult::Done);
+        }
+        let s = e.queue.snapshot().unwrap();
+        assert!(s.current.is_none());
+        let done: Vec<_> = s.recent.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(done, ["J3", "J4", "J5", "J6", "J7"], "só os 5 mais novos, do antigo ao novo");
+        assert!(s.recent.iter().all(|r| r.result == Some(QueueResult::Done)));
+    }
+
+    #[tokio::test]
+    async fn a_run_records_each_result_and_announces_each_step() {
+        // Halo: sem candidato (sem dados); J2: pedido de confirmação; J3: aplicado.
+        let ambiguous = vec![cand("fake", "1", 0.80), cand("fake", "2", 0.78)];
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![]), Ok(ambiguous), Ok(vec![cand("fake", "3", 1.0)])],
+            vec![Ok(text("oi"))],
+        );
+        let e = env(vec![p]);
+        add_games(&e, 3);
+        assert_eq!(e.queue.process_pending().await, 1);
+        let s = e.queue.snapshot().unwrap();
+        let got: Vec<_> = s.recent.iter().map(|r| (r.name.as_str(), r.result)).collect();
+        assert_eq!(
+            got,
+            [
+                ("Halo", Some(QueueResult::NoData)),
+                ("J2", Some(QueueResult::NeedsConfirm)),
+                ("J3", Some(QueueResult::Done)),
+            ]
+        );
+        assert_eq!(s.pending, 0);
+        assert_eq!(queue_events(&e), 6, "um aviso ao começar e outro ao terminar cada jogo");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failure_that_passes_shows_as_error_and_stays_pending() {
+        let net = || Err(ProviderError::Network("sem rede".into()));
+        let p = Fake::new("fake", vec![net(), net(), net()], vec![]);
+        let e = env(vec![p]);
+        e.queue.process_pending().await;
+        let s = e.queue.snapshot().unwrap();
+        assert_eq!(s.recent[0].result, Some(QueueResult::Error));
+        assert_eq!(s.pending, 1, "segue pendente e volta como próximo");
+        assert_eq!(s.upcoming[0].name, "Halo");
+    }
+
+    /// A escolha feita à mão fica guardada: com o jogo de volta à fila (ex.: "Apagar todos os
+    /// metadados"), o mesmo candidato volta sem nova busca nem pedido de confirmação.
+    #[tokio::test]
+    async fn a_hand_pick_is_reapplied_when_the_game_comes_back() {
+        let p = Fake::new(
+            "fake",
+            vec![Ok(vec![cand("fake", "1", 0.8), cand("fake", "2", 0.78)])],
+            vec![Ok(text("escolhido")), Ok(text("de novo"))],
+        );
+        let e = env(vec![p.clone()]);
+        e.queue.choose(e.id, "fake", "2").await.unwrap();
+        assert_eq!(Games::overrides(&e.db, e.id).unwrap()[PICK_KEY], "fake:2");
+        Games::reset_metadata_state(&e.db).unwrap();
+        MetadataStore::clear_text(&e.db).unwrap();
+
+        assert_eq!(e.queue.process_pending().await, 1);
+        assert_eq!(*p.find_calls.lock().unwrap(), 1, "não busca de novo");
+        assert_eq!(*p.fetched_ids.lock().unwrap(), ["2", "2"]);
+        assert_eq!(state(&e), MetadataState::Done);
+        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "de novo");
+    }
+
+    /// Apagar no meio de uma busca: o jogo em andamento não se marca `Done` (o texto dele pode ter
+    /// sido apagado) e segue pendente para a próxima volta.
+    #[tokio::test]
+    async fn invalidate_blocks_the_final_state_of_a_game_in_flight() {
+        let e = env(vec![]);
+        let epoch = e.queue.epoch.load(Ordering::SeqCst);
+        e.queue.invalidate();
+        assert!(!e.queue.settle(e.id, MetadataState::Done, epoch).unwrap());
+        assert_eq!(state(&e), MetadataState::Pending);
+        assert!(e.queue.settle(e.id, MetadataState::Done, epoch + 1).unwrap());
+    }
+
+    /// Um pedido que chega com a volta rodando não se perde: a volta roda de novo, e quem pediu
+    /// sai na hora.
+    #[tokio::test]
+    async fn a_request_during_a_run_makes_the_run_go_again() {
+        use std::sync::atomic::AtomicUsize;
+        let flight = SingleFlight::default();
+        let calls = AtomicUsize::new(0);
+        let gate = tokio::sync::Notify::new();
+        let first = flight.run(|| async {
+            if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                gate.notified().await;
+            }
+            1
+        });
+        let second = async {
+            tokio::task::yield_now().await;
+            let n = flight.run(|| async { 99 }).await;
+            gate.notify_one();
+            n
+        };
+        let (a, b) = tokio::join!(first, second);
+        assert_eq!((a, b, calls.load(Ordering::SeqCst)), (2, 0, 2));
+        assert!(!flight.is_running());
     }
 }

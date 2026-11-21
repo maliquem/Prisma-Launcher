@@ -26,6 +26,7 @@ describe("handleCoreEvent: invalidações", () => {
     [{ type: "refreshFinished" }, [["games"], ["game"]]],
     [{ type: "metadataUpdated", gameId: 4 }, [["game", 4], ["candidates", 4]]],
     [{ type: "needsConfirmation", gameId: 4 }, [["game", 4], ["candidates", 4]]],
+    [{ type: "metadataQueueChanged" }, [["metadataQueue"]]],
     [{ type: "storesFinished", added: 2 }, [["storeStatus"], ["setting", "stores.last_run"]]],
     [{ type: "storeFailed", store: "epic", code: "session_expired" }, [["storeStatus"]]],
     [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game", 4]]],

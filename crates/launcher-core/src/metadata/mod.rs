@@ -25,7 +25,7 @@ pub use igdb::{DEFAULT_API_URL as IGDB_API_URL, DEFAULT_TOKEN_URL as IGDB_TOKEN_
 pub use matching::{Decision, decide, normalize, score};
 pub use order::{ART_KEY as ORDER_ART_KEY, OrderKind, SourceOrder, SourceOrders, TEXT_KEY as ORDER_TEXT_KEY};
 pub use pcgamingwiki::{DEFAULT_BASE_URL as PCGW_BASE_URL, Found as PcgwFound, PcgwClient, PcgwError, eligible as pcgw_eligible};
-pub use queue::{MetadataQueue, QueueError};
+pub use queue::{MetadataQueue, QueueEntry, QueueError, QueueResult, QueueSnapshot};
 pub use steam_local::SteamLocalArt;
 pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
 pub use store_gog::{DEFAULT_BASE_URL as GOG_BASE_URL, GogStore};
@@ -182,6 +182,12 @@ const EDITABLE_TEXT: [Field; 5] = [
 pub struct MetadataStore;
 
 impl MetadataStore {
+    /// Apaga todo o texto baixado dos provedores (`metadata`). As edições do usuário ficam em
+    /// `game_overrides` e `game_terms`, que não são tocados. Devolve quantas linhas saíram.
+    pub fn clear_text(db: &Db) -> Result<usize, DbError> {
+        db.with(|c| c.execute("DELETE FROM metadata", []))
+    }
+
     pub fn save_text(
         db: &Db,
         game_id: i64,

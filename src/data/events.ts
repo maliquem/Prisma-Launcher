@@ -50,6 +50,9 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       // A busca de metadados rodou de novo: a lista guardada de candidatos ficou velha.
       inv(keys.candidates(e.gameId));
       break;
+    case "metadataQueueChanged":
+      inv(keys.metadataQueue);
+      break;
     case "sessionStarted":
     case "sessionEnded":
       inv(keys.games);

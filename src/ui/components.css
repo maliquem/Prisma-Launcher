@@ -175,6 +175,11 @@
   right: 0;
   transform-origin: top right;
 }
+.popover[data-placement="top-start"] {
+  top: auto;
+  bottom: calc(100% + 8px);
+  transform-origin: bottom left;
+}
 
 .tooltip-anchor {
   position: relative;

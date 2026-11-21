@@ -25,6 +25,7 @@ import type {
   BackloggdStatus,
   HltbTimes,
   LibraryActivity,
+  QueueSnapshot,
   MetadataPreview,
   MetadataSource,
   PlayAction,
@@ -53,6 +54,12 @@ export const getGamePcgw = (id: number) => invoke<PcgwView>("get_game_pcgw", { i
 export const refreshGamePcgw = (id: number, force: boolean) =>
   invoke<boolean>("refresh_game_pcgw", { id, force });
 export const refreshLibrary = () => invoke<void>("refresh_library");
+/** A fila de metadados: os últimos feitos, o atual e os próximos. */
+export const metadataQueue = () => invoke<QueueSnapshot>("metadata_queue");
+/** Apaga textos e artes baixadas e busca de novo; devolve quantos jogos voltaram para a fila. */
+export const clearMetadata = () => invoke<number>("clear_metadata");
+/** Volta para a fila os jogos sem metadados e roda a fila; devolve quantos voltaram. */
+export const requeueMissingMetadata = () => invoke<number>("requeue_missing_metadata");
 export const getLibraryActivity = () =>
   invoke<LibraryActivity>("library_activity");
 export const launchGame = (id: number, action: ActionRef | null = null) =>

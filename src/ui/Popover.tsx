@@ -7,7 +7,7 @@ import "./components.css";
  * Menu suspenso preso a um âncora. Abre com escala 0.97 em DUR.fast e fecha com 0.99 em DUR.quick.
  * Esc, clique fora e foco que sai (Tab) fecham; o foco volta ao âncora no Esc. Num `role="menu"`, o foco
  * entra no item marcado (ou no primeiro) e as setas, Home e End andam pelos itens (guia 1.8.4).
- * O pai do âncora precisa ser `position: relative`.
+ * `top-start` abre para cima (barra de baixo). O pai do âncora precisa ser `position: relative`.
  */
 export default function Popover({
   open,
@@ -20,7 +20,7 @@ export default function Popover({
   onClose: () => void;
   anchorRef: RefObject<HTMLElement | null>;
   children: ReactNode;
-  placement?: "bottom-start" | "bottom-end";
+  placement?: "bottom-start" | "bottom-end" | "top-start";
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
 
