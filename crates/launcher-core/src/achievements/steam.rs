@@ -164,7 +164,7 @@ impl SteamAchievements {
                 }
             }
         }
-        Ok(Some(AchievementSet { defs, unlocked }))
+        Ok(Some(AchievementSet { defs, unlocked, ..Default::default() }))
     }
 
     /// Preenche `rarity` pela API pública. Qualquer falha só deixa a raridade vazia.

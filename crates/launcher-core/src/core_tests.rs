@@ -1001,6 +1001,7 @@ fn ach_set(name: &str, icon: Option<String>) -> AchievementSet {
     AchievementSet {
         defs: vec![ach_def(name, icon)],
         unlocked: vec![(name.into(), 500)],
+        ..Default::default()
     }
 }
 

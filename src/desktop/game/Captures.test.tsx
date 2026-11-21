@@ -39,6 +39,7 @@ function ach(
     iconLockedPath: null,
     rarity: null,
     unlockedAt: null,
+    softcore: false,
     ...p,
   };
 }

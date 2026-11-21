@@ -24,7 +24,7 @@ import AchievementsSection from "./AchievementsSection";
 
 const ach: AchievementView = {
   apiName: "1", name: "A", description: "d", hidden: false,
-  iconPath: null, iconLockedPath: null, rarity: null, unlockedAt: null,
+  iconPath: null, iconLockedPath: null, rarity: null, unlockedAt: null, softcore: false,
 };
 
 function show(id: number) {

@@ -10,6 +10,7 @@ import Button from "../../ui/Button";
 import RaModeNote from "../../ui/RaModeNote";
 import LoadError from "../../ui/LoadError";
 import Segmented from "../../ui/Segmented";
+import SoftcoreMark from "../../ui/SoftcoreMark";
 import { AchievementIcon } from "../game/AchievementParts";
 import {
   ACH_ITEM_FILTERS,
@@ -189,6 +190,7 @@ function Tile({
       </span>
       <span className="achp-tile-meta mono">
         <span>{a.unlockedAt !== null ? formatRelativeDay(a.unlockedAt, now) : t("achievements.lockedOne")}</span>
+        <SoftcoreMark a={a} />
         {a.rarity !== null && (
           <>
             <span className="achp-rb" aria-hidden>

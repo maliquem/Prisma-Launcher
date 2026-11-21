@@ -805,6 +805,7 @@
   "ra.hc.hardcore.hint": "O emulador está em modo hardcore: as conquistas contam no ranking do RetroAchievements, sem save state, trapaça ou retrocesso.",
   "ra.hc.softcore": "Softcore",
   "ra.hc.softcore.hint": "O modo hardcore está desligado no emulador: as conquistas valem como softcore, e você pode usar save state e trapaça.",
+  "ra.hc.earnedSoft.hint": "Conquistada em softcore: não conta no ranking hardcore do RetroAchievements.",
   "ra.hc.off": "Conquistas desligadas no emulador",
   "ra.hc.off.hint": "O emulador não está enviando conquistas ao RetroAchievements. Ligue-as nas opções dele.",
   "ra.choose": "Escolher jogo no RetroAchievements",

@@ -5,14 +5,14 @@ mod kv_bin;
 pub mod retroachievements;
 pub mod steam;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
-use crate::library::{Db, DbError, Game};
+use crate::library::{Db, DbError, Game, Games};
 use crate::metadata::ProviderError;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -33,7 +33,13 @@ pub struct AchievementSet {
     pub defs: Vec<AchievementDef>,
     /// (api_name, unix)
     pub unlocked: Vec<(String, i64)>,
+    /// `api_name`s desbloqueadas só em softcore (RetroAchievements); as demais valem como hardcore.
+    pub softcore: Vec<String>,
 }
+
+/// Chave (em `game_overrides`, por fonte) com as desbloqueadas só em softcore, `api_name` separadas por vírgula.
+/// Fica fora das tabelas de conquistas para não precisar de migração.
+const SOFTCORE_KEY: &str = "ach.softcore.";
 
 #[async_trait]
 pub trait AchievementSource: Send + Sync {
@@ -56,6 +62,8 @@ pub struct AchievementView {
     pub icon_locked_path: Option<PathBuf>,
     pub rarity: Option<f32>,
     pub unlocked_at: Option<i64>,
+    /// Desbloqueada só em softcore (RetroAchievements).
+    pub softcore: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -178,8 +186,26 @@ impl AchievementStore {
                 .collect();
             let new_unlocks: BTreeMap<String, i64> = set.unlocked.iter().cloned().collect();
 
+            let soft_key = format!("{SOFTCORE_KEY}{source}");
+            let old_soft: Option<String> = tx
+                .query_row(
+                    "SELECT value FROM game_overrides WHERE game_id = ?1 AND key = ?2",
+                    params![game_id, soft_key],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let new_soft = (!set.softcore.is_empty()).then(|| {
+                let names: std::collections::BTreeSet<_> = set.softcore.iter().map(String::as_str).collect();
+                names.into_iter().collect::<Vec<_>>().join(",")
+            });
+            let soft_changed = old_soft != new_soft;
+            if soft_changed {
+                Games::set_override_in(&tx, game_id, &soft_key, new_soft.as_deref())?;
+            }
+
             if old_defs == new_defs && old_unlocks == new_unlocks {
-                return Ok(false);
+                tx.commit()?;
+                return Ok(soft_changed);
             }
 
             tx.execute(
@@ -235,12 +261,27 @@ impl AchievementStore {
         })
     }
 
+    /// (fonte, api_name) das desbloqueadas só em softcore do jogo.
+    fn softcore_of(db: &Db, game_id: i64) -> Result<HashSet<(String, String)>, DbError> {
+        let rows: Vec<(String, String)> = db.with(|c| {
+            c.prepare("SELECT key, value FROM game_overrides WHERE game_id = ?1 AND key LIKE 'ach.softcore.%'")?
+                .query_map([game_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })?;
+        Ok(rows
+            .iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(SOFTCORE_KEY)?, v)))
+            .flat_map(|(source, v)| v.split(',').map(move |n| (source.to_string(), n.to_string())))
+            .collect())
+    }
+
     /// Desbloqueadas primeiro (a mais recente no topo), depois as bloqueadas na ordem do esquema.
     pub fn view(db: &Db, game_id: i64) -> Result<AchievementsView, DbError> {
+        let softcore = Self::softcore_of(db, game_id)?;
         let items: Vec<AchievementView> = db.with(|c| {
             c.prepare(
                 "SELECT a.api_name, a.name, a.description, a.hidden, a.icon_path, a.icon_locked_path,
-                        a.rarity, u.unlocked_at
+                        a.rarity, u.unlocked_at, a.source
                  FROM achievements a
                  LEFT JOIN achievement_unlocks u
                    ON u.game_id = a.game_id AND u.source = a.source AND u.api_name = a.api_name
@@ -248,8 +289,11 @@ impl AchievementStore {
                  ORDER BY u.unlocked_at IS NULL, u.unlocked_at DESC, a.ord, a.source, a.api_name",
             )?
             .query_map(params![game_id], |r| {
+                let api_name: String = r.get(0)?;
+                let source: String = r.get(8)?;
                 Ok(AchievementView {
-                    api_name: r.get(0)?,
+                    softcore: softcore.contains(&(source, api_name.clone())),
+                    api_name,
                     name: r.get(1)?,
                     description: r.get(2)?,
                     hidden: r.get::<_, i64>(3)? != 0,
@@ -293,6 +337,8 @@ impl AchievementStore {
                             icon_locked_path: r.get::<_, Option<String>>(6)?.map(PathBuf::from),
                             rarity: r.get::<_, Option<f64>>(7)?.map(|v| v as f32),
                             unlocked_at: r.get(8)?,
+                            // A aba Conquistas só usa o jogo dos destaques; a marca fica para as listas do jogo.
+                            softcore: false,
                         },
                     })
                 })?
@@ -409,6 +455,7 @@ mod tests {
         AchievementSet {
             defs: apis.iter().map(|a| def(a)).collect(),
             unlocked: unlocked.iter().map(|(a, t)| (a.to_string(), *t)).collect(),
+            ..Default::default()
         }
     }
 
@@ -429,6 +476,29 @@ mod tests {
         assert_eq!(v.items[2].unlocked_at, None);
         assert_eq!(v.items[0].rarity, Some(12.5));
         assert_eq!(v.items[0].name, "Nome B");
+    }
+
+    #[test]
+    fn softcore_marks_are_kept_per_source_and_count_as_a_change() {
+        let db = Db::open_in_memory().unwrap();
+        let g = game(&db);
+        let mut s = set(&["A", "B", "C"], &[("A", 1), ("B", 2)]);
+        s.softcore = vec!["B".into()];
+        assert!(AchievementStore::save(&db, g, "retroachievements", &s).unwrap());
+        let soft = |db: &Db| -> Vec<bool> {
+            let v = AchievementStore::view(db, g).unwrap();
+            ["A", "B", "C"].iter().map(|n| v.items.iter().find(|i| i.api_name == *n).unwrap().softcore).collect()
+        };
+        assert_eq!(soft(&db), [false, true, false], "só a B foi em softcore");
+        assert!(!AchievementStore::save(&db, g, "retroachievements", &s).unwrap(), "igual: nada mudou");
+        // Mesma lista de desbloqueios, mas a B virou hardcore: muda só a marca.
+        s.softcore.clear();
+        assert!(AchievementStore::save(&db, g, "retroachievements", &s).unwrap());
+        assert_eq!(soft(&db), [false, false, false]);
+        // Outra fonte do mesmo jogo não herda a marca.
+        s.softcore = vec!["A".into()];
+        AchievementStore::save(&db, g, "steam", &s).unwrap();
+        assert!(!AchievementStore::view(&db, g).unwrap().items.iter().any(|i| i.softcore && i.api_name == "B"));
     }
 
     #[test]

@@ -12,6 +12,7 @@ function a(apiName: string, p: Partial<AchievementView> = {}): AchievementView {
     iconLockedPath: null,
     rarity: null,
     unlockedAt: null,
+    softcore: false,
     ...p,
   };
 }
@@ -42,7 +43,7 @@ describe("achievements", () => {
   });
 
   it("filtra raras e bloqueadas, e só a secreta bloqueada fica escondida", () => {
-    const rare = a("r", { rarity: 3, unlockedAt: 5 });
+    const rare = a("r", { rarity: 3, unlockedAt: 5, softcore: false });
     expect(matchesFilter(rare, "rare")).toBe(true);
     expect(matchesFilter(rare, "locked")).toBe(false);
     expect(isSecret(a("h", { hidden: true }))).toBe(true);

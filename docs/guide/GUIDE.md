@@ -253,6 +253,8 @@ On the game page, under the **ACHIEVEMENTS** title, a line says how the game was
 
 For an emulator game that has a RetroAchievements set, a badge right below says how the achievements will count: **Hardcore** (hardcore mode is on in the emulator), **Softcore** (it is off) or **Achievements off in the emulator**, each with a line that explains it. The launcher only reads the emulator's settings (RetroArch, DuckStation and PCSX2, in the exe folder in portable mode or in the default folder); for another emulator, when the file is not found, or for a game that does not open through an emulator, no badge shows. The same badge appears on the window's Achievements screen and in full screen. It shows the setting as it is now: if you change it in the emulator, it updates when you reopen the page.
 
+Each RetroAchievements achievement you unlocked only in softcore (without hardcore mode) gets a small **Softcore** mark next to its date, in the window and in full screen; the ones earned in hardcore have no mark. The mark comes from the site itself and updates on the next achievements refresh.
+
 If more than one game has the same name, or none does, the page shows **Choose game on RetroAchievements**. **Change game** fixes a wrong match. The same is in the **Achievements** tab of **Edit game**: **Automatic**, **No achievements** or **Choose another**. The choice applies right away, without saving; with no connection, the old achievements stay and a message asks you to try again. A recomp can name the game number in `recomp.json`, with the key `"retroachievements": 1234`.
 
 The **Achievements** tab, in the top bar, gathers the achievements of all games:

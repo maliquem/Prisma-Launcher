@@ -108,6 +108,8 @@ export interface AchievementView {
   /** Porcentagem global (0 a 100). */
   rarity: number | null;
   unlockedAt: number | null;
+  /** Desbloqueada só em softcore (RetroAchievements). */
+  softcore: boolean;
 }
 
 export interface AchievementsView {

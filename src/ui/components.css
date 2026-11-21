@@ -460,3 +460,14 @@
   flex: 1 1 240px;
   color: var(--text-2);
 }
+
+/* Marca "Softcore" numa conquista ganha sem o modo hardcore (RetroAchievements). */
+.ach-soft {
+  margin-inline-start: 0.6em;
+  padding: 0 0.5em;
+  border: 1px solid var(--secondary);
+  border-radius: 999px;
+  font-size: 0.9em;
+  letter-spacing: 0.06em;
+  color: var(--secondary);
+}

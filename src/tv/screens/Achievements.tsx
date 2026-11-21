@@ -17,6 +17,7 @@ import {
 } from "../../desktop/game/achievements";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { AchievementStar } from "../../ui/AchievementStar";
+import SoftcoreMark from "../../ui/SoftcoreMark";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
@@ -359,6 +360,7 @@ function Detail({ a, now, revealed }: { a: AchievementView; now: number; reveale
             {a.unlockedAt !== null
               ? t("tv.ach.unlockedWhen", { when: formatRelativeDay(a.unlockedAt, now) })
               : t("achievements.lockedOne")}
+            <SoftcoreMark a={a} />
           </span>
         </div>
       </div>

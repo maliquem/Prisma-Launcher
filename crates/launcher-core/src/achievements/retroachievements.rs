@@ -614,31 +614,39 @@ impl AchievementSource for RetroAchievements {
         if p.achievements.is_empty() {
             return Ok(None);
         }
-        let mut list: Vec<RaAchievement> = p.achievements.into_values().collect();
-        list.sort_by_key(|a| (a.display_order, a.id));
-        let players = p.num_distinct_players.filter(|n| *n > 0);
-        let mut set = AchievementSet::default();
-        for a in list {
-            let api = a.id.to_string();
-            let when = a.date_earned_hardcore.as_deref().or(a.date_earned.as_deref()).and_then(unix);
-            if let Some(t) = when {
-                set.unlocked.push((api.clone(), t));
-            }
-            set.defs.push(AchievementDef {
-                api_name: api,
-                name: a.title,
-                description: a.description,
-                hidden: false,
-                icon_url: Some(format!("{MEDIA}/Badge/{}.png", a.badge_name)),
-                icon_locked_url: Some(format!("{MEDIA}/Badge/{}_lock.png", a.badge_name)),
-                rarity: match (a.num_awarded, players) {
-                    (Some(n), Some(total)) => Some((n as f32 / total as f32 * 100.0).min(100.0)),
-                    _ => None,
-                },
-            });
-        }
-        Ok(Some(set))
+        Ok(Some(to_set(p)))
     }
+}
+
+/// Conquistas do jogo e as do usuário; `DateEarnedHardcore` ausente com `DateEarned` presente: só softcore.
+fn to_set(p: Progress) -> AchievementSet {
+    let mut list: Vec<RaAchievement> = p.achievements.into_values().collect();
+    list.sort_by_key(|a| (a.display_order, a.id));
+    let players = p.num_distinct_players.filter(|n| *n > 0);
+    let mut set = AchievementSet::default();
+    for a in list {
+        let api = a.id.to_string();
+        let when = a.date_earned_hardcore.as_deref().or(a.date_earned.as_deref()).and_then(unix);
+        if let Some(t) = when {
+            set.unlocked.push((api.clone(), t));
+            if a.date_earned_hardcore.is_none() {
+                set.softcore.push(api.clone());
+            }
+        }
+        set.defs.push(AchievementDef {
+            api_name: api,
+            name: a.title,
+            description: a.description,
+            hidden: false,
+            icon_url: Some(format!("{MEDIA}/Badge/{}.png", a.badge_name)),
+            icon_locked_url: Some(format!("{MEDIA}/Badge/{}_lock.png", a.badge_name)),
+            rarity: match (a.num_awarded, players) {
+                (Some(n), Some(total)) => Some((n as f32 / total as f32 * 100.0).min(100.0)),
+                _ => None,
+            },
+        });
+    }
+    set
 }
 
 #[cfg(test)]
@@ -662,6 +670,22 @@ mod tests {
         let n64 = [0x40, 0x12, 0x37, 0x80, 4, 3, 2, 1];
         assert_eq!(rom_hash("N64", &v64), rom_hash("N64", &z64));
         assert_eq!(rom_hash("N64", &n64), rom_hash("N64", &z64));
+    }
+
+    #[test]
+    fn earned_without_a_hardcore_date_is_softcore_only() {
+        let p: Progress = serde_json::from_str(
+            r#"{"NumDistinctPlayers":100,"Achievements":{
+                "1":{"ID":1,"Title":"A","BadgeName":"1","DisplayOrder":1,"DateEarned":"2024-01-01 00:00:00","DateEarnedHardcore":"2024-01-02 00:00:00"},
+                "2":{"ID":2,"Title":"B","BadgeName":"2","DisplayOrder":2,"DateEarned":"2024-01-03 00:00:00"},
+                "3":{"ID":3,"Title":"C","BadgeName":"3","DisplayOrder":3}}}"#,
+        )
+        .unwrap();
+        let set = to_set(p);
+        assert_eq!(set.defs.len(), 3);
+        assert_eq!(set.unlocked.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["1", "2"]);
+        assert_eq!(set.unlocked[0].1, unix("2024-01-02 00:00:00").unwrap(), "o hardcore vale como data");
+        assert_eq!(set.softcore, ["2"], "só a 2; a 3 nem foi desbloqueada");
     }
 
     #[test]
