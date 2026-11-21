@@ -33,15 +33,36 @@ import { NOTICE_TYPES, useSocialSave } from "../../desktop/settings/SocialSettin
 import { ChevronRightIcon } from "../../ui/icons";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
-export function ActionRow({ label, hint, onPress }: { label: string; hint?: string; onPress(): void }) {
+export function ActionRow({
+  label,
+  hint,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  hint?: string;
+  /** Fica focável para a dica explicar o motivo; o A não faz nada. */
+  disabled?: boolean;
+  onPress(): void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const press = () => {
+    if (!disabled) onPress();
+  };
   useFocusAction(ref, (a) => {
     if (a !== "confirm") return false;
-    onPress();
+    press();
     return true;
   });
   return (
-    <div ref={ref} role="button" className="tv-opt tv-act" data-f onClick={onPress}>
+    <div
+      ref={ref}
+      role="button"
+      aria-disabled={disabled || undefined}
+      className={`tv-opt tv-act${disabled ? " off" : ""}`}
+      data-f
+      onClick={press}
+    >
       <div>
         {label}
         {hint && <small>{hint}</small>}

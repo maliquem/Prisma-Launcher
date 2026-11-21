@@ -175,6 +175,28 @@
 .tv-opt.off {
   opacity: 0.5;
 }
+/* Seção dentro das opções do jogo (HDR, Shaders): rótulo e a etiqueta "ajustado". */
+.tv-opts-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 40px 0 8px;
+}
+/* Linha só de leitura, no mesmo ritmo das de opção, sem foco. */
+.tv-info {
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+  font-size: 22px;
+  color: var(--text-2);
+}
+.tv-info b {
+  font: 500 20px var(--font-sans);
+  color: var(--text);
+}
 .tv-val {
   font: 500 20px var(--font-sans);
   color: var(--text);

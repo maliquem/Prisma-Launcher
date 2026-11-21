@@ -5,9 +5,10 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import { usePrisma, usePrismaOptions } from "../../data/queries";
+import { useGame, usePcgw, usePrisma, usePrismaOptions } from "../../data/queries";
 import type {
   GameOption,
+  GameOptions,
   PrismaSet,
   ReplayResolution,
   ShareMode,
@@ -16,6 +17,7 @@ import {
   BoltIcon,
   ChevronIcon,
   FullscreenIcon,
+  HdrIcon,
   MeterIcon,
   PadIcon,
   ReplayIcon,
@@ -29,7 +31,7 @@ import { useToast } from "../../ui/Toast";
 import InvitePanel, { CopyRow } from "./InvitePanel";
 import "../../ui/fields.css";
 
-type MenuId = "meter" | "pad" | "sound" | "share" | "replay";
+type MenuId = "meter" | "hdr" | "pad" | "sound" | "share" | "replay";
 
 const FPS_MIN = 20;
 const FPS_MAX = 1023;
@@ -95,6 +97,23 @@ function Gate({
       {note && <p className="pmenu-note">{note}</p>}
     </fieldset>
   );
+}
+
+/**
+ * Seção HDR (janela e TV): o que foge do padrão vira a etiqueta "ajustado"; o HDR próprio vem do
+ * PCGamingWiki. Modo, HDR próprio e shaders o prisma-link ainda não lê nem grava: só o Prisma.
+ */
+export function useHdrInfo(gameId: number, g: GameOptions | null) {
+  const prisma = usePrisma().data;
+  // Gravado a cada abertura: o Prisma abriu o jogo com o HDR dele.
+  const byPrisma = useGame(gameId).data?.overrides["hdr.prisma"] === "1";
+  const wiki = usePcgw(gameId).data?.data?.hdr ?? "unknown";
+  return {
+    adjusted: byPrisma || !!g?.hdrOnLaunch || (g != null && g.autoHdr !== null),
+    mode: byPrisma ? "prisma.hdr.modePrisma" : "prisma.inPrisma",
+    wiki: `prisma.hdr.wiki.${wiki}`,
+    canProfile: !!prisma?.connected && prisma.caps.includes("page.game_profile"),
+  };
 }
 
 /** Grava o exe do jogo no Prisma e põe o jogo nas listas dele com o que já valia. */
@@ -208,7 +227,7 @@ export function EnableGame({
 }
 
 /**
- * Barra do Prisma: só conectado. Sete itens na ordem pedida; os cinco primeiros abrem um menu logo
+ * Barra do Prisma: só conectado. Oito itens na ordem pedida; os seis primeiros abrem um menu logo
  * abaixo deles, os dois últimos são chaves. As opções são do jogo da página: o Prisma as guarda
  * pelo exe e as aplica quando ele abre. Com um menu aberto ou um convite esperando, a barra relê o
  * Prisma a cada 1,5 s, e o que mudar lá aparece aqui (a última mudança vale, venha de onde vier).
@@ -231,6 +250,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   const anchors = useRef<Record<MenuId, { current: HTMLButtonElement | null }>>(
     {
       meter: { current: null },
+      hdr: { current: null },
       pad: { current: null },
       sound: { current: null },
       share: { current: null },
@@ -243,6 +263,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   const [inviting, setInviting] = useState(false);
   const [recordWhat, setRecordWhat] = useState<ShareMode>("screen");
   const [recording, setRecording] = useState(false);
+  const hdr = useHdrInfo(gameId, g);
 
   const armed = invite?.state === "armed" || invite?.state === "creating";
   useEffect(() => setWaitingInvite(armed), [armed]);
@@ -394,6 +415,35 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             />
           </Row>
         )}
+      </Gate>
+      <Row label={t("prisma.power")}>
+        <select
+          className="field pmenu-select"
+          aria-label={t("prisma.power")}
+          disabled={!opts?.power}
+          value={opts?.power?.fixed ?? ""}
+          onChange={(e) =>
+            void change({ key: "power_plan", value: e.target.value })
+          }
+        >
+          <option value="">{t("prisma.powerAuto")}</option>
+          {opts?.power?.plans.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </Row>
+    </>
+  );
+
+  const hdrBody = (
+    <>
+      <div className="pmenu-head">
+        <h3 className="pmenu-title mono">{t("prisma.hdr.title")}</h3>
+        {hdr.adjusted && <span className="pmenu-tag mono">{t("prisma.hdr.adjusted")}</span>}
+      </div>
+      <Gate ok={gameOk} note={gameNote}>
         <Switch
           on={!!g?.hdrOnLaunch}
           label={t("prisma.hdrOnLaunch")}
@@ -416,24 +466,30 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           />
         </Row>
       </Gate>
-      <Row label={t("prisma.power")}>
-        <select
-          className="field pmenu-select"
-          aria-label={t("prisma.power")}
-          disabled={!opts?.power}
-          value={opts?.power?.fixed ?? ""}
-          onChange={(e) =>
-            void change({ key: "power_plan", value: e.target.value })
-          }
-        >
-          <option value="">{t("prisma.powerAuto")}</option>
-          {opts?.power?.plans.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+      <Row label={t("prisma.hdr.mode")}>
+        <span className="pmenu-value">{t(hdr.mode)}</span>
       </Row>
+      <Row label={t("prisma.hdr.native")}>
+        <span className="pmenu-value">{t(hdr.wiki)}</span>
+      </Row>
+      <div className="pmenu-head">
+        <h3 className="pmenu-title mono">{t("prisma.shaders.title")}</h3>
+      </div>
+      <Row label={t("prisma.shaders.state")}>
+        <span className="pmenu-value">{t("prisma.inPrisma")}</span>
+      </Row>
+      <p className="pmenu-note">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>
+      <button
+        type="button"
+        className="pmenu-action"
+        disabled={!hdr.canProfile}
+        onClick={() => {
+          setMenu(null);
+          api.prismaOpenPage("game_profile").catch(fail);
+        }}
+      >
+        {t("prisma.hdr.adjust")}
+      </button>
     </>
   );
 
@@ -721,6 +777,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         {t("prisma.bar")} <span className="dot-on">●</span>
       </span>
       {item("meter", <MeterIcon />, t("prisma.meter"), meterBody)}
+      {item("hdr", <HdrIcon />, t("prisma.hdr"), hdrBody)}
       {item("pad", <PadIcon />, t("prisma.pad"), padBody)}
       {item("sound", <SoundIcon />, t("prisma.sound"), soundBody)}
       {item("share", <ShareIcon />, t("prisma.share"), shareBody)}

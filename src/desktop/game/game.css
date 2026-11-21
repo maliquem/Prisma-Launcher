@@ -448,6 +448,39 @@
   text-transform: uppercase;
   color: var(--text-2);
 }
+/* Seção dentro de um menu (HDR, Shaders): título mono e a etiqueta "ajustado" no canto. */
+.pmenu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pmenu-head:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.pmenu-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.pmenu-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.pmenu-value {
+  font-size: 13px;
+  color: var(--text);
+  text-align: right;
+}
 .pmenu-select {
   width: 170px;
   padding: 6px 12px;
@@ -850,8 +883,7 @@
   cursor: pointer;
 }
 .pcgw-empty p,
-.pcgw-none,
-.pcgw-card p {
+.pcgw-none {
   margin: 0 0 10px;
   font-size: 13px;
   color: var(--text-2);
@@ -862,33 +894,11 @@
   font-size: 12px;
   color: var(--text-dim);
 }
-.pcgw-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-  margin-top: 20px;
-}
-.pcgw-card {
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-.pcgw-card-title {
-  margin: 0 0 8px;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: var(--secondary);
-}
 .pcgw-card-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-}
-.pcgw-why {
-  font-size: 12px;
-  color: var(--text-dim);
 }
 
 /* ---- 05 Conquistas e 06 Capturas ---- */
