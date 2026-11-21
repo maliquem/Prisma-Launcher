@@ -29,7 +29,7 @@ import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import Popover from "../../ui/Popover";
 import Segmented from "../../ui/Segmented";
 import { useToast } from "../../ui/Toast";
-import { hdrCaps, hdrModes, nativeParse, nativeValue, presetOptions } from "./hdrShaders";
+import { hdrCaps, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "./hdrShaders";
 import InvitePanel, { CopyRow } from "./InvitePanel";
 import "../../ui/fields.css";
 
@@ -497,11 +497,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             <Segmented<"auto" | "on" | "off">
               label={t("prisma.hdr.native")}
               value={nativeValue(g?.nativeHdr ?? null)}
-              options={[
-                { value: "auto", label: t("prisma.hdr.nativeAuto") },
-                { value: "on", label: t("prisma.hdr.nativeOn") },
-                { value: "off", label: t("prisma.hdr.nativeOff") },
-              ]}
+              options={nativeOptions(t)}
               onChange={(v) => void game({ native_hdr: nativeParse(v) })}
             />
           </Row>

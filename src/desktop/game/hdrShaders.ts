@@ -36,3 +36,10 @@ export function presetOptions(g: Pick<GameOptions, "shaderPreset" | "shaderPrese
 /** `null` é "detectar sozinho" (o Prisma apaga o que o hook achou). */
 export const nativeValue = (v: boolean | null) => (v === null ? "auto" : v ? "on" : "off");
 export const nativeParse = (v: string) => (v === "auto" ? null : v === "on");
+
+/** As três escolhas do HDR próprio do jogo, com os nomes da interface. */
+export const nativeOptions = (t: (k: string) => string) =>
+  (["auto", "on", "off"] as const).map((value) => ({
+    value,
+    label: t(value === "auto" ? "prisma.hdr.nativeAuto" : value === "on" ? "prisma.hdr.nativeOn" : "prisma.hdr.nativeOff"),
+  }));

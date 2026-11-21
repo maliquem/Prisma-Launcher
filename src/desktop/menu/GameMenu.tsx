@@ -5,7 +5,7 @@ import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { useAddToCollection, useCreateCollection, usePrisma, usePrismaOptions } from "../../data/queries";
-import type { ArtKind, GameOption, GameSummary, PrismaSet, ShareMode } from "../../data/types";
+import type { ArtKind, GameOption, GameSummary, HdrMode, PrismaSet, ShareMode } from "../../data/types";
 import Button from "../../ui/Button";
 import ContextMenu, { type MenuEntry, type MenuItem } from "../../ui/ContextMenu";
 import { useGameEntries, useMenuActions, type MenuHost } from "../../ui/gameMenu";
@@ -13,6 +13,7 @@ import { DownloadIcon, EyeOffIcon, FlagIcon, ImageIcon, ListIcon, PrismaIcon, St
 import { useErrorToast, useToast } from "../../ui/Toast";
 import { useConfirm } from "../edit/ConfirmDialog";
 import DialogFrame from "../edit/DialogFrame";
+import { hdrCaps, hdrModes, nativeOptions, nativeParse, nativeValue, presetLabel, presetOptions } from "../game/hdrShaders";
 import { useLibrary } from "../LibraryContext";
 
 /** Pedido de abrir o menu: os jogos (um, ou os marcados na Grade), o ponto e quem recebe o foco de volta. */
@@ -130,7 +131,7 @@ function NewCollection({ ids, onClose }: { ids: number[]; onClose: () => void })
   );
 }
 
-/** O submenu Prisma: só o que o protocolo aceita; HDR do Prisma e shaders chegam com o item 2. */
+/** O submenu Prisma: só o que o protocolo aceita e o Prisma anuncia. */
 function usePrismaEntries(id: number): MenuEntry | null {
   const t = useT();
   const toast = useToast();
@@ -187,6 +188,16 @@ function usePrismaEntries(id: number): MenuEntry | null {
   });
   const outName = g.audioOut.find((d) => d.id === g.audioOutId)?.name;
 
+  const hc = hdrCaps(prisma.caps);
+  const modeRadio = (m: HdrMode): MenuItem => ({
+    label: t(`prisma.hdr.modes.${m}`),
+    radio: true,
+    checked: g.hdrMode === m,
+    onSelect: () => game({ hdr_mode: m }),
+  });
+  const natives = nativeOptions(t);
+  const presets = presetOptions(g, t("prisma.shaders.noPreset"));
+
   return {
     ...head,
     sub: [
@@ -200,12 +211,44 @@ function usePrismaEntries(id: number): MenuEntry | null {
           ...[30, 60, 120].map((n) => fpsRadio(String(n), { manual: n })),
         ],
       },
-      (has("hdr.auto") || has("hdr.on_launch")) && {
+      (has("hdr.auto") || has("hdr.on_launch") || hc.mode || hc.native) && {
         label: "HDR",
-        value: g.autoHdr ? t("prisma.autoHdr") : undefined,
+        value: g.hdrMode !== "default" ? t(`prisma.hdr.modes.${g.hdrMode}`) : g.autoHdr ? t("prisma.autoHdr") : undefined,
         sub: [
           check(t("prisma.autoHdr"), g.autoHdr === true, "hdr.auto", (on) => game({ auto_hdr: on })),
           check(t("prisma.hdrOnLaunch"), g.hdrOnLaunch, "hdr.on_launch", (on) => game({ hdr_on_launch: on })),
+          hc.mode && {
+            label: t("prisma.hdr.mode"),
+            value: t(`prisma.hdr.modes.${g.hdrMode}`),
+            sub: hdrModes(hc.nvidia, g.hdrMode).map(modeRadio),
+          },
+          hc.native && {
+            label: t("prisma.hdr.native"),
+            value: natives.find((o) => o.value === nativeValue(g.nativeHdr))?.label,
+            sub: natives.map((o) => ({
+              label: o.label,
+              radio: true,
+              checked: nativeValue(g.nativeHdr) === o.value,
+              onSelect: () => game({ native_hdr: nativeParse(o.value) }),
+            })),
+          },
+        ],
+      },
+      (hc.shaders || hc.preset) && {
+        label: t("prisma.shaders.title"),
+        value: g.shaders ? t("prisma.on") : t("prisma.off"),
+        sub: [
+          hc.shaders && { label: t("prisma.on"), checked: g.shaders, onSelect: () => game({ shaders: !g.shaders }) },
+          hc.preset && {
+            label: t("prisma.shaders.preset"),
+            value: g.shaderPreset ? presetLabel(g.shaderPreset) : t("prisma.shaders.noPreset"),
+            sub: presets.map((o) => ({
+              label: o.label,
+              radio: true,
+              checked: o.value === g.shaderPreset,
+              onSelect: () => game({ shader_preset: o.value }),
+            })),
+          },
         ],
       },
       pad,

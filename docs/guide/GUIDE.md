@@ -129,7 +129,7 @@ If the library is empty, the screen says so. It offers **Add game** and **Refres
 Right-click a game (a Grid card, a Detail row, the highlight strip or the top of the game page) to open its menu. From the keyboard, the **Menu** key or **Shift+F10** opens the same menu on the selected game. The arrows move, **→** opens a submenu, **←** and **Esc** go back, **Tab** closes.
 
 - **Play** (or **Install**) and **Play from store**, when the game is installed in more than one store.
-- **Prisma**: Prisma's settings for the game (meter, FPS limit, HDR, controller, sound, share, replay, Fullscreenizer, optimize). With Prisma closed, the item says it needs to be opened.
+- **Prisma**: Prisma's settings for the game (meter, FPS limit, HDR with its mode and the game's own HDR, shaders with the preset, controller, sound, share, replay, Fullscreenizer, optimize). With Prisma closed, the item says it needs to be opened.
 - **Links** (store, PCGamingWiki, HowLongToBeat, Backloggd, RetroAchievements, only the ones the game has), **Go to** (achievements, sessions, captures) and **Copy name**.
 - **Open folder** (install, captures, saves), **Create desktop shortcut** (the shortcut opens the game through the launcher) and **Calculate install size**.
 - **Add to favorites**, **Hide this game**, **Add to collection** (with **New collection…**) and **Backloggd status**, with the account linked.

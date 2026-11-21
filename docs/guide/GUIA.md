@@ -129,7 +129,7 @@ Se a biblioteca estiver vazia, a tela diz isso e oferece **Adicionar jogo** e **
 Clique com o botão direito num jogo (cartão da Grade, linha do Detalhe, faixa de destaque ou topo da página do jogo) para abrir o menu dele. Pelo teclado, a tecla **Menu** ou **Shift+F10** abre o mesmo menu no jogo selecionado. As setas andam, **→** abre um submenu, **←** e **Esc** voltam, **Tab** fecha.
 
 - **Jogar** (ou **Instalar**) e **Jogar por loja**, quando o jogo está instalado em mais de uma loja.
-- **Prisma**: os ajustes do Prisma para o jogo (medidor, limite de FPS, HDR, controle, som, compartilhar, replay, Fullscreenizer, otimizar). Com o Prisma fechado, o item avisa que é preciso abri-lo.
+- **Prisma**: os ajustes do Prisma para o jogo (medidor, limite de FPS, HDR com o modo e o HDR próprio do jogo, shaders com o preset, controle, som, compartilhar, replay, Fullscreenizer, otimizar). Com o Prisma fechado, o item avisa que é preciso abri-lo.
 - **Links** (loja, PCGamingWiki, HowLongToBeat, Backloggd, RetroAchievements, só os que o jogo tem), **Ir para** (conquistas, sessões, capturas) e **Copiar nome**.
 - **Abrir pasta** (instalação, capturas, saves), **Criar atalho na área de trabalho** (o atalho abre o jogo pelo launcher) e **Calcular tamanho da instalação**.
 - **Favoritar**, **Esconder este jogo**, **Adicionar à coleção** (com **Nova coleção…**) e **Estado no Backloggd**, com a conta ligada.

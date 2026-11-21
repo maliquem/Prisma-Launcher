@@ -150,7 +150,7 @@ body.no-origin .cm .o{display:none}
   <span><i class="o foto"></i>Da sua foto</span>
   <span><i class="o voce"></i>Você pediu</span>
   <span><i class="o sug"></i>Sugestão</span>
-  <span><i class="o aguarda"></i>Chega com o item 2 (HDR e shaders)</span>
+  <span><i class="o aguarda"></i>Aguarda</span>
   <div class="g"><span class="lbl">Marcas</span><div class="grp" data-k="origin"><button data-v="1" aria-pressed="true">Mostrar</button><button data-v="0">Esconder</button></div></div>
 </div>
 
@@ -189,7 +189,7 @@ body.no-origin .cm .o{display:none}
     <ul>
       <li>Já existe e o menu só chama: Jogar, escolher loja, favoritar, esconder, coleções, estado do Backloggd, editar, baixar metadados, trocar arte, calcular tamanho, opções do Prisma (as mesmas da barra do Prisma).</li>
       <li>Novo: abrir pastas, atalho na área de trabalho, copiar nome, ir para conquistas/sessões, desinstalar, remover da biblioteca e selecionar vários jogos (Ctrl/Shift+clique).</li>
-      <li>HDR e shaders ficam no menu, mas só funcionam quando o item 2 chegar do Prisma.</li>
+      <li>HDR (modo e HDR próprio) e shaders (ligado e preset) valem no menu e aparecem só quando o Prisma anuncia a capacidade.</li>
     </ul>
   </div>
   <div>
@@ -227,8 +227,8 @@ function prismaMenu(){
     chk('Medidor',true),
     {t:'Limite de FPS',v:'60',o:'voce',sub:radio(['Desligado','Automático','30','60','120'],'60')},
     {t:'HDR',v:'Auto HDR',o:'voce',sub:[chk('Auto HDR',true),chk('HDR ao abrir o jogo',false),sep,
-      {t:'Modo',v:'do Prisma',o:'aguarda',sub:radio(['HDR do Prisma','HDR próprio do jogo'],'HDR do Prisma','aguarda','item 2')}]},
-    {t:'Shaders',v:'Desligado',o:'aguarda',sub:[chk('Ligado',false,'aguarda','item 2'),{t:'Preset',o:'aguarda',sub:radio(['CRT','Nitidez','Cores vivas'],'CRT','aguarda','item 2')}]},
+      {t:'Modo',v:'HDR do Prisma',o:'voce',sub:radio(['Padrão do Windows','Desligado','Auto HDR (8 bits)','Auto HDR (10 bits)','HDR do Prisma'],'HDR do Prisma')},{t:'HDR próprio do jogo',v:'Detectar',o:'voce',sub:radio(['Detectar','Tem','Não tem'],'Detectar')}]},
+    {t:'Shaders',v:'Desligado',o:'voce',sub:[chk('Ligado',false),{t:'Preset',o:'voce',sub:radio(['Nenhum','meu-crt','crt-lottes · crt'],'Nenhum')}]},
     {t:'Controle',v:'Padrão',o:'voce',sub:radio(['Nenhum','Padrão','Plataforma'],'Padrão')},
     {t:'Som',o:'voce',sub:[{t:'Saída',v:'Windows',o:'voce',sub:radio(['Padrão do Windows','Fone','Alto-falantes'],'Padrão do Windows')},chk('Volume fixo do jogo',false)]},
     {t:'Compartilhar',o:'voce',sub:[...radio(['Tela inteira','Só o jogo'],'Só o jogo'),sep,{t:'Gerar convite',o:'voce',uses:'PrismaBar (convite)'}]},

@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameSummary, PrismaStatus } from "../../data/types";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import type { GameOptions, GameSummary, PrismaStatus } from "../../data/types";
 import { setLang } from "../../data/i18n";
 
 let games: GameSummary[] = [];
 let prisma: PrismaStatus;
+let options: { game: GameOptions | null; pad: null } | null = null;
 let info: { folders: string[]; uninstall: number[] };
 
 vi.mock("../../data/api", () => ({
@@ -17,7 +18,9 @@ vi.mock("../../data/api", () => ({
   listSmartLists: vi.fn(async () => []),
   gameMenuInfo: vi.fn(async () => info),
   prismaStatus: vi.fn(async () => prisma),
-  prismaOptions: vi.fn(async () => null),
+  prismaOptions: vi.fn(async () => options),
+  prismaSet: vi.fn(async () => {}),
+  prismaOpenPage: vi.fn(async () => {}),
   backloggdStatus: vi.fn(async () => ({ enabled: false, signedIn: false, queued: 0, state: "ok" })),
   backloggdGame: vi.fn(async () => null),
   hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
@@ -96,12 +99,41 @@ async function openFor(id: number) {
 const labels = (menu: HTMLElement) =>
   [...menu.querySelectorAll(".cmenu-item .cmenu-label")].map((b) => b.textContent);
 
+function prismaOptions() {
+  return {
+    pad: null,
+    game: {
+      meter: "off",
+      fpsLimit: "off",
+      hdr: null,
+      autoHdr: null,
+      autoHdrWindows: false,
+      hdrOnLaunch: false,
+      hdrMode: "default",
+      nativeHdr: null,
+      shaders: false,
+      shaderPreset: "",
+      shaderPresets: [String.raw`..\meu-crt.slangp`, String.raw`crt\crt-lottes.slangp`],
+      audioOut: [],
+      audioIn: [],
+      audioOutId: "",
+      audioInId: "",
+      volume: null,
+      muted: false,
+      replay: { on: false, secs: 30 },
+      fullscreenizer: false,
+      optimize: false,
+    } as unknown as GameOptions,
+  };
+}
+
 describe("menu do jogo", () => {
   beforeEach(() => {
     setLang("pt-BR");
     vi.clearAllMocks();
     prisma = { installed: false, connected: false, appVersion: null, caps: [] };
     info = { folders: ["install", "saves"], uninstall: [1] };
+    options = null;
   });
 
   it("instalado: Jogar, pastas, atalho e desinstalar; sem Prisma quando ele não existe", async () => {
@@ -144,6 +176,47 @@ describe("menu do jogo", () => {
     fireEvent.click(await within(menu).findByRole("menuitem", { name: "Prisma" }));
     const sub = await screen.findByRole("menu", { name: "Prisma" });
     expect(labels(sub)).toEqual(["Prisma fechado: abra o Prisma para mudar"]);
+  });
+
+  it("Prisma: modo do HDR, shaders e preset só com a capacidade, e a recusa vira o aviso", async () => {
+    games = [game({})];
+    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset"] };
+    options = prismaOptions();
+    renderMenu(<Target id={1} />);
+    const menu = await openFor(1);
+    fireEvent.click(await within(menu).findByRole("menuitem", { name: "Prisma" }));
+    const sub = await screen.findByRole("menu", { name: "Prisma" });
+    expect(labels(sub)).toContain("Shaders");
+    // HDR → Modo: sem placa NVIDIA o RTX não aparece.
+    fireEvent.click(within(sub).getByRole("menuitem", { name: /^HDR/ }));
+    const hdr = await screen.findByRole("menu", { name: "HDR" });
+    fireEvent.click(within(hdr).getByRole("menuitem", { name: /Modo/ }));
+    const modes = await screen.findByRole("menu", { name: "Modo" });
+    expect(labels(modes)).toEqual(["Padrão do Windows", "Desligado", "Auto HDR (8 bits)", "Auto HDR (10 bits)", "HDR do Prisma"]);
+    fireEvent.click(within(modes).getByRole("menuitemradio", { name: "HDR do Prisma" }));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { hdr_mode: "prisma" } }));
+  });
+
+  it("Prisma: Ligado e Preset dos shaders, preset pelo nome; recusa do Prisma vira aviso", async () => {
+    games = [game({})];
+    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "shaders", "shaders.preset"] };
+    options = prismaOptions();
+    (api.prismaSet as Mock).mockRejectedValueOnce({ code: "prisma_failed", params: { reason: "Jogo com anticheat" } });
+    renderMenu(<Target id={1} />);
+    const menu = await openFor(1);
+    fireEvent.click(await within(menu).findByRole("menuitem", { name: "Prisma" }));
+    const sub = await screen.findByRole("menu", { name: "Prisma" });
+    expect(labels(sub)).not.toContain("HDR");
+    fireEvent.click(within(sub).getByRole("menuitem", { name: /^Shaders/ }));
+    const sh = await screen.findByRole("menu", { name: "Shaders" });
+    fireEvent.click(within(sh).getByRole("menuitem", { name: /^Preset/ }));
+    const presets = await screen.findByRole("menu", { name: "Preset" });
+    expect(labels(presets)).toEqual(["Nenhum", "meu-crt", "crt-lottes · crt"]);
+    fireEvent.click(within(presets).getByRole("menuitemradio", { name: "crt-lottes · crt" }));
+    await waitFor(() =>
+      expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { shader_preset: String.raw`crt\crt-lottes.slangp` } }),
+    );
+    expect(await screen.findByText(/anticheat/)).toBeTruthy();
   });
 
   it("remover pede confirmação antes de tirar o jogo", async () => {

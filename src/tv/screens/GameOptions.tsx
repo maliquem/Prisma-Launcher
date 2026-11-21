@@ -8,7 +8,7 @@ import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
 import { fpsParse, fpsValue } from "../../data/format";
 import type { GameOption, GameOptions as Opts, HdrMode, PrismaOptions } from "../../data/types";
 import { enableGameOptions, useHdrInfo } from "../../desktop/game/PrismaBar";
-import { nativeParse, nativeValue, presetOptions, hdrModes } from "../../desktop/game/hdrShaders";
+import { nativeOptions, nativeParse, nativeValue, presetOptions, hdrModes } from "../../desktop/game/hdrShaders";
 import { useToast } from "../../ui/Toast";
 import { OptionRow } from "../ui/OptionRow";
 import { ActionRow } from "./Settings";
@@ -300,11 +300,7 @@ export function GameOptions({ gameId }: { gameId: number }) {
           label={t("prisma.hdr.native")}
           disabled={off}
           value={nativeValue(v.nativeHdr)}
-          options={[
-            { value: "auto", label: t("prisma.hdr.nativeAuto") },
-            { value: "on", label: t("prisma.hdr.nativeOn") },
-            { value: "off", label: t("prisma.hdr.nativeOff") },
-          ]}
+          options={nativeOptions(t)}
           onChange={(x) => void set({ native_hdr: nativeParse(x) }, { nativeHdr: nativeParse(x) })}
         />
       )}

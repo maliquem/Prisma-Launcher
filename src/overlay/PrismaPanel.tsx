@@ -7,7 +7,7 @@ import { keys } from "../data/keys";
 import { usePrisma, usePrismaOptions } from "../data/queries";
 import type { GameOption, HdrMode, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
 import { EnableGame, REPLAY_SECS, RESOLUTIONS, useHdrInfo } from "../desktop/game/PrismaBar";
-import { hdrModes, nativeParse, nativeValue, presetOptions } from "../desktop/game/hdrShaders";
+import { hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "../desktop/game/hdrShaders";
 import Button from "../ui/Button";
 import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
@@ -327,11 +327,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
             tag={launch}
             value={nativeValue(g?.nativeHdr ?? null)}
             disabled={off}
-            options={[
-              { value: "auto", label: t("prisma.hdr.nativeAuto") },
-              { value: "on", label: t("prisma.hdr.nativeOn") },
-              { value: "off", label: t("prisma.hdr.nativeOff") },
-            ]}
+            options={nativeOptions(t)}
             onChange={(v) => void game({ native_hdr: nativeParse(v) })}
           />
         )}
