@@ -26,6 +26,11 @@ impl OrderKind {
         }
     }
 
+    /// A lista que a configuração `key` grava, se for uma das duas.
+    pub fn of_key(key: &str) -> Option<OrderKind> {
+        [OrderKind::Text, OrderKind::Art].into_iter().find(|k| k.key() == key)
+    }
+
     fn defaults(self) -> &'static [&'static str] {
         match self {
             OrderKind::Text => &TEXT_DEFAULT,
@@ -85,6 +90,11 @@ impl SourceOrder {
     /// `Some(ligada)` se a fonte está na lista, `None` se não está.
     fn listed(&self, provider: &str) -> Option<bool> {
         self.0.iter().find(|(id, _)| id == provider).map(|(_, on)| *on)
+    }
+
+    /// Alguma fonte desligada em `before` está ligada aqui.
+    pub fn turns_on_any(&self, before: &SourceOrder) -> bool {
+        self.0.iter().any(|(id, on)| *on && !before.enabled(id))
     }
 
     /// Só `false` quando a lista traz a fonte desligada: quem não está na lista conta como ligado.
@@ -161,6 +171,27 @@ mod tests {
         assert!(o("-igdb", "-igdb").skips("igdb"));
         assert!(!o("-igdb", "").skips("igdb"), "ainda ligado na arte");
         assert!(!o("", "").skips("igdb") && !o("-gog", "").skips("outro"));
+    }
+
+    #[test]
+    fn turns_on_only_when_an_off_source_comes_back() {
+        assert!(text("igdb,-steam,gog").turns_on_any(&text("-igdb,-steam,gog")));
+        assert!(text("").turns_on_any(&text("-gog")), "restaurar o padrão liga");
+        assert!(!text("steam,igdb,gog").turns_on_any(&text("")), "só mudar a posição não liga");
+        assert!(!text("-steam").turns_on_any(&text("")), "desligar não liga");
+        assert_eq!(OrderKind::of_key(ART_KEY), Some(OrderKind::Art));
+        assert_eq!(OrderKind::of_key("tray.on_launch"), None);
+    }
+
+    /// A interface (`src/data/sourceOrder.ts`) repete a ordem padrão: este teste falha se divergirem.
+    #[test]
+    fn defaults_match_the_interface() {
+        let ts = include_str!("../../../../src/data/sourceOrder.ts");
+        for (name, ids) in [("text", &TEXT_DEFAULT[..]), ("art", &ART_DEFAULT[..])] {
+            let list: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
+            let line = format!("{name}: [{}],", list.join(", "));
+            assert!(ts.contains(&line), "sourceOrder.ts deveria ter `{line}`");
+        }
     }
 
     #[test]

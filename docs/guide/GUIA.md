@@ -55,7 +55,7 @@ Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o 
 
 ### Chaves de API
 
-Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**. Sem as chaves do IGDB, o launcher usa o proxy do Prisma e o IGDB funciona do mesmo jeito; se você salvar as suas, elas passam a valer no lugar do proxy.
+Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**. Sem as chaves do IGDB, o IGDB só funciona por um proxy informado em **Configurações > Avançado > Proxy do IGDB**; se você salvar as suas, elas valem no lugar do proxy.
 
 Ao gravar ou remover uma chave, os jogos que ficaram sem metadados voltam para a fila e são buscados na próxima atualização da biblioteca. Mais detalhes em [Configurações e chaves de API](#configurações-e-chaves-de-api).
 
@@ -482,17 +482,18 @@ Mostra o estado da conexão com o Prisma e os recursos que ele informou. Se o Pr
 Escolhe qual fonte vence quando mais de uma tem a informação. Há duas listas: **Texto** (descrição, notas, gêneros e datas) e **Arte** (capa, fundo, ícone e capturas). A fonte de cima vence.
 
 - A caixa de cada fonte liga ou desliga: uma fonte desligada não é consultada e o que ela traria não é guardado. O que já estava guardado fica como reserva, atrás das fontes ligadas.
-- As setas **Subir** e **Descer** mudam a posição. A mudança vale na hora.
+- As setas **Subir** e **Descer** mudam a posição, e o leitor de tela anuncia a nova. A mudança vale na hora.
 - **Restaurar ordem padrão** volta ao padrão: texto IGDB, Steam, GOG; arte Steam (arquivos locais), SteamGridDB, IGDB, Xbox (local).
 - A arte que você colocou e a fonte escolhida em cada jogo (**Fonte do texto**, **Fonte da arte**) valem por cima da ordem.
 - Mudar a ordem não busca nada de novo: só muda qual informação já guardada aparece. Ligar uma fonte devolve à fila os jogos sem metadados.
+- Desligar **Steam** no **Texto** também deixa de trazer as capturas da loja Steam.
 
 #### Chaves de API
 
 As chaves são guardadas no Gerenciador de Credenciais do Windows, o cofre de senhas do próprio Windows. Depois de salvas, elas não aparecem de novo na tela: só dá para colar uma chave nova ou remover a atual.
 
 - **Salvar** guarda a chave. **Remover** apaga a chave.
-- **IGDB sem chaves**: não precisa criar conta na Twitch. Sem as chaves do IGDB, o launcher usa o proxy do Prisma. Com as chaves, ele usa as suas e não passa pelo proxy.
+- **IGDB sem chaves**: sem as chaves do IGDB, o launcher só consulta o IGDB por um proxy, informado em **Avançado > Proxy do IGDB**. Com as chaves, ele usa as suas e não passa pelo proxy.
 - **Como obter** mostra o passo a passo e o link para cada chave.
 - **RetroAchievements: usuário** e **RetroAchievements: chave da Web API** são usados pelas conquistas dos jogos de ROM.
 - Os links levam às páginas oficiais: a página de chaves da SteamGridDB, o console da Twitch para IGDB, e a página de chaves da Web API da Steam. O link do RetroAchievements leva à página de configurações do retroachievements.org.
@@ -534,7 +535,7 @@ Os scripts globais rodam em todo jogo, antes do script do próprio jogo, quando 
 
 **Proxy do IGDB**
 
-- **Endereço do proxy**: deixe vazio para usar o do Prisma. Para usar um proxy próprio, cole o endereço (precisa começar com `https://`) e clique em **Salvar** (ou aperte Enter). Só vale quando você não salvou chaves próprias do IGDB.
+- **Endereço do proxy**: um proxy deixa usar o IGDB sem chaves próprias. Cole o endereço (precisa começar com `https://`) e clique em **Salvar** (ou aperte Enter). Vazio desliga o proxy. Só vale quando você não salvou chaves próprias do IGDB.
 
 ## Onde ficam os dados
 

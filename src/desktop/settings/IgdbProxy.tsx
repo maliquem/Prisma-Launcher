@@ -7,7 +7,7 @@ import { Group, Row } from "./layout";
 import { isRelayUrl } from "./SocialSettings";
 import { useSave } from "./useSave";
 
-/** Avançado → "Proxy do IGDB": só https; vazio volta ao proxy do Prisma. */
+/** Avançado → "Proxy do IGDB": só https; vazio volta ao padrão (`IGDB_PROXY_URL`, vazio até o Worker ser publicado). */
 export default function IgdbProxy() {
   const t = useT();
   const save = useSave();

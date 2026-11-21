@@ -526,6 +526,17 @@ describe("Fontes de metadados e proxy do IGDB", () => {
     expect(api.setSetting).not.toHaveBeenCalled();
   });
 
+  it("descer mantém o foco no botão da linha e anuncia a nova posição", async () => {
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Texto" });
+    const down = within(list).getByRole("button", { name: "Descer IGDB" });
+    down.focus();
+    fireEvent.click(down);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.order.text", "steam,igdb,gog"));
+    await waitFor(() => expect(within(list).getByRole("button", { name: "Descer IGDB" })).toHaveFocus());
+    expect(screen.getByText("IGDB: posição 2 de 3")).toHaveAttribute("aria-live", "polite");
+  });
+
   it("desligar grava com - e restaurar volta ao padrão (vazio)", async () => {
     renderPage();
     const list = await screen.findByRole("list", { name: "Arte" });
@@ -534,7 +545,7 @@ describe("Fontes de metadados e proxy do IGDB", () => {
       expect(api.setSetting).toHaveBeenCalledWith("metadata.order.art", "steam_local,-steamgriddb,igdb,xbox_local"),
     );
     const reset = screen.getAllByRole("button", { name: "Restaurar ordem padrão" })[1];
-    await waitFor(() => expect(reset).toBeEnabled());
+    await waitFor(() => expect(reset).not.toHaveAttribute("aria-disabled"));
     fireEvent.click(reset);
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.order.art", ""));
   });

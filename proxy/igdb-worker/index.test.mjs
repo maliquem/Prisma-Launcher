@@ -2,8 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, resetCache } from './src/index.js';
 
-const env = { TWITCH_CLIENT_ID: 'cid', TWITCH_CLIENT_SECRET: 'sec' };
-const post = (path, body = 'fields name;') => new Request(`https://p.test${path}`, { method: 'POST', body });
+// Limitador falso: deixa passar `max` pedidos por chave (IP).
+function limiter(max = Infinity) {
+  const seen = new Map();
+  return {
+    keys: seen,
+    async limit({ key }) {
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      return { success: seen.get(key) <= max };
+    },
+  };
+}
+const env = { TWITCH_CLIENT_ID: 'cid', TWITCH_CLIENT_SECRET: 'sec', LIMITER: limiter() };
+const post = (path, body = 'fields name;', ip = '1.1.1.1') =>
+  new Request(`https://p.test${path}`, { method: 'POST', body, headers: { 'cf-connecting-ip': ip } });
 
 // IGDB falso: conta chamadas e responde `igdb(status)`; a Twitch devolve um token novo a cada pedido.
 function fake({ igdb = () => new Response('[{"id":1}]', { status: 200 }) } = {}) {
@@ -68,6 +80,31 @@ test('429 passa com Retry-After', async () => {
   const r = await handle(post('/games'), env, impl, 0);
   assert.equal(r.status, 429);
   assert.equal(r.headers.get('retry-after'), '3');
+});
+
+test('acima do limite por IP dá 429 sem chamar ninguém; outro IP passa', async () => {
+  const { impl, calls } = fake();
+  const e = { ...env, LIMITER: limiter(2) };
+  for (let i = 0; i < 2; i++) assert.equal((await handle(post('/games'), e, impl, 0)).status, 200);
+  const r = await handle(post('/games'), e, impl, 0);
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get('retry-after'), '60');
+  assert.equal(calls.api.length, 2);
+  assert.equal((await handle(post('/games', 'fields name;', '2.2.2.2'), e, impl, 0)).status, 200);
+});
+
+test('content-length acima de 4 KB dá 413 antes de ler o corpo', async () => {
+  const { impl, calls } = fake();
+  const req = post('/games');
+  req.headers.set('content-length', '999999');
+  assert.equal((await handle(req, env, impl, 0)).status, 413);
+  assert.equal(calls.api.length, 0);
+});
+
+test('sem o limitador configurado dá 500', async () => {
+  const { impl } = fake();
+  const { LIMITER, ...semLimite } = env;
+  assert.equal((await handle(post('/games'), semLimite, impl, 0)).status, 500);
 });
 
 test('sem segredos configurados dá 500 e falha na Twitch dá 502', async () => {

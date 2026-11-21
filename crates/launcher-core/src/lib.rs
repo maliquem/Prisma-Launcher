@@ -45,7 +45,7 @@ use library::{
 use media::{MediaCache, MediaStore, ScreenshotStore};
 use metadata::{
     ArtCandidate, ArtKind, Candidate, Field, GOG_BASE_URL, GogStore, Http, IGDB_API_URL, IGDB_TOKEN_URL, Igdb,
-    MetadataProvider, MetadataQueue, MetadataStore, ProviderError, QueueError,
+    MetadataProvider, MetadataQueue, MetadataStore, OrderKind, ProviderError, QueueError, SourceOrder,
     STEAM_STORE_BASE_URL, STEAMGRIDDB_BASE_URL, SteamGridDb, SteamLocalArt, SteamStore, XboxLocalArt,
 };
 use paths::Paths;
@@ -2485,9 +2485,16 @@ impl Core {
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), CoreError> {
         let key = non_blank(key, "setting key")?;
+        let order = OrderKind::of_key(key);
+        let before = order.map(|kind| SourceOrder::load(&self.db, kind)).transpose()?;
         Settings::set(&self.db, key, value)?;
-        // Ligar uma fonte ou trocar o proxy pode destravar os jogos que ficaram sem metadados.
-        if key.starts_with("metadata.order.") || key == IGDB_PROXY_SETTING {
+        // Ligar uma fonte ou trocar o proxy pode destravar os jogos que ficaram sem metadados;
+        // só mudar a posição não (a ordem vale para o que já está gravado).
+        let turned_on = match (order, &before) {
+            (Some(kind), Some(before)) => SourceOrder::parse(kind, Some(value)).turns_on_any(before),
+            _ => false,
+        };
+        if turned_on || key == IGDB_PROXY_SETTING {
             Games::requeue_without_metadata(&self.db)?;
         }
         Ok(())

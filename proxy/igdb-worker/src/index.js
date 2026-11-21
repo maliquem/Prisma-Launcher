@@ -5,6 +5,7 @@ const ROUTES = new Set(['/games', '/external_games']);
 const MAX_BODY = 4096; // as consultas do launcher têm menos de 1 KB
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
 const API_URL = 'https://api.igdb.com/v4';
+const LIMIT_PERIOD = 60; // segundos; o mesmo `period` de [[ratelimits]] no wrangler.toml
 
 // shortcut: cache por instância do Worker; cada instância nova pede o próprio token (barato).
 let cached = null;
@@ -28,9 +29,14 @@ export async function handle(request, env, fetchImpl = fetch, now = Date.now()) 
   const path = new URL(request.url).pathname;
   if (!ROUTES.has(path)) return reply(404, 'not found');
   if (request.method !== 'POST') return reply(405, 'method not allowed', { allow: 'POST' });
+  if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET || !env.LIMITER) return reply(500, 'not configured');
+  // Limite por IP antes de qualquer trabalho: sem ele, uma pessoa só esgota os 4 pedidos/s do token de todos.
+  const ip = request.headers.get('cf-connecting-ip') ?? 'sem-ip';
+  const { success } = await env.LIMITER.limit({ key: ip });
+  if (!success) return reply(429, 'too many requests', { 'retry-after': String(LIMIT_PERIOD) });
+  if (Number(request.headers.get('content-length')) > MAX_BODY) return reply(413, 'body too large');
   const body = await request.text();
   if (new TextEncoder().encode(body).length > MAX_BODY) return reply(413, 'body too large');
-  if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) return reply(500, 'not configured');
 
   const call = async (renew) => fetchImpl(`${API_URL}${path}`, {
     method: 'POST',

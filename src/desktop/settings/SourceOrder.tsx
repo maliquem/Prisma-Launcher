@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../data/i18n";
 import { useSetting } from "../../data/queries";
 import { orderKey, parseOrder, serializeOrder, SOURCE_DEFAULTS, type OrderKind } from "../../data/sourceOrder";
@@ -15,17 +16,25 @@ function OrderList({ kind }: { kind: OrderKind }) {
   const entries = parseOrder(kind, raw);
   const isDefault = serializeOrder(entries) === SOURCE_DEFAULTS[kind].join(",");
   const put = (next: typeof entries) => save(key, serializeOrder(next), raw);
+  const listRef = useRef<HTMLOListElement>(null);
+  // Botão que recebe o foco depois de mover: o React pode tirar do DOM o <li> focado ao reordenar.
+  const [moved, setMoved] = useState<{ button: string; said: string } | null>(null);
+  useEffect(() => {
+    if (moved) listRef.current?.querySelector<HTMLElement>(`[data-move="${moved.button}"]`)?.focus();
+  }, [moved, raw]);
 
-  const move = (from: number, to: number) => {
+  const move = (from: number, to: number, button: string) => {
     if (to < 0 || to >= entries.length) return; // aria-disabled nas pontas: o foco não se perde
     const next = [...entries];
     next.splice(to, 0, next.splice(from, 1)[0]);
     put(next);
+    const name = t(`settings.src.${next[to].id}`);
+    setMoved({ button, said: t("settings.src.moved", { name, pos: to + 1, total: next.length }) });
   };
 
   return (
     <Row stack name={t(`settings.src.${kind}`)} hint={t(`settings.src.${kind}.hint`)}>
-      <ol className="set-src" role="list" aria-label={t(`settings.src.${kind}`)}>
+      <ol ref={listRef} className="set-src" role="list" aria-label={t(`settings.src.${kind}`)}>
         {entries.map((e, i) => {
           const name = t(`settings.src.${e.id}`);
           return (
@@ -43,7 +52,8 @@ function OrderList({ kind }: { kind: OrderKind }) {
                 size="sm"
                 aria-label={t("settings.src.up", { name })}
                 aria-disabled={i === 0 || undefined}
-                onClick={() => move(i, i - 1)}
+                data-move={`${e.id}-up`}
+                onClick={() => move(i, i - 1, `${e.id}-up`)}
               >
                 <ChevronUpIcon />
               </Button>
@@ -52,7 +62,8 @@ function OrderList({ kind }: { kind: OrderKind }) {
                 size="sm"
                 aria-label={t("settings.src.down", { name })}
                 aria-disabled={i === entries.length - 1 || undefined}
-                onClick={() => move(i, i + 1)}
+                data-move={`${e.id}-down`}
+                onClick={() => move(i, i + 1, `${e.id}-down`)}
               >
                 <ChevronDownIcon />
               </Button>
@@ -60,7 +71,16 @@ function OrderList({ kind }: { kind: OrderKind }) {
           );
         })}
       </ol>
-      <Button variant="outline" className="edit-btn set-src-reset" disabled={isDefault} onClick={() => save(key, "", raw)}>
+      <p className="sr-only" aria-live="polite">
+        {moved?.said}
+      </p>
+      {/* aria-disabled, não disabled: depois do clique o botão fica inativo sem perder o foco. */}
+      <Button
+        variant="outline"
+        className="edit-btn set-src-reset"
+        aria-disabled={isDefault || undefined}
+        onClick={() => !isDefault && save(key, "", raw)}
+      >
         {t("settings.src.reset")}
       </Button>
     </Row>

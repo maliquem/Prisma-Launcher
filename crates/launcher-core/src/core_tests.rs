@@ -665,14 +665,21 @@ fn source_order_and_proxy_settings_requeue_games_without_metadata() {
     let f = fixture();
     let none = add_game(&f, "1", "C:/G/one");
     let state = || Games::get(&f.core.db, none).unwrap().unwrap().metadata_state;
-    for (key, value) in [("metadata.order.text", "steam,igdb,gog"), ("metadata.order.art", "-igdb"), ("igdb.proxy_url", "https://p.test")] {
+    // (chave, valor, volta à fila?): só ligar uma fonte ou trocar o proxy devolve à fila.
+    for (key, value, requeue) in [
+        ("metadata.order.text", "steam,igdb,gog", false),
+        ("metadata.order.art", "-igdb", false),
+        ("metadata.order.art", "igdb", true),
+        ("metadata.order.text", "-gog", false),
+        ("metadata.order.text", "", true),
+        ("igdb.proxy_url", "https://p.test", true),
+        ("tray.on_launch", "false", false),
+    ] {
         Games::set_metadata_state(&f.core.db, none, MetadataState::None).unwrap();
         f.core.set_setting(key, value).unwrap();
-        assert_eq!(state(), MetadataState::Pending, "{key}");
+        let want = if requeue { MetadataState::Pending } else { MetadataState::None };
+        assert_eq!(state(), want, "{key}={value:?}");
     }
-    Games::set_metadata_state(&f.core.db, none, MetadataState::None).unwrap();
-    f.core.set_setting("tray.on_launch", "false").unwrap();
-    assert_eq!(state(), MetadataState::None, "outras configurações não mexem na fila");
 }
 
 #[test]

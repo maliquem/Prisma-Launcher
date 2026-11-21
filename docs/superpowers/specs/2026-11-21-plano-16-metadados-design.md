@@ -91,7 +91,8 @@ Cloudflare Worker em JS, sem dependências:
   um minuto antes de vencer e pede outro em 401.
 - Repassa status e corpo do IGDB (inclusive 429 com `Retry-After`).
 - Nunca devolve nem registra as credenciais.
-- Limite por IP e por minuto: regra de limite de taxa do Cloudflare (passo a passo no README), não código.
+- Limite por IP e por minuto no código (binding `[[ratelimits]]`, 60/min; 429 com `Retry-After`). Revisão de
+  2026-11-21: a regra manual do painel saiu, o Worker não repassa nada sem o limitador.
 - **A usuária publica.** O README tem o passo a passo (conta, `wrangler login`, segredos, `wrangler deploy`, onde
   colar o endereço). Nada é publicado por este plano.
 
