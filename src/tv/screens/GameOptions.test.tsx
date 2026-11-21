@@ -109,7 +109,10 @@ describe("GameOptions", () => {
     act(() => void focus.act("confirm"));
     act(() => focus.setFocus(row("Limite de FPS")));
     act(() => void focus.act("right"));
+    act(() => focus.setFocus(row("Ajustar no Prisma")));
+    act(() => void focus.act("confirm"));
     expect(api.prismaSet).not.toHaveBeenCalled();
+    expect(api.prismaOpenPage).not.toHaveBeenCalled();
   });
 
   test("overlay do launcher liga sem o Prisma e grava a lista de jogos", async () => {
