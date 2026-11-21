@@ -496,7 +496,8 @@ fn providers_are_built_in_the_documented_order() {
     let creds: Arc<dyn Credentials> = Arc::new(MemoryCredentials::default());
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(0));
     let http = Arc::new(Http::new(Duration::ZERO));
-    let names: Vec<&str> = build_providers(None, &(Arc::new(FakeRegistry::default()) as Arc<dyn RegistryReader>), &creds, &clock, &http)
+    let db = Arc::new(Db::open_in_memory().unwrap());
+    let names: Vec<&str> = build_providers(&db, None, &(Arc::new(FakeRegistry::default()) as Arc<dyn RegistryReader>), &creds, &clock, &http)
         .iter()
         .map(|p| p.name())
         .collect();
@@ -657,6 +658,28 @@ fn credential_changes_requeue_games_without_metadata() {
     f.core.clear_credential(KEY_STEAMGRIDDB).unwrap();
     assert_eq!(state(none), MetadataState::Pending);
     assert_eq!(state(done), MetadataState::Done);
+}
+
+#[test]
+fn source_order_and_proxy_settings_requeue_games_without_metadata() {
+    let f = fixture();
+    let none = add_game(&f, "1", "C:/G/one");
+    let state = || Games::get(&f.core.db, none).unwrap().unwrap().metadata_state;
+    // (chave, valor, volta à fila?): só ligar uma fonte ou trocar o proxy devolve à fila.
+    for (key, value, requeue) in [
+        ("metadata.order.text", "steam,igdb,gog", false),
+        ("metadata.order.art", "-igdb", false),
+        ("metadata.order.art", "igdb", true),
+        ("metadata.order.text", "-gog", false),
+        ("metadata.order.text", "", true),
+        ("igdb.proxy_url", "https://p.test", true),
+        ("tray.on_launch", "false", false),
+    ] {
+        Games::set_metadata_state(&f.core.db, none, MetadataState::None).unwrap();
+        f.core.set_setting(key, value).unwrap();
+        let want = if requeue { MetadataState::Pending } else { MetadataState::None };
+        assert_eq!(state(), want, "{key}={value:?}");
+    }
 }
 
 #[test]

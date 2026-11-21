@@ -6,7 +6,7 @@ use std::time::Duration;
 use launcher_core::clock::FakeClock;
 use launcher_core::library::{Db, Game, Games};
 use launcher_core::metadata::{
-    ArtKind, Candidate, Decision, Field, Http, Igdb, MetadataProvider, ProviderError, SteamGridDb,
+    ArtKind, Candidate, Decision, Field, Http, Igdb, MetadataProvider, ProviderError, ProxyUrl, SteamGridDb,
     decide,
 };
 use launcher_core::sources::{ImportedGame, LaunchSpec, SourceId};
@@ -268,6 +268,69 @@ async fn igdb_without_credentials_is_no_credentials() {
         .await
         .unwrap_err();
     assert!(matches!(err, ProviderError::NoCredentials));
+}
+
+fn proxy_of(url: &str) -> ProxyUrl {
+    let url = url.to_string();
+    Arc::new(move || Some(url.clone()))
+}
+
+fn igdb_with_proxy(server: &MockServer, c: Arc<MemoryCredentials>, proxy: &str) -> Igdb {
+    igdb(server, c, Arc::new(FakeClock::new(1000))).with_proxy(proxy_of(proxy))
+}
+
+#[tokio::test]
+async fn igdb_without_keys_uses_the_proxy_with_no_auth() {
+    let server = MockServer::start().await;
+    let proxy = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/external_games"))
+        .respond_with(json(fixture("igdb_external_620.json")))
+        .mount(&proxy)
+        .await;
+    // barra no fim do endereço não duplica
+    let p = igdb_with_proxy(&server, creds(&[]), &format!("{}/", proxy.uri()));
+    let c = p
+        .find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap();
+    assert_eq!(c[0].provider_id, "72");
+    let reqs = proxy.received_requests().await.unwrap();
+    assert_eq!(reqs.len(), 1);
+    assert!(reqs[0].headers.get("Authorization").is_none());
+    assert!(reqs[0].headers.get("Client-ID").is_none());
+    assert!(server.received_requests().await.unwrap().is_empty(), "nem a Twitch nem a API");
+}
+
+#[tokio::test]
+async fn igdb_own_keys_win_over_the_proxy() {
+    let server = MockServer::start().await;
+    mount_token(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/external_games"))
+        .and(header("Client-ID", "cid"))
+        .respond_with(json(fixture("igdb_external_620.json")))
+        .mount(&server)
+        .await;
+    let proxy = MockServer::start().await;
+    let p = igdb_with_proxy(&server, igdb_creds(), &proxy.uri());
+    p.find(&game(SourceId::Steam, "620", "Portal 2"))
+        .await
+        .unwrap();
+    assert!(proxy.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn igdb_proxy_must_be_http_or_empty() {
+    let server = MockServer::start().await;
+    for bad in ["", "  ", "ftp://x.test", "não é endereço"] {
+        let p = igdb_with_proxy(&server, creds(&[]), bad);
+        let err = p
+            .find(&game(SourceId::Steam, "620", "Portal 2"))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ProviderError::NoCredentials), "{bad:?}");
+    }
 }
 
 #[tokio::test]

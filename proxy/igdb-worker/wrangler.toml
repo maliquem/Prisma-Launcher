@@ -1,0 +1,13 @@
+name = "prisma-igdb-proxy"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+# Os segredos TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET entram por `wrangler secret put` (veja o README).
+
+# Limite por IP (o código responde 429 acima dele). O Cloudflare conta por local, de forma aproximada.
+# O launcher faz no máximo 4 pedidos/s; 60 por minuto deixa uma biblioteca grande andar sem travar ninguém.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1601"
+  [ratelimits.simple]
+  limit = 60
+  period = 60

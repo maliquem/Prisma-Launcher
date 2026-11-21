@@ -399,6 +399,29 @@
 .set-url {
   width: 300px;
 }
+/* Fontes de metadados: lista numerada, cada linha com caixa, nome e as setas. */
+.set-src {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 10px;
+  padding: 0;
+  max-width: 420px;
+  list-style: none;
+}
+.settings .set-src-reset {
+  align-self: flex-start;
+}
+.set-src-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+.set-src-row[data-off] .edit-check span {
+  color: var(--text-dim);
+}
 .set-select {
   width: 260px;
   appearance: none;

@@ -556,3 +556,60 @@ describe("Página única", () => {
     expect(screen.getByRole("searchbox", { name: "Buscar nas configurações" })).toHaveFocus();
   });
 });
+
+describe("Fontes de metadados e proxy do IGDB", () => {
+  it("subir grava a ordem; nas pontas o botão fica aria-disabled e não grava", async () => {
+    renderPage();
+    const up = await screen.findByRole("button", { name: "Subir Steam" });
+    fireEvent.click(up);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.order.text", "steam,igdb,gog"));
+    // o foco acompanha a linha: o botão agora é o da primeira posição
+    expect(screen.getByRole("button", { name: "Subir Steam" })).toHaveAttribute("aria-disabled", "true");
+    (api.setSetting as ReturnType<typeof vi.fn>).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Subir Steam" }));
+    expect(api.setSetting).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Descer GOG" }));
+    expect(api.setSetting).not.toHaveBeenCalled();
+  });
+
+  it("descer mantém o foco no botão da linha e anuncia a nova posição", async () => {
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Texto" });
+    const down = within(list).getByRole("button", { name: "Descer IGDB" });
+    down.focus();
+    fireEvent.click(down);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.order.text", "steam,igdb,gog"));
+    await waitFor(() => expect(within(list).getByRole("button", { name: "Descer IGDB" })).toHaveFocus());
+    expect(screen.getByText("IGDB: posição 2 de 3")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("desligar grava com - e restaurar volta ao padrão (vazio)", async () => {
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Arte" });
+    fireEvent.click(within(list).getByRole("checkbox", { name: "SteamGridDB" }));
+    await waitFor(() =>
+      expect(api.setSetting).toHaveBeenCalledWith("metadata.order.art", "steam_local,-steamgriddb,igdb,xbox_local"),
+    );
+    const reset = screen.getAllByRole("button", { name: "Restaurar ordem padrão" })[1];
+    await waitFor(() => expect(reset).not.toHaveAttribute("aria-disabled"));
+    fireEvent.click(reset);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.order.art", ""));
+  });
+
+  it("o proxy do IGDB só aceita https e vazio volta ao padrão", async () => {
+    store.set("igdb.proxy_url", "https://velho.example");
+    renderPage();
+    const input = await screen.findByLabelText("Endereço do proxy");
+    await waitFor(() => expect(input).toHaveValue("https://velho.example"));
+    fireEvent.change(input, { target: { value: "http://x.example" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Use um endereço https.");
+    expect(api.setSetting).not.toHaveBeenCalledWith("igdb.proxy_url", expect.anything());
+    fireEvent.change(input, { target: { value: " https://novo.example " } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("igdb.proxy_url", "https://novo.example"));
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("igdb.proxy_url", ""));
+  });
+});

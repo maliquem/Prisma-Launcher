@@ -9,6 +9,7 @@ import General from "./General";
 import Library from "./Library";
 import { CATEGORIES, Category, catNumber, Row, SearchQuery, type CategoryId } from "./layout";
 import { Integrations } from "./PrismaSettings";
+import IgdbProxy from "./IgdbProxy";
 import Scripts from "./Scripts";
 import SocialSettings, { RelaySettings } from "./SocialSettings";
 import "../edit/edit.css";
@@ -200,6 +201,7 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
                 <Category id="advanced" title={t("settings.advanced")}>
                   <Scripts />
                   <RelaySettings />
+                  <IgdbProxy />
                 </Category>
               </SearchQuery.Provider>
               {empty && (

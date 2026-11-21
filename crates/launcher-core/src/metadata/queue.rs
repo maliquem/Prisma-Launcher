@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use super::{
     ArtKind, Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError,
-    decide,
+    SourceOrders, decide,
 };
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
@@ -169,6 +169,7 @@ impl MetadataQueue {
     async fn process_game(&self, game: &Game) -> Result<bool, DbError> {
         let searched = crate::platform::search_game(game);
         let game = &*searched;
+        let orders = SourceOrders::load(&self.db)?;
         let mut applied = false;
         let mut text_saved = false;
         let mut needs_confirm = false;
@@ -176,6 +177,10 @@ impl MetadataQueue {
         // Falha passageira que não é chave ausente: sem chave, ficar `Pending` seria para sempre.
         let mut offline = false;
         for provider in &self.providers {
+            // Fonte desligada (Plano 16): nem é consultada.
+            if orders.skips(provider.name()) {
+                continue;
+            }
             let cands = match with_retry(|| provider.find(game)).await {
                 Ok(c) => c,
                 Err(e) => {
@@ -192,7 +197,7 @@ impl MetadataQueue {
                 }
             };
             match decide(cands) {
-                Decision::Apply(c) => match self.apply(game.id, provider.as_ref(), &c).await {
+                Decision::Apply(c) => match self.apply(game.id, provider.as_ref(), &c, Some(&orders)).await {
                     Ok((saved, text)) => {
                         applied |= saved;
                         text_saved |= text;
@@ -251,16 +256,21 @@ impl MetadataQueue {
     }
 
     /// Busca o conteúdo do candidato e grava texto e arte. Falha de arte não é fatal.
-    /// Devolve se gravou alguma coisa (texto, arte ou capturas) e se gravou texto.
+    /// Devolve se gravou alguma coisa (texto, arte ou capturas) e se gravou texto. Com `orders`,
+    /// o que a fonte desligada traria (texto, ou arte e capturas) é descartado; sem ele (escolha
+    /// manual da usuária) grava tudo.
     async fn apply(
         &self,
         game_id: i64,
         provider: &dyn MetadataProvider,
         cand: &Candidate,
+        orders: Option<&SourceOrders>,
     ) -> Result<(bool, bool), QueueError> {
         let fetched: Fetched = with_retry(|| provider.fetch(cand)).await?;
+        let text_on = orders.is_none_or(|o| o.text.enabled(provider.name()));
+        let art_on = orders.is_none_or(|o| o.art.enabled(provider.name()));
         let mut saved = false;
-        if !fetched.text.is_empty() {
+        if text_on && !fetched.text.is_empty() {
             MetadataStore::save_text(
                 &self.db,
                 game_id,
@@ -271,10 +281,10 @@ impl MetadataQueue {
             saved = true;
         }
         let text_saved = saved;
-        for (kind, src) in &fetched.art {
+        for (kind, src) in fetched.art.iter().filter(|_| art_on) {
             saved |= self.store_art(game_id, provider, *kind, src).await? == ArtOutcome::Stored;
         }
-        if !fetched.screenshots.is_empty() {
+        if art_on && !fetched.screenshots.is_empty() {
             ScreenshotStore::replace(&self.db, game_id, provider.name(), &fetched.screenshots)?;
             saved = true;
         }
@@ -340,17 +350,26 @@ impl MetadataQueue {
     /// arte local (Steam, Xbox) que ainda não está no disco também não marca: a Steam só baixa
     /// o `librarycache` quando o jogo aparece na biblioteca dela. Devolve quantas artes entraram.
     pub async fn backfill_art(&self) -> usize {
-        let (games, stored, asked) = match (
+        let (games, stored, asked, orders) = match (
             Games::list(&self.db),
             ArtAttempts::already_stored(&self.db),
             ArtAttempts::asked(&self.db),
+            SourceOrders::load(&self.db),
         ) {
-            (Ok(g), Ok(s), Ok(a)) => (g, s, a),
+            (Ok(g), Ok(s), Ok(a), Ok(o)) => (g, s, a, o),
             _ => {
                 tracing::warn!("arte: leitura do banco falhou; busca adiada");
                 return 0;
             }
         };
+        // As fontes de arte ligadas, na ordem global (a ordenação é estável: as que não estão
+        // na lista ficam como vieram).
+        let mut providers: Vec<&Arc<dyn MetadataProvider>> = self
+            .providers
+            .iter()
+            .filter(|p| orders.art.enabled(p.name()))
+            .collect();
+        providers.sort_by_key(|p| orders.art.rank(p.name()));
         let mut done = 0;
         for game in &games {
             // O que já entrou nesta passada conta junto com o que já estava no banco.
@@ -358,7 +377,7 @@ impl MetadataQueue {
                 .into_iter()
                 .filter(|k| !stored.contains(&(game.id, k.as_str().to_string())))
                 .collect();
-            for provider in &self.providers {
+            for provider in providers.iter().copied() {
                 let quero: Vec<ArtKind> = falta
                     .iter()
                     .copied()
@@ -513,7 +532,7 @@ impl MetadataQueue {
             cover_url: None,
             confidence: 1.0,
         });
-        self.apply(game_id, p.as_ref(), &cand).await?;
+        self.apply(game_id, p.as_ref(), &cand, None).await?;
         Games::set_metadata_state(&self.db, game_id, MetadataState::Done)?;
         (self.sink)(CoreEvent::MetadataUpdated { game_id });
         Ok(())
@@ -531,7 +550,7 @@ mod tests {
     use super::*;
     use crate::clock::FakeClock;
     use crate::events::CoreEvent;
-    use crate::library::{Game, Games, MetadataState};
+    use crate::library::{Game, Games, MetadataState, Settings};
     use crate::metadata::{ArtKind, Candidate, Fetched, Field, MetadataStore, ProviderError};
     use crate::sources::{ImportedGame, LaunchSpec, SourceId};
 
@@ -754,15 +773,15 @@ mod tests {
     async fn backfill_falls_through_to_the_next_provider_and_then_gives_up() {
         let server = icon_server().await;
         let vazio = Fake::with_art(
-            "gog",
-            &[ArtKind::Icon],
-            vec![Ok(vec![cand("gog", "1", 1.0)])],
-            vec![Ok(Fetched::default())],
-        );
-        let tem = Fake::with_art(
             "steamgriddb",
             &[ArtKind::Icon],
             vec![Ok(vec![cand("steamgriddb", "1", 1.0)])],
+            vec![Ok(Fetched::default())],
+        );
+        let tem = Fake::with_art(
+            "igdb",
+            &[ArtKind::Icon],
+            vec![Ok(vec![cand("igdb", "1", 1.0)])],
             vec![Ok(Fetched {
                 art: vec![(ArtKind::Icon, format!("{}/icone.jpg", server.uri()))],
                 ..Default::default()
@@ -1253,6 +1272,71 @@ mod tests {
             *e.events.lock().unwrap(),
             vec![CoreEvent::MetadataUpdated { game_id: e.id }]
         );
+    }
+
+    /// Fonte desligada nas duas listas nem é consultada.
+    #[tokio::test]
+    async fn source_off_in_both_lists_is_not_asked() {
+        let off = Fake::new("igdb", vec![Ok(vec![cand("igdb", "1", 1.0)])], vec![Ok(text("igdb"))]);
+        let on = Fake::new("steam", vec![Ok(vec![cand("steam", "1", 1.0)])], vec![Ok(text("steam"))]);
+        let e = env(vec![off.clone(), on]);
+        Settings::set(&e.db, crate::metadata::ORDER_TEXT_KEY, "-igdb").unwrap();
+        Settings::set(&e.db, crate::metadata::ORDER_ART_KEY, "-igdb").unwrap();
+        e.queue.process_pending().await;
+        assert_eq!(*off.find_calls.lock().unwrap(), 0);
+        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "steam");
+    }
+
+    #[tokio::test]
+    async fn text_only_source_off_in_text_is_not_asked() {
+        let off = Fake::new("gog", vec![Ok(vec![cand("gog", "1", 1.0)])], vec![Ok(text("gog"))]);
+        let e = env(vec![off.clone()]);
+        Settings::set(&e.db, crate::metadata::ORDER_TEXT_KEY, "-gog").unwrap();
+        e.queue.process_pending().await;
+        assert_eq!(*off.find_calls.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn art_off_drops_art_but_keeps_text() {
+        let server = icon_server().await;
+        let both = || Fetched {
+            text: vec![(Field::Description, "oi".into())],
+            art: vec![(ArtKind::Icon, format!("{}/icone.jpg", server.uri()))],
+            ..Default::default()
+        };
+        let icon = |e: &Env| crate::media::MediaStore::best(&e.db, e.id, ArtKind::Icon).unwrap().is_some();
+        for (art_order, stored) in [("", true), ("-igdb", false)] {
+            let p = Fake::new("igdb", vec![Ok(vec![cand("igdb", "1", 1.0)])], vec![Ok(both())]);
+            let e = env(vec![p]);
+            Settings::set(&e.db, crate::metadata::ORDER_ART_KEY, art_order).unwrap();
+            e.queue.process_pending().await;
+            assert_eq!(icon(&e), stored, "ordem de arte {art_order:?}");
+            assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "oi");
+        }
+    }
+
+    #[tokio::test]
+    async fn backfill_follows_the_global_art_order() {
+        let server = icon_server().await;
+        let art = || {
+            Ok(Fetched {
+                art: vec![(ArtKind::Icon, format!("{}/icone.jpg", server.uri()))],
+                ..Default::default()
+            })
+        };
+        let sgdb = Fake::with_art("steamgriddb", &[ArtKind::Icon], vec![Ok(vec![cand("steamgriddb", "1", 1.0)])], vec![art()]);
+        let igdb = Fake::with_art("igdb", &[ArtKind::Icon], vec![Ok(vec![cand("igdb", "1", 1.0)])], vec![art()]);
+        let e = env(vec![sgdb.clone(), igdb.clone()]);
+        Settings::set(&e.db, crate::metadata::ORDER_ART_KEY, "igdb,steamgriddb").unwrap();
+        assert_eq!(e.queue.backfill_art().await, 1);
+        assert_eq!(*igdb.find_calls.lock().unwrap(), 1, "o IGDB é o primeiro da lista");
+        assert_eq!(*sgdb.find_calls.lock().unwrap(), 0, "o ícone já entrou: o resto nem é perguntado");
+
+        let off = Fake::with_art("igdb", &[ArtKind::Icon], vec![], vec![]);
+        let e = env(vec![off.clone()]);
+        Settings::set(&e.db, crate::metadata::ORDER_ART_KEY, "-igdb").unwrap();
+        assert_eq!(e.queue.backfill_art().await, 0);
+        assert_eq!(*off.find_calls.lock().unwrap(), 0);
     }
 
     #[tokio::test]

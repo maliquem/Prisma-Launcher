@@ -90,6 +90,16 @@ export const ChevronLeftIcon = ({ size = 14 }: { size?: number | string }) => (
     <path d="M10 3.5L5.5 8l4.5 4.5" />
   </Svg>
 );
+export const ChevronUpIcon = () => (
+  <Svg>
+    <path d="M3.5 10L8 5.5l4.5 4.5" />
+  </Svg>
+);
+export const ChevronDownIcon = () => (
+  <Svg>
+    <path d="M3.5 6L8 10.5 12.5 6" />
+  </Svg>
+);
 export const ArrowLeftIcon = () => (
   <Svg size={12}>
     <path d="M13 8H3M7 4L3 8l4 4" />

@@ -46,7 +46,7 @@ use library::{
 use media::{MediaCache, MediaStore, ScreenshotStore};
 use metadata::{
     ArtCandidate, ArtKind, Candidate, Field, GOG_BASE_URL, GogStore, Http, IGDB_API_URL, IGDB_TOKEN_URL, Igdb,
-    MetadataProvider, MetadataQueue, MetadataStore, ProviderError, QueueError,
+    MetadataProvider, MetadataQueue, MetadataStore, OrderKind, ProviderError, QueueError, SourceOrder,
     STEAM_STORE_BASE_URL, STEAMGRIDDB_BASE_URL, SteamGridDb, SteamLocalArt, SteamStore, XboxLocalArt,
 };
 use paths::Paths;
@@ -339,9 +339,16 @@ fn prisma_installed(registry: &dyn RegistryReader, connected: bool) -> bool {
             .is_some()
 }
 
+/// Proxy do IGDB do Prisma (`proxy/igdb-worker`). shortcut: vazio até a publicação do Worker,
+/// preencher com o endereço https dele; enquanto isso, só chaves próprias ou o endereço de Avançado.
+const IGDB_PROXY_URL: &str = "";
+/// Configuração com o endereço do proxy do IGDB (vazia = `IGDB_PROXY_URL`).
+const IGDB_PROXY_SETTING: &str = "igdb.proxy_url";
+
 /// Provedores na ordem de consulta. O IGDB tem o seu próprio `Http` (4 requisições/s);
 /// os demais dividem um sem intervalo mínimo.
 fn build_providers(
+    db: &Arc<Db>,
     steam_root: Option<PathBuf>,
     registry: &Arc<dyn RegistryReader>,
     credentials: &Arc<dyn Credentials>,
@@ -364,7 +371,13 @@ fn build_providers(
             clock.clone(),
             IGDB_TOKEN_URL,
             IGDB_API_URL,
-        )),
+        ).with_proxy({
+            let db = db.clone();
+            Arc::new(move || {
+                let own = Settings::get(&db, IGDB_PROXY_SETTING).ok().flatten().filter(|v| !v.trim().is_empty());
+                own.or_else(|| Some(IGDB_PROXY_URL.to_string()))
+            })
+        })),
         Arc::new(SteamStore::new(http.clone(), STEAM_STORE_BASE_URL)),
         Arc::new(GogStore::new(http.clone(), GOG_BASE_URL)),
     ]
@@ -659,7 +672,7 @@ impl Core {
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
-        let providers = build_providers(steam_dir.clone(), &registry, &credentials, &clock, &http);
+        let providers = build_providers(&db, steam_dir.clone(), &registry, &credentials, &clock, &http);
         let paced = || Arc::new(Http::new(Duration::from_millis(250)));
         let epic_store = Arc::new(stores::epic::EpicLibrary::new(
             paced(),
@@ -2496,11 +2509,20 @@ impl Core {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), CoreError> {
-        Ok(Settings::set(
-            &self.db,
-            non_blank(key, "setting key")?,
-            value,
-        )?)
+        let key = non_blank(key, "setting key")?;
+        let order = OrderKind::of_key(key);
+        let before = order.map(|kind| SourceOrder::load(&self.db, kind)).transpose()?;
+        Settings::set(&self.db, key, value)?;
+        // Ligar uma fonte ou trocar o proxy pode destravar os jogos que ficaram sem metadados;
+        // só mudar a posição não (a ordem vale para o que já está gravado).
+        let turned_on = match (order, &before) {
+            (Some(kind), Some(before)) => SourceOrder::parse(kind, Some(value)).turns_on_any(before),
+            _ => false,
+        };
+        if turned_on || key == IGDB_PROXY_SETTING {
+            Games::requeue_without_metadata(&self.db)?;
+        }
+        Ok(())
     }
 
     // --- Tags e coleções ---

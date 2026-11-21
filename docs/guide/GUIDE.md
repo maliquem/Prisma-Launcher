@@ -56,7 +56,7 @@ Shows the language the launcher picked from Windows. Portuguese (Brazil) is the 
 
 ### API keys
 
-This screen has the keys for IGDB (Client ID and Client Secret, from Twitch), SteamGridDB, and the Steam Web API. Each key has step-by-step instructions and a link to the right page. Paste the key into the field and click **Save**.
+This screen has the keys for IGDB (Client ID and Client Secret, from Twitch), SteamGridDB, and the Steam Web API. Each key has step-by-step instructions and a link to the right page. Paste the key into the field and click **Save**. Without the IGDB keys, IGDB only works through a proxy entered in **Settings > Advanced > IGDB proxy**; if you save your own, they are used instead of the proxy.
 
 When you save or remove a key, games left without metadata go back into the queue and are fetched on the next library update. More details in [Settings and API keys](#settings-and-api-keys).
 
@@ -181,7 +181,7 @@ What you change here only applies to this game.
 ### Advanced
 
 - **Favorite** and **Hidden**.
-- **Text source** and **Art source** choose where the information comes from: **Automatic**, IGDB, Steam, GOG, Steam (local), Xbox (local), or SteamGridDB.
+- **Text source** and **Art source** choose where the information comes from: **Automatic**, IGDB, Steam, GOG, Steam (local), Xbox (local), or SteamGridDB. A game's choice takes priority over the global order in **Settings > Integrations > Metadata sources**.
 - **Sync playtime and last played with Steam**: when this is off, the launcher only counts the sessions it opened itself.
 - Play time, version, notes, and the game's manual. For recomps, the version comes from the recomp's launcher; whatever you type here takes its place.
 
@@ -489,11 +489,23 @@ Here you sign in to Epic Games and GOG so Prisma lists the games you bought and 
 - If a store session expires, the row says so and you sign in again.
 - A bought game you install shows as installed in the library at the next refresh, without repeating.
 
+#### Metadata sources
+
+Chooses which source wins when more than one has the information. There are two lists: **Text** (description, scores, genres, and dates) and **Art** (cover, background, icon, and screenshots). The top source wins.
+
+- The checkbox on each source turns it on or off: a source that is off is not asked and what it would bring is not saved. What was already saved stays as a fallback, behind the sources that are on.
+- The **Move up** and **Move down** arrows change the position, and the screen reader announces the new one. The change applies right away.
+- **Restore default order** goes back to the default: text IGDB, Steam, GOG; art Steam (local files), SteamGridDB, IGDB, Xbox (local).
+- Art you added yourself and the source chosen on each game (**Text source**, **Art source**) take priority over the order.
+- Changing the order does not search again: it only changes which saved information shows. Turning a source on sends the games without metadata back to the queue.
+- Turning **Steam** off under **Text** also stops the Steam store screenshots.
+
 #### API keys
 
 Keys are stored in the Windows Credential Manager, Windows' own password vault. After you save them, they do not show again on the screen. You can only paste a new key or remove the current one.
 
 - **Save** stores the key. **Remove** deletes the key.
+- **IGDB without keys**: without the IGDB keys, the launcher only asks IGDB through a proxy, entered in **Advanced > IGDB proxy**. With the keys, it uses yours and skips the proxy.
 - **How to get it** shows the steps and the link for each key.
 - **RetroAchievements: username** and **RetroAchievements: Web API key** are used by the achievements of ROM games.
 - The links go to the official pages: the SteamGridDB keys page, the Twitch console for IGDB, and the Steam Web API keys page. The RetroAchievements link goes to the settings page of retroachievements.org.
@@ -532,6 +544,10 @@ The global scripts run on every game, before the game's own script, when the gam
 
 - **Relay**: **Default (n0, free)** or **Custom**. With **Custom**, paste the address in the **Relay address** field and click **Save** (or press Enter). It must start with `https://`.
 - Fixed warning, always visible: all your friends must use the same relay. Anyone on a different one can't reach you.
+
+**IGDB proxy**
+
+- **Proxy address**: a proxy lets you use IGDB without your own keys. Paste the address (it must start with `https://`) and click **Save** (or press Enter). Empty turns the proxy off. It only applies when you haven't saved your own IGDB keys.
 
 ## Where the data is kept
 

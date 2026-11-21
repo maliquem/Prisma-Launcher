@@ -1,6 +1,10 @@
 //! IGDB (Twitch): texto e arte. Autenticação por client credentials, com o token
 //! guardado em memória até um minuto antes de expirar. O token vale só para o par
 //! client_id/secret que o pediu e é descartado quando a API responde 401.
+//!
+//! Sem credenciais próprias no cofre, usa o proxy (`proxy/igdb-worker`), que guarda as da
+//! Twitch e recebe a mesma consulta sem autenticação. Com credenciais próprias, o proxy não é
+//! usado (a cota é da pessoa).
 
 use std::sync::Arc;
 
@@ -25,6 +29,9 @@ const IMAGE_BASE: &str = "https://images.igdb.com/igdb/image/upload";
 /// Folga antes do fim da validade do token, em segundos.
 const TOKEN_MARGIN: i64 = 60;
 
+/// Endereço do proxy, lido a cada consulta (a configuração muda com o launcher aberto).
+pub type ProxyUrl = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 pub struct Igdb {
     http: Arc<Http>,
     credentials: Arc<dyn Credentials>,
@@ -32,6 +39,13 @@ pub struct Igdb {
     token_url: String,
     api_url: String,
     token: Mutex<Option<CachedToken>>,
+    proxy: Option<ProxyUrl>,
+}
+
+/// Como a consulta se autentica.
+enum Auth {
+    Own(String, String),
+    Proxy(String),
 }
 
 struct CachedToken {
@@ -56,7 +70,25 @@ impl Igdb {
             token_url: token_url.into(),
             api_url: api_url.into().trim_end_matches('/').to_string(),
             token: Mutex::new(None),
+            proxy: None,
         }
+    }
+
+    /// Liga o proxy como alternativa para quem não tem credenciais próprias.
+    pub fn with_proxy(mut self, proxy: ProxyUrl) -> Igdb {
+        self.proxy = Some(proxy);
+        self
+    }
+
+    /// Credenciais próprias primeiro; sem elas, o proxy (só http/https); sem nenhum, `NoCredentials`.
+    fn auth(&self) -> Result<Auth, ProviderError> {
+        if let Ok((id, secret)) = self.client_pair() {
+            return Ok(Auth::Own(id, secret));
+        }
+        let url = self.proxy.as_ref().and_then(|p| p())
+            .map(|u| u.trim().trim_end_matches('/').to_string())
+            .filter(|u| reqwest::Url::parse(u).is_ok_and(|p| matches!(p.scheme(), "http" | "https")));
+        url.map(Auth::Proxy).ok_or(ProviderError::NoCredentials)
     }
 
     fn client_pair(&self) -> Result<(String, String), ProviderError> {
@@ -119,7 +151,12 @@ impl Igdb {
         endpoint: &str,
         body: String,
     ) -> Result<T, ProviderError> {
-        let (id, secret) = self.client_pair()?;
+        let (id, secret) = match self.auth()? {
+            Auth::Own(id, secret) => (id, secret),
+            Auth::Proxy(base) => {
+                return self.http.post_text(&format!("{base}/{endpoint}"), &[], body).await;
+            }
+        };
         let url = format!("{}/{endpoint}", self.api_url);
         let mut retried = false;
         loop {
@@ -386,8 +423,8 @@ impl MetadataProvider for Igdb {
     }
 
     async fn find(&self, game: &Game) -> Result<Vec<Candidate>, ProviderError> {
-        // Valida as credenciais antes de qualquer consulta.
-        self.client_pair()?;
+        // Valida as credenciais (ou o proxy) antes de qualquer consulta.
+        self.auth()?;
         let by_store = self.find_by_store(game).await?;
         if !by_store.is_empty() {
             return Ok(by_store);
