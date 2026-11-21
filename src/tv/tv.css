@@ -1593,3 +1593,18 @@
     translate: none;
   }
 }
+
+/* Selo hardcore/softcore das conquistas do RetroAchievements (tamanhos de TV). */
+.tv-blk .ra-mode {
+  padding: 0 96px;
+  margin: 0 0 16px;
+  font-size: 21px;
+}
+.tv-aleft > .ra-mode {
+  padding: 0 64px 0 96px;
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+.tv-screen .ra-mode-badge {
+  padding: 4px 16px;
+}

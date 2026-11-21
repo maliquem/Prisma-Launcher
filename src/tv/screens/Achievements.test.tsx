@@ -7,8 +7,8 @@ const achievements: AchievementsView = {
   total: 2,
   unlocked: 1,
   items: [
-    { apiName: "a1", name: "Primeiro passo", description: "d1", hidden: false, iconPath: null, iconLockedPath: null, rarity: 3.2, unlockedAt: 1_700_000_000 },
-    { apiName: "a2", name: "Escondida", description: "segredo", hidden: true, iconPath: null, iconLockedPath: null, rarity: 40, unlockedAt: null },
+    { apiName: "a1", name: "Primeiro passo", description: "d1", hidden: false, iconPath: null, iconLockedPath: null, rarity: 3.2, unlockedAt: 1_700_000_000, softcore: false },
+    { apiName: "a2", name: "Escondida", description: "segredo", hidden: true, iconPath: null, iconLockedPath: null, rarity: 40, unlockedAt: null, softcore: false },
   ],
 };
 const game = (id: number, name: string, unlocked: number, total: number) =>

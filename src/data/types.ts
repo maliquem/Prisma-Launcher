@@ -110,6 +110,8 @@ export interface AchievementView {
   /** Porcentagem global (0 a 100). */
   rarity: number | null;
   unlockedAt: number | null;
+  /** Desbloqueada só em softcore (RetroAchievements). */
+  softcore: boolean;
 }
 
 export interface AchievementsView {
@@ -135,6 +137,9 @@ export interface RaMatch {
   game: RaGameView | null;
   candidates: RaGameView[];
 }
+
+/** Como o emulador do jogo conta as conquistas do RA (lido da config dele); nulo: não sei. */
+export type RaMode = "hardcore" | "softcore" | "off";
 
 /** Resultado do teste do login. */
 export interface RaStatus {

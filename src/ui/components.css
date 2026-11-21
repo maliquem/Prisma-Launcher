@@ -426,3 +426,53 @@
 .list-resizer[data-dragging="true"]::after {
   opacity: 1;
 }
+
+/* Selo do modo das conquistas do RetroAchievements (Hardcore / Softcore / desligadas) e a linha que explica. */
+.ra-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.ra-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  color: var(--text);
+  border: 1px solid var(--ra-mode, var(--line-field));
+  border-radius: var(--radius-pill);
+}
+.ra-mode-badge i {
+  width: 6px;
+  height: 6px;
+  background: var(--ra-mode, var(--text-dim));
+  border-radius: var(--radius-pill);
+}
+.ra-mode.is-hardcore {
+  --ra-mode: var(--primary);
+}
+.ra-mode.is-softcore {
+  --ra-mode: var(--secondary);
+}
+.ra-mode.is-off {
+  --ra-mode: var(--text-dim);
+}
+.ra-mode-hint {
+  flex: 1 1 240px;
+  color: var(--text-2);
+}
+
+/* Marca "Softcore" numa conquista ganha sem o modo hardcore (RetroAchievements). */
+.ach-soft {
+  margin-inline-start: 0.6em;
+  padding: 0 0.5em;
+  border: 1px solid var(--secondary);
+  border-radius: 999px;
+  font-size: 0.9em;
+  letter-spacing: 0.06em;
+  color: var(--secondary);
+}

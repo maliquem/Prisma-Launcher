@@ -1,6 +1,7 @@
 //! Emuladores (Plano 12): cadastro com perfis, padrão por plataforma, pastas de ROMs e a troca da ROM
 //! pelo exe do emulador na hora de jogar.
 
+pub mod cheevos;
 pub mod find;
 pub mod presets;
 pub mod roms;

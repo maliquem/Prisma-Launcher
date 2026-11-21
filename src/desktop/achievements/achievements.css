@@ -267,6 +267,9 @@
   font-size: 13px;
   color: var(--text-2);
 }
+.achp-main > .ra-mode {
+  margin: 18px 40px 0;
+}
 .achp-facts b {
   font-weight: 500;
   color: var(--text);

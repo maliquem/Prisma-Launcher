@@ -7,6 +7,7 @@ import { orderAchievements } from "./achievements";
 import AchievementsList from "./AchievementsList";
 import { AchievementRow } from "./AchievementParts";
 import { RaChoose, RaOrigin, raWantsPanel, useRaPageRefresh } from "./RaParts";
+import RaModeNote from "../../ui/RaModeNote";
 import SectionTitle from "./SectionTitle";
 
 const SHOWN = 6;
@@ -59,6 +60,7 @@ export default function AchievementsSection({ id }: { id: number }) {
         </button>
       </div>
       {ra && <RaOrigin id={id} match={ra} />}
+      <RaModeNote id={id} />
       <div className="ach-progress" aria-hidden>
         <i style={{ transform: `scaleX(${data.unlocked / data.total})` }} />
       </div>

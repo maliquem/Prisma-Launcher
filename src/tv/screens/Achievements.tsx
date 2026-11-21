@@ -17,6 +17,7 @@ import {
 } from "../../desktop/game/achievements";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { AchievementStar } from "../../ui/AchievementStar";
+import SoftcoreMark from "../../ui/SoftcoreMark";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
@@ -24,6 +25,7 @@ import { Glyph, type HintAction } from "../ui/Glyph";
 import { GameTitle } from "../ui/GameTitle";
 import { HintBar } from "../ui/HintBar";
 import { ChevronRightIcon } from "../../ui/icons";
+import RaModeNote from "../../ui/RaModeNote";
 
 const FILTER_KEY: Record<AchItemFilter, string> = {
   all: "achievements.all",
@@ -281,6 +283,7 @@ function GameLevel({ g, filter, sort }: { g: AchGame; filter: AchItemFilter; sor
             <i style={{ transform: `scaleX(${g.ratio})` }} />
           </span>
         </div>
+        <RaModeNote id={g.game.id} />
         {sel && <Detail key={sel.apiName} a={sel} now={now} revealed={shown.has(sel.apiName)} />}
       </aside>
       <div className="tv-aright">
@@ -357,6 +360,7 @@ function Detail({ a, now, revealed }: { a: AchievementView; now: number; reveale
             {a.unlockedAt !== null
               ? t("tv.ach.unlockedWhen", { when: formatRelativeDay(a.unlockedAt, now) })
               : t("achievements.lockedOne")}
+            <SoftcoreMark a={a} />
           </span>
         </div>
       </div>

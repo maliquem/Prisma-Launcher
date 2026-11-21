@@ -145,7 +145,7 @@ describe("GamePage", () => {
     achievements = {
       total: 1,
       unlocked: 0,
-      items: [{ apiName: "a", name: "Uma", description: "", hidden: false, iconPath: null, iconLockedPath: null, rarity: null, unlockedAt: null }],
+      items: [{ apiName: "a", name: "Uma", description: "", hidden: false, iconPath: null, iconLockedPath: null, rarity: null, unlockedAt: null, softcore: false }],
     };
     const { onEdit, onAchievements } = mount();
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));

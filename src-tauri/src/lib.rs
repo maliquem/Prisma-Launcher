@@ -302,6 +302,7 @@ pub fn run() {
             commands::prisma_set,
             commands::prisma_learn_more,
             commands::get_achievements,
+            commands::ra_mode,
             commands::achievement_highlights,
             commands::refresh_achievements,
             commands::store_status,

@@ -73,6 +73,16 @@ pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<
     Ok(state.core.achievements(id)?)
 }
 
+/// Se o emulador do jogo conta as conquistas do RA como hardcore (nulo: não sei).
+#[tauri::command]
+pub async fn ra_mode(
+    state: State<'_, AppState>,
+    id: i64,
+) -> CmdResult<Option<launcher_core::emulators::cheevos::RaMode>> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.ra_mode(id)).await.map_err(join_err)?.map_err(Into::into)
+}
+
 #[tauri::command]
 pub async fn achievement_highlights(
     state: State<'_, AppState>,

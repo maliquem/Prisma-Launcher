@@ -7,6 +7,7 @@ export const keys = {
   game: (id: number) => ["game", id] as const,
   achievements: (id: number) => ["achievements", id] as const,
   raMatch: (id: number) => ["raMatch", id] as const,
+  raMode: (id: number) => ["raMode", id] as const,
   achievementHighlights: ["achievementHighlights"] as const,
   /** Prefixo de tudo do How Long to Beat. */
   hltbAll: ["hltb"] as const,

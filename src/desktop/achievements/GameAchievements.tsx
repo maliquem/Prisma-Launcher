@@ -7,8 +7,10 @@ import type { AchievementView, GameSummary } from "../../data/types";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { AchievementStar } from "../../ui/AchievementStar";
 import Button from "../../ui/Button";
+import RaModeNote from "../../ui/RaModeNote";
 import LoadError from "../../ui/LoadError";
 import Segmented from "../../ui/Segmented";
+import SoftcoreMark from "../../ui/SoftcoreMark";
 import { AchievementIcon } from "../game/AchievementParts";
 import {
   ACH_ITEM_FILTERS,
@@ -93,6 +95,7 @@ export default function GameAchievements({
       <span key={game.id} className={`achp-bar achp-main-bar${done ? " is-done" : ""}`} aria-hidden>
         <i style={{ transform: `scaleX(${total ? unlocked / total : 0})` }} />
       </span>
+      <RaModeNote id={game.id} />
       {data && (
         <div className="achp-facts">
           {rarest ? (
@@ -187,6 +190,7 @@ function Tile({
       </span>
       <span className="achp-tile-meta mono">
         <span>{a.unlockedAt !== null ? formatRelativeDay(a.unlockedAt, now) : t("achievements.lockedOne")}</span>
+        <SoftcoreMark a={a} />
         {a.rarity !== null && (
           <>
             <span className="achp-rb" aria-hidden>

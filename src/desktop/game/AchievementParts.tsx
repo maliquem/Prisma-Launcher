@@ -2,6 +2,7 @@ import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
 import type { AchievementView } from "../../data/types";
+import SoftcoreMark from "../../ui/SoftcoreMark";
 import { isRare } from "./achievements";
 
 /** Ícone redondo e contornado; bloqueada em cinza com 40% de opacidade; rara com marquinha na terciária. */
@@ -44,6 +45,7 @@ export function AchievementMeta({ a }: { a: AchievementView }) {
       {a.unlockedAt !== null
         ? formatRelativeDay(a.unlockedAt, now)
         : t("achievements.locked")}
+      <SoftcoreMark a={a} />
       {a.rarity !== null && ` · ${a.rarity.toFixed(1)}%`}
     </span>
   );

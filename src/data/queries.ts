@@ -43,6 +43,16 @@ export const useRaMatch = (id: number | null, enabled = true) =>
     retry: false,
   });
 
+/** Hardcore, softcore ou desligado no emulador do jogo; só roda quando o jogo tem conjunto do RA. */
+export const useRaMode = (id: number, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.raMode(id),
+    queryFn: () => api.raMode(id),
+    enabled,
+    staleTime: 30_000,
+    retry: false,
+  });
+
 export const useRaSearch = (id: number, text: string) =>
   useQuery({
     queryKey: ["raSearch", id, text],

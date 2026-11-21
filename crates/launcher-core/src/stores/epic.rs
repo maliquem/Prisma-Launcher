@@ -435,6 +435,6 @@ impl AchievementSource for EpicAchievements {
                 unlocked.push((d.api_name.clone(), at));
             }
         }
-        Ok(Some(AchievementSet { defs, unlocked }))
+        Ok(Some(AchievementSet { defs, unlocked, ..Default::default() }))
     }
 }

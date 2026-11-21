@@ -15,6 +15,7 @@ import { GameOptions } from "./GameOptions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { ChevronRightIcon } from "../../ui/icons";
+import RaModeNote from "../../ui/RaModeNote";
 import { useToast } from "../../ui/Toast";
 
 const META_KEY: Record<MetadataState, string> = {
@@ -245,6 +246,8 @@ export function GamePage({
           note={ach && ach.total > 0 ? t("tv.game.achCount", { n: ach.unlocked, total: ach.total }) : undefined}
         >
           {ach && ach.total > 0 ? (
+            <>
+            <RaModeNote id={g.id} />
             <div className="tv-strip" data-sx data-pad="96">
               {ach.items.map((a) => (
                 <Btn
@@ -272,6 +275,7 @@ export function GamePage({
                 </Btn>
               )}
             </div>
+            </>
           ) : (
             <p className="tv-empty">{t("tv.game.noAchievements")}</p>
           )}

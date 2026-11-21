@@ -50,6 +50,12 @@ pub fn videos_folder() -> Option<PathBuf> {
     win::videos_folder()
 }
 
+/// Pasta Documentos do usuário (`FOLDERID_Documents`, segue o redirecionamento do OneDrive).
+#[cfg(windows)]
+pub fn documents_folder() -> Option<PathBuf> {
+    win::documents_folder()
+}
+
 /// Guarda de COM por thread, usada também por `ShellExecuteW`.
 #[cfg(windows)]
 pub(crate) use win::Com;
@@ -69,7 +75,7 @@ mod win {
         COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
     };
     use windows::Win32::UI::Shell::{
-        FOLDERID_Videos, IShellItemImageFactory, KF_FLAG_DEFAULT, SHCreateItemFromParsingName,
+        FOLDERID_Documents, FOLDERID_Videos, IShellItemImageFactory, KF_FLAG_DEFAULT, SHCreateItemFromParsingName,
         SHGetKnownFolderPath, SIIGBF_BIGGERSIZEOK, SIIGBF_RESIZETOFIT,
     };
     use windows::core::HSTRING;
@@ -175,9 +181,17 @@ mod win {
     }
 
     pub(super) fn videos_folder() -> Option<PathBuf> {
+        known_folder(&FOLDERID_Videos)
+    }
+
+    pub(super) fn documents_folder() -> Option<PathBuf> {
+        known_folder(&FOLDERID_Documents)
+    }
+
+    fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
         // SAFETY: o PWSTR devolvido é nosso e liberado com `CoTaskMemFree` depois da cópia.
         unsafe {
-            let p = SHGetKnownFolderPath(&FOLDERID_Videos, KF_FLAG_DEFAULT, None).ok()?;
+            let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
             let s = p.to_string();
             CoTaskMemFree(Some(p.0 as *const c_void));
             s.ok().filter(|s| !s.is_empty()).map(PathBuf::from)
