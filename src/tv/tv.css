@@ -58,11 +58,14 @@
   gap: 12px;
   animation: tv-txIn var(--duration-slow) var(--ease-smooth-out) backwards;
   animation-delay: calc(var(--i) * var(--duration-stagger));
-  cursor: pointer;
   transition: var(--tx-color);
 }
-/* Mouse: a dica é clicável (aperta o botão dela). */
-.tv-hint:hover {
+/* Mouse: a dica é clicável (aperta o botão dela); no par LB/RB, cada ícone. */
+.tv-hint[role="button"],
+.tv-hint [data-btn] {
+  cursor: pointer;
+}
+.tv-hint[role="button"]:hover {
   color: var(--text);
 }
 .tv-who {

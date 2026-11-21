@@ -90,6 +90,7 @@ export function reveal(el: HTMLElement) {
 
 const lastScroll = new WeakMap<HTMLElement, number>();
 const WHEEL_STEP = 100;
+const WHEEL_IDLE_MS = 300;
 
 /** `registerAction` com o handler mais recente, sem religar a cada render. */
 export function useFocusAction(ref: React.RefObject<HTMLElement | null>, fn: (a: Action) => boolean) {
@@ -224,14 +225,18 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   };
   const onClick = (e: React.MouseEvent) => {
     const el = pointed(e);
-    if (!el) return;
+    // Clique duplo que abriu outra tela: o segundo clique não aperta o que ficou embaixo do cursor.
+    if (!el || (e.detail > 1 && el !== cur.current)) return;
     setFocus(el, false);
     act("confirm");
   };
   // Um passo a cada 100 px de roda (um dente do mouse); o touchpad soma os pedaços.
-  const wheel = useRef({ x: 0, y: 0 });
+  const wheel = useRef({ x: 0, y: 0, t: -Infinity });
   const onWheel = (e: React.WheelEvent) => {
     const w = wheel.current;
+    // Depois de uma pausa, o resto do touchpad não soma com o próximo toque.
+    if (e.timeStamp - w.t > WHEEL_IDLE_MS) w.x = w.y = 0;
+    w.t = e.timeStamp;
     w.x += e.shiftKey ? e.deltaY : e.deltaX;
     w.y += e.shiftKey ? 0 : e.deltaY;
     for (const [k, neg, pos] of [["x", "left", "right"], ["y", "up", "down"]] as const) {

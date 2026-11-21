@@ -290,6 +290,10 @@ describe("mouse", () => {
     expect(onKey).toHaveBeenCalledWith("B:confirm");
     fireEvent.click(screen.getByText("texto"));
     expect(onKey).toHaveBeenCalledTimes(1);
+    // Segundo clique de um clique duplo: no mesmo item vale (teclado na tela); noutro, não.
+    fireEvent.click(screen.getByText("B"), { detail: 2 });
+    fireEvent.click(screen.getByText("A"), { detail: 2 });
+    expect(onKey.mock.calls.map(([k]) => k)).toEqual(["B:confirm", "B:confirm"]);
   });
 
   test("com uma camada aberta, o mouse não alcança a tela de baixo", () => {
@@ -343,6 +347,15 @@ describe("mouse", () => {
     fireEvent.wheel(screen.getByText("2"), { deltaY: 100 });
     expect(api.focused?.textContent).toBe("3");
     fireEvent.wheel(screen.getByText("3"), { deltaY: -200 });
+    expect(api.focused?.textContent).toBe("1");
+    // Resto de 90 px e uma pausa: o toque seguinte de 10 px não completa um passo.
+    const wheelAt = (deltaY: number, t: number) => {
+      const ev = new WheelEvent("wheel", { deltaY, bubbles: true });
+      Object.defineProperty(ev, "timeStamp", { value: t });
+      fireEvent(screen.getByText("1"), ev);
+    };
+    wheelAt(90, 1e6);
+    wheelAt(10, 1e6 + 1000);
     expect(api.focused?.textContent).toBe("1");
     expect(onKey).not.toHaveBeenCalled();
   });
