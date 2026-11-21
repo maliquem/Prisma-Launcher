@@ -54,40 +54,24 @@ function Row({ item, i, onPress }: { item: MenuItem; i: number; onPress(el: HTML
  * focado. Submenus, a confirmação e o Prisma abrem como níveis dentro dela; B volta um nível e o
  * foco volta ao item que abriu; Select fecha.
  */
-export function GameMenu({
-  gameId,
-  onClose,
-  onEdit,
-  onAchievements,
-  onRemoving,
-}: {
-  gameId: number;
+type Props = {
   onClose(): void;
   onEdit(id: number): void;
   onAchievements(id: number): void;
   onRemoving(ids: number[]): void;
-}) {
+};
+
+export function GameMenu({ gameId, ...props }: Props & { gameId: number }) {
   const g = useLibrary().games.find((x) => x.id === gameId);
   // O jogo some da biblioteca (removido em outro lugar): a gaveta fecha.
+  const { onClose } = props;
   useEffect(() => {
     if (!g) onClose();
   }, [g, onClose]);
-  return g ? <Drawer g={g} onClose={onClose} onEdit={onEdit} onAchievements={onAchievements} onRemoving={onRemoving} /> : null;
+  return g ? <Drawer g={g} {...props} /> : null;
 }
 
-function Drawer({
-  g,
-  onClose,
-  onEdit,
-  onAchievements,
-  onRemoving,
-}: {
-  g: GameSummary;
-  onClose(): void;
-  onEdit(id: number): void;
-  onAchievements(id: number): void;
-  onRemoving(ids: number[]): void;
-}) {
+function Drawer({ g, onClose, onEdit, onAchievements, onRemoving }: Props & { g: GameSummary }) {
   const t = useT();
   const toast = useToast();
   const fail = useErrorToast();
@@ -157,7 +141,8 @@ function Drawer({
     setStack((s) => s.slice(0, -1));
   };
   useLayer(ref, back, (a) => {
-    if (a !== "view") return false;
+    // Com o teclado do nome aberto, Select não fecha tudo e perde o que foi digitado.
+    if (a !== "view" || naming) return false;
     onClose();
     return true;
   });

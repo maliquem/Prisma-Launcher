@@ -148,6 +148,38 @@ describe("gaveta do Select", () => {
     expect(drawer()).toBeNull();
   });
 
+  test("Editar… abre a edição do jogo do cartão", async () => {
+    await openOnCard(2);
+    fireEvent.click(row("Editar…"));
+    await waitFor(() => expect(document.querySelector("[data-tv-edit]")).toBeTruthy());
+    expect(drawer()).toBeNull();
+    expect(api.getGame).toHaveBeenCalledWith(2);
+  });
+
+  test("remover o jogo da página aberta volta ao Início", async () => {
+    await openOnCard(1);
+    key("Backspace");
+    await waitFor(() => expect(drawer()).toBeNull());
+    key("x");
+    await waitFor(() => expect(focused()?.closest(".tv-under")).toBeTruthy());
+    key("v");
+    await waitFor(() => expect(title()).toBe("Alpha"));
+    fireEvent.click(row("Remover da biblioteca…"));
+    await waitFor(() => expect(title()).toBe("Remover Alpha da biblioteca?"));
+    fireEvent.click(row("Remover"));
+    await waitFor(() => expect(document.querySelector(".tv-under")).toBeNull());
+  });
+
+  test("Select com o teclado do nome aberto não fecha a gaveta", async () => {
+    await openOnCard(1);
+    fireEvent.click(row("Adicionar à coleção"));
+    fireEvent.click(await waitFor(() => row("Nova coleção…")));
+    await waitFor(() => expect(document.querySelector(".tv-kb")).toBeTruthy());
+    key("v");
+    expect(document.querySelector(".tv-kb")).toBeTruthy();
+    expect(drawer()).toBeTruthy();
+  });
+
   test("ação simples roda e fecha", async () => {
     await openOnCard(1);
     fireEvent.click(row("Baixar metadados que faltam"));
