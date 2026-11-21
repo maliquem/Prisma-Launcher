@@ -131,7 +131,7 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
   redimensionado dinamicamente para caber nesse espaço. (Independente do tamanho da imagem. Pode ficar maior ou menor
   que a imagem original. o importante é cabe no espaço.) -Adicionar o número de conquistas do jogo. E tempo total
   (Ignore o fundo diferente, fiz colando em cima) -Faça um mockup antes".
-- Mockup primeiro: `docs/superpowers/specs/assets/2026-11-21-faixa-destaque-mock.html`. O código só começa depois
+- Mockup aprovado em 2026-11-21 (356b5d8): `docs/superpowers/specs/assets/2026-11-21-faixa-destaque-mock.html`. O código só começa depois
   da aprovação dela.
 - Layout: logotipo grande numa caixa fixa (`object-fit: contain`, alinhado embaixo à esquerda); uma linha mono com
   os dados e a última sessão; Jogar, Editar e a estrela; blocos "Conquistas" (some sem conquistas) e "Tempo total".
@@ -152,7 +152,7 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
 | G | 11, 12 e 13 | Sonnet 5.5 alto | pequenos, seguem padrão; abre depois de C juntada (barra de status) |
 | H | 14, 15 e 16 | Sonnet 5.5 alto | correção de escopo claro; não toca a navegação da TV |
 | I | 17 | Opus 5.5 alto | navegação de foco da TV inteira; abre depois de B, F e J juntadas (Guia, escolha de loja e faixa na TV) |
-| J | 18 | Opus 5.5 alto | layout que a janela e a TV dividem (quatro telas); abre com o mockup aprovado e D juntada |
+| J | 18 | Opus 5.5 alto | layout que a janela e a TV dividem (quatro telas); mockup aprovado (356b5d8); abre depois de D e F juntadas (as duas mexem na página do jogo da TV, no Início da TV e na fila de botões) |
 
 Arquivos comuns (`i18n/*.json`, manuais, `types.ts`, `api.ts`, `commands.rs`, `lib.rs`) a sessão principal
 resolve na junção. Cada filha da segunda leva parte do ramo da principal já com as que tocam os mesmos
