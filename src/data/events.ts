@@ -102,6 +102,19 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
         importFailures: { ...s.importFailures, [e.source]: e.code },
       }));
       break;
+    case "storesStarted":
+      updateActivity((s) => ({ ...s, storesRefreshing: true, storeFailures: {} }));
+      break;
+    case "storesFinished":
+      updateActivity((s) => ({ ...s, storesRefreshing: false }));
+      inv(keys.storeStatus);
+      inv(keys.setting("stores.last_run"));
+      break;
+    case "storeFailed":
+      updateActivity((s) => ({ ...s, storeFailures: { ...s.storeFailures, [e.store]: e.code } }));
+      // Sessão vencida: a loja passa a aparecer como desconectada.
+      inv(keys.storeStatus);
+      break;
     case "launchTimedOut":
       updateActivity((s) => ({
         ...s,

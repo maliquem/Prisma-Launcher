@@ -100,6 +100,11 @@ export const PlayIcon = () => (
     <path d="M5 3.5v9l7-4.5z" fill="currentColor" />
   </Svg>
 );
+export const DownloadIcon = () => (
+  <Svg size={12}>
+    <path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10" strokeWidth={1.6} />
+  </Svg>
+);
 export const PauseIcon = () => (
   <Svg size={12}>
     <path d="M5 3.5v9M11 3.5v9" strokeWidth={2} />

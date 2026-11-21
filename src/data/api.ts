@@ -3,7 +3,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   AchievementHighlights,
+  SourceId,
   StoreScan,
+  StoreStatus,
   PrismaDownloadOutcome,
   AchievementsView,
   ActionRef,
@@ -150,6 +152,12 @@ export interface AutostartState {
 export const getAutostart = () => invoke<AutostartState>("get_autostart");
 export const setAutostart = (s: AutostartState) => invoke<void>("set_autostart", { ...s });
 export const detectStores = () => invoke<StoreScan>("detect_stores");
+export const storeStatus = () => invoke<StoreStatus[]>("store_status");
+/** Abre a janela de login da loja; `null` = a janela foi fechada sem entrar. */
+export const storeLogin = (store: SourceId) => invoke<StoreStatus | null>("store_login", { store });
+export const storeLogout = (store: SourceId) => invoke<void>("store_logout", { store });
+export const refreshStores = () => invoke<void>("refresh_stores");
+export const installGame = (id: number) => invoke<void>("install_game", { id });
 export const downloadPrisma = () => invoke<PrismaDownloadOutcome>("download_prisma");
 export const refreshAchievements = (id: number | null = null) =>
   invoke<void>("refresh_achievements", { id });

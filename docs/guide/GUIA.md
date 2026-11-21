@@ -51,6 +51,7 @@ Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o 
 - O launcher procura a Steam, a Epic Games, a GOG Galaxy e o app Xbox e mostra o que achou. Se houver mais de uma conta da Steam no PC, a tela mostra qual conta a importação vai usar.
 - A busca começa sozinha ao entrar no passo. Os jogos encontrados entram na biblioteca.
 - Do app Xbox entram os jogos instalados para a sua conta do Windows: Microsoft Store e Game Pass para PC, inclusive os que estão na pasta `XboxGames` de outro disco. Não precisa entrar na conta Microsoft. Eles abrem como no menu Iniciar, e o tempo de jogo é contado como nas outras lojas. O ícone e o fundo vêm do próprio jogo instalado, quando ele traz.
+- Os jogos que você comprou e ainda não instalou (Steam, Epic e GOG) entram depois que você entra em cada loja, em **Configurações > Integrações > Lojas**. Eles aparecem na biblioteca marcados como não instalados.
 - **Adicionar jogos avulsos** serve para jogos que não vêm de nenhuma loja. Você escolhe um executável ou uma pasta, e o launcher procura os executáveis dentro dela.
 
 ### Chaves de API
@@ -151,7 +152,7 @@ Um jogo pode ser marcado como **Oculto** na tela de edição. Ele sai da bibliot
 Clique em um jogo na biblioteca para abrir a página dele. **VOLTAR** volta para a biblioteca.
 
 - **Topo**: a capa, o nome e a linha **ÚLTIMA SESSÃO**, com o dia e o tempo da última vez que você jogou. Se o jogo não está instalado, aparece **NÃO INSTALADO**.
-- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo.
+- **Botões**: **JOGAR**, **Editar** e **Favorito**. Também aparecem **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **INSTALAR**, nos jogos comprados e não instalados da Steam, da Epic ou da GOG (no lugar de **JOGAR**: abre a instalação no app da loja e mostra o aviso **Abrindo a Epic…**, por exemplo), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo.
 - **Estatísticas**: tempo total, sessões, média por sessão, conquistas e a data em que o jogo foi adicionado.
 - **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo.
 - **SOBRE e DADOS**: estúdio, lançamento, fonte, plataforma, gênero, nota, tags, pasta de instalação e links.
@@ -231,7 +232,7 @@ Se o **Antes de iniciar** falhar ou passar de 60 segundos, o jogo não abre. Use
 
 ### Conquistas
 
-A Steam e o RetroAchievements trazem conquistas. As outras lojas entram depois.
+A Steam, a Epic, a GOG e o RetroAchievements trazem conquistas. A Epic e a GOG pedem que você entre na loja, em **Configurações > Integrações > Lojas**.
 
 O RetroAchievements vale para jogos de ROM de cartucho, como NES, SNES, Mega Drive, Game Boy, GBA e N64. Sistemas de disco, como PS1 e Saturn, e ROMs dentro de `.zip` ou `.7z` ainda não entram. Ele precisa de usuário e chave, em **Configurações > Integrações**.
 
@@ -476,6 +477,17 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 **Prisma**
 
 Mostra o estado da conexão com o Prisma e os recursos que ele informou. Se o Prisma não estiver instalado, aparece o botão **Conhecer o Prisma**. Veja [O Prisma no launcher](#o-prisma-no-launcher).
+
+**Lojas**
+
+Aqui você entra na Epic Games e na GOG para o Prisma listar os jogos que você comprou e ainda não instalou, e para trazer as conquistas dessas lojas.
+
+- **Entrar** abre uma janela do Prisma com a página da loja. Você digita a senha lá: o Prisma nunca vê a senha e guarda só um código de acesso no cofre do Windows. Depois de entrar, a linha mostra **Conectada como** e o nome da conta. Fechar a janela sem entrar não muda nada.
+- **Sair** desconecta a loja. Os jogos que já entraram continuam na biblioteca.
+- A **Steam** não tem botão de entrar: ela usa a conta Steam ativa neste PC e a chave da Web API, em **Chaves de API**. O perfil de jogos da Steam precisa estar público.
+- **Atualizar agora** busca os jogos comprados de novo. O Prisma também atualiza sozinho ao abrir, se passaram 6 horas desde a última vez. O botão fica desligado enquanto nenhuma loja estiver conectada.
+- Se a sessão de uma loja vencer, a linha avisa e você entra de novo.
+- Um jogo comprado que você instalar aparece como instalado na biblioteca na próxima atualização, sem repetir.
 
 #### Chaves de API
 

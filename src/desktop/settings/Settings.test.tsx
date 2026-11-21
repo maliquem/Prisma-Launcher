@@ -3,13 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getLang, setLang } from "../../data/i18n";
 import { resetActivity, updateActivity } from "../../data/activity";
-import type { PrismaStatus } from "../../data/types";
+import type { PrismaStatus, StoreStatus } from "../../data/types";
 
 const store = new Map<string, string>();
 const creds = new Set<string>();
 let prisma: PrismaStatus;
 let refreshGate: Promise<void> | null;
 let autostart = { enabled: false, minimized: false };
+let stores: StoreStatus[] = [];
 
 vi.mock("../../data/api", () => ({
   listGames: vi.fn(async () => []),
@@ -33,6 +34,15 @@ vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => prisma),
   prismaLearnMore: vi.fn(async () => {}),
   pickFolder: vi.fn(async () => "D:/Capturas"),
+  storeStatus: vi.fn(async () => stores),
+  storeLogin: vi.fn(async (store: string) => {
+    stores = stores.map((x) => (x.store === store ? { ...x, connected: true, account: "Maria" } : x));
+    return stores.find((x) => x.store === store) ?? null;
+  }),
+  storeLogout: vi.fn(async (store: string) => {
+    stores = stores.map((x) => (x.store === store ? { ...x, connected: false, account: null } : x));
+  }),
+  refreshStores: vi.fn(async () => {}),
   getAutostart: vi.fn(async () => autostart),
   setAutostart: vi.fn(async (s: { enabled: boolean; minimized: boolean }) => {
     autostart = s;
@@ -67,12 +77,48 @@ beforeEach(() => {
   store.clear();
   store.set("lang", "pt-BR");
   creds.clear();
+  stores = [
+    { store: "steam", connected: true, account: null, login: false },
+    { store: "epic", connected: false, account: null, login: true },
+    { store: "gog", connected: false, account: null, login: true },
+  ];
   resetActivity();
   refreshGate = null;
   prisma = { installed: true, connected: true, appVersion: "0.14", caps: ["meter", "replay"] };
   root().removeAttribute("data-theme");
   root().removeAttribute("style");
   for (const f of Object.values(api)) if (vi.isMockFunction(f)) f.mockClear();
+});
+
+describe("Lojas", () => {
+  it("Entrar abre o login da loja e passa a mostrar a conta; Sair desconecta", async () => {
+    renderPage();
+    const epic = (await screen.findByText("Epic Games")).closest(".set-opt") as HTMLElement;
+    expect(within(epic).getByText("Não conectada")).toBeInTheDocument();
+    fireEvent.click(within(epic).getByRole("button", { name: "Entrar" }));
+    await waitFor(() => expect(api.storeLogin).toHaveBeenCalledWith("epic"));
+    await waitFor(() => expect(within(epic).getByText("Conectada como Maria")).toBeInTheDocument());
+    fireEvent.click(within(epic).getByRole("button", { name: "Sair" }));
+    await waitFor(() => expect(api.storeLogout).toHaveBeenCalledWith("epic"));
+    await waitFor(() => expect(within(epic).getByText("Não conectada")).toBeInTheDocument());
+  });
+
+  it("Atualizar agora chama o núcleo, e o erro de uma loja aparece nela", async () => {
+    renderPage();
+    const btn = await screen.findByRole("button", { name: "Atualizar agora" });
+    await waitFor(() => expect(btn).toBeEnabled());
+    fireEvent.click(btn);
+    await waitFor(() => expect(api.refreshStores).toHaveBeenCalled());
+    act(() => updateActivity((a) => ({ ...a, storeFailures: { epic: "session_expired" } })));
+    const epic = screen.getByText("Epic Games").closest(".set-opt") as HTMLElement;
+    expect(within(epic).getByRole("alert")).toHaveTextContent("A sessão da loja venceu");
+  });
+
+  it("sem loja conectada o botão de atualizar fica desligado", async () => {
+    stores = stores.map((x) => ({ ...x, connected: false }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Atualizar agora" })).toBeDisabled();
+  });
 });
 
 describe("Aparência", () => {

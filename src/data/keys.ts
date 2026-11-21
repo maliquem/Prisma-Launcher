@@ -8,6 +8,8 @@ export const keys = {
   achievementHighlights: ["achievementHighlights"] as const,
   autostart: ["autostart"] as const,
   stores: ["stores"] as const,
+  /** Lojas com jogos comprados (Steam, Epic, GOG) e a conta de cada uma. */
+  storeStatus: ["storeStatus"] as const,
   captures: (id: number) => ["captures", id] as const,
   prisma: ["prisma"] as const,
   prismaOptions: ["prismaOptions"] as const,

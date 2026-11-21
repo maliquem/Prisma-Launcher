@@ -406,6 +406,16 @@ mock aprovado, vale o mock (divergências na seção 4).
   e contador de não lidas mantidos. A coluna da `.shell` é `minmax(0, 1fr)`: nada empurra a página de lado.
 - Amigos: faixa fina `.win-strip` de 32px com símbolo + "Amigos" e botões de 40×28; o X só esconde.
 
+### 2.10 Lojas e Instalar (2026-11-21)
+- Sem mock próprio: peças que já existem. Código: `desktop/settings/Stores.tsx` (grupo "Lojas" em Integrações, dentro de
+  `Group` e `Row`, botões `outline` `edit-btn`) e `desktop/game/ActionRow.tsx`.
+- Uma linha por loja: nome, estado na dica ("Conectada como …", "Não conectada") e Entrar/Sair à direita; Sair não pede
+  confirmação (não apaga jogo nenhum). O erro da última atualização vem na dica da loja, em `.err-text role="alert"`,
+  com o que fazer. "Atualizar agora" desligado traz o motivo em `title`.
+- Jogo comprado e não instalado (Steam, Epic, GOG): o botão principal `solid` é **Instalar** (ícone de seta) no lugar
+  de Jogar, com `title` "Instalar na Epic" e aviso "Abrindo a Epic…". Outras fontes não instaladas seguem com o Jogar
+  desligado e o motivo.
+
 ## 3. Checklist antes de entregar uma tela
 
 - [ ] Nenhum hex/rgb, duração, curva, raio fora dos tokens no CSS novo (`npm test` passa o `transitions.test.ts`).

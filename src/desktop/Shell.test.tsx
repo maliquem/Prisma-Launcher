@@ -19,6 +19,7 @@ vi.mock("../data/api", () => ({
     store.set(key, value);
   }),
   listCollections: vi.fn(async () => []),
+  storeStatus: vi.fn(async () => []),
   createCollection: vi.fn(async () => 40),
   addToCollection: vi.fn(async () => {}),
   listSmartLists: vi.fn(async () => lists),

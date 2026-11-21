@@ -51,6 +51,7 @@ Shows the language the launcher picked from Windows. Portuguese (Brazil) is the 
 - The launcher looks for Steam, Epic Games, GOG Galaxy, and the Xbox app, and shows what it found. If there is more than one Steam account on the PC, the screen shows which account the import will use.
 - The search starts by itself when you enter this step. The games it finds go into the library.
 - From the Xbox app come the games installed for your Windows account: Microsoft Store and PC Game Pass, including those in an `XboxGames` folder on another drive. You do not need to sign in to a Microsoft account. They open the way they do from the Start menu, and play time is counted like in the other stores. The icon and background come from the installed game itself, when it has them.
+- Games you bought and have not installed yet (Steam, Epic, and GOG) come in after you sign in to each store, in **Settings > Integrations > Stores**. They show in the library marked as not installed.
 - **Add standalone games** is for games that do not come from any store. You choose an executable or a folder, and the launcher looks for executables inside it.
 
 ### API keys
@@ -151,7 +152,7 @@ You can mark a game as **Hidden** on the edit screen. It leaves the normal libra
 Click a game in the library to open its page. **BACK** returns to the library.
 
 - **Top**: the cover, the name, and the **LAST SESSION** line, with the day and time you last played. If the game is not installed, **NOT INSTALLED** appears.
-- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual (for recomps, in the launcher's language, or in English). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information.
+- **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual (for recomps, in the launcher's language, or in English). **INSTALL** appears for games bought and not installed on Steam, Epic, or GOG (in place of **PLAY**: it opens the install in the store app and shows **Opening Epic…**, for example). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information.
 - **Statistics**: total time, sessions, average per session, achievements, and the date the game was added.
 - **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
 - **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links.
@@ -231,7 +232,7 @@ If **Before launch** fails or takes more than 60 seconds, the game does not open
 
 ### Achievements
 
-Steam and RetroAchievements provide achievements. The other stores come later.
+Steam, Epic, GOG, and RetroAchievements provide achievements. Epic and GOG need you to sign in to the store, in **Settings > Integrations > Stores**.
 
 RetroAchievements works for cartridge ROM games, such as NES, SNES, Mega Drive, Game Boy, GBA, and N64. Disc systems, such as PS1 and Saturn, and ROMs inside `.zip` or `.7z` files do not work yet. It needs a username and a key, in **Settings > Integrations**.
 
@@ -476,6 +477,17 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 **Prisma**
 
 Shows the connection status with Prisma and the capabilities it reported. If Prisma is not installed, the **Get to know Prisma** button appears. See [Prisma in the launcher](#prisma-in-the-launcher).
+
+**Stores**
+
+Here you sign in to Epic Games and GOG so Prisma lists the games you bought and have not installed, and brings the achievements from those stores.
+
+- **Sign in** opens a Prisma window with the store page. You type the password there: Prisma never sees it and keeps only an access token in the Windows vault. After you sign in, the row shows **Connected as** and the account name. Closing the window without signing in changes nothing.
+- **Sign out** disconnects the store. The games that already came in stay in the library.
+- **Steam** has no sign-in button: it uses the active Steam account on this PC and the Web API key, in **API keys**. The Steam game list has to be public.
+- **Refresh now** fetches the bought games again. Prisma also refreshes by itself when it opens, if 6 hours passed since the last time. The button is off while no store is connected.
+- If a store session expires, the row says so and you sign in again.
+- A bought game you install shows as installed in the library at the next refresh, without repeating.
 
 #### API keys
 

@@ -26,6 +26,8 @@ describe("handleCoreEvent: invalidações", () => {
     [{ type: "refreshFinished" }, [["games"], ["game"]]],
     [{ type: "metadataUpdated", gameId: 4 }, [["game", 4], ["candidates", 4]]],
     [{ type: "needsConfirmation", gameId: 4 }, [["game", 4], ["candidates", 4]]],
+    [{ type: "storesFinished", added: 2 }, [["storeStatus"], ["setting", "stores.last_run"]]],
+    [{ type: "storeFailed", store: "epic", code: "session_expired" }, [["storeStatus"]]],
     [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game", 4]]],
     [{ type: "sessionEnded", gameId: 4, seconds: 60 }, [["games"], ["game", 4]]],
     [
@@ -99,6 +101,18 @@ describe("handleCoreEvent: atividade", () => {
     expect(getActivity().achievementsFailed).toBe(1);
     handleCoreEvent(qc, { type: "achievementsProgress", done: 0, total: 3 });
     expect(getActivity().achievementsFailed).toBe(0);
+  });
+
+  it("acompanha a atualização das lojas e guarda a falha de cada uma", () => {
+    const qc = new QueryClient();
+    handleCoreEvent(qc, { type: "storeFailed", store: "gog", code: "network" });
+    handleCoreEvent(qc, { type: "storesStarted" });
+    expect(getActivity().storesRefreshing).toBe(true);
+    expect(getActivity().storeFailures).toEqual({});
+    handleCoreEvent(qc, { type: "storeFailed", store: "epic", code: "session_expired" });
+    expect(getActivity().storeFailures).toEqual({ epic: "session_expired" });
+    handleCoreEvent(qc, { type: "storesFinished", added: 3 });
+    expect(getActivity().storesRefreshing).toBe(false);
   });
 
   it("guarda o jogo cujo lançamento demorou, sem repetir", () => {
