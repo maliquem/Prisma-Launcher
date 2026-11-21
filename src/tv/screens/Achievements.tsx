@@ -125,7 +125,7 @@ export function Achievements({ startGame, onBack }: { startGame: number | null; 
         </span>
       </div>
       {cur ? (
-        <GameLevel key={cur.game.id} g={cur} filter={filter} sort={sort} />
+        <GameLevel key={cur.game.id} g={cur} filter={filter} sort={sort} onFilter={setFilter} />
       ) : (
         <Overview onOpen={open} />
       )}
@@ -234,7 +234,17 @@ export function Overview({ onOpen }: { onOpen(id: number): void }) {
   );
 }
 
-function GameLevel({ g, filter, sort }: { g: AchGame; filter: AchItemFilter; sort: AchSort }) {
+function GameLevel({
+  g,
+  filter,
+  sort,
+  onFilter,
+}: {
+  g: AchGame;
+  filter: AchItemFilter;
+  sort: AchSort;
+  onFilter(f: AchItemFilter): void;
+}) {
   const t = useT();
   const focus = useFocus();
   const data = useAchievements(g.game.id).data;
@@ -288,14 +298,20 @@ function GameLevel({ g, filter, sort }: { g: AchGame; filter: AchItemFilter; sor
       </aside>
       <div className="tv-aright">
         <div className="tv-atools">
-          <Glyph action="lb" />
+          <Glyph action="lb" pressable />
           {ACH_ITEM_FILTERS.map((f) => (
-            <span key={f} className={`tv-achip${f === filter ? " on" : ""}`}>
+            <span
+              key={f}
+              role="button"
+              aria-pressed={f === filter}
+              className={`tv-achip${f === filter ? " on" : ""}`}
+              onClick={() => onFilter(f)}
+            >
               {t(FILTER_KEY[f])}
               <em>{items.filter((a) => matchesFilter(a, f)).length}</em>
             </span>
           ))}
-          <Glyph action="rb" />
+          <Glyph action="rb" pressable />
           <span className="tv-asort">
             {t("achPage.sort")}: <b>{t(`achPage.sort.${sort}`)}</b>
           </span>

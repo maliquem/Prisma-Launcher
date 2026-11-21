@@ -60,12 +60,16 @@
   animation-delay: calc(var(--i) * var(--duration-stagger));
   transition: var(--tx-color);
 }
-/* Mouse: a dica é clicável (aperta o botão dela); no par LB/RB, cada ícone. */
+/* Mouse: a dica, o ícone de botão clicável, as abas e os filtros apertam o que mostram. */
 .tv-hint[role="button"],
-.tv-hint [data-btn] {
+.tv-gl[role="button"],
+.tv-tabs span,
+.tv-achip {
   cursor: pointer;
 }
-.tv-hint[role="button"]:hover {
+.tv-hint[role="button"]:hover,
+.tv-tabs span:hover,
+.tv-achip:not(.on):hover {
   color: var(--text);
 }
 .tv-who {
@@ -346,6 +350,7 @@
 .tv-tabs span {
   padding: 10px 0;
   border-bottom: 2px solid transparent;
+  transition: var(--tx-color);
 }
 .tv-tabs span.on {
   color: var(--text);

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AchievementsView, GameSummary } from "../../data/types";
@@ -80,5 +80,14 @@ describe("Conquistas (TV)", () => {
     await waitFor(() => expect(focus.focused?.isConnected).toBe(true));
     act(() => void focus.act("back"));
     expect(onBack).toHaveBeenCalled();
+  });
+
+  test("mouse: clicar num filtro escolhe ele", async () => {
+    mount(1);
+    expect(await screen.findByRole("heading", { name: "Alfa" })).toBeInTheDocument();
+    const chip = (re: RegExp) => screen.getAllByRole("button").find((b) => b.classList.contains("tv-achip") && re.test(b.textContent ?? ""))!;
+    fireEvent.click(chip(/^bloqueadas/i));
+    expect(chip(/^bloqueadas/i)).toHaveAttribute("aria-pressed", "true");
+    expect(chip(/^todas/i)).toHaveAttribute("aria-pressed", "false");
   });
 });

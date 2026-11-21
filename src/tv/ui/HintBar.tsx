@@ -1,21 +1,7 @@
 import { useT } from "../../data/i18n";
-import { PAD_NAMES, type GlyphAction } from "../glyphs";
-import type { Action } from "../input/pad";
+import { PAD_NAMES } from "../glyphs";
 import { usePadKind, usePress } from "../input/useInput";
-import { Glyph, type HintAction } from "./Glyph";
-
-const PRESS: Record<GlyphAction, Action> = {
-  confirm: "confirm",
-  back: "back",
-  details: "details",
-  filters: "filters",
-  menu: "menu",
-  view: "view",
-  lb: "prev",
-  rb: "next",
-  lt: "prevGame",
-  rt: "nextGame",
-};
+import { Glyph, PRESS, type HintAction } from "./Glyph";
 
 /**
  * Barra de dicas: ações da tela à esquerda, controle em uso à direita. Clicar numa dica aperta o
@@ -36,12 +22,9 @@ export function HintBar({ items }: { items: [HintAction, string][] }) {
               className="tv-hint"
               role={pair ? undefined : "button"}
               style={{ "--i": i } as React.CSSProperties}
-              onClick={(e) => {
-                const g = pair ? (e.target as Element).closest<HTMLElement>("[data-btn]")?.dataset.btn : a;
-                if (g) press(PRESS[g as GlyphAction]);
-              }}
+              onClick={pair ? undefined : () => press(PRESS[a])}
             >
-              <Glyph action={a} />
+              <Glyph action={a} pressable={pair} />
               <span>{label}</span>
             </span>
           );

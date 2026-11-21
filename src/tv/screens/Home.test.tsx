@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { GameSummary } from "../../data/types";
@@ -23,6 +23,7 @@ import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
 import { LibraryProvider } from "../../desktop/LibraryContext";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
+import { InputProvider } from "../input/useInput";
 import { Home, libraryRows } from "./Home";
 
 const game = (id: number, name: string, extra: Partial<GameSummary> = {}): GameSummary =>
@@ -135,6 +136,28 @@ describe("Início da tela cheia", () => {
     expect(screen.getByRole("tab", { name: "Início" })).toHaveAttribute("aria-selected", "true");
     act(() => void focus.act("next"));
     expect(screen.getByRole("tab", { name: "Biblioteca" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("mouse: clicar numa aba ou no ícone do RB troca a seção", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LibraryProvider>
+          <FocusProvider>
+            <Grab />
+            <InputProvider onAction={(a) => void focus.act(a)}>
+              <Home onOpenGame={vi.fn()} onOpenAchievements={vi.fn()} />
+            </InputProvider>
+          </FocusProvider>
+        </LibraryProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(card(1)).toBeTruthy());
+    act(() => focus.setFocus(card(1)));
+    fireEvent.click(screen.getByRole("tab", { name: "Capturas" }));
+    expect(screen.getByRole("tab", { name: "Capturas" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(document.querySelector(".tv-navw [aria-label=RB]")!);
+    expect(screen.getByRole("tab", { name: "Amigos" })).toHaveAttribute("aria-selected", "true");
   });
 
   test("Amigos é uma aba depois de Capturas", async () => {
