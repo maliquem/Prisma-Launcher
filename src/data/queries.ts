@@ -118,6 +118,21 @@ export const useHasCredential = (key: string) =>
     staleTime: Infinity,
   });
 
+/** Estado do How Long to Beat (ligado, conta, fila). Atualiza pelo evento `hltb-changed`. */
+export const useHltbStatus = () =>
+  useQuery({ queryKey: keys.hltbStatus, queryFn: api.hltbStatus, staleTime: Infinity });
+
+/** Tempos do jogo no How Long to Beat; `data` é `null` sem correspondência e só roda com a integração ligada. */
+export function useHltbGame(id: number) {
+  const enabled = useHltbStatus().data?.enabled === true;
+  return useQuery({
+    queryKey: keys.hltbGame(id),
+    queryFn: () => api.hltbGame(id),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
 // ---- Mutações (cada uma invalida o que muda) ----
 
 type Invalidate = (qc: QueryClient) => void;

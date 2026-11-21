@@ -6,6 +6,14 @@ import type { AchievementsView, GameDetail } from "../../data/types";
 let detail: GameDetail;
 let achievements: AchievementsView;
 vi.mock("../../data/api", () => ({
+  hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  hltbGame: vi.fn(async () => null),
+  hltbSetEnabled: vi.fn(async () => {}),
+  hltbLogin: vi.fn(async () => {}),
+  hltbLogout: vi.fn(async () => {}),
+  hltbClear: vi.fn(async () => {}),
+  hltbFlush: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  openHltbPage: vi.fn(async () => {}),
   getGame: vi.fn(async () => detail),
   getAchievements: vi.fn(async () => achievements),
   getCaptures: vi.fn(async () => []),

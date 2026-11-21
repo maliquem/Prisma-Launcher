@@ -12,6 +12,14 @@ let refreshGate: Promise<void> | null;
 let autostart = { enabled: false, minimized: false };
 
 vi.mock("../../data/api", () => ({
+  hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  hltbGame: vi.fn(async () => null),
+  hltbSetEnabled: vi.fn(async () => {}),
+  hltbLogin: vi.fn(async () => {}),
+  hltbLogout: vi.fn(async () => {}),
+  hltbClear: vi.fn(async () => {}),
+  hltbFlush: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  openHltbPage: vi.fn(async () => {}),
   listGames: vi.fn(async () => []),
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
   setSetting: vi.fn(async (key: string, value: string) => {

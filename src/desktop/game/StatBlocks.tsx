@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
-import { formatCount, formatPlaytime } from "../../data/format";
+import { openHltbPage } from "../../data/api";
+import { campaignPercent, formatCount, formatPlaytime } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
-import { useAchievements } from "../../data/queries";
+import { useAchievements, useHltbGame, useHltbStatus } from "../../data/queries";
 import type { GameDetail } from "../../data/types";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import ProgressRing from "../../ui/ProgressRing";
 import { AchievementStar } from "../../ui/AchievementStar";
+import Skeleton from "../../ui/Skeleton";
+import Tooltip from "../../ui/Tooltip";
 
 function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -16,7 +19,49 @@ function Block({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Tempo total, sessões, média por sessão e conquistas (ou "adicionado em"). */
+/** Duração da campanha no How Long to Beat e quanto dela já foi jogado. Some sem dado ou desligado. */
+function HltbBlock({ game }: { game: GameDetail }) {
+  const t = useT();
+  const status = useHltbStatus().data;
+  const q = useHltbGame(game.id);
+  if (!status?.enabled) return null;
+  if (q.isLoading)
+    return (
+      <Block label={t("stats.hltb")}>
+        <Skeleton className="stat-value" width={120} height={40} />
+      </Block>
+    );
+  const times = q.data;
+  if (!times || times.main <= 0) return null;
+  const pct = campaignPercent(game.playtimeSecs, times.main) ?? 0;
+  const main = formatPlaytime(times.main);
+  const stale = status.state === "site_changed";
+  const sub = stale
+    ? t("hltb.stale", { date: new Date(times.fetchedAt * 1000).toLocaleDateString(getLang()) })
+    : t("hltb.percent", { pct });
+  const extras = t("hltb.extras", { plus: formatPlaytime(times.plus), full: formatPlaytime(times.full) });
+  return (
+    <Block label={t("stats.hltb")}>
+      <Tooltip content={extras}>
+        <button
+          type="button"
+          className="stat-link"
+          data-stale={stale || undefined}
+          aria-label={`${main}, ${sub}. ${t("hltb.open")}`}
+          onClick={() => void openHltbPage(times.hltbId)}
+        >
+          <span className="stat-value">{main}</span>
+          <span className="stat-sub mono">{sub}</span>
+          <span className="stat-bar" aria-hidden>
+            <i style={{ width: `${Math.min(100, pct)}%` }} />
+          </span>
+        </button>
+      </Tooltip>
+    </Block>
+  );
+}
+
+/** Tempo total, sessões, média por sessão, campanha (How Long to Beat) e conquistas (ou "adicionado em"). */
 export default function StatBlocks({ game }: { game: GameDetail }) {
   const t = useT();
   const ach = useAchievements(game.id).data;
@@ -40,6 +85,7 @@ export default function StatBlocks({ game }: { game: GameDetail }) {
           {avg === null ? "—" : <AnimatedNumber value={avg} format={formatPlaytime} />}
         </div>
       </Block>
+      <HltbBlock game={game} />
       {ach && ach.total > 0 ? (
         <Block label={t("stats.achievements")}>
           <div className="stat-value stat-with-ring">

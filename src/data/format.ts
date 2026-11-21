@@ -43,3 +43,8 @@ export function formatCount(n: number): string {
 /** Limite de FPS como valor de lista ("off", "auto" ou o número) e de volta. */
 export const fpsValue = (f: FpsLimit) => (typeof f === "string" ? f : String(f.manual));
 export const fpsParse = (v: string): FpsLimit => (v === "off" || v === "auto" ? v : { manual: Number(v) });
+
+/** Quanto da campanha já foi jogado, em % inteiros; `null` sem tempo de campanha. Pode passar de 100. */
+export function campaignPercent(playedSecs: number, mainSecs: number): number | null {
+  return mainSecs > 0 ? Math.round((playedSecs / mainSecs) * 100) : null;
+}

@@ -152,7 +152,7 @@ Click a game in the library to open its page. **BACK** returns to the library.
 
 - **Top**: the cover, the name, and the **LAST SESSION** line, with the day and time you last played. If the game is not installed, **NOT INSTALLED** appears.
 - **Buttons**: **PLAY**, **Edit**, and **Favorite**. **MANUAL** also appears when the game has a manual (for recomps, in the launcher's language, or in English). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information.
-- **Statistics**: total time, sessions, average per session, achievements, and the date the game was added.
+- **Statistics**: total time, sessions, average per session, achievements, and the date the game was added. With How Long to Beat on, a **STORY · HLTB** block also shows the campaign length and how much of it you have played (hover for Extras and Completionist; click to open the game on the site). In fullscreen the length shows as **Story**, on the game's line. With no safe match on the site, the block does not appear.
 - **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
 - **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links.
 - **Metadata**: shows whether the game's information is **confirmed**, **searching**, **needs confirmation**, or **no metadata**.
@@ -476,6 +476,16 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 **Prisma**
 
 Shows the connection status with Prisma and the capabilities it reported. If Prisma is not installed, the **Get to know Prisma** button appears. See [Prisma in the launcher](#prisma-in-the-launcher).
+
+**How Long to Beat**
+
+Off by default. When on, the launcher does two things: it shows the estimated campaign length of each game (looked up only when you open its page, and kept for 30 days) and sends every play session the launcher measures to your How Long to Beat profile, adding to the game's played time.
+
+- **Account**: **Sign in** opens the site's login page in a launcher window. You type your username and password and solve the captcha there; the launcher never sees the password, it only keeps the session in the Windows Credential Manager. **Sign out** deletes the session.
+- **State**: **All good**, how many sessions are waiting in the queue, **Sign in again** (the site session expired) or a notice that the site changed. Sessions are never lost: they wait in the queue and go out when possible. Sessions under 1 minute are not sent. **Send now** empties the queue right away; **Try again** resumes sending after a site change.
+- **Clear HLTB data**: deletes the stored times and the queue. The account stays connected.
+- Only games whose name safely matches the site's are used; doubtful ones are left out, so time is never logged on the wrong game.
+- **Warning**: the site has no official API and its terms restrict automated access. Sending mimics what the site itself does and may stop working when the site changes. The first time, check on your profile that the logged time is right.
 
 #### API keys
 

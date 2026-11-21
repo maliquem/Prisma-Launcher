@@ -138,5 +138,10 @@ export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
   // Um fim de atualização entre a primeira leitura da lista e o `listen` se perderia:
   // relê a lista quando o retrato chegar.
   void seedActivity().then(() => qc.invalidateQueries({ queryKey: keys.games }));
-  return stop;
+  // How Long to Beat: conta, fila ou tempos mudaram.
+  const stopHltb = await listen("hltb-changed", () => void qc.invalidateQueries({ queryKey: keys.hltbAll }));
+  return () => {
+    stop();
+    stopHltb();
+  };
 }

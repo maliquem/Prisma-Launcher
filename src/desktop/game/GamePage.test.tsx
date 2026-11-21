@@ -17,6 +17,14 @@ let playActions: { action: string; name: string; isDefault: boolean }[] = [];
 let inviteImpl: () => Promise<PrismaInvite>;
 
 vi.mock("../../data/api", () => ({
+  hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  hltbGame: vi.fn(async () => null),
+  hltbSetEnabled: vi.fn(async () => {}),
+  hltbLogin: vi.fn(async () => {}),
+  hltbLogout: vi.fn(async () => {}),
+  hltbClear: vi.fn(async () => {}),
+  hltbFlush: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  openHltbPage: vi.fn(async () => {}),
   listGames: vi.fn(async () => [summary(detail)]),
   getGame: vi.fn(async () => detail),
   getGameEdit: vi.fn(async () => editData),

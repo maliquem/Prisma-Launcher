@@ -6,6 +6,10 @@ export const keys = {
   game: (id: number) => ["game", id] as const,
   achievements: (id: number) => ["achievements", id] as const,
   achievementHighlights: ["achievementHighlights"] as const,
+  /** Prefixo de tudo do How Long to Beat. */
+  hltbAll: ["hltb"] as const,
+  hltbStatus: ["hltb", "status"] as const,
+  hltbGame: (id: number) => ["hltb", "game", id] as const,
   autostart: ["autostart"] as const,
   stores: ["stores"] as const,
   captures: (id: number) => ["captures", id] as const,

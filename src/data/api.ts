@@ -16,6 +16,8 @@ import type {
   GameEdit,
   GameEditPatch,
   GameSummary,
+  HltbStatus,
+  HltbTimes,
   LibraryActivity,
   MetadataPreview,
   MetadataSource,
@@ -227,3 +229,12 @@ export const measureInstallSize = (path: string) => invoke<number | null>("measu
 export const cancelMeasureInstallSize = () => invoke<void>("cancel_measure_install_size");
 /** O app abriu com `--fullscreen`? Responde uma vez só. */
 export const startFullscreen = () => invoke<boolean>("start_fullscreen");
+
+export const hltbStatus = () => invoke<HltbStatus>("hltb_status");
+export const hltbSetEnabled = (on: boolean) => invoke<void>("hltb_set_enabled", { on });
+export const hltbGame = (id: number) => invoke<HltbTimes | null>("hltb_game", { id });
+export const hltbLogin = () => invoke<void>("hltb_login");
+export const hltbLogout = () => invoke<void>("hltb_logout");
+export const hltbClear = () => invoke<void>("hltb_clear");
+export const hltbFlush = (force: boolean) => invoke<HltbStatus>("hltb_flush", { force });
+export const openHltbPage = (hltbId: number) => openUrl(`https://howlongtobeat.com/game/${hltbId}`);

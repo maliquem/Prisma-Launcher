@@ -4,6 +4,7 @@ import { useT } from "../../data/i18n";
 import { usePrisma } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
+import Hltb from "./Hltb";
 import Keys from "./Keys";
 import { Category, Group, Row } from "./layout";
 
@@ -74,6 +75,7 @@ export function Integrations() {
   return (
     <Category id="integrations" title={t("settings.integrations")}>
       <PrismaSettings />
+      <Hltb />
       <Keys />
     </Category>
   );

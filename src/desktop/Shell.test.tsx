@@ -13,6 +13,14 @@ let prisma: PrismaStatus = { installed: true, connected: true, appVersion: "0.14
 // A busca de atualização na abertura tem teste próprio (UpdateDialog.test).
 vi.mock("./UpdateDialog", () => ({ default: () => null }));
 vi.mock("../data/api", () => ({
+  hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  hltbGame: vi.fn(async () => null),
+  hltbSetEnabled: vi.fn(async () => {}),
+  hltbLogin: vi.fn(async () => {}),
+  hltbLogout: vi.fn(async () => {}),
+  hltbClear: vi.fn(async () => {}),
+  hltbFlush: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  openHltbPage: vi.fn(async () => {}),
   listGames: vi.fn(async () => games),
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
   setSetting: vi.fn(async (key: string, value: string) => {

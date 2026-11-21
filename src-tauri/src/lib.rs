@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod hltb;
 mod overlay;
 mod social;
 mod state;
@@ -102,6 +103,9 @@ pub fn run() {
                         overlay::on_session_start(&handle, *game_id);
                     }
                     CoreEvent::SessionEnded { game_id, .. } => {
+                        if let Some(core) = sink_core.get() {
+                            hltb::on_session_end(&handle, core.clone(), *game_id);
+                        }
                         social::on_session(&handle, None);
                         overlay::on_session_end(&handle, *game_id);
                     }
@@ -136,6 +140,7 @@ pub fn run() {
                 tracing::warn!("abrir com o Windows: não regravou o caminho: {e}");
             }
             state::spawn_tracker_loop(core.clone());
+            hltb::spawn_hourly_flush(app.handle(), core.clone());
             let refreshing = Arc::new(AtomicBool::new(false));
             let achievements_refreshing = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
@@ -296,6 +301,13 @@ pub fn run() {
             commands::open_capture,
             commands::capture_preview,
             commands::start_fullscreen,
+            hltb::hltb_status,
+            hltb::hltb_set_enabled,
+            hltb::hltb_game,
+            hltb::hltb_login,
+            hltb::hltb_logout,
+            hltb::hltb_clear,
+            hltb::hltb_flush,
             social::social_status,
             social::social_enable,
             social::social_disable,

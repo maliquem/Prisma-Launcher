@@ -12,6 +12,14 @@ let details: Record<number, GameDetail>;
 const held = new Map<number, () => void>();
 
 vi.mock("../../data/api", () => ({
+  hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  hltbGame: vi.fn(async () => null),
+  hltbSetEnabled: vi.fn(async () => {}),
+  hltbLogin: vi.fn(async () => {}),
+  hltbLogout: vi.fn(async () => {}),
+  hltbClear: vi.fn(async () => {}),
+  hltbFlush: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
+  openHltbPage: vi.fn(async () => {}),
   listGames: vi.fn(async () => Object.values(details).map(summary)),
   getGame: vi.fn(
     (id: number) =>
