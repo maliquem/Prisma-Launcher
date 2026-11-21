@@ -173,6 +173,17 @@ export const PlusIcon = ({ size = 14 }: { size?: number | string }) => (
   </Svg>
 );
 /** Erro: triângulo com exclamação (o aviso não depende só da cor). */
+export const BugIcon = () => (
+  <Svg>
+    <ellipse cx="8" cy="9.2" rx="3.2" ry="4.2" />
+    <path d="M6 3.6a2 2 0 014 0M8 5.4v7.8M4.8 8H2.5M11.2 8h2.3M5 11l-2 1.3M11 11l2 1.3M5.2 6.2L3.4 5M10.8 6.2L12.6 5" />
+  </Svg>
+);
+export const CoffeeIcon = () => (
+  <Svg>
+    <path d="M2.5 6h8v4a3 3 0 01-3 3h-2a3 3 0 01-3-3zM10.5 7h1.2a1.8 1.8 0 010 3.6h-1.2M5 2.5v1.5M8 2.5v1.5" />
+  </Svg>
+);
 export const AlertIcon = () => (
   <Svg>
     <path d="M8 2.2L14.5 13.5h-13z" />

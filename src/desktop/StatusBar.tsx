@@ -1,3 +1,5 @@
+import { AnimatePresence } from "motion/react";
+import { useState } from "react";
 import { useActivity } from "../data/activity";
 import * as api from "../data/api";
 import { errorText } from "../data/errors";
@@ -7,9 +9,12 @@ import { usePrisma, useRefreshLibrary } from "../data/queries";
 import type { SourceId } from "../data/types";
 import Button from "../ui/Button";
 import { useToast } from "../ui/Toast";
-import { AlertIcon } from "../ui/icons";
+import { AlertIcon, BugIcon, CoffeeIcon } from "../ui/icons";
+import BugReportDialog from "./BugReportDialog";
 import { useLibrary } from "./LibraryContext";
 import MetadataCounter from "./MetadataQueue";
+
+const KOFI_URL = "https://ko-fi.com/maliquem";
 
 export default function StatusBar() {
   const t = useT();
@@ -18,6 +23,7 @@ export default function StatusBar() {
   const activity = useActivity();
   const prisma = usePrisma().data;
   const refresh = useRefreshLibrary();
+  const [bugOpen, setBugOpen] = useState(false);
 
   const total = lib.games.length;
   const ready = lib.games.filter((g) => g.metadataState !== "pending").length;
@@ -102,6 +108,31 @@ export default function StatusBar() {
 
       <div className="topbar-spacer" />
       {sel && <Selected name={sel.name} text={selText} />}
+      <span className="status-icons">
+        <Button
+          variant="icon"
+          size="sm"
+          aria-label={t("bug.button")}
+          title={t("bug.button")}
+          onClick={() => setBugOpen(true)}
+        >
+          <BugIcon />
+        </Button>
+        <Button
+          variant="icon"
+          size="sm"
+          aria-label={t("kofi.button")}
+          title={t("kofi.button")}
+          onClick={() => {
+            api.openExternal(KOFI_URL).catch((e: unknown) =>
+              toast.show(errorText(e), { tone: "error" }),
+            );
+          }}
+        >
+          <CoffeeIcon />
+        </Button>
+      </span>
+      <AnimatePresence>{bugOpen && <BugReportDialog onClose={() => setBugOpen(false)} />}</AnimatePresence>
     </footer>
   );
 }

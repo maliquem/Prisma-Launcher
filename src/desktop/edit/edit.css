@@ -239,3 +239,9 @@
 .store-pick .btn {
   justify-content: flex-start;
 }
+
+/* ---- Relatório de bug ---- */
+.bug-form textarea {
+  min-height: 84px;
+  resize: vertical;
+}

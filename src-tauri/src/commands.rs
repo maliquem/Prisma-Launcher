@@ -784,6 +784,31 @@ pub async fn prisma_learn_more(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_learn_more()?)
 }
 
+/// Monta o relatório de bug: o endereço do GitHub com o texto, a máquina e o fim do registro, limpos de
+/// nome de usuário, nome do PC e caminhos. A interface abre o endereço no navegador.
+#[tauri::command]
+pub fn bug_report(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    area: String,
+    what: String,
+    steps: String,
+    photo: bool,
+    lang: String,
+) -> launcher_core::report::Ready {
+    let version = app.package_info().version.to_string();
+    let machine = format!(
+        "Build: {}
+Windows {}
+Language: {lang}
+",
+        if cfg!(debug_assertions) { "debug" } else { "release" },
+        std::env::consts::ARCH,
+    );
+    let report = launcher_core::report::Report { area, what, steps, photo, version };
+    report.prepare(&machine, &launcher_core::report::log_tail(&state.logs))
+}
+
 /// Abriu com `--fullscreen`? Devolve uma vez e zera, para recarregar a página não repetir.
 #[tauri::command]
 pub fn start_fullscreen(state: State<'_, AppState>) -> bool {

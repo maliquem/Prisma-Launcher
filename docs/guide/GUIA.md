@@ -109,6 +109,10 @@ Na conversa com um amigo, o botão **Mais opções** (os três pontos, no canto 
 
 Na barra de baixo, o contador **Metadados 312/2.299** diz quantos jogos já tiveram os metadados buscados. Clique nele para abrir a fila: **Anteriores** (os últimos 5, com o resultado de cada um: **Baixado**, **Sem dados**, **A confirmar** ou **Erro**), **Agora** (o jogo que está sendo buscado) e **Próximos** (os 5 seguintes, com a conta de quantos ainda esperam). Cada jogo aparece com o nome e uma capa pequena. Com a fila parada, a lista mostra **Nada na fila.** Se a fila não carregar, o painel avisa e oferece **Tentar de novo**. Esc ou um clique fora fecham o painel.
 
+No canto direito da barra de baixo ficam dois botões de ícone (na tela cheia não aparecem). O do **inseto** (**Relatar um bug**) abre um formulário: escolha **Onde foi o problema**, conte **o que aconteceu** (obrigatório), os **passos para repetir** (opcional) e, se tiver uma foto, marque a caixa para lembrar de colá-la na página. **Abrir no GitHub** abre no navegador a página de nova issue já escrita, com a versão, dados do PC e o fim do registro do launcher, sem nome de usuário, nome do PC nem caminhos de arquivo. Nada é enviado até você confirmar lá, e a página do GitHub é pública. Se o texto for grande demais para o endereço, ele é cortado e o relatório inteiro vai para a área de transferência, para colar na página (Ctrl+V). O da **xícara** (**Apoiar no Ko-fi**) abre a página do Ko-fi do autor.
+
+O launcher abre sempre no meio da tela.
+
 ### Grade e Detalhe
 
 O seletor **Grade**/**Detalhe** na barra de cima alterna entre dois jeitos de ver os jogos. Você também escolhe o modo em Configurações > Biblioteca.
