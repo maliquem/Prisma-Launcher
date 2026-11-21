@@ -306,6 +306,9 @@ export interface GameInvite {
   reason: string;
 }
 
+/** Modo de HDR do jogo na aba HDR do Prisma; `auto` e `auto10` são o Auto HDR do Windows (8 e 10 bits). */
+export type HdrMode = "default" | "off" | "auto" | "auto10" | "rtx" | "prisma";
+
 /** Opções que o Prisma guarda para o exe do jogo (`Reply::Options`). */
 export interface GameOptions {
   meter: MeterView;
@@ -315,6 +318,15 @@ export interface GameOptions {
   autoHdr: boolean | null;
   autoHdrWindows: boolean;
   hdrOnLaunch: boolean;
+  hdrMode: HdrMode;
+  /** "HDR próprio" marcado no Prisma; `null` é a detecção automática. */
+  nativeHdr: boolean | null;
+  /** O jogo tem perfil de shader ligado. */
+  shaders: boolean;
+  /** Preset do jogo, um de `shaderPresets`; vazio sem passes (ou com cadeia montada à mão). */
+  shaderPreset: string;
+  /** `..\nome.slangp` são presets do jogador; `pasta\nome.slangp`, da biblioteca. */
+  shaderPresets: string[];
   audioOut: AudioDevice[];
   audioIn: AudioDevice[];
   audioOutId: string;
@@ -335,6 +347,10 @@ export type GameOption =
   | { fps_limit: FpsLimit }
   | { auto_hdr: boolean | null }
   | { hdr_on_launch: boolean }
+  | { hdr_mode: HdrMode }
+  | { native_hdr: boolean | null }
+  | { shaders: boolean }
+  | { shader_preset: string }
   | { audio_out: string }
   | { audio_in: string }
   | { volume: number | null }

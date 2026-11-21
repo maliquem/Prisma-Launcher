@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use prisma_link::{
-    AudioDevice, FpsLimit, GameInvite, MeterView, OptionValue, Page, ReplayOptions, Reply, Request,
+    AudioDevice, FpsLimit, GameInvite, HdrMode, MeterView, OptionValue, Page, ReplayOptions, Reply, Request,
     ShareMode, cap,
 };
 use serde::{Deserialize, Serialize};
@@ -90,6 +90,16 @@ pub struct GameOptions {
     pub auto_hdr: Option<bool>,
     pub auto_hdr_windows: bool,
     pub hdr_on_launch: bool,
+    /// Modo de HDR do jogo (a aba HDR do Prisma).
+    pub hdr_mode: HdrMode,
+    /// "HDR próprio" marcado no Prisma; `None` é a detecção automática.
+    pub native_hdr: Option<bool>,
+    /// O jogo tem perfil de shader ligado.
+    pub shaders: bool,
+    /// Preset do jogo, um de `shader_presets`; vazio sem passes ou com cadeia montada à mão.
+    pub shader_preset: String,
+    /// Presets que dá para escolher (`..\nome.slangp` do jogador, `pasta\nome.slangp` da biblioteca).
+    pub shader_presets: Vec<String>,
     pub audio_out: Vec<AudioDevice>,
     pub audio_in: Vec<AudioDevice>,
     pub audio_out_id: String,
@@ -458,6 +468,11 @@ impl PrismaBridge {
                     auto_hdr,
                     auto_hdr_windows,
                     hdr_on_launch,
+                    hdr_mode,
+                    native_hdr,
+                    shaders,
+                    shader_preset,
+                    shader_presets,
                     audio_out,
                     audio_in,
                     audio_out_id,
@@ -477,6 +492,11 @@ impl PrismaBridge {
                     auto_hdr,
                     auto_hdr_windows,
                     hdr_on_launch,
+                    hdr_mode,
+                    native_hdr,
+                    shaders,
+                    shader_preset,
+                    shader_presets,
                     audio_out,
                     audio_in,
                     audio_out_id,
@@ -1171,6 +1191,11 @@ mod tests {
                 volume: Some(40),
                 eq_profiles: vec![],
                 eq_profile: String::new(),
+                hdr_mode: HdrMode::Prisma,
+                native_hdr: Some(true),
+                shaders: true,
+                shader_preset: r"crt\a.slangp".into(),
+                shader_presets: vec![r"..\meu.slangp".into(), r"crt\a.slangp".into()],
                 muted: false,
                 share_mode: ShareMode::Screen,
                 replay: ReplayOptions {
@@ -1197,6 +1222,10 @@ mod tests {
         assert_eq!(o.pad, None);
         let g = o.game.unwrap();
         assert!(g.hdr_on_launch && g.optimize && !o.game_running);
+        assert_eq!(
+            (g.hdr_mode, g.native_hdr, g.shaders, g.shader_preset.as_str(), g.shader_presets.len()),
+            (HdrMode::Prisma, Some(true), true, r"crt\a.slangp", 2)
+        );
         assert_eq!(g.fps_limit, FpsLimit::Manual(60));
         // Sem exe não há opções do jogo nem mudança nelas.
         assert_eq!(b.options(None).game, None);
@@ -1295,6 +1324,20 @@ mod tests {
         let s: PrismaSet =
             serde_json::from_str(r#"{"key":"game","value":{"volume":null}}"#).unwrap();
         assert_eq!(s, PrismaSet::Game(OptionValue::Volume(None)));
+        // HDR e shaders: o valor do modo é `snake_case`; `native_hdr` aceita `null` (detecção).
+        for (json, want) in [
+            (r#"{"hdr_mode":"auto10"}"#, OptionValue::HdrMode(HdrMode::Auto10)),
+            (r#"{"native_hdr":null}"#, OptionValue::NativeHdr(None)),
+            (r#"{"shaders":true}"#, OptionValue::Shaders(true)),
+            (
+                r#"{"shader_preset":"crt\\a.slangp"}"#,
+                OptionValue::ShaderPreset(r"crt\a.slangp".into()),
+            ),
+        ] {
+            let s: PrismaSet =
+                serde_json::from_str(&format!(r#"{{"key":"game","value":{json}}}"#)).unwrap();
+            assert_eq!(s, PrismaSet::Game(want));
+        }
         let s: PrismaSet = serde_json::from_str(r#"{"key":"record","value":"game"}"#).unwrap();
         assert_eq!(s, PrismaSet::Record(ShareMode::Game));
         let s: PrismaSet = serde_json::from_str(r#"{"key":"invite_cancel"}"#).unwrap();

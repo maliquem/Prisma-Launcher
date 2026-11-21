@@ -5,8 +5,9 @@ import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { usePrisma, usePrismaOptions } from "../data/queries";
-import type { GameOption, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
+import type { GameOption, HdrMode, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
 import { EnableGame, REPLAY_SECS, RESOLUTIONS, useHdrInfo } from "../desktop/game/PrismaBar";
+import { hdrModes, nativeParse, nativeValue, presetOptions } from "../desktop/game/hdrShaders";
 import Button from "../ui/Button";
 import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
@@ -310,9 +311,50 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           ]}
           onChange={(v) => void game({ auto_hdr: v === "windows" ? null : v === "on" })}
         />
-        <InfoRow label={t("prisma.hdr.mode")} tag={launch} value={t(hdr.mode)} />
-        <InfoRow label={t("prisma.hdr.native")} value={t(hdr.wiki)} />
-        <InfoRow label={t("overlay.shaders")} tag={live} value={t("prisma.inPrisma")} />
+        {hdr.caps.mode && (
+          <PadSelect<HdrMode>
+            label={t("prisma.hdr.mode")}
+            tag={launch}
+            value={g?.hdrMode ?? "default"}
+            disabled={off}
+            options={hdrModes(hdr.caps.nvidia, g?.hdrMode ?? "default").map((m) => ({ value: m, label: t(`prisma.hdr.modes.${m}`) }))}
+            onChange={(m) => void game({ hdr_mode: m })}
+          />
+        )}
+        {hdr.caps.native && (
+          <PadSelect
+            label={t("prisma.hdr.native")}
+            tag={launch}
+            value={nativeValue(g?.nativeHdr ?? null)}
+            disabled={off}
+            options={[
+              { value: "auto", label: t("prisma.hdr.nativeAuto") },
+              { value: "on", label: t("prisma.hdr.nativeOn") },
+              { value: "off", label: t("prisma.hdr.nativeOff") },
+            ]}
+            onChange={(v) => void game({ native_hdr: nativeParse(v) })}
+          />
+        )}
+        <InfoRow label={t(hdr.caps.native ? "prisma.hdr.wikiLabel" : "prisma.hdr.native")} value={t(hdr.wiki)} />
+        {hdr.caps.shaders && (
+          <SwitchRow
+            label={t("overlay.shaders")}
+            tag={live}
+            on={!!g?.shaders}
+            disabled={off}
+            onChange={(on) => void game({ shaders: on })}
+          />
+        )}
+        {hdr.caps.preset && (
+          <PadSelect
+            label={t("prisma.shaders.preset")}
+            tag={live}
+            value={g?.shaderPreset ?? ""}
+            disabled={off}
+            options={presetOptions(g ?? { shaderPreset: "", shaderPresets: [] }, t("prisma.shaders.noPreset"))}
+            onChange={(v) => void game({ shader_preset: v })}
+          />
+        )}
         <Button
           className="ovp-row"
           disabled={!hdr.canProfile}
@@ -321,7 +363,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           <span className="ovp-t">{t("prisma.hdr.adjust")}</span>
           <ChevronRightIcon />
         </Button>
-        <p className="ovp-legend ovp-why">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>
+        {!hdr.caps.any && <p className="ovp-legend ovp-why">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>}
       </Card>
 
       <Card n="04" title={t("overlay.secImage")}>
