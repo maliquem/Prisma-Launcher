@@ -1,0 +1,401 @@
+//! Entradas (Plano 19): o mesmo jogo em várias lojas vira uma entrada só. A linha principal representa a
+//! entrada; as outras apontam para ela em `group_id`. Nada é apagado ou movido: juntar e separar só mexem no
+//! `group_id` (e copiam coleções, etiquetas e favorito para a principal, sem tirar das outras).
+
+use std::collections::{HashMap, HashSet};
+
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::db::{Db, DbError};
+use super::games::{Game, StoreRef};
+use crate::metadata::normalize;
+
+/// Só jogos de loja de PC se juntam sozinhos: ROM, recomp e jogo manual de mesmo nome podem ser outra coisa.
+const STORE_SOURCES: [&str; 4] = ["steam", "epic", "gog", "xbox"];
+
+pub struct Entries;
+
+/// O que a junção automática sabe de uma entrada.
+#[derive(Default)]
+struct Seen {
+    main: i64,
+    sources: HashSet<String>,
+    pages: HashSet<String>,
+    names: HashSet<String>,
+}
+
+impl Seen {
+    fn add(&mut self, source: String, page: Option<String>, name: String) {
+        self.sources.insert(source);
+        self.pages.extend(page);
+        self.names.insert(name);
+    }
+
+    /// Mesma página do PCGamingWiki (o ID externo comum) ou, sem página que discorde, o mesmo nome
+    /// normalizado; e nunca duas linhas da mesma loja (dois "Doom" na Steam são jogos diferentes).
+    fn fits(&self, source: &str, page: Option<&str>, name: &str) -> bool {
+        if self.sources.contains(source) {
+            return false;
+        }
+        match page {
+            Some(p) if !self.pages.is_empty() => self.pages.contains(p),
+            _ => self.names.contains(name),
+        }
+    }
+}
+
+/// Junta cada jogo de loja sozinho à única entrada em que ele cabe. Ambíguo (cabe em duas) fica sozinho.
+/// Devolve quantas linhas entraram numa entrada.
+pub(super) fn auto_group_in(c: &Connection) -> rusqlite::Result<usize> {
+    type Row = (i64, String, String, Option<i64>, bool, Option<String>);
+    let rows: Vec<Row> = c
+        .prepare(
+            "SELECT g.id, g.source,
+                    COALESCE((SELECT o.value FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'name'), g.name),
+                    g.group_id, g.group_lock,
+                    (SELECT p.page FROM pcgw p WHERE p.game_id = g.id AND p.state = 'ok' AND p.page <> '')
+             FROM games g ORDER BY g.id",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mains: HashSet<i64> = rows.iter().filter_map(|r| r.3).collect();
+    let mut entries: Vec<Seen> = Vec::new();
+    let mut by_main: HashMap<i64, usize> = HashMap::new();
+    let mut slot = |entries: &mut Vec<Seen>, main: i64| {
+        *by_main.entry(main).or_insert_with(|| {
+            entries.push(Seen { main, ..Seen::default() });
+            entries.len() - 1
+        })
+    };
+    // Entradas que já existem (juntadas antes, à mão ou não) entram primeiro.
+    for (id, source, name, group, _, page) in &rows {
+        if group.is_some() || mains.contains(id) {
+            let i = slot(&mut entries, group.unwrap_or(*id));
+            entries[i].add(source.clone(), page.clone(), normalize(name));
+        }
+    }
+    let mut joined = 0;
+    for (id, source, name, group, lock, page) in rows {
+        if group.is_some() || mains.contains(&id) || lock || !STORE_SOURCES.contains(&source.as_str()) {
+            continue;
+        }
+        let name = normalize(&name);
+        if name.is_empty() {
+            continue;
+        }
+        let fit: Vec<usize> = (0..entries.len())
+            .filter(|&i| entries[i].fits(&source, page.as_deref(), &name))
+            .collect();
+        match fit[..] {
+            [i] => {
+                join_rows(c, entries[i].main, &[id])?;
+                entries[i].add(source, page, name);
+                joined += 1;
+            }
+            [] => {
+                let i = slot(&mut entries, id);
+                entries[i].add(source, page, name);
+            }
+            _ => {}
+        }
+    }
+    Ok(joined)
+}
+
+/// Põe `ids` na entrada de `main` e copia para ela coleções, etiquetas e favorito deles.
+fn join_rows(c: &Connection, main: i64, ids: &[i64]) -> rusqlite::Result<()> {
+    for &id in ids {
+        c.execute(
+            "UPDATE games SET group_id = ?1, store_default = NULL WHERE id = ?2",
+            params![main, id],
+        )?;
+        copy_organize(c, id, main)?;
+    }
+    Ok(())
+}
+
+/// Coleções, etiquetas e favorito de `from` também em `to` (sem tirar de `from`).
+fn copy_organize(c: &Connection, from: i64, to: i64) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT OR IGNORE INTO collection_games (collection_id, game_id)
+         SELECT collection_id, ?2 FROM collection_games WHERE game_id = ?1",
+        params![from, to],
+    )?;
+    c.execute(
+        "INSERT OR IGNORE INTO game_tags (game_id, tag_id) SELECT ?2, tag_id FROM game_tags WHERE game_id = ?1",
+        params![from, to],
+    )?;
+    c.execute(
+        "UPDATE games SET favorite = 1 WHERE id = ?2 AND (SELECT favorite FROM games WHERE id = ?1) = 1",
+        params![from, to],
+    )?;
+    Ok(())
+}
+
+/// A linha principal da entrada de `id` (ela mesma se for a principal ou estiver sozinha). Id que não existe
+/// é `QueryReturnedNoRows`; o núcleo confere o id antes.
+fn main_of(c: &Connection, id: i64) -> rusqlite::Result<i64> {
+    c.query_row("SELECT COALESCE(group_id, id) FROM games WHERE id = ?1", [id], |r| r.get(0))
+}
+
+impl Entries {
+    /// Junção automática (depois de importar ou de atualizar as lojas).
+    pub fn auto_group(db: &Db) -> Result<usize, DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let n = auto_group_in(&tx)?;
+            tx.commit()?;
+            Ok(n)
+        })
+    }
+
+    /// Junta à mão a entrada de `other` (a linha e as que já estavam com ela) à de `into`.
+    pub fn join(db: &Db, into: i64, other: i64) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let main = main_of(&tx, into)?;
+            let from = main_of(&tx, other)?;
+            if main == from {
+                return Ok(());
+            }
+            let ids: Vec<i64> = tx
+                .prepare("SELECT id FROM games WHERE id = ?1 OR group_id = ?1 ORDER BY id")?
+                .query_map([from], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            join_rows(&tx, main, &ids)?;
+            tx.commit()
+        })
+    }
+
+    /// Tira a linha `id` da entrada; ela volta a ser um jogo sozinho e a junção automática não a pega mais.
+    /// Se for a principal, a linha mais antiga que sobra vira a principal (e herda coleções e etiquetas).
+    pub fn separate(db: &Db, id: i64) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let main = main_of(&tx, id)?;
+            if main == id {
+                let next: Option<i64> = tx
+                    .query_row("SELECT MIN(id) FROM games WHERE group_id = ?1", [id], |r| r.get(0))?;
+                if let Some(next) = next {
+                    tx.execute(
+                        "UPDATE games SET group_id = ?2 WHERE group_id = ?1 AND id <> ?2",
+                        params![id, next],
+                    )?;
+                    tx.execute(
+                        "UPDATE games SET group_id = NULL,
+                             store_default = (SELECT NULLIF(store_default, ?1) FROM games WHERE id = ?1)
+                         WHERE id = ?2",
+                        params![id, next],
+                    )?;
+                    copy_organize(&tx, id, next)?;
+                }
+            } else {
+                tx.execute(
+                    "UPDATE games SET store_default = NULL WHERE id = ?1 AND store_default = ?2",
+                    params![main, id],
+                )?;
+            }
+            tx.execute(
+                "UPDATE games SET group_id = NULL, store_off = 0, store_default = NULL, group_lock = 1 WHERE id = ?1",
+                [id],
+            )?;
+            tx.commit()
+        })
+    }
+
+    /// Liga ou desliga a loja `id` na entrada; desligada, deixa de ser a padrão.
+    pub fn set_off(db: &Db, id: i64, off: bool) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            tx.execute("UPDATE games SET store_off = ?2 WHERE id = ?1", params![id, off])?;
+            if off {
+                tx.execute("UPDATE games SET store_default = NULL WHERE store_default = ?1", [id])?;
+            }
+            tx.commit()
+        })
+    }
+
+    /// A loja que o Jogar abre sem perguntar (`None` volta a perguntar). Devolve `false` (sem gravar) se
+    /// `store` não for da entrada.
+    pub fn set_default(db: &Db, entry: i64, store: Option<i64>) -> Result<bool, DbError> {
+        db.with(|c| {
+            let main = main_of(c, entry)?;
+            if let Some(s) = store
+                && main_of(c, s).optional()? != Some(main)
+            {
+                return Ok(false);
+            }
+            c.execute("UPDATE games SET store_default = ?2 WHERE id = ?1", params![main, store])?;
+            Ok(true)
+        })
+    }
+
+    /// Soma na principal o que a entrada mostra: tempo somado, última partida mais recente, instalada se
+    /// alguma loja ligada estiver, e a lista das lojas.
+    pub fn fold(main: &mut Game, members: &[Game]) {
+        if members.is_empty() {
+            return;
+        }
+        let all = || std::iter::once(&*main).chain(members);
+        let stores: Vec<StoreRef> = all()
+            .map(|g| StoreRef { id: g.id, source: g.source, installed: g.installed, off: g.store_off })
+            .collect();
+        let playtime = all().map(|g| g.playtime_secs).sum();
+        let last = all().filter_map(|g| g.last_played).max();
+        let installed = stores.iter().any(|s| s.installed && !s.off);
+        main.playtime_secs = playtime;
+        main.last_played = last;
+        main.installed = installed;
+        main.stores = stores;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::FakeClock;
+    use crate::library::{Flag, Games, Organize};
+    use crate::sources::{ImportedGame, LaunchSpec, SourceId};
+
+    fn add(db: &Db, source: SourceId, sid: &str, name: &str) -> i64 {
+        let g = ImportedGame {
+            source,
+            source_id: sid.into(),
+            name: name.into(),
+            install_dir: format!("C:/{sid}").into(),
+            launch: LaunchSpec::Uri { uri: format!("x://{sid}") },
+        };
+        Games::reconcile(db, &FakeClock::new(1), source, &[g]).unwrap().added[0]
+    }
+
+    fn session(db: &Db, id: i64, start: i64, secs: i64) {
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (?1, ?2, ?3, ?3)",
+                params![id, start, start + secs],
+            )
+        })
+        .unwrap();
+    }
+
+    fn page(db: &Db, id: i64, page: &str) {
+        db.with(|c| c.execute("INSERT INTO pcgw (game_id, state, page) VALUES (?1, 'ok', ?2)", params![id, page]))
+            .unwrap();
+    }
+
+    fn group(db: &Db, id: i64) -> Option<i64> {
+        Games::get(db, id).unwrap().unwrap().group_id
+    }
+
+    #[test]
+    fn same_name_in_other_stores_joins_but_sequels_demos_and_roms_do_not() {
+        let db = Db::open_in_memory().unwrap();
+        let steam = add(&db, SourceId::Steam, "1", "Hades");
+        let gog = add(&db, SourceId::Gog, "2", "HADES™");
+        let epic = add(&db, SourceId::Epic, "3", "Hades");
+        let sequel = add(&db, SourceId::Gog, "4", "Hades II");
+        let demo = add(&db, SourceId::Epic, "5", "Hades Demo");
+        let rom = add(&db, SourceId::Emulator, "6", "Hades");
+        assert_eq!(Entries::auto_group(&db).unwrap(), 2);
+        assert_eq!((group(&db, steam), group(&db, gog), group(&db, epic)), (None, Some(steam), Some(steam)));
+        for alone in [sequel, demo, rom] {
+            assert_eq!(group(&db, alone), None);
+        }
+        assert_eq!(Entries::auto_group(&db).unwrap(), 0, "repetir não junta de novo");
+    }
+
+    #[test]
+    fn two_rows_of_one_store_never_join_and_make_a_third_ambiguous() {
+        let db = Db::open_in_memory().unwrap();
+        let a = add(&db, SourceId::Steam, "1", "Doom");
+        let b = add(&db, SourceId::Steam, "2", "DOOM");
+        let gog = add(&db, SourceId::Gog, "3", "Doom");
+        Entries::auto_group(&db).unwrap();
+        for id in [a, b, gog] {
+            assert_eq!(group(&db, id), None);
+        }
+    }
+
+    #[test]
+    fn pcgw_page_joins_other_names_and_splits_equal_names() {
+        let db = Db::open_in_memory().unwrap();
+        let steam = add(&db, SourceId::Steam, "1", "DOOM");
+        let gog = add(&db, SourceId::Gog, "2", "DOOM (2016)");
+        let classic = add(&db, SourceId::Epic, "3", "DOOM");
+        page(&db, steam, "Doom (2016)");
+        page(&db, gog, "Doom (2016)");
+        page(&db, classic, "Doom (1993)");
+        Entries::auto_group(&db).unwrap();
+        assert_eq!(group(&db, gog), Some(steam), "mesma página do wiki, nomes diferentes");
+        assert_eq!(group(&db, classic), None, "mesmo nome, página diferente");
+    }
+
+    #[test]
+    fn join_and_separate_keep_everything_and_separated_rows_stay_alone() {
+        let db = Db::open_in_memory().unwrap();
+        let steam = add(&db, SourceId::Steam, "1", "Celeste");
+        let gog = add(&db, SourceId::Gog, "2", "Celeste Deluxe");
+        session(&db, steam, 100, 60);
+        session(&db, gog, 200, 30);
+        Games::set_override(&db, gog, "name", Some("Minha Celeste")).unwrap();
+        let col = Organize::create_collection(&db, "Plataforma").unwrap();
+        Organize::add_to_collection(&db, col, gog).unwrap();
+        Organize::tag(&db, gog, "Difícil").unwrap();
+        Games::set_flag(&db, gog, Flag::Favorite, true).unwrap();
+
+        Entries::join(&db, steam, gog).unwrap();
+        let main = Games::get(&db, steam).unwrap().unwrap();
+        assert_eq!(main.collections, [col]);
+        assert_eq!(main.tags, ["Difícil"]);
+        assert!(main.favorite);
+        assert_eq!(Organize::collections(&db).unwrap()[0].game_count, 1, "a entrada conta uma vez");
+        let mut shown = main.clone();
+        Entries::fold(&mut shown, &Games::members_of(&db, steam).unwrap());
+        assert_eq!(shown.playtime_secs, 90);
+        assert_eq!(shown.stores.iter().map(|s| s.id).collect::<Vec<_>>(), [steam, gog]);
+
+        Entries::separate(&db, gog).unwrap();
+        let back = Games::get(&db, gog).unwrap().unwrap();
+        assert_eq!((back.group_id, back.name.as_str(), back.playtime_secs), (None, "Minha Celeste", 30));
+        assert_eq!(back.collections, [col], "a linha separada continua na coleção");
+        add(&db, SourceId::Epic, "3", "Minha Celeste");
+        Entries::auto_group(&db).unwrap();
+        assert_eq!(group(&db, gog), None, "separada à mão não volta sozinha");
+    }
+
+    #[test]
+    fn separating_the_main_promotes_the_next_store() {
+        let db = Db::open_in_memory().unwrap();
+        let steam = add(&db, SourceId::Steam, "1", "Hades");
+        let gog = add(&db, SourceId::Gog, "2", "Hades");
+        let epic = add(&db, SourceId::Epic, "3", "Hades");
+        Entries::auto_group(&db).unwrap();
+        assert!(Entries::set_default(&db, steam, Some(epic)).unwrap());
+        Entries::separate(&db, steam).unwrap();
+        assert_eq!((group(&db, steam), group(&db, gog), group(&db, epic)), (None, None, Some(gog)));
+        assert_eq!(Games::get(&db, gog).unwrap().unwrap().store_default, Some(epic));
+        assert_eq!(Games::get(&db, steam).unwrap().unwrap().store_default, None);
+    }
+
+    #[test]
+    fn default_store_must_belong_and_turning_it_off_clears_it() {
+        let db = Db::open_in_memory().unwrap();
+        let steam = add(&db, SourceId::Steam, "1", "Hades");
+        let gog = add(&db, SourceId::Gog, "2", "Hades");
+        let other = add(&db, SourceId::Gog, "3", "Celeste");
+        Entries::auto_group(&db).unwrap();
+        assert!(!Entries::set_default(&db, steam, Some(other)).unwrap());
+        assert!(Entries::set_default(&db, gog, Some(gog)).unwrap(), "pela loja também acha a entrada");
+        assert_eq!(Games::get(&db, steam).unwrap().unwrap().store_default, Some(gog));
+        Entries::set_off(&db, gog, true).unwrap();
+        assert_eq!(Games::get(&db, steam).unwrap().unwrap().store_default, None);
+
+        // Instalada só pela loja desligada: a entrada conta como não instalada.
+        db.with(|c| c.execute("UPDATE games SET installed = 0 WHERE id = ?1", [steam])).unwrap();
+        let mut main = Games::get(&db, steam).unwrap().unwrap();
+        Entries::fold(&mut main, &Games::members_of(&db, steam).unwrap());
+        assert!(!main.installed);
+        assert!(main.stores[1].off);
+    }
+}

@@ -42,7 +42,7 @@ use clock::Clock;
 use events::{CoreEvent, EventSink};
 use launch::Tracker;
 use library::{
-    Collection, Db, DbError, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings, Stage,
+    Collection, Db, DbError, Entries, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings, Stage,
     SmartList, SmartLists,
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
@@ -1401,7 +1401,7 @@ impl Core {
         let mut dates = MetadataStore::values_by_game(&self.db, Field::ReleaseDate)?;
         let mut developers = MetadataStore::values_by_game(&self.db, Field::Developer)?;
         let mut achievements = AchievementStore::counts(&self.db)?;
-        Ok(games
+        let (mut list, members): (Vec<GameSummary>, Vec<GameSummary>) = games
             .into_iter()
             .map(|game| {
                 let (cover_thumb, icon_thumb) = thumbs.remove(&game.id).unwrap_or_default();
@@ -1418,11 +1418,24 @@ impl Core {
                     icon_thumb,
                 }
             })
-            .collect())
+            .partition(|s| s.group_id.is_none());
+        // O mesmo jogo em várias lojas é uma entrada só: as outras linhas somam na principal.
+        let mut by_main: HashMap<i64, Vec<Game>> = HashMap::new();
+        for m in members {
+            by_main.entry(m.group_id.unwrap_or_default()).or_default().push(m.game);
+        }
+        for s in &mut list {
+            if let Some(ms) = by_main.remove(&s.id) {
+                Entries::fold(&mut s.game, &ms);
+            }
+        }
+        Ok(list)
     }
 
     pub fn game_detail(&self, id: i64) -> Result<GameDetail, CoreError> {
-        let game = self.game(id)?;
+        let mut game = self.game(id)?;
+        let members = Games::members_of(&self.db, id)?;
+        Entries::fold(&mut game, &members);
         let (game_source, install_dir) = (game.source, game.install_dir.clone());
         let (launch, source_id) = (game.launch.clone(), game.source_id.clone());
         let mut art = HashMap::new();
@@ -1447,13 +1460,11 @@ impl Core {
             text: MetadataStore::text(&self.db, id)?,
             art,
             palette: MediaStore::palette_of(&self.db, id)?,
-            sessions: Sessions::window(
-                &self.db,
-                id,
-                self.clock.now() - SESSION_WINDOW_SECS,
-                RECENT_SESSIONS,
-            )?,
-            session_count: self.session_count(id)?.0,
+            sessions: self.entry_sessions(id, &members)?,
+            session_count: std::iter::once(id)
+                .chain(members.iter().map(|m| m.id))
+                .map(|i| self.session_count(i).map(|c| c.0))
+                .sum::<Result<i64, _>>()?,
             overrides: Games::overrides(&self.db, id)?,
             imported_name: Games::imported_name(&self.db, id)?.unwrap_or_default(),
             recomp: (game_source == SourceId::Recomp).then(|| RecompExtras {
@@ -1461,6 +1472,23 @@ impl Core {
                 launcher: recomp_launcher(&launch, &source_id).is_some(),
             }),
         })
+    }
+
+    /// As sessões recentes de todas as lojas da entrada, como `Sessions::window` faz para uma: as do último mês
+    /// ou, se forem menos, as `RECENT_SESSIONS` mais recentes.
+    fn entry_sessions(&self, id: i64, members: &[Game]) -> Result<Vec<SessionInfo>, CoreError> {
+        let since = self.clock.now() - SESSION_WINDOW_SECS;
+        let mut all = Vec::new();
+        for i in std::iter::once(id).chain(members.iter().map(|m| m.id)) {
+            all.extend(Sessions::window(&self.db, i, since, RECENT_SESSIONS)?);
+        }
+        all.sort_by_key(|s| std::cmp::Reverse((s.started_at, s.id)));
+        let mut n = 0;
+        all.retain(|s| {
+            n += 1;
+            s.started_at >= since || n <= RECENT_SESSIONS
+        });
+        Ok(all)
     }
 
     /// Partidas do jogo: `(efetiva, medida)`. A editada soma as sessões depois do Salvar.
@@ -1962,6 +1990,34 @@ impl Core {
     pub fn set_hidden(&self, id: i64, on: bool) -> Result<(), CoreError> {
         self.game(id)?;
         Ok(Games::set_flag(&self.db, id, Flag::Hidden, on)?)
+    }
+
+    /// Junta a entrada de `other` à de `into` (o mesmo jogo em outra loja). Nada se perde.
+    pub fn join_games(&self, into: i64, other: i64) -> Result<(), CoreError> {
+        self.game(into)?;
+        self.game(other)?;
+        Ok(Entries::join(&self.db, into, other)?)
+    }
+
+    /// Tira a loja `id` da entrada; ela volta a ser um jogo sozinho, com tudo o que era dela.
+    pub fn separate_game(&self, id: i64) -> Result<(), CoreError> {
+        self.game(id)?;
+        Ok(Entries::separate(&self.db, id)?)
+    }
+
+    pub fn set_store_off(&self, id: i64, off: bool) -> Result<(), CoreError> {
+        self.game(id)?;
+        Ok(Entries::set_off(&self.db, id, off)?)
+    }
+
+    /// A loja que o Jogar da entrada abre sem perguntar; `None` volta a perguntar.
+    pub fn set_default_store(&self, entry: i64, store: Option<i64>) -> Result<(), CoreError> {
+        self.game(entry)?;
+        if Entries::set_default(&self.db, entry, store)? {
+            Ok(())
+        } else {
+            Err(CoreError::InvalidArgument(format!("{store:?} is not a store of {entry}")))
+        }
     }
 
     /// Edições aceitas: `name`, `launch` (um `LaunchSpec` em JSON), `pref.text`

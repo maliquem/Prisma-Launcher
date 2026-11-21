@@ -141,6 +141,10 @@ mod tests {
             playtime_secs: 0,
             tags: vec![],
             collections: vec![],
+            group_id: None,
+            store_off: false,
+            store_default: None,
+            stores: vec![],
         }
     }
 

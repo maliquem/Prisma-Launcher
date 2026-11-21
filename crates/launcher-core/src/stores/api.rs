@@ -1,7 +1,7 @@
 //! Lojas no `Core`: estado, login, atualização dos jogos comprados e "Instalar".
 
 use super::{Store, StoreError, StoreStatus, install_uri};
-use crate::library::{Games, Settings, StoreLinks};
+use crate::library::{Entries, Games, Settings, StoreLinks};
 use crate::sources::SourceId;
 use crate::{Core, CoreError, CoreEvent};
 
@@ -78,6 +78,9 @@ impl Core {
         let owned = store.owned(&known).await?;
         StoreLinks::set_many(&self.db, source, &owned.links)?;
         let added = Games::add_owned(&self.db, self.clock.as_ref(), source, &owned.games)?.len();
+        if added > 0 {
+            Entries::auto_group(&self.db)?;
+        }
         Ok((added, owned.incomplete))
     }
 
