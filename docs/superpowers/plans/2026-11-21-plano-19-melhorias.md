@@ -1,0 +1,88 @@
+# Plano 19 · Melhorias: plano de implementação
+
+Ramo base: `plano-4-interface` (5622239). Banco na V16; migração nova vira V17+. Build e teste Rust só pela fila,
+`--jobs 2` e `--package`:
+`pwsh -NoProfile -File ~/.claude/scripts/fila-build.ps1 -Nome <sessão> cargo test --jobs 2 --package launcher-core`.
+Saída longa em arquivo. Um commit por tarefa, em português, sem autoria. Sem push, release ou tag. Não commitar
+`package-lock.json` nem `.impeccable/`. Testes sem rede real, sem registro e sem pastas do usuário.
+
+Telas novas ou mexidas (itens 2, 3 e 5) seguem `docs/design/GUIA_DESIGN.md` e passam pelo checklist da §3. Quem muda
+o que o jogador vê atualiza no mesmo commit `docs/guide/GUIA.md`, `docs/guide/GUIDE.md`, `src/data/guide.ts` e os
+dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
+
+## Item 1 · Logotipo vazio no topo da página do jogo
+- Sintoma: em janela, o `h1.hero-title` (128 px) fica vazio; nem o logo nem o nome aparecem (ex.: Tomba! Special
+  Edition, que tem logo baixado). Então `showLogo` é verdadeiro e a imagem entra mas não se vê.
+- Toca: `src/desktop/game/Hero.tsx:43-49,116-118`, `src/ui/useTrimmedLogo.ts` (recorte por alfa, cache de blob
+  URL por sessão), `src/desktop/game/game.css:234-257`; também usa o hook `src/desktop/grid/ContinueStrip.tsx:43`.
+- Achar a causa com o arquivo real do Tomba (local, `art` da biblioteca dela, só leitura) antes de mexer; corrigir na
+  peça comum. Teste do caminho "imagem carregou e precisa aparecer" (hoje `GamePage.test.tsx:562` só cobre erro).
+
+## Item 2 · HDR e shaders do Prisma junto das opções do Prisma
+- Hoje: cartões `HdrCard`/`ShadersCard` em `src/desktop/game/PcgwSection.tsx:26,59`; opções do Prisma por jogo em
+  `src/desktop/game/PrismaBar.tsx` (já tem "HDR ao abrir" `hdr.on_launch` e "Auto HDR" `hdr.auto`), na TV em
+  `src/tv/screens/GameOptions.tsx` (~209-224) e no overlay `src/overlay/PrismaPanel.tsx`.
+- prisma-link na v1.11.2 (conferido também no master do Prisma): aceita `set_option` `auto_hdr`, `hdr_on_launch`,
+  `launch_game` (`launch.hdr`, só quando a escolha do jogo no Prisma já é "HDR do Prisma") e
+  `open_page game_profile`. **Não aceita**: modo HDR por jogo (Padrão/Auto/HDR do Prisma), marca "HDR próprio do
+  jogo", shaders (liga/desliga, preset) nem lista de presets. Isso fica na aba HDR e nos perfis do próprio Prisma.
+- Entrega possível sem mudar o Prisma: tirar os cartões soltos da `PcgwSection` e pôr uma seção "HDR" e uma
+  "Shaders" dentro das opções do Prisma (janela e TV), no formato da foto (rótulo à esquerda, controle à direita,
+  etiqueta "ajustado" quando o jogo foge do padrão): HDR ao abrir e Auto HDR (já funcionam), o que o wiki diz do HDR
+  do jogo (só leitura) e, para Modo, HDR próprio e shaders, um botão "Ajustar no Prisma" (`game_profile`) com o motivo.
+  Nada de controle que finge gravar.
+- Controle completo (Modo, HDR próprio, shader liga/preset) exige estender o prisma-link no Prisma; decisão dela.
+
+## Item 3 · Fila de metadados ao clicar no contador
+- Hoje: `src/desktop/StatusBar.tsx:62-67` só conta `metadataState !== "pending"`. A fila
+  (`crates/launcher-core/src/metadata/queue.rs`, `process_pending` :143) não guarda o jogo atual.
+- Fazer: a fila guarda o atual e os últimos 5 feitos (com o resultado); os próximos 5 saem dos pendentes na ordem em
+  que o laço os pega. Comando Tauri que devolve isso + evento ao trocar de jogo. Clique no contador abre um popover
+  (peças da §1.10) com anteriores, atual e próximos, estados vazio/erro.
+
+## Item 4 · RetroAchievements: hardcore ou softcore
+- Hoje não há leitura da config dos emuladores (`crates/launcher-core/src/emulators/`); RA só guarda
+  `date_earned_hardcore` (`achievements/retroachievements.rs:242`).
+- Fazer: ler, do emulador do perfil do jogo, se o hardcore está ligado (RetroArch `retroarch.cfg`
+  `cheevos_hardcore_mode_enable`; DuckStation `settings.ini` `[Cheevos] ChallengeMode`; PCSX2 `PCSX2.ini`
+  `[Achievements] ChallengeMode`; outros: "não sei"). Mostrar na página do jogo e na TV, na área de conquistas, se
+  vai valer como hardcore, softcore ou desconhecido. Parsers testados com arquivos de exemplo no teste.
+
+## Item 5 · Banners horizontais na tela cheia
+- Hoje: `src/tv/screens/Home.tsx:82` usa a capa 2:3 em todos os cartões; `tv.css:471-488` corta.
+  `ArtKind` (`crates/launcher-core/src/metadata/mod.rs:99`) só tem Cover/Background/Logo/Icon; `media.kind` é TEXT
+  sem CHECK (sem migração).
+- Fazer: `ArtKind::Banner` pedido ao SteamGridDB em `/grids/game/{id}?dimensions=460x215,920x430`, preferindo
+  460×215 ("para ocupar menos espaço"); entra na fila de arte do jeito das outras (cada provedor uma vez por jogo e
+  tipo); a TV usa o banner nos cartões largos e cai na capa quando não houver. Testes com `wiremock`.
+
+## Item 6 · Sair da tela cheia segurando o Guia
+- Hoje: `src/data/screenMode.tsx:13-14` (`GUIDE_ENTER_MS = 1000`, `GUIDE_EXIT_MS = 2000`, :84-98); também
+  `onExitHold` em `src/tv/TvApp.tsx:141` e `src/tv/input/useInput.ts:100`. O toque curto (< 400 ms,
+  `overlay/tap.rs`) abre o Prisma e não pode mudar.
+- Fazer: sair com o mesmo tempo de entrar, num caminho só; conferir que funciona com o Guia (XInput e Sony). Teste.
+
+## Item 7 · Configurações › Metadados
+- Hoje não há grupo Metadados; fontes ficam em Integrações (`src/desktop/settings/PrismaSettings.tsx:76-88`).
+  Não existe comando para apagar; reenfileirar só por `Games::requeue_without_metadata`
+  (`library/games.rs:483`).
+- Fazer: grupo "Metadados" com "Apagar todos os metadados" (DialogFrame de confirmação; apaga textos e artes
+  baixadas, mantém jogos, tempo, sessões, notas, edições manuais e saves) e "Buscar de novo os que faltaram"
+  (`none` → `pending` e dispara a fila). Comandos novos no núcleo e no Tauri, testes Rust.
+
+## Divisão em sessões filhas (no máximo 3 locais ao mesmo tempo)
+| Sessão | Itens | Modelo | Motivo |
+|---|---|---|---|
+| A | 1 e 2 | Opus 5.5 alto | bug difícil de achar; item 2 cruza janela, TV, overlay e núcleo |
+| B | 5 e 6 | Sonnet 5.5 alto | segue o padrão da fila de arte; ajuste pequeno de tempo |
+| C | 3 e 7 | Sonnet 5.5 alto | fila de metadados e configurações, escopo claro |
+| D | 4 | Sonnet 5.5 alto | parsers de config; abre quando uma das três terminar |
+
+Arquivos comuns (`i18n/*.json`, manuais, `types.ts`, `api.ts`, `commands.rs`, `lib.rs`) a sessão principal
+resolve na junção.
+
+## Fechamento
+- Cada filha: testes Rust e vitest, `tsc` limpo, `/ponytail:ponytail-review` em Opus alto e correção de tudo;
+  relatório com as pastas criadas.
+- Principal: junta em `plano-4-interface`, roda tudo de novo e a build `npx tauri build --no-bundle` pela fila;
+  ela aprova a build.
