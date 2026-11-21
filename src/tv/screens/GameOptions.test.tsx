@@ -52,6 +52,11 @@ beforeEach(() => {
     autoHdr: null,
     autoHdrWindows: false,
     hdrOnLaunch: false,
+    hdrMode: "default",
+    nativeHdr: null,
+    shaders: false,
+    shaderPreset: "",
+    shaderPresets: [],
     audioOut: [{ id: "spk", name: "Alto-falantes", default: true }],
     audioIn: [],
     audioOutId: "spk",
@@ -84,7 +89,7 @@ describe("GameOptions", () => {
   });
 
   test("HDR: etiqueta ajustado e Ajustar no Prisma abre o perfil do jogo", async () => {
-    status = { ...status, caps: ["options", "page.game_profile"] };
+    status = { ...status, caps: ["options", "page.game_profile", "shaders"] };
     game = { ...game, hdrOnLaunch: true };
     mount();
     expect(await screen.findByText("ajustado")).toBeTruthy();
@@ -94,6 +99,37 @@ describe("GameOptions", () => {
     act(() => focus.setFocus(r));
     act(() => void focus.act("confirm"));
     expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile");
+  });
+
+  test("HDR e shaders: modo cicla, shaders liga e o preset aparece pelo nome", async () => {
+    status = { ...status, caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset", "nvidia"] };
+    game = { ...game, shaderPresets: [String.raw`..\meu-crt.slangp`, String.raw`crt\crt-lottes.slangp`] };
+    mount();
+    await waitFor(() => expect(row("Modo").getAttribute("aria-disabled")).toBeNull());
+    act(() => focus.setFocus(row("Modo")));
+    act(() => void focus.act("right"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { hdr_mode: "off" } }));
+    act(() => focus.setFocus(row("Shaders ligados")));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { shaders: true } }));
+    act(() => focus.setFocus(row("Preset")));
+    act(() => void focus.act("right"));
+    await waitFor(() =>
+      expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { shader_preset: String.raw`..\meu-crt.slangp` } }),
+    );
+    expect(screen.queryByText(/ainda não lê/)).toBeNull();
+  });
+
+  test("HDR próprio: Detectar grava null, e sem a capacidade a linha não aparece", async () => {
+    status = { ...status, caps: ["options", "hdr.native"] };
+    game = { ...game, nativeHdr: true };
+    mount();
+    await waitFor(() => expect(row("HDR próprio do jogo").getAttribute("aria-disabled")).toBeNull());
+    act(() => focus.setFocus(row("HDR próprio do jogo")));
+    act(() => void focus.act("right"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { native_hdr: false } }));
+    expect(screen.queryByText("Modo")).toBeNull();
+    expect(screen.queryByText("Preset")).toBeNull();
   });
 
   test("sem Prisma: linhas desativadas e prismaSet não é chamado", async () => {

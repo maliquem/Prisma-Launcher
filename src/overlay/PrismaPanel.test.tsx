@@ -30,8 +30,20 @@ const card = (title: string) => screen.getByRole("region", { name: title });
 beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
-  status = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.on_launch", "page.game_profile"] };
-  game = { meter: "off", fpsLimit: "off", autoHdr: null, hdrOnLaunch: false, audioOut: [], audioIn: [] };
+  status = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.on_launch", "page.game_profile", "shaders"] };
+  game = {
+    meter: "off",
+    fpsLimit: "off",
+    autoHdr: null,
+    hdrOnLaunch: false,
+    hdrMode: "default",
+    nativeHdr: null,
+    shaders: false,
+    shaderPreset: "",
+    shaderPresets: [],
+    audioOut: [],
+    audioIn: [],
+  };
 });
 
 describe("PrismaPanel: HDR e shaders", () => {
@@ -43,12 +55,25 @@ describe("PrismaPanel: HDR e shaders", () => {
     const hdrRow = screen.getByRole("switch", { name: /HDR ao abrir o jogo/ });
     expect(hdr.contains(hdrRow)).toBe(true);
     expect(hdrRow.textContent).toMatch(/AO ABRIR/);
-    expect(screen.getByText("Shaders: liga e preset").textContent).toMatch(/AGORA/);
+    expect(screen.getByRole("switch", { name: /Shaders/ }).textContent).toMatch(/AGORA/);
     expect(card("Imagem e controle").textContent).not.toMatch(/HDR/);
     const adjust = screen.getByRole("button", { name: "Ajustar no Prisma" });
     await waitFor(() => expect((adjust as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(adjust);
     expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile");
+  });
+
+  test("modo, HDR próprio, shaders e preset: uma linha cada, só com as capacidades do Prisma", async () => {
+    status = { ...status, caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset", "nvidia"] };
+    game = { ...game, hdrMode: "rtx", shaderPresets: [String.raw`crt\crt-lottes.slangp`] };
+    mount();
+    const hdr = await screen.findByRole("region", { name: "HDR e shaders" });
+    await screen.findByRole("button", { name: /Modo/ });
+    expect(hdr.textContent).toMatch(/Modo.*RTX HDR \(NVIDIA\)/);
+    expect(hdr.textContent).toMatch(/Preset.*Nenhum/);
+    expect(hdr.textContent).not.toMatch(/ainda não lê/);
+    fireEvent.click(screen.getByRole("switch", { name: /Shaders/ }));
+    expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { shaders: true } });
   });
 
   test("Prisma antigo, sem a página do perfil: botão desligado e o motivo à vista", async () => {
@@ -57,5 +82,7 @@ describe("PrismaPanel: HDR e shaders", () => {
     const adjust = await screen.findByRole("button", { name: "Ajustar no Prisma" });
     expect((adjust as HTMLButtonElement).disabled).toBe(true);
     expect(card("HDR e shaders").textContent).toMatch(/versão nova do Prisma/);
+    // Sem as capacidades novas, nem o modo nem os shaders aparecem.
+    expect(card("HDR e shaders").textContent).not.toMatch(/Preset|Modo/);
   });
 });

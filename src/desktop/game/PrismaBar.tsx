@@ -9,6 +9,7 @@ import { useGame, usePcgw, usePrisma, usePrismaOptions } from "../../data/querie
 import type {
   GameOption,
   GameOptions,
+  HdrMode,
   PrismaSet,
   ReplayResolution,
   ShareMode,
@@ -28,6 +29,7 @@ import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import Popover from "../../ui/Popover";
 import Segmented from "../../ui/Segmented";
 import { useToast } from "../../ui/Toast";
+import { hdrCaps, hdrModes, nativeParse, nativeValue, presetOptions } from "./hdrShaders";
 import InvitePanel, { CopyRow } from "./InvitePanel";
 import "../../ui/fields.css";
 
@@ -100,19 +102,28 @@ function Gate({
 }
 
 /**
- * Seção HDR (janela e TV): o que foge do padrão vira a etiqueta "ajustado"; o HDR próprio vem do
- * PCGamingWiki. Modo, HDR próprio e shaders o prisma-link ainda não lê nem grava: só o Prisma.
+ * Seção HDR e shaders (janela, TV e overlay): o que foge do padrão vira a etiqueta "ajustado"; o que
+ * o PCGamingWiki sabe do HDR próprio fica numa linha à parte. Modo, HDR próprio e shaders só aparecem
+ * com as capacidades que o Prisma anuncia (`hdrCaps`).
  */
 export function useHdrInfo(gameId: number, g: GameOptions | null) {
   const prisma = usePrisma().data;
   // Gravado a cada abertura: o Prisma abriu o jogo com o HDR dele.
   const byPrisma = useGame(gameId).data?.overrides["hdr.prisma"] === "1";
   const wiki = usePcgw(gameId).data?.data?.hdr ?? "unknown";
+  const caps = hdrCaps(prisma?.caps ?? []);
   return {
-    adjusted: byPrisma || !!g?.hdrOnLaunch || (g != null && g.autoHdr !== null),
-    mode: byPrisma ? "prisma.hdr.modePrisma" : "prisma.inPrisma",
+    adjusted:
+      byPrisma ||
+      !!g?.hdrOnLaunch ||
+      (g != null &&
+        (g.autoHdr !== null ||
+          (caps.mode && g.hdrMode !== "default") ||
+          (caps.native && g.nativeHdr !== null) ||
+          (caps.shaders && g.shaders))),
     wiki: `prisma.hdr.wiki.${wiki}`,
     canProfile: !!prisma?.connected && prisma.caps.includes("page.game_profile"),
+    caps,
   };
 }
 
@@ -465,20 +476,73 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             }
           />
         </Row>
+        {hdr.caps.mode && g && (
+          <Row label={t("prisma.hdr.mode")}>
+            <select
+              className="field pmenu-select"
+              aria-label={t("prisma.hdr.mode")}
+              value={g.hdrMode}
+              onChange={(e) => void game({ hdr_mode: e.target.value as HdrMode })}
+            >
+              {hdrModes(hdr.caps.nvidia, g.hdrMode).map((m) => (
+                <option key={m} value={m}>
+                  {t(`prisma.hdr.modes.${m}`)}
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
+        {hdr.caps.native && (
+          <Row label={t("prisma.hdr.native")}>
+            <Segmented<"auto" | "on" | "off">
+              label={t("prisma.hdr.native")}
+              value={nativeValue(g?.nativeHdr ?? null)}
+              options={[
+                { value: "auto", label: t("prisma.hdr.nativeAuto") },
+                { value: "on", label: t("prisma.hdr.nativeOn") },
+                { value: "off", label: t("prisma.hdr.nativeOff") },
+              ]}
+              onChange={(v) => void game({ native_hdr: nativeParse(v) })}
+            />
+          </Row>
+        )}
       </Gate>
-      <Row label={t("prisma.hdr.mode")}>
-        <span className="pmenu-value">{t(hdr.mode)}</span>
-      </Row>
-      <Row label={t("prisma.hdr.native")}>
+      <Row label={t(hdr.caps.native ? "prisma.hdr.wikiLabel" : "prisma.hdr.native")}>
         <span className="pmenu-value">{t(hdr.wiki)}</span>
       </Row>
-      <div className="pmenu-head">
-        <h3 className="pmenu-title mono">{t("prisma.shaders.title")}</h3>
-      </div>
-      <Row label={t("prisma.shaders.state")}>
-        <span className="pmenu-value">{t("prisma.inPrisma")}</span>
-      </Row>
-      <p className="pmenu-note">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>
+      {(hdr.caps.shaders || hdr.caps.preset) && (
+        <>
+          <div className="pmenu-head">
+            <h3 className="pmenu-title mono">{t("prisma.shaders.title")}</h3>
+          </div>
+          <Gate ok={gameOk} note={gameNote}>
+            {hdr.caps.shaders && (
+              <Switch
+                on={!!g?.shaders}
+                label={t("prisma.shaders.on")}
+                onChange={(on) => void game({ shaders: on })}
+              />
+            )}
+            {hdr.caps.preset && (
+              <Row label={t("prisma.shaders.preset")}>
+                <select
+                  className="field pmenu-select"
+                  aria-label={t("prisma.shaders.preset")}
+                  value={g?.shaderPreset ?? ""}
+                  onChange={(e) => void game({ shader_preset: e.target.value })}
+                >
+                  {(g ? presetOptions(g, t("prisma.shaders.noPreset")) : []).map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+            )}
+          </Gate>
+        </>
+      )}
+      {!hdr.caps.any && <p className="pmenu-note">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>}
       <button
         type="button"
         className="pmenu-action"

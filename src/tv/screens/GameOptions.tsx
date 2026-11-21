@@ -6,8 +6,9 @@ import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
 import { fpsParse, fpsValue } from "../../data/format";
-import type { GameOption, GameOptions as Opts, PrismaOptions } from "../../data/types";
+import type { GameOption, GameOptions as Opts, HdrMode, PrismaOptions } from "../../data/types";
 import { enableGameOptions, useHdrInfo } from "../../desktop/game/PrismaBar";
+import { nativeParse, nativeValue, presetOptions, hdrModes } from "../../desktop/game/hdrShaders";
 import { useToast } from "../../ui/Toast";
 import { OptionRow } from "../ui/OptionRow";
 import { ActionRow } from "./Settings";
@@ -19,11 +20,16 @@ const VOLUMES = ["none", "40", "60", "80", "100"];
 const hdrValue = (v: boolean | null) => (v === null ? "win" : v ? "on" : "off");
 
 /** Valores enquanto o Prisma não responde ou não está ligado; as linhas ficam desativadas. */
-const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "fullscreenizer" | "optimize" | "volume" | "audioOut" | "audioOutId"> = {
+const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "hdrMode" | "nativeHdr" | "shaders" | "shaderPreset" | "shaderPresets" | "fullscreenizer" | "optimize" | "volume" | "audioOut" | "audioOutId"> = {
   meter: "off",
   fpsLimit: "off",
   autoHdr: null,
   hdrOnLaunch: false,
+  hdrMode: "default",
+  nativeHdr: null,
+  shaders: false,
+  shaderPreset: "",
+  shaderPresets: [],
   fullscreenizer: false,
   optimize: false,
   volume: null,
@@ -278,15 +284,64 @@ export function GameOptions({ gameId }: { gameId: number }) {
           void set({ auto_hdr: h }, { autoHdr: h });
         }}
       />
-      <InfoRow label={t("prisma.hdr.mode")} value={t(hdr.mode)} />
-      <InfoRow label={t("prisma.hdr.native")} value={t(hdr.wiki)} />
-      <div className="tv-opts-head">
-        <span className="tv-lbl">{t("prisma.shaders.title")}</span>
-      </div>
-      <InfoRow label={t("prisma.shaders.state")} value={t("prisma.inPrisma")} />
+      {hdr.caps.mode && (
+        <OptionRow
+          kind="cycle"
+          label={t("prisma.hdr.mode")}
+          disabled={off}
+          value={v.hdrMode}
+          options={hdrModes(hdr.caps.nvidia, v.hdrMode).map((m) => ({ value: m, label: t(`prisma.hdr.modes.${m}`) }))}
+          onChange={(x) => void set({ hdr_mode: x as HdrMode }, { hdrMode: x as HdrMode })}
+        />
+      )}
+      {hdr.caps.native && (
+        <OptionRow
+          kind="cycle"
+          label={t("prisma.hdr.native")}
+          disabled={off}
+          value={nativeValue(v.nativeHdr)}
+          options={[
+            { value: "auto", label: t("prisma.hdr.nativeAuto") },
+            { value: "on", label: t("prisma.hdr.nativeOn") },
+            { value: "off", label: t("prisma.hdr.nativeOff") },
+          ]}
+          onChange={(x) => void set({ native_hdr: nativeParse(x) }, { nativeHdr: nativeParse(x) })}
+        />
+      )}
+      <InfoRow label={t(hdr.caps.native ? "prisma.hdr.wikiLabel" : "prisma.hdr.native")} value={t(hdr.wiki)} />
+      {(hdr.caps.shaders || hdr.caps.preset) && (
+        <div className="tv-opts-head">
+          <span className="tv-lbl">{t("prisma.shaders.title")}</span>
+        </div>
+      )}
+      {hdr.caps.shaders && (
+        <OptionRow
+          kind="toggle"
+          label={t("prisma.shaders.on")}
+          disabled={off}
+          value={v.shaders}
+          onChange={(x) => void set({ shaders: x }, { shaders: x })}
+        />
+      )}
+      {hdr.caps.preset && (
+        <OptionRow
+          kind="cycle"
+          label={t("prisma.shaders.preset")}
+          disabled={off}
+          value={v.shaderPreset}
+          options={presetOptions(v, t("prisma.shaders.noPreset"))}
+          onChange={(x) => void set({ shader_preset: x }, { shaderPreset: x })}
+        />
+      )}
       <ActionRow
         label={t("prisma.hdr.adjust")}
-        hint={t(hdr.canProfile ? "prisma.hdr.why" : connected ? "prisma.needsUpdate" : "tv.options.needsPrisma")}
+        hint={
+          !hdr.canProfile
+            ? t(connected ? "prisma.needsUpdate" : "tv.options.needsPrisma")
+            : hdr.caps.any
+              ? undefined
+              : t("prisma.hdr.why")
+        }
         disabled={!hdr.canProfile}
         onPress={() =>
           void api.prismaOpenPage("game_profile").catch((e) => toast.show(errorText(e), { tone: "error" }))

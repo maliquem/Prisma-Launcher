@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type {
   GameDetail,
   GameEdit,
@@ -180,6 +180,11 @@ function gameOptions(p: Partial<GameOptions> = {}): GameOptions {
     autoHdr: null,
     autoHdrWindows: false,
     hdrOnLaunch: false,
+    hdrMode: "default",
+    nativeHdr: null,
+    shaders: false,
+    shaderPreset: "",
+    shaderPresets: [],
     audioOut: [{ id: "fone", name: "Fone", default: true }],
     audioIn: [],
     audioOutId: "",
@@ -431,6 +436,51 @@ describe("GamePage: barra do Prisma", () => {
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { auto_hdr: null } });
     fireEvent.click(within(menu).getByRole("button", { name: "Ajustar no Prisma" }));
     await waitFor(() => expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile"));
+  });
+
+  it("HDR E SHADERS: modo, HDR próprio, shaders e preset gravam; sem NVIDIA não há RTX", async () => {
+    prisma = {
+      installed: true,
+      connected: true,
+      appVersion: "1.12.0",
+      caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset", "page.game_profile"],
+    };
+    options = {
+      ...options,
+      game: gameOptions({ shaderPresets: [String.raw`..\meu-crt.slangp`, String.raw`crt\crt-lottes.slangp`] }),
+    };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
+    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    const mode = await within(menu).findByRole("combobox", { name: "Modo" });
+    expect(within(mode).queryByRole("option", { name: /RTX/ })).toBeNull();
+    fireEvent.change(mode, { target: { value: "auto10" } });
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { hdr_mode: "auto10" } });
+    fireEvent.click(within(menu).getByRole("radio", { name: "Não tem" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { native_hdr: false } });
+    fireEvent.click(within(menu).getByRole("switch", { name: "Shaders ligados" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { shaders: true } });
+    // O preset aparece pelo nome, sem caminho nem extensão; "..\" é do jogador, o resto, da biblioteca.
+    const preset = within(menu).getByRole("combobox", { name: "Preset" });
+    expect(within(preset).getAllByRole("option").map((o) => o.textContent)).toEqual(["Nenhum", "meu-crt", "crt-lottes · crt"]);
+    fireEvent.change(preset, { target: { value: String.raw`crt\crt-lottes.slangp` } });
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { shader_preset: String.raw`crt\crt-lottes.slangp` } });
+    // Com a capacidade nova, o aviso de "o launcher não lê" some.
+    expect(within(menu).queryByText(/ainda não lê/)).toBeNull();
+  });
+
+  it("HDR E SHADERS: com NVIDIA o RTX HDR entra, e a recusa do Prisma vira aviso com o motivo", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.12.0", caps: ["options", "hdr.mode", "nvidia"] };
+    options = { ...options, game: gameOptions({ hdrMode: "prisma" }) };
+    (api.prismaSet as Mock).mockRejectedValueOnce({ code: "prisma_failed", params: { reason: "Sem placa NVIDIA" } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
+    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    const mode = await within(menu).findByRole("combobox", { name: "Modo" });
+    expect(mode).toHaveValue("prisma");
+    expect(await within(menu).findByText("ajustado")).toBeInTheDocument();
+    fireEvent.change(mode, { target: { value: "rtx" } });
+    expect(await screen.findByText("O Prisma falhou: Sem placa NVIDIA")).toBeInTheDocument();
   });
 
   it("HDR E SHADERS: sem a página do perfil no Prisma, o botão fica desligado com o motivo", async () => {
