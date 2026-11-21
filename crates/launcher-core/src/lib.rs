@@ -1976,7 +1976,17 @@ impl Core {
         }
         self.start_companions(&game, track.usable())?;
         self.steam_overlay_off(&game);
-        if let Err(e) = launch::start(self.shell.as_ref(), &spec) {
+        // HDR do Prisma: o Prisma abre o jogo para entrar antes dele criar a imagem.
+        // shortcut: o Prisma abre na pasta do .exe, sem a pasta de trabalho da ação; mandar a pasta se um jogo precisar.
+        let by_prisma = match &spec {
+            sources::LaunchSpec::Exe { path, args, .. } => {
+                self.prisma.as_deref().is_some_and(|b| b.launch_hdr(path, args))
+            }
+            _ => false,
+        };
+        if by_prisma {
+            tracing::info!(game = id, "jogo aberto pelo Prisma com o HDR do Prisma");
+        } else if let Err(e) = launch::start(self.shell.as_ref(), &spec) {
             tracing::warn!(game = id, error = %e, "falha ao abrir o jogo");
             self.close_companions(Some(id));
             return Err(CoreError::Launch(e));
