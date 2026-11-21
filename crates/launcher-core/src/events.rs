@@ -66,6 +66,17 @@ pub enum CoreEvent {
     CapturesUpdated {
         game_id: i64,
     },
+    /// A atualização dos jogos comprados nas lojas começou.
+    StoresStarted,
+    /// Terminou: `added` jogos novos na biblioteca (falhas têm `StoreFailed`).
+    StoresFinished {
+        added: usize,
+    },
+    /// Uma loja não atualizou (`code` em `StoreError::code`).
+    StoreFailed {
+        store: SourceId,
+        code: String,
+    },
     /// Download do Prisma na boas-vindas: `got` de `total` bytes (`total` 0 = desconhecido).
     PrismaDownloadProgress {
         got: u64,

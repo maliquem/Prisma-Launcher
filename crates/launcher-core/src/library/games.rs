@@ -8,6 +8,7 @@ use serde::Serialize;
 use super::db::{Db, DbError};
 use crate::clock::Clock;
 use crate::sources::{ImportedGame, LaunchSpec, SourceId};
+use crate::stores::{OwnedGame, install_uri};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -78,6 +79,36 @@ pub struct ReconcileReport {
 }
 
 pub struct Games;
+
+/// Dados extras por jogo de loja (`store_links`): o namespace da Epic.
+pub struct StoreLinks;
+
+impl StoreLinks {
+    pub fn set_many(db: &Db, source: SourceId, links: &[(String, String)]) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            for (id, extra) in links {
+                tx.execute(
+                    "INSERT INTO store_links (source, source_id, extra) VALUES (?1, ?2, ?3)
+                     ON CONFLICT(source, source_id) DO UPDATE SET extra = excluded.extra",
+                    params![source.as_str(), id, extra],
+                )?;
+            }
+            tx.commit()
+        })
+    }
+
+    pub fn get(db: &Db, source: SourceId, source_id: &str) -> Result<Option<String>, DbError> {
+        db.with(|c| {
+            c.query_row(
+                "SELECT extra FROM store_links WHERE source = ?1 AND source_id = ?2",
+                params![source.as_str(), source_id],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+    }
+}
 
 const SELECT: &str = "SELECT g.id, g.source, g.source_id, g.name, g.install_dir, g.launch,
     g.installed, g.hidden, g.favorite, g.added_at, g.last_played, g.metadata_state,
@@ -285,6 +316,49 @@ impl Games {
             }
             tx.commit()?;
             Ok(report)
+        })
+    }
+
+    /// Os `source_id` que a biblioteca já tem daquela fonte (instalados ou não) e os que as lojas já
+    /// classificaram (`store_links`), para não pedir os dois de novo.
+    pub fn known_ids(db: &Db, source: SourceId) -> Result<HashSet<String>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT source_id FROM games WHERE source = ?1
+                 UNION SELECT source_id FROM store_links WHERE source = ?1",
+            )?
+                .query_map([source.as_str()], |r| r.get(0))?
+                .collect()
+        })
+    }
+
+    /// Jogos comprados e não instalados: entram com `installed = 0` e `launch` = a URI de instalar. Só
+    /// insere o que ainda não existe; linha existente (instalada ou não) nunca é tocada. Devolve os ids novos.
+    pub fn add_owned(
+        db: &Db,
+        clock: &dyn Clock,
+        source: SourceId,
+        owned: &[OwnedGame],
+    ) -> Result<Vec<i64>, DbError> {
+        let now = clock.now();
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let mut added = Vec::new();
+            for g in owned {
+                let Some(uri) = install_uri(source, &g.source_id) else { continue };
+                let launch = serde_json::to_string(&LaunchSpec::Uri { uri })
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+                let n = tx.execute(
+                    "INSERT OR IGNORE INTO games (source, source_id, name, install_dir, launch, installed, added_at)
+                     VALUES (?1, ?2, ?3, '', ?4, 0, ?5)",
+                    params![source.as_str(), g.source_id, g.name, launch, now],
+                )?;
+                if n > 0 {
+                    added.push(tx.last_insert_rowid());
+                }
+            }
+            tx.commit()?;
+            Ok(added)
         })
     }
 

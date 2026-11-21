@@ -72,7 +72,7 @@ pub fn rom_hash(platform: &str, bytes: &[u8]) -> String {
 }
 
 /// "2023-04-05 06:07:08" (UTC) → unix.
-fn unix(s: &str) -> Option<i64> {
+pub(crate) fn unix(s: &str) -> Option<i64> {
     let (d, t) = s.trim().split_once(' ')?;
     let mut d = d.split('-').map(|x| x.parse::<i64>());
     let (y, m, day) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);

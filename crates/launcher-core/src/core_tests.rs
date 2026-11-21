@@ -2582,3 +2582,167 @@ fn steam_restart_refuses_other_stores() {
     assert_eq!(code(f.core.steam_restart_overlay_off(id)), "invalid_argument");
     assert!(f.shell.calls().is_empty());
 }
+
+// --- Lojas (jogos comprados e não instalados) ---
+
+mod stores_core {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::library::StoreLinks;
+    use crate::stores::{Owned, OwnedGame, Store, StoreError, StoreStatus};
+
+    struct FakeStore {
+        source: SourceId,
+        connected: bool,
+        result: Result<Owned, StoreError>,
+        asked: Mutex<Vec<HashSet<String>>>,
+    }
+
+    fn fake(source: SourceId, result: Result<Owned, StoreError>) -> Arc<FakeStore> {
+        Arc::new(FakeStore { source, connected: true, result, asked: Mutex::new(vec![]) })
+    }
+
+    fn owned(ids: &[(&str, &str)]) -> Result<Owned, StoreError> {
+        Ok(Owned {
+            games: ids.iter().map(|(i, n)| OwnedGame { source_id: i.to_string(), name: n.to_string() }).collect(),
+            links: ids.iter().map(|(i, _)| (i.to_string(), "game".to_string())).collect(),
+        })
+    }
+
+    #[async_trait::async_trait]
+    impl Store for FakeStore {
+        fn source(&self) -> SourceId {
+            self.source
+        }
+        fn status(&self) -> StoreStatus {
+            StoreStatus { store: self.source, connected: self.connected, account: None, login: true }
+        }
+        async fn owned(&self, known: &HashSet<String>) -> Result<Owned, StoreError> {
+            self.asked.lock().unwrap().push(known.clone());
+            self.result.clone()
+        }
+    }
+
+    fn events_of(f: &Fixture) -> Vec<CoreEvent> {
+        f.events.lock().unwrap().clone()
+    }
+
+    #[tokio::test]
+    async fn adds_owned_games_not_installed_and_emits_library_changed() {
+        let mut f = fixture();
+        let store = fake(SourceId::Epic, owned(&[("Sugar", "Sugar Game")]));
+        f.core.set_stores(vec![store]);
+        assert_eq!(f.core.refresh_stores().await, 1);
+        let g = f.core.list_games().unwrap().into_iter().map(|s| s.game).find(|g| g.name == "Sugar Game").unwrap();
+        assert!(!g.installed);
+        let ev = events_of(&f);
+        assert!(ev.contains(&CoreEvent::StoresStarted));
+        assert!(ev.contains(&CoreEvent::StoresFinished { added: 1 }));
+        assert!(ev.contains(&CoreEvent::LibraryChanged));
+        // Segunda rodada: nada novo, sem LibraryChanged novo, e a loja recebe o que já se sabe.
+        f.events.lock().unwrap().clear();
+        assert_eq!(f.core.refresh_stores().await, 0);
+        assert!(!events_of(&f).contains(&CoreEvent::LibraryChanged));
+    }
+
+    #[tokio::test]
+    async fn one_store_failing_does_not_stop_the_others() {
+        let mut f = fixture();
+        let bad = fake(SourceId::Epic, Err(StoreError::SessionExpired));
+        let good = fake(SourceId::Gog, owned(&[("1207", "Gwent")]));
+        f.core.set_stores(vec![bad, good]);
+        assert_eq!(f.core.refresh_stores().await, 1);
+        let ev = events_of(&f);
+        assert!(ev.contains(&CoreEvent::StoreFailed { store: SourceId::Epic, code: "session_expired".into() }));
+        assert!(ev.contains(&CoreEvent::StoresFinished { added: 1 }));
+    }
+
+    #[tokio::test]
+    async fn no_connected_store_means_no_events() {
+        let mut f = fixture();
+        let off = Arc::new(FakeStore {
+            source: SourceId::Gog,
+            connected: false,
+            result: owned(&[]),
+            asked: Mutex::new(vec![]),
+        });
+        f.core.set_stores(vec![off]);
+        assert_eq!(f.core.refresh_stores().await, 0);
+        assert!(events_of(&f).is_empty());
+    }
+
+    #[tokio::test]
+    async fn links_are_saved_and_known_to_the_next_round() {
+        let mut f = fixture();
+        let store = fake(SourceId::Gog, owned(&[("1207", "Gwent")]));
+        f.core.set_stores(vec![store.clone()]);
+        f.core.refresh_stores().await;
+        f.core.refresh_stores().await;
+        assert_eq!(StoreLinks::get(&f.core.db, SourceId::Gog, "1207").unwrap().as_deref(), Some("game"));
+        let asked = store.asked.lock().unwrap();
+        assert!(asked[0].is_empty());
+        assert!(asked[1].contains("1207"));
+    }
+
+    #[tokio::test]
+    async fn automatic_refresh_waits_six_hours_after_a_success() {
+        let mut f = fixture();
+        let store = fake(SourceId::Epic, owned(&[("a", "A")]));
+        f.core.set_stores(vec![store.clone()]);
+        assert_eq!(f.core.refresh_stores_if_due().await, 1);
+        f.clock.advance(3600);
+        f.core.refresh_stores_if_due().await;
+        assert_eq!(store.asked.lock().unwrap().len(), 1);
+        f.clock.advance(6 * 3600);
+        f.core.refresh_stores_if_due().await;
+        assert_eq!(store.asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn failed_round_does_not_postpone_the_next_one() {
+        let mut f = fixture();
+        let store = fake(SourceId::Epic, Err(StoreError::Network("x".into())));
+        f.core.set_stores(vec![store.clone()]);
+        f.core.refresh_stores_if_due().await;
+        f.core.refresh_stores_if_due().await;
+        assert_eq!(store.asked.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn install_opens_the_store_page_only_for_not_installed_games() {
+        let f = fixture();
+        let id = f
+            .core
+            .db
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO games (source, source_id, name, install_dir, launch, added_at, installed)
+                     VALUES ('epic', 'Sugar', 'S', '', '{\"kind\":\"uri\",\"uri\":\"x\"}', 1, 0)",
+                    [],
+                )?;
+                Ok(c.last_insert_rowid())
+            })
+            .unwrap();
+        f.core.install_game(id).unwrap();
+        assert_eq!(
+            f.shell.calls(),
+            vec![ShellCall::Uri("com.epicgames.launcher://apps/Sugar?action=install".into())]
+        );
+        f.core.db.with(|c| c.execute("UPDATE games SET installed = 1", [])).unwrap();
+        assert_eq!(code(f.core.install_game(id)), "invalid_argument");
+        let manual = f
+            .core
+            .db
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO games (source, source_id, name, install_dir, launch, added_at, installed)
+                     VALUES ('manual', '1', 'M', '', '{\"kind\":\"uri\",\"uri\":\"x\"}', 1, 0)",
+                    [],
+                )?;
+                Ok(c.last_insert_rowid())
+            })
+            .unwrap();
+        assert_eq!(code(f.core.install_game(manual)), "invalid_argument");
+    }
+}

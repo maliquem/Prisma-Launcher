@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::{Db, DbError, Game, Games};
 
-pub use http::Http;
+pub use http::{Http, form_encode};
 pub use igdb::{DEFAULT_API_URL as IGDB_API_URL, DEFAULT_TOKEN_URL as IGDB_TOKEN_URL, Igdb};
 pub use matching::{Decision, decide, normalize, score};
 pub use queue::{MetadataQueue, QueueError};

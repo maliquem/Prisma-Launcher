@@ -1,6 +1,7 @@
 use rusqlite::Connection;
 
 use super::*;
+use crate::sources::SourceId;
 
 fn version(path: &std::path::Path) -> i64 {
     let c = Connection::open(path).unwrap();
@@ -604,4 +605,100 @@ fn checkpoint_leaves_db_complete_without_wal() {
         .unwrap();
     assert_eq!(n, 300);
     assert_eq!(version(&copy), SCHEMA_VERSION);
+}
+
+#[test]
+fn v15_creates_store_links_on_a_v14_db_keeping_games() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
+               VALUES ('steam', '1', 'Halo', 'C:/Halo', '{}', 1);
+             DROP TABLE store_links;
+             PRAGMA user_version = 14;",
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    StoreLinks::set_many(&db, SourceId::Epic, &[("Sugar".into(), "ns1".into())]).unwrap();
+    let games: i64 = db.with(|c| c.query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0))).unwrap();
+    assert_eq!(games, 1);
+}
+
+mod owned {
+    use super::*;
+    use crate::clock::FakeClock;
+    use crate::sources::{ImportedGame, LaunchSpec};
+    use crate::stores::OwnedGame;
+
+    fn owned(id: &str, name: &str) -> OwnedGame {
+        OwnedGame { source_id: id.into(), name: name.into() }
+    }
+
+    fn imported(id: &str, name: &str) -> ImportedGame {
+        ImportedGame {
+            source: SourceId::Epic,
+            source_id: id.into(),
+            name: name.into(),
+            install_dir: "C:/Epic/Sugar".into(),
+            launch: LaunchSpec::Uri { uri: "com.epicgames.launcher://apps/Sugar?action=launch".into() },
+        }
+    }
+
+    #[test]
+    fn add_owned_inserts_not_installed_rows_with_the_install_uri() {
+        let db = Db::open_in_memory().unwrap();
+        let ids = Games::add_owned(&db, &FakeClock::new(5), SourceId::Epic, &[owned("Sugar", "Sugar Game")]).unwrap();
+        assert_eq!(ids.len(), 1);
+        let g = Games::get(&db, ids[0]).unwrap().unwrap();
+        assert!(!g.installed);
+        assert_eq!((g.name.as_str(), g.source_id.as_str()), ("Sugar Game", "Sugar"));
+        assert_eq!(
+            g.launch,
+            LaunchSpec::Uri { uri: "com.epicgames.launcher://apps/Sugar?action=install".into() }
+        );
+    }
+
+    #[test]
+    fn add_owned_never_touches_an_existing_row() {
+        let db = Db::open_in_memory().unwrap();
+        let clock = FakeClock::new(5);
+        Games::reconcile(&db, &clock, SourceId::Epic, &[imported("Sugar", "Nome Local")]).unwrap();
+        let ids = Games::add_owned(&db, &clock, SourceId::Epic, &[owned("Sugar", "Outro Nome")]).unwrap();
+        assert!(ids.is_empty());
+        let g = Games::list(&db).unwrap().remove(0);
+        assert!(g.installed);
+        assert_eq!(g.name, "Nome Local");
+    }
+
+    #[test]
+    fn installing_later_flips_the_same_row_to_installed() {
+        let db = Db::open_in_memory().unwrap();
+        let clock = FakeClock::new(5);
+        let id = Games::add_owned(&db, &clock, SourceId::Epic, &[owned("Sugar", "Sugar Game")]).unwrap()[0];
+        Games::reconcile(&db, &clock, SourceId::Epic, &[imported("Sugar", "Sugar Game")]).unwrap();
+        let all = Games::list(&db).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].id, all[0].installed), (id, true));
+        // E desinstalar volta a "não instalado" sem apagar: o jogo continua comprado.
+        Games::reconcile(&db, &clock, SourceId::Epic, &[]).unwrap();
+        assert!(!Games::get(&db, id).unwrap().unwrap().installed);
+    }
+
+    #[test]
+    fn store_links_round_trip_and_feed_known_ids() {
+        let db = Db::open_in_memory().unwrap();
+        StoreLinks::set_many(&db, SourceId::Gog, &[("7".into(), "skip".into()), ("8".into(), "game".into())]).unwrap();
+        StoreLinks::set_many(&db, SourceId::Gog, &[("7".into(), "game".into())]).unwrap();
+        assert_eq!(StoreLinks::get(&db, SourceId::Gog, "7").unwrap().as_deref(), Some("game"));
+        assert_eq!(StoreLinks::get(&db, SourceId::Epic, "7").unwrap(), None);
+        Games::add_owned(&db, &FakeClock::new(1), SourceId::Gog, &[owned("9", "Nove")]).unwrap();
+        let known = Games::known_ids(&db, SourceId::Gog).unwrap();
+        assert_eq!(known, ["7", "8", "9"].iter().map(|s| s.to_string()).collect());
+        assert!(Games::known_ids(&db, SourceId::Epic).unwrap().is_empty());
+    }
 }

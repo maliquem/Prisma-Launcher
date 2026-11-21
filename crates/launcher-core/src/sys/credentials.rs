@@ -13,6 +13,9 @@ pub const KEY_IGDB_CLIENT_SECRET: &str = "igdb.client_secret";
 pub const KEY_STEAM_WEB_API: &str = "steam.web_api_key";
 pub const KEY_RA_USER: &str = "retroachievements.user";
 pub const KEY_RA_KEY: &str = "retroachievements.key";
+/// Sessões das lojas (JSON pequeno com o refresh token; o access token fica na memória).
+pub const KEY_EPIC_SESSION: &str = "epic.session";
+pub const KEY_GOG_SESSION: &str = "gog.session";
 
 pub trait Credentials: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
