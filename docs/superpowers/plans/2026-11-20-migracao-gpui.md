@@ -1,5 +1,9 @@
 # Migração da interface de Tauri para GPUI (gpui-kit): roteiro por etapas
 
+> **Suspenso em 2026-11-21:** a migração não vai acontecer por enquanto. O app em Tauri continua leve o bastante,
+> e o ganho não paga o trabalho. Este roteiro fica guardado caso o peso volte a incomodar. Se voltar, refaça os
+> prazos: eles estão em tempo de uma pessoa programando, e o app inteiro saiu em 9 dias de trabalho com agentes.
+
 > Roteiro mestre. Cada etapa vira um plano detalhado próprio (skill `superpowers:writing-plans`) na hora de
 > executar, com tarefas, testes e commits. Nada aqui foi decidido como "vamos migrar": é o plano para quando a
 > decisão sair.
