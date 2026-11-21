@@ -197,7 +197,10 @@ impl Store for GogLibrary {
             }
             let product: Product = match self.http.get_json(&format!("{}/products/{id}", self.urls.api), &[]).await {
                 Ok(p) => p,
-                Err(ProviderError::RateLimited { .. }) => return Err(StoreError::RateLimited),
+                Err(ProviderError::RateLimited { .. }) => {
+                    out.incomplete = Some(StoreError::RateLimited);
+                    break;
+                }
                 Err(e) => {
                     // Um produto que falha volta na próxima atualização.
                     tracing::warn!(error = %e, "produto da GOG indisponível");

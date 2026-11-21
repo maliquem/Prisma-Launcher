@@ -479,12 +479,7 @@ pub async fn store_logout(state: State<'_, AppState>, store: launcher_core::sour
 /// (`storesStarted`, `storesFinished`, `storeFailed`, `libraryChanged`).
 #[tauri::command]
 pub async fn refresh_stores(state: State<'_, AppState>) -> CmdResult<()> {
-    let core = state.core.clone();
-    tauri::async_runtime::spawn(async move {
-        if core.refresh_stores().await > 0 {
-            core.process_metadata().await;
-        }
-    });
+    crate::state::spawn_stores_refresh(state.core.clone(), &state.achievements_refreshing, false);
     Ok(())
 }
 

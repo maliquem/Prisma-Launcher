@@ -45,14 +45,15 @@ impl Core {
         let (mut added, mut any_ok) = (0, false);
         for store in connected {
             match self.refresh_store(store.as_ref()).await {
-                Ok(n) => {
+                Ok((n, incomplete)) => {
                     added += n;
-                    any_ok = true;
+                    match incomplete {
+                        None => any_ok = true,
+                        // Parou no meio: o que veio entrou, o aviso aparece e a próxima rodada continua.
+                        Some(e) => self.store_failed(store.source(), &e),
+                    }
                 }
-                Err(e) => {
-                    tracing::warn!(store = store.source().as_str(), error = %e, "loja não atualizou");
-                    (self.sink)(CoreEvent::StoreFailed { store: store.source(), code: e.code().into() });
-                }
+                Err(e) => self.store_failed(store.source(), &e),
             }
         }
         if any_ok && let Err(e) = Settings::set(&self.db, LAST_RUN, &self.clock.now().to_string()) {
@@ -65,12 +66,19 @@ impl Core {
         added
     }
 
-    async fn refresh_store(&self, store: &dyn Store) -> Result<usize, StoreError> {
+    fn store_failed(&self, source: SourceId, e: &StoreError) {
+        tracing::warn!(store = source.as_str(), error = %e, "loja não atualizou");
+        (self.sink)(CoreEvent::StoreFailed { store: source, code: e.code().into() });
+    }
+
+    /// Quantos jogos entraram e, se a loja parou no meio, por quê (o parcial já está gravado).
+    async fn refresh_store(&self, store: &dyn Store) -> Result<(usize, Option<StoreError>), StoreError> {
         let source = store.source();
         let known = Games::known_ids(&self.db, source)?;
         let owned = store.owned(&known).await?;
         StoreLinks::set_many(&self.db, source, &owned.links)?;
-        Ok(Games::add_owned(&self.db, self.clock.as_ref(), source, &owned.games)?.len())
+        let added = Games::add_owned(&self.db, self.clock.as_ref(), source, &owned.games)?.len();
+        Ok((added, owned.incomplete))
     }
 
     /// Atualização automática: só se alguma loja está conectada e passaram 6 h da última.

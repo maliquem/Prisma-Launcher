@@ -101,12 +101,7 @@ pub async fn store_login(
 
     let status = state.core.store_login(store, &code).await?;
     // Primeira rodada com a conta nova; os jogos aparecem sozinhos (eventos `stores*` e `libraryChanged`).
-    let core = state.core.clone();
-    tauri::async_runtime::spawn(async move {
-        if core.refresh_stores().await > 0 {
-            core.process_metadata().await;
-        }
-    });
+    crate::state::spawn_stores_refresh(state.core.clone(), &state.achievements_refreshing, true);
     Ok(Some(status))
 }
 

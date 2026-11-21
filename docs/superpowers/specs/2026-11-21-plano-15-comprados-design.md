@@ -30,7 +30,12 @@ Assim, ao instalar, a importação local (`Games::reconcile`) acha a mesma linha
 
 `Games::add_owned(db, clock, source, &[OwnedGame])` é novo: insere só o que **não existe** (nunca mexe em
 linha existente, instalada ou não) e devolve `OwnedReport { added: Vec<i64> }`. Não remove nada: jogo reembolsado
-ou conta trocada deixa a linha; a pessoa oculta pela edição. (`shortcut`: limite aceito; subir se virar queixa.)
+ou conta trocada deixa a linha; a pessoa oculta pela edição. Reembolso: nenhuma das três APIs que usamos
+(Steam `GetOwnedGames`, Epic `library/api/public/items`, GOG `user/data/games`) tem campo de reembolso conhecido
+na documentação do Legendary/gogdl e da Steam (sem chamada real). A loja só deixa de listar o jogo, e "sumiu da
+lista" não prova reembolso: a lista da Epic é paginada com teto, a da GOG pode vir parcial (limite de pedidos) e
+a Steam devolve vazio com perfil privado. Apagar por esse sinal perderia favoritos, notas e sessões, então não se
+faz. Se a loja passar a informar o reembolso, tratar numa mudança à parte (ocultar a linha, nunca apagar).
 
 `launch` da linha nova é a URI de instalar, para o `Game` não ficar sem lançamento válido:
 
@@ -106,7 +111,12 @@ para as outras. Eventos novos: `StoresStarted`, `StoresFinished { added }` e `St
 `LibraryChanged` se entrou jogo. Ao abrir o app (depois da importação local) roda se passaram 6 h da última
 (`stores.last_run` em `settings`) e se há alguma loja conectada. A Steam conta como conectada quando há chave
 da Web API **e** conta ativa. Depois de entrar jogo novo, a fila de metadados e de arte já existente cuida dele
-(mesmo caminho dos jogos importados). Conquistas da Epic/GOG entram no fluxo `refresh_achievements` que já existe.
+(mesmo caminho dos jogos importados). Conquistas da Epic/GOG entram no fluxo `refresh_achievements` que já existe; ao fim do login e quando uma
+atualização manual traz jogo novo, a busca de conquistas roda logo em seguida (não espera a próxima abertura).
+
+Loja que para no meio (limite de pedidos da GOG ou da Epic): o que já foi classificado e os jogos achados são
+gravados (`Owned.incomplete`), o `StoreFailed { rate_limited }` aparece e `stores.last_run` não avança, então a
+próxima rodada continua de onde parou, sem pedir de novo o que já se sabe.
 
 Códigos de erro: `not_connected`, `session_expired`, `private_profile` (Steam sem `games` na resposta),
 `network`, `parse`, `rate_limited`.

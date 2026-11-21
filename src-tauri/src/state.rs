@@ -285,6 +285,22 @@ pub fn spawn_refresh(
     true
 }
 
+/// Atualiza as lojas em segundo plano (botão e fim do login): metadados dos jogos novos e, se entrou jogo
+/// ou a conta acabou de entrar (`after_login`), as conquistas, para aparecerem já agora e não só na
+/// próxima abertura do app.
+pub fn spawn_stores_refresh(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>, after_login: bool) {
+    let achievements_refreshing = achievements_refreshing.clone();
+    tauri::async_runtime::spawn(async move {
+        let added = core.refresh_stores().await;
+        if added > 0 {
+            core.process_metadata().await;
+        }
+        if added > 0 || after_login {
+            spawn_all_achievements(core, &achievements_refreshing);
+        }
+    });
+}
+
 /// Busca as conquistas de todos os jogos numa tarefa própria. Duas buscas completas nunca se
 /// sobrepõem: com uma em andamento, o pedido é ignorado e devolve `false`.
 pub fn spawn_all_achievements(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>) -> bool {

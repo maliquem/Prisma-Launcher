@@ -2589,7 +2589,7 @@ mod stores_core {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::library::StoreLinks;
+    use crate::library::{Settings, StoreLinks};
     use crate::stores::{Owned, OwnedGame, Store, StoreError, StoreStatus};
 
     struct FakeStore {
@@ -2607,6 +2607,7 @@ mod stores_core {
         Ok(Owned {
             games: ids.iter().map(|(i, n)| OwnedGame { source_id: i.to_string(), name: n.to_string() }).collect(),
             links: ids.iter().map(|(i, _)| (i.to_string(), "game".to_string())).collect(),
+            incomplete: None,
         })
     }
 
@@ -2656,6 +2657,24 @@ mod stores_core {
         let ev = events_of(&f);
         assert!(ev.contains(&CoreEvent::StoreFailed { store: SourceId::Epic, code: "session_expired".into() }));
         assert!(ev.contains(&CoreEvent::StoresFinished { added: 1 }));
+    }
+
+    #[tokio::test]
+    async fn a_store_that_stops_midway_keeps_what_came_and_reports_the_failure() {
+        let mut f = fixture();
+        let partial = owned(&[("1207", "Gwent")]).map(|o| Owned { incomplete: Some(StoreError::RateLimited), ..o });
+        let store = fake(SourceId::Gog, partial);
+        f.core.set_stores(vec![store.clone()]);
+        assert_eq!(f.core.refresh_stores().await, 1);
+        let ev = events_of(&f);
+        assert!(ev.contains(&CoreEvent::StoreFailed { store: SourceId::Gog, code: "rate_limited".into() }));
+        assert!(ev.contains(&CoreEvent::StoresFinished { added: 1 }));
+        assert!(ev.contains(&CoreEvent::LibraryChanged));
+        // Rodada incompleta não conta como atualização feita: a automática tenta de novo ao abrir.
+        assert!(Settings::get(&f.core.db, "stores.last_run").unwrap().is_none());
+        // O que já veio fica classificado: a próxima rodada não pergunta de novo.
+        f.core.refresh_stores().await;
+        assert!(store.asked.lock().unwrap()[1].contains("1207"));
     }
 
     #[tokio::test]

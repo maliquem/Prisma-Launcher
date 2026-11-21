@@ -27,6 +27,9 @@ pub struct OwnedGame {
 pub struct Owned {
     pub games: Vec<OwnedGame>,
     pub links: Vec<(String, String)>,
+    /// Por que a loja parou antes do fim (limite de pedidos): o que já veio é gravado mesmo assim e o erro é
+    /// avisado, para a próxima rodada continuar de onde parou em vez de recomeçar.
+    pub incomplete: Option<StoreError>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

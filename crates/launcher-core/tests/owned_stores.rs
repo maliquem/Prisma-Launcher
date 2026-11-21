@@ -416,6 +416,28 @@ async fn gog_owned_asks_products_only_for_new_ids_and_marks_non_games() {
     assert_eq!(links, vec![("1".to_string(), "game".to_string()), ("2".to_string(), "skip".to_string())]);
 }
 
+#[tokio::test]
+async fn gog_rate_limit_midway_returns_what_was_classified_so_far() {
+    let server = MockServer::start().await;
+    let (lib, ..) = gog(&server);
+    gog_login(&server, &lib).await;
+    Mock::given(method("GET"))
+        .and(path("/user/data/games"))
+        .respond_with(ok(json!({"owned": [1, 2, 3]})))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/products/1"))
+        .respond_with(ok(json!({"title": "Gwent", "game_type": "game"})))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET")).and(path("/products/2")).respond_with(ResponseTemplate::new(429)).mount(&server).await;
+    let out = lib.owned(&ids(&[])).await.unwrap();
+    assert_eq!(out.games, vec![OwnedGame { source_id: "1".into(), name: "Gwent".into() }]);
+    assert_eq!(out.links, vec![("1".to_string(), "game".to_string())]);
+    assert_eq!(out.incomplete, Some(launcher_core::stores::StoreError::RateLimited));
+}
+
 fn gog_ach_game() -> Game {
     game_row(&Db::open_in_memory().unwrap(), SourceId::Gog, "1207")
 }

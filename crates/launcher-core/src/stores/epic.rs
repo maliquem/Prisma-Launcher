@@ -288,7 +288,10 @@ impl Store for EpicLibrary {
             let items = match self.catalog_games(&token, ns, &recs).await {
                 Ok(i) => i,
                 // Falha de um namespace não derruba o resto: ele volta na próxima atualização.
-                Err(StoreError::RateLimited) => return Err(StoreError::RateLimited),
+                Err(StoreError::RateLimited) => {
+                    out.incomplete = Some(StoreError::RateLimited);
+                    break;
+                }
                 Err(e) => {
                     tracing::warn!(error = %e, "catálogo da Epic indisponível para um namespace");
                     continue;
