@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { fromOklch } from "../data/color";
 import { initials } from "../ui/GeneratedCover";
 import "./social.css";
@@ -32,6 +32,8 @@ type Props = {
 /** Fotinha redonda: foto ou inicial num gradiente, com a bolinha de presença opcional. */
 export function Avatar({ id, name, photo, size = 36, presence, className, decorative }: Props) {
   const [a1, a2] = avatarColors(id);
+  // A foto que falha (URL ruim, dado corrompido) cai nas iniciais em vez do ícone de imagem quebrada.
+  const [failed, setFailed] = useState<string | null>(null);
   const style = { "--sz": `${size}px`, "--a1": a1, "--a2": a2 } as CSSProperties;
   return (
     <span
@@ -44,7 +46,7 @@ export function Avatar({ id, name, photo, size = 36, presence, className, decora
       aria-label={decorative ? undefined : name}
       aria-hidden={decorative || undefined}
     >
-      {photo ? <img src={photo} alt="" /> : initials(name).slice(0, 1)}
+      {photo && failed !== photo ? <img src={photo} alt="" onError={() => setFailed(photo)} /> : initials(name).slice(0, 1)}
     </span>
   );
 }

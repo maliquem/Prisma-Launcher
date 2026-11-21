@@ -76,6 +76,13 @@ export const FullscreenIcon = () => (
     <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
   </Svg>
 );
+/** Engrenagem de oito dentes: configurações. */
+export const GearIcon = ({ size = 14 }: { size?: number | string }) => (
+  <Svg size={size}>
+    <path d="M6.79 3.15L6.97 1.48h2.06l.18 1.67 1.37.56 1.3-1.05 1.46 1.46-1.05 1.3.56 1.37 1.67.18v2.06l-1.67.18-.56 1.37 1.05 1.3-1.46 1.46-1.3-1.05-1.37.56-.18 1.67H6.97l-.18-1.67-1.37-.56-1.3 1.05-1.46-1.46 1.05-1.3-.56-1.37-1.67-.18V6.97l1.67-.18.56-1.37-1.05-1.3 1.46-1.46 1.3 1.05z" />
+    <circle cx="8" cy="8" r="2" />
+  </Svg>
+);
 export const BoltIcon = () => (
   <Svg>
     <path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z" />

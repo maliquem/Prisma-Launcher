@@ -44,6 +44,7 @@ svg.si {
 .av img {
   width: 100%;
   height: 100%;
+  aspect-ratio: 1;
   border-radius: 50%;
   object-fit: cover;
 }
@@ -442,7 +443,7 @@ html.notice-window, html.notice-window body { background: transparent; }
   border: 2px solid transparent;
   transition: border-color var(--duration-quick) var(--ease-smooth-out), background-color var(--duration-quick) var(--ease-smooth-out), var(--tx-color);
 }
-.tvf-side li > span:not(.tvf-plus) { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.tvf-side li > span:not(.tvf-plus):not(.av) { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .tvf-side li small { font-size: 16px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tvf-side li.sel { background: var(--surface); }
 .tvf-side li.off { color: var(--text-2); }
