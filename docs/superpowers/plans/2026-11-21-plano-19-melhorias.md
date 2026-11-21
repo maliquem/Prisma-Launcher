@@ -70,16 +70,43 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
   baixadas, mantém jogos, tempo, sessões, notas, edições manuais e saves) e "Buscar de novo os que faltaram"
   (`none` → `pending` e dispara a fila). Comandos novos no núcleo e no Tauri, testes Rust.
 
+## Item 8 · Lojas: só instalados ou todos os jogos da conta
+- Hoje: Steam, GOG e Epic trazem todos os comprados (`sources/stores/api.rs:38-82` → `Games::add_owned`,
+  `library/games.rs:337-363`); não há filtro. Ajuste por loja em `src/desktop/settings/Stores.tsx:20`.
+- Fazer: por loja, "só os instalados" ou "todos os jogos da conta" (guardado em `Settings`, sem migração). Fica em
+  Configurações › Integrações › Lojas e é perguntado na tela de boas-vindas quando a loja é ligada. Trocar para "só
+  instalados" esconde os comprados não instalados sem apagar nada do jogador (tempo, notas, edições).
+
+## Item 9 · Tela de boas-vindas revisada
+- Hoje: `src/desktop/welcome/` (`Welcome.tsx:17`, passos em `steps.tsx:249-258`): idioma, Prisma, lojas (só
+  detecta, `steps.tsx:149-192`), chaves (`settings/Keys.tsx`: SteamGridDB, IGDB, Steam Web API, RetroAchievements),
+  capturas, comportamento, conquistas, resumo. Faltam: login das lojas, a pergunta do item 8, HLTB, Backloggd e
+  PCGamingWiki (sem chave; basta dizer o que faz). Sem tela na TV.
+- Fazer: cobrir todas as integrações, reaproveitando os componentes de Configurações (`Stores`, `Hltb`, `Backloggd`)
+  em vez de duplicar; tudo pulável.
+
+## Item 10 · Mesmo jogo em várias lojas vira uma entrada só
+- Hoje não há fusão: `games` tem `UNIQUE(source, source_id)` (`migrations.rs:14`); `add_owned` só olha essa chave;
+  `store_links` (`migrations.rs:157,170`, `games.rs:83-107`) guarda só dados extra da loja, não liga jogos.
+  `launch_game` (`lib.rs:2049`) usa a ação da própria linha; Editar não tem nada de lojas.
+- Fazer (migração V17): agrupar as linhas do mesmo jogo (ID externo comum quando houver, senão nome normalizado; o
+  usuário pode separar ou juntar à mão em Editar); a biblioteca mostra uma entrada com tempo, sessões e conquistas
+  somados. Jogar pergunta em qual loja abrir (janela e TV, com o controle); em Editar, desligar uma loja e escolher a
+  padrão, e com a padrão escolhida ele para de perguntar. Nada se perde ao juntar ou separar.
+
 ## Divisão em sessões filhas (no máximo 3 locais ao mesmo tempo)
 | Sessão | Itens | Modelo | Motivo |
 |---|---|---|---|
 | A | 1 e 2 | Opus 5.5 alto | bug difícil de achar; item 2 cruza janela, TV, overlay e núcleo |
 | B | 5 e 6 | Sonnet 5.5 alto | segue o padrão da fila de arte; ajuste pequeno de tempo |
 | C | 3 e 7 | Sonnet 5.5 alto | fila de metadados e configurações, escopo claro |
-| D | 4 | Sonnet 5.5 alto | parsers de config; abre quando uma das três terminar |
+| D | 4 | Sonnet 5.5 alto | parsers de config; abre quando B terminar |
+| E | 8 e 9 | Sonnet 5.5 alto | lojas e boas-vindas; abre depois de C juntada (Configurações e `games.rs`) |
+| F | 10 | Opus 5.5 alto | cruza biblioteca, launch, edição e TV; abre depois de A e C juntadas |
 
 Arquivos comuns (`i18n/*.json`, manuais, `types.ts`, `api.ts`, `commands.rs`, `lib.rs`) a sessão principal
-resolve na junção.
+resolve na junção. Cada filha da segunda leva parte do ramo da principal já com as que tocam os mesmos
+arquivos juntadas, para duas filhas nunca mexerem no mesmo arquivo ao mesmo tempo. Só a F tem migração (V17).
 
 ## Fechamento
 - Cada filha: testes Rust e vitest, `tsc` limpo, `/ponytail:ponytail-review` em Opus alto e correção de tudo;
