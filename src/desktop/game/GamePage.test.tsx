@@ -567,6 +567,16 @@ describe("GamePage: hero", () => {
     expect(within(title).getByText("Hollow Tide")).not.toHaveClass("sr-only");
   });
 
+  it("logo que carregou fica à vista e o nome vai só para o leitor de tela", async () => {
+    detail = makeDetail({ art: { logo: { path: "C:/m/logo.png", thumbPath: null } } });
+    renderPage();
+    const title = await screen.findByRole("heading", { name: "Hollow Tide" });
+    const logo = title.querySelector("img.hero-logo") as HTMLImageElement;
+    fireEvent.load(logo);
+    expect(title.querySelector("img.hero-logo")).toBe(logo);
+    expect(within(title).getByText("Hollow Tide")).toHaveClass("sr-only");
+  });
+
   it("a linha de meta junta ano, estúdio, gêneros e fonte", async () => {
     detail = makeDetail({
       text: { developer: "Capcom", release_date: "2000-11-17", genres: "RPG" },

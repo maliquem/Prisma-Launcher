@@ -18,3 +18,16 @@ describe("alphaBounds", () => {
     expect(alphaBounds(rgba(4, 4, [[0, 0]], 5), 4, 4)).toBeNull();
   });
 });
+
+describe("logo recortado na CSP", () => {
+  // O recorte vira `blob:`; sem ele em img-src a imagem é bloqueada e o título fica vazio.
+  it("img-src libera blob: no app e no dev", async () => {
+    const conf = (await import("../../src-tauri/tauri.conf.json")).default as {
+      app: { security: { csp: string; devCsp: string } };
+    };
+    for (const csp of [conf.app.security.csp, conf.app.security.devCsp]) {
+      const imgSrc = csp.split(";").find((d) => d.trim().startsWith("img-src")) ?? "";
+      expect(imgSrc.split(/\s+/)).toContain("blob:");
+    }
+  });
+});
