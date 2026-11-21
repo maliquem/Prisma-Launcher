@@ -65,7 +65,6 @@ function Pressable({
       className={className}
       aria-label={label}
       data-f
-      onClick={onPress}
       {...rest}
     >
       {children}

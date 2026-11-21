@@ -416,6 +416,8 @@ Num jogo que está em mais de uma loja, **Jogar** abre uma gaveta com as lojas: 
 
 Controles Xbox, PlayStation e Nintendo são reconhecidos pelo fabricante. Outros controles usam o layout do Xbox.
 
+O mouse também funciona: passe o mouse sobre um item para destacá-lo e clique para escolher, como o botão A. A roda anda pela tela como o direcional (com Shift, para os lados). Os botões da barra de dicas embaixo também são clicáveis e fazem o mesmo que o botão do controle; no par LB/RB, cada ícone é o seu botão. Os ícones continuam os do controle. O mouse parado não tira o destaque de onde o controle o deixou.
+
 Com o Prisma aberto, o controle usa o perfil **Base** enquanto a tela cheia está aberta: ele chega ao launcher só como controle, sem virar teclado e mouse, e cada botão conta uma vez. Ao sair da tela cheia ou fechar o launcher, o controle volta ao perfil de antes. Um controle com perfil próprio nos Controles do Prisma fica no perfil dele.
 
 O controle só responde quando a janela do launcher está em foco. No Xbox, o Windows abre a Game Bar com o botão Guia: para o launcher recebê-lo sozinho, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.

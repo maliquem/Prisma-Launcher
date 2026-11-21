@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
-import { PadKindProvider } from "../input/useInput";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, test, vi } from "vitest";
+import { InputProvider, PadKindProvider } from "../input/useInput";
 import { Glyph } from "./Glyph";
 import { HintBar } from "./HintBar";
 
@@ -36,5 +36,19 @@ describe("Glyph", () => {
     expect(screen.getByLabelText("✕")).toBeInTheDocument();
     expect(screen.getByLabelText("L1")).toBeInTheDocument();
     expect(screen.getByText(/PlayStation/)).toBeInTheDocument();
+  });
+
+  test("clicar numa dica aperta o botão dela; no par, cada ícone é o seu", () => {
+    const onAction = vi.fn();
+    render(
+      <InputProvider onAction={onAction}>
+        <HintBar items={[["back", "Voltar"], ["confirm", "Jogar"], ["lbrb", "Seções"]]} />
+      </InputProvider>,
+    );
+    fireEvent.click(screen.getByText("Voltar"));
+    fireEvent.click(screen.getByLabelText("A"));
+    fireEvent.click(screen.getByLabelText("RB"));
+    fireEvent.click(screen.getByText("Seções"));
+    expect(onAction.mock.calls.map(([a]) => a)).toEqual(["back", "confirm", "next"]);
   });
 });

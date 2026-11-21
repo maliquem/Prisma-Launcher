@@ -14,7 +14,7 @@ function Item({ label, i, onPress }: { label: string; i: number; onPress(): void
     return true;
   });
   return (
-    <li ref={ref} data-f role="button" style={{ "--k": i } as React.CSSProperties} onClick={onPress}>
+    <li ref={ref} data-f role="button" style={{ "--k": i } as React.CSSProperties}>
       {label}
     </li>
   );

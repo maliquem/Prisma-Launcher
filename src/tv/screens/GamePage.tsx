@@ -56,7 +56,6 @@ function Btn({
       aria-label={label}
       data-f
       data-inert={inert ? "" : undefined}
-      onClick={inert ? undefined : onPress}
     >
       {children}
     </button>
