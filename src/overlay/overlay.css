@@ -719,9 +719,11 @@
   align-content: start;
   gap: 22px;
 }
-.ovp-wide,
-.ovp-card.wide {
+.ovp-wide {
   grid-column: 1 / -1;
+}
+.ovp-card.wide {
+  grid-column: span 2;
 }
 .ovp-card {
   background: var(--glass);

@@ -288,35 +288,9 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
         {device("in")}
       </Card>
 
-      <Card n="03" title={t("overlay.secImage")}>
-        <SwitchRow
-          label="Fullscreenizer"
-          tag={live}
-          on={!!g?.fullscreenizer}
-          disabled={off || !has("fullscreenizer")}
-          onChange={(on) => void game({ fullscreenizer: on })}
-        />
-        <SwitchRow
-          label={t("overlay.optimize")}
-          tag={launch}
-          on={!!g?.optimize}
-          disabled={off || !has("optimize")}
-          onChange={(on) => void game({ optimize: on })}
-        />
-        <PadSelect
-          label={t("overlay.padProfile")}
-          value={opts?.pad?.active ?? ""}
-          disabled={!opts?.pad}
-          options={[
-            ...(opts?.pad?.active === "" ? [{ value: "", label: t("prisma.padNone") }] : []),
-            ...(opts?.pad?.profiles ?? []).map((p) => ({ value: p, label: p })),
-          ]}
-          onChange={(v) => void change({ key: "pad_profile", value: v })}
-        />
-      </Card>
-
-      {/* O HDR só entra quando o jogo abre de novo; os shaders mudam com ele aberto. */}
-      <Card n="04" title={t("overlay.secHdr")}>
+      {/* O HDR só entra quando o jogo abre de novo; os shaders mudam com ele aberto. Fecha a 1ª fileira; o
+          Imagem e o Replay (duas colunas) fecham a 2ª, sem buraco. */}
+      <Card n="03" title={t("overlay.secHdr")}>
         <SwitchRow
           label={t("prisma.hdrOnLaunch")}
           tag={launch}
@@ -348,6 +322,33 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           <ChevronRightIcon />
         </Button>
         <p className="ovp-legend ovp-why">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>
+      </Card>
+
+      <Card n="04" title={t("overlay.secImage")}>
+        <SwitchRow
+          label="Fullscreenizer"
+          tag={live}
+          on={!!g?.fullscreenizer}
+          disabled={off || !has("fullscreenizer")}
+          onChange={(on) => void game({ fullscreenizer: on })}
+        />
+        <SwitchRow
+          label={t("overlay.optimize")}
+          tag={launch}
+          on={!!g?.optimize}
+          disabled={off || !has("optimize")}
+          onChange={(on) => void game({ optimize: on })}
+        />
+        <PadSelect
+          label={t("overlay.padProfile")}
+          value={opts?.pad?.active ?? ""}
+          disabled={!opts?.pad}
+          options={[
+            ...(opts?.pad?.active === "" ? [{ value: "", label: t("prisma.padNone") }] : []),
+            ...(opts?.pad?.profiles ?? []).map((p) => ({ value: p, label: p })),
+          ]}
+          onChange={(v) => void change({ key: "pad_profile", value: v })}
+        />
       </Card>
 
       <Card n="05" title={t("overlay.secReplay")} wide>
