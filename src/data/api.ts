@@ -6,6 +6,9 @@ import type {
   StoreScan,
   PrismaDownloadOutcome,
   AchievementsView,
+  RaGameView,
+  RaMatch,
+  RaStatus,
   ActionRef,
   ArtCandidate,
   ArtKind,
@@ -153,6 +156,14 @@ export const detectStores = () => invoke<StoreScan>("detect_stores");
 export const downloadPrisma = () => invoke<PrismaDownloadOutcome>("download_prisma");
 export const refreshAchievements = (id: number | null = null) =>
   invoke<void>("refresh_achievements", { id });
+
+export const raStatus = () => invoke<RaStatus>("ra_status");
+export const raMatch = (id: number) => invoke<RaMatch>("ra_match", { id });
+export const raSearch = (id: number, text: string) =>
+  invoke<RaGameView[]>("ra_search", { id, text });
+/** `0` = sem conquistas; `null` = automático. */
+export const raSetGame = (id: number, raId: number | null) =>
+  invoke<void>("ra_set_game", { id, raId });
 
 export const getCaptures = (id: number) =>
   invoke<Capture[]>("get_captures", { id });

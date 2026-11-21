@@ -5,6 +5,7 @@ export const keys = {
   gameAll: ["game"] as const,
   game: (id: number) => ["game", id] as const,
   achievements: (id: number) => ["achievements", id] as const,
+  raMatch: (id: number) => ["raMatch", id] as const,
   achievementHighlights: ["achievementHighlights"] as const,
   autostart: ["autostart"] as const,
   stores: ["stores"] as const,

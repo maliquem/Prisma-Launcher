@@ -3,8 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { errorText } from "../../../data/errors";
 import { useT } from "../../../data/i18n";
 import { setArtUrl } from "../../../data/api";
-import { useArtChange, useGame, useGameEdit, useSaveGameEdit, useSetOverride } from "../../../data/queries";
-import type { ArtKind, GameEdit } from "../../../data/types";
+import { useArtChange, useGame, useGameEdit, useRaMatch, useSaveGameEdit, useSetOverride } from "../../../data/queries";
+import type { ArtKind, GameEdit, RaMatch } from "../../../data/types";
 import Button from "../../../ui/Button";
 import { DUR, EASE_SMOOTH } from "../../../ui/motion";
 import LoadError from "../../../ui/LoadError";
@@ -17,6 +17,7 @@ import Install from "./tabs/Install";
 import Actions from "./tabs/Actions";
 import Links from "./tabs/Links";
 import Media from "./tabs/Media";
+import Achievements from "./tabs/Achievements";
 import Scripts from "./tabs/Scripts";
 import { TABS, useEditDraft, type EditDraft, type TabId } from "./useEditDraft";
 import "./game-edit.css";
@@ -27,7 +28,7 @@ interface SteamSync {
 }
 
 /** O conteúdo de cada aba. */
-function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync): Partial<Record<TabId, ReactNode>> {
+function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, sync: SteamSync, ra: RaMatch | undefined): Partial<Record<TabId, ReactNode>> {
   return {
     general: <General draft={draft} onError={onError} />,
     advanced: <Advanced draft={draft} steamSync={sync.value} onSteamSync={sync.set} />,
@@ -36,6 +37,8 @@ function tabViews(id: number, draft: EditDraft, onError: (e: unknown) => void, s
     install: <Install draft={draft} onError={onError} />,
     actions: <Actions draft={draft} onError={onError} />,
     scripts: <Scripts id={id} draft={draft} onError={onError} />,
+    // Só aparece para jogo de emulador/recomp com login no RetroAchievements.
+    achievements: ra && ra.state !== "off" ? <Achievements id={id} match={ra} onError={onError} /> : undefined,
   };
 }
 
@@ -76,7 +79,8 @@ function Editor({
   // Painel por cima (Baixar metadados ou Descartar?): o resto do formulário fica inerte.
   const layer = downloading || asking;
   const dirty = draft.dirty || syncChanged || Object.keys(pendingArt).length > 0;
-  const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit });
+  const ra = useRaMatch(id).data;
+  const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit }, ra);
   const tabs = TABS.filter((k) => views[k]);
 
   // Esc, ✕ e o fundo chegam aqui: com alterações, pergunta antes de fechar.

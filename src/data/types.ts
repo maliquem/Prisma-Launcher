@@ -116,6 +116,31 @@ export interface AchievementsView {
   items: AchievementView[];
 }
 
+/** Jogo do RetroAchievements como a tela mostra. */
+export interface RaGameView {
+  id: number;
+  title: string;
+  iconUrl: string | null;
+  achievements: number;
+  points: number;
+}
+
+/** Como o launcher achou o jogo no RetroAchievements (`off`: sem login, sem sistema aceito ou jogo de loja). */
+export interface RaMatch {
+  state: "off" | "matched" | "ambiguous" | "none" | "excluded";
+  console: string | null;
+  method: "manual" | "mark" | "hash" | "title" | null;
+  game: RaGameView | null;
+  candidates: RaGameView[];
+}
+
+/** Resultado do teste do login. */
+export interface RaStatus {
+  user: string;
+  points: number;
+  consoles: number;
+}
+
 /** Conquista desbloqueada com o jogo dela (aba Conquistas). */
 export interface HighlightItem extends AchievementView {
   gameId: number;
