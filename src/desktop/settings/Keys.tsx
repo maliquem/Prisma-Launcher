@@ -173,12 +173,51 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
   );
 }
 
+/** Botão "Testar" do login do RetroAchievements: mostra "Conectado como …" ou o que fazer. */
+function RaTest() {
+  const t = useT();
+  const [state, setState] = useState<"idle" | "testing" | "ok" | "noKeys" | "failed" | "offline">("idle");
+  const [info, setInfo] = useState("");
+  async function run() {
+    setState("testing");
+    try {
+      const r = await api.raStatus();
+      setInfo(t("settings.ra.connected", { user: r.user, points: new Intl.NumberFormat().format(r.points) }));
+      setState("ok");
+    } catch (e) {
+      // Sem chave salva, chave recusada pelo site ou o site fora do ar.
+      const code = (e as { code?: string })?.code;
+      setState(code === "credentials" ? "noKeys" : code === "invalid_argument" ? "failed" : "offline");
+    }
+  }
+  const failed = state === "noKeys" || state === "failed" || state === "offline";
+  return (
+    <Opt className="set-key" data-testid="ra-test">
+      <div className="set-row">
+        <Button variant="outline" className="edit-btn" disabled={state === "testing"} onClick={() => void run()}>
+          {state === "testing" ? t("settings.ra.testing") : t("settings.ra.test")}
+        </Button>
+        <span
+          className="set-state mono"
+          data-saved={state === "ok"}
+          data-state={failed ? "error" : undefined}
+          aria-live="polite"
+          role={failed ? "alert" : undefined}
+        >
+          {state === "ok" ? info : failed ? t(`settings.ra.${state}`) : ""}
+        </span>
+      </div>
+    </Opt>
+  );
+}
+
 /** `bare`: só a explicação e as chaves, para o passo da Boas-vindas, que já tem título. */
 export default function Keys({ bare = false }: { bare?: boolean }) {
   const t = useT();
-  const rows = CREDENTIALS.map((c) => (
-    <KeyRow key={c.key} credKey={c.key} name={c.name} steps={c.steps} url={c.url} />
-  ));
+  const rows = CREDENTIALS.flatMap((c) => [
+    <KeyRow key={c.key} credKey={c.key} name={c.name} steps={c.steps} url={c.url} />,
+    ...(c.key === "retroachievements.key" ? [<RaTest key="ra-test" />] : []),
+  ]);
   if (bare)
     return (
       <>

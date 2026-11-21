@@ -13,8 +13,8 @@ import type {
 } from "../../../data/types";
 import { sanitizeHtml } from "./sanitize";
 
-export type TabId = "general" | "advanced" | "media" | "links" | "install" | "actions" | "scripts";
-export const TABS: TabId[] = ["general", "advanced", "media", "links", "install", "actions", "scripts"];
+export type TabId = "general" | "advanced" | "media" | "links" | "install" | "actions" | "scripts" | "achievements";
+export const TABS: TabId[] = ["general", "advanced", "media", "links", "install", "actions", "scripts", "achievements"];
 
 export const TERM_FIELDS: TermField[] = [
   "platform",
@@ -170,7 +170,7 @@ const isUrl = (v: string) => /^https?:\/\/\S+$/i.test(v.trim());
 /** Erros por aba, como chaves de texto (`gameEdit.error.*`). */
 export function validate(d: Draft): Record<TabId, string[]> {
   const errors: Record<TabId, string[]> = {
-    general: [], advanced: [], media: [], links: [], install: [], actions: [], scripts: [],
+    general: [], advanced: [], media: [], links: [], install: [], actions: [], scripts: [], achievements: [],
   };
   for (const k of ["userScore", "criticScore", "communityScore"] as const) {
     if (!isScore(d[k])) errors.general.push(k);

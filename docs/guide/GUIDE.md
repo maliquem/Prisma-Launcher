@@ -180,7 +180,7 @@ Data from PCGamingWiki, CC BY-NC-SA 3.0 license.
 
 ## Edit game
 
-Click **Edit** on the game page. The screen has the tabs **General**, **Advanced**, **Media**, **Links**, **Installation**, **Actions**, and **Scripts**. A tab with an error shows **This tab has an error**. If you leave with unsaved changes, the launcher asks **Discard changes?** with the options **Keep editing** and **Discard**.
+Click **Edit** on the game page. The screen has the tabs **General**, **Advanced**, **Media**, **Links**, **Installation**, **Actions**, and **Scripts**. Emulator games and recomps also have the **Achievements** tab. A tab with an error shows **This tab has an error**. If you leave with unsaved changes, the launcher asks **Discard changes?** with the options **Keep editing** and **Discard**.
 
 What you change here only applies to this game.
 
@@ -248,7 +248,11 @@ If **Before launch** fails or takes more than 60 seconds, the game does not open
 
 Steam, Epic, GOG, and RetroAchievements provide achievements. Epic and GOG need you to sign in to the store, in **Settings > Integrations > Stores**.
 
-RetroAchievements works for cartridge ROM games, such as NES, SNES, Mega Drive, Game Boy, GBA, and N64. Disc systems, such as PS1 and Saturn, and ROMs inside `.zip` or `.7z` files do not work yet. It needs a username and a key, in **Settings > Integrations**.
+RetroAchievements works for emulator games (ROM or disc) and for recomps, on every system the site accepts. The launcher finds the game by **title**, so the same game as a recomp and as a ROM in the emulator lands on the same achievements. When the ROM or disc exists, it also checks the file (hash). For PS1 and PS2 it reads the disc and its boot executable; ROMs inside `.zip` or `.7z` files and very large images use the title only. It needs a username and a key, in **Settings > API keys**; the **Test** button shows **Connected as …** with your points.
+
+On the game page, under the **ACHIEVEMENTS** title, a line says how the game was found (by title, by file, chosen by you). Progress is fetched again when the game closes and when you open the page, if the last fetch is older than 10 minutes; the refresh button still works. If the game is on the site but has no achievements yet, the page says so and keeps **Change game**. Neo Geo games are looked up in the site's Arcade list.
+
+If more than one game has the same name, or none does, the page shows **Choose game on RetroAchievements**. **Change game** fixes a wrong match. The same is in the **Achievements** tab of **Edit game**: **Automatic**, **No achievements** or **Choose another**. The choice applies right away, without saving; with no connection, the old achievements stay and a message asks you to try again. A recomp can name the game number in `recomp.json`, with the key `"retroachievements": 1234`.
 
 The **Achievements** tab, in the top bar, gathers the achievements of all games:
 
@@ -521,7 +525,7 @@ Keys are stored in the Windows Credential Manager, Windows' own password vault. 
 - **Save** stores the key. **Remove** deletes the key.
 - **IGDB without keys**: without the IGDB keys, the launcher only asks IGDB through a proxy, entered in **Advanced > IGDB proxy**. With the keys, it uses yours and skips the proxy.
 - **How to get it** shows the steps and the link for each key.
-- **RetroAchievements: username** and **RetroAchievements: Web API key** are used by the achievements of ROM games.
+- **RetroAchievements: username** and **RetroAchievements: Web API key** are used by the achievements of emulator games and recomps. **Test** confirms the login and tells a rejected key apart from a missing connection.
 - The links go to the official pages: the SteamGridDB keys page, the Twitch console for IGDB, and the Steam Web API keys page. The RetroAchievements link goes to the settings page of retroachievements.org.
 
 ### 06 Social

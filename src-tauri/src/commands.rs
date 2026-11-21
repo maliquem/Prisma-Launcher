@@ -81,6 +81,39 @@ pub async fn achievement_highlights(
     Ok(state.core.achievement_highlights(limit)?)
 }
 
+/// Testa o login do RetroAchievements (Configurações > Chaves).
+#[tauri::command]
+pub async fn ra_status(
+    state: State<'_, AppState>,
+) -> CmdResult<launcher_core::achievements::retroachievements::RaStatus> {
+    Ok(state.core.ra_status().await?)
+}
+
+/// Qual jogo do RetroAchievements é este e como foi achado.
+#[tauri::command]
+pub async fn ra_match(
+    state: State<'_, AppState>,
+    id: i64,
+) -> CmdResult<launcher_core::achievements::retroachievements::RaMatch> {
+    Ok(state.core.ra_match(id).await?)
+}
+
+/// Jogos do mesmo sistema que parecem com o texto (vazio: o título do jogo).
+#[tauri::command]
+pub async fn ra_search(
+    state: State<'_, AppState>,
+    id: i64,
+    text: String,
+) -> CmdResult<Vec<launcher_core::achievements::retroachievements::RaGameView>> {
+    Ok(state.core.ra_search(id, &text).await?)
+}
+
+/// Fixa o jogo do RetroAchievements (`0` = sem conquistas) ou volta ao automático (`null`).
+#[tauri::command]
+pub async fn ra_set_game(state: State<'_, AppState>, id: i64, ra_id: Option<u64>) -> CmdResult<()> {
+    Ok(state.core.ra_set_game(id, ra_id).await?)
+}
+
 /// "Abrir com o Windows" e "abrir escondido na bandeja", lidos do valor em `Run`.
 #[tauri::command]
 pub fn get_autostart() -> launcher_core::sys::autostart::AutostartState {

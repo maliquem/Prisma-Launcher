@@ -1,0 +1,115 @@
+/* RetroAchievements: seletor de jogo, linha de origem e aviso no painel de conquistas. */
+
+.ra-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ra-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.ra-list li {
+  border-bottom: 1px solid var(--line);
+}
+.ra-game {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 4px;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: var(--tx-color);
+}
+button.ra-game:hover,
+button.ra-game:focus-visible {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.ra-icon {
+  display: block;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+}
+.ra-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ra-game-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ra-game-title {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ra-game-meta {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.ra-state {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* Linha sob o título das conquistas: de onde vieram e o botão de trocar. */
+.ra-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.ra-origin-game {
+  color: var(--text-2);
+}
+.ra-origin .ach-all {
+  margin-left: 0;
+}
+
+/* Jogo de emulador/recomp sem jogo certo no site: aviso e o botão de escolher. */
+.ra-choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ra-choose .ra-state {
+  flex: 1 1 240px;
+}
+
+/* Aba "Conquistas" da edição. */
+.ra-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ra-current {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

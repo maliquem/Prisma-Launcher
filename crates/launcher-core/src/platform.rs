@@ -134,6 +134,9 @@ pub struct RecompMark {
     pub original: Option<String>,
     #[serde(default)]
     pub manual: Option<ManualLinks>,
+    /// Id exato do jogo no RetroAchievements, para quando o título não basta.
+    #[serde(default)]
+    pub retroachievements: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -196,7 +199,7 @@ pub fn search_game(game: &Game) -> std::borrow::Cow<'_, Game> {
 }
 
 /// Jogo da fonte Recomps, ou manual com "recomp" no nome ou na pasta, sem marca.
-fn looks_like_recomp(game: &Game) -> bool {
+pub fn looks_like_recomp(game: &Game) -> bool {
     game.source == SourceId::Recomp
         || (game.source == SourceId::Manual
             && (game.name.to_lowercase().contains("recomp")
@@ -260,6 +263,11 @@ pub fn platforms_by_game(db: &Db, games: &[Game]) -> Result<HashMap<i64, Vec<Str
             (g.id, list)
         })
         .collect())
+}
+
+/// A plataforma de um jogo só.
+pub fn platforms_of(db: &Db, game: &Game) -> Result<Vec<String>, DbError> {
+    Ok(platforms_by_game(db, std::slice::from_ref(game))?.remove(&game.id).unwrap_or_default())
 }
 
 #[cfg(test)]

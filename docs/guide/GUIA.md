@@ -180,7 +180,7 @@ Dados do PCGamingWiki, licença CC BY-NC-SA 3.0.
 
 ## Editar jogo
 
-Clique em **Editar** na página do jogo. A tela tem as abas **Geral**, **Avançado**, **Mídia**, **Links**, **Instalação**, **Ações** e **Scripts**. Uma aba com erro mostra **Esta aba tem erro**. Ao sair com alterações não salvas, o launcher pergunta **Descartar alterações?**, com as opções **Continuar editando** e **Descartar**.
+Clique em **Editar** na página do jogo. A tela tem as abas **Geral**, **Avançado**, **Mídia**, **Links**, **Instalação**, **Ações** e **Scripts**. Jogos de emulador e recomps têm também a aba **Conquistas**. Uma aba com erro mostra **Esta aba tem erro**. Ao sair com alterações não salvas, o launcher pergunta **Descartar alterações?**, com as opções **Continuar editando** e **Descartar**.
 
 O que você muda aqui vale só para este jogo.
 
@@ -248,7 +248,11 @@ Se o **Antes de iniciar** falhar ou passar de 60 segundos, o jogo não abre. Use
 
 A Steam, a Epic, a GOG e o RetroAchievements trazem conquistas. A Epic e a GOG pedem que você entre na loja, em **Configurações > Integrações > Lojas**.
 
-O RetroAchievements vale para jogos de ROM de cartucho, como NES, SNES, Mega Drive, Game Boy, GBA e N64. Sistemas de disco, como PS1 e Saturn, e ROMs dentro de `.zip` ou `.7z` ainda não entram. Ele precisa de usuário e chave, em **Configurações > Integrações**.
+O RetroAchievements vale para os jogos de emulador (ROM ou disco) e para os recomps, em todo sistema que o site aceita. O launcher acha o jogo pelo **título**: o mesmo jogo como recomp e como ROM no emulador cai nas mesmas conquistas. Quando a ROM ou o disco existe, ele confere pelo arquivo (hash). Para PS1 e PS2 ele lê o disco e o executável de boot; ROMs dentro de `.zip` ou `.7z` e imagens muito grandes ficam só com o título. Ele precisa de usuário e chave, em **Configurações > Chaves de API**; o botão **Testar** mostra **Conectado como …** com os seus pontos.
+
+Na página do jogo, sob o título **CONQUISTAS**, uma linha diz como o jogo foi achado (pelo título, pelo arquivo, escolhido por você). O progresso é buscado de novo ao fechar o jogo e ao abrir a página, se a última busca tiver mais de 10 minutos; o botão de atualizar continua valendo. Se o jogo existe no site mas ainda não tem conquistas, a página avisa e mantém **Trocar jogo**. Jogos de Neo Geo são procurados na lista de Arcade do site.
+
+Se houver mais de um jogo com o mesmo nome, ou nenhum, a página mostra **Escolher jogo no RetroAchievements**. **Trocar jogo** corrige um jogo errado. O mesmo está na aba **Conquistas** de **Editar jogo**: **Automático**, **Sem conquistas** ou **Escolher outro**. A escolha vale na hora, sem salvar; sem conexão, as conquistas antigas ficam e um aviso pede para tentar de novo. Um recomp pode indicar o número do jogo no `recomp.json`, com a chave `"retroachievements": 1234`.
 
 A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
 
@@ -521,7 +525,7 @@ As chaves são guardadas no Gerenciador de Credenciais do Windows, o cofre de se
 - **Salvar** guarda a chave. **Remover** apaga a chave.
 - **IGDB sem chaves**: sem as chaves do IGDB, o launcher só consulta o IGDB por um proxy, informado em **Avançado > Proxy do IGDB**. Com as chaves, ele usa as suas e não passa pelo proxy.
 - **Como obter** mostra o passo a passo e o link para cada chave.
-- **RetroAchievements: usuário** e **RetroAchievements: chave da Web API** são usados pelas conquistas dos jogos de ROM.
+- **RetroAchievements: usuário** e **RetroAchievements: chave da Web API** são usados pelas conquistas dos jogos de emulador e dos recomps. **Testar** confirma o login e diz se a chave foi recusada ou se faltou conexão.
 - Os links levam às páginas oficiais: a página de chaves da SteamGridDB, o console da Twitch para IGDB, e a página de chaves da Web API da Steam. O link do RetroAchievements leva à página de configurações do retroachievements.org.
 
 ### 06 Social

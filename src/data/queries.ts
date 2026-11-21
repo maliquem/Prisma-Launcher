@@ -33,6 +33,35 @@ export const useAchievements = (id: number | null) =>
     enabled: id !== null,
   });
 
+/** Qual jogo do RetroAchievements é este; só roda quando a página precisa (`enabled`). */
+export const useRaMatch = (id: number | null, enabled = true) =>
+  useQuery({
+    queryKey: keys.raMatch(id ?? -1),
+    queryFn: () => api.raMatch(id as number),
+    enabled: enabled && id !== null,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+export const useRaSearch = (id: number, text: string) =>
+  useQuery({
+    queryKey: ["raSearch", id, text],
+    queryFn: () => api.raSearch(id, text),
+    placeholderData: keepPreviousData,
+  });
+
+/** Fixa o jogo do RA (`0` = sem conquistas, `null` = automático); o core já refaz a busca. */
+export function useRaSetGame() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; raId: number | null }) => api.raSetGame(v.id, v.raId),
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: keys.raMatch(v.id) });
+      void qc.invalidateQueries({ queryKey: keys.achievements(v.id) });
+    },
+  });
+}
+
 export const useAchievementHighlights = (limit: number) =>
   useQuery({
     queryKey: keys.achievementHighlights,
