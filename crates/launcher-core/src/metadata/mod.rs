@@ -101,6 +101,8 @@ pub enum ArtKind {
     Background,
     Logo,
     Icon,
+    /// Banner horizontal (SteamGridDB 460×215), para os cartões largos da tela cheia.
+    Banner,
 }
 
 impl ArtKind {
@@ -110,6 +112,7 @@ impl ArtKind {
             ArtKind::Background => "background",
             ArtKind::Logo => "logo",
             ArtKind::Icon => "icon",
+            ArtKind::Banner => "banner",
         }
     }
 
@@ -119,6 +122,7 @@ impl ArtKind {
             "background" => ArtKind::Background,
             "logo" => ArtKind::Logo,
             "icon" => ArtKind::Icon,
+            "banner" => ArtKind::Banner,
             _ => return None,
         })
     }

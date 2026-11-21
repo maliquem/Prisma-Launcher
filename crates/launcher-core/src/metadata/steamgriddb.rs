@@ -110,6 +110,8 @@ impl SteamGridDb {
             ArtKind::Background => format!("{b}/heroes/game/{id}"),
             ArtKind::Logo => format!("{b}/logos/game/{id}"),
             ArtKind::Icon => format!("{b}/icons/game/{id}"),
+            // "Steam Horizontal": 460×215 ocupa menos espaço; 920×430 entra só como reserva.
+            ArtKind::Banner => format!("{b}/grids/game/{id}?dimensions=460x215,920x430"),
         }
     }
 
@@ -152,6 +154,7 @@ impl MetadataProvider for SteamGridDb {
             ArtKind::Background,
             ArtKind::Logo,
             ArtKind::Icon,
+            ArtKind::Banner,
         ]
     }
 
@@ -195,7 +198,7 @@ impl MetadataProvider for SteamGridDb {
 
     async fn fetch(&self, c: &Candidate) -> Result<Fetched, ProviderError> {
         let id = &c.provider_id;
-        let endpoints = [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon]
+        let endpoints = [ArtKind::Cover, ArtKind::Background, ArtKind::Logo, ArtKind::Icon, ArtKind::Banner]
             .map(|k| (k, self.art_url(k, id)));
         let mut art = Vec::new();
         for (kind, url) in endpoints {
@@ -204,7 +207,9 @@ impl MetadataProvider for SteamGridDb {
                 Err(ProviderError::Http(404)) => continue,
                 Err(e) => return Err(e),
             };
-            if let Some(first) = images.into_iter().next() {
+            // Banner: o 460×215 primeiro; sem ele, o que vier (a ordem do site é mantida).
+            let pick = images.into_iter().min_by_key(|i| kind == ArtKind::Banner && i.width != 460);
+            if let Some(first) = pick {
                 art.push((kind, first.url));
             }
         }

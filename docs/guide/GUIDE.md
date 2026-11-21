@@ -358,7 +358,7 @@ The launcher has a full-screen mode, made for use with a controller in the livin
 
 ### Screens
 
-- **Home**: shows the **Continue playing** row.
+- **Home**: shows the **Continue playing** row, with each game's horizontal banner (from SteamGridDB, downloaded in the background). Without a banner, the card uses the cover.
 - **Library**: all games, with search, filters, and lists.
 - **Collections**: your collections.
 - **Captures**: the games' captures.
@@ -377,7 +377,7 @@ When you open a game, you see **Play**, **Details**, the **Game options** (with 
 | Menu | Start | M |
 | Previous or next section | LB and RB | Q and E |
 | Enter full screen | Hold Guide (Xbox) or PS for 1 second | — |
-| Leave full screen | Hold Guide or PS for 2 seconds | Hold Esc for 1 second |
+| Leave full screen | Hold Guide or PS for 1 second | Hold Esc for 1 second |
 
 Xbox, PlayStation, and Nintendo controllers are recognized by their brand. Other controllers use the Xbox layout.
 

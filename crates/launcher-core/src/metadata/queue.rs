@@ -22,11 +22,12 @@ const DEFAULT_EXT: &str = "jpg";
 /// Os provedores cuja arte é um caminho de arquivo local.
 const LOCAL_ART_PROVIDERS: [&str; 2] = ["steam_local", "xbox_local"];
 /// Os tipos de arte que a busca por tipo tenta completar.
-const ALL_ART: [ArtKind; 4] = [
+const ALL_ART: [ArtKind; 5] = [
     ArtKind::Cover,
     ArtKind::Background,
     ArtKind::Logo,
     ArtKind::Icon,
+    ArtKind::Banner,
 ];
 
 /// O que aconteceu com uma arte em `store_art`.

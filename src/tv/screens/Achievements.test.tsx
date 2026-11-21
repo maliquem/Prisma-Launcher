@@ -12,7 +12,7 @@ const achievements: AchievementsView = {
   ],
 };
 const game = (id: number, name: string, unlocked: number, total: number) =>
-  ({ id, name, source: "steam", coverThumb: null, iconThumb: null, achievements: { unlocked, total } }) as unknown as GameSummary;
+  ({ id, name, source: "steam", coverThumb: null, iconThumb: null, bannerThumb: null, achievements: { unlocked, total } }) as unknown as GameSummary;
 const games = [game(1, "Alfa", 1, 2), game(2, "Beta", 2, 2)];
 
 vi.mock("../../data/api", () => ({

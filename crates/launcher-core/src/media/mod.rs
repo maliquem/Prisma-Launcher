@@ -212,13 +212,14 @@ impl MediaStore {
             .map(|(_, m)| m))
     }
 
-    /// Miniaturas de capa e ícone de todos os jogos, `(capa, ícone)` por jogo, com a mesma regra
-    /// de `best` (override `pref.art`) e em duas consultas no total. A capa usa a miniatura dela;
-    /// o ícone usa a miniatura ou, sem ela, o próprio arquivo. Jogo sem mídia não aparece.
+    /// Miniaturas de capa, ícone e banner de todos os jogos, `(capa, ícone, banner)` por jogo, com
+    /// a mesma regra de `best` (override `pref.art`) e em duas consultas no total. A capa usa a
+    /// miniatura dela; ícone e banner usam a miniatura ou, sem ela, o próprio arquivo. Jogo sem
+    /// mídia não aparece.
     #[allow(clippy::type_complexity)]
     pub fn list_thumbs(
         db: &Db,
-    ) -> Result<HashMap<i64, (Option<PathBuf>, Option<PathBuf>)>, DbError> {
+    ) -> Result<HashMap<i64, (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>)>, DbError> {
         let order = SourceOrder::load(db, OrderKind::Art)?;
         let preferred: HashMap<i64, String> = db.with(|c| {
             c.prepare("SELECT game_id, value FROM game_overrides WHERE key = 'pref.art'")?
@@ -235,7 +236,7 @@ impl MediaStore {
         let rows: Vec<(i64, String, String, String, Option<String>)> = db.with(|c| {
             c.prepare(
                 "SELECT game_id, kind, provider, path, thumb_path FROM media
-                 WHERE kind IN ('cover', 'icon')",
+                 WHERE kind IN ('cover', 'icon', 'banner')",
             )?
             .query_map([], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
@@ -257,14 +258,16 @@ impl MediaStore {
                 best.insert((game, kind), (rank, provider, path, thumb));
             }
         }
-        let mut out: HashMap<i64, (Option<PathBuf>, Option<PathBuf>)> = HashMap::new();
+        let mut out: HashMap<i64, (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>)> =
+            HashMap::new();
         for ((game, kind), (_, _, path, thumb)) in best {
             let entry = out.entry(game).or_default();
-            if kind == ArtKind::Cover.as_str() {
-                // Capa que o `image` não lê fica sem miniatura: a grade mostra o original.
-                entry.0 = Some(PathBuf::from(thumb.unwrap_or(path)));
-            } else {
-                entry.1 = Some(PathBuf::from(thumb.unwrap_or(path)));
+            // Arte que o `image` não lê fica sem miniatura: a tela mostra o original.
+            let file = Some(PathBuf::from(thumb.unwrap_or(path)));
+            match ArtKind::parse(&kind) {
+                Some(ArtKind::Cover) => entry.0 = file,
+                Some(ArtKind::Banner) => entry.2 = file,
+                _ => entry.1 = file,
             }
         }
         Ok(out)

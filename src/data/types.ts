@@ -35,6 +35,8 @@ export interface Game {
 export interface GameSummary extends Game {
   coverThumb: string | null;
   iconThumb: string | null;
+  /** Banner horizontal (SteamGridDB 460×215), usado nos cartões largos da tela cheia. */
+  bannerThumb: string | null;
   /** Gêneros dos metadados, do provedor preferido. */
   genres: string[];
   /** Plataformas em nome curto ("PS1", "PC"): edição, recomp.json, IGDB ou "PC" das lojas. */

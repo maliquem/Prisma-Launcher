@@ -202,6 +202,8 @@ pub struct GameSummary {
     pub cover_thumb: Option<PathBuf>,
     /// Miniatura do ícone preferido; sem miniatura, o próprio arquivo do ícone.
     pub icon_thumb: Option<PathBuf>,
+    /// Banner horizontal (SteamGridDB 460×215) para os cartões largos da tela cheia.
+    pub banner_thumb: Option<PathBuf>,
     /// Gêneros dos metadados (provedor preferido), para filtrar a lista.
     pub genres: Vec<String>,
     /// Plataformas em nome curto ("PS1", "PC"), na ordem de `platform::resolve`.
@@ -1404,7 +1406,8 @@ impl Core {
         Ok(games
             .into_iter()
             .map(|game| {
-                let (cover_thumb, icon_thumb) = thumbs.remove(&game.id).unwrap_or_default();
+                let (cover_thumb, icon_thumb, banner_thumb) =
+                    thumbs.remove(&game.id).unwrap_or_default();
                 GameSummary {
                     genres: genres.remove(&game.id).unwrap_or_default(),
                     platforms: platforms.remove(&game.id).unwrap_or_default(),
@@ -1416,6 +1419,7 @@ impl Core {
                     game,
                     cover_thumb,
                     icon_thumb,
+                    banner_thumb,
                 }
             })
             .collect())

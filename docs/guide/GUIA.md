@@ -358,7 +358,7 @@ O launcher tem um modo de tela cheia, pensado para usar com controle, na sala ou
 
 ### Telas
 
-- **Início**: mostra a faixa **Continuar jogando**.
+- **Início**: mostra a faixa **Continuar jogando**, com o banner horizontal de cada jogo (o do SteamGridDB, baixado em segundo plano). Sem banner, o cartão usa a capa.
 - **Biblioteca**: todos os jogos, com busca, filtros e listas.
 - **Coleções**: as suas coleções.
 - **Capturas**: as capturas do jogo.
@@ -377,7 +377,7 @@ Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (co
 | Menu | Start | M |
 | Seção anterior ou próxima | LB e RB | Q e E |
 | Entrar na tela cheia | Segure o Guia (Xbox) ou o PS por 1 segundo | — |
-| Sair da tela cheia | Segure o Guia ou o PS por 2 segundos | Segure Esc por 1 segundo |
+| Sair da tela cheia | Segure o Guia ou o PS por 1 segundo | Segure Esc por 1 segundo |
 
 Controles Xbox, PlayStation e Nintendo são reconhecidos pelo fabricante. Outros controles usam o layout do Xbox.
 

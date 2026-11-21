@@ -22,6 +22,7 @@ const summary = (id: number, name: string, favorite = false) =>
     collections: [],
     coverThumb: null,
     iconThumb: null,
+    bannerThumb: null,
     genres: [],
     platforms: [],
     year: null,

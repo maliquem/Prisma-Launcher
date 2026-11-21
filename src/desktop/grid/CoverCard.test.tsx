@@ -26,7 +26,7 @@ const game: GameSummary = {
   tags: [],
   collections: [],
   coverThumb: "C:\\thumbs\\a.jpg",
-  iconThumb: null, genres: [], platforms: [], year: null, developer: null,
+  iconThumb: null, bannerThumb: null, genres: [], platforms: [], year: null, developer: null,
 };
 
 describe("CoverCard", () => {
