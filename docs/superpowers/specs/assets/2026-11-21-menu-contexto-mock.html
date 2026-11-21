@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu do jogo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#0c131b;--surface:#121b25;--surface-2:#16202b;--line:#1c2733;--line-field:#5a626b;
+  --text:#e6eaf0;--text-2:#aeb8c5;--text-dim:#7a8799;
+  --primary:#ff5a1f;--on-primary:#000;--secondary:#2fb8a6;--tertiary:#e8b44a;--danger:#ff6b6b;
+  --radius-pill:999px;--radius-sm:4px;--radius-xs:3px;
+  --duration-quick:150ms;--duration-fast:250ms;--ease-smooth-out:cubic-bezier(.22,1,.36,1);
+  --font-sans:"Geist",system-ui,sans-serif;--font-mono:"JetBrains Mono",monospace;--font-display:"Sora",var(--font-sans);
+}
+*{box-sizing:border-box}
+body{margin:0;background:#070b10;color:var(--text);font:14px/1.5 var(--font-sans);padding:24px 16px 64px}
+.intro,.ctl,.stage,.notes{max-width:1240px;margin-left:auto;margin-right:auto}
+.intro h1{font:300 32px/1.1 var(--font-display);letter-spacing:-.025em;margin:0 0 8px}
+.intro p{color:var(--text-2);margin:0 0 6px;max-width:900px}
+.intro kbd,.notes kbd{font:500 12px var(--font-mono);border:1px solid var(--line-field);border-radius:var(--radius-xs);padding:0 5px;color:var(--text)}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:16px;margin-bottom:16px}
+.ctl .g{display:flex;align-items:center;gap:8px}
+.ctl .grp{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line-field);border-radius:999px;padding:3px}
+.ctl button{border:0;background:none;color:var(--text-2);font:500 13px var(--font-sans);height:28px;padding:0 14px;border-radius:999px;cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.ctl .solo{border:1px solid var(--line-field)}
+.lbl{font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;align-items:center;color:var(--text-2);font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+
+/* ---------- a "janela" do launcher ---------- */
+.frame{position:relative;height:680px;overflow:hidden;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm)}
+.top{height:48px;display:flex;align-items:center;gap:24px;padding:0 24px;border-bottom:1px solid var(--line);font:500 13px var(--font-sans);color:var(--text-2)}
+.top b{font:300 18px var(--font-display);color:var(--text);letter-spacing:-.02em}
+.top .on{color:var(--text);box-shadow:inset 0 -2px var(--primary);height:100%;display:flex;align-items:center}
+.view{display:none;height:calc(100% - 48px)}.view.on{display:block}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* grade */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px;padding:24px;height:100%;overflow:auto;align-content:start}
+.card{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px;border-radius:var(--radius-sm)}
+.card .cv{aspect-ratio:2/3;border-radius:var(--radius-sm);display:flex;align-items:flex-end;padding:12px;font:300 17px/1.15 var(--font-display);color:#fff;letter-spacing:-.01em;outline:2px solid transparent;outline-offset:3px;transition:outline-color var(--duration-fast) var(--ease-smooth-out)}
+.card span{font-size:13px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card[aria-selected=true] .cv{outline-color:var(--primary)}
+.card:focus-visible .cv{outline-color:var(--primary)}
+/* detalhe */
+.detail{display:grid;grid-template-columns:280px 1fr;height:100%}
+.list{border-right:1px solid var(--line);overflow:auto;padding:8px}
+.row{all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:var(--radius-xs);width:100%;box-sizing:border-box;color:var(--text-2)}
+.row i{width:28px;height:40px;border-radius:var(--radius-xs);flex:none}
+.row[aria-selected=true]{background:var(--surface-2);color:var(--text)}
+.row:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.dpage{padding:40px;display:flex;flex-direction:column;gap:12px}
+.dpage h2{font:200 48px/1.05 var(--font-display);letter-spacing:-.025em;margin:0}
+.dpage p{color:var(--text-2);margin:0;max-width:520px}
+/* faixa */
+.bandwrap{padding:24px;height:100%;display:flex;flex-direction:column;gap:20px}
+.band{all:unset;cursor:context-menu;position:relative;height:300px;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:0 40px}
+.band:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.band .art{position:absolute;inset:0 0 0 38%}
+.band .art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg),transparent 60%)}
+.band .logo{position:relative;font:200 64px/1 var(--font-display);letter-spacing:-.03em}
+.band .meta{position:relative;font:400 12px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.band .acts{position:relative;display:flex;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 20px;border-radius:var(--radius-pill);font:500 14px var(--font-sans);border:1px solid var(--line-field);background:none;color:var(--text);cursor:pointer}
+.btn.solid{background:var(--primary);color:var(--on-primary);border-color:transparent}
+.btn.icon{width:40px;padding:0;justify-content:center}
+.hint{color:var(--text-dim);font-size:13px}
+
+/* ---------- o menu (Popover + role=menu, linhas de 32px) ---------- */
+.cm{position:absolute;z-index:40;min-width:248px;max-width:320px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);
+  box-shadow:0 12px 32px color-mix(in srgb,#000 35%,transparent);overflow-y:auto;
+  opacity:0;transform:scale(.96);transition:opacity var(--duration-quick) ease-in,transform var(--duration-quick) ease-in}
+.cm.in{opacity:1;transform:none;transition:opacity var(--duration-fast) var(--ease-smooth-out),transform var(--duration-fast) var(--ease-smooth-out)}
+.cm .head{padding:6px 10px 8px;font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);border-bottom:1px solid var(--line);margin-bottom:6px}
+.cm hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.mi{all:unset;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-xs);color:var(--text-2);cursor:pointer;white-space:nowrap;position:relative}
+.mi .t{flex:1;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.mi .ic{width:16px;display:flex;color:var(--text-2)}
+.mi.main .t{font-weight:600}
+.mi .k{font:400 12px var(--font-mono);color:var(--text-dim)}
+.mi .v{font-size:13px;color:var(--text-dim)}
+.mi:hover,.mi:focus-visible,.mi[aria-expanded=true]{background:var(--surface-2)}
+.mi:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.mi[aria-checked=true] .ic{color:var(--primary)}
+.mi.danger .t,.mi.danger .ic{color:var(--danger)}
+.mi[aria-disabled=true]{cursor:default}
+.mi[aria-disabled=true] .t,.mi[aria-disabled=true] .ic{color:var(--text-dim)}
+.mi[aria-disabled=true]:hover{background:none}
+/* marca de origem: só no mock, para ela escolher */
+.o{width:8px;height:8px;border-radius:50%;flex:none}
+.o.foto{background:#6aa8ff}.o.voce{background:var(--secondary)}.o.sug{background:var(--tertiary)}.o.aguarda{background:none;border:1.5px dashed var(--text-dim)}
+body.no-origin .cm .o{display:none}
+
+.toast{position:absolute;left:50%;bottom:20px;transform:translate(-50%,12px);opacity:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);
+  box-shadow:0 12px 32px color-mix(in srgb,#000 35%,transparent);padding:10px 16px;font-size:13px;transition:all var(--duration-fast) var(--ease-smooth-out);pointer-events:none;z-index:50;max-width:80%}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast code{font:400 12px var(--font-mono);color:var(--text-dim);display:block;margin-top:2px}
+
+.notes{margin-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}
+.notes h2{font:600 15px/1.3 var(--font-sans);margin:0 0 6px}
+.notes h2 b{font:500 12px var(--font-mono);color:var(--primary);margin-right:8px}
+.notes ul{margin:0;padding-left:18px;color:var(--text-2)}
+.notes li{margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){.cm,.cm.in,.toast,.card .cv{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="store" viewBox="0 0 24 24"><path d="M4 9h16l-1 11H5zM8 9V7a4 4 0 0 1 8 0v2"/></symbol>
+  <symbol id="prisma" viewBox="0 0 24 24"><path d="M12 3 3 20h18z"/><path d="M12 3v17"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="goto" viewBox="0 0 24 24"><path d="M5 12h12M13 7l5 5-5 5"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="shortcut" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="disk" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+  <symbol id="eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.9 9.9 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-2.6 3.2M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 4.4-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="coll" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+  <symbol id="meta" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="uninst" viewBox="0 0 24 24"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 4h18v4H3zM9 14h6"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+</svg>
+
+<div class="intro">
+  <h1>Menu do jogo</h1>
+  <p>Botão direito em qualquer capa, linha do Detalhe ou na faixa de destaque. Pelo teclado: selecione o jogo e aperte <kbd>Menu</kbd> ou <kbd>Shift</kbd>+<kbd>F10</kbd>. Setas andam, <kbd>→</kbd> abre o submenu, <kbd>←</kbd> e <kbd>Esc</kbd> voltam.</p>
+  <p>Cada item tem uma bolinha que diz de onde veio. Escolha o que fica: é só me dizer quais tirar.</p>
+</div>
+
+<div class="ctl">
+  <div class="g"><span class="lbl">Onde</span><div class="grp" data-k="view"><button data-v="grid" aria-pressed="true">Grade</button><button data-v="detail">Detalhe</button><button data-v="band">Faixa</button></div></div>
+  <div class="g"><span class="lbl">Jogo</span><div class="grp" data-k="inst"><button data-v="1" aria-pressed="true">Instalado</button><button data-v="0">Não instalado</button></div></div>
+  <div class="g"><span class="lbl">Lojas</span><div class="grp" data-k="stores"><button data-v="1">Uma</button><button data-v="2" aria-pressed="true">Steam e GOG</button></div></div>
+  <div class="g"><span class="lbl">Prisma</span><div class="grp" data-k="prisma"><button data-v="1" aria-pressed="true">Conectado</button><button data-v="0">Fechado</button></div></div>
+  <div class="g"><span class="lbl">Seleção</span><div class="grp" data-k="multi"><button data-v="0" aria-pressed="true">Um jogo</button><button data-v="1">Três jogos</button></div></div>
+  <div class="g"><button class="solo" id="edge">Abrir perto do canto</button></div>
+</div>
+<div class="ctl legend">
+  <span><i class="o foto"></i>Da sua foto</span>
+  <span><i class="o voce"></i>Você pediu</span>
+  <span><i class="o sug"></i>Sugestão</span>
+  <span><i class="o aguarda"></i>Chega com o item 2 (HDR e shaders)</span>
+  <div class="g"><span class="lbl">Marcas</span><div class="grp" data-k="origin"><button data-v="1" aria-pressed="true">Mostrar</button><button data-v="0">Esconder</button></div></div>
+</div>
+
+<div class="stage">
+  <div class="frame" id="frame">
+    <div class="top"><b>Prisma</b><span class="on">Biblioteca</span><span>Amigos</span><span>Capturas</span></div>
+    <div class="view on" id="v-grid"><div class="grid" id="grid" role="listbox" aria-label="Jogos"></div></div>
+    <div class="view" id="v-detail"><div class="detail"><div class="list" id="list" role="listbox" aria-label="Jogos"></div>
+      <div class="dpage"><h2 id="dname"></h2><p>Botão direito na linha da lista, como na grade.</p></div></div></div>
+    <div class="view" id="v-band"><div class="bandwrap">
+      <div class="band" id="band" tabindex="0" aria-label="Final Fantasy IX">
+        <div class="art" style="background:linear-gradient(135deg,#3b5b7a,#1d2f45 50%,#7a5a3b)"></div>
+        <div class="logo">Final Fantasy IX</div>
+        <div class="meta">2000 · Square · RPG · Steam &nbsp; ● Última sessão · ontem · 1 h 12 min</div>
+        <div class="acts"><button class="btn solid" tabindex="-1"><svg class="i"><use href="#play"/></svg>Jogar</button><button class="btn icon" tabindex="-1" aria-label="Mais"><svg class="i"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button></div>
+      </div>
+      <p class="hint">Na faixa, o botão direito abre o mesmo menu. O "⋯" da página do jogo continua com as ações dele (manual, launcher, Backloggd).</p>
+    </div></div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+</div>
+
+<div class="notes">
+  <div>
+    <h2><b>01</b>Como funciona</h2>
+    <ul>
+      <li>Abre onde o mouse está; perto da borda vira para o outro lado. Submenu abre à direita, ou à esquerda se não couber. Se a janela for baixa demais, o menu rola.</li>
+      <li>O botão direito também seleciona o jogo, como no Explorador do Windows.</li>
+      <li>Mesmo visual dos menus da casa (Popover, linha de 32 px, sombra leve). Abre em 250 ms e fecha em 150 ms; com "reduzir movimento", sem animação.</li>
+      <li>Item que não serve some (Desinstalar com jogo não instalado). Item que serve mas está bloqueado fica apagado e diz o porquê (Prisma fechado).</li>
+      <li>Remover e Desinstalar pedem confirmação antes.</li>
+    </ul>
+  </div>
+  <div>
+    <h2><b>02</b>De onde vem cada coisa</h2>
+    <ul>
+      <li>Já existe e o menu só chama: Jogar, escolher loja, favoritar, esconder, coleções, estado do Backloggd, editar, baixar metadados, trocar arte, calcular tamanho, opções do Prisma (as mesmas da barra do Prisma).</li>
+      <li>Novo: abrir pastas, atalho na área de trabalho, copiar nome, ir para conquistas/sessões, desinstalar, remover da biblioteca e selecionar vários jogos (Ctrl/Shift+clique).</li>
+      <li>HDR e shaders ficam no menu, mas só funcionam quando o item 2 chegar do Prisma.</li>
+    </ul>
+  </div>
+  <div>
+    <h2><b>03</b>Tela cheia (TV)</h2>
+    <ul>
+      <li>Na TV, o botão Y já abre uma gaveta com opções do jogo. Pergunta para você: ela ganha as mesmas opções deste menu, ou fica como está?</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const S={view:'grid',inst:'1',stores:'2',prisma:'1',multi:'0',origin:'1'};
+const GAMES=[
+ ['Final Fantasy IX','#3b5b7a','#7a5a3b'],['Hollow Knight','#2a3346','#6c7da0'],['Hades','#5a1d1d','#d0632a'],['Celeste','#3c2a5a','#d77aa8'],
+ ['Breath of Fire IV','#2f4a2c','#c4a14a'],['Elden Ring','#3a3424','#b39a5e'],['Ori','#163a4a','#6fd0c8'],['Dead Cells','#2a1838','#c2464a'],
+ ['Chrono Cross','#1c3550','#4fa0b8'],['Outer Wilds','#2b2340','#e08a3c']];
+let sel=0;
+const grid=document.getElementById('grid'),list=document.getElementById('list'),frame=document.getElementById('frame');
+GAMES.forEach(([n,a,b],i)=>{
+  const c=document.createElement('button');c.className='card';c.setAttribute('role','option');c.dataset.i=i;
+  c.innerHTML=`<div class="cv" style="background:linear-gradient(160deg,${a},${b})">${n}</div><span>${n}</span>`;grid.append(c);
+  const r=document.createElement('button');r.className='row';r.setAttribute('role','option');r.dataset.i=i;
+  r.innerHTML=`<i style="background:linear-gradient(160deg,${a},${b})"></i>${n}`;list.append(r);
+});
+function select(i){sel=+i;document.querySelectorAll('[role=option]').forEach(e=>e.setAttribute('aria-selected',e.dataset.i==sel));document.getElementById('dname').textContent=GAMES[sel][0]}
+select(0);
+
+/* ---------- itens: o = origem (foto, voce, sug, aguarda); uses = o que o código já tem ---------- */
+const sep='-';
+const chk=(t,on,o='voce',uses='PrismaBar')=>({t,check:on,o,uses});
+const radio=(opts,on,o='voce',uses='PrismaBar')=>opts.map(t=>({t,check:t===on,o,uses}));
+function prismaMenu(){
+  if(S.prisma!=='1') return [{t:'Prisma fechado: abra o Prisma para mudar',dis:true,o:'voce'}];
+  return [
+    chk('Medidor',true),
+    {t:'Limite de FPS',v:'60',o:'voce',sub:radio(['Desligado','Automático','30','60','120'],'60')},
+    {t:'HDR',v:'Auto HDR',o:'voce',sub:[chk('Auto HDR',true),chk('HDR ao abrir o jogo',false),sep,
+      {t:'Modo',v:'do Prisma',o:'aguarda',sub:radio(['HDR do Prisma','HDR próprio do jogo'],'HDR do Prisma','aguarda','item 2')}]},
+    {t:'Shaders',v:'Desligado',o:'aguarda',sub:[chk('Ligado',false,'aguarda','item 2'),{t:'Preset',o:'aguarda',sub:radio(['CRT','Nitidez','Cores vivas'],'CRT','aguarda','item 2')}]},
+    {t:'Controle',v:'Padrão',o:'voce',sub:radio(['Nenhum','Padrão','Plataforma'],'Padrão')},
+    {t:'Som',o:'voce',sub:[{t:'Saída',v:'Windows',o:'voce',sub:radio(['Padrão do Windows','Fone','Alto-falantes'],'Padrão do Windows')},chk('Volume fixo do jogo',false)]},
+    {t:'Compartilhar',o:'voce',sub:[...radio(['Tela inteira','Só o jogo'],'Só o jogo'),sep,{t:'Gerar convite',o:'voce',uses:'PrismaBar (convite)'}]},
+    {t:'Replay',o:'voce',sub:[chk('Replay em segundo plano',true),{t:'Salvar replay',o:'voce',uses:'PrismaBar (replay)'}]},
+    chk('Fullscreenizer',false),chk('Otimizar',true),sep,
+    {t:'Abrir o perfil do jogo no Prisma',o:'sug',uses:'Page::GameProfile do prisma-link'}];
+}
+function gameMenu(){
+  const inst=S.inst==='1',two=S.stores==='2';
+  if(S.multi==='1') return {head:'3 jogos selecionados',items:[
+    {t:'Favoritar',ic:'star',o:'sug',uses:'toggleFavorite, um por jogo'},{t:'Esconder',ic:'eyeoff',o:'sug',uses:'setHidden, um por jogo'},
+    {t:'Adicionar à coleção',ic:'coll',o:'sug',sub:collections()},{t:'Estado',ic:'flag',o:'sug',sub:states()},sep,
+    {t:'Baixar metadados que faltam',ic:'meta',o:'sug',uses:'fila de metadados'},sep,
+    {t:'Remover da biblioteca…',ic:'trash',danger:1,o:'sug',uses:'novo, com confirmação'}]};
+  return {items:[
+    inst?{t:'Jogar',ic:'play',k:'Enter',main:1,o:'foto',uses:'useLaunch'}:{t:'Instalar',ic:'play',main:1,o:'sug',uses:'abre a loja para instalar'},
+    two&&{t:'Jogar por loja',ic:'store',o:'sug',sub:[{t:'Steam',o:'sug',uses:'storeChoice'},{t:'GOG',o:'sug',uses:'storeChoice'}]},
+    sep,
+    {t:'Prisma',ic:'prisma',o:'voce',sub:prismaMenu()},
+    {t:'Links',ic:'link',o:'foto',sub:[{t:'Página na loja',o:'sug'},{t:'PCGamingWiki',o:'sug',uses:'PcgwSection'},{t:'HowLongToBeat',o:'sug',uses:'StatBlocks'},{t:'Backloggd',o:'sug',uses:'BackloggdMenu'},{t:'RetroAchievements',o:'sug'},{t:'IGDB',o:'sug'}]},
+    {t:'Ir para',ic:'goto',o:'sug',sub:[{t:'Conquistas',o:'sug',uses:'página do jogo'},{t:'Sessões',o:'sug',uses:'página do jogo'},{t:'Capturas',o:'sug',uses:'aba Capturas'}]},
+    {t:'Copiar nome',ic:'copy',o:'sug',uses:'área de transferência'},
+    sep,
+    {t:'Abrir pasta',ic:'folder',o:'foto',sub:[inst?{t:'Instalação',o:'foto',uses:'novo'}:{t:'Instalação: jogo não instalado',dis:1,o:'foto'},{t:'Capturas',o:'sug',uses:'novo'},{t:'Saves',o:'sug',uses:'novo (quando o caminho é conhecido)'}]},
+    inst&&{t:'Criar atalho na área de trabalho',ic:'shortcut',o:'foto',uses:'novo'},
+    inst&&{t:'Calcular tamanho da instalação',ic:'disk',o:'foto',uses:'aba Instalação do editor'},
+    sep,
+    {t:'Remover dos favoritos',ic:'star',check:true,o:'foto',uses:'ActionRow (favoritar)'},
+    {t:'Esconder este jogo',ic:'eyeoff',o:'foto',uses:'setHidden'},
+    {t:'Adicionar à coleção',ic:'coll',o:'foto',sub:collections()},
+    {t:'Estado',ic:'flag',v:'Jogando',o:'foto',sub:states()},
+    sep,
+    {t:'Editar…',ic:'edit',k:'F3',o:'foto',uses:'GameEditDialog'},
+    {t:'Metadados',ic:'meta',o:'voce',sub:[{t:'Baixar os que faltam',o:'voce',uses:'MetadataDownload'},{t:'Baixar tudo de novo',o:'sug',uses:'MetadataDownload'},{t:'Escolher outro jogo…',o:'sug',uses:'CandidatesDialog'}]},
+    {t:'Trocar arte',ic:'image',o:'sug',sub:['Capa','Banner','Logo','Fundo'].map(t=>({t,o:'sug',uses:'ArtSearch (SteamGridDB)'}))},
+    sep,
+    inst&&{t:'Desinstalar…',ic:'uninst',danger:1,o:'sug',uses:'loja ou desinstalador do jogo'},
+    {t:'Remover da biblioteca…',ic:'trash',danger:1,o:'voce',uses:'novo, com confirmação'}
+  ].filter(Boolean)};
+}
+function collections(){return [{t:'Favoritos da infância',check:true,o:'sug',uses:'CollectionsField'},{t:'Para zerar em 2026',o:'sug',uses:'CollectionsField'},sep,{t:'Nova coleção…',o:'sug',uses:'CollectionsField'}]}
+function states(){return radio(['Jogando','Zerado','Abandonado','Na fila','Lista de desejos'],'Jogando','foto','BackloggdMenu')}
+
+/* ---------- desenho e posição ---------- */
+let stack=[];
+const SVG=id=>`<svg class="i"><use href="#${id}"/></svg>`;
+function build(spec,level){
+  const m=document.createElement('div');m.className='cm';m.setAttribute('role','menu');m.tabIndex=-1;m.dataset.level=level;
+  if(spec.head){const h=document.createElement('div');h.className='head';h.textContent=spec.head;m.append(h)}
+  let last=sep;
+  for(const it of spec.items){
+    if(it===sep){if(last!==sep)m.append(document.createElement('hr'));last=sep;continue}
+    last=it;
+    const b=document.createElement('button');b.className='mi'+(it.main?' main':'')+(it.danger?' danger':'');
+    b.setAttribute('role',it.check!==undefined?'menuitemcheckbox':'menuitem');
+    if(it.check!==undefined)b.setAttribute('aria-checked',!!it.check);
+    if(it.dis)b.setAttribute('aria-disabled','true');
+    if(it.sub){b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false')}
+    const icon=it.ic?SVG(it.ic):(it.check?SVG('check'):'');
+    b.innerHTML=`<span class="ic">${icon}</span><span class="t"></span>${it.v?`<span class="v">${it.v}</span>`:''}${it.k?`<span class="k">${it.k}</span>`:''}${it.sub?`<span class="ic">${SVG('chev')}</span>`:''}<i class="o ${it.o}" title="${({foto:'Da sua foto',voce:'Você pediu',sug:'Sugestão',aguarda:'Chega com o item 2'})[it.o]}"></i>`;
+    b.querySelector('.t').textContent=it.t;
+    b._it=it;b.tabIndex=-1;m.append(b);
+  }
+  frame.append(m);return m;
+}
+function place(m,x,y,alt){
+  const fw=frame.clientWidth,fh=frame.clientHeight;
+  m.style.maxHeight=(fh-16)+'px';
+  const w=m.offsetWidth,h=m.offsetHeight;
+  if(x+w>fw-8)x=alt!==undefined?alt-w:x-w;
+  x=Math.max(8,Math.min(x,fw-8-w));
+  if(y+h>fh-8)y=alt!==undefined?fh-8-h:y-h;
+  y=Math.max(8,y);
+  m.style.left=x+'px';m.style.top=y+'px';
+  m.style.transformOrigin=`${x<+m.dataset.ax?'right':'left'} top`;
+  requestAnimationFrame(()=>m.classList.add('in'));
+}
+function items(m){return [...m.querySelectorAll('.mi')]}
+function focusItem(m,i){const l=items(m);if(!l.length)return;l[(i+l.length)%l.length].focus()}
+function closeFrom(level){
+  while(stack.length>level){
+    const m=stack.pop();m.classList.remove('in');
+    if(m._owner){m._owner.setAttribute('aria-expanded','false')}
+    setTimeout(()=>m.remove(),150);
+  }
+}
+let opener=null;
+function openMenu(x,y){
+  closeFrom(0);opener=document.activeElement;
+  const m=build(gameMenu(),0);m.dataset.ax=x;stack.push(m);place(m,x,y);
+  focusItem(m,0);
+}
+function openSub(btn){
+  const parent=btn.closest('.cm'),lvl=+parent.dataset.level+1;
+  if(stack[lvl]&&stack[lvl]._owner===btn)return stack[lvl];
+  closeFrom(lvl);
+  const m=build({items:btn._it.sub},lvl);m._owner=btn;btn.setAttribute('aria-expanded','true');stack.push(m);
+  const pr=parent.getBoundingClientRect(),br=btn.getBoundingClientRect(),fr=frame.getBoundingClientRect();
+  place(m,pr.right-fr.left-4,br.top-fr.top-7,pr.left-fr.left+4);
+  return m;
+}
+function activate(btn){
+  const it=btn._it;if(it.dis)return;
+  if(it.sub){focusItem(openSub(btn),0);return}
+  closeFrom(0);opener&&opener.focus();
+  const t=document.getElementById('toast');
+  t.innerHTML='';t.append(it.t);
+  const c=document.createElement('code');c.textContent=it.o==='aguarda'?'chega com o item 2':(it.danger?'pede confirmação · ':'')+'usa: '+(it.uses||'novo');t.append(c);
+  t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600);
+}
+let hoverT;
+frame.addEventListener('mouseover',e=>{
+  const b=e.target.closest('.mi');if(!b)return;
+  clearTimeout(hoverT);b.focus({preventScroll:true});
+  const lvl=+b.closest('.cm').dataset.level;
+  hoverT=setTimeout(()=>{if(b._it.sub&&!b._it.dis)openSub(b);else closeFrom(lvl+1)},180);
+});
+frame.addEventListener('click',e=>{
+  const b=e.target.closest('.mi');if(b){activate(b);return}
+  if(!e.target.closest('.cm'))closeFrom(0);
+  const g=e.target.closest('[data-i]');if(g)select(g.dataset.i);
+});
+frame.addEventListener('contextmenu',e=>{
+  const g=e.target.closest('[data-i],#band');
+  e.preventDefault();if(!g){closeFrom(0);return}
+  if(g.dataset.i)select(g.dataset.i);g.focus();
+  const fr=frame.getBoundingClientRect();openMenu(e.clientX-fr.left,e.clientY-fr.top);
+});
+frame.addEventListener('keydown',e=>{
+  const m=e.target.closest('.cm');
+  if(!m){
+    const g=e.target.closest('[data-i],#band');
+    if(g&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){
+      e.preventDefault();if(g.dataset.i)select(g.dataset.i);
+      const r=g.getBoundingClientRect(),fr=frame.getBoundingClientRect();
+      openMenu(r.left-fr.left+24,r.top-fr.top+24);
+    }
+    return;
+  }
+  const l=items(m),i=l.indexOf(document.activeElement),lvl=+m.dataset.level;
+  const k=e.key;
+  if(k==='ArrowDown'){focusItem(m,i+1)}
+  else if(k==='ArrowUp'){focusItem(m,i-1)}
+  else if(k==='Home'){focusItem(m,0)}
+  else if(k==='End'){focusItem(m,-1)}
+  else if(k==='ArrowRight'){const b=l[i];if(b&&b._it.sub&&!b._it.dis)focusItem(openSub(b),0)}
+  else if(k==='ArrowLeft'||k==='Escape'){
+    if(lvl>0){const owner=m._owner;closeFrom(lvl);owner.focus()}
+    else if(k==='Escape'){closeFrom(0);opener&&opener.focus()}
+  }
+  else if(k==='Enter'||k===' '){if(l[i])activate(l[i])}
+  else if(k==='Tab'){closeFrom(0);opener&&opener.focus()}
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('mousedown',e=>{if(!frame.contains(e.target))closeFrom(0)});
+
+/* ---------- controles do mock ---------- */
+document.querySelectorAll('.grp').forEach(g=>g.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  S[g.dataset.k]=b.dataset.v;closeFrom(0);
+  if(g.dataset.k==='view'){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+S.view))}
+  if(g.dataset.k==='origin')document.body.classList.toggle('no-origin',S.origin==='0');
+}));
+document.getElementById('edge').addEventListener('click',e=>{
+  e.stopPropagation();openMenu(frame.clientWidth-30,frame.clientHeight-40);
+});
+</script>
+</body>
+</html>

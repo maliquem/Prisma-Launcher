@@ -141,6 +141,19 @@ dois JSON de idioma (`src/data/i18n/pt-BR.json`, `en.json`).
   `playtimeSecs`, que já existem. Encosta no item 1 (logo, já juntado), no item 4 (conquistas do RA, D) e no item 17
   (TV, I): abre depois de D juntada e antes da I.
 
+## Item 19 · Menu de botão direito no jogo selecionado
+- "precisamos de um menu no jogo selecionado de botão direito dentro do launcher. na imagem tem umas opções. Outras
+  que pensei, remover, baixar metadados faltando, todas as opções do primas: medidor, hdr, shader, controle, som,
+  compartilhar etc. Vc pode dar mais ideias tbm". Referência: menu estilo Playnite (Play, Links, pasta de instalação,
+  atalho, tamanho, favoritos, esconder, editar, categoria, estado de conclusão).
+- Mockup para aprovação: `docs/superpowers/specs/assets/2026-11-21-menu-contexto-mock.html`. Cada item marcado como
+  "da foto", "você pediu" ou "sugestão"; ela escolhe o que fica.
+- Regras: abre na grade, no Detalhe e na faixa; também por `Menu` ou `Shift+F10`; vira perto das bordas; `Popover` +
+  `role="menu"` (guia 1.10.5); cada ação chama o código que já existe; opções do Prisma pelo mesmo caminho da barra do
+  Prisma e só o que o protocolo aceita (HDR e shaders depois do item 2).
+- Em aberto: a gaveta do Y na TV ganha as mesmas opções?
+- Modelo: Opus 5.5 alto (cruza lojas, Prisma e comandos novos no Tauri: pastas, atalho, desinstalar, remover).
+
 ## Divisão em sessões filhas (no máximo 3 locais ao mesmo tempo)
 | Sessão | Itens | Modelo | Motivo |
 |---|---|---|---|
