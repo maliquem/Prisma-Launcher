@@ -64,13 +64,12 @@ impl PcgwClient {
         PcgwClient { http, base_url: base_url.into().trim_end_matches('/').to_string() }
     }
 
-    /// Endereço da página, com a seção (`anchor`) se houver.
-    pub fn page_url(&self, page: &str, anchor: Option<&str>) -> String {
+    /// Endereço da página do jogo (a seção é acrescentada pela interface).
+    pub fn page_url(&self, page: &str) -> String {
         let mut url = reqwest::Url::parse(&format!("{}/wiki/", self.base_url)).expect("base fixa");
         if let Ok(mut seg) = url.path_segments_mut() {
             seg.pop_if_empty().push(&page.replace(' ', "_"));
         }
-        url.set_fragment(anchor.filter(|a| !a.is_empty()));
         url.into()
     }
 
@@ -103,8 +102,7 @@ impl PcgwClient {
                     data.controller = match (Tri::parse(get("Full_controller_support")), Tri::parse(get("Controller_support"))) {
                         (Tri::True, _) => Tri::True,
                         (_, Tri::True) => Tri::Limited,
-                        (_, Tri::False) => Tri::False,
-                        _ => Tri::Unknown,
+                        (_, other) => other,
                     };
                 }
             }
@@ -255,7 +253,7 @@ fn groups_of(sections: &[Value]) -> Groups {
     };
 
     for s in sections {
-        let line = strip_tags(s.get("line").and_then(Value::as_str).unwrap_or(""));
+        let line: String = strip_tags(s.get("line").and_then(Value::as_str).unwrap_or("")).chars().take(200).collect();
         let anchor = s.get("anchor").and_then(Value::as_str).unwrap_or("").to_string();
         let level = s.get("toclevel").and_then(Value::as_i64).unwrap_or(1);
         if line.is_empty() || anchor.is_empty() {
@@ -343,8 +341,7 @@ mod tests {
     #[test]
     fn urls() {
         let c = PcgwClient::new(Arc::new(Http::new(std::time::Duration::ZERO)), "https://wiki.test/");
-        assert_eq!(c.page_url("Half-Life 2", Some("Skip_intro")), "https://wiki.test/wiki/Half-Life_2#Skip_intro");
-        assert_eq!(c.page_url("Portal 2", None), "https://wiki.test/wiki/Portal_2");
+        assert_eq!(c.page_url("Half-Life 2"), "https://wiki.test/wiki/Half-Life_2");
         assert_eq!(c.search_url("Doom & Co"), "https://wiki.test/w/index.php?search=Doom+%26+Co");
     }
 }

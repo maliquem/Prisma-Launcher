@@ -2133,7 +2133,7 @@ impl Core {
         let game = self.game(id)?;
         let row = library::Pcgw::get(&self.db, id)?;
         let url = match row.as_ref().filter(|r| r.data.is_some()) {
-            Some(r) => self.pcgw.page_url(&r.page, None),
+            Some(r) => self.pcgw.page_url(&r.page),
             None => self.pcgw.search_url(&game.name),
         };
         Ok(PcgwView {
@@ -2163,7 +2163,6 @@ impl Core {
             return false;
         }
         let result = self.pcgw.lookup(&game).await;
-        self.pcgw_busy.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         let saved = match result {
             Ok(Some(found)) => {
                 // shortcut: `graphics_api` vazio não separa "nunca detectado" de "detectado e não é DX9".
@@ -2185,6 +2184,8 @@ impl Core {
         if let Err(e) = saved {
             tracing::warn!(game = id, error = %e, "PCGamingWiki: não gravou");
         }
+        // Solta o id só depois de gravar: quem chega no meio não lê a linha velha e repete a consulta.
+        self.pcgw_busy.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         (self.sink)(CoreEvent::PcgwChanged { game_id: id });
         true
     }

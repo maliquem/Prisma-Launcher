@@ -133,7 +133,7 @@ describe("PcgwSection", () => {
     const hdr = (await screen.findByText("Abrir o HDR do Prisma")) as HTMLButtonElement;
     expect(hdr.disabled).toBe(true);
     expect((screen.getByText("Abrir o Prisma") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getAllByText("Precisa do Prisma instalado e aberto.")).toHaveLength(2);
+    expect(screen.getAllByText("Precisa do Prisma atualizado e aberto.")).toHaveLength(2);
   });
 
   it("Shaders: abre o perfil do jogo no Prisma e diz que a escolha chega depois", async () => {

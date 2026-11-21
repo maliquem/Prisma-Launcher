@@ -169,6 +169,25 @@ async fn a_page_with_empty_tables_still_comes_back_with_unknowns() {
     assert!(d.groups.improvements.is_empty());
 }
 
+#[tokio::test]
+async fn controller_support_keeps_limited_and_hackable_from_the_wiki() {
+    let server = MockServer::start().await;
+    cargo("Infobox_game", json!([{"title": {"Page": "Obscure"}}])).mount(&server).await;
+    for t in ["API", "Video"] {
+        cargo(t, json!([])).mount(&server).await;
+    }
+    cargo("Input", json!([{"title": {"Controller support": "hackable", "Full controller support": "false"}}]))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(query_param("action", "parse"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"parse": {"sections": []}})))
+        .mount(&server)
+        .await;
+    let d = client(&server).lookup(&game(SourceId::Gog, "99", "Obscure")).await.unwrap().unwrap().data;
+    assert_eq!(d.controller, Tri::Hackable);
+}
+
 /// Manual, na máquina dela: bate no site de verdade (o Cloudflare pode barrar) e confere os nomes dos campos.
 /// `PCGW_LIVE=1 cargo test --package launcher-core --test pcgw live -- --ignored --nocapture`
 #[tokio::test]

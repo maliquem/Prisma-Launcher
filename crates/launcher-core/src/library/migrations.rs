@@ -155,7 +155,7 @@ CREATE INDEX IF NOT EXISTS game_tags_tag ON game_tags(tag_id);
 /// Plano 18: o que o PCGamingWiki informou de cada jogo (`state` é o da última tentativa; `data` guarda o
 /// último bom).
 const V15: &str = "
-CREATE TABLE IF NOT EXISTS pcgw (game_id INTEGER PRIMARY KEY REFERENCES games(id), state TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS pcgw (game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, state TEXT NOT NULL,
   page TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '', fetched_at INTEGER NOT NULL DEFAULT 0,
   retry_at INTEGER NOT NULL DEFAULT 0);
 ";
