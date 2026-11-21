@@ -5,7 +5,7 @@ import { GameColorScope } from "../data/theme";
 import { useChromePalette, useLibrary } from "./LibraryContext";
 import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
-import { PlusIcon, PrismaMark } from "../ui/icons";
+import { GearIcon, PlusIcon, PrismaMark } from "../ui/icons";
 import { NavIcon } from "../ui/NavIcon";
 import { FriendsNavButton } from "./friends/FriendsNav";
 import Segmented from "../ui/Segmented";
@@ -16,15 +16,6 @@ const NAV: NavItem[] = ["library", "recent", "favorites"];
 // shortcut: a ordem não é gravada, então a "ordem salva" é a padrão; trocar quando houver preferência de ordem.
 const SAVED_SORT = DEFAULT_SORT;
 
-
-function GearIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
-      <circle cx="8" cy="8" r="2.2" />
-      <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" />
-    </svg>
-  );
-}
 
 function SearchIcon() {
   return (
@@ -208,7 +199,7 @@ export default function TopBar({
           title={`${t("topbar.settings")} (Ctrl+,)`}
           onClick={lib.openSettings}
         >
-          <GearIcon />
+          <GearIcon size={16} />
         </Button>
         <WindowControls className="topbar-win" />
       </header>
