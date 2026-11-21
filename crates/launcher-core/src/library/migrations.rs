@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 14;
+pub const SCHEMA_VERSION: i64 = 15;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -150,6 +150,14 @@ ALTER TABLE game_actions ADD COLUMN profile_id INTEGER;
 const V14: &str = "
 CREATE INDEX IF NOT EXISTS game_terms_term ON game_terms(term_id);
 CREATE INDEX IF NOT EXISTS game_tags_tag ON game_tags(tag_id);
+";
+
+/// Plano 18: o que o PCGamingWiki informou de cada jogo (`state` é o da última tentativa; `data` guarda o
+/// último bom).
+const V15: &str = "
+CREATE TABLE pcgw (game_id INTEGER PRIMARY KEY REFERENCES games(id), state TEXT NOT NULL,
+  page TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '', fetched_at INTEGER NOT NULL DEFAULT 0,
+  retry_at INTEGER NOT NULL DEFAULT 0);
 ";
 
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {

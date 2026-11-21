@@ -3,6 +3,7 @@
 mod http;
 mod igdb;
 mod matching;
+mod pcgamingwiki;
 mod queue;
 mod steam_local;
 mod steamgriddb;
@@ -21,6 +22,7 @@ use crate::library::{Db, DbError, Game, Games};
 pub use http::Http;
 pub use igdb::{DEFAULT_API_URL as IGDB_API_URL, DEFAULT_TOKEN_URL as IGDB_TOKEN_URL, Igdb};
 pub use matching::{Decision, decide, normalize, score};
+pub use pcgamingwiki::{DEFAULT_BASE_URL as PCGW_BASE_URL, Found as PcgwFound, PcgwClient, PcgwError, eligible as pcgw_eligible};
 pub use queue::{MetadataQueue, QueueError};
 pub use steam_local::SteamLocalArt;
 pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
