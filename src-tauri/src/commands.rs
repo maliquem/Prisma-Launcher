@@ -29,6 +29,18 @@ pub async fn get_game(state: State<'_, AppState>, id: i64) -> CmdResult<GameDeta
     Ok(state.core.game_detail(id)?)
 }
 
+#[tauri::command]
+pub async fn get_game_pcgw(state: State<'_, AppState>, id: i64) -> CmdResult<launcher_core::PcgwView> {
+    Ok(state.core.game_pcgw(id)?)
+}
+
+/// Pergunta ao PCGamingWiki (o prazo da resposta guardada vale, salvo `force`) e avisa por `pcgwChanged`.
+/// Espera a consulta acabar para o botão "Tentar de novo" saber quando parar.
+#[tauri::command]
+pub async fn refresh_game_pcgw(state: State<'_, AppState>, id: i64, force: bool) -> CmdResult<bool> {
+    Ok(state.core.refresh_pcgw(id, force).await)
+}
+
 /// Devolve na hora; importa as fontes e depois busca metadados em segundo plano,
 /// avisando pelo evento `core-event` (`refreshStarted` ... `refreshFinished`).
 /// Se já houver uma atualização em curso, devolve `Ok` sem fazer nada nem emitir eventos

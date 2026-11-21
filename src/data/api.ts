@@ -20,6 +20,7 @@ import type {
   MetadataPreview,
   MetadataSource,
   PlayAction,
+  PcgwView,
   PrismaInvite,
   PrismaOptions,
   PrismaSet,
@@ -39,6 +40,10 @@ import type {
 
 export const listGames = () => invoke<GameSummary[]>("list_games");
 export const getGame = (id: number) => invoke<GameDetail>("get_game", { id });
+export const getGamePcgw = (id: number) => invoke<PcgwView>("get_game_pcgw", { id });
+/** Consulta o wiki se o prazo passou (ou sempre, com `force`); a resposta chega por `pcgwChanged`. */
+export const refreshGamePcgw = (id: number, force: boolean) =>
+  invoke<boolean>("refresh_game_pcgw", { id, force });
 export const refreshLibrary = () => invoke<void>("refresh_library");
 export const getLibraryActivity = () =>
   invoke<LibraryActivity>("library_activity");

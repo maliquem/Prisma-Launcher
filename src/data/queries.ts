@@ -39,6 +39,13 @@ export const useAchievementHighlights = (limit: number) =>
     queryFn: () => api.achievementHighlights(limit),
   });
 
+export const usePcgw = (id: number | null) =>
+  useQuery({
+    queryKey: keys.pcgw(id ?? -1),
+    queryFn: () => api.getGamePcgw(id as number),
+    enabled: id !== null,
+  });
+
 export const useCaptures = (id: number | null) =>
   useQuery({
     queryKey: keys.captures(id ?? -1),

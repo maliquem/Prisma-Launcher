@@ -177,6 +177,34 @@ export interface PrismaStatus {
   caps: string[];
 }
 
+/** O que o PCGamingWiki diz do jogo (Plano 18). */
+export type PcgwState = "ok" | "not_found" | "blocked" | "error";
+export type PcgwTri = "true" | "false" | "limited" | "hackable" | "unknown";
+export interface PcgwItem {
+  title: string;
+  anchor: string;
+}
+export interface PcgwData {
+  /** `dx9`, `dx10`, `dx11`, `dx12`, `vulkan`, `opengl`. */
+  api: string[];
+  windowed: PcgwTri;
+  borderless: PcgwTri;
+  ultrawide: PcgwTri;
+  hdr: PcgwTri;
+  fps: PcgwTri;
+  controller: PcgwTri;
+  groups: { improvements: PcgwItem[]; fixed: PcgwItem[]; issues: PcgwItem[]; tweaks: PcgwItem[] };
+}
+export interface PcgwView {
+  eligible: boolean;
+  /** `null`: nunca consultou. */
+  state: PcgwState | null;
+  /** Página do jogo no wiki, ou a busca pelo nome quando não há página. */
+  url: string;
+  data: PcgwData | null;
+  fetchedAt: number | null;
+}
+
 export interface PrismaInvite {
   code: string;
   link: string;
@@ -301,6 +329,7 @@ export type CoreEvent =
   | { type: "achievementsProgress"; done: number; total: number }
   | { type: "achievementsFinished"; updated: number; failed: number }
   | { type: "capturesUpdated"; gameId: number }
+  | { type: "pcgwChanged"; gameId: number }
   | { type: "prismaDownloadProgress"; got: number; total: number };
 
 /**

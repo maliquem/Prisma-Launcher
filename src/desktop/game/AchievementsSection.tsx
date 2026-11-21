@@ -23,7 +23,7 @@ export default function AchievementsSection({ id }: { id: number }) {
   return (
     <section className="ach-section">
       <div className="ach-head">
-        <SectionTitle n="04">{t("section.achievements")}</SectionTitle>
+        <SectionTitle n="05">{t("section.achievements")}</SectionTitle>
         <span className="ach-count mono" data-testid="ach-count">
           {data.unlocked}/{data.total}
         </span>

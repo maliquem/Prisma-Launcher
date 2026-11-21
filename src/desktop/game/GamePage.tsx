@@ -17,6 +17,7 @@ import ActionRow from "./ActionRow";
 import CapturesSection from "./CapturesSection";
 import DataBlock from "./DataBlock";
 import Hero from "./Hero";
+import PcgwSection from "./PcgwSection";
 import PrismaBar from "./PrismaBar";
 import OverlayToggle from "./OverlayToggle";
 import SectionTitle from "./SectionTitle";
@@ -123,6 +124,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
               <DataBlock game={detail} edit={edit} />
             </div>
           </div>
+          <PcgwSection id={id} />
           <AchievementsSection id={id} />
           <CapturesSection id={id} />
         </div>

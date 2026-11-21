@@ -76,6 +76,11 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
     case "capturesUpdated":
       inv(keys.captures(e.gameId));
       break;
+    case "pcgwChanged":
+      inv(keys.pcgw(e.gameId));
+      // O wiki pode ter dito que o jogo é DX9: o aviso do overlay relê.
+      inv(["graphics-api", e.gameId]);
+      break;
     case "prismaChanged":
       inv(keys.prisma);
       break;

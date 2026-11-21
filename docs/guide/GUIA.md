@@ -157,11 +157,25 @@ Clique em um jogo na biblioteca para abrir a página dele. **VOLTAR** volta para
 - **SOBRE e DADOS**: estúdio, lançamento, fonte, plataforma, gênero, nota, tags, pasta de instalação e links.
 - **Metadados**: mostra se as informações do jogo estão **confirmados**, **buscando**, **precisa confirmar** ou **sem metadados**.
 - **Barra do Prisma**: aparece quando o Prisma está instalado e conectado. Veja [O Prisma no launcher](#o-prisma-no-launcher).
+- **MELHORIAS E PROBLEMAS**: o que o PCGamingWiki diz do jogo. Veja [Melhorias e problemas](#melhorias-e-problemas).
 - **CONQUISTAS** e **CAPTURAS**: cada uma com a sua lista. Veja [Conquistas e capturas](#conquistas-e-capturas).
 
 Se a capa do jogo não tiver cores suficientes para a paleta, a página mostra **ARTE SEM COR SUFICIENTE · USANDO SUA PALETA**. Nesse caso, as cores são as suas.
 
 Se o jogo tiver metadados errados, use **ESCOLHER METADADOS**. A lista mostra os candidatos com o pedido **Qual destes é o jogo?**. A escolha vale para o texto e para as imagens do jogo.
+
+### Melhorias e problemas
+
+Em jogos de PC (Steam, GOG, Epic, Xbox e os que você adicionou), a seção **MELHORIAS E PROBLEMAS** busca no [PCGamingWiki](https://www.pcgamingwiki.com) o que o wiki sabe do jogo. Emuladores e recomps não têm a seção.
+
+- No alto, uma faixa de dados: a versão do **DirectX** (ou Vulkan e OpenGL) e se o jogo aceita **Janela**, **Sem bordas**, **Ultrawide**, **HDR**, **FPS livre** e **Controle**. O que o wiki não informa não aparece.
+- Abaixo, os grupos **Melhorias essenciais**, **Problemas corrigidos**, **Problemas conhecidos** e **Ajustes de vídeo, controle e som**. Clique num grupo para abrir a lista e num item para ler no navegador. O launcher mostra só os títulos; o texto fica no wiki.
+- **Abrir no PCGamingWiki** abre a página do jogo. Se o jogo não tem página, o botão vira **Buscar no PCGamingWiki**.
+- **HDR DO PRISMA**: diz se o wiki informa HDR no jogo e abre a página de HDR do Prisma. Quando o jogo é aberto pelo launcher com o HDR do Prisma ligado, o Prisma abre o jogo para o HDR entrar a tempo; o launcher segue contando a sessão, o tempo jogado e o overlay como sempre. A seção avisa **Aberto pelo Prisma com o HDR do Prisma.**
+- **SHADERS DO PRISMA**: abre o Prisma. Escolher os shaders de cada jogo chega numa versão futura do Prisma.
+- Os dados ficam guardados por alguns dias e são pedidos de novo sozinhos. Se o wiki barrar o pedido (ele usa uma proteção contra programas), a seção avisa e deixa abrir a página no navegador; **Tentar de novo** pede outra vez. Se o wiki diz que o jogo só roda em DirectX 9, o aviso do overlay para esse jogo aparece sem você precisar abri-lo antes.
+
+Dados do PCGamingWiki, licença CC BY-NC-SA 3.0.
 
 ## Editar jogo
 

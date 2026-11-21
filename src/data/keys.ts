@@ -9,6 +9,7 @@ export const keys = {
   autostart: ["autostart"] as const,
   stores: ["stores"] as const,
   captures: (id: number) => ["captures", id] as const,
+  pcgw: (id: number) => ["pcgw", id] as const,
   prisma: ["prisma"] as const,
   prismaOptions: ["prismaOptions"] as const,
   tags: ["tags"] as const,

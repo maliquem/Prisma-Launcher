@@ -66,7 +66,7 @@ junção):
 - **Prazos:** `ok` 7 dias; `not_found` 3 dias; `blocked` e `error` 24 h e 6 h (a resposta antiga continua
   guardada e à mostra). Botão "Tentar de novo" ignora o prazo, no máximo uma vez por minuto por jogo.
 - **Espaçamento:** reaproveita o `Http` dos metadados (User-Agent `PrismaLauncher/<versão>`, ≥1 s entre pedidos).
-  Uma consulta por jogo = no máximo 4 pedidos (achar página, API/Video/Input numa consulta, seções).
+  Uma consulta por jogo = no máximo 6 pedidos (busca pelo nome, página por ID, API, Video, Input e seções).
 - **Quais jogos:** fontes Steam, GOG, Epic, Xbox e manual (Steam e GOG por ID, os outros pelo nome normalizado,
   só com correspondência exata de `metadata::normalize`; sem palpite). Emulador e recomp não consultam e a seção
   não aparece.
@@ -74,7 +74,7 @@ junção):
   PCGamingWiki a preenche com `dx9` se as únicas versões Direct3D listadas são 9 (e só 9); a detecção pelo
   processo (Plano 11) continua gravando depois e vence. O aviso DX9 do overlay lê a mesma coluna, então não
   muda nada na tela do overlay.
-- **HDR do Prisma:** `launch_game` grava a anotação `hdr.prisma` (`1` abriu pelo Prisma, `0` o Prisma recusou)
+- **HDR do Prisma:** `launch_game` grava a anotação `hdr.prisma` = `1` quando o Prisma abriu o jogo e a apaga quando não (assim ninguém sem Prisma ganha anotação)
   nas anotações do jogo (`Games::set_override`); a seção mostra "usa o HDR do Prisma" a partir dela.
 
 ## 5. O que sai do wiki
@@ -140,11 +140,7 @@ Cores só por tokens, chips com os mesmos tokens das etiquetas já usadas no `Da
 
 ## 8. Shaders: o que o launcher faz hoje
 
-Cartão "Shaders do Prisma" na seção: texto "Passes e presets de shader são configurados no Prisma, por jogo."
-e o botão "Abrir o Prisma" (abre o app, sem página específica). Quando o Prisma passar a anunciar `page.shaders`
-(§9), o botão vira "Abrir Shaders no Prisma" com essa página, e o cartão mostra o preset do jogo. Enquanto isso, a
-frase "Disponível numa versão futura do Prisma" aparece como motivo quando o Prisma conectado ainda não traz nada.
-Sem Prisma: "Conhecer o Prisma".
+Cartão "Shaders do Prisma" na seção: texto "Escolher os shaders de cada jogo chega numa versão futura do Prisma." e o botão "Abrir o Prisma", que abre a página do perfil do jogo (`Page::GameProfile`, habilitado só com `page.game_profile`; desabilitado mostra "Precisa do Prisma instalado e aberto."). Quando o Prisma passar a anunciar `page.shaders` (§9), o botão abre essa página e o cartão mostra o preset do jogo.
 
 ## 9. O que o protocolo (`prisma-link`) precisa trazer para os Shaders
 
@@ -197,7 +193,7 @@ e abrir a página. Estimativa do lado do launcher: um `Segmented`/lista no cart�
 - **HDR, ponta a ponta com um Prisma falso pelo pipe** (`prisma_pipe` único por teste): `launch_game` manda
   `LaunchGame` com o exe e os argumentos e não chama o shell; o processo aparece no `FakeProcesses`; `tick` emite
   `SessionStarted`; `running_games` inclui o jogo; ao fechar, a sessão grava o tempo; `hdr.prisma` = `1`.
-  Contrapartida: o Prisma responde `not_supported` → o shell abre como sempre e `hdr.prisma` = `0`.
+  Contrapartida: o Prisma responde `not_supported` → o shell abre como sempre e a anotação `hdr.prisma` some.
 - Front: `PcgwSection` em cada estado (ok, vazio, bloqueado, carregando), chips, grupos que abrem, links, cartões
   de HDR e de Shaders (com e sem Prisma, com e sem capacidade).
 - Manual, ignorado por padrão: `PCGW_LIVE=1` consulta o wiki de verdade para um AppID conhecido e imprime o que

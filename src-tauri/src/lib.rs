@@ -208,6 +208,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_games,
             commands::get_game,
+            commands::get_game_pcgw,
+            commands::refresh_game_pcgw,
             commands::refresh_library,
             commands::library_activity,
             commands::launch_game,
