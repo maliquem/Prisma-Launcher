@@ -79,6 +79,27 @@ fn existing_db_is_backed_up_before_migrating() {
     assert_eq!(version(&path), SCHEMA_VERSION);
 }
 
+/// Os Planos 15 e 18 nasceram ambos como V15: um banco na 15 com só uma das tabelas ganha a outra na V16.
+#[test]
+fn db_at_15_from_either_plan_gets_both_tables() {
+    for missing in ["store_links", "pcgw"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        drop(Db::open(&path).unwrap());
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!("DROP TABLE {missing}; PRAGMA user_version = 15;"))
+            .unwrap();
+        drop(Db::open(&path).unwrap());
+        assert_eq!(version(&path), SCHEMA_VERSION);
+        let n: i64 = Connection::open(&path)
+            .unwrap()
+            .query_row("SELECT count(*) FROM sqlite_master WHERE name = ?1", [missing], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1, "{missing}");
+    }
+}
+
 #[test]
 fn reopening_is_idempotent() {
     let dir = tempfile::tempdir().unwrap();
