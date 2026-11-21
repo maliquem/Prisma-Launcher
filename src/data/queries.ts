@@ -380,6 +380,23 @@ export function useSetSetting() {
 export const useRefreshLibrary = () =>
   useMutation({ mutationFn: () => api.refreshLibrary() });
 
+/** A fila de metadados; só consulta com o popover aberto, e o evento `metadataQueueChanged` a refaz. */
+export const useMetadataQueue = (enabled: boolean) =>
+  useQuery({ queryKey: keys.metadataQueue, queryFn: api.metadataQueue, enabled });
+
+/** Apagar os metadados e rebuscar: os jogos voltam para a fila e o contador da barra recomeça. */
+export const useClearMetadata = () =>
+  useCoreMutation(() => api.clearMetadata(), (qc) => {
+    games(qc);
+    void qc.invalidateQueries({ queryKey: keys.metadataQueue });
+  });
+
+export const useRequeueMissingMetadata = () =>
+  useCoreMutation(() => api.requeueMissingMetadata(), (qc) => {
+    games(qc);
+    void qc.invalidateQueries({ queryKey: keys.metadataQueue });
+  });
+
 /** Chave nova ou removida muda o que os provedores devolvem: a lista de candidatos é refeita. */
 function credentialChanged(qc: QueryClient, key: string) {
   void qc.invalidateQueries({ queryKey: keys.credential(key) });

@@ -1,0 +1,64 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLang } from "../../data/i18n";
+
+vi.mock("../../data/api", () => ({
+  clearMetadata: vi.fn(async () => 3),
+  requeueMissingMetadata: vi.fn(async () => 2),
+}));
+
+import * as api from "../../data/api";
+import { ToastProvider } from "../../ui/Toast";
+import Metadata from "./Metadata";
+
+function renderGroup() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <Metadata />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  setLang("pt-BR");
+  vi.mocked(api.clearMetadata).mockClear();
+  vi.mocked(api.requeueMissingMetadata).mockClear();
+});
+
+describe("Configurações › Metadados", () => {
+  it("Apagar todos pede confirmação e só apaga depois do sim", async () => {
+    renderGroup();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar todos os metadados" }));
+    const dialog = await screen.findByTestId("confirm-dialog");
+    expect(dialog).toHaveTextContent("Jogos, tempo jogado, sessões, notas, edições manuais");
+    expect(api.clearMetadata).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument());
+    expect(api.clearMetadata).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apagar todos os metadados" }));
+    fireEvent.click(within(await screen.findByTestId("confirm-dialog")).getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(api.clearMetadata).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Metadados apagados. 3 jogos voltaram para a fila.")).toBeInTheDocument();
+  });
+
+  it("Buscar de novo os que faltaram roda sem confirmação e diz quantos voltaram", async () => {
+    renderGroup();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar de novo os que faltaram" }));
+    await waitFor(() => expect(api.requeueMissingMetadata).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("2 jogos voltaram para a fila.")).toBeInTheDocument();
+  });
+
+  it("falha ao apagar vira aviso de erro", async () => {
+    vi.mocked(api.clearMetadata).mockRejectedValueOnce({ code: "io", message: "disco cheio", params: {} });
+    renderGroup();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar todos os metadados" }));
+    fireEvent.click(within(await screen.findByTestId("confirm-dialog")).getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(api.clearMetadata).toHaveBeenCalled());
+    expect(await screen.findByText("Erro ao ler ou gravar um arquivo.")).toBeInTheDocument();
+  });
+});

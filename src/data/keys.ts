@@ -1,6 +1,7 @@
 /** Chaves das consultas. Compartilhadas por queries.ts e events.ts. */
 export const keys = {
   games: ["games"] as const,
+  metadataQueue: ["metadataQueue"] as const,
   /** Prefixo de todos os detalhes de jogo. */
   gameAll: ["game"] as const,
   game: (id: number) => ["game", id] as const,

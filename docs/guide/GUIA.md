@@ -99,6 +99,10 @@ A janela de Amigos tem uma faixa fina em cima com os mesmos três botões. Fecha
 
 Na conversa com um amigo, o botão **Mais opções** (os três pontos, no canto de cima) tem **Remover amigo** e **Bloquear**. Na conversa de um grupo, ele tem **Sair do grupo**. Todos pedem confirmação antes. Remover guarda a conversa; para voltar, um dos dois manda um pedido novo. Quem foi bloqueado não consegue mais mandar mensagens nem pedidos de amizade.
 
+### A barra de baixo e a fila de metadados
+
+Na barra de baixo, o contador **Metadados 312/2.299** diz quantos jogos já tiveram os metadados buscados. Clique nele para abrir a fila: **Anteriores** (os últimos 5, com o resultado de cada um: **Baixado**, **Sem dados**, **Confirmar** ou **Erro**), **Agora** (o jogo que está sendo buscado) e **Próximos** (os 5 seguintes, com a conta de quantos ainda esperam). Cada jogo aparece com o nome e uma capa pequena. Com a fila parada, a lista mostra **Nada na fila.** Se a fila não carregar, o painel avisa e oferece **Tentar de novo**. Esc ou um clique fora fecham o painel.
+
 ### Grade e Detalhe
 
 O seletor **Grade**/**Detalhe** na barra de cima alterna entre dois jeitos de ver os jogos. Você também escolhe o modo em Configurações > Biblioteca.
@@ -506,6 +510,13 @@ Aqui você entra na Epic Games e na GOG para o Prisma listar os jogos que você 
 - **Atualizar agora** busca os jogos comprados de novo. O Prisma também atualiza sozinho ao abrir, se passaram 6 horas desde a última vez. O botão fica desligado enquanto nenhuma loja estiver conectada.
 - Se a sessão de uma loja vencer, a linha avisa e você entra de novo.
 - Um jogo comprado que você instalar aparece como instalado na biblioteca na próxima atualização, sem repetir.
+
+#### Metadados
+
+Dois botões para refazer a busca:
+
+- **Buscar de novo os que faltaram** devolve à fila os jogos que ficaram **sem metadados** e roda a busca agora. Os jogos que já têm dados não mudam. O aviso diz quantos voltaram para a fila.
+- **Apagar todos os metadados** pede confirmação, apaga os textos e as artes baixados dos provedores e busca tudo de novo. Ficam seus jogos, o tempo jogado, as sessões, as notas, as edições feitas em **Editar**, a arte que você escolheu e as preferências de fonte. A escolha do jogo certo feita em **ESCOLHER METADADOS** não fica guardada à parte: depois de apagar, esse jogo é buscado de novo e pode pedir a escolha outra vez. A busca usa a internet e pode levar um tempo; acompanhe pelo contador na barra de baixo.
 
 #### Fontes de metadados
 

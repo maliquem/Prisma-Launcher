@@ -9,6 +9,7 @@ import Button from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { AlertIcon } from "../ui/icons";
 import { useLibrary } from "./LibraryContext";
+import MetadataCounter from "./MetadataQueue";
 
 export default function StatusBar() {
   const t = useT();
@@ -59,12 +60,7 @@ export default function StatusBar() {
         </span>
       )}
 
-      <span className="label">
-        {t("status.metadata")}{" "}
-        <b>
-          {formatCount(ready)}/{formatCount(total)}
-        </b>
-      </span>
+      <MetadataCounter ready={ready} total={total} />
 
       {/* Atividade anunciada ao leitor de tela quando muda (guia 1.1.3). */}
       <span role="status" className="status-activity">

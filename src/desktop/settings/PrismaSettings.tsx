@@ -7,6 +7,7 @@ import { useToast } from "../../ui/Toast";
 import Backloggd from "./Backloggd";
 import Hltb from "./Hltb";
 import Keys from "./Keys";
+import Metadata from "./Metadata";
 import Stores from "./Stores";
 import SourceOrder from "./SourceOrder";
 import { Category, Group, Row } from "./layout";
@@ -80,6 +81,7 @@ export function Integrations() {
       <PrismaSettings />
       <Stores />
       <SourceOrder />
+      <Metadata />
       <Hltb />
       <Backloggd />
       <Keys />
