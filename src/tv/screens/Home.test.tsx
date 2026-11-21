@@ -44,6 +44,7 @@ const game = (id: number, name: string, extra: Partial<GameSummary> = {}): GameS
     collections: [],
     coverThumb: null,
     iconThumb: null,
+    bannerThumb: null,
     genres: [],
     platforms: [],
     year: null,
@@ -95,6 +96,20 @@ describe("Início da tela cheia", () => {
     act(() => focus.setFocus(card(1)));
     act(() => void focus.act("details"));
     expect(onOpen).toHaveBeenCalledWith(1);
+  });
+
+  test("cartão largo usa o banner e cai na capa sem ele; o estreito fica na capa", async () => {
+    games = [
+      game(1, "Alpha", { lastPlayed: 100, favorite: true, coverThumb: "c1.jpg", bannerThumb: "b1.jpg" }),
+      game(2, "Beta", { lastPlayed: 50, coverThumb: "c2.jpg" }),
+    ];
+    mount();
+    await waitFor(() => expect(card(1)).toBeTruthy());
+    const src = (sel: string) => document.querySelector<HTMLImageElement>(`${sel} img`)?.getAttribute("src");
+    expect(src('.tv-card.wide[data-g="1"]')).toBe("asset://b1.jpg");
+    expect(src('.tv-card.wide[data-g="2"]')).toBe("asset://c2.jpg");
+    expect(src('.tv-card:not(.wide)[data-g="1"]')).toBe("asset://c1.jpg");
+    expect(document.querySelector(".tv-card.wide .tv-cover")).toHaveClass("banner");
   });
 
   test("biblioteca vazia mostra o texto", async () => {

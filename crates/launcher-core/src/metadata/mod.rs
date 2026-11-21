@@ -101,15 +101,27 @@ pub enum ArtKind {
     Background,
     Logo,
     Icon,
+    /// Banner horizontal (SteamGridDB 460×215), para os cartões largos da tela cheia.
+    Banner,
 }
 
 impl ArtKind {
+    /// Todos os tipos, na ordem em que a fila tenta completar.
+    pub const ALL: [ArtKind; 5] = [
+        ArtKind::Cover,
+        ArtKind::Background,
+        ArtKind::Logo,
+        ArtKind::Icon,
+        ArtKind::Banner,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             ArtKind::Cover => "cover",
             ArtKind::Background => "background",
             ArtKind::Logo => "logo",
             ArtKind::Icon => "icon",
+            ArtKind::Banner => "banner",
         }
     }
 
@@ -119,6 +131,7 @@ impl ArtKind {
             "background" => ArtKind::Background,
             "logo" => ArtKind::Logo,
             "icon" => ArtKind::Icon,
+            "banner" => ArtKind::Banner,
             _ => return None,
         })
     }

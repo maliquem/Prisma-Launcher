@@ -132,7 +132,7 @@ function editOf(general: Partial<GameEdit["general"]> = {}, p: Partial<GameEdit>
 }
 
 function summary(d: GameDetail): GameSummary {
-  return { ...d, coverThumb: null, iconThumb: null, genres: [], platforms: [], year: null, developer: null };
+  return { ...d, coverThumb: null, iconThumb: null, bannerThumb: null, genres: [], platforms: [], year: null, developer: null };
 }
 
 function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => void } = {}) {

@@ -94,7 +94,7 @@ describe("botão Guia", () => {
   const guide = (held: boolean) => act(() => handlers.get("pad-guide")?.({ payload: held }));
   const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
-  test("segurar 1 s abre a tela cheia e 2 s nela volta ao desktop", async () => {
+  test("segurar 1 s abre a tela cheia e o mesmo 1 s nela volta ao desktop", async () => {
     vi.useFakeTimers();
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     try {
@@ -107,9 +107,9 @@ describe("botão Guia", () => {
       expect(sm.mode).toBe("tv");
       guide(false);
       guide(true);
-      await wait(1500);
+      await wait(900);
       expect(sm.mode).toBe("tv");
-      await wait(600);
+      await wait(200);
       expect(sm.mode).toBe("desktop");
     } finally {
       vi.useRealTimers();

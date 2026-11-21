@@ -79,7 +79,8 @@ export function TvCard({
     else return false;
     return true;
   });
-  const cover = assetUrl(game.coverThumb);
+  // Cartão largo: o banner horizontal do jogo (já traz o nome); sem ele, a capa.
+  const cover = assetUrl((wide && game.bannerThumb) || game.coverThumb);
   return (
     <div
       ref={ref}
@@ -89,7 +90,7 @@ export function TvCard({
       data-row={row}
       onClick={() => void launch(game.id)}
     >
-      <div className={`tv-cover${wide ? " wide" : ""}`} data-rt>
+      <div className={`tv-cover${wide ? " wide banner" : ""}`} data-rt>
         {cover ? <img src={cover} alt="" /> : <span className="tv-ct">{game.name}</span>}
       </div>
       <div className="tv-cn">{game.name}</div>

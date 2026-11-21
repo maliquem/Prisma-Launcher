@@ -1,5 +1,6 @@
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { sonyPads, watchSonyPads } from "../../data/sonyPads";
+import { GUIDE_HOLD_MS } from "../../data/screenMode";
 import { notePadActivity } from "../../data/social/api";
 import { padActions, padKind, Repeater, type Action, type PadKind } from "./pad";
 
@@ -23,7 +24,6 @@ const KEYS: Record<string, Action> = {
   "1": "prevGame",
   "3": "nextGame",
 };
-const EXIT_HOLD_MS = 1000;
 const MOVES = new Set<Action>(["up", "down", "left", "right"]);
 /**
  * Controle que o Prisma ou a Steam também mandam como teclado (setas, Enter, Esc): a mesma ação
@@ -98,7 +98,7 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
         escTimer = setTimeout(() => {
           escFired = true;
           cb.current.onExitHold?.();
-        }, EXIT_HOLD_MS);
+        }, GUIDE_HOLD_MS);
         return;
       }
       const a = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];

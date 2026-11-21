@@ -1842,6 +1842,13 @@ fn list_games_carries_thumbs() {
     );
     assert_eq!(of(c).cover_thumb, None);
     assert_eq!(of(c).icon_thumb, None);
+    assert_eq!(of(c).banner_thumb, None);
+    // Banner: miniatura quando há, senão o próprio arquivo; capa e ícone não se misturam.
+    save_art(&f, c, ArtKind::Banner, "steamgriddb", "bc", false);
+    let games = f.core.list_games().unwrap();
+    let c_row = games.iter().find(|g| g.game.id == c).unwrap();
+    assert_eq!(c_row.banner_thumb, Some(PathBuf::from(format!("C:/m/{c}/bc.png"))));
+    assert_eq!((c_row.cover_thumb.as_ref(), c_row.icon_thumb.as_ref()), (None, None));
 
     let v = serde_json::to_value(of(a)).unwrap();
     assert_eq!(v["name"], "Game 1");

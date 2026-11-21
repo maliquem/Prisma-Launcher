@@ -220,6 +220,40 @@ async fn sgdb_fetch_takes_first_url_and_skips_empty_endpoints() {
     );
 }
 
+async fn banner_of(grids: &str) -> Vec<(ArtKind, String)> {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/grids/game/7"))
+        .and(query_param("dimensions", "460x215,920x430"))
+        .respond_with(json(grids.into()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let p = sgdb(&server, creds(&[("steamgriddb.key", "k")]));
+    p.fetch(&cand("steamgriddb", "7")).await.unwrap().art
+}
+
+#[tokio::test]
+async fn sgdb_banner_prefers_460x215_over_920x430() {
+    let art = banner_of(
+        r#"{"success":true,"data":[
+            {"id":1,"url":"https://cdn2.steamgriddb.com/grid/big.png","width":920,"height":430},
+            {"id":2,"url":"https://cdn2.steamgriddb.com/grid/small.png","width":460,"height":215}]}"#,
+    )
+    .await;
+    assert_eq!(art, vec![(ArtKind::Banner, "https://cdn2.steamgriddb.com/grid/small.png".to_string())]);
+}
+
+#[tokio::test]
+async fn sgdb_banner_falls_back_to_920x430() {
+    let art = banner_of(
+        r#"{"success":true,"data":[
+            {"id":1,"url":"https://cdn2.steamgriddb.com/grid/big.png","width":920,"height":430}]}"#,
+    )
+    .await;
+    assert_eq!(art, vec![(ArtKind::Banner, "https://cdn2.steamgriddb.com/grid/big.png".to_string())]);
+}
+
 fn igdb(server: &MockServer, c: Arc<MemoryCredentials>, clock: Arc<FakeClock>) -> Igdb {
     Igdb::new(
         http(),
@@ -580,7 +614,8 @@ fn provider_capabilities() {
             ArtKind::Cover,
             ArtKind::Background,
             ArtKind::Logo,
-            ArtKind::Icon
+            ArtKind::Icon,
+            ArtKind::Banner
         ]
     );
     let i = Igdb::new(

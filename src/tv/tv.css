@@ -504,6 +504,10 @@
 .tv-cover.wide {
   aspect-ratio: 16 / 9;
 }
+/* Banner do SteamGridDB (460×215): o cartão tem a proporção dele, sem cortar. */
+.tv-cover.banner {
+  aspect-ratio: 460 / 215;
+}
 .tv-cover img {
   width: 100%;
   height: 100%;

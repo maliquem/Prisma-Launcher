@@ -204,7 +204,7 @@ What you change here only applies to this game.
 
 ### Media
 
-Change the **Icon**, **Cover**, **Background**, or **Logo** of the game. Each image can come from a **FILE** on your PC, from a **URL**, or from a **SEARCH** in the image sources. **REMOVE** removes the image. Images change right away, without waiting for **Save**.
+Change the **Icon**, **Cover**, **Background**, **Logo**, or **Banner** of the game (the horizontal banner shows on the wide cards in full screen). Each image can come from a **FILE** on your PC, from a **URL**, or from a **SEARCH** in the image sources. **REMOVE** removes the image. Images change right away, without waiting for **Save**.
 
 **OPEN METADATA FOLDER** opens the folder where the launcher keeps the downloaded images.
 
@@ -361,7 +361,7 @@ The launcher has a full-screen mode, made for use with a controller in the livin
 
 ### Screens
 
-- **Home**: shows the **Continue playing** row.
+- **Home**: shows the **Continue playing** row, with each game's horizontal banner (from SteamGridDB, downloaded in the background). Without a banner, the card uses the cover.
 - **Library**: all games, with search, filters, and lists.
 - **Collections**: your collections.
 - **Captures**: the games' captures.
@@ -380,7 +380,7 @@ When you open a game, you see **Play**, **Details**, the **Game options** (with 
 | Menu | Start | M |
 | Previous or next section | LB and RB | Q and E |
 | Enter full screen | Hold Guide (Xbox) or PS for 1 second | — |
-| Leave full screen | Hold Guide or PS for 2 seconds | Hold Esc for 1 second |
+| Leave full screen | Hold Guide or PS for 1 second | Hold Esc for 1 second |
 
 Xbox, PlayStation, and Nintendo controllers are recognized by their brand. Other controllers use the Xbox layout.
 
@@ -603,7 +603,7 @@ The global scripts run on every game, before the game's own script, when the gam
 Your data is kept in three places. To delete everything, close the launcher first. Then delete the folders below, and remove the launcher entries from the Windows Credential Manager.
 
 - **Library**: `%APPDATA%\Prisma Launcher\library.db`. It stores the games, play time, lists, and collections.
-- **Images and media data**: `%LOCALAPPDATA%\Prisma Launcher\media`. This is where the covers, backgrounds, icons, and logos you download are kept.
+- **Images and media data**: `%LOCALAPPDATA%\Prisma Launcher\media`. This is where the covers, backgrounds, icons, logos, and banners you download are kept.
 - **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. These are the launcher's records. If something goes wrong and you need help, they show what happened.
 - **Prisma downloads**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. This is where the Prisma installer downloaded from the welcome screen is kept.
 - **API keys**: in the Windows Credential Manager, one entry per key, all with **Prisma Launcher** in the name.

@@ -25,13 +25,6 @@ const MAX_RETRY_AFTER_SECS: u64 = 30;
 const DEFAULT_EXT: &str = "jpg";
 /// Os provedores cuja arte é um caminho de arquivo local.
 const LOCAL_ART_PROVIDERS: [&str; 2] = ["steam_local", "xbox_local"];
-/// Os tipos de arte que a busca por tipo tenta completar.
-const ALL_ART: [ArtKind; 4] = [
-    ArtKind::Cover,
-    ArtKind::Background,
-    ArtKind::Logo,
-    ArtKind::Icon,
-];
 
 /// O que aconteceu com uma arte em `store_art`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -601,7 +594,7 @@ impl MetadataQueue {
         let mut done = 0;
         for game in &games {
             // O que já entrou nesta passada conta junto com o que já estava no banco.
-            let mut falta: Vec<ArtKind> = ALL_ART
+            let mut falta: Vec<ArtKind> = ArtKind::ALL
                 .into_iter()
                 .filter(|k| !stored.contains(&(game.id, k.as_str().to_string())))
                 .collect();
@@ -1098,6 +1091,40 @@ mod tests {
         assert_eq!(e.queue.backfill_art().await, 0, "o servidor falhou");
         assert!(ArtAttempts::asked(&e.db).unwrap().is_empty());
         assert_eq!(e.queue.backfill_art().await, 1, "na volta, a arte entra");
+    }
+
+    /// Jogo que já tem capa ganha o banner pela fila; a capa guardada não é trocada nem apagada.
+    #[tokio::test]
+    async fn backfill_adds_the_banner_and_keeps_the_other_art() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::path("/banner.jpg"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_bytes(b"banner".to_vec()))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let p = Fake::with_art(
+            "steamgriddb",
+            &[ArtKind::Cover, ArtKind::Banner],
+            vec![Ok(vec![cand("steamgriddb", "1", 1.0)])],
+            vec![Ok(Fetched {
+                art: vec![
+                    (ArtKind::Cover, format!("{}/capa-nova.jpg", server.uri())),
+                    (ArtKind::Banner, format!("{}/banner.jpg", server.uri())),
+                ],
+                ..Default::default()
+            })],
+        );
+        let e = env(vec![p]);
+        let capa = MediaCache::new(e._dir.path().to_path_buf())
+            .store(e.id, ArtKind::Cover, b"capa", "jpg")
+            .unwrap();
+        crate::media::MediaStore::save(&e.db, e.id, ArtKind::Cover, "steamgriddb", &capa).unwrap();
+
+        assert_eq!(e.queue.backfill_art().await, 1, "só o banner entra");
+        let best = |k| crate::media::MediaStore::best(&e.db, e.id, k).unwrap().unwrap().path;
+        assert_eq!(best(ArtKind::Cover), capa.path);
+        assert!(capa.path.is_file());
+        assert!(best(ArtKind::Banner).is_file());
     }
 
     /// A Steam ainda não baixou a arte do jogo: `steam_local` volta a ser perguntado.

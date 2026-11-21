@@ -888,6 +888,7 @@
   "gameEdit.media.icon": "Ícone",
   "gameEdit.media.cover": "Capa",
   "gameEdit.media.background": "Fundo",
+  "gameEdit.media.banner": "Banner",
   "gameEdit.media.none": "Sem imagem",
   "gameEdit.media.expected": "Esperada: {size} px",
   "gameEdit.media.file": "ARQUIVO",

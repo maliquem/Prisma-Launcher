@@ -13,6 +13,7 @@ export const EXPECTED: Record<ArtKind, [number, number]> = {
   cover: [600, 900],
   background: [1920, 620],
   logo: [640, 360],
+  banner: [460, 215],
 };
 
 function ArtCard({ id, kind, media, onError }: { id: number; kind: ArtKind; media: MediaEdit; onError(e: unknown): void }) {
