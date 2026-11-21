@@ -752,6 +752,10 @@
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   column-gap: 22px;
 }
+.ovp-why {
+  grid-column: 1 / -1;
+  padding: 6px 16px 0;
+}
 .ovp-cell {
   position: relative;
 }
@@ -778,6 +782,12 @@
 }
 .ovp-row:hover {
   background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.ov .ovp-info {
+  cursor: default;
+}
+.ovp-info:hover {
+  background: transparent;
 }
 .ovp-row:disabled,
 .ovp-row[data-dim] {

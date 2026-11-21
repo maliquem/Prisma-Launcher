@@ -1,0 +1,59 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { GameOptions, PrismaStatus } from "../data/types";
+
+let status: PrismaStatus;
+let game: Partial<GameOptions>;
+vi.mock("../data/api", () => ({
+  prismaStatus: vi.fn(async () => status),
+  prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: true, exeKnown: true, game })),
+  prismaSet: vi.fn(async () => ({ on: null, level: null })),
+  prismaOpenPage: vi.fn(async () => {}),
+}));
+
+import * as api from "../data/api";
+import { setLang } from "../data/i18n";
+import { PrismaPanel } from "./PrismaPanel";
+
+function mount() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <PrismaPanel gameId={7} />
+    </QueryClientProvider>,
+  );
+}
+
+const card = (title: string) => screen.getByRole("region", { name: title });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setLang("pt-BR");
+  status = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.on_launch", "page.game_profile"] };
+  game = { meter: "off", fpsLimit: "off", autoHdr: null, hdrOnLaunch: false, audioOut: [], audioIn: [] };
+});
+
+describe("PrismaPanel: HDR e shaders", () => {
+  test("HDR vale ao abrir, shaders agora, e Ajustar no Prisma abre o perfil do jogo", async () => {
+    mount();
+    const hdr = await screen.findByRole("region", { name: "HDR e shaders" });
+    const hdrRow = screen.getByRole("switch", { name: /HDR ao abrir o jogo/ });
+    expect(hdr.contains(hdrRow)).toBe(true);
+    expect(hdrRow.textContent).toMatch(/AO ABRIR/);
+    expect(screen.getByText("Shaders: liga e preset").textContent).toMatch(/AGORA/);
+    expect(card("Imagem e controle").textContent).not.toMatch(/HDR/);
+    const adjust = screen.getByRole("button", { name: "Ajustar no Prisma" });
+    await waitFor(() => expect((adjust as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(adjust);
+    expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile");
+  });
+
+  test("Prisma antigo, sem a página do perfil: botão desligado e o motivo à vista", async () => {
+    status = { ...status, caps: ["options"] };
+    mount();
+    const adjust = await screen.findByRole("button", { name: "Ajustar no Prisma" });
+    expect((adjust as HTMLButtonElement).disabled).toBe(true);
+    expect(card("HDR e shaders").textContent).toMatch(/versão nova do Prisma/);
+  });
+});
