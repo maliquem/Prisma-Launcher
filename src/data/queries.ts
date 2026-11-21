@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import * as api from "./api";
-import type { ArtKind, GameEditPatch, MetadataSource, TermField } from "./types";
+import type { ArtKind, GameEditPatch, MetadataSource, SourceId, TermField } from "./types";
 import { keys } from "./keys";
 
 // ---- Consultas ----
@@ -109,6 +109,27 @@ export function useSetting(key: string, fallback: string) {
   });
   return { ...q, value: q.data ?? fallback };
 }
+
+/** Lojas com jogos comprados e a conta de cada uma. */
+export const useStoreStatus = () =>
+  useQuery({ queryKey: keys.storeStatus, queryFn: api.storeStatus, staleTime: Infinity });
+
+/** Entra numa loja pela janela do Prisma; depois a lista de lojas e a de jogos se releem. */
+export function useStoreLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (store: SourceId) => api.storeLogin(store),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.storeStatus }),
+  });
+}
+
+export const useStoreLogout = () =>
+  useCoreMutation((store: SourceId) => api.storeLogout(store), (qc) => void qc.invalidateQueries({ queryKey: keys.storeStatus }));
+
+/** Abre a instalação do jogo no app da loja; a biblioteca se atualiza quando ele aparece instalado. */
+export const useInstallGame = () => useMutation({ mutationFn: (id: number) => api.installGame(id) });
+
+export const useRefreshStores = () => useMutation({ mutationFn: () => api.refreshStores() });
 
 /** Se há credencial guardada para a chave. Nunca lê o valor. */
 export const useHasCredential = (key: string) =>

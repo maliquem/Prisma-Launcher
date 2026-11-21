@@ -5,6 +5,7 @@ import { usePrisma } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import Keys from "./Keys";
+import Stores from "./Stores";
 import { Category, Group, Row } from "./layout";
 
 export default function PrismaSettings() {
@@ -74,6 +75,7 @@ export function Integrations() {
   return (
     <Category id="integrations" title={t("settings.integrations")}>
       <PrismaSettings />
+      <Stores />
       <Keys />
     </Category>
   );

@@ -3,6 +3,7 @@ mod error;
 mod overlay;
 mod social;
 mod state;
+mod store_login;
 mod tray;
 mod window;
 
@@ -287,6 +288,11 @@ pub fn run() {
             commands::get_achievements,
             commands::achievement_highlights,
             commands::refresh_achievements,
+            commands::store_status,
+            commands::store_logout,
+            commands::refresh_stores,
+            commands::install_game,
+            store_login::store_login,
             commands::detect_stores,
             commands::download_prisma,
             commands::get_autostart,

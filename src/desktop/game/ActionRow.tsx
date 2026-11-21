@@ -3,14 +3,16 @@ import { motion } from "motion/react";
 import { openManual, openRecompLauncher } from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { usePlayActions, useSetFavorite } from "../../data/queries";
-import type { ActionRef, GameDetail } from "../../data/types";
+import { useInstallGame, usePlayActions, useSetFavorite } from "../../data/queries";
+import type { ActionRef, GameDetail, SourceId } from "../../data/types";
 import Button from "../../ui/Button";
-import { StarIcon, PlayIcon } from "../../ui/icons";
+import { DownloadIcon, StarIcon, PlayIcon } from "../../ui/icons";
 import Popover from "../../ui/Popover";
 import { useToast } from "../../ui/Toast";
 import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
+
+const STORE_NAME: Partial<Record<SourceId, string>> = { steam: "Steam", epic: "Epic", gog: "GOG" };
 
 /** Botões do hero: Jogar (cheio), Editar e Favorito (contornados). */
 export default function ActionRow({
@@ -38,9 +40,28 @@ export default function ActionRow({
   const menu = actions.length > 1;
   const [open, setOpen] = useState(false);
   const playRef = useRef<HTMLButtonElement>(null);
+  // Comprado e não instalado numa loja: o botão principal abre a instalação no app da loja.
+  const store = !game.installed ? STORE_NAME[game.source] : undefined;
+  const install = useInstallGame();
 
   return (
     <div className="action-row">
+      {store ? (
+        <Button
+          className="play-button"
+          data-testid="install-button"
+          disabled={install.isPending}
+          title={t("page.installIn", { store })}
+          onClick={() =>
+            install.mutate(game.id, {
+              onSuccess: () => toast.show(t("page.installing", { store })),
+              onError: (e) => toast.show(errorText(e), { tone: "error" }),
+            })
+          }
+        >
+          <DownloadIcon /> {t("page.install")}
+        </Button>
+      ) : (
       <span className="chip-anchor">
       <Button
         ref={playRef}
@@ -85,6 +106,7 @@ export default function ActionRow({
         </div>
       </Popover>
       </span>
+      )}
       <Button variant="outline" onClick={() => lib.editGame(game.id)}>
         {t("page.edit")}
       </Button>

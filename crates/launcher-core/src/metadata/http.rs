@@ -105,6 +105,32 @@ impl Http {
         Self::decode(resp).await
     }
 
+    /// POST de formulário (`application/x-www-form-urlencoded`), resposta em JSON.
+    pub async fn post_form<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        fields: &[(&str, &str)],
+    ) -> Result<T, ProviderError> {
+        let req = self
+            .client
+            .post(url)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(form_encode(fields));
+        Self::decode(self.send(req, headers).await?).await
+    }
+
+    /// POST com corpo JSON, resposta em JSON.
+    pub async fn post_json<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &serde_json::Value,
+    ) -> Result<T, ProviderError> {
+        let req = self.client.post(url).json(body);
+        Self::decode(self.send(req, headers).await?).await
+    }
+
     pub async fn get_bytes(&self, url: &str) -> Result<Vec<u8>, ProviderError> {
         let mut resp = self.send(self.client.get(url), &[]).await?;
         let mut data = Vec::new();
@@ -119,5 +145,41 @@ impl Http {
             data.extend_from_slice(&chunk);
         }
         Ok(data)
+    }
+}
+
+/// `k=v&k=v` com os valores em percent-encoding (só `A-Za-z0-9-._~` passam).
+pub fn form_encode(fields: &[(&str, &str)]) -> String {
+    fn enc(s: &str, out: &mut String) {
+        for b in s.bytes() {
+            match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(b as char),
+                _ => out.push_str(&format!("%{b:02X}")),
+            }
+        }
+    }
+    let mut out = String::new();
+    for (i, (k, v)) in fields.iter().enumerate() {
+        if i > 0 {
+            out.push('&');
+        }
+        enc(k, &mut out);
+        out.push('=');
+        enc(v, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
+mod form_tests {
+    use super::form_encode;
+
+    #[test]
+    fn encodes_reserved_characters() {
+        assert_eq!(
+            form_encode(&[("a", "x y"), ("redirect_uri", "https://e.com/p?o=c&x")]),
+            "a=x%20y&redirect_uri=https%3A%2F%2Fe.com%2Fp%3Fo%3Dc%26x"
+        );
+        assert_eq!(form_encode(&[]), "");
     }
 }

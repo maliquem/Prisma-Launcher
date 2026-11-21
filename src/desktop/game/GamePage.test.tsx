@@ -31,6 +31,7 @@ vi.mock("../../data/api", () => ({
   listCollections: vi.fn(async () => []),
   listSmartLists: vi.fn(async () => []),
   prismaStatus: vi.fn(async () => prisma),
+  installGame: vi.fn(async () => {}),
   prismaLearnMore: vi.fn(async () => {}),
   launchGame: vi.fn(() => launchImpl()),
   listPlayActions: vi.fn(async () => playActions),
@@ -720,5 +721,21 @@ describe("GamePage: campos da edição", () => {
     await screen.findByRole("heading", { name: "Hollow Tide" });
     expect(screen.queryByRole("button", { name: "ABRIR LAUNCHER" })).toBeNull();
     expect(screen.queryByRole("button", { name: "MANUAL" })).toBeNull();
+  });
+
+  it("comprado e não instalado: Instalar abre a loja; instalado ou de outra fonte mostra só Jogar", async () => {
+    detail = makeDetail({ source: "epic", installed: false });
+    renderPage();
+    const btn = await screen.findByTestId("install-button");
+    expect(btn).toHaveTextContent("Instalar");
+    expect(screen.queryByTestId("play-button")).toBeNull();
+    fireEvent.click(btn);
+    await waitFor(() => expect(api.installGame).toHaveBeenCalledWith(1));
+    expect(await screen.findByText("Abrindo a Epic…")).toBeInTheDocument();
+    cleanup();
+    detail = makeDetail({ source: "manual", installed: false });
+    renderPage();
+    expect(await screen.findByTestId("play-button")).toBeDisabled();
+    expect(screen.queryByTestId("install-button")).toBeNull();
   });
 });

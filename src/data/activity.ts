@@ -16,6 +16,10 @@ export interface ActivityState {
   achievements: { done: number; total: number } | null;
   /** Jogos em que a última atualização de conquistas falhou. */
   achievementsFailed: number;
+  /** Atualização dos jogos comprados nas lojas em andamento. */
+  storesRefreshing: boolean;
+  /** Falhas da última atualização das lojas (código do erro por loja). */
+  storeFailures: Partial<Record<SourceId, string>>;
   /** Download do Prisma na boas-vindas: bytes recebidos e total (0 = desconhecido). */
   prismaDownload: { got: number; total: number } | null;
 }
@@ -28,6 +32,8 @@ const initial: ActivityState = {
   launchTimedOut: [],
   achievements: null,
   achievementsFailed: 0,
+  storesRefreshing: false,
+  storeFailures: {},
   prismaDownload: null,
 };
 

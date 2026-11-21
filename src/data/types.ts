@@ -301,7 +301,18 @@ export type CoreEvent =
   | { type: "achievementsProgress"; done: number; total: number }
   | { type: "achievementsFinished"; updated: number; failed: number }
   | { type: "capturesUpdated"; gameId: number }
-  | { type: "prismaDownloadProgress"; got: number; total: number };
+  | { type: "prismaDownloadProgress"; got: number; total: number }
+  | { type: "storesStarted" }
+  | { type: "storesFinished"; added: number }
+  | { type: "storeFailed"; store: SourceId; code: string };
+
+/** Estado de uma loja (`store_status`): Steam, Epic e GOG. `login` = entra pela janela do Prisma. */
+export interface StoreStatus {
+  store: SourceId;
+  connected: boolean;
+  account: string | null;
+  login: boolean;
+}
 
 /**
  * Erro dos comandos. Códigos: `db`, `not_found` ({id}), `io`, `launch_failed`,

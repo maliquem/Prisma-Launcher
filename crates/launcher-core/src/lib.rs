@@ -18,6 +18,7 @@ pub mod platform;
 pub mod prisma;
 pub mod prisma_download;
 pub mod sources;
+pub mod stores;
 pub mod sys;
 
 pub use logging::init_logging;
@@ -312,6 +313,9 @@ pub struct Core {
     steam_journal_lock: std::sync::Mutex<()>,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
+    /// Lojas com conta (jogos comprados); `stores_lock` impede duas atualizações ao mesmo tempo.
+    stores: Vec<Arc<dyn stores::Store>>,
+    stores_lock: tokio::sync::Mutex<()>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
     /// miniaturas de captura (`cap-…`).
     media: MediaCache,
@@ -656,20 +660,39 @@ impl Core {
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
         let providers = build_providers(steam_dir.clone(), &registry, &credentials, &clock, &http);
-        let achievement_sources: Vec<Arc<dyn AchievementSource>> =
-            vec![
-                Arc::new(SteamAchievements::new(
-                    steam_dir,
-                    Arc::new(Http::new(Duration::from_millis(250))),
-                    credentials.clone(),
-                    STEAM_API_BASE_URL,
-                )),
-                Arc::new(achievements::retroachievements::RetroAchievements::new(
-                    Arc::new(Http::new(Duration::from_millis(250))),
-                    credentials.clone(),
-                    achievements::retroachievements::RA_API_BASE_URL,
-                )),
-            ];
+        let paced = || Arc::new(Http::new(Duration::from_millis(250)));
+        let epic_store = Arc::new(stores::epic::EpicLibrary::new(
+            paced(),
+            credentials.clone(),
+            clock.clone(),
+            stores::epic::EpicUrls::default(),
+        ));
+        let gog_store = Arc::new(stores::gog::GogLibrary::new(
+            paced(),
+            credentials.clone(),
+            clock.clone(),
+            stores::gog::GogUrls::default(),
+        ));
+        let store_list: Vec<Arc<dyn stores::Store>> = vec![
+            Arc::new(stores::steam::SteamOwned::new(
+                steam_dir.clone(),
+                paced(),
+                credentials.clone(),
+                STEAM_API_BASE_URL,
+            )),
+            epic_store.clone(),
+            gog_store.clone(),
+        ];
+        let achievement_sources: Vec<Arc<dyn AchievementSource>> = vec![
+            Arc::new(SteamAchievements::new(steam_dir, paced(), credentials.clone(), STEAM_API_BASE_URL)),
+            Arc::new(achievements::retroachievements::RetroAchievements::new(
+                paced(),
+                credentials.clone(),
+                achievements::retroachievements::RA_API_BASE_URL,
+            )),
+            Arc::new(stores::epic::EpicAchievements::new(epic_store, db.clone())),
+            Arc::new(stores::gog::GogAchievements::new(gog_store)),
+        ];
         let media = MediaCache::new(paths.media.clone());
         let shared_http = http.clone();
         let queue = MetadataQueue::new(
@@ -742,6 +765,8 @@ impl Core {
             steam_journal_lock: Default::default(),
             prisma,
             achievement_sources,
+            stores: store_list,
+            stores_lock: tokio::sync::Mutex::new(()),
             media,
             thumbnailer,
             videos_dir,

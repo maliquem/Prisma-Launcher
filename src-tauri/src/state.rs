@@ -267,10 +267,38 @@ pub fn spawn_refresh(
         drop(guard);
         emit_core_event(&app, CoreEvent::RefreshFinished);
         if imported {
+            // Jogos comprados nas lojas (de 6 em 6 h) antes das conquistas, para os novos entrarem na busca.
+            let stores = core.clone();
+            if tauri::async_runtime::spawn(async move {
+                if stores.refresh_stores_if_due().await > 0 {
+                    stores.process_metadata().await;
+                }
+            })
+            .await
+            .is_err()
+            {
+                tracing::error!("stores task failed");
+            }
             spawn_all_achievements(core, &achievements_refreshing);
         }
     });
     true
+}
+
+/// Atualiza as lojas em segundo plano (botão e fim do login): metadados dos jogos novos e, se entrou jogo
+/// ou a conta acabou de entrar (`after_login`), as conquistas, para aparecerem já agora e não só na
+/// próxima abertura do app.
+pub fn spawn_stores_refresh(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>, after_login: bool) {
+    let achievements_refreshing = achievements_refreshing.clone();
+    tauri::async_runtime::spawn(async move {
+        let added = core.refresh_stores().await;
+        if added > 0 {
+            core.process_metadata().await;
+        }
+        if added > 0 || after_login {
+            spawn_all_achievements(core, &achievements_refreshing);
+        }
+    });
 }
 
 /// Busca as conquistas de todos os jogos numa tarefa própria. Duas buscas completas nunca se

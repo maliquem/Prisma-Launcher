@@ -14,7 +14,7 @@ pub use edit::{
     Action, ActionKind, Actions, Companion, CompanionRun, CompanionRuns, Companions, Link, Links, Script,
     Scripts, Stage, TermField, Terms, Tracking,
 };
-pub use games::{Flag, Game, Games, MetadataState, ReconcileReport};
+pub use games::{Flag, Game, Games, MetadataState, ReconcileReport, StoreLinks};
 pub use migrations::SCHEMA_VERSION;
 pub use organize::{Collection, Organize};
 pub use sessions::{SessionInfo, Sessions};
