@@ -38,6 +38,13 @@ export const MeterIcon = () => (
     <path d="M8 12l3-4" />
   </Svg>
 );
+/** Tela com metade acesa: HDR. */
+export const HdrIcon = () => (
+  <Svg>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" />
+    <path d="M8 3h4.5A1.5 1.5 0 0114 4.5v7a1.5 1.5 0 01-1.5 1.5H8z" fill="currentColor" />
+  </Svg>
+);
 export const ShareIcon = () => (
   <Svg>
     <circle cx="4" cy="8" r="1.6" />

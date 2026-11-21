@@ -7,7 +7,7 @@ import { keys } from "../../data/keys";
 import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
 import { fpsParse, fpsValue } from "../../data/format";
 import type { GameOption, GameOptions as Opts, PrismaOptions } from "../../data/types";
-import { enableGameOptions } from "../../desktop/game/PrismaBar";
+import { enableGameOptions, useHdrInfo } from "../../desktop/game/PrismaBar";
 import { useToast } from "../../ui/Toast";
 import { OptionRow } from "../ui/OptionRow";
 import { ActionRow } from "./Settings";
@@ -30,6 +30,16 @@ const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "full
   audioOut: [],
   audioOutId: "",
 };
+
+/** Linha só de leitura: o que o launcher sabe mas não muda daqui. O foco passa direto. */
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="tv-info">
+      {label}
+      <b>{value}</b>
+    </div>
+  );
+}
 
 /**
  * Jogo cujo exe o launcher não conhece (aberto pela Steam e nunca visto rodando): as opções ficam
@@ -119,6 +129,7 @@ export function GameOptions({ gameId }: { gameId: number }) {
   const g = opts?.game ?? null;
   const v = g ?? EMPTY;
   const off = !g;
+  const hdr = useHdrInfo(gameId, g);
 
   /** Liga ou desliga o overlay; o aviso de janela aparece uma vez por jogo. */
   async function setOverlay(on: boolean) {
@@ -205,28 +216,6 @@ export function GameOptions({ gameId }: { gameId: number }) {
         onChange={(x) => void set({ fps_limit: fpsParse(x) }, { fpsLimit: fpsParse(x) })}
       />
       <OptionRow
-        kind="cycle"
-        label={t("prisma.autoHdr")}
-        disabled={off}
-        value={hdrValue(v.autoHdr)}
-        options={[
-          { value: "win", label: t("prisma.autoHdrWindows") },
-          { value: "on", label: t("prisma.on") },
-          { value: "off", label: t("prisma.off") },
-        ]}
-        onChange={(x) => {
-          const h = x === "win" ? null : x === "on";
-          void set({ auto_hdr: h }, { autoHdr: h });
-        }}
-      />
-      <OptionRow
-        kind="toggle"
-        label={t("prisma.hdrOnLaunch")}
-        disabled={off}
-        value={v.hdrOnLaunch}
-        onChange={(x) => void set({ hdr_on_launch: x }, { hdrOnLaunch: x })}
-      />
-      <OptionRow
         kind="toggle"
         label={t("tv.opt.fullscreenizer")}
         hint={t("tv.opt.fullscreenizerHint")}
@@ -263,6 +252,46 @@ export function GameOptions({ gameId }: { gameId: number }) {
           onChange={(x) => void set({ audio_out: x }, { audioOutId: x })}
         />
       )}
+      <div className="tv-opts-head">
+        <span className="tv-lbl">{t("prisma.hdr.title")}</span>
+        {hdr.adjusted && <span className="tv-tag">{t("prisma.hdr.adjusted")}</span>}
+      </div>
+      <OptionRow
+        kind="toggle"
+        label={t("prisma.hdrOnLaunch")}
+        disabled={off}
+        value={v.hdrOnLaunch}
+        onChange={(x) => void set({ hdr_on_launch: x }, { hdrOnLaunch: x })}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("prisma.autoHdr")}
+        disabled={off}
+        value={hdrValue(v.autoHdr)}
+        options={[
+          { value: "win", label: t("prisma.autoHdrWindows") },
+          { value: "on", label: t("prisma.on") },
+          { value: "off", label: t("prisma.off") },
+        ]}
+        onChange={(x) => {
+          const h = x === "win" ? null : x === "on";
+          void set({ auto_hdr: h }, { autoHdr: h });
+        }}
+      />
+      <InfoRow label={t("prisma.hdr.mode")} value={t(hdr.mode)} />
+      <InfoRow label={t("prisma.hdr.native")} value={t(hdr.wiki)} />
+      <div className="tv-opts-head">
+        <span className="tv-lbl">{t("prisma.shaders.title")}</span>
+      </div>
+      <InfoRow label={t("prisma.shaders.state")} value={t("prisma.inPrisma")} />
+      <ActionRow
+        label={t("prisma.hdr.adjust")}
+        hint={t(hdr.canProfile ? "prisma.hdr.why" : connected ? "prisma.needsUpdate" : "tv.options.needsPrisma")}
+        disabled={!hdr.canProfile}
+        onPress={() =>
+          void api.prismaOpenPage("game_profile").catch((e) => toast.show(errorText(e), { tone: "error" }))
+        }
+      />
     </div>
   );
 }

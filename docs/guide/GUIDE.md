@@ -172,8 +172,7 @@ For PC games (Steam, GOG, Epic, Xbox, and the ones you added), the **IMPROVEMENT
 - At the top, a strip of facts: the **DirectX** version (or Vulkan and OpenGL) and whether the game supports **Windowed**, **Borderless**, **Ultrawide**, **HDR**, **Free FPS**, and **Controller**. Whatever the wiki does not say is left out.
 - Below, the groups **Essential improvements**, **Issues fixed**, **Known issues**, and **Video, input and audio tweaks**. Click a group to open its list and an item to read it in your browser. The launcher shows titles only; the text stays on the wiki.
 - **Open on PCGamingWiki** opens the game's page. If the game has no page, the button becomes **Search PCGamingWiki**.
-- **PRISMA HDR**: says whether the wiki lists HDR for the game and opens Prisma's HDR page. When the launcher opens the game with the Prisma HDR turned on, Prisma opens the game so the HDR gets in on time; the launcher still counts the session, the play time, and the overlay as usual. The section shows **Opened by Prisma with the Prisma HDR.**
-- **PRISMA SHADERS**: opens Prisma. Picking shaders for each game comes in a future Prisma version.
+- Prisma's HDR and shaders live in the Prisma options, under **HDR & SHADERS** in the bar (see below).
 - The data is kept for a few days and asked for again on its own. If the wiki blocks the request (it uses a protection against programs), the section says so and lets you open the page in your browser; **Try again** asks once more. If the wiki says the game only runs on DirectX 9, the overlay warning for that game shows up without you having to open it first.
 
 Data from PCGamingWiki, CC BY-NC-SA 3.0 license.
@@ -334,7 +333,7 @@ The **Capabilities** list shows what Prisma reported it can do.
 On a game's page, the **PRISMA** bar has these items:
 
 - **METER**: shows performance over the game. You can choose the **Compact** or **Full** mode, open the meter along with the game, and set the FPS limit to **Automatic**, **Manual**, or **Off**.
-- **HDR when the game opens** and **Auto HDR**, with **On**, **Off**, or **Windows decides**.
+- **HDR & SHADERS**: the **HDR** section has **HDR when the game opens** and **Auto HDR** (**On**, **Off**, or **Windows decides**), the **Mode**, and the **Game's own HDR**, per PCGamingWiki. The **adjusted** tag shows when the game differs from the default. **Mode** shows **Prisma HDR** when Prisma opened the game with its HDR; Prisma then opens the game so the HDR gets in on time, and the launcher still counts the session, the play time, and the overlay as usual. The **Shaders** section and the HDR mode can only be changed in Prisma for now: **Adjust in Prisma** opens the game's profile there. HDR applies the next time the game opens; shaders change while the game is running.
 - **CONTROLLER**: choose the controller profile for this game, or create a **New profile**.
 - **SOUND**: the game's **Volume**, and the audio **Input** and **Output**. **Windows default** uses the device Windows chose. **Fixed game volume** keeps the volume at the level you set.
 - **SHARE**: choose **Whole screen** or **Game only**, and create an invite with **Create invite**. The invite has a **Code** and a **Link**, which you copy with **COPY**. The invite can take up to 30 seconds to be ready.
@@ -363,7 +362,7 @@ The launcher has a full-screen mode, made for use with a controller in the livin
 - **Collections**: your collections.
 - **Captures**: the games' captures.
 
-When you open a game, you see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open.
+When you open a game, you see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open. At the end are the **HDR** and **Shaders** sections, the same as in the Prisma bar in the window, with **Adjust in Prisma**.
 
 ### Controls
 
@@ -419,7 +418,7 @@ Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; th
 
 - **Home**: start a recording, save a replay, create a screen-share invite, turn the meter on or off, the FPS limit, game volume and output device. On the side: session time, achievements and friends online. Recording, replay, invite, meter, FPS and sound need Prisma.
 - **Social**: friends and chats.
-- **Prisma**: Prisma's options for the game in four cards: **Performance** (meter, FPS limit, max FPS and power), **Sound**, **Display and controller** (HDR, Auto HDR, Fullscreenizer, Optimize and controller profile) and **Replay**. The **NOW** tag marks what applies while the game is running; **ON LAUNCH**, what applies the next time the game starts. Max FPS changes with D-pad left and right and is only on when the limit is **Manual**. Hidden when Prisma is closed.
+- **Prisma**: Prisma's options for the game in five cards: **Performance** (meter, FPS limit, max FPS and power), **Sound**, **Display and controller** (Fullscreenizer, Optimize and controller profile), **HDR & shaders** (HDR when the game opens, Auto HDR, Mode, Game's own HDR, shaders and **Adjust in Prisma**, which opens the game's profile in Prisma without closing the game) and **Replay**. The **NOW** tag marks what applies while the game is running; **ON LAUNCH**, what applies the next time the game starts. Max FPS changes with D-pad left and right and is only on when the limit is **Manual**. Hidden when Prisma is closed.
 - **Achievements** and **Captures**: the game's.
 - **Browser**: the favorites (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat and Speedrun.com) open the site's search for the game's name. You can also type an address. Pages open as they do on a computer. On a controller, the left stick moves the cursor, A clicks, the right stick scrolls, B goes back a page, and LB and RB switch tabs. The page has no access to the launcher and closes with the overlay.
 

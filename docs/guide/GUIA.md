@@ -172,8 +172,7 @@ Em jogos de PC (Steam, GOG, Epic, Xbox e os que você adicionou), a seção **ME
 - No alto, uma faixa de dados: a versão do **DirectX** (ou Vulkan e OpenGL) e se o jogo aceita **Janela**, **Sem bordas**, **Ultrawide**, **HDR**, **FPS livre** e **Controle**. O que o wiki não informa não aparece.
 - Abaixo, os grupos **Melhorias essenciais**, **Problemas corrigidos**, **Problemas conhecidos** e **Ajustes de vídeo, controle e som**. Clique num grupo para abrir a lista e num item para ler no navegador. O launcher mostra só os títulos; o texto fica no wiki.
 - **Abrir no PCGamingWiki** abre a página do jogo. Se o jogo não tem página, o botão vira **Buscar no PCGamingWiki**.
-- **HDR DO PRISMA**: diz se o wiki informa HDR no jogo e abre a página de HDR do Prisma. Quando o jogo é aberto pelo launcher com o HDR do Prisma ligado, o Prisma abre o jogo para o HDR entrar a tempo; o launcher segue contando a sessão, o tempo jogado e o overlay como sempre. A seção avisa **Aberto pelo Prisma com o HDR do Prisma.**
-- **SHADERS DO PRISMA**: abre o Prisma. Escolher os shaders de cada jogo chega numa versão futura do Prisma.
+- O HDR e os shaders do Prisma ficam nas opções do Prisma, no item **HDR E SHADERS** da barra (veja abaixo).
 - Os dados ficam guardados por alguns dias e são pedidos de novo sozinhos. Se o wiki barrar o pedido (ele usa uma proteção contra programas), a seção avisa e deixa abrir a página no navegador; **Tentar de novo** pede outra vez. Se o wiki diz que o jogo só roda em DirectX 9, o aviso do overlay para esse jogo aparece sem você precisar abri-lo antes.
 
 Dados do PCGamingWiki, licença CC BY-NC-SA 3.0.
@@ -334,7 +333,7 @@ A lista **Recursos** mostra o que o Prisma informou que consegue fazer.
 Na página de um jogo, a barra do Prisma tem estes itens:
 
 - **MEDIDOR**: mostra o desempenho por cima do jogo. Dá para escolher o modo **Compacto** ou **Completo**, abrir o medidor junto com o jogo, e definir o limite de FPS como **Automático**, **Manual** ou **Desligado**.
-- **HDR ao abrir o jogo** e **Auto HDR**, com **Ligado**, **Desligado** ou **Windows decide**.
+- **HDR E SHADERS**: a seção **HDR** tem **HDR ao abrir o jogo** e **Auto HDR** (**Ligado**, **Desligado** ou **Windows decide**), o **Modo** e o **HDR próprio do jogo**, segundo o PCGamingWiki. A etiqueta **ajustado** aparece quando o jogo foge do padrão. O **Modo** mostra **HDR do Prisma** quando o Prisma abriu o jogo com o HDR dele; aí o Prisma abre o jogo para o HDR entrar a tempo, e o launcher segue contando a sessão, o tempo jogado e o overlay como sempre. A seção **Shaders** e o modo de HDR ainda só mudam no Prisma: **Ajustar no Prisma** abre o perfil do jogo lá. O HDR vale quando o jogo abrir de novo; os shaders mudam com o jogo aberto.
 - **CONTROLE**: escolha o perfil do controle para este jogo, ou crie um **Novo perfil**.
 - **SOM**: o **Volume** do jogo e a **Entrada** e **Saída** de áudio. **Padrão do Windows** usa o dispositivo que o Windows escolheu. **Volume fixo do jogo** mantém o volume no nível que você definir.
 - **COMPARTILHAR**: escolha **Tela inteira** ou **Só o jogo** e gere um convite com **Gerar convite**. O convite traz um **Código** e um **Link**, que você copia com **COPIAR**. O convite pode levar até 30 segundos para ficar pronto.
@@ -363,7 +362,7 @@ O launcher tem um modo de tela cheia, pensado para usar com controle, na sala ou
 - **Coleções**: as suas coleções.
 - **Capturas**: as capturas do jogo.
 
-Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto.
+Ao abrir um jogo, você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto. No fim delas ficam as seções **HDR** e **Shaders**, as mesmas da barra do Prisma na janela, com **Ajustar no Prisma**.
 
 ### Controles
 
@@ -419,7 +418,7 @@ As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de ab
 
 - **Principal**: iniciar uma gravação, salvar um replay, criar um convite para compartilhar a tela, ligar ou desligar o medidor, o limite de FPS, o volume do jogo e o dispositivo de saída. Ao lado ficam o tempo da sessão, as conquistas e os amigos online. Gravar, replay, convite, medidor, FPS e som precisam do Prisma.
 - **Social**: os amigos e as conversas.
-- **Prisma**: as opções do Prisma para o jogo em quatro cartões: **Desempenho** (medidor, limite de FPS, FPS máximo e energia), **Som**, **Imagem e controle** (HDR, Auto HDR, Fullscreenizer, Otimizar e perfil do controle) e **Replay**. A etiqueta **AGORA** marca o que vale com o jogo aberto; **AO ABRIR**, o que vale na próxima vez que o jogo abrir. O FPS máximo muda com o direcional para os lados e só fica ligado com o limite em **Manual**. Some quando o Prisma está fechado.
+- **Prisma**: as opções do Prisma para o jogo em cinco cartões: **Desempenho** (medidor, limite de FPS, FPS máximo e energia), **Som**, **Imagem e controle** (Fullscreenizer, Otimizar e perfil do controle), **HDR e shaders** (HDR ao abrir o jogo, Auto HDR, Modo, HDR próprio do jogo, shaders e **Ajustar no Prisma**, que abre o perfil do jogo no Prisma sem fechar o jogo) e **Replay**. A etiqueta **AGORA** marca o que vale com o jogo aberto; **AO ABRIR**, o que vale na próxima vez que o jogo abrir. O FPS máximo muda com o direcional para os lados e só fica ligado com o limite em **Manual**. Some quando o Prisma está fechado.
 - **Conquistas** e **Capturas**: as do jogo.
 - **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. As páginas abrem como no computador. No controle, o analógico esquerdo move o cursor, A clica, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
 

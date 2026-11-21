@@ -1,7 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameDetail, GameEdit, GameSummary, GameOptions, PrismaInvite, PrismaOptions, PrismaStatus } from "../../data/types";
+import type {
+  GameDetail,
+  GameEdit,
+  GameSummary,
+  GameOptions,
+  PcgwView,
+  PrismaInvite,
+  PrismaOptions,
+  PrismaStatus,
+} from "../../data/types";
 import { resetActivity, updateActivity } from "../../data/activity";
 import { setLang } from "../../data/i18n";
 import { resetLaunches } from "../grid/useLaunch";
@@ -12,6 +21,7 @@ let editData: GameEdit;
 let prisma: PrismaStatus;
 let options: PrismaOptions;
 let candidates: string[] = [];
+let pcgw: PcgwView;
 let launchImpl: () => Promise<void>;
 let playActions: { action: string; name: string; isDefault: boolean }[] = [];
 let inviteImpl: () => Promise<PrismaInvite>;
@@ -42,7 +52,7 @@ vi.mock("../../data/api", () => ({
   openRecompLauncher: vi.fn(async () => {}),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
   getCaptures: vi.fn(async () => []),
-  getGamePcgw: vi.fn(async () => ({ eligible: false, state: null, url: "", data: null, fetchedAt: null })),
+  getGamePcgw: vi.fn(async () => pcgw),
   refreshGamePcgw: vi.fn(async () => false),
   prepareCaptures: vi.fn(async () => {}),
   getSetting: vi.fn(async (key: string) => store.get(key) ?? null),
@@ -148,6 +158,7 @@ beforeEach(() => {
   editData = editOf();
   prisma = { installed: true, connected: true, appVersion: "0.16", caps: [] };
   options = { power: null, pad: null, gameRunning: false, exeKnown: true, game: null };
+  pcgw = { eligible: false, state: null, url: "", data: null, fetchedAt: null };
   launchImpl = async () => {};
   inviteImpl = async () => ({ code: "ABC-123", link: "https://prisma.example/i/abc" });
 });
@@ -352,7 +363,7 @@ describe("GamePage: barra do Prisma", () => {
     expect(screen.queryByTestId("prisma-bar")).toBeNull();
   });
 
-  it("sete itens na ordem; o menu abre logo abaixo, sem diálogo", async () => {
+  it("oito itens na ordem; o menu abre logo abaixo, sem diálogo", async () => {
     prisma = {
       installed: true,
       connected: true,
@@ -370,7 +381,7 @@ describe("GamePage: barra do Prisma", () => {
       .getAllByRole("button")
       .concat(within(bar).getAllByRole("switch"))
       .map((b) => b.textContent);
-    expect(names).toEqual(["MEDIDOR", "CONTROLE", "SOM", "COMPARTILHAR", "REPLAY", "FULLSCREENIZER", "OTIMIZAR"]);
+    expect(names).toEqual(["MEDIDOR", "HDR E SHADERS", "CONTROLE", "SOM", "COMPARTILHAR", "REPLAY", "FULLSCREENIZER", "OTIMIZAR"]);
     // Fullscreenizer sem a capacidade fica desligado; Otimizar vale para este jogo.
     expect(within(bar).getByRole("switch", { name: "FULLSCREENIZER" })).toBeDisabled();
     // As opções do jogo chegam depois da barra.
@@ -389,13 +400,41 @@ describe("GamePage: barra do Prisma", () => {
     await within(menu).findByRole("option", { name: "Equilibrado" });
     fireEvent.change(within(menu).getByRole("combobox", { name: "Energia" }), { target: { value: "a" } });
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "power_plan", value: "a" });
-    // O que este Prisma não anuncia fica desligado.
-    expect(within(menu).getByRole("switch", { name: "HDR ao abrir o jogo" })).toBeDisabled();
 
     fireEvent.click(within(bar).getByRole("button", { name: /REPLAY/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "MEDIDOR" })).toBeNull());
     fireEvent.click(await screen.findByRole("button", { name: "Salvar replay" }));
     await waitFor(() => expect(api.prismaSaveReplay).toHaveBeenCalled());
+  });
+
+  it("HDR E SHADERS: o que funciona grava, o resto leva ao perfil do jogo no Prisma", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.11.2", caps: ["options", "hdr.auto", "page.game_profile"] };
+    options = { ...options, game: gameOptions({ autoHdr: true }) };
+    pcgw = { ...pcgw, state: "ok", data: { hdr: "true" } as PcgwView["data"] };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
+    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    // Auto HDR ligado foge do padrão (o Windows decide): a seção leva a etiqueta.
+    expect(await within(menu).findByText("ajustado")).toBeInTheDocument();
+    expect(await within(menu).findByText("Tem, pelo PCGamingWiki")).toBeInTheDocument();
+    // O que este Prisma não anuncia fica desligado.
+    expect(within(menu).getByRole("switch", { name: "HDR ao abrir o jogo" })).toBeDisabled();
+    fireEvent.click(within(menu).getByRole("radio", { name: "Windows decide" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { auto_hdr: null } });
+    fireEvent.click(within(menu).getByRole("button", { name: "Ajustar no Prisma" }));
+    await waitFor(() => expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile"));
+  });
+
+  it("HDR E SHADERS: sem a página do perfil no Prisma, o botão fica desligado com o motivo", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options"] };
+    options = { ...options, game: gameOptions() };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
+    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    expect(within(menu).getByRole("button", { name: "Ajustar no Prisma" })).toBeDisabled();
+    expect(within(menu).getByText("Chega numa versão nova do Prisma.")).toBeInTheDocument();
+    expect(within(menu).queryByText("ajustado")).toBeNull();
+    expect(within(menu).getByText("Sem dado no PCGamingWiki")).toBeInTheDocument();
   });
 
   it("sem o exe do jogo, as opções dele ficam desligadas com o motivo", async () => {
@@ -565,6 +604,16 @@ describe("GamePage: hero", () => {
     fireEvent.error(logo);
     expect(title.querySelector("img")).toBeNull();
     expect(within(title).getByText("Hollow Tide")).not.toHaveClass("sr-only");
+  });
+
+  it("logo que carregou fica à vista e o nome vai só para o leitor de tela", async () => {
+    detail = makeDetail({ art: { logo: { path: "C:/m/logo.png", thumbPath: null } } });
+    renderPage();
+    const title = await screen.findByRole("heading", { name: "Hollow Tide" });
+    const logo = title.querySelector("img.hero-logo") as HTMLImageElement;
+    fireEvent.load(logo);
+    expect(title.querySelector("img.hero-logo")).toBe(logo);
+    expect(within(title).getByText("Hollow Tide")).toHaveClass("sr-only");
   });
 
   it("a linha de meta junta ano, estúdio, gêneros e fonte", async () => {

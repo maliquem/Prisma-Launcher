@@ -6,7 +6,7 @@ import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { usePrisma, usePrismaOptions } from "../data/queries";
 import type { GameOption, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
-import { EnableGame, REPLAY_SECS, RESOLUTIONS } from "../desktop/game/PrismaBar";
+import { EnableGame, REPLAY_SECS, RESOLUTIONS, useHdrInfo } from "../desktop/game/PrismaBar";
 import Button from "../ui/Button";
 import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
@@ -53,6 +53,19 @@ function SwitchRow({
       </span>
       <span className="ovp-sw" aria-hidden />
     </Button>
+  );
+}
+
+/** Linha só de leitura: o que o launcher sabe mas não muda daqui. O foco passa direto. */
+function InfoRow({ label, tag, value }: { label: string; tag?: ReactNode; value: string }) {
+  return (
+    <div className="ovp-row ovp-info">
+      <span className="ovp-t">
+        {label}
+        {tag}
+      </span>
+      <span className="ovp-num">{value}</span>
+    </div>
   );
 }
 
@@ -140,6 +153,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
   const connected = !!prisma?.connected;
   const opts = usePrismaOptions(gameId, connected, true).data;
   const g = opts?.game ?? null;
+  const hdr = useHdrInfo(gameId, g);
   const [volume, setVolume] = useState<number | null>(null);
 
   useEffect(() => {
@@ -276,25 +290,6 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
 
       <Card n="03" title={t("overlay.secImage")}>
         <SwitchRow
-          label={t("prisma.hdrOnLaunch")}
-          tag={launch}
-          on={!!g?.hdrOnLaunch}
-          disabled={off || !has("hdr.on_launch")}
-          onChange={(on) => void game({ hdr_on_launch: on })}
-        />
-        <PadSelect
-          label={t("prisma.autoHdr")}
-          tag={launch}
-          value={autoHdr}
-          disabled={off || !has("hdr.auto")}
-          options={[
-            { value: "on", label: t("prisma.on") },
-            { value: "off", label: t("prisma.off") },
-            { value: "windows", label: t("prisma.autoHdrWindows") },
-          ]}
-          onChange={(v) => void game({ auto_hdr: v === "windows" ? null : v === "on" })}
-        />
-        <SwitchRow
           label="Fullscreenizer"
           tag={live}
           on={!!g?.fullscreenizer}
@@ -320,7 +315,42 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
         />
       </Card>
 
-      <Card n="04" title={t("overlay.secReplay")} wide>
+      {/* O HDR só entra quando o jogo abre de novo; os shaders mudam com ele aberto. */}
+      <Card n="04" title={t("overlay.secHdr")} wide>
+        <SwitchRow
+          label={t("prisma.hdrOnLaunch")}
+          tag={launch}
+          on={!!g?.hdrOnLaunch}
+          disabled={off || !has("hdr.on_launch")}
+          onChange={(on) => void game({ hdr_on_launch: on })}
+        />
+        <PadSelect
+          label={t("prisma.autoHdr")}
+          tag={launch}
+          value={autoHdr}
+          disabled={off || !has("hdr.auto")}
+          options={[
+            { value: "on", label: t("prisma.on") },
+            { value: "off", label: t("prisma.off") },
+            { value: "windows", label: t("prisma.autoHdrWindows") },
+          ]}
+          onChange={(v) => void game({ auto_hdr: v === "windows" ? null : v === "on" })}
+        />
+        <InfoRow label={t("prisma.hdr.mode")} tag={launch} value={t(hdr.mode)} />
+        <InfoRow label={t("prisma.hdr.native")} value={t(hdr.wiki)} />
+        <InfoRow label={t("overlay.shaders")} tag={live} value={t("prisma.inPrisma")} />
+        <Button
+          className="ovp-row"
+          disabled={!hdr.canProfile}
+          onClick={() => void api.prismaOpenPage("game_profile").catch((e) => toast.show(errorText(e), { tone: "error" }))}
+        >
+          <span className="ovp-t">{t("prisma.hdr.adjust")}</span>
+          <ChevronRightIcon />
+        </Button>
+        <p className="ovp-legend ovp-why">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>
+      </Card>
+
+      <Card n="05" title={t("overlay.secReplay")} wide>
         <SwitchRow
           label={t("prisma.replayOn")}
           on={!!replay?.on}

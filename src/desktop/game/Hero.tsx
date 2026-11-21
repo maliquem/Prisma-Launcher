@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime, formatRelativeDay } from "../../data/format";
@@ -13,11 +13,13 @@ import { ArrowLeftIcon } from "../../ui/icons";
 
 const artSrc = (a: ArtFile | undefined) => assetUrl(a?.path ?? a?.thumbPath);
 
-/** Imagem que esquece a falha quando a origem muda. */
+/**
+ * Imagem que esquece a falha quando a origem muda. A falha fica presa ao endereço: zerar num efeito
+ * apagava um erro que chegasse antes dele (logo recortado bloqueado) e deixava o título vazio.
+ */
 function useBroken(src: string | undefined) {
-  const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [src]);
-  return [broken, () => setBroken(true)] as const;
+  const [brokenSrc, setBrokenSrc] = useState<string>();
+  return [!!src && brokenSrc === src, () => setBrokenSrc(src)] as const;
 }
 
 /**

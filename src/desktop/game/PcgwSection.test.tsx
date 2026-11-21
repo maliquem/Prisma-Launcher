@@ -1,20 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PcgwData, PcgwView, PrismaStatus } from "../../data/types";
+import type { PcgwData, PcgwView } from "../../data/types";
 import { setLang } from "../../data/i18n";
 
 let view: PcgwView;
-let prisma: PrismaStatus;
-let overrides: Record<string, string>;
 
 vi.mock("../../data/api", () => ({
   getGamePcgw: vi.fn(async () => view),
   refreshGamePcgw: vi.fn(async () => true),
   openExternal: vi.fn(async () => {}),
-  prismaOpenPage: vi.fn(async () => {}),
-  prismaStatus: vi.fn(async () => prisma),
-  getGame: vi.fn(async () => ({ id: 1, overrides, palette: null })),
 }));
 
 import * as api from "../../data/api";
@@ -57,8 +52,6 @@ beforeEach(() => {
   setLang("pt-BR");
   vi.clearAllMocks();
   view = { eligible: true, state: "ok", url: PAGE, data: data(), fetchedAt: 1_700_000_000 };
-  prisma = { installed: true, connected: true, appVersion: "1.11.2", caps: ["page.hdr", "page.game_profile"] };
-  overrides = {};
 });
 
 describe("PcgwSection", () => {
@@ -110,38 +103,5 @@ describe("PcgwSection", () => {
     renderSection();
     expect(await screen.findByText("DirectX 9")).toBeTruthy();
     expect(screen.getByText(/Não atualizou agora/)).toBeTruthy();
-  });
-
-  it("HDR do Prisma: sugere quando o wiki diz que não há HDR e abre a página do Prisma", async () => {
-    renderSection();
-    expect(await screen.findByText(/O HDR do Prisma pode dar/)).toBeTruthy();
-    const btn = screen.getByText("Abrir o HDR do Prisma") as HTMLButtonElement;
-    await waitFor(() => expect(btn.disabled).toBe(false));
-    fireEvent.click(btn);
-    expect(api.prismaOpenPage).toHaveBeenCalledWith("hdr");
-  });
-
-  it("HDR do Prisma: diz quando o jogo foi aberto pelo Prisma", async () => {
-    overrides = { "hdr.prisma": "1" };
-    renderSection();
-    expect(await screen.findByText("Aberto pelo Prisma com o HDR do Prisma.")).toBeTruthy();
-  });
-
-  it("sem o Prisma conectado os botões ficam desligados, com o motivo", async () => {
-    prisma = { installed: false, connected: false, appVersion: null, caps: [] };
-    renderSection();
-    const hdr = (await screen.findByText("Abrir o HDR do Prisma")) as HTMLButtonElement;
-    expect(hdr.disabled).toBe(true);
-    expect((screen.getByText("Abrir o Prisma") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getAllByText("Precisa do Prisma atualizado e aberto.")).toHaveLength(2);
-  });
-
-  it("Shaders: abre o perfil do jogo no Prisma e diz que a escolha chega depois", async () => {
-    renderSection();
-    expect(await screen.findByText(/chega numa versão futura do Prisma/)).toBeTruthy();
-    const btn = screen.getByText("Abrir o Prisma") as HTMLButtonElement;
-    await waitFor(() => expect(btn.disabled).toBe(false));
-    fireEvent.click(btn);
-    expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile");
   });
 });

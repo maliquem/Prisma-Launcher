@@ -10,6 +10,7 @@ vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => status),
   prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: false, exeKnown: true, game })),
   prismaSet: vi.fn(async () => ({ on: null, level: null })),
+  prismaOpenPage: vi.fn(async () => {}),
   getSetting: vi.fn(async () => settings.get("overlay_games") ?? null),
   setSetting: vi.fn(async (k: string, v: string) => void settings.set(k, v)),
 }));
@@ -82,6 +83,19 @@ describe("GameOptions", () => {
     expect(row("Auto HDR").textContent).toMatch(/Windows/);
   });
 
+  test("HDR: etiqueta ajustado e Ajustar no Prisma abre o perfil do jogo", async () => {
+    status = { ...status, caps: ["options", "page.game_profile"] };
+    game = { ...game, hdrOnLaunch: true };
+    mount();
+    expect(await screen.findByText("ajustado")).toBeTruthy();
+    expect(screen.getByText("Shaders")).toBeTruthy();
+    const r = row("Ajustar no Prisma");
+    await waitFor(() => expect(r.getAttribute("aria-disabled")).toBeNull());
+    act(() => focus.setFocus(r));
+    act(() => void focus.act("confirm"));
+    expect(api.prismaOpenPage).toHaveBeenCalledWith("game_profile");
+  });
+
   test("sem Prisma: linhas desativadas e prismaSet não é chamado", async () => {
     status = { installed: false, connected: false, appVersion: null, caps: [] };
     mount();
@@ -95,7 +109,10 @@ describe("GameOptions", () => {
     act(() => void focus.act("confirm"));
     act(() => focus.setFocus(row("Limite de FPS")));
     act(() => void focus.act("right"));
+    act(() => focus.setFocus(row("Ajustar no Prisma")));
+    act(() => void focus.act("confirm"));
     expect(api.prismaSet).not.toHaveBeenCalled();
+    expect(api.prismaOpenPage).not.toHaveBeenCalled();
   });
 
   test("overlay do launcher liga sem o Prisma e grava a lista de jogos", async () => {

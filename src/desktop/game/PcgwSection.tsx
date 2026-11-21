@@ -1,12 +1,10 @@
 import { useEffect, useRef } from "react";
 import * as api from "../../data/api";
-import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useGame, usePcgw, usePrisma } from "../../data/queries";
-import type { PcgwData, PcgwItem, PcgwTri } from "../../data/types";
+import { usePcgw } from "../../data/queries";
+import type { PcgwData, PcgwItem } from "../../data/types";
 import Button from "../../ui/Button";
 import Skeleton from "../../ui/Skeleton";
-import { useToast } from "../../ui/Toast";
 import SectionTitle from "./SectionTitle";
 
 const GROUPS = ["improvements", "fixed", "issues", "tweaks"] as const;
@@ -20,63 +18,6 @@ function Chip({ label, value }: { label: string; value: string }) {
     <li className="pcgw-chip mono">
       {label} <b>{value}</b>
     </li>
-  );
-}
-
-function HdrCard({ id, hdr }: { id: number; hdr: PcgwTri | null }) {
-  const t = useT();
-  const toast = useToast();
-  const prisma = usePrisma().data;
-  const byPrisma = useGame(id).data?.overrides["hdr.prisma"] === "1";
-  const can = !!prisma?.connected && prisma.caps.includes("page.hdr");
-  const note = byPrisma
-    ? "pcgw.hdr.active"
-    : hdr === "true"
-      ? "pcgw.hdr.native"
-      : hdr === "false"
-        ? "pcgw.hdr.suggest"
-        : "pcgw.hdr.unknown";
-  return (
-    <div className="pcgw-card">
-      <h4 className="pcgw-card-title mono">{t("pcgw.hdr.title")}</h4>
-      <p>{t(note)}</p>
-      <div className="pcgw-card-foot">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!can}
-          onClick={() => api.prismaOpenPage("hdr").catch((e) => toast.show(errorText(e), { tone: "error" }))}
-        >
-          {t("pcgw.hdr.open")}
-        </Button>
-        {!can && <span className="pcgw-why">{t("pcgw.needsPrisma")}</span>}
-      </div>
-    </div>
-  );
-}
-
-// shortcut: o Prisma ainda não tem mensagens de shader (ver o spec do Plano 18); aqui só abre o perfil do jogo.
-function ShadersCard() {
-  const t = useT();
-  const toast = useToast();
-  const prisma = usePrisma().data;
-  const can = !!prisma?.connected && prisma.caps.includes("page.game_profile");
-  return (
-    <div className="pcgw-card">
-      <h4 className="pcgw-card-title mono">{t("pcgw.shaders.title")}</h4>
-      <p>{t("pcgw.shaders.soon")}</p>
-      <div className="pcgw-card-foot">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!can}
-          onClick={() => api.prismaOpenPage("game_profile").catch((e) => toast.show(errorText(e), { tone: "error" }))}
-        >
-          {t("pcgw.shaders.open")}
-        </Button>
-        {!can && <span className="pcgw-why">{t("pcgw.needsPrisma")}</span>}
-      </div>
-    </div>
   );
 }
 
@@ -118,7 +59,7 @@ function Facts({ data }: { data: PcgwData }) {
   return chips.length === 0 ? null : <ul className="pcgw-chips">{chips}</ul>;
 }
 
-/** Melhorias e problemas do jogo, do PCGamingWiki (Plano 18), com o HDR e os shaders do Prisma. */
+/** Melhorias e problemas do jogo, do PCGamingWiki (Plano 18). HDR e shaders ficam nas opções do Prisma. */
 export default function PcgwSection({ id }: { id: number }) {
   const t = useT();
   const q = usePcgw(id);
@@ -186,10 +127,6 @@ export default function PcgwSection({ id }: { id: number }) {
     <section className="pcgw-section" data-testid="pcgw-section">
       <SectionTitle n="04">{t("section.pcgw")}</SectionTitle>
       {body}
-      <div className="pcgw-cards">
-        <HdrCard id={id} hdr={data ? (data.hdr as PcgwTri) : null} />
-        <ShadersCard />
-      </div>
       <p className="pcgw-attr">{t("pcgw.attr")}</p>
     </section>
   );
