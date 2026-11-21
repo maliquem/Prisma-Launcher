@@ -4,6 +4,7 @@ import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
 import { useCaptures, useCollections, useGame } from "../../data/queries";
 import type { GameSummary, SmartList } from "../../data/types";
+import { storeNames } from "../../desktop/grid/storeChoice";
 import { useLaunch } from "../../desktop/grid/useLaunch";
 import { useLibrary } from "../../desktop/LibraryContext";
 import { matchRules, type Rules, type Sort } from "../../desktop/library";
@@ -15,6 +16,7 @@ import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { PrismaMark } from "../../ui/icons";
 import { SwapText } from "../ui/SwapText";
+import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { Overview as AchOverview } from "./Achievements";
 
 export const SECTIONS = ["home", "library", "collections", "achievements", "captures", "friends"] as const;
@@ -194,22 +196,22 @@ function HeroButton({
   );
 }
 
-function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(id: number): void }) {
+function Hero({ id, onOpen }: { id: number | null; onOpen(id: number): void }) {
   const t = useT();
   const lib = useLibrary();
   const launch = useLaunch();
   const g = lib.games.find((x) => x.id === id) ?? null;
-  const detail = useGame(id, { keepPrevious: true }).data;
-  const art = assetUrl(detail?.art?.background?.path ?? detail?.art?.cover?.path ?? g?.coverThumb);
-  const logo = detail?.id === g?.id ? detail?.art?.logo : undefined;
+  const loaded = useGame(id, { keepPrevious: true }).data;
+  // O detalhe guarda o jogo anterior enquanto carrega: logo e sessões só valem se forem deste jogo.
+  const detail = loaded?.id === g?.id ? loaded : undefined;
+  const art = assetUrl(loaded?.art?.background?.path ?? loaded?.art?.cover?.path ?? g?.coverThumb);
+  const logo = detail?.art?.logo;
   if (!g) return <section className="tv-hero" />;
-  const meta = [g.year, g.developer].filter(Boolean).join(" · ");
+  const facts = [g.year, g.developer, g.genres.join(" · "), storeNames(g, t)].filter(Boolean).join(" · ");
   return (
     <section className="tv-hero">
       <div className="tv-lays">{art && <img key={art} className="tv-lay tv-par" src={art} alt="" />}</div>
       <div className="tv-txt">
-        <div className="tv-lbl">{label}</div>
-        {/* O detalhe guarda o jogo anterior enquanto carrega: o logo só vale se for deste jogo. */}
         {logo ? (
           <h1 className="has-logo">
             <GameTitle logo={logo} name={g.name} />
@@ -219,14 +221,13 @@ function Hero({ id, label, onOpen }: { id: number | null; label: string; onOpen(
             <SwapText text={g.name} />
           </h1>
         )}
-        {meta && <div className="tv-meta">{meta}</div>}
-        <div className="tv-read">
-          {t("tv.played", { time: formatPlaytime(g.playtimeSecs) })}
-          {!g.installed && ` · ${t("tv.notInstalled")}`}
-        </div>
-        <div className="tv-acts">
-          <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g)} onDetails={() => onOpen(g.id)} />
-          <HeroButton glyph="details" label={t("tv.details")} onPress={() => onOpen(g.id)} onDetails={() => onOpen(g.id)} />
+        <BandMeta facts={facts} last={lastSessionText(t, g.lastPlayed, detail?.sessions)} installed={g.installed} />
+        <div className="tv-brow">
+          <div className="tv-acts">
+            <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g)} onDetails={() => onOpen(g.id)} />
+            <HeroButton glyph="details" label={t("tv.details")} onPress={() => onOpen(g.id)} onDetails={() => onOpen(g.id)} />
+          </div>
+          <BandStats playtimeSecs={g.playtimeSecs} achievements={g.achievements} />
         </div>
       </div>
     </section>
@@ -277,14 +278,14 @@ export function Home({
   }, [section, lib.games, lib.continueGames, lib.lists, lib.visible, lib.state.sort, collections, t]);
 
   // Herói: o jogo do cartão de fileira em foco; antes disso, o primeiro da primeira fileira.
-  const [hero, setHero] = useState<{ id: number; label: string } | null>(null);
+  const [hero, setHero] = useState<number | null>(null);
   const f = focus.focused;
   // Fileira em foco, por seção: ao trocar de seção a janela volta ao começo.
   const [at, setAt] = useState({ section, ri: 0 });
   const ri = at.section === section ? at.ri : 0;
   useEffect(() => {
     if (f?.dataset.g && f.dataset.row && root.current?.contains(f))
-      setHero({ id: Number(f.dataset.g), label: f.dataset.row });
+      setHero(Number(f.dataset.g));
     const r = f && root.current?.contains(f) ? f.closest<HTMLElement>("[data-ri]") : null;
     if (r) setAt({ section, ri: Number(r.dataset.ri) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,8 +296,7 @@ export function Home({
     const h = root.current?.querySelector<HTMLElement>(".tv-row[data-ri]:not([data-wide])")?.offsetHeight;
     if (h && h !== rowH) setRowH(h);
   });
-  const heroId = hero?.id ?? rows[0]?.games[0]?.id ?? lib.continueGames[0]?.id ?? null;
-  const heroLabel = hero?.label ?? rows[0]?.label ?? "";
+  const heroId = hero ?? rows[0]?.games[0]?.id ?? lib.continueGames[0]?.id ?? null;
   const firstRow = root.current?.querySelector(".tv-row");
   const deep = !!f?.closest(".tv-row") && f.closest(".tv-row") !== firstRow;
 
@@ -355,7 +355,7 @@ export function Home({
           <Glyph action="rb" />
         </div>
       </header>
-      {!empty && !ach && <Hero id={heroId} label={heroLabel} onOpen={onOpenGame} />}
+      {!empty && !ach && <Hero id={heroId} onOpen={onOpenGame} />}
       {ach && <AchOverview onOpen={onOpenAchievements} />}
       <div className="tv-rows" data-sy="start" data-pad="0">
         {empty && (

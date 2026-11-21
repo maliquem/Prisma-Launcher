@@ -134,17 +134,6 @@
   margin-top: 4px;
 }
 
-.confirm-meta {
-  flex: none;
-  padding: 9px 12px;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--on-tertiary);
-  background: var(--tertiary);
-  border: 0;
-  cursor: pointer;
-}
-
 /* ---- Candidatos ---- */
 
 .cand-list {

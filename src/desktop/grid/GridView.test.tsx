@@ -213,6 +213,16 @@ describe("GridView", () => {
     expect(screen.getByRole("button", { name: "Detalhes" })).toBeInTheDocument();
   });
 
+  it("o destaque não mostra o rótulo, mas o carrossel continua nomeado", async () => {
+    games = [game({ id: 7, name: "Zeta", lastPlayed: 1000, playtimeSecs: 3600 })];
+    renderGrid();
+    const strip = await screen.findByTestId("continue-strip");
+    expect(strip).not.toHaveTextContent(/continuar jogando/i);
+    expect(strip).toHaveAttribute("aria-label", "CONTINUAR JOGANDO");
+    expect(strip).toHaveTextContent("TEMPO TOTAL");
+    expect(strip).toHaveTextContent("ÚLTIMA SESSÃO");
+  });
+
   it("JOGAR da faixa chama launchGame", async () => {
     games = [game({ id: 7, name: "Zeta", lastPlayed: 1000, playtimeSecs: 3600 })];
     renderGrid();

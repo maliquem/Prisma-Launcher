@@ -136,6 +136,11 @@ function summary(d: GameDetail): GameSummary {
   return { ...d, coverThumb: null, iconThumb: null, bannerThumb: null, genres: [], platforms: [], year: null, developer: null };
 }
 
+/** Abre o menu "⋯" da faixa do jogo. */
+async function openMore() {
+  fireEvent.click(await screen.findByTestId("more-button"));
+}
+
 function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -601,7 +606,7 @@ describe("GamePage: hero", () => {
     detail = makeDetail({ art: { logo: { path: "C:/m/logo.png", thumbPath: null } } });
     renderPage();
     const title = await screen.findByRole("heading", { name: "Hollow Tide" });
-    const logo = title.querySelector("img.hero-logo") as HTMLImageElement;
+    const logo = title.querySelector("img.band-logo") as HTMLImageElement;
     expect(logo).toHaveAttribute("src", "asset://C:/m/logo.png");
     expect(within(title).getByText("Hollow Tide")).toHaveClass("sr-only");
     fireEvent.error(logo);
@@ -613,9 +618,9 @@ describe("GamePage: hero", () => {
     detail = makeDetail({ art: { logo: { path: "C:/m/logo.png", thumbPath: null } } });
     renderPage();
     const title = await screen.findByRole("heading", { name: "Hollow Tide" });
-    const logo = title.querySelector("img.hero-logo") as HTMLImageElement;
+    const logo = title.querySelector("img.band-logo") as HTMLImageElement;
     fireEvent.load(logo);
-    expect(title.querySelector("img.hero-logo")).toBe(logo);
+    expect(title.querySelector("img.band-logo")).toBe(logo);
     expect(within(title).getByText("Hollow Tide")).toHaveClass("sr-only");
   });
 
@@ -654,9 +659,8 @@ describe("GamePage: cor do jogo", () => {
   it("sem paleta mostra a leitura ARTE SEM COR SUFICIENTE", async () => {
     store.set("ui.color_mode", "game");
     renderPage();
-    expect(
-      await screen.findByText("ARTE SEM COR SUFICIENTE · USANDO SUA PALETA"),
-    ).toBeInTheDocument();
+    await openMore();
+    expect(await screen.findByText("ARTE SEM COR SUFICIENTE · USANDO SUA PALETA")).toBeInTheDocument();
     expect(document.querySelector('[data-game-color="on"]')).toBeNull();
   });
 
@@ -767,31 +771,59 @@ describe("GamePage: campos da edição", () => {
   it("manual mostra o botão", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
-    expect(screen.queryByRole("button", { name: "MANUAL" })).toBeNull();
+    expect(screen.queryByTestId("more-button")).toBeNull();
     detail = makeDetail({ overrides: { manual: "C:/Jogos/manual.pdf" } });
     cleanup();
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "MANUAL" }));
+    await openMore();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "MANUAL" }));
     expect(api.openManual).toHaveBeenCalledWith(1);
+  });
+
+  it("com a conta do Backloggd ligada, o menu ⋯ traz os estados; desligada, o botão some", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.queryByTestId("more-button")).toBeNull();
+    cleanup();
+    const on = { enabled: true, signedIn: true, queued: 0, state: "ok" as const };
+    vi.mocked(api.backloggdStatus).mockResolvedValue(on);
+    try {
+      renderPage();
+      await openMore();
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Zerado" }));
+      await waitFor(() => expect(api.backloggdMark).toHaveBeenCalled());
+    } finally {
+      vi.mocked(api.backloggdStatus).mockResolvedValue({ ...on, enabled: false, signedIn: false });
+    }
+  });
+
+  it("a faixa traz os dados em uma linha e os números Tempo total e Conquistas", async () => {
+    detail = makeDetail({ playtimeSecs: 7200 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(document.querySelector(".hero .band-meta")).toHaveTextContent("ÚLTIMA SESSÃO · NUNCA");
+    expect(document.querySelector(".hero .band-stats")).toHaveTextContent("TEMPO TOTAL");
+    expect(document.querySelector(".hero .band-stats")).not.toHaveTextContent("CONQUISTAS");
   });
 
   it("recomp mostra Manual e Abrir launcher conforme a fonte", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
-    expect(screen.queryByRole("button", { name: "ABRIR LAUNCHER" })).toBeNull();
+    expect(screen.queryByTestId("more-button")).toBeNull();
     detail = makeDetail({ source: "recomp", recomp: { manual: true, launcher: true } });
     cleanup();
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "ABRIR LAUNCHER" }));
+    await openMore();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "ABRIR LAUNCHER" }));
     expect(api.openRecompLauncher).toHaveBeenCalledWith(1);
-    fireEvent.click(screen.getByRole("button", { name: "MANUAL" }));
+    await openMore();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "MANUAL" }));
     expect(api.openManual).toHaveBeenCalledWith(1);
     detail = makeDetail({ source: "recomp", recomp: { manual: false, launcher: false } });
     cleanup();
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
-    expect(screen.queryByRole("button", { name: "ABRIR LAUNCHER" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "MANUAL" })).toBeNull();
+    expect(screen.queryByTestId("more-button")).toBeNull();
   });
 
   it("comprado e não instalado: Instalar abre a loja; instalado ou de outra fonte mostra só Jogar", async () => {

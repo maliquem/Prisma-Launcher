@@ -109,6 +109,19 @@ describe("GamePage", () => {
     await waitFor(() => expect(api.setFavorite).toHaveBeenCalledWith(7, true));
   });
 
+  test("a faixa traz tempo total e conquistas; o cartão Seu jogo não repete", async () => {
+    achievements = { total: 10, unlocked: 4, items: [] };
+    mount();
+    await screen.findByRole("heading", { name: "Breath of Fire IV" });
+    const band = document.querySelector(".tv-brow .band-stats") as HTMLElement;
+    expect(band).toHaveTextContent("TEMPO TOTAL");
+    expect(band).toHaveTextContent("1H");
+    await waitFor(() => expect(band).toHaveTextContent("CONQUISTAS"));
+    expect(document.querySelector(".tv-tags")).toBeNull();
+    expect(document.querySelector(".tv-prog")).toBeNull();
+    expect(screen.getByText("Sessões")).toBeInTheDocument();
+  });
+
   test("X foca as opções", async () => {
     mount();
     await screen.findByRole("heading", { name: "Breath of Fire IV" });

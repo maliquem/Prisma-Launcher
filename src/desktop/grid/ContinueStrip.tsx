@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { assetUrl } from "../../data/assets";
-import { formatPlaytime, formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
 import { useGame } from "../../data/queries";
 import type { GameSummary } from "../../data/types";
 import Button from "../../ui/Button";
 import { DUR, EASE_LINEAR, EASE_SMOOTH } from "../../ui/motion";
 import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
-import { AchievementStar } from "../../ui/AchievementStar";
+import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
+import { storeNames } from "./storeChoice";
 import { useLaunching } from "./useLaunch";
 import { PauseIcon, PlayIcon } from "../../ui/icons";
 
@@ -16,8 +16,9 @@ import { PauseIcon, PlayIcon } from "../../ui/icons";
 export const ROTATE_MS = 8000;
 
 /**
- * Destaque "continuar jogando": gira entre os últimos jogos jogados (até 5), com a arte de fundo
- * à direita e o logo no lugar do nome quando houver. Para enquanto o mouse ou o foco estão nele.
+ * Destaque da Biblioteca (o aria-label do carrossel é "Continuar jogando"): gira entre os últimos jogos jogados
+ * (até 5), com a arte de fundo à direita e o logo no lugar do nome quando houver. Para enquanto o mouse ou o
+ * foco estão nele.
  */
 export default function ContinueStrip({
   games,
@@ -51,10 +52,10 @@ export default function ContinueStrip({
     return () => clearTimeout(id);
   }, [paused, reduced, games.length, index]);
 
-  const when =
-    game.lastPlayed === null
-      ? t("format.never")
-      : formatRelativeDay(game.lastPlayed, Math.floor(Date.now() / 1000));
+  const facts = [game.year, game.developer, game.genres.join(" · "), storeNames(game, t)]
+    .filter(Boolean)
+    .join(" · ");
+  const lastText = lastSessionText(t, game.lastPlayed, detail?.id === game.id ? detail.sessions : undefined);
   const fade = {
     initial: { opacity: 0 },
     animate: { opacity: 1, transition: { duration: DUR.slow, ease: EASE_SMOOTH } },
@@ -91,48 +92,38 @@ export default function ContinueStrip({
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={game.id} {...slide} className="continue-text">
-          <div className="continue-label mono">{t("grid.continue")}</div>
           <div className="continue-title">
-          {logo && logoBroken !== logo ? (
-            <img
-              className="continue-logo"
-              src={logo}
-              alt={game.name}
-              title={game.name}
-              draggable={false}
-              onError={() => setLogoBroken(logo)}
-            />
-          ) : (
-            <div className="continue-name" title={game.name}>
-              {game.name}
-            </div>
-          )}
-          </div>
-          <div className="continue-readout mono">
-            {t("grid.continueReadout", { time: formatPlaytime(game.playtimeSecs), when })}
-            {game.achievements && game.achievements.total > 0 && (
-              <span className="continue-ach" role="img" aria-label={t("grid.achievements", game.achievements)}>
-                <span aria-hidden>
-                  · {game.achievements.unlocked}/{game.achievements.total}
-                </span>
-                {game.achievements.unlocked >= game.achievements.total && (
-                  <AchievementStar label={t("stats.allAchievements")} />
-                )}
-              </span>
+            {logo && logoBroken !== logo ? (
+              <img
+                className="band-logo"
+                src={logo}
+                alt={game.name}
+                title={game.name}
+                draggable={false}
+                onError={() => setLogoBroken(logo)}
+              />
+            ) : (
+              <div className="band-name" title={game.name}>
+                {game.name}
+              </div>
             )}
           </div>
-          <div className="continue-actions">
-            <Button
-              className="continue-play"
-              aria-busy={busy}
-              aria-disabled={busy}
-              onClick={() => onPlay(game)}
-            >
-              {busy ? t("page.busy") : <><PlayIcon /> {t("grid.play")}</>}
-            </Button>
-            <Button variant="outline" onClick={() => onDetails(game.id)}>
-              {t("grid.details")}
-            </Button>
+          <BandMeta facts={facts} last={lastText} installed={game.installed} />
+          <div className="continue-row">
+            <div className="continue-actions">
+              <Button
+                className="continue-play"
+                aria-busy={busy}
+                aria-disabled={busy}
+                onClick={() => onPlay(game)}
+              >
+                {busy ? t("page.busy") : <><PlayIcon /> {t("grid.play")}</>}
+              </Button>
+              <Button variant="outline" onClick={() => onDetails(game.id)}>
+                {t("grid.details")}
+              </Button>
+            </div>
+            <BandStats playtimeSecs={game.playtimeSecs} achievements={game.achievements} />
           </div>
         </motion.div>
       </AnimatePresence>

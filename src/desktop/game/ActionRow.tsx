@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
-import { openManual, openRecompLauncher } from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { usePlayActions, useSetFavorite } from "../../data/queries";
@@ -11,11 +10,11 @@ import Popover from "../../ui/Popover";
 import { useToast } from "../../ui/Toast";
 import { DUR, EASE_BOUNCE } from "../../ui/motion";
 import { useLibrary } from "../LibraryContext";
-import BackloggdMenu from "./BackloggdMenu";
+import MoreMenu from "./MoreMenu";
 
 import { storePlan, storesOf } from "../grid/storeChoice";
 
-/** Botões do hero: Jogar (cheio), Editar e Favorito (contornados). */
+/** Botões da faixa: Jogar (o único cheio), Editar, Favorito e o menu "⋯" (contornados). */
 export default function ActionRow({
   game,
   noPalette,
@@ -132,40 +131,7 @@ export default function ActionRow({
           <StarIcon filled={fav} />
         </motion.span>
       </Button>
-      <BackloggdMenu game={game} />
-      {(game.overrides.manual || game.recomp?.manual) && (
-        <Button
-          variant="outline"
-          className="confirm-meta"
-          onClick={() => openManual(game.id).catch((e) => toast.show(errorText(e), { tone: "error" }))}
-        >
-          {t("page.manual")}
-        </Button>
-      )}
-      {game.recomp?.launcher && (
-        <Button
-          variant="outline"
-          className="confirm-meta"
-          onClick={() => openRecompLauncher(game.id).catch((e) => toast.show(errorText(e), { tone: "error" }))}
-        >
-          {t("page.openLauncher")}
-        </Button>
-      )}
-      {game.metadataState === "needs_confirm" && (
-        <Button
-          variant="outline"
-          className="confirm-meta"
-          data-testid="choose-metadata"
-          onClick={() => lib.chooseMetadata(game.id)}
-        >
-          {t("page.chooseMetadata")}
-        </Button>
-      )}
-      {noPalette && (
-        <span className="label action-note" data-tone="dim">
-          {t("page.noPalette")}
-        </span>
-      )}
+      <MoreMenu game={game} noPalette={noPalette} />
     </div>
   );
 }

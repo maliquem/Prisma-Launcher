@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
-import { campaignPercent, formatPlaytime, formatRelativeDay } from "../../data/format";
+import { campaignPercent, formatPlaytime } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
-import { storeNames, storesOf } from "../../desktop/grid/storeChoice";
+import { storeNames } from "../../desktop/grid/storeChoice";
 import { useAchievements, useCaptures, useGame, useHltbGame, useSetFavorite } from "../../data/queries";
 import type { MetadataState } from "../../data/types";
 import { useLaunch } from "../../desktop/grid/useLaunch";
@@ -11,7 +11,7 @@ import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { Glyph, type HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
-import AnimatedNumber from "../../ui/AnimatedNumber";
+import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { GameOptions } from "./GameOptions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
@@ -81,7 +81,7 @@ const Star = () => (
   </svg>
 );
 
-/** Página do jogo no modo TV: arte, ações, opções do Prisma, conquistas, capturas e o cartão "Seu jogo". */
+/** Página do jogo no modo TV: faixa (logo, dados, ações, tempo e conquistas), opções do Prisma, conquistas, capturas e o cartão "Seu jogo". */
 export function GamePage({
   id,
   onBack,
@@ -148,10 +148,13 @@ export function GamePage({
   const art = assetUrl(g.art.background?.path ?? g.art.cover?.path);
   const genre = g.text.genres?.split(",")[0]?.trim();
   const year = g.text.release_date?.slice(0, 4);
-  const now = Math.floor(Date.now() / 1000);
   const exe = g.launch.kind === "exe" ? g.launch.path.split(/[\\/]/).pop() : t("tv.game.byStore");
-  const pct = ach && ach.total > 0 ? Math.round((ach.unlocked / ach.total) * 100) : null;
-  const hours = Math.floor(g.playtimeSecs / 3600);
+  const genres = (g.text.genres ?? "")
+    .split(/[,;]/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .join(" · ");
+  const facts = [year, g.text.developer, genres, storeNames(g, t)].filter(Boolean).join(" · ");
   const storyPct = story && story.main > 0 ? campaignPercent(g.playtimeSecs, story.main) : null;
 
   return (
@@ -165,49 +168,34 @@ export function GamePage({
         </Btn>
       </div>
       <div ref={col} className="tv-gcol" data-sy data-pad="140">
-        <div className="tv-tags">
-          {storesOf(g).map((s) => (
-            <span key={s.id} className="tv-tag solid">
-              {t(`source.${s.source}`)}
-            </span>
-          ))}
-          {genre && <span className="tv-tag">{genre}</span>}
-          {year && <span className="tv-tag">{year}</span>}
-          <span className="tv-tag">
-            {g.installed && <i className="tv-dot" />}
-            {g.installed ? t("tv.installed") : t("tv.notInstalled")}
-          </span>
-        </div>
         <h1 className={g.art.logo ? "has-logo" : undefined}>
           <GameTitle logo={g.art.logo} name={g.name} />
         </h1>
-        <div className="tv-by">
-          {g.lastPlayed
-            ? t("tv.game.lastPlayed", { when: formatRelativeDay(g.lastPlayed, now) })
-            : t("tv.game.neverPlayed")}
-          {g.text.developer && ` · ${g.text.developer}`}
-        </div>
-        <div ref={play} className="tv-acts">
-          <Btn className="tv-pill big full" onPress={() => void launch(g)}>
-            <Glyph action="confirm" />
-            {g.installed ? t("tv.play") : t("tv.install")}
-          </Btn>
-          <Btn className="tv-pill big" onPress={focusOptions}>
-            <Glyph action="details" />
-            {t("tv.game.options")}
-          </Btn>
-          <Btn
-            className={`tv-pill big ic${g.favorite ? " on" : ""}`}
-            label={t("page.favorite")}
-            onPress={() =>
-              fav.mutate(
-                { id: g.id, on: !g.favorite },
-                { onError: (e) => toast.show(errorText(e), { tone: "error" }) },
-              )
-            }
-          >
-            <Star />
-          </Btn>
+        <BandMeta facts={facts} last={lastSessionText(t, g.lastPlayed, g.sessions)} installed={g.installed} />
+        <div className="tv-brow">
+          <div ref={play} className="tv-acts">
+            <Btn className="tv-pill big full" onPress={() => void launch(g)}>
+              <Glyph action="confirm" />
+              {g.installed ? t("tv.play") : t("tv.install")}
+            </Btn>
+            <Btn className="tv-pill big" onPress={focusOptions}>
+              <Glyph action="details" />
+              {t("tv.game.options")}
+            </Btn>
+            <Btn
+              className={`tv-pill big ic${g.favorite ? " on" : ""}`}
+              label={t("page.favorite")}
+              onPress={() =>
+                fav.mutate(
+                  { id: g.id, on: !g.favorite },
+                  { onError: (e) => toast.show(errorText(e), { tone: "error" }) },
+                )
+              }
+            >
+              <Star />
+            </Btn>
+          </div>
+          <BandStats playtimeSecs={g.playtimeSecs} achievements={ach} />
         </div>
         {g.tags.length > 0 && (
           <div className="tv-feats">
@@ -304,25 +292,6 @@ export function GamePage({
       </div>
       <aside className="tv-side">
         <h3>{t("tv.game.yours")}</h3>
-        <div className="tv-big2">
-          <div>
-            <b>{hours > 0 ? <AnimatedNumber value={hours} /> : formatPlaytime(g.playtimeSecs)}</b>
-            <small>{hours > 0 ? t("tv.game.hours") : t("tv.game.played")}</small>
-          </div>
-          <div>
-            <b>{g.sessionCount}</b>
-            <small>{t("tv.game.sessions")}</small>
-          </div>
-        </div>
-        <div className="tv-prog">
-          <div className="tv-pt">
-            {t("tv.game.achievements")}
-            <b>{pct === null ? "—" : <AnimatedNumber value={pct} format={(n) => `${n}%`} />}</b>
-          </div>
-          <div className="tv-bar2">
-            <i style={{ width: `${pct ?? 0}%` }} />
-          </div>
-        </div>
         {story && storyPct !== null && (
           <div className="tv-kv">
             {t("tv.game.story")}
@@ -331,6 +300,7 @@ export function GamePage({
         )}
         {(
           [
+            [t("tv.game.sessions"), String(g.sessionCount)],
             [t("data.source"), storeNames(g, t)],
             [t("tv.game.exe"), exe],
             [t("tv.game.added"), new Date(g.addedAt * 1000).toLocaleDateString(getLang())],

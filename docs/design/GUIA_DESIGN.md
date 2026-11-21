@@ -421,6 +421,18 @@ mock aprovado, vale o mock (divergências na seção 4).
   já tem): `Stores bare` (login + escolha, sem "Atualizar agora"), `Keys bare`, `Hltb bare`, `Backloggd bare`. O passo
   "Serviços" junta HLTB, Backloggd e um texto do PCGamingWiki (sem chave nem conta). Tudo pulável.
 
+### 2.11 Faixa de destaque do jogo (2026-11-21)
+- Mock aprovado: `docs/superpowers/specs/assets/2026-11-21-faixa-destaque-mock.html`. Peça única `src/ui/Band.tsx` +
+  `band.css` (`BandMeta`, `BandStats`, `lastSessionText`), usada na página do jogo (`Hero`), no destaque da Biblioteca
+  (`ContinueStrip`), no Início da TV e na página do jogo da TV.
+- O logo enche a largura da linha de dados e para numa altura máxima (`--band-logo-h`), colado à esquerda embaixo; sem
+  logo, o nome em Sora 200, até 2 linhas. Sem rótulo visível ("Continuar jogando" fica só no `aria-label`).
+- Dados em mono, caixa alta, espaçados: ano, estúdio, gêneros, loja, com reticências; "● Última sessão · quando · duração"
+  sempre inteira, ponto na cor secundária quando instalado. Números "Conquistas" (estrela em 100%; some sem conquistas)
+  e "Tempo total", sem fundo nem borda.
+- Só o Jogar é `solid`. Na página do jogo o resto das ações (manual, launcher, escolher metadados, Backloggd, aviso de
+  arte sem cor) mora no botão "⋯" (`MoreMenu`, `Popover` + `.sort-menu`).
+
 ## 3. Checklist antes de entregar uma tela
 
 - [ ] Nenhum hex/rgb, duração, curva, raio fora dos tokens no CSS novo (`npm test` passa o `transitions.test.ts`).
