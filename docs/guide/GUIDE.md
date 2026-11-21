@@ -416,7 +416,7 @@ For a game that is in more than one store, **Play** opens a drawer with the stor
 
 Xbox, PlayStation, and Nintendo controllers are recognized by their brand. Other controllers use the Xbox layout.
 
-The mouse works too: hover an item to highlight it and click to pick it, like the A button. The wheel moves around the screen like the directional pad (with Shift, sideways). The buttons on the hint bar at the bottom are clickable as well and do the same as the controller button; in the LB/RB pair, each icon is its own button. The icons stay the controller ones. A still mouse never takes the highlight away from where the controller left it.
+The mouse works too: hover an item to highlight it and click to pick it, like the A button. The wheel moves around the screen like the directional pad (with Shift, sideways). The tabs at the top, the achievement filters and the LB and RB buttons beside them respond to clicks. The buttons on the hint bar at the bottom are clickable as well and do the same as the controller button; in the LB/RB pair, each icon is its own button. The icons stay the controller ones. A still mouse never takes the highlight away from where the controller left it.
 
 With Prisma open, the controller uses the **Base** profile while full screen is open: it reaches the launcher only as a controller, without acting as keyboard and mouse, and each button counts once. When you leave full screen or close the launcher, the controller goes back to its previous profile. A controller with its own profile in Prisma's Controllers keeps that profile.
 
@@ -430,7 +430,7 @@ Some things only work on the desktop: API keys, the custom palette, and the Medi
 
 ## Overlay
 
-The overlay opens on top of the game, on its monitor: the game blurs in the background and the overlay slides in with a short animation. It is the same on desktop and in full screen, and works with mouse, keyboard and controller. With a controller you see button icons; with mouse or keyboard, the keys.
+The overlay opens on top of the game, on its monitor: the game blurs in the background and the overlay slides in with a short animation. It is the same on desktop and in full screen, and works with mouse, keyboard and controller. With a controller you see button icons; with mouse or keyboard, the keys. Moving the cursor with the stick counts as the controller, and the icons only switch when you actually pick up the mouse or keyboard.
 
 ### Turning it on
 

@@ -341,16 +341,26 @@ export function Home({
           Prisma
         </div>
         <div className="tv-navw">
-          <Glyph action="lb" />
+          <Glyph action="lb" pressable />
           <div className="tv-tabs" role="tablist">
             {SECTIONS.map((s) => (
-              <span key={s} role="tab" aria-selected={s === section} className={s === section ? "on" : undefined}>
+              <span
+                key={s}
+                role="tab"
+                aria-selected={s === section}
+                className={s === section ? "on" : undefined}
+                onClick={() => {
+                  if (s === section) return;
+                  setSection(s);
+                  setHero(null);
+                }}
+              >
                 <NavIcon name={s} />
                 {t(`tv.section.${s}`)}
               </span>
             ))}
           </div>
-          <Glyph action="rb" />
+          <Glyph action="rb" pressable />
         </div>
       </header>
       {!empty && !ach && <Hero id={heroId} onOpen={onOpenGame} />}

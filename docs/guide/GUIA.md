@@ -416,7 +416,7 @@ Num jogo que está em mais de uma loja, **Jogar** abre uma gaveta com as lojas: 
 
 Controles Xbox, PlayStation e Nintendo são reconhecidos pelo fabricante. Outros controles usam o layout do Xbox.
 
-O mouse também funciona: passe o mouse sobre um item para destacá-lo e clique para escolher, como o botão A. A roda anda pela tela como o direcional (com Shift, para os lados). Os botões da barra de dicas embaixo também são clicáveis e fazem o mesmo que o botão do controle; no par LB/RB, cada ícone é o seu botão. Os ícones continuam os do controle. O mouse parado não tira o destaque de onde o controle o deixou.
+O mouse também funciona: passe o mouse sobre um item para destacá-lo e clique para escolher, como o botão A. A roda anda pela tela como o direcional (com Shift, para os lados). As abas de cima, os filtros das conquistas e os botões LB e RB ao lado deles respondem ao clique. Os botões da barra de dicas embaixo também são clicáveis e fazem o mesmo que o botão do controle; no par LB/RB, cada ícone é o seu botão. Os ícones continuam os do controle. O mouse parado não tira o destaque de onde o controle o deixou.
 
 Com o Prisma aberto, o controle usa o perfil **Base** enquanto a tela cheia está aberta: ele chega ao launcher só como controle, sem virar teclado e mouse, e cada botão conta uma vez. Ao sair da tela cheia ou fechar o launcher, o controle volta ao perfil de antes. Um controle com perfil próprio nos Controles do Prisma fica no perfil dele.
 
@@ -430,7 +430,7 @@ Algumas coisas só funcionam no desktop: as chaves de API, a paleta personalizad
 
 ## Overlay
 
-O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e o overlay entra com uma animação curta. Ele é igual no desktop e na tela cheia, e funciona com mouse, teclado e controle. Com o controle, os ícones dos botões aparecem; com mouse ou teclado, as teclas.
+O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e o overlay entra com uma animação curta. Ele é igual no desktop e na tela cheia, e funciona com mouse, teclado e controle. Com o controle, os ícones dos botões aparecem; com mouse ou teclado, as teclas. Mover o cursor com o analógico conta como controle, e os ícones só trocam quando você pega de fato o mouse ou o teclado.
 
 ### Ligar
 
