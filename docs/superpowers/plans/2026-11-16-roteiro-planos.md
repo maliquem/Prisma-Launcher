@@ -165,6 +165,17 @@ Ordem de preferência global e um proxy próprio para o IGDB.
 - A versão do DirectX alimenta o aviso do overlay para jogos DX9 (Plano 11). Guarde esse dado no banco, e não só
   na tela.
 
+- **HDR e Shaders do Prisma (entraram aqui em 2026-11-21):** são as duas funções novas do Prisma e cabem aqui
+  porque também são melhorias do jogo.
+  - **HDR do Prisma:** o `prisma-link` novo traz `Request::LaunchGame` e a capacidade `launch.hdr`. Quando o
+    jogo usa o HDR do Prisma, quem abre o jogo é o Prisma, porque ele precisa entrar antes de o jogo criar a
+    imagem. O launcher pede `LaunchGame`. Se vier `not_supported`, abre como sempre. Nos dois casos ele
+    continua acompanhando o jogo: sessão, tempo de jogo e overlay. A seção de melhorias mostra esse HDR, e o HDR
+    que o PCGamingWiki informa ajuda a sugerir quando ligar.
+  - **Shaders do Prisma:** o `prisma-link` ainda não tem nada para os shaders (nem opção por jogo, nem página).
+    O launcher só pode mexer neles depois que o Prisma expuser isso. A spec deste plano diz o que o launcher
+    precisa do protocolo, e essa parte é feita no repositório do Prisma.
+
 ### Plano 19 · Efeitos de som (penúltimo)
 - Sons curtos na interface, principalmente no modo tela cheia. Por exemplo: passar de um item para outro,
   selecionar, abrir e fechar, e voltar.
