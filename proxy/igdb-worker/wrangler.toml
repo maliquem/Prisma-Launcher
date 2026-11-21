@@ -1,0 +1,4 @@
+name = "prisma-igdb-proxy"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+# Os segredos TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET entram por `wrangler secret put` (veja o README).
