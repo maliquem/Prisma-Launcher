@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use async_trait::async_trait;
 use serde::Serialize;
 
+use crate::library::{Db, Settings};
 use crate::metadata::ProviderError;
 use crate::sources::SourceId;
 
@@ -13,6 +14,18 @@ mod api;
 pub mod epic;
 pub mod gog;
 pub mod steam;
+
+/// Prefixo da escolha por loja ("installed" ou "all") em `Settings`.
+pub const SCOPE_PREFIX: &str = "stores.scope.";
+
+/// Lojas que têm essa escolha: as que trazem os jogos comprados.
+pub const SCOPED: [SourceId; 3] = [SourceId::Steam, SourceId::Epic, SourceId::Gog];
+
+/// A loja está em "só os instalados"? Qualquer outro valor (ou nenhum) é "todos os jogos da conta".
+pub fn installed_only(db: &Db, source: SourceId) -> bool {
+    let key = format!("{SCOPE_PREFIX}{}", source.as_str());
+    Settings::get(db, &key).ok().flatten().is_some_and(|v| v == "installed")
+}
 
 /// Um jogo comprado que a biblioteca ainda não tem.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -7,7 +7,7 @@ import { useToast } from "../../ui/Toast";
 import { Check, Group, Row } from "./layout";
 
 /** How Long to Beat: duração da campanha e envio das sessões. Desligado por padrão. */
-export default function Hltb() {
+export default function Hltb({ bare }: { bare?: boolean }) {
   const t = useT();
   const toast = useToast();
   const s = useHltbStatus().data;
@@ -22,7 +22,7 @@ export default function Hltb() {
   else if (s.queued > 0) state = t("settings.hltbQueued", { n: s.queued });
 
   return (
-    <Group title={t("settings.hltb")}>
+    <Group title={t("settings.hltb")} bare={bare}>
       <Check
         label={t("settings.hltbEnable")}
         hint={t("settings.hltbEnableHint")}

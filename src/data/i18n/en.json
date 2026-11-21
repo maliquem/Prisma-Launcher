@@ -630,6 +630,8 @@
   "welcome.summary.source.epic_one": "Epic: {count} game",
   "welcome.summary.source.gog": "GOG: {count} games",
   "welcome.summary.source.gog_one": "GOG: {count} game",
+  "welcome.summary.source.xbox": "Xbox: {count} games",
+  "welcome.summary.source.xbox_one": "Xbox: {count} game",
   "welcome.summary.source.manual": "Standalone: {count} games",
   "welcome.summary.source.manual_one": "Standalone: {count} game",
   "welcome.summary.source.emulator": "ROMs: {count} games",
@@ -1403,5 +1405,12 @@
   "error.rate_limited": "The store asked to wait a bit. Try again later.",
   "error.network": "No connection to the store.",
   "error.parse": "The store sent a reply Prisma didn't understand.",
-  "settings.storesRefreshNone": "Sign in to a store first."
+  "settings.storesRefreshNone": "Sign in to a store first.",
+  "settings.storeScope": "{name}: which games go into the library",
+  "settings.storeScopeAll": "All games on the account",
+  "settings.storeScopeInstalled": "Installed only",
+  "settings.storesScopeHint": "Each store brings every game on the account or only the installed ones. With “Installed only”, purchased games that are not installed leave the library without deleting anything (time, notes, edits); going back to “All” brings everything back.",
+  "welcome.step.services": "Services",
+  "welcome.services.intro": "HowLongToBeat and Backloggd are optional and start off: turn on only what you want.",
+  "welcome.services.pcgw": "PCGamingWiki: no key and no account. The Prisma looks up each PC game's page on its own to show fixes and issues and to help find the same game across stores."
 }

@@ -121,6 +121,20 @@ describe("Lojas", () => {
     await waitFor(() => expect(within(epic).getByText("Não conectada")).toBeInTheDocument());
   });
 
+  it("cada loja escolhe todos os jogos ou só os instalados; voltar para todos busca de novo", async () => {
+    renderPage();
+    const group = await screen.findByRole("radiogroup", { name: "Steam: quais jogos entram na biblioteca" });
+    const radio = (name: string) => within(group).getByRole("radio", { name });
+    expect(radio("Todos os jogos da conta")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(radio("Só os instalados"));
+    await waitFor(() => expect(store.get("stores.scope.steam")).toBe("installed"));
+    await waitFor(() => expect(radio("Só os instalados")).toHaveAttribute("aria-checked", "true"));
+    expect(api.refreshStores).not.toHaveBeenCalled();
+    fireEvent.click(radio("Todos os jogos da conta"));
+    await waitFor(() => expect(api.refreshStores).toHaveBeenCalledTimes(1));
+    expect(store.get("stores.scope.steam")).toBe("all");
+  });
+
   it("Atualizar agora chama o núcleo, e o erro de uma loja aparece nela", async () => {
     renderPage();
     const btn = await screen.findByRole("button", { name: "Atualizar agora" });

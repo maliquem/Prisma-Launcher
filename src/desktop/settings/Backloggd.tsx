@@ -8,7 +8,7 @@ import { useConfirm } from "../edit/ConfirmDialog";
 import { Check, Group, Row } from "./layout";
 
 /** Backloggd: "Jogando" ao abrir um jogo e "Jogado" escolhido na página dele. Desligado por padrão. */
-export default function Backloggd() {
+export default function Backloggd({ bare }: { bare?: boolean }) {
   const t = useT();
   const toast = useToast();
   const [confirm, dialog] = useConfirm();
@@ -39,7 +39,7 @@ export default function Backloggd() {
   else if (s.queued > 0) state = t("settings.backloggdQueued", { n: s.queued });
 
   return (
-    <Group title={t("settings.backloggd")}>
+    <Group title={t("settings.backloggd")} bare={bare}>
       <Check
         label={t("settings.backloggdEnable")}
         hint={t("settings.backloggdEnableHint")}

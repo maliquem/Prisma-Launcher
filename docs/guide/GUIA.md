@@ -26,7 +26,7 @@ Desinstalar o launcher não apaga seus dados. A biblioteca, as imagens, os logs 
 
 ## Boas-vindas
 
-A tela de boas-vindas abre na primeira vez, no lugar da biblioteca. Ela tem oito passos, nesta ordem: Idioma, Prisma, Lojas, Chaves de API, Capturas, Comportamento, Conquistas e Resumo.
+A tela de boas-vindas abre na primeira vez, no lugar da biblioteca. Ela tem nove passos, nesta ordem: Idioma, Prisma, Lojas, Chaves de API, Serviços, Capturas, Comportamento, Conquistas e Resumo. Todos os passos podem ser pulados.
 
 - **Voltar** volta um passo. **Continuar** avança. **Pular** deixa o passo como está e segue em frente.
 - **Pular tudo** fecha a tela e leva à biblioteca. A tela não volta sozinha depois.
@@ -51,14 +51,20 @@ Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o 
 - O launcher procura a Steam, a Epic Games, a GOG Galaxy e o app Xbox e mostra o que achou. Se houver mais de uma conta da Steam no PC, a tela mostra qual conta a importação vai usar.
 - A busca começa sozinha ao entrar no passo. Os jogos encontrados entram na biblioteca.
 - Do app Xbox entram os jogos instalados para a sua conta do Windows: Microsoft Store e Game Pass para PC, inclusive os que estão na pasta `XboxGames` de outro disco. Não precisa entrar na conta Microsoft. Eles abrem como no menu Iniciar, e o tempo de jogo é contado como nas outras lojas. O ícone e o fundo vêm do próprio jogo instalado, quando ele traz.
-- Os jogos que você comprou e ainda não instalou (Steam, Epic e GOG) entram depois que você entra em cada loja, em **Configurações > Integrações > Lojas**. Eles aparecem na biblioteca marcados como não instalados.
+- Os jogos que você comprou e ainda não instalou (Steam, Epic e GOG) entram depois que você entra em cada loja. O botão **Entrar** de cada loja fica neste passo, igual ao de **Configurações > Integrações > Lojas**. Eles aparecem na biblioteca marcados como não instalados.
+- Cada loja pergunta **Todos os jogos da conta** ou **Só os instalados**. O padrão é **Todos os jogos da conta**. Escolha antes de entrar na loja, se quiser que ela só traga o que está instalado. Dá para mudar depois em **Configurações > Integrações > Lojas**.
 - **Adicionar jogos avulsos** serve para jogos que não vêm de nenhuma loja. Você escolhe um executável ou uma pasta, e o launcher procura os executáveis dentro dela.
 
 ### Chaves de API
 
-Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB e da Web API da Steam. Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**. Sem as chaves do IGDB, o IGDB só funciona por um proxy informado em **Configurações > Avançado > Proxy do IGDB**; se você salvar as suas, elas valem no lugar do proxy.
+Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB, da Web API da Steam e do RetroAchievements (usuário e chave). Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**. Sem as chaves do IGDB, o IGDB só funciona por um proxy informado em **Configurações > Avançado > Proxy do IGDB**; se você salvar as suas, elas valem no lugar do proxy.
 
 Ao gravar ou remover uma chave, os jogos que ficaram sem metadados voltam para a fila e são buscados na próxima atualização da biblioteca. Mais detalhes em [Configurações e chaves de API](#configurações-e-chaves-de-api).
+
+### Serviços
+
+- **How Long to Beat** e **Backloggd** começam desligados. Ligue aqui só o que quiser; as opções e a conta são as mesmas de **Configurações > Integrações**. O Backloggd mostra o aviso de risco antes de ligar.
+- O **PCGamingWiki** não tem chave nem conta e funciona sozinho: o launcher consulta a página de cada jogo de PC para mostrar **MELHORIAS E PROBLEMAS** e ajudar a achar o mesmo jogo em várias lojas.
 
 ### Capturas
 
@@ -81,7 +87,7 @@ Esta tela tem o botão **Importar as conquistas agora**. A busca das conquistas 
 
 ### Resumo
 
-Mostra quantos jogos vieram de cada loja, quantos são avulsos, quantas chaves de API foram gravadas (de quatro), se o Prisma está instalado e o que ainda está rodando, como a biblioteca ou as conquistas.
+Mostra quantos jogos vieram de cada loja, quantos são avulsos, quantas chaves de API foram gravadas (de seis), se o Prisma está instalado e o que ainda está rodando, como a biblioteca ou as conquistas.
 
 **Ir para a biblioteca** fecha a tela de boas-vindas. Se algo ainda estiver rodando, a biblioteca continua carregando.
 
@@ -524,6 +530,8 @@ Mostra o estado da conexão com o Prisma e os recursos que ele informou. Se o Pr
 **Lojas**
 
 Aqui você entra na Epic Games e na GOG para o Prisma listar os jogos que você comprou e ainda não instalou, e para trazer as conquistas dessas lojas.
+
+- **Todos os jogos da conta** ou **Só os instalados**: cada loja (Steam, Epic e GOG) tem a sua escolha. O padrão é **Todos os jogos da conta**. Em **Só os instalados**, os jogos comprados e não instalados somem da biblioteca e o launcher deixa de buscá-los. Nada é apagado: tempo, sessões, notas e edições ficam guardados, e voltar para **Todos os jogos da conta** traz tudo de volta na hora e busca de novo os que faltarem. Um jogo que você tem em mais de uma loja continua na biblioteca enquanto alguma das lojas dele estiver instalada ou em **Todos os jogos da conta**.
 
 - **Entrar** abre uma janela do Prisma com a página da loja. Você digita a senha lá: o Prisma nunca vê a senha e guarda só um código de acesso no cofre do Windows. Depois de entrar, a linha mostra **Conectada como** e o nome da conta. Fechar a janela sem entrar não muda nada.
 - **Sair** desconecta a loja. Os jogos que já entraram continuam na biblioteca.
