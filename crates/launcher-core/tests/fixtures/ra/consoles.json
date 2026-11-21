@@ -1,0 +1,7 @@
+[
+  {"ID": 3, "Name": "SNES/Super Famicom", "IsGameSystem": true, "Active": true},
+  {"ID": 4, "Name": "Game Boy", "IsGameSystem": true, "Active": true},
+  {"ID": 12, "Name": "PlayStation", "IsGameSystem": true, "Active": true},
+  {"ID": 21, "Name": "PlayStation 2", "IsGameSystem": true, "Active": true},
+  {"ID": 100, "Name": "Events", "IsGameSystem": false, "Active": true}
+]

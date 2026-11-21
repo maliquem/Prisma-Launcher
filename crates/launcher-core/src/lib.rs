@@ -157,6 +157,16 @@ impl CoreError {
     }
 }
 
+/// Erros do RetroAchievements: falta de chave é `credentials`; o resto (rede, HTTP, limite) é `io`.
+impl From<ProviderError> for CoreError {
+    fn from(e: ProviderError) -> CoreError {
+        match e {
+            ProviderError::NoCredentials => CoreError::Credentials("no credentials".into()),
+            e => CoreError::Io(io::Error::other(e.to_string())),
+        }
+    }
+}
+
 /// Falhas de importação: banco → `db`; arquivo → `io`; fonte ausente ou manifesto
 /// ilegível → `io` com a mensagem original.
 impl From<ImportError> for CoreError {
@@ -312,6 +322,8 @@ pub struct Core {
     steam_journal_lock: std::sync::Mutex<()>,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
+    /// A mesma fonte do RetroAchievements que está em `achievement_sources`, para casar jogo e testar login.
+    ra: Arc<achievements::retroachievements::RetroAchievements>,
     /// Mesma raiz da mídia: ícones de conquistas (`ach-…`), capturas oficiais (`shot-…`) e
     /// miniaturas de captura (`cap-…`).
     media: MediaCache,
@@ -583,6 +595,7 @@ fn check_override(key: &str, value: Option<&str>) -> Result<(), CoreError> {
         "stats.playtime" => serde_json::from_str::<edit::EditedPlaytime>(v).is_ok(),
         "stats.sessions" => serde_json::from_str::<edit::EditedSessions>(v).is_ok(),
         "actions.last" => v == "integration" || v.parse::<i64>().is_ok(),
+        achievements::retroachievements::OVERRIDE_KEY => v.parse::<u64>().is_ok(),
         _ if override_key_known(key) => v == "1",
         _ => return invalid(format!("unknown override key {key}")),
     };
@@ -600,6 +613,7 @@ fn override_key_known(key: &str) -> bool {
         "description", "user_score", "critic_score", "community_score", "version", "notes",
         "manual", "install_dir", "installed", "install_size", "hdr", "actions.include_integration",
         "stats.playtime", "stats.sessions", "stats.last_played", "added_at", "actions.last",
+        achievements::retroachievements::OVERRIDE_KEY,
     ];
     KEYS.contains(&key)
         || key
@@ -656,20 +670,23 @@ impl Core {
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
         let providers = build_providers(steam_dir.clone(), &registry, &credentials, &clock, &http);
-        let achievement_sources: Vec<Arc<dyn AchievementSource>> =
-            vec![
-                Arc::new(SteamAchievements::new(
-                    steam_dir,
-                    Arc::new(Http::new(Duration::from_millis(250))),
-                    credentials.clone(),
-                    STEAM_API_BASE_URL,
-                )),
-                Arc::new(achievements::retroachievements::RetroAchievements::new(
-                    Arc::new(Http::new(Duration::from_millis(250))),
-                    credentials.clone(),
-                    achievements::retroachievements::RA_API_BASE_URL,
-                )),
-            ];
+        let ra = Arc::new(achievements::retroachievements::RetroAchievements::new(
+            Arc::new(Http::new(Duration::from_millis(250))),
+            credentials.clone(),
+            achievements::retroachievements::RA_API_BASE_URL,
+            db.clone(),
+            clock.clone(),
+            Some(paths.media.parent().unwrap_or(&paths.media).join("ra_cache")),
+        ));
+        let achievement_sources: Vec<Arc<dyn AchievementSource>> = vec![
+            Arc::new(SteamAchievements::new(
+                steam_dir,
+                Arc::new(Http::new(Duration::from_millis(250))),
+                credentials.clone(),
+                STEAM_API_BASE_URL,
+            )),
+            ra.clone(),
+        ];
         let media = MediaCache::new(paths.media.clone());
         let shared_http = http.clone();
         let queue = MetadataQueue::new(
@@ -742,6 +759,7 @@ impl Core {
             steam_journal_lock: Default::default(),
             prisma,
             achievement_sources,
+            ra,
             media,
             thumbnailer,
             videos_dir,
@@ -759,6 +777,36 @@ impl Core {
     }
 
     // --- Conquistas ---
+
+    /// Testa o login do RetroAchievements (usuário e chave guardados).
+    pub async fn ra_status(&self) -> Result<achievements::retroachievements::RaStatus, CoreError> {
+        Ok(self.ra.status().await?)
+    }
+
+    /// Qual jogo do RetroAchievements é este (e como foi achado).
+    pub async fn ra_match(&self, id: i64) -> Result<achievements::retroachievements::RaMatch, CoreError> {
+        Ok(self.ra.find(&self.game(id)?).await?)
+    }
+
+    /// Jogos do mesmo sistema que parecem com `text` (vazio: o título do jogo).
+    pub async fn ra_search(
+        &self,
+        id: i64,
+        text: &str,
+    ) -> Result<Vec<achievements::retroachievements::RaGameView>, CoreError> {
+        Ok(self.ra.search(&self.game(id)?, text).await?)
+    }
+
+    /// Fixa o jogo do RA (`Some(0)` = sem conquistas) ou volta ao automático (`None`) e refaz a busca dele.
+    pub async fn ra_set_game(&self, id: i64, ra_id: Option<u64>) -> Result<(), CoreError> {
+        self.game(id)?;
+        let value = ra_id.map(|n| n.to_string());
+        Games::set_override(&self.db, id, achievements::retroachievements::OVERRIDE_KEY, value.as_deref())?;
+        // O conjunto antigo é de outro jogo: sai antes de buscar o novo.
+        AchievementStore::save(&self.db, id, "retroachievements", &achievements::AchievementSet::default())?;
+        self.refresh_achievements(Some(id)).await;
+        Ok(())
+    }
 
     pub fn achievements(&self, id: i64) -> Result<AchievementsView, CoreError> {
         self.game(id)?;
