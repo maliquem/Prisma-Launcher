@@ -3,6 +3,7 @@
 mod http;
 mod igdb;
 mod matching;
+mod order;
 mod queue;
 mod steam_local;
 mod steamgriddb;
@@ -19,8 +20,9 @@ use serde::{Deserialize, Serialize};
 use crate::library::{Db, DbError, Game, Games};
 
 pub use http::Http;
-pub use igdb::{DEFAULT_API_URL as IGDB_API_URL, DEFAULT_TOKEN_URL as IGDB_TOKEN_URL, Igdb};
+pub use igdb::{DEFAULT_API_URL as IGDB_API_URL, DEFAULT_TOKEN_URL as IGDB_TOKEN_URL, Igdb, ProxyUrl};
 pub use matching::{Decision, decide, normalize, score};
+pub use order::{ART_KEY as ORDER_ART_KEY, OrderKind, SourceOrder, SourceOrders, TEXT_KEY as ORDER_TEXT_KEY};
 pub use queue::{MetadataQueue, QueueError};
 pub use steam_local::SteamLocalArt;
 pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
@@ -175,9 +177,6 @@ const EDITABLE_TEXT: [Field; 5] = [
     Field::Publisher,
 ];
 
-/// Ordem padrão de preferência entre provedores de texto.
-const DEFAULT_TEXT_ORDER: [&str; 3] = ["igdb", "steam", "gog"];
-
 pub struct MetadataStore;
 
 impl MetadataStore {
@@ -257,10 +256,11 @@ impl MetadataStore {
     }
 
     /// O texto dos provedores, sem edição (o "valor da fonte" da tela de edição). Um valor por
-    /// campo, do provedor preferido: o do override `pref.text`, depois `igdb`, `steam`, `gog` e
-    /// por fim os demais em ordem alfabética.
+    /// campo, do provedor preferido: o do override `pref.text`, depois a ordem global de texto
+    /// (`metadata.order.text`) e por fim os demais em ordem alfabética.
     pub fn source_text(db: &Db, game_id: i64) -> Result<HashMap<Field, String>, DbError> {
         let preferred = Games::overrides(db, game_id)?.remove("pref.text");
+        let order = SourceOrder::load(db, OrderKind::Text)?;
         let rows: Vec<(String, String, String)> = db.with(|c| {
             c.prepare("SELECT field, provider, value FROM metadata WHERE game_id = ?1")?
                 .query_map([game_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
@@ -271,7 +271,7 @@ impl MetadataStore {
             let Some(field) = Field::parse(&field) else {
                 continue;
             };
-            let key = (field_rank(field, preferred.as_deref(), &provider), provider);
+            let key = (field_rank(&order, field, preferred.as_deref(), &provider), provider);
             let better = best
                 .get(&field)
                 .is_none_or(|(r, p, _)| key < (*r, p.clone()));
@@ -296,6 +296,7 @@ impl MetadataStore {
     }
 
     fn source_values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
+        let order = SourceOrder::load(db, OrderKind::Text)?;
         let rows: Vec<(i64, String, String, Option<String>)> = db.with(|c| {
             c.prepare(
                 "SELECT m.game_id, m.provider, m.value, o.value FROM metadata m
@@ -307,7 +308,7 @@ impl MetadataStore {
         })?;
         let mut best: HashMap<i64, ((usize, String), String)> = HashMap::new();
         for (id, provider, value, preferred) in rows {
-            let key = (field_rank(field, preferred.as_deref(), &provider), provider);
+            let key = (field_rank(&order, field, preferred.as_deref(), &provider), provider);
             if best.get(&id).is_none_or(|(k, _)| key < *k) {
                 best.insert(id, (key, value));
             }
@@ -335,28 +336,21 @@ impl MetadataStore {
 
 /// Como `text_rank`, mas a nota da crítica da Steam (Metacritic) vence a do IGDB, que é só
 /// reserva.
-fn field_rank(field: Field, preferred: Option<&str>, provider: &str) -> usize {
+fn field_rank(order: &SourceOrder, field: Field, preferred: Option<&str>, provider: &str) -> usize {
     let critic = matches!(field, Field::CriticScore | Field::CriticSource);
-    if critic && provider == "steam" { 0 } else { text_rank(preferred, provider) + 1 }
+    if critic && provider == "steam" { 0 } else { text_rank(order, preferred, provider) + 1 }
 }
 
-/// Ordem dos provedores de texto: o preferido do jogo, depois `DEFAULT_TEXT_ORDER`, depois o resto.
-fn text_rank(preferred: Option<&str>, provider: &str) -> usize {
-    if preferred == Some(provider) {
-        0
-    } else {
-        match DEFAULT_TEXT_ORDER.iter().position(|p| *p == provider) {
-            Some(i) => i + 1,
-            None => DEFAULT_TEXT_ORDER.len() + 1,
-        }
-    }
+/// Ordem dos provedores de texto: o preferido do jogo, depois a ordem global, depois o resto.
+fn text_rank(order: &SourceOrder, preferred: Option<&str>, provider: &str) -> usize {
+    if preferred == Some(provider) { 0 } else { order.rank(provider) + 1 }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clock::FakeClock;
-    use crate::library::{Db, Games};
+    use crate::library::{Db, Games, Settings};
     use crate::sources::{ImportedGame, LaunchSpec, SourceId};
 
     fn db_with_game() -> (Db, i64) {
@@ -394,6 +388,27 @@ mod tests {
             MetadataStore::text(&db, id).unwrap()[&Field::Description],
             "da steam"
         );
+    }
+
+    /// A ordem global muda o vencedor; o preferido do jogo ainda vem antes; fonte desligada fica
+    /// de reserva (o que já estava gravado não some).
+    #[test]
+    fn global_text_order_applies_to_every_reader() {
+        let (db, id) = db_with_game();
+        MetadataStore::save_text(&db, id, "steam", &desc("da steam"), 10).unwrap();
+        MetadataStore::save_text(&db, id, "igdb", &desc("do igdb"), 10).unwrap();
+        let get = |db: &Db| MetadataStore::text(db, id).unwrap()[&Field::Description].clone();
+        let by_game = |db: &Db| MetadataStore::values_by_game(db, Field::Description).unwrap()[&id].clone();
+
+        Settings::set(&db, ORDER_TEXT_KEY, "steam,igdb,gog").unwrap();
+        assert_eq!((get(&db).as_str(), by_game(&db).as_str()), ("da steam", "da steam"));
+
+        Settings::set(&db, ORDER_TEXT_KEY, "-igdb,steam,gog").unwrap();
+        assert_eq!(get(&db), "da steam", "o IGDB desligado fica de reserva");
+        Settings::set(&db, ORDER_TEXT_KEY, "-steam,igdb,gog").unwrap();
+        assert_eq!(get(&db), "do igdb");
+        Games::set_override(&db, id, "pref.text", Some("steam")).unwrap();
+        assert_eq!(get(&db), "da steam", "o preferido do jogo vence");
     }
 
     #[test]

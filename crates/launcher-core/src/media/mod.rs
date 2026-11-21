@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 
 use crate::library::{Db, DbError, Games};
-use crate::metadata::ArtKind;
+use crate::metadata::{ArtKind, OrderKind, SourceOrder};
 
 pub use cache::{MediaCache, StoredMedia};
 pub(crate) use cache::{jpeg_of_width, make_thumb};
@@ -29,9 +29,6 @@ fn is_cached_file(path: &Path, game_id: i64, hash: &str) -> bool {
         .is_some_and(|(_, h)| h == hash);
     in_game_dir && named_by_hash
 }
-
-/// Ordem padrão de preferência entre provedores de arte.
-const DEFAULT_ART_ORDER: [&str; 3] = ["steam_local", "steamgriddb", "igdb"];
 
 pub struct MediaStore;
 
@@ -84,17 +81,14 @@ impl ArtAttempts {
 pub const USER_PROVIDER: &str = "user";
 
 /// Posição do provedor na ordem de preferência: a arte do usuário sempre vence; depois o
-/// override `pref.art`, que só ordena as fontes da loja entre si.
-fn art_rank(preferred: Option<&str>, provider: &str) -> usize {
+/// override `pref.art`, que só ordena as fontes da loja entre si; depois a ordem global.
+fn art_rank(order: &SourceOrder, preferred: Option<&str>, provider: &str) -> usize {
     if provider == USER_PROVIDER {
         0
     } else if preferred == Some(provider) {
         1
     } else {
-        match DEFAULT_ART_ORDER.iter().position(|p| *p == provider) {
-            Some(i) => i + 2,
-            None => DEFAULT_ART_ORDER.len() + 2,
-        }
+        order.rank(provider) + 2
     }
 }
 
@@ -181,11 +175,12 @@ impl MediaStore {
         Ok(())
     }
 
-    /// A mídia do provedor preferido: o do override `pref.art`, depois `steam_local`,
-    /// `steamgriddb`, `igdb` e por fim os demais em ordem alfabética.
+    /// A mídia do provedor preferido: o do override `pref.art`, depois a ordem global de arte
+    /// (`metadata.order.art`) e por fim os demais em ordem alfabética.
     pub fn best(db: &Db, game_id: i64, kind: ArtKind) -> Result<Option<StoredMedia>, DbError> {
         let mut ov = Games::overrides(db, game_id)?;
         let preferred = ov.remove("pref.art");
+        let order = SourceOrder::load(db, OrderKind::Art)?;
         let hidden = ov.contains_key(&hidden_key(kind));
         let rows: Vec<(String, StoredMedia)> = db.with(|c| {
             c.prepare(
@@ -212,7 +207,7 @@ impl MediaStore {
             .into_iter()
             .filter(|(provider, _)| !hidden || provider == USER_PROVIDER)
             .min_by_key(|(provider, _)| {
-                (art_rank(preferred.as_deref(), provider), provider.clone())
+                (art_rank(&order, preferred.as_deref(), provider), provider.clone())
             })
             .map(|(_, m)| m))
     }
@@ -224,6 +219,7 @@ impl MediaStore {
     pub fn list_thumbs(
         db: &Db,
     ) -> Result<HashMap<i64, (Option<PathBuf>, Option<PathBuf>)>, DbError> {
+        let order = SourceOrder::load(db, OrderKind::Art)?;
         let preferred: HashMap<i64, String> = db.with(|c| {
             c.prepare("SELECT game_id, value FROM game_overrides WHERE key = 'pref.art'")?
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -253,7 +249,7 @@ impl MediaStore {
             if provider != USER_PROVIDER && hidden.contains(&(game, kind.clone())) {
                 continue;
             }
-            let rank = art_rank(preferred.get(&game).map(String::as_str), &provider);
+            let rank = art_rank(&order, preferred.get(&game).map(String::as_str), &provider);
             let better = best
                 .get(&(game, kind.clone()))
                 .is_none_or(|(r, p, _, _)| (rank, &provider) < (*r, p));
@@ -451,6 +447,7 @@ impl ScreenshotStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::Settings;
     use crate::clock::FakeClock;
     use crate::sources::{ImportedGame, LaunchSpec, SourceId};
     use image::{ImageFormat, Rgba, RgbaImage};
@@ -546,6 +543,28 @@ mod tests {
         MediaStore::save(&db, id, ArtKind::Cover, "igdb", &stored("capa.avif", None)).unwrap();
         let thumbs = MediaStore::list_thumbs(&db).unwrap();
         assert_eq!(thumbs[&id].0.as_deref(), Some(Path::new("capa.avif")));
+    }
+
+    /// A ordem global de arte decide entre as fontes; o preferido do jogo e a arte do usuário
+    /// continuam por cima.
+    #[test]
+    fn global_art_order_picks_the_source() {
+        let (db, id) = game();
+        for p in ["igdb", "steamgriddb"] {
+            MediaStore::save(&db, id, ArtKind::Cover, p, &stored(p, None)).unwrap();
+        }
+        let best = |db: &Db| MediaStore::best(db, id, ArtKind::Cover).unwrap().unwrap().hash;
+        assert_eq!(best(&db), "steamgriddb", "padrão");
+        let thumb = |db: &Db| MediaStore::list_thumbs(db).unwrap()[&id].0.clone().unwrap();
+
+        Settings::set(&db, crate::metadata::ORDER_ART_KEY, "igdb,steamgriddb").unwrap();
+        assert_eq!(best(&db), "igdb");
+        assert_eq!(thumb(&db), Path::new("igdb"));
+
+        Games::set_override(&db, id, "pref.art", Some("steamgriddb")).unwrap();
+        assert_eq!(best(&db), "steamgriddb", "o preferido do jogo vence a ordem");
+        MediaStore::save(&db, id, ArtKind::Cover, "user", &stored("user", None)).unwrap();
+        assert_eq!(best(&db), "user");
     }
 
     #[test]
