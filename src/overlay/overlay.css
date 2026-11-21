@@ -753,7 +753,6 @@
   column-gap: 22px;
 }
 .ovp-why {
-  grid-column: 1 / -1;
   padding: 6px 16px 0;
 }
 .ovp-cell {
@@ -789,6 +788,12 @@
 .ovp-info:hover {
   background: transparent;
 }
+.ovp-info-v {
+  max-width: 55%;
+  text-align: right;
+  font: 500 18px var(--font-sans);
+  color: var(--text-2);
+}
 .ovp-row:disabled,
 .ovp-row[data-dim] {
   opacity: 0.4;
@@ -812,6 +817,7 @@
   letter-spacing: 0.06em;
   color: var(--tertiary);
   vertical-align: 2px;
+  white-space: nowrap;
 }
 .ovp-tag.live {
   color: var(--secondary);

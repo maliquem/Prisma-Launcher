@@ -64,7 +64,7 @@ function InfoRow({ label, tag, value }: { label: string; tag?: ReactNode; value:
         {label}
         {tag}
       </span>
-      <span className="ovp-num">{value}</span>
+      <span className="ovp-info-v">{value}</span>
     </div>
   );
 }
@@ -316,7 +316,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
       </Card>
 
       {/* O HDR só entra quando o jogo abre de novo; os shaders mudam com ele aberto. */}
-      <Card n="04" title={t("overlay.secHdr")} wide>
+      <Card n="04" title={t("overlay.secHdr")}>
         <SwitchRow
           label={t("prisma.hdrOnLaunch")}
           tag={launch}

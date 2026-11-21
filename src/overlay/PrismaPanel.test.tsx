@@ -38,6 +38,8 @@ describe("PrismaPanel: HDR e shaders", () => {
   test("HDR vale ao abrir, shaders agora, e Ajustar no Prisma abre o perfil do jogo", async () => {
     mount();
     const hdr = await screen.findByRole("region", { name: "HDR e shaders" });
+    // Largo, o cartão espalha as linhas lado a lado; aqui é uma opção por linha, como os outros.
+    expect(hdr.classList.contains("wide")).toBe(false);
     const hdrRow = screen.getByRole("switch", { name: /HDR ao abrir o jogo/ });
     expect(hdr.contains(hdrRow)).toBe(true);
     expect(hdrRow.textContent).toMatch(/AO ABRIR/);
