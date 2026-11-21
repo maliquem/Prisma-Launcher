@@ -2098,8 +2098,14 @@ impl Core {
     /// ícone de `icon`. Devolve o caminho do atalho.
     pub fn create_desktop_shortcut(&self, id: i64, desktop: &Path, icon: &Path) -> Result<PathBuf, CoreError> {
         let game = self.game(id)?;
-        let path = desktop.join(format!("{}.url", game_menu::file_name(&game.name)));
-        std::fs::write(&path, game_menu::shortcut_text(game.group_id.unwrap_or(id), icon)).map_err(CoreError::Io)?;
+        let name = game_menu::file_name(&game.name);
+        let text = game_menu::shortcut_text(game.group_id.unwrap_or(id), icon);
+        // Nunca por cima de outro arquivo (a Steam cria `Nome.url`); o nosso do mesmo jogo é refeito.
+        let path = (1..)
+            .map(|n| desktop.join(if n == 1 { format!("{name}.url") } else { format!("{name} ({n}).url") }))
+            .find(|p| std::fs::read_to_string(p).map_or(!p.exists(), |old| old == text))
+            .expect("nomes infinitos");
+        std::fs::write(&path, text).map_err(CoreError::Io)?;
         Ok(path)
     }
 

@@ -34,11 +34,11 @@ export interface MenuItem {
 /** `"-"` é separador; `false`/`null` somem (itens que não se aplicam). */
 export type MenuEntry = MenuItem | "-" | false | null | undefined;
 
-/** Tira itens ausentes e separadores no começo, no fim e repetidos. */
+/** Tira itens ausentes, submenus que ficam vazios e separadores no começo, no fim e repetidos. */
 export function cleanEntries(entries: MenuEntry[]): (MenuItem | "-")[] {
   const out: (MenuItem | "-")[] = [];
   for (const e of entries) {
-    if (!e) continue;
+    if (!e || (e !== "-" && e.sub && cleanEntries(e.sub).length === 0)) continue;
     if (e === "-" && (out.length === 0 || out[out.length - 1] === "-")) continue;
     out.push(e);
   }

@@ -421,10 +421,6 @@ function useLinks(g: GameSummary): MenuEntry[] {
   ];
 }
 
-function present(entries: MenuEntry[]): boolean {
-  return entries.some((e) => e && e !== "-");
-}
-
 /** O menu de um jogo, na ordem do mock aprovado (Plano 19, item 19). */
 function SingleMenu({ g, req, onClose }: { g: GameSummary; req: MenuRequest; onClose: (refocus: boolean) => void }) {
   const s = useShared();
@@ -477,8 +473,8 @@ function SingleMenu({ g, req, onClose }: { g: GameSummary; req: MenuRequest; onC
     },
     "-",
     prisma,
-    present(links) && { label: t("menu.links"), icon: <LinkIcon />, sub: links },
-    present(goto) && { label: t("menu.goto"), icon: <ArrowRightIcon />, sub: goto },
+    { label: t("menu.links"), icon: <LinkIcon />, sub: links },
+    { label: t("menu.goto"), icon: <ArrowRightIcon />, sub: goto },
     {
       label: t("menu.copyName"),
       icon: <CopyIcon />,

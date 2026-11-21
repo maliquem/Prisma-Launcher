@@ -8,6 +8,10 @@ describe("cleanEntries", () => {
     const b = { label: "B" };
     expect(cleanEntries(["-", false, a, "-", null, "-", b, "-", undefined])).toEqual([a, "-", b]);
   });
+  it("tira o item cujo submenu fica vazio", () => {
+    const a = { label: "A" };
+    expect(cleanEntries([a, "-", { label: "Pasta", sub: [false, "-"] }])).toEqual([a]);
+  });
 });
 
 describe("placeMenu", () => {

@@ -3227,8 +3227,17 @@ fn desktop_shortcut_opens_the_game_through_the_launcher() {
     std::fs::create_dir_all(&desk).unwrap();
     let path = f.core.create_desktop_shortcut(id, &desk, Path::new("C:/p.exe")).unwrap();
     assert_eq!(path, desk.join("Game 620.url"));
-    let text = std::fs::read_to_string(path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains(&format!("URL={}", game_menu::play_link(id))));
+
+    // De novo: refaz o mesmo arquivo. O atalho da Steam com o mesmo nome fica intacto.
+    assert_eq!(f.core.create_desktop_shortcut(id, &desk, Path::new("C:/p.exe")).unwrap(), path);
+    std::fs::write(&path, "[InternetShortcut]
+URL=steam://rungameid/620
+").unwrap();
+    let other = f.core.create_desktop_shortcut(id, &desk, Path::new("C:/p.exe")).unwrap();
+    assert_eq!(other, desk.join("Game 620 (2).url"));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("steam://"));
 }
 
 #[test]
