@@ -64,14 +64,14 @@ pub struct User {
 pub struct Client {
     http: Arc<Http>,
     base: String,
+    /// `base` com a barra final, o `Referer` do site.
+    base_slash: String,
 }
 
 impl Client {
     pub fn new(http: Arc<Http>, base: impl Into<String>) -> Client {
-        Client {
-            http,
-            base: base.into().trim_end_matches('/').to_string(),
-        }
+        let base = base.into().trim_end_matches('/').to_string();
+        Client { http, base_slash: format!("{base}/"), base }
     }
 
     async fn token(&self) -> Result<String, ProviderError> {
@@ -80,8 +80,14 @@ impl Client {
             token: String,
         }
         let url = format!("{}/api/search/site/init?t={}", self.base, now_ms());
-        let t: T = self.http.get_json(&url, &[]).await?;
+        let t: T = self.http.get_json(&url, &self.site_headers()).await?;
         Ok(t.token)
+    }
+
+    /// `Origin` e `Referer` do próprio site: sem eles o `init` devolve um token de impressão digital inválida
+    /// (a busca responde 403) e a busca em si responde 404.
+    fn site_headers(&self) -> [(&'static str, &str); 2] {
+        [("Origin", self.base.as_str()), ("Referer", self.base_slash.as_str())]
     }
 
     /// Busca por nome. O token vence de tempos em tempos: um `403` pede outro e repete uma vez.
@@ -113,7 +119,8 @@ impl Client {
         let mut retried = false;
         loop {
             let token = self.token().await?;
-            let headers = [("Content-Type", "application/json"), ("x-auth-token", token.as_str())];
+            let [origin, referer] = self.site_headers();
+            let headers = [("Content-Type", "application/json"), ("x-auth-token", token.as_str()), origin, referer];
             match self.http.post_text::<R>(&url, &headers, body.clone()).await {
                 Err(ProviderError::Http(403)) if !retried => retried = true,
                 other => return other.map(|r| r.data),

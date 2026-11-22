@@ -35,7 +35,7 @@ pub async fn hltb_set_enabled(app: AppHandle, state: State<'_, AppState>, on: bo
     Ok(())
 }
 
-/// Tempos do jogo; `None` com a integração desligada ou sem correspondência segura.
+/// Tempos do jogo; `None` com a integração desligada ou sem correspondência segura; erro se a busca falhou.
 #[tauri::command]
 pub async fn hltb_game(state: State<'_, AppState>, id: i64) -> CmdResult<Option<Times>> {
     Ok(state.core.hltb_game(id).await?)

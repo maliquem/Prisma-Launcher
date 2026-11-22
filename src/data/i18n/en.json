@@ -185,6 +185,7 @@
   "hltb.off": "How Long to Beat is off.",
   "hltb.openSettings": "Open Settings",
   "hltb.none": "How Long to Beat has no length for this game.",
+  "hltb.error": "Couldn't reach How Long to Beat. Try again in a moment.",
   "hltb.stale": "Updated on {date}",
   "tv.game.story": "Story",
   "settings.hltb": "How Long to Beat",

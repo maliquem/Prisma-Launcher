@@ -14,6 +14,7 @@ use crate::{Core, CoreError};
 
 const ENABLED_KEY: &str = "hltb.enabled";
 const USER_KEY: &str = "hltb.user_name";
+const MISSES_KEY: &str = "hltb.misses_forgotten";
 
 /// O que a tela de Configurações mostra.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -55,15 +56,16 @@ impl Core {
         Ok(())
     }
 
-    /// Duração do jogo. Desligado, sem correspondência segura ou com o site fora do ar: `None`, sem erro (a
-    /// página do jogo não mostra o bloco). Site que mudou deixa o aviso nas Configurações e devolve o que já
-    /// estava guardado.
+    /// Duração do jogo. Desligado ou sem correspondência segura: `None` (a página mostra o aviso certo). Busca que
+    /// falhou (rede, site, limite) é erro, nunca "sem duração": nada é gravado e a próxima abertura tenta de novo;
+    /// só uma cópia antiga com tempos é devolvida no lugar do erro. Site que mudou deixa o aviso nas Configurações.
     pub async fn hltb_game(&self, id: i64) -> Result<Option<Times>, CoreError> {
         if !enabled(&self.db) {
             return Ok(None);
         }
         let game = self.game(id)?;
         let now = self.clock.now();
+        forget_old_misses(&self.db)?;
         match work::lookup(&self.db, &client(), &game, now).await {
             Ok(t) => Ok(t),
             Err(e) => {
@@ -71,7 +73,10 @@ impl Core {
                 if matches!(e, ProviderError::Parse(_)) {
                     set_state(&self.db, "site_changed", now);
                 }
-                Ok(Hltb::row(&self.db, id)?.filter(|t| t.hltb_id > 0))
+                match Hltb::row(&self.db, id)?.filter(|t| t.hltb_id > 0) {
+                    Some(old) => Ok(Some(old)),
+                    None => Err(e.into()),
+                }
             }
         }
     }
@@ -113,6 +118,16 @@ impl Core {
         }
         self.hltb_status()
     }
+}
+
+/// Uma vez só: apaga os "sem correspondência" guardados por versões que escondiam a falha da busca (o HLTB passou
+/// a exigir `Origin` e `Referer`), para o jogo ser buscado de novo.
+pub(super) fn forget_old_misses(db: &Db) -> Result<(), DbError> {
+    if Settings::get(db, MISSES_KEY)?.is_some() {
+        return Ok(());
+    }
+    Hltb::forget_misses(db)?;
+    Settings::set(db, MISSES_KEY, "1")
 }
 
 /// Põe na fila a última sessão do jogo (a que acabou de fechar), se a integração está ligada e há conta.

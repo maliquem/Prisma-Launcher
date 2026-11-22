@@ -86,6 +86,12 @@ impl Hltb {
         Self::save_times(db, game_id, &none)
     }
 
+    /// Apaga os "sem correspondência" (`hltb_id = 0`); os tempos achados ficam.
+    pub fn forget_misses(db: &Db) -> Result<(), DbError> {
+        Self::ensure(db)?;
+        db.with(|c| c.execute("DELETE FROM hltb_games WHERE hltb_id = 0", []).map(|_| ()))
+    }
+
     /// A linha guardada, inclusive a de "sem correspondência" (`hltb_id == 0`).
     pub fn row(db: &Db, game_id: i64) -> Result<Option<Times>, DbError> {
         Self::ensure(db)?;
