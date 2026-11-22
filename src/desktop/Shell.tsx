@@ -230,6 +230,7 @@ function ShellInner({
           ) : page === "achievements" ? (
             <main className="library-area" aria-label={t("nav.achievements")}>
               <AchievementsPage
+                key={achGame ?? "none"}
                 initialId={achGame}
                 onOpenPage={(id) => {
                   onPage("library");
