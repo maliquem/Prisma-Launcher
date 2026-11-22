@@ -140,9 +140,11 @@ function Dialogs({
 function ShellInner({
   page,
   onPage,
+  achGame,
 }: {
   page: ShellPage;
   onPage: (p: ShellPage) => void;
+  achGame: number | null;
 }) {
   const t = useT();
   const lib = useLibrary();
@@ -219,6 +221,7 @@ function ShellInner({
           ) : page === "achievements" ? (
             <main className="library-area" aria-label={t("nav.achievements")}>
               <AchievementsPage
+                initialId={achGame}
                 onOpenPage={(id) => {
                   onPage("library");
                   lib.openPage(id);
@@ -251,6 +254,16 @@ export default function Shell({
     add: false,
   });
   const [page, setPage] = useState<ShellPage>("library");
+  /** Jogo que a aba Conquistas abre escolhido (vindo do menu do jogo); trocar de aba pela barra o limpa. */
+  const [achGame, setAchGame] = useState<number | null>(null);
+  const goPage = useCallback((p: ShellPage) => {
+    setAchGame(null);
+    setPage(p);
+  }, []);
+  const openAchievements = useCallback((id: number) => {
+    setAchGame(id);
+    setPage("achievements");
+  }, []);
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
   useCloseRequested(useCallback(() => setCloseAsk(true), []));
@@ -279,13 +292,14 @@ export default function Shell({
         <OverlayBlocked />
         <LibraryProvider
           onOpenSettings={openSettings}
+          onOpenAchievements={openAchievements}
           onAddGame={addGame}
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
         >
           <DesktopStoreChoice>
             <GameMenuProvider>
-              <ShellInner page={page} onPage={setPage} />
+              <ShellInner page={page} onPage={goPage} achGame={achGame} />
             </GameMenuProvider>
           </DesktopStoreChoice>
           <PushToTalk />

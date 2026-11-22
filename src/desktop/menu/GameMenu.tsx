@@ -355,6 +355,8 @@ function SingleMenu({ g, req, onClose }: { g: GameSummary; req: MenuRequest; onC
   const tools = useContext(Tools);
   const prisma = usePrismaEntries(g.id);
   const goTo = (section: string) => () => {
+    // Conquistas tem aba própria; as outras seções são da página do jogo.
+    if (section === "achievements") return lib.openAchievements(g.id);
     if (lib.mode === "grid") lib.openPage(g.id);
     else lib.select(g.id);
     scrollToSection(g.id, section);

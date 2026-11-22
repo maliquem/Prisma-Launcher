@@ -13,11 +13,18 @@ import { ACH_FILTERS, achGames, filterGames, totals, type AchFilter, type AchGam
 import "./achievements.css";
 
 /** Aba Conquistas (Estante): jogos e totais à esquerda, as conquistas do escolhido à direita. */
-export default function AchievementsPage({ onOpenPage }: { onOpenPage: (id: number) => void }) {
+export default function AchievementsPage({
+  onOpenPage,
+  initialId = null,
+}: {
+  onOpenPage: (id: number) => void;
+  /** Jogo já escolhido ao abrir (o "Ir para › Conquistas" do menu). */
+  initialId?: number | null;
+}) {
   const t = useT();
   const lib = useLibrary();
   const [filter, setFilter] = useState<AchFilter>("all");
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(initialId);
   const list = useMemo(() => achGames(lib.games), [lib.games]);
   // Sem escolha, abre no jogo da conquista mais recente.
   const recent = useAchievementHighlights(1).data?.recent[0]?.gameId;

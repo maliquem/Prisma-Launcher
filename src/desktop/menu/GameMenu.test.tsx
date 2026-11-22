@@ -75,12 +75,12 @@ function Group({ ids }: { ids: number[] }) {
   return <button onClick={() => open({ ids, x: 5, y: 5, opener: null })}>grupo</button>;
 }
 
-function renderMenu(ui: ReactNode) {
+function renderMenu(ui: ReactNode, onOpenAchievements?: (id: number) => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <LibraryProvider>
+        <LibraryProvider onOpenAchievements={onOpenAchievements}>
           <GameMenuProvider>{ui}</GameMenuProvider>
         </LibraryProvider>
       </ToastProvider>
@@ -217,6 +217,17 @@ describe("menu do jogo", () => {
       expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { shader_preset: String.raw`crt\crt-lottes.slangp` } }),
     );
     expect(await screen.findByText(/anticheat/)).toBeTruthy();
+  });
+
+  it("Ir para › Conquistas abre a aba Conquistas no jogo, sem rolar a página", async () => {
+    games = [game({ achievements: { total: 10, unlocked: 3 } })];
+    const open = vi.fn();
+    renderMenu(<Target id={1} />, open);
+    const menu = await openFor(1);
+    fireEvent.click(await within(menu).findByRole("menuitem", { name: "Ir para" }));
+    const sub = await screen.findByRole("menu", { name: "Ir para" });
+    fireEvent.click(within(sub).getByRole("menuitem", { name: "Conquistas" }));
+    expect(open).toHaveBeenCalledWith(1);
   });
 
   it("remover pede confirmação antes de tirar o jogo", async () => {

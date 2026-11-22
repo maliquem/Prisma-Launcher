@@ -86,6 +86,8 @@ export interface LibraryApi {
   searchRef: RefObject<HTMLInputElement | null>;
   /** Pontos de entrada das Tasks 9 e 10. Sem tela por enquanto. */
   openSettings: () => void;
+  /** Abre a aba Conquistas já no jogo `id`. */
+  openAchievements: (id: number) => void;
   addGame: () => void;
   /** Ponto de entrada da Task 9 (diálogo de edição do jogo). */
   editGame: (id: number, open?: EditOpen) => void;
@@ -123,12 +125,14 @@ const noop = () => {};
 export function LibraryProvider({
   children,
   onOpenSettings = noop,
+  onOpenAchievements = noop,
   onAddGame = noop,
   onEditGame = noop,
   onChooseMetadata = noop,
 }: {
   children: ReactNode;
   onOpenSettings?: () => void;
+  onOpenAchievements?: (id: number) => void;
   onAddGame?: () => void;
   onEditGame?: (id: number, open?: EditOpen) => void;
   onChooseMetadata?: (id: number) => void;
@@ -250,6 +254,7 @@ export function LibraryProvider({
       closePage,
       searchRef,
       openSettings: onOpenSettings,
+      openAchievements: onOpenAchievements,
       addGame: onAddGame,
       editGame: onEditGame,
       chooseMetadata: onChooseMetadata,
@@ -275,6 +280,7 @@ export function LibraryProvider({
       openAdvanced,
       closeAdvanced,
       onOpenSettings,
+      onOpenAchievements,
       onAddGame,
       onEditGame,
       onChooseMetadata,
