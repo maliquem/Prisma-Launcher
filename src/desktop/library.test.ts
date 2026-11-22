@@ -84,6 +84,7 @@ describe("visibleGames", () => {
         metadataState: "needs_confirm",
       }),
       game({ name: "C" }),
+      game({ name: "D", metadataState: "none" }),
     ];
     const f = initialLibraryState().filters;
     const sort = { key: "name", dir: "asc" } as const;
@@ -93,7 +94,8 @@ describe("visibleGames", () => {
     expect(run({ tags: ["rpg"] })).toEqual(["A", "B"]);
     expect(run({ tags: ["rpg", "indie"] })).toEqual(["B"]);
     expect(run({ collections: [1] })).toEqual(["A"]);
-    expect(run({ needsConfirm: true })).toEqual(["B"]);
+    // Análise manual: em dúvida e sem metadados (inclusive o jogo novo que não passou pela fila).
+    expect(run({ needsConfirm: true })).toEqual(["B", "D"]);
   });
 
   it("gênero é OU, tags têm qualquer/todas, e os grupos se somam com E", () => {

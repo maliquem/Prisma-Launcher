@@ -576,7 +576,7 @@ async fn choose_candidate_validates_ids_and_provider() {
         code(f.core.choose_candidate(id, "nope", "1").await),
         "invalid_argument"
     );
-    assert_eq!(code(f.core.metadata_candidates(99).await), "not_found");
+    assert_eq!(code(f.core.metadata_candidates(99, None).await), "not_found");
 }
 
 /// Fonte que avisa que começou e só termina quando liberada.

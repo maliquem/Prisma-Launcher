@@ -11,6 +11,8 @@ import Popover from "../ui/Popover";
 import Skeleton from "../ui/Skeleton";
 import { AlertIcon, CheckIcon } from "../ui/icons";
 import { useLibrary } from "./LibraryContext";
+import { inReview } from "./library";
+
 
 /** O contador "Metadados 312/2299" da barra de baixo; clicar abre a fila (feitos, atual e próximos). */
 export default function MetadataCounter({ ready, total }: { ready: number; total: number }) {
@@ -37,17 +39,24 @@ export default function MetadataCounter({ ready, total }: { ready: number; total
         </span>
       </Button>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchor} placement="top-start">
-        <QueuePanel />
+        <QueuePanel
+          onReview={() => {
+            // O foco volta ao contador antes do diálogo abrir: é para ele que a Análise manual o devolve.
+            anchor.current?.focus();
+            setOpen(false);
+          }}
+        />
       </Popover>
     </span>
   );
 }
 
-function QueuePanel() {
+function QueuePanel({ onReview }: { onReview: () => void }) {
   const t = useT();
   const q = useMetadataQueue(true);
-  const { games } = useLibrary();
+  const { games, reviewMetadata } = useLibrary();
   const byId = new Map<number, GameSummary>(games.map((g) => [g.id, g]));
+  const review = games.filter((g) => inReview(g) && !g.hidden);
   const s = q.data;
 
   let body;
@@ -79,6 +88,20 @@ function QueuePanel() {
   return (
     // tabIndex: a lista rola, e o teclado precisa chegar nela (guia, foco visível).
     <div className="queue-pop" role="dialog" tabIndex={0} aria-busy={!s && !q.isError} aria-label={t("queue.title")} data-testid="metadata-queue">
+      {review.length > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="queue-review"
+          data-testid="queue-review"
+          onClick={() => {
+            onReview();
+            reviewMetadata(review);
+          }}
+        >
+          {t("queue.review", { count: review.length })}
+        </Button>
+      )}
       {body}
     </div>
   );

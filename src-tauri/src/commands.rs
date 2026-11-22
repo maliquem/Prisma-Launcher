@@ -522,6 +522,21 @@ pub async fn remove_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     Ok(state.core.remove_game(id)?)
 }
 
+#[tauri::command]
+pub async fn ignore_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.ignore_game(id)?)
+}
+
+#[tauri::command]
+pub async fn ignored_games(state: State<'_, AppState>) -> CmdResult<Vec<launcher_core::library::Ignored>> {
+    Ok(state.core.ignored_games()?)
+}
+
+#[tauri::command]
+pub async fn unignore_game(state: State<'_, AppState>, source: String, source_id: String) -> CmdResult<()> {
+    Ok(state.core.unignore_game(&source, &source_id)?)
+}
+
 /// Atalho na área de trabalho do usuário, com o ícone do launcher.
 #[tauri::command]
 pub async fn create_desktop_shortcut(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
@@ -567,8 +582,27 @@ pub async fn scan_folder(state: State<'_, AppState>, path: String) -> CmdResult<
 }
 
 #[tauri::command]
-pub async fn metadata_candidates(state: State<'_, AppState>, id: i64) -> CmdResult<Vec<Candidate>> {
-    Ok(state.core.metadata_candidates(id).await?)
+pub async fn metadata_candidates(
+    state: State<'_, AppState>,
+    id: i64,
+    query: Option<String>,
+) -> CmdResult<Vec<Candidate>> {
+    Ok(state.core.metadata_candidates(id, query.as_deref()).await?)
+}
+
+/// A resposta da Análise manual: guarda o candidato e roda a fila, que baixa texto e arte pelas preferências.
+#[tauri::command]
+pub async fn metadata_confirm(
+    state: State<'_, AppState>,
+    id: i64,
+    provider: String,
+    provider_id: String,
+    name: String,
+    year: Option<i32>,
+) -> CmdResult<()> {
+    state.core.confirm_candidate(id, &provider, &provider_id, &name, year)?;
+    spawn_metadata_run(state.core.clone());
+    Ok(())
 }
 
 #[tauri::command]

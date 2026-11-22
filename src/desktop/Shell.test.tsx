@@ -13,6 +13,7 @@ let prisma: PrismaStatus = { installed: true, connected: true, appVersion: "0.14
 // A busca de atualização na abertura tem teste próprio (UpdateDialog.test).
 vi.mock("./UpdateDialog", () => ({ default: () => null }));
 vi.mock("../data/api", () => ({
+  ignoredGames: vi.fn(async () => []),
   hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
   hltbGame: vi.fn(async () => null),
   hltbSetEnabled: vi.fn(async () => {}),
@@ -218,16 +219,16 @@ describe("Shell", () => {
     expect(pill).toHaveTextContent(/^Estado$/);
   });
 
-  it("Precisa confirmar só aparece com counts.needsConfirm > 0", async () => {
+  it("Análise manual só aparece com counts.needsConfirm > 0", async () => {
     const { unmount } = renderShell();
     fireEvent.click(await screen.findByRole("button", { name: "Estado" }));
     await screen.findByRole("option", { name: /Instalados/ });
-    expect(screen.queryByRole("option", { name: /Precisa confirmar/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /Análise manual/ })).toBeNull();
     unmount();
     games = [game({ id: 1, metadataState: "needs_confirm" })];
     renderShell();
     fireEvent.click(await screen.findByRole("button", { name: "Estado" }));
-    expect(await screen.findByRole("option", { name: /Precisa confirmar/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Análise manual/ })).toBeInTheDocument();
   });
 
   it("Busca avançada: monta, salva como lista marcada e reabre para editar", async () => {

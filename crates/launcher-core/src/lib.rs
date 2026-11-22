@@ -2115,12 +2115,31 @@ impl Core {
 
     /// Tira o jogo (a entrada inteira) da biblioteca; a importação não o traz de volta. Jogo rodando não sai.
     pub fn remove_game(&self, id: i64) -> Result<(), CoreError> {
+        self.drop_entry(id, false)
+    }
+
+    /// "Não é jogo · Ignorar": tira como `remove_game` e põe na lista de ignorados, que vale em toda importação.
+    pub fn ignore_game(&self, id: i64) -> Result<(), CoreError> {
+        self.drop_entry(id, true)
+    }
+
+    pub fn ignored_games(&self) -> Result<Vec<library::Ignored>, CoreError> {
+        Ok(Entries::ignored(&self.db)?)
+    }
+
+    /// "Voltar a mostrar": a próxima importação traz o jogo de volta.
+    pub fn unignore_game(&self, source: &str, source_id: &str) -> Result<(), CoreError> {
+        Ok(Entries::unignore(&self.db, source, source_id)?)
+    }
+
+    fn drop_entry(&self, id: i64, ignore: bool) -> Result<(), CoreError> {
         let rows = self.entry_rows(id)?;
         let running = self.running_games();
         if rows.iter().any(|g| running.iter().any(|r| r.0 == g.id)) {
             return Err(CoreError::InvalidArgument("game is running".into()));
         }
-        for gone in Entries::remove(&self.db, id)? {
+        let gone = if ignore { Entries::ignore(&self.db, id)? } else { Entries::remove(&self.db, id)? };
+        for gone in gone {
             // Só limpeza: arte que sobrar não aparece em lugar nenhum.
             let _ = std::fs::remove_dir_all(self.media.dir(gone));
         }
@@ -2234,7 +2253,9 @@ impl Core {
                 path.display()
             )));
         }
-        Ok(scan_folder(path))
+        // O que a pessoa ignorou não é oferecido de novo.
+        let ignored: HashSet<String> = Entries::ignored(&self.db)?.into_iter().filter_map(|i| i.path).collect();
+        Ok(scan_folder(path).into_iter().filter(|p| !ignored.contains(&path_key(p))).collect())
     }
 
     // --- Abrir e acompanhar ---
@@ -2856,10 +2877,29 @@ impl Core {
 
     // --- Metadados ---
 
-    pub async fn metadata_candidates(&self, id: i64) -> Result<Vec<Candidate>, CoreError> {
+    /// Os candidatos de todos os provedores; com `query`, buscando por esse nome em vez do nome do jogo.
+    pub async fn metadata_candidates(&self, id: i64, query: Option<&str>) -> Result<Vec<Candidate>, CoreError> {
+        let query = query.map(str::trim).filter(|q| !q.is_empty());
         self.queue
-            .candidates(id)
+            .candidates(id, query)
             .await
+            .map_err(|e| CoreError::from_queue(e, id))
+    }
+
+    /// O "Sim" (ou a escolha) da Análise manual: guarda o candidato e devolve o jogo à fila. Quem chama roda
+    /// a fila.
+    pub fn confirm_candidate(
+        &self,
+        id: i64,
+        provider: &str,
+        provider_id: &str,
+        name: &str,
+        year: Option<i32>,
+    ) -> Result<(), CoreError> {
+        let provider = non_blank(provider, "provider")?;
+        let provider_id = non_blank(provider_id, "provider id")?;
+        self.queue
+            .confirm(id, provider, provider_id, name, year)
             .map_err(|e| CoreError::from_queue(e, id))
     }
 

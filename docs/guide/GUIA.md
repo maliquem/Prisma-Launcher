@@ -107,11 +107,28 @@ Na conversa com um amigo, o botão **Mais opções** (os três pontos, no canto 
 
 ### A barra de baixo e a fila de metadados
 
-Na barra de baixo, o contador **Metadados 312/2.299** diz quantos jogos já tiveram os metadados buscados. Clique nele para abrir a fila: **Anteriores** (os últimos 5, com o resultado de cada um: **Baixado**, **Sem dados**, **A confirmar** ou **Erro**), **Agora** (o jogo que está sendo buscado) e **Próximos** (os 5 seguintes, com a conta de quantos ainda esperam). Cada jogo aparece com o nome e uma capa pequena. Com a fila parada, a lista mostra **Nada na fila.** Se a fila não carregar, o painel avisa e oferece **Tentar de novo**. Esc ou um clique fora fecham o painel.
+Na barra de baixo, o contador **Metadados 312/2.299** diz quantos jogos já tiveram os metadados buscados. Clique nele para abrir a fila: **Anteriores** (os últimos 5, com o resultado de cada um: **Baixado**, **Sem dados**, **A confirmar** ou **Erro**), **Agora** (o jogo que está sendo buscado) e **Próximos** (os 5 seguintes, com a conta de quantos ainda esperam). Cada jogo aparece com o nome e uma capa pequena. Com a fila parada, a lista mostra **Nada na fila.** Se a fila não carregar, o painel avisa e oferece **Tentar de novo**. Esc ou um clique fora fecham o painel. Com jogos esperando a sua resposta, o painel mostra no topo o botão **Revisar N jogos**, que abre a [Análise manual](#análise-manual).
 
 No canto direito da barra de baixo ficam dois botões de ícone (na tela cheia não aparecem). O do **inseto** (**Relatar um bug**) abre um formulário: escolha **Onde foi o problema**, conte **o que aconteceu** (obrigatório), os **passos para repetir** (opcional) e, se tiver uma foto, marque a caixa para lembrar de colá-la na página. **Abrir no GitHub** abre no navegador a página de nova issue já escrita, com a versão, dados do PC e o fim do registro do launcher, sem nome de usuário, nome do PC nem caminhos de arquivo. Nada é enviado até você confirmar lá, e a página do GitHub é pública. Se o texto for grande demais para o endereço, ele é cortado e o relatório inteiro vai para a área de transferência, para colar na página (Ctrl+V). O da **xícara** (**Apoiar no Ko-fi**) abre a página do Ko-fi do autor.
 
 O launcher abre sempre no meio da tela.
+
+### Análise manual
+
+Quando a busca não tem certeza de qual é o jogo, ela não chuta: o jogo vai para a **Análise manual**. Entram nela os jogos **a confirmar**, os que ficaram **sem metadados** e os que entraram com **Baixar metadados ao adicionar jogos** desligado (Configurações › Integrações › Metadados). O filtro **Análise manual** (em **Filtros** e em **Mais filtros**) mostra só eles.
+
+- Um resultado com o mesmo nome e a mesma plataforma do jogo (100%) é aceito direto, mesmo com outros parecidos logo abaixo. Dois resultados iguais a 100% ainda pedem a sua resposta.
+- Nos jogos de emulador, o IGDB busca primeiro e diz qual é o jogo; o SteamGridDB procura a arte pelo nome que o IGDB achou, e não pelo nome do arquivo, desempatando pelo ano. Se o SteamGridDB não tem um jogo com esse nome, o jogo vai para a Análise manual.
+
+**Revisar N jogos**, no painel da fila, abre a revisão: um jogo de cada vez, com a contagem (**3 de 10**), o nome que ele tem na biblioteca e a pergunta **Este jogo é X (ano · plataforma · fonte)?**, com a capa do palpite.
+
+- **Sim** (**Enter**) confirma. O jogo volta para a fila e baixa texto e arte pelas suas preferências de fonte.
+- **Não, escolher outro** (**N**) mostra os outros resultados e uma busca por outro nome. Clicar num resultado confirma esse.
+- **Pular** deixa o jogo na Análise manual para depois.
+- **Não é jogo · Ignorar** tira o item da biblioteca e o põe nos [Ignorados](#03-biblioteca). O aviso que aparece tem **Desfazer**.
+- Cada resposta é gravada na hora: fechar no meio (**Esc**) não perde o que já foi respondido. No fim, um resumo diz quantos foram confirmados, pulados e ignorados.
+
+A Análise manual existe só na janela, não na tela cheia.
 
 ### Grade e Detalhe
 
@@ -135,6 +152,7 @@ Clique com o botão direito num jogo (cartão da Grade, linha do Detalhe, faixa 
 - **Favoritar**, **Esconder este jogo**, **Adicionar à coleção** (com **Nova coleção…**) e **Estado no Backloggd**, com a conta ligada.
 - **Editar…** (**F3**), **Metadados** (baixar os que faltam, baixar tudo de novo, escolher outro jogo) e **Trocar arte**.
 - **Desinstalar…** abre a desinstalação na loja (Steam, GOG) ou o desinstalador do recomp. **Remover da biblioteca…** tira o jogo da lista sem apagar nada do disco, e ele não volta ao atualizar as lojas. Os dois pedem confirmação.
+- **Não é jogo · Ignorar…**, para ferramentas, instaladores e programas que entraram como jogo: pede confirmação, tira o item da biblioteca e o põe nos **Ignorados** (Configurações › Biblioteca). Ele não volta ao atualizar as lojas, e o mesmo exe ou ROM não entra por outra fonte (a pasta de recomps ou de ROMs, por exemplo). O aviso tem **Desfazer**. Um jogo que você adicionar à mão com **Adicionar jogo** sempre entra.
 
 Item que não vale para o jogo não aparece; item bloqueado fica apagado e diz por quê. Na Grade, **Ctrl+clique** marca vários jogos e **Shift+clique** marca um intervalo; o botão direito num jogo marcado abre o menu do grupo (favoritar, esconder, coleção, estado, baixar metadados, remover). **Esc** desmarca.
 
@@ -163,13 +181,13 @@ A fonte **Recomps** entra sozinha na importação, sem nada para configurar. Ela
 - **Busca avançada** procura por nome, desenvolvedora ou gênero. Ela tem:
   - **Mostrar**: Todos, Instalados ou Favoritos.
   - **Ordem**: Último jogado, Mais jogado, Adicionados ou A a Z.
-  - **Mais filtros**: tempo jogado, ano, jogado nos últimos dias, já jogado, só instalados, precisa confirmar e mostrar ocultos.
+  - **Mais filtros**: tempo jogado, ano, jogado nos últimos dias, já jogado, só instalados, análise manual e mostrar ocultos.
   - **Salvar como lista** guarda a busca atual como lista. Use **Salvar lista** para atualizar uma lista que você já criou.
   - **Congelar em coleção** cria uma coleção com os jogos que aparecem agora. Depois disso, a coleção não muda sozinha.
 
 ### Filtros
 
-**Filtros** abre um menu com os grupos **Fonte**, **Estado** (Instalados, Favoritos e Ocultos), **Tags** (com o modo **Qualquer uma** ou **Todas**), **Coleções**, **Plataforma**, **Gênero** e **Precisa confirmar**. **Limpar tudo** tira todos os filtros de uma vez.
+**Filtros** abre um menu com os grupos **Fonte**, **Estado** (Instalados, Favoritos e Ocultos), **Tags** (com o modo **Qualquer uma** ou **Todas**), **Coleções**, **Plataforma**, **Gênero** e **Análise manual** (os jogos que esperam a sua resposta, veja [Análise manual](#análise-manual)). **Limpar tudo** tira todos os filtros de uma vez.
 
 A ordem fica no alto da biblioteca, ao lado de **Ordem:**. As opções são nome, último jogado, mais horas, adicionado, nas duas direções.
 
@@ -546,6 +564,11 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 
 - **Pasta extra de capturas**: escolha ou limpe a pasta extra. Veja [Capturas](#capturas).
 
+**Ignorados**
+
+- A lista do que você marcou como **Não é jogo**, com a loja e o caminho de cada item. **Voltar a mostrar** tira o item da lista, e ele volta na próxima atualização da biblioteca (o jogo adicionado à mão volta na hora).
+- A importação da Steam não sabe se um item é ferramenta, servidor dedicado ou jogo: ela só lê os arquivos de instalação. Por isso ferramentas da Steam podem aparecer; ignore-as uma vez e elas não voltam.
+
 ### 04 Emuladores
 
 - **Gerenciar emuladores**: abre a tela de emuladores, com os emuladores, as plataformas e as pastas de ROMs. Veja [Emuladores e ROMs](#emuladores-e-roms).
@@ -570,6 +593,8 @@ Aqui você entra na Epic Games e na GOG para o Prisma listar os jogos que você 
 - Um jogo comprado que você instalar aparece como instalado na biblioteca na próxima atualização, sem repetir.
 
 #### Metadados
+
+- **Baixar metadados ao adicionar jogos**: ligado por padrão. Desligado, os jogos novos (de qualquer fonte) não entram na fila e vão direto para a [Análise manual](#análise-manual). Os botões abaixo e **Baixar metadados** de cada jogo continuam funcionando.
 
 Dois botões para refazer a busca:
 
@@ -690,7 +715,8 @@ Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de 
 
 ### Jogo sem capa, sem texto ou com dados errados
 
-- Se a página mostra **sem metadados** ou **precisa confirmar**, clique em **ESCOLHER METADADOS** e escolha o jogo certo.
+- Se a página mostra **sem metadados** ou **precisa confirmar**, clique em **ESCOLHER METADADOS** e escolha o jogo certo. Para vários jogos de uma vez, use **Revisar N jogos** no painel da fila (veja [Análise manual](#análise-manual)).
+
 - Se nada aparece, confira a conexão e as chaves de API em Configurações > Integrações. Depois, em **Editar**, use **BAIXAR METADADOS**.
 - Para voltar ao que veio da loja, use **VOLTAR AO ORIGINAL**.
 

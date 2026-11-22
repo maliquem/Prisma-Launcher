@@ -6,7 +6,10 @@ import { setLang } from "../../data/i18n";
 vi.mock("../../data/api", () => ({
   clearMetadata: vi.fn(async () => 3),
   requeueMissingMetadata: vi.fn(async () => 2),
+  getSetting: vi.fn(async (k: string) => saved.get(k) ?? null),
+  setSetting: vi.fn(async (k: string, v: string) => void saved.set(k, v)),
 }));
+const saved = vi.hoisted(() => new Map<string, string>());
 
 import * as api from "../../data/api";
 import { ToastProvider } from "../../ui/Toast";
@@ -53,7 +56,18 @@ describe("Configurações › Metadados", () => {
     expect(await screen.findByText("2 jogos da biblioteca entraram na fila.")).toBeInTheDocument();
   });
 
+  it("Baixar metadados ao adicionar jogos vem ligado e desligar grava false", async () => {
+    renderGroup();
+    const box = screen.getByRole("checkbox", { name: "Baixar metadados ao adicionar jogos" });
+    await waitFor(() => expect(api.getSetting).toHaveBeenCalledWith("metadata.auto"));
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.auto", "false"));
+    expect(box).not.toBeChecked();
+  });
+
   it("falha ao apagar vira aviso de erro", async () => {
+
     vi.mocked(api.clearMetadata).mockRejectedValueOnce({ code: "io", message: "disco cheio", params: {} });
     renderGroup();
     fireEvent.click(screen.getByRole("button", { name: "Apagar todos os metadados" }));

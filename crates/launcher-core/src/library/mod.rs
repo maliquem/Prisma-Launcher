@@ -4,6 +4,7 @@ mod db;
 mod edit;
 mod entries;
 mod games;
+mod ignored;
 mod migrations;
 mod organize;
 mod pcgw;
@@ -17,7 +18,9 @@ pub use edit::{
     Scripts, Stage, TermField, Terms, Tracking,
 };
 pub use entries::Entries;
-pub use games::{Flag, Game, Games, MetadataState, ReconcileReport, StoreLinks, StoreRef};
+pub use ignored::{IGNORED_KEY, Ignored};
+
+pub use games::{AUTO_METADATA_KEY, Flag, Game, Games, MetadataState, ReconcileReport, StoreLinks, StoreRef};
 pub use migrations::SCHEMA_VERSION;
 pub use organize::{Collection, Organize};
 pub use pcgw::{Groups, Item, Pcgw, PcgwData, PcgwRow, PcgwState, Tri};

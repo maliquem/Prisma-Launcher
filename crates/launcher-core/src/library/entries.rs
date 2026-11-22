@@ -9,6 +9,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::db::{Db, DbError};
 use super::games::{Game, StoreRef};
+use super::ignored::{self, Ignored};
+use crate::sources::LaunchSpec;
+use std::path::Path;
+
 use crate::metadata::normalize;
 
 /// Só jogos de loja de PC se juntam sozinhos: ROM, recomp e jogo manual de mesmo nome podem ser outra coisa.
@@ -18,6 +22,23 @@ pub struct Entries;
 
 /// Jogos de loja tirados da biblioteca (`"fonte:id"`, em JSON); a importação os pula.
 pub const REMOVED_KEY: &str = "library.removed";
+
+fn removed_list(c: &Connection) -> rusqlite::Result<Vec<String>> {
+    Ok(c
+        .query_row("SELECT value FROM settings WHERE key = ?1", [REMOVED_KEY], |r| r.get::<_, String>(0))
+        .optional()?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default())
+}
+
+fn save_removed(c: &Connection, removed: &[String]) -> rusqlite::Result<()> {
+    let json = serde_json::to_string(removed).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+    c.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![REMOVED_KEY, json],
+    )?;
+    Ok(())
+}
 
 /// O que a junção automática sabe de uma entrada.
 #[derive(Default)]
@@ -252,20 +273,51 @@ impl Entries {
     /// elas. As de loja entram em `REMOVED_KEY`, para a importação não trazer de volta; jogo manual não, porque
     /// só volta se a pessoa o adicionar de novo. Devolve os ids apagados.
     pub fn remove(db: &Db, id: i64) -> Result<Vec<i64>, DbError> {
+        Entries::remove_with(db, id, false)
+    }
+
+    /// "Não é jogo · Ignorar": como `remove`, e cada linha (inclusive a manual) entra também na lista de
+    /// ignorados, que barra o mesmo exe ou ROM vindo de outra fonte.
+    pub fn ignore(db: &Db, id: i64) -> Result<Vec<i64>, DbError> {
+        Entries::remove_with(db, id, true)
+    }
+
+    /// Os jogos ignorados, na ordem em que foram ignorados.
+    pub fn ignored(db: &Db) -> Result<Vec<Ignored>, DbError> {
+        db.with(ignored::load)
+    }
+
+    /// "Voltar a mostrar": tira o jogo das listas de ignorados e de removidos; a próxima importação o traz.
+    pub fn unignore(db: &Db, source: &str, source_id: &str) -> Result<(), DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let mut list = ignored::load(&tx)?;
+            list.retain(|i| !(i.source == source && i.source_id == source_id));
+            ignored::save(&tx, &list)?;
+            let key = format!("{source}:{source_id}");
+            let mut removed = removed_list(&tx)?;
+            removed.retain(|k| *k != key);
+            save_removed(&tx, &removed)?;
+            tx.commit()
+        })
+    }
+
+    fn remove_with(db: &Db, id: i64, ignore: bool) -> Result<Vec<i64>, DbError> {
         db.with(|c| {
             let tx = c.unchecked_transaction()?;
             let main = main_of(&tx, id)?;
-            let rows: Vec<(i64, String, String)> = tx
-                .prepare("SELECT id, source, source_id FROM games WHERE id = ?1 OR group_id = ?1 ORDER BY id")?
-                .query_map([main], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            type Row = (i64, String, String, String, String, String);
+            let rows: Vec<Row> = tx
+                .prepare(
+                    "SELECT id, source, source_id, name, launch, install_dir FROM games
+                     WHERE id = ?1 OR group_id = ?1 ORDER BY id",
+                )?
+                .query_map([main], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             let tables = game_tables(&tx)?;
-            let mut removed: Vec<String> = tx
-                .query_row("SELECT value FROM settings WHERE key = ?1", [REMOVED_KEY], |r| r.get::<_, String>(0))
-                .optional()?
-                .and_then(|v| serde_json::from_str(&v).ok())
-                .unwrap_or_default();
-            for (row, source, sid) in &rows {
+            let mut removed = removed_list(&tx)?;
+            let mut ignored_list = ignored::load(&tx)?;
+            for (row, source, sid, name, launch, dir) in &rows {
                 for t in &tables {
                     tx.execute(&format!("DELETE FROM \"{t}\" WHERE game_id = ?1"), [row])?;
                 }
@@ -274,12 +326,17 @@ impl Entries {
                 if source != "manual" && !removed.contains(&key) {
                     removed.push(key);
                 }
+                if ignore && !ignored_list.iter().any(|i| i.source == *source && i.source_id == *sid) {
+                    let path = serde_json::from_str::<LaunchSpec>(launch)
+                        .ok()
+                        .and_then(|l| ignored::path_of(&l, Path::new(dir)));
+                    ignored_list.push(Ignored { source: source.clone(), source_id: sid.clone(), path, name: name.clone() });
+                }
             }
-            let json = serde_json::to_string(&removed).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-            tx.execute(
-                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![REMOVED_KEY, json],
-            )?;
+            save_removed(&tx, &removed)?;
+            if ignore {
+                ignored::save(&tx, &ignored_list)?;
+            }
             tx.commit()?;
             Ok(rows.into_iter().map(|r| r.0).collect())
         })

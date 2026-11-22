@@ -1,10 +1,14 @@
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useClearMetadata, useRequeueMissingMetadata } from "../../data/queries";
+import { useClearMetadata, useRequeueMissingMetadata, useSetting } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { useConfirm } from "../edit/ConfirmDialog";
-import { Group, Row } from "./layout";
+import { Check, Group, Row } from "./layout";
+import { useSave } from "./useSave";
+
+/** Igual a `AUTO_METADATA_KEY` do núcleo: desligado, o jogo novo vai direto para a Análise manual. */
+export const AUTO_METADATA_KEY = "metadata.auto";
 
 /**
  * Metadados: apagar o que veio dos provedores (textos e artes baixadas) para buscar tudo de novo,
@@ -17,6 +21,8 @@ export default function Metadata() {
   const [confirm, dialog] = useConfirm();
   const clear = useClearMetadata();
   const retry = useRequeueMissingMetadata();
+  const save = useSave();
+  const auto = useSetting(AUTO_METADATA_KEY, "true").value !== "false";
 
   const onClear = async () => {
     if (clear.isPending) return;
@@ -40,6 +46,13 @@ export default function Metadata() {
 
   return (
     <Group title={t("settings.metadata")}>
+      <Check
+        label={t("settings.metaAuto")}
+        hint={t("settings.metaAutoHint")}
+        checked={auto}
+        onChange={(v) => save(AUTO_METADATA_KEY, v ? "true" : "false", auto ? "true" : "false")}
+      />
+
       <Row name={t("settings.metaRetry")} hint={t("settings.metaRetryHint")}>
         <Button variant="outline" className="edit-btn" aria-disabled={retry.isPending} onClick={onRetry}>
           {retry.isPending ? t("settings.metaRetrying") : t("settings.metaRetry")}

@@ -154,7 +154,7 @@ describe("CandidatesDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("o jogo sai do filtro Precisa confirmar quando a escolha chega", async () => {
+  it("o jogo sai do filtro Análise manual quando a escolha chega", async () => {
     detail = makeDetail({ metadataState: "needs_confirm" });
     store.set("ui.library_mode", "detail");
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -171,8 +171,8 @@ describe("CandidatesDialog", () => {
     await waitFor(() => expect(screen.getAllByRole("button", { name: /^Estado/ })).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: /^Estado/ }));
     const panel = await screen.findByRole("listbox", { name: "Estado" });
-    fireEvent.click(within(panel).getByRole("option", { name: /^Precisa confirmar/ }));
-    expect(within(panel).getByRole("option", { name: /^Precisa confirmar/ })).toHaveTextContent(/1/);
+    fireEvent.click(within(panel).getByRole("option", { name: /^Análise manual/ }));
+    expect(within(panel).getByRole("option", { name: /^Análise manual/ })).toHaveTextContent(/1/);
     fireEvent.click(await screen.findByTestId("more-button"));
     fireEvent.click(await screen.findByTestId("choose-metadata"));
     const rows = await screen.findAllByTestId("candidate");
@@ -184,7 +184,7 @@ describe("CandidatesDialog", () => {
     expect(screen.queryByRole("listbox", { name: "Estado" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Estado/ }));
     const again = await screen.findByRole("listbox", { name: "Estado" });
-    expect(within(again).getByRole("option", { name: /^Precisa confirmar/ })).toHaveTextContent(/0/);
+    expect(within(again).getByRole("option", { name: /^Análise manual/ })).toHaveTextContent(/0/);
   });
 });
 

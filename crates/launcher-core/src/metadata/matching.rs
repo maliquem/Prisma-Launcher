@@ -43,7 +43,10 @@ pub fn decide(mut cands: Vec<Candidate>) -> Decision {
         return Decision::Nothing;
     };
     let runner_up = cands.get(1).map(|c| c.confidence);
-    if best.confidence >= APPLY_MIN && runner_up.is_none_or(|s| s < RUNNER_UP_MAX) {
+    // Só o nome igual chega a 1,0 (no IGDB, com a plataforma do jogo conhecida, também a plataforma):
+    // um único exato vence mesmo com outro acima de 0,90; dois exatos (um remaster) seguem em dúvida.
+    let single_exact = cands.iter().filter(|c| c.confidence >= 1.0).count() == 1;
+    if single_exact || (best.confidence >= APPLY_MIN && runner_up.is_none_or(|s| s < RUNNER_UP_MAX)) {
         return Decision::Apply(cands.swap_remove(0));
     }
     cands.retain(|c| c.confidence >= CONFIRM_MIN);
@@ -53,6 +56,21 @@ pub fn decide(mut cands: Vec<Candidate>) -> Decision {
     } else {
         Decision::Confirm(cands)
     }
+}
+
+/// Cruzamento com o IGDB (jogo de emulador): vale o candidato com o nome normalizado igual ao que o
+/// IGDB achou; mais de um, o do mesmo ano. Sem nenhum, ou ainda empatado, a pessoa decide.
+pub fn decide_cross(cands: Vec<Candidate>, name: &str, year: Option<i32>) -> Decision {
+    let want = normalize(name);
+    let mut same: Vec<Candidate> = cands.into_iter().filter(|c| normalize(&c.name) == want).collect();
+    if same.len() > 1 {
+        let by_year: Vec<usize> = (0..same.len()).filter(|&i| year.is_some() && same[i].year == year).collect();
+        return match by_year[..] {
+            [i] => Decision::Apply(same.swap_remove(i)),
+            _ => Decision::Confirm(same),
+        };
+    }
+    same.pop().map_or(Decision::Nothing, Decision::Apply)
 }
 
 #[cfg(test)]
@@ -113,6 +131,38 @@ mod tests {
             Decision::Confirm(v) => assert_eq!(v.len(), 8),
             other => panic!("{other:?}"),
         }
+    }
+
+    fn named(id: &str, name: &str, year: Option<i32>, confidence: f32) -> Candidate {
+        Candidate { provider_id: id.into(), name: name.into(), year, ..cand(confidence) }
+    }
+
+    /// Tales of the Abyss: o de PS2 (2005, exato) vence o de 3DS (2011, 0,9) sem perguntar.
+    #[test]
+    fn decide_applies_the_single_exact_over_a_close_runner_up() {
+        let ps2 = named("ps2", "Tales of the Abyss", Some(2005), 1.0);
+        let ds = named("3ds", "Tales of the Abyss", Some(2011), 0.9);
+        assert!(matches!(decide(vec![ds, ps2]), Decision::Apply(c) if c.provider_id == "ps2"));
+    }
+
+    #[test]
+    fn decide_two_exact_stay_in_doubt() {
+        let a = named("a", "Tales of the Abyss", Some(2005), 1.0);
+        let b = named("b", "Tales of the Abyss", Some(2006), 1.0);
+        assert!(matches!(decide(vec![a, b]), Decision::Confirm(v) if v.len() == 2));
+    }
+
+    #[test]
+    fn decide_cross_takes_the_same_name_and_breaks_ties_by_year() {
+        let abyss = |id: &str, year| named(id, "Tales of the Abyss", year, 0.5);
+        let other = named("x", "Tales of the Abyss 2", Some(2005), 0.9);
+        let one = decide_cross(vec![other.clone(), abyss("a", Some(2011))], "Tales of the Abyss™", Some(2005));
+        assert!(matches!(one, Decision::Apply(c) if c.provider_id == "a"));
+        let two = decide_cross(vec![abyss("a", Some(2011)), abyss("b", Some(2005))], "Tales of the Abyss", Some(2005));
+        assert!(matches!(two, Decision::Apply(c) if c.provider_id == "b"));
+        let tie = decide_cross(vec![abyss("a", Some(2011)), abyss("b", Some(2011))], "Tales of the Abyss", Some(2005));
+        assert!(matches!(tie, Decision::Confirm(v) if v.len() == 2));
+        assert_eq!(decide_cross(vec![other], "Tales of the Abyss", Some(2005)), Decision::Nothing);
     }
 
     #[test]

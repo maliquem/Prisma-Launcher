@@ -37,6 +37,11 @@ export interface Filters {
 }
 
 export type Range = [number | null, number | null];
+/** Análise manual (o filtro `needsConfirm`): a fila ficou em dúvida, não achou nada ou nem buscou (jogo novo com
+ * "Baixar metadados ao adicionar jogos" desligado). */
+export const inReview = (g: Pick<GameSummary, "metadataState">) =>
+  g.metadataState === "needs_confirm" || g.metadataState === "none";
+
 export type StateFlag = "installed" | "favorites" | "needsConfirm" | "played";
 
 /** Regras de uma lista inteligente (formato `v: 1`, validado no núcleo). */
@@ -277,7 +282,7 @@ export function matchRules(g: GameSummary, r: Rules, now: number): boolean {
   const flag: Record<StateFlag, boolean> = {
     installed: g.installed,
     favorites: g.favorite,
-    needsConfirm: g.metadataState === "needs_confirm",
+    needsConfirm: inReview(g),
     played: g.playtimeSecs > 0 || g.lastPlayed !== null,
   };
   if (gr.state && !gr.state.all.every((k) => flag[k])) return false;
@@ -345,7 +350,7 @@ export function filterCounts(games: readonly GameSummary[]): FilterCounts {
     for (const p of g.platforms) c.platforms[p] = (c.platforms[p] ?? 0) + 1;
     if (g.installed) c.installed += 1;
     if (g.favorite) c.favorites += 1;
-    if (g.metadataState === "needs_confirm") c.needsConfirm += 1;
+    if (inReview(g)) c.needsConfirm += 1;
     for (const x of g.genres) c.genres[x] = (c.genres[x] ?? 0) + 1;
     for (const t of g.tags) c.tags[t] = (c.tags[t] ?? 0) + 1;
     for (const id of g.collections) {

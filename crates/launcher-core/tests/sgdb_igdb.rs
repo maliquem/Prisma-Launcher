@@ -147,8 +147,8 @@ async fn sgdb_name_search_scores_candidates() {
         "{}",
         c[1].confidence
     );
-    // Os dois ficam acima de 0.90: não aplica sozinho, pede confirmação.
-    assert!(matches!(decide(c), Decision::Confirm(_)));
+    // Os dois ficam acima de 0.90, mas só um tem o nome igual (1,0): esse é aplicado direto.
+    assert!(matches!(decide(c), Decision::Apply(c) if c.provider_id == "5254"));
 }
 
 #[tokio::test]
