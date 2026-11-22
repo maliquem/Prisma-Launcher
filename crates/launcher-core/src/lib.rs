@@ -1785,7 +1785,8 @@ impl Core {
 
         Ok(edit::GameEdit {
             general: edit::General {
-                name: F::new(Some(base.name.clone()), s("name")),
+                // O "original" é o título da fonte de metadados; sem ele, o nome importado.
+                name: F::new(src(Field::Name).or_else(|| Some(base.name.clone())), s("name")),
                 sort_name: F::new(None, s("sort_name")),
                 release_date: F::new(src(Field::ReleaseDate), s("release_date")),
                 description: F::new(src(Field::Description), s("description")),

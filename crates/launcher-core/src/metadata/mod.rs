@@ -35,6 +35,8 @@ pub use xbox_local::XboxLocalArt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
+    /// Título da fonte: o nome do jogo no launcher (a edição à mão vale mais).
+    Name,
     Description,
     Genres,
     ReleaseDate,
@@ -58,6 +60,7 @@ pub enum Field {
 impl Field {
     pub fn as_str(self) -> &'static str {
         match self {
+            Field::Name => "name",
             Field::Description => "description",
             Field::Genres => "genres",
             Field::ReleaseDate => "release_date",
@@ -76,6 +79,7 @@ impl Field {
 
     pub fn parse(s: &str) -> Option<Field> {
         Some(match s {
+            "name" => Field::Name,
             "description" => Field::Description,
             "genres" => Field::Genres,
             "release_date" => Field::ReleaseDate,
@@ -306,7 +310,7 @@ impl MetadataStore {
     /// O valor de `field` de cada jogo, do provedor que `text` escolheria, com as edições
     /// aplicadas. Uma consulta para a biblioteca toda.
     pub fn values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
-        let mut values = Self::source_values_by_game(db, field)?;
+        let mut values = Self::source_values_by_game(db, field, None)?;
         for (id, edited) in Self::edited_values(db, field, None)? {
             match edited {
                 Some(v) => values.insert(id, v),
@@ -316,15 +320,21 @@ impl MetadataStore {
         Ok(values)
     }
 
-    fn source_values_by_game(db: &Db, field: Field) -> Result<HashMap<i64, String>, DbError> {
+    /// O título da fonte de cada jogo (só de `game_id`, se vier), do provedor que `text` escolheria.
+    /// A edição à mão do nome não entra aqui: quem lê o jogo a põe por cima.
+    pub fn names(db: &Db, game_id: Option<i64>) -> Result<HashMap<i64, String>, DbError> {
+        Self::source_values_by_game(db, Field::Name, game_id)
+    }
+
+    fn source_values_by_game(db: &Db, field: Field, game_id: Option<i64>) -> Result<HashMap<i64, String>, DbError> {
         let order = SourceOrder::load(db, OrderKind::Text)?;
         let rows: Vec<(i64, String, String, Option<String>)> = db.with(|c| {
             c.prepare(
                 "SELECT m.game_id, m.provider, m.value, o.value FROM metadata m
                  LEFT JOIN game_overrides o ON o.game_id = m.game_id AND o.key = 'pref.text'
-                 WHERE m.field = ?1",
+                 WHERE m.field = ?1 AND (?2 IS NULL OR m.game_id = ?2)",
             )?
-            .query_map([field.as_str()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .query_map(params![field.as_str(), game_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
             .collect()
         })?;
         let mut best: HashMap<i64, ((usize, String), String)> = HashMap::new();

@@ -14,6 +14,7 @@ function label(t: ReturnType<typeof useT>, field: string) {
   if (field.startsWith("terms.")) return t(`gameEdit.term.${field.slice(6)}`);
   if (field.startsWith("art.")) return t(`gameEdit.media.${field.slice(4)}`);
   if (field === "links") return t("gameEdit.tab.links");
+  if (field === "name") return t("edit.name");
   return t(`gameEdit.${field}`);
 }
 

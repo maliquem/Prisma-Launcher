@@ -167,6 +167,52 @@ describe("GameEditDialog", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.saveGameEdit).toHaveBeenCalledWith(1, { name: null });
   });
+
+  it("Aplicar fica desabilitado sem alterações e habilita ao editar", async () => {
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
+    const apply = await screen.findByRole("button", { name: "Aplicar" });
+    expect(apply).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Outro nome" } });
+    expect(apply).toBeEnabled();
+  });
+
+  it("Aplicar salva como o Salvar, mantém a tela aberta e vira a nova base: Cancelar fecha sem perguntar", async () => {
+    const onClose = vi.fn();
+    wrap(<GameEditDialog id={1} onClose={onClose} />);
+    fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "Outro nome" } });
+    vi.mocked(api.saveGameEdit).mockImplementationOnce(async () => {
+      const base = makeEdit();
+      edit = makeEdit({ general: { ...base.general, name: { source: "Hollow Tide", edited: "Outro nome" } } });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { name: "Outro nome" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Alterações aplicadas.");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Nome")).toHaveValue("Outro nome");
+    expect(screen.getByRole("button", { name: "Aplicar" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(api.saveGameEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it("Aplicar com erro marca o campo, vai para a aba e não salva", async () => {
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("Nota da usuária"), { target: { value: "150" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    expect(screen.getByLabelText("Nota da usuária").closest("[data-invalid]")).not.toBeNull();
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+S aplica sem fechar", async () => {
+    const onClose = vi.fn();
+    wrap(<GameEditDialog id={1} onClose={onClose} />);
+    const name = await screen.findByLabelText("Nome");
+    fireEvent.change(name, { target: { value: "Outro nome" } });
+    fireEvent.keyDown(name, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { name: "Outro nome" }));
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe("abas Avançado e Instalação", () => {
@@ -438,6 +484,18 @@ describe("Baixar metadados", () => {
     fireEvent.click(screen.getByRole("button", { name: "APLICAR" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { terms: { genres: ["Ação", "Aventura"] } }));
+  });
+
+  it("o nome da fonte aparece na prévia, marcado, e vai para o rascunho (vale a edição à mão)", async () => {
+    preview = {
+      rows: [{ field: "name", current: "Hollow Tide Ed.", incoming: "Hollow Tide: Remastered", source: "igdb", checked: true }],
+      needsCandidate: [],
+    };
+    await openPanel();
+    expect(await screen.findByRole("checkbox", { name: "Nome (IGDB)" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "APLICAR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.saveGameEdit).toHaveBeenCalledWith(1, { name: "Hollow Tide: Remastered" }));
   });
 
   it("nada é gravado antes do Salvar", async () => {

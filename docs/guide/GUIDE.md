@@ -243,11 +243,12 @@ Data from PCGamingWiki, CC BY-NC-SA 3.0 license.
 
 Click **Edit** on the game page. The screen has the tabs **General**, **Advanced**, **Media**, **Links**, **Installation**, **Stores**, **Actions**, and **Scripts**. Emulator games and recomps also have the **Achievements** tab. A tab with an error shows **This tab has an error**. If you leave with unsaved changes, the launcher asks **Discard changes?** with the options **Keep editing** and **Discard**.
 
-What you change here only applies to this game.
+What you change here only applies to this game. **Save** writes and closes the screen; **Apply** writes the same way (with the same field checks) and keeps the screen open so you can keep editing. **Apply** is only enabled when there is something to write, and after it **Cancel** closes without asking anything. **Ctrl+S** also applies.
 
 ### General
 
-- **Name**, **Sort name**, **Release date**, **Tags**, the **Description**, and the classification fields, such as **Platform**, **Series**, **Genres**, **Developers**, and **Publishers**.
+- **Name**: comes from the metadata (the game's text source, for example IGDB), so the full title replaces truncated names or ones with leftovers like "UNDUB". If you change the name here, your edit stays and metadata that arrives later does not replace it; only **DOWNLOAD METADATA**, with the name ticked, changes it again. **REVERT TO ORIGINAL** brings back the source's name. The name only changes what the launcher shows: the store, the emulator and the data search still find the game by its original name. **Sort name** follows the name unless you set it yourself.
+- **Sort name**, **Release date**, **Tags**, the **Description**, and the classification fields, such as **Platform**, **Series**, **Genres**, **Developers**, and **Publishers**.
 - **Description** has basic formatting: bold, italic, heading, list, and link (only http or https addresses). **PREVIEW** shows how the text will look.
 - **Collections**: check the collections the game is in. **New collection** creates a new one.
 - **DOWNLOAD METADATA** fetches the game's information again. You see the field, the current value, and the new value. You choose what to apply with **APPLY**.

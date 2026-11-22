@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::db::{Db, DbError};
 use crate::clock::Clock;
+use crate::metadata::MetadataStore;
 use crate::sources::{ImportedGame, LaunchSpec, SourceId};
 use crate::stores::{OwnedGame, install_uri};
 
@@ -184,12 +185,14 @@ fn base_row(r: &rusqlite::Row) -> rusqlite::Result<(Game, Option<i64>, Option<i6
 }
 
 /// Carrega jogos filtrados por `filter` (usa `?1..` de `args`), com tags e coleções.
-/// Com `apply_overrides`, `name` e `launch` vêm com a edição do usuário.
+/// Com `apply_overrides`, `name` e `launch` vêm com a edição do usuário; o nome vem do título
+/// da fonte (`titles`), e a edição à mão ainda vale mais que ele.
 fn query_games(
     c: &Connection,
     filter: &str,
     args: &[&dyn ToSql],
     apply_overrides: bool,
+    titles: &HashMap<i64, String>,
 ) -> rusqlite::Result<Vec<Game>> {
     let sql = format!("{SELECT} {filter} ORDER BY g.id");
     let rows: Vec<(Game, Option<i64>, Option<i64>)> = c
@@ -253,6 +256,9 @@ fn query_games(
             if last.is_some() {
                 g.last_played = last;
             }
+        }
+        if apply_overrides && let Some(title) = titles.get(&g.id) {
+            g.name = title.clone();
         }
         let mut sort_name = None;
         for (k, v) in overrides.remove(&g.id).unwrap_or_default() {
@@ -490,18 +496,22 @@ impl Games {
         })
     }
 
-    /// Todos os jogos, com as edições (`name`, `launch`) aplicadas.
+    /// Todos os jogos, com as edições (`name`, `launch`) aplicadas. O nome é o editado à mão; sem ele,
+    /// o título da fonte de metadados; sem ele, o importado.
     pub fn list(db: &Db) -> Result<Vec<Game>, DbError> {
-        db.with(|c| query_games(c, "", &[], true))
+        let titles = MetadataStore::names(db, None)?;
+        db.with(|c| query_games(c, "", &[], true, &titles))
     }
 
     /// As outras linhas da entrada cuja principal é `main`, com as edições, em ordem de id.
     pub fn members_of(db: &Db, main: i64) -> Result<Vec<Game>, DbError> {
-        db.with(|c| query_games(c, "WHERE g.group_id = ?1", &[&main], true))
+        let titles = MetadataStore::names(db, None)?;
+        db.with(|c| query_games(c, "WHERE g.group_id = ?1", &[&main], true, &titles))
     }
 
     pub fn get(db: &Db, id: i64) -> Result<Option<Game>, DbError> {
-        db.with(|c| Ok(query_games(c, "WHERE g.id = ?1", &[&id], true)?.pop()))
+        let titles = MetadataStore::names(db, Some(id))?;
+        db.with(|c| Ok(query_games(c, "WHERE g.id = ?1", &[&id], true, &titles)?.pop()))
     }
 
     /// Jogos de uma fonte com os valores BASE (importados), SEM aplicar edições. Quem
@@ -509,12 +519,12 @@ impl Games {
     /// a edição do usuário nas colunas importadas. Para exibir, use `list`/`get`.
     pub fn by_source(db: &Db, source: SourceId) -> Result<Vec<Game>, DbError> {
         let s = source.as_str();
-        db.with(|c| query_games(c, "WHERE g.source = ?1", &[&s], false))
+        db.with(|c| query_games(c, "WHERE g.source = ?1", &[&s], false, &HashMap::new()))
     }
 
     /// Um jogo com os valores importados e medidos, sem nenhuma edição.
     pub fn get_base(db: &Db, id: i64) -> Result<Option<Game>, DbError> {
-        db.with(|c| Ok(query_games(c, "WHERE g.id = ?1", &[&id], false)?.pop()))
+        db.with(|c| Ok(query_games(c, "WHERE g.id = ?1", &[&id], false, &HashMap::new())?.pop()))
     }
 
     pub fn modified_at(db: &Db, id: i64) -> Result<Option<i64>, DbError> {

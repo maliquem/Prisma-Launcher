@@ -207,9 +207,12 @@ function write(d: Draft, path: DraftPath, value: unknown): Draft {
   return { ...d, [path]: value };
 }
 
-/** Rascunho da tela "Editar jogo": nada vai para o núcleo antes do Salvar. */
-export function useEditDraft(edit: GameEdit) {
-  const [draft, setDraft] = useState(() => draftOf(edit));
+/** Rascunho da tela "Editar jogo": nada vai para o núcleo antes do Salvar (ou do Aplicar). */
+export function useEditDraft(initial: GameEdit) {
+  // O que o rascunho compara: a leitura que a tela recebe (acompanha a mídia aplicada na hora) ou, depois do Aplicar, a relida.
+  const [rebased, setRebased] = useState<GameEdit | null>(null);
+  const edit = rebased ?? initial;
+  const [draft, setDraft] = useState(() => draftOf(initial));
   const [reverted, setReverted] = useState<ReadonlySet<DraftPath>>(new Set());
   // Campo com erro que o Salvar pede para mostrar: o campo rola até ele e leva o foco.
   const [reveal, setReveal] = useState<string | null>(null);
@@ -254,6 +257,12 @@ export function useEditDraft(edit: GameEdit) {
     reveal,
     setReveal,
     toPatch: () => patch,
+    /** Depois do Aplicar: `next` (relido do núcleo) vira a base, e nada mais conta como alteração. */
+    rebase(next: GameEdit) {
+      setRebased(next);
+      setDraft(draftOf(next));
+      setReverted(new Set());
+    },
     /** Aplica vários campos de uma vez (Baixar metadados). */
     merge(values: Partial<Record<DraftPath, unknown>>) {
       setDraft((d) =>

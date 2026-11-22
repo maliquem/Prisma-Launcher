@@ -2259,6 +2259,23 @@ fn preview_checks_only_empty_fields_not_edited() {
     assert!(rows.iter().all(|r| r.field != "criticSource"));
 }
 
+/// O nome vem marcado mesmo com o nome editado à mão (baixar é escolha explícita) e, salvo como a
+/// tela o manda, troca a edição; igual ao que já vale, a linha nem aparece.
+#[test]
+fn preview_offers_the_source_name_even_over_a_hand_edit() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core.save_game_edit(id, patch(serde_json::json!({ "name": "Meu nome" }))).unwrap();
+    let title = |t: &str| crate::metadata::Fetched { text: vec![(Field::Name, t.into())], ..Default::default() };
+    let rows = edit::preview_rows(&f.core.game_edit(id).unwrap(), edit::MetadataSource::Igdb, title("Título da fonte"));
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].checked && rows[0].field == "name");
+    assert_eq!(rows[0].current.as_deref(), Some("Meu nome"));
+    f.core.save_game_edit(id, patch(serde_json::json!({ "name": rows[0].incoming }))).unwrap();
+    assert_eq!(f.core.game(id).unwrap().name, "Título da fonte");
+    assert!(edit::preview_rows(&f.core.game_edit(id).unwrap(), edit::MetadataSource::Igdb, title("Título da fonte")).is_empty());
+}
+
 #[test]
 fn preview_fits_single_value_terms_so_the_save_is_accepted() {
     let f = fixture();

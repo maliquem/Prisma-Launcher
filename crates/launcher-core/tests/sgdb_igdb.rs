@@ -629,6 +629,7 @@ fn provider_capabilities() {
     assert_eq!(
         i.fields(),
         &[
+            Field::Name,
             Field::Description,
             Field::Genres,
             Field::ReleaseDate,

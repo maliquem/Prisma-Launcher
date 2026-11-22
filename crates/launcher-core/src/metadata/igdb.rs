@@ -247,6 +247,7 @@ struct Cover {
 
 #[derive(Deserialize)]
 struct Detail {
+    name: Option<String>,
     summary: Option<String>,
     first_release_date: Option<i64>,
     #[serde(default)]
@@ -416,6 +417,7 @@ impl MetadataProvider for Igdb {
 
     fn fields(&self) -> &'static [Field] {
         &[
+            Field::Name,
             Field::Description,
             Field::Genres,
             Field::ReleaseDate,
@@ -489,7 +491,7 @@ impl MetadataProvider for Igdb {
             .parse()
             .map_err(|_| ProviderError::Parse(format!("id do IGDB inválido: {}", c.provider_id)))?;
         let body = format!(
-            "fields summary,genres.name,first_release_date,involved_companies.developer,\
+            "fields name,summary,genres.name,first_release_date,involved_companies.developer,\
              involved_companies.publisher,involved_companies.company.name,\
              platforms.abbreviation,release_dates.date,release_dates.platform.abbreviation,\
              cover.image_id,artworks.image_id,screenshots.image_id,aggregated_rating,\
@@ -501,6 +503,9 @@ impl MetadataProvider for Igdb {
             return Ok(Fetched::default());
         };
         let mut text = Vec::new();
+        if let Some(v) = non_empty(d.name.clone()) {
+            text.push((Field::Name, v));
+        }
         if let Some(v) = non_empty(d.summary.clone()) {
             text.push((Field::Description, v));
         }

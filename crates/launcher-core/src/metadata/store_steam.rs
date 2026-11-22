@@ -52,6 +52,7 @@ struct Entry {
 
 #[derive(Deserialize, Default)]
 struct Details {
+    name: Option<String>,
     short_description: Option<String>,
     #[serde(default)]
     genres: Vec<Genre>,
@@ -133,6 +134,7 @@ impl MetadataProvider for SteamStore {
 
     fn fields(&self) -> &'static [Field] {
         &[
+            Field::Name,
             Field::Description,
             Field::Genres,
             Field::ReleaseDate,
@@ -178,6 +180,9 @@ impl MetadataProvider for SteamStore {
             return Ok(Fetched::default());
         };
         let mut text = Vec::new();
+        if let Some(v) = non_empty(d.name) {
+            text.push((Field::Name, v));
+        }
         if let Some(v) = non_empty(d.short_description) {
             text.push((Field::Description, v));
         }

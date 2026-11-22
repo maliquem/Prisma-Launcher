@@ -243,11 +243,12 @@ Dados do PCGamingWiki, licença CC BY-NC-SA 3.0.
 
 Clique em **Editar** na página do jogo. A tela tem as abas **Geral**, **Avançado**, **Mídia**, **Links**, **Instalação**, **Lojas**, **Ações** e **Scripts**. Jogos de emulador e recomps têm também a aba **Conquistas**. Uma aba com erro mostra **Esta aba tem erro**. Ao sair com alterações não salvas, o launcher pergunta **Descartar alterações?**, com as opções **Continuar editando** e **Descartar**.
 
-O que você muda aqui vale só para este jogo.
+O que você muda aqui vale só para este jogo. **Salvar** grava e fecha a tela; **Aplicar** grava do mesmo jeito (com a mesma conferência dos campos) e deixa a tela aberta, para você continuar editando. **Aplicar** só fica ativo quando há algo para gravar, e depois dele **Cancelar** fecha sem perguntar nada. **Ctrl+S** também aplica.
 
 ### Geral
 
-- **Nome**, **Nome de ordenação**, **Data de lançamento**, **Tags**, a **Descrição** e os campos de classificação, como **Plataforma**, **Série**, **Gêneros**, **Desenvolvedoras** e **Publicadoras**.
+- **Nome**: vem dos metadados (da fonte de texto do jogo, por exemplo o IGDB), então o título completo substitui nomes cortados ou com sobras como "UNDUB". Se você mudar o nome aqui, a sua edição fica e os metadados que chegarem depois não a trocam; só **BAIXAR METADADOS**, com o nome marcado, troca de novo. **VOLTAR AO ORIGINAL** devolve o nome da fonte. O nome só muda o que aparece no launcher: a loja, o emulador e a busca de dados continuam achando o jogo pelo nome original. **Nome de ordenação** segue o nome, a menos que você o defina.
+- **Nome de ordenação**, **Data de lançamento**, **Tags**, a **Descrição** e os campos de classificação, como **Plataforma**, **Série**, **Gêneros**, **Desenvolvedoras** e **Publicadoras**.
 - **Descrição** tem formatação básica: negrito, itálico, título, lista e link (somente endereços http ou https). **PRÉVIA** mostra como o texto vai aparecer.
 - **Coleções**: marque as coleções em que o jogo está. **Nova coleção** cria uma.
 - **BAIXAR METADADOS** busca de novo as informações do jogo. Você vê o campo, o valor atual e o valor novo, e escolhe o que aplicar com **APLICAR**.

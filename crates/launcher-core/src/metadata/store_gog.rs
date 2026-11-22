@@ -27,6 +27,7 @@ impl GogStore {
 
 #[derive(Deserialize)]
 struct Product {
+    title: Option<String>,
     release_date: Option<String>,
     description: Option<Description>,
 }
@@ -47,7 +48,7 @@ impl MetadataProvider for GogStore {
     }
 
     fn fields(&self) -> &'static [Field] {
-        &[Field::Description, Field::ReleaseDate]
+        &[Field::Name, Field::Description, Field::ReleaseDate]
     }
 
     fn art(&self) -> &'static [ArtKind] {
@@ -75,6 +76,9 @@ impl MetadataProvider for GogStore {
         );
         let p: Product = self.http.get_json(&url, &[]).await?;
         let mut text = Vec::new();
+        if let Some(v) = non_empty(p.title) {
+            text.push((Field::Name, v));
+        }
         if let Some(v) = non_empty(p.description.and_then(|d| d.full)) {
             text.push((Field::Description, v));
         }

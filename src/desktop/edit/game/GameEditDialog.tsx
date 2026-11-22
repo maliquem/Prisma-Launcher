@@ -1,8 +1,10 @@
 import { useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { errorText } from "../../../data/errors";
+import { keys } from "../../../data/keys";
 import { useT } from "../../../data/i18n";
-import { setArtUrl } from "../../../data/api";
+import { getGameEdit, setArtUrl } from "../../../data/api";
 import { useArtChange, useGame, useGameEdit, useRaMatch, useSaveGameEdit, useSetOverride } from "../../../data/queries";
 import type { ArtKind, GameEdit, RaMatch } from "../../../data/types";
 import Button from "../../../ui/Button";
@@ -70,6 +72,9 @@ function Editor({
   const t = useT();
   const draft = useEditDraft(edit);
   const save = useSaveGameEdit();
+  const qc = useQueryClient();
+  // Aplicado e sem alteração nova desde então: o rodapé avisa que está salvo.
+  const [applied, setApplied] = useState(false);
   const [tab, setTab] = useState<TabId>(open?.tab ?? "general");
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
@@ -116,7 +121,8 @@ function Editor({
     setSubmitting(false);
   }
 
-  async function submit() {
+  /** Salvar fecha a tela; Aplicar (`keepOpen`) grava igual, relê o jogo como nova base e deixa a tela aberta. */
+  async function submit(keepOpen = false) {
     if (busy.current) return;
     setError(null);
     const bad = tabs.find((k) => draft.errors[k].length > 0);
@@ -133,7 +139,17 @@ function Editor({
     try {
       if (syncChanged) await setOverride.mutateAsync({ id, key: "steam.sync", value: syncEdit ? null : "off" });
       if (Object.keys(patch).length > 0) await save.mutateAsync({ id, patch });
-      onClose();
+      if (!keepOpen) {
+        onClose();
+        return;
+      }
+      // A base do rascunho é a leitura nova; o jogo também, para o "Sincronizar com a Steam" não parecer alterado.
+      const [fresh] = await Promise.all([
+        qc.fetchQuery({ queryKey: keys.gameEdit(id), queryFn: () => getGameEdit(id), staleTime: 0 }),
+        qc.refetchQueries({ queryKey: keys.game(id) }),
+      ]);
+      draft.rebase(fresh);
+      setApplied(true);
     } catch (e) {
       onError(e);
     } finally {
@@ -146,6 +162,12 @@ function Editor({
     <form
       className="ge-form"
       onKeyDown={(e) => {
+        // Ctrl+S aplica sem fechar.
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          if (!layer && dirty) void submit(true);
+          return;
+        }
         // Esc fecha só a camada de cima (Baixar metadados ou Descartar?), não a edição inteira.
         if (e.key !== "Escape" || !layer) return;
         e.stopPropagation();
@@ -239,8 +261,22 @@ function Editor({
           {t("gameEdit.meta.open")}
         </Button>
         <span className="ge-bar-gap" />
+        {applied && !dirty && (
+          <span className="dialog-note" role="status">
+            {t("gameEdit.applied")}
+          </span>
+        )}
         <Button variant="outline" className="edit-btn" onClick={() => (dirty ? setAsking(true) : onClose())}>
           {t("common.cancel")}
+        </Button>
+        <Button
+          variant="outline"
+          className="edit-btn"
+          disabled={submitting || !dirty}
+          title={dirty ? undefined : t("gameEdit.applyNothing")}
+          onClick={() => void submit(true)}
+        >
+          {t("common.apply")}
         </Button>
         <Button type="submit" className="edit-btn edit-primary" disabled={submitting}>
           {t("common.save")}

@@ -389,11 +389,19 @@ pub fn preview_rows(e: &GameEdit, source: MetadataSource, fetched: crate::metada
     let mut rows = Vec::new();
     {
         let mut push = |field: String, (current, edited): (Option<String>, bool), incoming: String| {
-            let checked = current.is_none() && !edited;
+            let checked = field == "name" || (current.is_none() && !edited);
             rows.push(PreviewRow { field, current, incoming, source, checked });
         };
         for (field, value) in fetched.text {
             let (key, now, value) = match field {
+                // Marcado de saída, mesmo com o nome editado à mão: baixar é escolha explícita.
+                Field::Name => {
+                    let now = eff(&e.general.name);
+                    if now.0.as_deref() == Some(value.as_str()) {
+                        continue;
+                    }
+                    ("name", now, value)
+                }
                 Field::Description => ("description", eff(&e.general.description), value),
                 Field::ReleaseDate => match to_iso_date(&value) {
                     Some(iso) => ("releaseDate", eff(&e.general.release_date), iso),

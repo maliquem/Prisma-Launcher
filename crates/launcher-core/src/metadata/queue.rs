@@ -1245,6 +1245,36 @@ mod tests {
         );
     }
 
+    fn titled(name: &str) -> Fetched {
+        Fetched { text: vec![(Field::Name, name.into()), (Field::Description, "oi".into())], ..Default::default() }
+    }
+
+    /// O nome do jogo passa a ser o título da fonte; o nome importado (identidade) não muda, e o de
+    /// ordenação acompanha.
+    #[tokio::test]
+    async fn the_queue_names_the_game_after_the_source() {
+        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(titled("Halo: Combat Evolved"))]);
+        let e = env(vec![p]);
+        assert_eq!(e.queue.process_pending().await, 1);
+        let g = Games::get(&e.db, e.id).unwrap().unwrap();
+        assert_eq!((g.name.as_str(), g.sort_name.as_str()), ("Halo: Combat Evolved", "Halo: Combat Evolved"));
+        assert_eq!(Games::imported_name(&e.db, e.id).unwrap().as_deref(), Some("Halo"));
+        assert_eq!(Games::list(&e.db).unwrap()[0].name, "Halo: Combat Evolved");
+    }
+
+    /// Nome (e ordenação) editados à mão ficam; o título da fonte continua guardado para o "original".
+    #[tokio::test]
+    async fn a_name_edited_by_hand_is_not_overwritten_by_the_queue() {
+        let p = Fake::new("fake", vec![Ok(vec![cand("fake", "1", 1.0)])], vec![Ok(titled("Halo: Combat Evolved"))]);
+        let e = env(vec![p]);
+        Games::set_override(&e.db, e.id, "name", Some("Meu Halo")).unwrap();
+        Games::set_override(&e.db, e.id, "sort_name", Some("Halo 1")).unwrap();
+        assert_eq!(e.queue.process_pending().await, 1);
+        let g = Games::get(&e.db, e.id).unwrap().unwrap();
+        assert_eq!((g.name.as_str(), g.sort_name.as_str()), ("Meu Halo", "Halo 1"));
+        assert_eq!(MetadataStore::names(&e.db, Some(e.id)).unwrap()[&e.id], "Halo: Combat Evolved");
+    }
+
     /// Jogo já `done` nunca mais passa pela fila; o ícone que faltava entra pelo backfill.
     #[tokio::test]
     async fn backfill_gets_the_icon_of_a_finished_game() {
