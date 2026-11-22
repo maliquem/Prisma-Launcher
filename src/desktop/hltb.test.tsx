@@ -87,6 +87,15 @@ describe("seção Campanha da página do jogo", () => {
     expect(await screen.findByText(/não tem a duração deste jogo/)).toBeTruthy();
   });
 
+  it("busca com erro: mostra o erro (não 'sem duração') e Tentar de novo busca outra vez", async () => {
+    vi.mocked(api.hltbGame).mockRejectedValueOnce({ code: "io" });
+    section();
+    expect(await screen.findByText(/Não deu para consultar o How Long to Beat/)).toBeTruthy();
+    expect(screen.queryByText(/não tem a duração deste jogo/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("COMPLETISTA")).toBeTruthy();
+  });
+
   it("site mudado: mantém a cópia guardada, apagada, com a data", async () => {
     status = { ...status, state: "site_changed" };
     const { container } = section();

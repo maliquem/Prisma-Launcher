@@ -28,6 +28,16 @@ export default function CampaignSection({ game, onOpenSettings }: { game: GameDe
     );
   } else if (q.isLoading) {
     body = <Skeleton height={96} />;
+  } else if (q.isError) {
+    // Falha da busca (rede, site fora, limite) não é "sem duração": a próxima abertura também tenta de novo.
+    body = (
+      <>
+        <p className="ra-state">{t("hltb.error")}</p>
+        <button type="button" className="camp-link mono" onClick={() => void q.refetch()}>
+          {t("settings.hltbRetry")}
+        </button>
+      </>
+    );
   } else if (!times || times.main <= 0) {
     body = <p className="ra-state">{t("hltb.none")}</p>;
   } else {

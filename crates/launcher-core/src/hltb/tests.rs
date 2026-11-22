@@ -14,6 +14,8 @@ use crate::sources::{ImportedGame, LaunchSpec, SourceId};
 use crate::sys::credentials::{Credentials, MemoryCredentials};
 
 const SEARCH: &str = include_str!("../metadata/fixtures/hltb_search.json");
+/// Resposta real do site para "Elden Ring" (2026-11-22).
+const ELDEN: &str = include_str!("../metadata/fixtures/hltb_search_elden_ring.json");
 const NOW: i64 = 1_000_000;
 
 fn db() -> Db {
@@ -41,15 +43,23 @@ fn client(server: &MockServer) -> Client {
     Client::new(Arc::new(Http::new(Duration::ZERO)), server.uri())
 }
 
+/// Como o site de verdade: sem `Origin` e `Referer` o `init` falha a impressão digital e a busca dá 404 (aqui o
+/// mock sem correspondência também responde 404).
 async fn mount_search(server: &MockServer, body: &str, times: u64) {
+    let origin = server.uri();
+    let referer = format!("{origin}/");
     Mock::given(method("GET"))
         .and(path("/api/search/site/init"))
+        .and(header("origin", origin.as_str()))
+        .and(header("referer", referer.as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": "tok"})))
         .mount(server)
         .await;
     Mock::given(method("POST"))
         .and(path("/api/search/site"))
         .and(header("x-auth-token", "tok"))
+        .and(header("origin", origin.as_str()))
+        .and(header("referer", referer.as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_string(body))
         .expect(times)
         .mount(server)
@@ -81,6 +91,59 @@ async fn lookup_sem_correspondencia_segura_nao_guarda_tempos_e_lembra() {
     assert_eq!(lookup(&db, &c, &g, NOW).await.unwrap(), None);
     assert_eq!(lookup(&db, &c, &g, NOW + 10).await.unwrap(), None);
     assert_eq!(Hltb::row(&db, g.id).unwrap().unwrap().hltb_id, 0);
+}
+
+#[tokio::test]
+async fn lookup_acha_elden_ring_na_resposta_real_do_site() {
+    let server = MockServer::start().await;
+    mount_search(&server, ELDEN, 1).await;
+    let db = db();
+    let g = game(&db, "ELDEN RING");
+
+    let t = lookup(&db, &client(&server), &g, NOW).await.unwrap().unwrap();
+    assert_eq!((t.hltb_id, t.name.as_str(), t.main), (68151, "Elden Ring", 216_441));
+}
+
+#[tokio::test]
+async fn erro_na_busca_nao_vira_sem_correspondencia_nem_e_guardado() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/search/site/init"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token": "tok"})))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/search/site"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/search/site"))
+        .respond_with(ResponseTemplate::new(404))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    let db = db();
+    let g = game(&db, "Elden Ring");
+    let c = client(&server);
+
+    assert!(matches!(lookup(&db, &c, &g, NOW).await, Err(ProviderError::Http(500))));
+    assert!(matches!(lookup(&db, &c, &g, NOW + 1).await, Err(ProviderError::Http(404))));
+    assert_eq!(Hltb::row(&db, g.id).unwrap(), None);
+}
+
+#[test]
+fn esquecer_sem_correspondencia_deixa_os_tempos_achados() {
+    let db = db();
+    let (miss, hit) = (game(&db, "Sem Par"), game(&db, "Hades"));
+    Hltb::save_no_match(&db, miss.id, NOW).unwrap();
+    let t = Times { hltb_id: 5, name: "Hades".into(), main: 1, plus: 2, full: 3, all: 4, fetched_at: NOW };
+    Hltb::save_times(&db, hit.id, &t).unwrap();
+
+    Hltb::forget_misses(&db).unwrap();
+    assert_eq!(Hltb::row(&db, miss.id).unwrap(), None);
+    assert_eq!(Hltb::row(&db, hit.id).unwrap(), Some(t));
 }
 
 #[tokio::test]
