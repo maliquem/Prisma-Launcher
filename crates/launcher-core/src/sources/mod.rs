@@ -76,6 +76,9 @@ pub enum LaunchSpec {
         #[serde(default)]
         profile: Option<i64>,
         platform: String,
+        /// Jogo de vários discos: todos, na ordem (`rom` é o primeiro). Vazio: um disco só (ou um `.m3u`).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        discs: Vec<PathBuf>,
     },
 }
 

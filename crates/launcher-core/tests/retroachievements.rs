@@ -73,7 +73,7 @@ impl Env {
     }
 
     fn emu(&self, name: &str, rom: &Path, platform: &str) -> Game {
-        let launch = LaunchSpec::Emulator { rom: rom.into(), profile: None, platform: platform.into() };
+        let launch = LaunchSpec::Emulator { rom: rom.into(), profile: None, platform: platform.into(), discs: vec![] };
         self.add(SourceId::Emulator, name, rom.parent().unwrap(), launch)
     }
 }

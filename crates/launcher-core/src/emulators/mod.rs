@@ -310,6 +310,28 @@ pub fn expand(text: &str, rom: &Path, emu_dir: &Path) -> String {
     pairs.iter().fold(text.to_string(), |acc, (k, v)| acc.replace(k, v))
 }
 
+/// O arquivo que o emulador recebe: num jogo de vários discos, um `.m3u` com todos (gravado em `dir`, a pasta
+/// de dados do launcher, nunca na das ROMs) se o perfil abre `.m3u`; senão, ou se não der para gravar, o disco 1.
+pub fn playlist(p: &Profile, rom: &Path, discs: &[PathBuf], dir: &Path) -> PathBuf {
+    let m3u = p.extensions.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case("m3u"));
+    if discs.len() < 2 || !m3u {
+        return rom.to_path_buf();
+    }
+    let stem = rom.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = roms::disc_of(&stem).map_or(stem, |d| d.0);
+    let file = dir.join(roms::rom_id(rom)).join(format!("{name}.m3u"));
+    let text: String = discs.iter().map(|d| format!("{}
+", d.display())).collect();
+    let written = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, text));
+    match written {
+        Ok(()) => file,
+        Err(e) => {
+            tracing::warn!(error = %e, "não gravou o .m3u; abrindo o disco 1");
+            rom.to_path_buf()
+        }
+    }
+}
+
 /// O comando do emulador para a ROM; `extra` vai depois dos argumentos do perfil.
 pub fn command(emu: &Emulator, p: &Profile, rom: &Path, extra: &str) -> LaunchSpec {
     let exe = PathBuf::from(emu.exe.trim());
@@ -387,6 +409,31 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(expand("{romNameNoExt}|{ImageDir}", rom, Path::new("x")), r"Chrono Trigger (USA)|D:\ROMs\SNES");
+    }
+
+    #[test]
+    fn playlist_goes_to_the_data_dir_only_for_profiles_that_open_m3u() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (roms, data) = (tmp.path().join("roms"), tmp.path().join("data"));
+        std::fs::create_dir_all(&roms).unwrap();
+        let discs: Vec<PathBuf> = (1..=2).map(|n| roms.join(format!("FF7 (Disc {n}).chd"))).collect();
+        let duck = presets::build("duckstation", Path::new("C:/d/duckstation-qt-x64.exe")).unwrap();
+        let ppsspp = presets::build("ppsspp", Path::new("C:/p/PPSSPPWindows64.exe")).unwrap();
+
+        let m3u = playlist(&duck.profiles[0], &discs[0], &discs, &data);
+        assert!(m3u.starts_with(&data) && m3u.file_name().unwrap() == "FF7.m3u", "{m3u:?}");
+        let text = std::fs::read_to_string(&m3u).unwrap();
+        assert_eq!(text.lines().collect::<Vec<_>>(), discs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>());
+        assert_eq!(std::fs::read_dir(&roms).unwrap().count(), 0, "nada na pasta das ROMs");
+        assert_eq!(playlist(&duck.profiles[0], &discs[0], &discs, &data), m3u, "o mesmo jogo, o mesmo arquivo");
+
+        // Sem suporte a .m3u, ou um disco só: abre o disco 1.
+        assert_eq!(playlist(&ppsspp.profiles[0], &discs[0], &discs, &data), discs[0]);
+        assert_eq!(playlist(&duck.profiles[0], &discs[0], &[], &data), discs[0]);
+        // Não deu para gravar (a "pasta" é um arquivo): disco 1.
+        let blocked = tmp.path().join("arquivo");
+        std::fs::write(&blocked, b"").unwrap();
+        assert_eq!(playlist(&duck.profiles[0], &discs[0], &discs, &blocked), discs[0]);
     }
 
     #[test]

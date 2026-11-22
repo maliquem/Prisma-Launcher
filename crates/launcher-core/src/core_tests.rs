@@ -2630,6 +2630,38 @@ fn rom_folder_imports_and_plays_through_the_default_profile() {
 }
 
 #[test]
+fn multi_disc_game_is_one_entry_and_opens_through_a_generated_m3u() {
+    use crate::emulators::{presets, Emulators, RomFolder, RomFolders, ScanMode};
+    let f = fixture();
+    let psx = f.dir.path().join("roms").join("psx");
+    std::fs::create_dir_all(&psx).unwrap();
+    for d in [1, 2] {
+        std::fs::write(psx.join(format!("FF7 (USA) (Disc {d}).chd")), b"").unwrap();
+    }
+    let duck = presets::build("duckstation", &f.dir.path().join("duckstation-qt-x64.exe")).unwrap();
+    Emulators::save(&f.core.db, &duck).unwrap();
+    let folder = RomFolder { id: None, path: psx.to_string_lossy().into_owned(), platform: Some("PS1".into()), profile_id: None, scan: ScanMode::Manual, last_scan: None };
+    let fid = RomFolders::save(&f.core.db, &folder).unwrap();
+
+    f.core.scan_roms(Some(vec![fid])).unwrap();
+    let games = Games::by_source(&f.core.db, SourceId::Emulator).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].name, "FF7");
+
+    f.core.launch_game(games[0].id, None).unwrap();
+    match f.shell.calls().last() {
+        Some(ShellCall::Spawn { args, .. }) => {
+            let m3u = PathBuf::from(args.last().unwrap());
+            assert!(m3u.starts_with(f.dir.path().join("m3u")), "{m3u:?}");
+            let text = std::fs::read_to_string(&m3u).unwrap();
+            assert_eq!(text.lines().count(), 2, "{text}");
+            assert!(text.lines().next().unwrap().ends_with("FF7 (USA) (Disc 1).chd"));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn ra_mode_reads_the_config_of_the_emulator_that_opens_the_game() {
     use crate::emulators::{presets, Emulators, RomFolder, RomFolders, ScanMode};
     use crate::emulators::cheevos::RaMode;

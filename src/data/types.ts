@@ -6,7 +6,7 @@ export type SourceId = "steam" | "epic" | "gog" | "xbox" | "manual" | "emulator"
 export type LaunchSpec =
   | { kind: "uri"; uri: string }
   | { kind: "exe"; path: string; args: string[]; workdir: string | null }
-  | { kind: "emulator"; rom: string; profile: number | null; platform: string };
+  | { kind: "emulator"; rom: string; profile: number | null; platform: string; discs?: string[] };
 
 export type MetadataState = "pending" | "done" | "needs_confirm" | "none";
 

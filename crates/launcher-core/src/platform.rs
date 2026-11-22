@@ -365,7 +365,7 @@ mod tests {
             source_id: "abc".into(),
             name: "Chrono Trigger".into(),
             install_dir: "C:/roms/snes".into(),
-            launch: LaunchSpec::Emulator { rom: "C:/roms/snes/ct.sfc".into(), profile: None, platform: "snes".into() },
+            launch: LaunchSpec::Emulator { rom: "C:/roms/snes/ct.sfc".into(), profile: None, platform: "snes".into(), discs: vec![] },
         };
         let id = Games::reconcile(&db, &FakeClock::new(0), SourceId::Emulator, &[rom]).unwrap().added[0];
         let g = Games::get(&db, id).unwrap().unwrap();

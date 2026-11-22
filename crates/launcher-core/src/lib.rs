@@ -326,6 +326,8 @@ pub struct Core {
     downloads_dir: PathBuf,
     /// Diário do overlay da Steam desligado pelo launcher (Plano 11), ao lado de `downloads`.
     steam_journal: PathBuf,
+    /// Os `.m3u` que o launcher gera para jogos de vários discos.
+    m3u_dir: PathBuf,
     /// Reiniciando a Steam para desligar o overlay dela: a devolução automática espera.
     steam_restarting: std::sync::atomic::AtomicBool,
     /// Desligar (ao jogar) e devolver (no tique) leem e regravam o mesmo diário: um de cada vez.
@@ -696,6 +698,7 @@ impl Core {
         std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
         let downloads_dir = paths.media.parent().unwrap_or(&paths.media).join("downloads");
         let steam_journal = paths.media.parent().unwrap_or(&paths.media).join("steam-overlay.json");
+        let m3u_dir = paths.media.parent().unwrap_or(&paths.media).join("m3u");
 
         let CoreDeps {
             clock,
@@ -819,6 +822,7 @@ impl Core {
             epic_dir,
             downloads_dir,
             steam_journal,
+            m3u_dir,
             steam_restarting: Default::default(),
             steam_journal_lock: Default::default(),
             prisma,
@@ -2288,9 +2292,9 @@ impl Core {
             Some(a) => action_launch(&game, a),
         };
         let (spec, track) = match spec {
-            sources::LaunchSpec::Emulator { rom, profile, platform } => {
+            sources::LaunchSpec::Emulator { rom, profile, platform, discs } => {
                 let extra = chosen.as_ref().map(|a| a.args.clone()).unwrap_or_default();
-                let (spec, emu_track) = self.emulator_command(&rom, profile, &platform, &extra)?;
+                let (spec, emu_track) = self.emulator_command(&rom, &discs, profile, &platform, &extra)?;
                 (spec.clone(), emulator_track(chosen.as_ref(), &spec, emu_track))
             }
             other => (other, track),
@@ -2572,6 +2576,7 @@ impl Core {
     fn emulator_command(
         &self,
         rom: &Path,
+        discs: &[PathBuf],
         profile: Option<i64>,
         platform: &str,
         extra: &str,
@@ -2581,7 +2586,8 @@ impl Core {
         let emus: Vec<_> = emus.into_iter().filter(|e| !e.exe.trim().is_empty()).collect();
         let (emu, p) = emulators::pick(&emus, profile, default, platform)
             .ok_or_else(|| CoreError::NoEmulator { platform: platform.to_string() })?;
-        let spec = emulators::command(emu, p, rom, extra);
+        let rom = emulators::playlist(p, rom, discs, &self.m3u_dir);
+        let spec = emulators::command(emu, p, &rom, extra);
         let track = match &spec {
             sources::LaunchSpec::Exe { path, .. } => {
                 path.parent().map_or(launch::Track::None, |d| launch::Track::Folder(d.to_path_buf()))
@@ -3153,12 +3159,13 @@ fn action_launch(game: &Game, a: &library::Action) -> (sources::LaunchSpec, laun
         },
         // A ROM do jogo, ou a do caminho da ação; o perfil da ação manda.
         ActionKind::Emulator => {
-            let (rom, platform) = match &game.launch {
-                sources::LaunchSpec::Emulator { rom, platform, .. } => (rom.clone(), platform.clone()),
-                _ => (path.clone(), String::new()),
+            let (rom, platform, discs) = match &game.launch {
+                sources::LaunchSpec::Emulator { rom, platform, discs, .. } => (rom.clone(), platform.clone(), discs.clone()),
+                _ => (path.clone(), String::new(), vec![]),
             };
-            let rom = if a.path.trim().is_empty() { rom } else { path.clone() };
-            return (sources::LaunchSpec::Emulator { rom, profile: a.profile_id, platform }, Track::None);
+            // Outra ROM no caminho da ação: um arquivo só.
+            let (rom, discs) = if a.path.trim().is_empty() { (rom, discs) } else { (path.clone(), vec![]) };
+            return (sources::LaunchSpec::Emulator { rom, profile: a.profile_id, platform, discs }, Track::None);
         }
     };
     let track = match a.tracking {

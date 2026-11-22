@@ -726,7 +726,7 @@ async fn igdb_rom_prefers_the_release_on_its_platform() {
         .mount(&server)
         .await;
     let mut g = game(SourceId::Emulator, "abc", "Final Fantasy VII");
-    g.launch = LaunchSpec::Emulator { rom: "D:/psx/ff7.m3u".into(), profile: None, platform: "PS1".into() };
+    g.launch = LaunchSpec::Emulator { rom: "D:/psx/ff7.m3u".into(), profile: None, platform: "PS1".into(), discs: vec![] };
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
     let c = p.find(&g).await.unwrap();
     let best = c.iter().max_by(|a, b| a.confidence.total_cmp(&b.confidence)).unwrap();
@@ -750,7 +750,7 @@ async fn igdb_rom_bonus_never_ties_with_the_exact_name() {
         .mount(&server)
         .await;
     let mut g = game(SourceId::Emulator, "abc", "Tekken");
-    g.launch = LaunchSpec::Emulator { rom: "D:/psx/tekken.bin".into(), profile: None, platform: "PS1".into() };
+    g.launch = LaunchSpec::Emulator { rom: "D:/psx/tekken.bin".into(), profile: None, platform: "PS1".into(), discs: vec![] };
     let p = igdb(&server, igdb_creds(), Arc::new(FakeClock::new(1000)));
     let c = p.find(&g).await.unwrap();
     let exact: Vec<_> = c.iter().filter(|c| c.confidence >= 1.0).map(|c| c.provider_id.as_str()).collect();

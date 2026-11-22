@@ -277,6 +277,63 @@ fn query_games(
     Ok(games)
 }
 
+/// O que a pessoa tem de um jogo e passa de uma linha de disco para a do disco 1 (as sessões somam o tempo).
+/// Chave repetida: vale a do disco 1. As demais tabelas (arte, metadados, ações) ficam as do disco 1.
+const DISC_TABLES: [&str; 12] = [
+    "play_sessions", "achievements", "achievement_unlocks", "game_overrides", "game_terms", "game_tags",
+    "collection_games", "game_links", "game_companions", "game_scripts", "hltb_games", "backloggd_games",
+];
+
+/// Jogo de vários discos que a biblioteca tinha como uma linha por disco: junta as linhas dos discos 2+ na do
+/// disco 1 (a do primeiro disco que existir, se o 1 não tiver linha, que passa a ter o `source_id` do disco 1).
+/// Linha de disco que está numa entrada com outras lojas fica como está.
+fn merge_discs(c: &Connection, found: &[ImportedGame]) -> rusqlite::Result<()> {
+    for g in found {
+        let LaunchSpec::Emulator { discs, .. } = &g.launch else { continue };
+        if discs.len() < 2 {
+            continue;
+        }
+        let tables = super::entries::game_tables(c)?;
+        let mut rows = Vec::new();
+        for d in discs {
+            let id: Option<i64> = c
+                .query_row(
+                    "SELECT id FROM games WHERE source = 'emulator' AND source_id = ?1
+                       AND group_id IS NULL AND NOT EXISTS (SELECT 1 FROM games m WHERE m.group_id = games.id)",
+                    [crate::emulators::roms::rom_id(d)],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            rows.extend(id);
+        }
+        let Some((&main, rest)) = rows.split_first() else { continue };
+        c.execute(
+            "UPDATE games SET source_id = ?2 WHERE id = ?1
+               AND NOT EXISTS (SELECT 1 FROM games WHERE source = 'emulator' AND source_id = ?2)",
+            params![main, g.source_id],
+        )?;
+        for &old in rest {
+            for t in DISC_TABLES.iter().filter(|t| tables.iter().any(|x| x == *t)) {
+                c.execute(&format!("UPDATE OR IGNORE \"{t}\" SET game_id = ?1 WHERE game_id = ?2"), [main, old])?;
+            }
+            c.execute(
+                "UPDATE games SET
+                   favorite = MAX(favorite, (SELECT favorite FROM games WHERE id = ?2)),
+                   added_at = MIN(added_at, (SELECT added_at FROM games WHERE id = ?2)),
+                   last_played = NULLIF(MAX(COALESCE(last_played, 0),
+                                            COALESCE((SELECT last_played FROM games WHERE id = ?2), 0)), 0)
+                 WHERE id = ?1",
+                [main, old],
+            )?;
+            for t in &tables {
+                c.execute(&format!("DELETE FROM \"{t}\" WHERE game_id = ?1"), [old])?;
+            }
+            c.execute("DELETE FROM games WHERE id = ?1", [old])?;
+        }
+    }
+    Ok(())
+}
+
 /// Os `source_id` da fonte que a pessoa tirou da biblioteca (`Entries::remove`).
 fn removed_ids(c: &Connection, source: SourceId) -> rusqlite::Result<HashSet<String>> {
     let raw: Option<String> = c
@@ -308,6 +365,9 @@ impl Games {
             let mut report = ReconcileReport::default();
             let mut seen: HashSet<&str> = HashSet::with_capacity(found.len());
             let removed = removed_ids(&tx, source)?;
+            if source == SourceId::Emulator {
+                merge_discs(&tx, found)?;
+            }
             for g in found
                 .iter()
                 .filter(|g| g.source == source && !removed.contains(&g.source_id))
@@ -882,6 +942,88 @@ mod tests {
         let g = Games::get(&db, id).unwrap().unwrap();
         assert!(g.collections.is_empty());
         assert_eq!(Games::list(&db).unwrap().len(), 1);
+    }
+
+    fn disc_game(discs: &[&str]) -> ImportedGame {
+        use crate::emulators::roms::rom_id;
+        let discs: Vec<PathBuf> = discs.iter().map(PathBuf::from).collect();
+        ImportedGame {
+            source: SourceId::Emulator,
+            source_id: rom_id(&discs[0]),
+            name: "FF7".into(),
+            install_dir: "D:/psx".into(),
+            launch: LaunchSpec::Emulator { rom: discs[0].clone(), profile: None, platform: "PS1".into(), discs },
+        }
+    }
+
+    /// Como a biblioteca antiga tinha: um jogo por disco, sem lista de discos.
+    fn one_disc(path: &str) -> ImportedGame {
+        let mut g = disc_game(&[path]);
+        if let LaunchSpec::Emulator { discs, .. } = &mut g.launch {
+            discs.clear();
+        }
+        g
+    }
+
+    fn count(db: &Db, sql: &str) -> i64 {
+        db.with(|c| c.query_row(sql, [], |r| r.get(0))).unwrap()
+    }
+
+    #[test]
+    fn one_row_per_disc_merges_into_disc_one_keeping_what_the_user_has() {
+        let (db, clock) = setup();
+        let (d1, d2, d3) = ("D:/psx/FF7 (Disc 1).chd", "D:/psx/FF7 (Disc 2).chd", "D:/psx/FF7 (Disc 3).chd");
+        let old = [one_disc(d1), one_disc(d2), one_disc(d3)];
+        Games::reconcile(&db, &clock, SourceId::Emulator, &old).unwrap();
+        let ids: Vec<i64> = Games::list(&db).unwrap().iter().map(|g| g.id).collect();
+        let [a, b, c3] = ids[..] else { panic!("{ids:?}") };
+        db.with(|c| {
+            for (g, start, secs) in [(a, 100, 60), (b, 200, 30), (c3, 300, 10)] {
+                c.execute(
+                    "INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (?1, ?2, ?3, ?3)",
+                    params![g, start, start + secs],
+                )?;
+            }
+            c.execute("INSERT INTO game_overrides (game_id, key, value) VALUES (?1, 'name', 'Meu FF7')", [a])?;
+            c.execute("INSERT INTO game_overrides (game_id, key, value) VALUES (?1, 'name', 'Outro')", [b])?;
+            c.execute("INSERT INTO game_overrides (game_id, key, value) VALUES (?1, 'notes', 'disco 2')", [b])?;
+            c.execute(
+                "INSERT INTO achievement_unlocks (game_id, source, api_name, unlocked_at) VALUES (?1, 'ra', 'x', 5)",
+                [b],
+            )?;
+            c.execute("UPDATE games SET favorite = 1 WHERE id = ?1", [c3])
+        })
+        .unwrap();
+
+        // A varredura agora traz um jogo só, com os três discos.
+        let r = Games::reconcile(&db, &clock, SourceId::Emulator, &[disc_game(&[d1, d2, d3])]).unwrap();
+        assert!(r.added.is_empty());
+        let games = Games::list(&db).unwrap();
+        assert_eq!(games.len(), 1);
+        let g = &games[0];
+        assert_eq!((g.id, g.installed, g.favorite), (a, true, true));
+        assert_eq!(g.playtime_secs, 100, "as sessões dos três discos somam");
+        assert_eq!(g.name, "Meu FF7", "a edição do disco 1 vale");
+        assert_eq!(count(&db, &format!("SELECT COUNT(*) FROM play_sessions WHERE game_id = {a}")), 3);
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM game_overrides WHERE key = 'notes'"), 1, "edição que só o disco 2 tinha");
+        assert_eq!(count(&db, &format!("SELECT COUNT(*) FROM achievement_unlocks WHERE game_id = {a}")), 1);
+        assert_eq!(count(&db, &format!("SELECT COUNT(*) FROM game_overrides WHERE game_id <> {a}")), 0);
+
+        // Repetir a varredura não muda nada.
+        let r = Games::reconcile(&db, &clock, SourceId::Emulator, &[disc_game(&[d1, d2, d3])]).unwrap();
+        assert_eq!((r.added.len(), r.updated, r.missing), (0, 0, 0));
+    }
+
+    #[test]
+    fn only_a_later_disc_in_the_library_takes_the_id_of_disc_one() {
+        let (db, clock) = setup();
+        let (d1, d2) = ("D:/psx/FF7 (Disc 1).chd", "D:/psx/FF7 (Disc 2).chd");
+        let id = Games::reconcile(&db, &clock, SourceId::Emulator, &[one_disc(d2)]).unwrap().added[0];
+        Games::reconcile(&db, &clock, SourceId::Emulator, &[disc_game(&[d1, d2])]).unwrap();
+        let games = Games::list(&db).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].id, id);
+        assert_eq!(games[0].source_id, crate::emulators::roms::rom_id(std::path::Path::new(d1)));
     }
 
     #[test]

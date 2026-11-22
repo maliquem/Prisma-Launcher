@@ -167,6 +167,16 @@ fn copy_organize(c: &Connection, from: i64, to: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Toda tabela com `game_id`: as de HLTB e Backloggd nascem só quando usadas.
+pub(super) fn game_tables(c: &Connection) -> rusqlite::Result<Vec<String>> {
+    c.prepare(
+        "SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) p
+         WHERE m.type = 'table' AND p.name = 'game_id'",
+    )?
+    .query_map([], |r| r.get(0))?
+    .collect()
+}
+
 /// A linha principal da entrada de `id` (ela mesma se for a principal ou estiver sozinha). Id que não existe
 /// é `QueryReturnedNoRows`; o núcleo confere o id antes.
 fn main_of(c: &Connection, id: i64) -> rusqlite::Result<i64> {
@@ -249,14 +259,7 @@ impl Entries {
                 .prepare("SELECT id, source, source_id FROM games WHERE id = ?1 OR group_id = ?1 ORDER BY id")?
                 .query_map([main], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<rusqlite::Result<_>>()?;
-            // Toda tabela com `game_id`: as de HLTB e Backloggd nascem só quando usadas.
-            let tables: Vec<String> = tx
-                .prepare(
-                    "SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) p
-                     WHERE m.type = 'table' AND p.name = 'game_id'",
-                )?
-                .query_map([], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
+            let tables = game_tables(&tx)?;
             let mut removed: Vec<String> = tx
                 .query_row("SELECT value FROM settings WHERE key = ?1", [REMOVED_KEY], |r| r.get::<_, String>(0))
                 .optional()?

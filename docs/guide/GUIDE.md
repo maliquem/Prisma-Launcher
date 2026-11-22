@@ -148,6 +148,8 @@ On the **Program** tab, you choose an executable with **CHOOSE EXECUTABLE**. Or 
 
 On the **ROMs** tab, choose the folder with **CHOOSE FOLDER**, the **Platform**, the **Emulator**, and **Rescan when**. The preview lists the ROMs that will be added, with name, file, and platform. The **ADD 12 ROMS** button (with the number of ROMs) saves the folder and imports the ROMs. The folder stays saved, and new ROMs come in by themselves at the time you chose.
 
+A game with more than one disc, such as `Game (Disc 1).chd` and `Game (Disc 2).chd` (also `Disk`, `CD`, `Disco`, and `Disc 1 of 2`), appears as a single game, and the preview counts it once. If the folder has an `.m3u` playlist for it, the launcher uses that playlist. If not, it creates one in its own data folder, never in your ROM folder, and opens the game through it when the emulator accepts `.m3u` (RetroArch, DuckStation, and others). Otherwise it opens disc 1. Games that were already in your library with one entry per disc are merged into the disc 1 entry, with their play time, sessions, achievements, and edits.
+
 ### Recomps
 
 The **Recomps** source joins the import on its own, with nothing to set up. It brings in recomps that register in Windows Installed apps and leave a `recomp.json` in their folder, such as Wyrmbreath IV and Savage Arms 2, plus the games installed by RecompLauncher and Quiver Launcher. **PLAY** opens the game through the recomp's launcher; for Quiver games, it opens the game's program directly. An uninstalled recomp leaves the list on the next import.

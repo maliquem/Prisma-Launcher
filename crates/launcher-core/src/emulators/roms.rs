@@ -133,22 +133,86 @@ fn walk_once(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>, seen: &mut Has
     }
 }
 
-/// Os jogos de uma pasta de ROMs.
+/// O número do disco em "Disc 1", "Disk 2", "CD 3", "Disco 1", "Disc 1 of 2" (sem os parênteses).
+fn disc_number(tag: &str) -> Option<u32> {
+    let t = tag.trim().to_ascii_lowercase();
+    let rest = ["disco", "disc", "disk", "cd"].iter().find_map(|p| t.strip_prefix(p))?;
+    let rest = rest.trim_start_matches([' ', '_', '-']);
+    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let (n, after) = rest.split_at(digits);
+    let after = after.trim();
+    let of = after.strip_prefix("of").map(str::trim);
+    (digits <= 2 && (after.is_empty() || of.is_some_and(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_digit()))))
+        .then(|| n.parse().ok())
+        .flatten()
+        .filter(|&n| n > 0)
+}
+
+/// Tira o marcador de disco do nome do arquivo: "FF7 (USA) (Disc 2)" → ("FF7 (USA)", 2). Vale o marcador
+/// entre `()`/`[]` em qualquer lugar do nome, ou solto no fim ("Jogo - Disc 2", "Jogo Disc 2 of 3").
+pub fn disc_of(stem: &str) -> Option<(String, u32)> {
+    let tidy = |s: &str| {
+        let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        s.trim_end_matches(['-', ' ']).to_string()
+    };
+    let mut from = 0;
+    while let Some(i) = stem[from..].find(['(', '[']).map(|i| i + from) {
+        let close = if stem[i..].starts_with('(') { ')' } else { ']' };
+        let Some(len) = stem[i..].find(close) else { break };
+        if let Some(n) = disc_number(&stem[i + 1..i + len]) {
+            return Some((tidy(&format!("{}{}", &stem[..i], &stem[i + len + 1..])), n));
+        }
+        from = i + 1;
+    }
+    let low = stem.to_ascii_lowercase();
+    let at = ["disco", "disc", "disk", "cd"].iter().filter_map(|w| low.rfind(&format!(" {w}"))).max()?;
+    let n = disc_number(&stem[at + 1..])?;
+    Some((tidy(&stem[..at]), n))
+}
+
+/// O `source_id` de uma ROM: o hash do caminho (o de um jogo de vários discos é o do disco 1).
+pub fn rom_id(rom: &Path) -> String {
+    blake3::hash(lower(rom).as_bytes()).to_hex().chars().take(16).collect()
+}
+
+/// Os jogos de uma pasta de ROMs. Os discos de um mesmo jogo (mesma pasta, mesmo nome fora o marcador de
+/// disco, números diferentes) viram um jogo só, aberto pelo disco 1. Um `.m3u` já esconde os discos que lista.
 pub fn scan(f: &RomFolder, accepted: &HashMap<String, Vec<String>>) -> Vec<ImportedGame> {
     let mut out = Vec::new();
     for (dir, platform) in platforms_of(f) {
         let Some(exts) = accepted.get(&platform.to_lowercase()).filter(|e| !e.is_empty()) else { continue };
         let mut roms = Vec::new();
         walk(&dir, exts, &mut roms);
+        // chave (pasta + nome sem o disco) → posição em `games`; `discs` guarda (número, arquivo).
+        let mut sets: HashMap<String, usize> = HashMap::new();
+        let mut games: Vec<(String, Vec<(u32, PathBuf)>)> = Vec::new();
         for rom in roms {
-            let hash = blake3::hash(lower(&rom).as_bytes()).to_hex();
             let stem = rom.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let Some((base, n)) = disc_of(&stem) else {
+                games.push((clean_name(&stem), vec![(0, rom)]));
+                continue;
+            };
+            let key = format!("{}|{}", rom.parent().map(lower).unwrap_or_default(), base.to_lowercase());
+            match sets.get(&key) {
+                Some(&i) if games[i].1.iter().all(|d| d.0 != n) => games[i].1.push((n, rom)),
+                // Dois "Disc 1" do mesmo nome (revisões) não são um jogo de dois discos.
+                Some(_) => games.push((clean_name(&base), vec![(n, rom)])),
+                None => {
+                    sets.insert(key, games.len());
+                    games.push((clean_name(&base), vec![(n, rom)]));
+                }
+            }
+        }
+        for (name, mut discs) in games {
+            discs.sort_by_key(|d| d.0);
+            let rom = discs[0].1.clone();
+            let discs = if discs.len() > 1 { discs.into_iter().map(|d| d.1).collect() } else { vec![] };
             out.push(ImportedGame {
                 source: SourceId::Emulator,
-                source_id: hash.chars().take(16).collect(),
-                name: clean_name(&stem),
+                source_id: rom_id(&rom),
+                name,
                 install_dir: rom.parent().map(Path::to_path_buf).unwrap_or_default(),
-                launch: LaunchSpec::Emulator { rom, profile: f.profile_id, platform: platform.clone() },
+                launch: LaunchSpec::Emulator { rom, profile: f.profile_id, platform: platform.clone(), discs },
             });
         }
     }
@@ -285,7 +349,7 @@ mod tests {
         assert_eq!(names, ["Chrono Trigger", "Crash", "FF7", "MGS"]);
         let ct = games.iter().find(|g| g.name == "Chrono Trigger").unwrap();
         match &ct.launch {
-            LaunchSpec::Emulator { platform, profile, rom } => {
+            LaunchSpec::Emulator { platform, profile, rom, .. } => {
                 assert_eq!(platform, "SNES");
                 assert_eq!(*profile, Some(7));
                 assert!(in_folder(rom, &f.path));
@@ -297,6 +361,83 @@ mod tests {
         // Pasta com plataforma fixa: as subpastas não mudam a plataforma.
         let fixed = scan(&folder(&tmp.path().join("snes"), Some("Super Nintendo")), &acc);
         assert_eq!(fixed.len(), 1);
+    }
+
+    #[test]
+    fn disc_markers_in_the_usual_spellings() {
+        let d = disc_of;
+        assert_eq!(d("FF7 (USA) (Disc 2)"), Some(("FF7 (USA)".into(), 2)));
+        assert_eq!(d("FF7 (Disc 1) (USA) (Rev 1)"), Some(("FF7 (USA) (Rev 1)".into(), 1)));
+        assert_eq!(d("Jogo (Disk 3)"), Some(("Jogo".into(), 3)));
+        assert_eq!(d("Jogo (CD 2)"), Some(("Jogo".into(), 2)));
+        assert_eq!(d("Jogo (CD2)"), Some(("Jogo".into(), 2)));
+        assert_eq!(d("Jogo (Disco 2)"), Some(("Jogo".into(), 2)));
+        assert_eq!(d("Jogo (Disc 1 of 2)"), Some(("Jogo".into(), 1)));
+        assert_eq!(d("Jogo [Disc 2]"), Some(("Jogo".into(), 2)));
+        assert_eq!(d("Jogo - Disc 2"), Some(("Jogo".into(), 2)));
+        assert_eq!(d("Jogo Disc 1 of 3"), Some(("Jogo".into(), 1)));
+        assert_eq!(d("Jogo (DISC 2)"), Some(("Jogo".into(), 2)));
+        for no in ["Jogo", "Jogo (USA)", "Disc World", "Jogo (Disc)", "Jogo (Disc 0)", "Jogo (Disc 123)", "Jogo (Disc 1 of )", "Discord Quest", "Jogo (Discovery)"] {
+            assert_eq!(d(no), None, "{no}");
+        }
+    }
+
+    fn touch(dir: &Path, names: &[&str]) {
+        std::fs::create_dir_all(dir).unwrap();
+        for n in names {
+            std::fs::write(dir.join(n), b"").unwrap();
+        }
+    }
+
+    fn file_of(g: &ImportedGame) -> (String, usize) {
+        match &g.launch {
+            LaunchSpec::Emulator { rom, discs, .. } => (rom.file_name().unwrap().to_string_lossy().into_owned(), discs.len()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn discs_of_one_game_become_one_entry_opened_by_disc_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ps1 = tmp.path().join("psx");
+        touch(&ps1, &[
+            "FF7 (USA) (Disc 3).chd", "FF7 (USA) (Disc 1).chd", "FF7 (USA) (Disc 2).chd",
+            // Outra região do mesmo jogo, em .cue/.bin e sem .m3u.
+            "FF7 (Europe) (Disc 1).bin", "FF7 (Europe) (Disc 2).bin",
+            // Disco avulso, sem os outros: um jogo só, sem lista de discos.
+            "Crash (Disc 2).chd",
+            // Duas revisões do disco 1 não formam um jogo de dois discos.
+            "Tekken (Disc 1) (Rev A).chd", "Tekken (Disc 1) (Rev B).chd",
+        ]);
+        // O mesmo nome em outra pasta é outro jogo.
+        touch(&ps1.join("sub"), &["FF7 (USA) (Disc 2).chd"]);
+
+        let games = scan(&folder(&ps1, Some("PS1")), &accepted(&[], &["PS1".to_string()]));
+        let found: Vec<_> = games.iter().map(|g| (g.name.as_str(), file_of(g))).collect();
+        assert_eq!(found.len(), 6, "{found:?}");
+        assert!(found.contains(&("FF7", ("FF7 (USA) (Disc 1).chd".into(), 3))));
+        assert!(found.contains(&("FF7", ("FF7 (Europe) (Disc 1).bin".into(), 2))));
+        assert!(found.contains(&("FF7", ("FF7 (USA) (Disc 2).chd".into(), 0))));
+        assert!(found.contains(&("Crash", ("Crash (Disc 2).chd".into(), 0))));
+        assert_eq!(found.iter().filter(|g| g.0 == "Tekken").count(), 2);
+
+        // O id é o do disco 1: é o que uma biblioteca de uma entrada por disco já tinha.
+        let usa = games.iter().find(|g| file_of(g).1 == 3).unwrap();
+        assert_eq!(usa.source_id, rom_id(&ps1.join("FF7 (USA) (Disc 1).chd")));
+        let LaunchSpec::Emulator { discs, .. } = &usa.launch else { panic!() };
+        let names: Vec<_> = discs.iter().map(|d| d.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["FF7 (USA) (Disc 1).chd", "FF7 (USA) (Disc 2).chd", "FF7 (USA) (Disc 3).chd"]);
+    }
+
+    #[test]
+    fn an_m3u_wins_and_its_discs_get_no_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ps1 = tmp.path().join("psx");
+        touch(&ps1, &["FF7 (Disc 1).chd", "FF7 (Disc 2).chd"]);
+        std::fs::write(ps1.join("FF7.m3u"), "FF7 (Disc 1).chd\nFF7 (Disc 2).chd\n").unwrap();
+        let games = scan(&folder(&ps1, Some("PS1")), &accepted(&[], &["PS1".to_string()]));
+        assert_eq!(games.len(), 1);
+        assert_eq!(file_of(&games[0]), ("FF7.m3u".to_string(), 0));
     }
 
     #[test]

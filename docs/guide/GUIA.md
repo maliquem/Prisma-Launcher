@@ -148,6 +148,8 @@ Na aba **Programa**, você escolhe um executável com **ESCOLHER EXECUTÁVEL** o
 
 Na aba **ROMs**, escolha a pasta com **ESCOLHER PASTA**, a **Plataforma**, o **Emulador** e **Quando varrer de novo**. A prévia lista as ROMs que vão entrar, com nome, arquivo e plataforma. O botão **ADICIONAR 12 ROMS** (com o número de ROMs) cadastra a pasta e importa as ROMs. A pasta fica cadastrada, e ROMs novas entram sozinhas no momento escolhido.
 
+Um jogo com mais de um disco, como `Jogo (Disc 1).chd` e `Jogo (Disc 2).chd` (também `Disk`, `CD`, `Disco` e `Disc 1 of 2`), aparece como um jogo só, e a prévia o conta uma vez. Se a pasta tiver uma lista `.m3u` dele, o launcher usa essa lista. Se não tiver, ele cria uma na pasta de dados dele, nunca na das suas ROMs, e abre o jogo por ela quando o emulador aceita `.m3u` (RetroArch, DuckStation e outros). Senão, abre o disco 1. Jogos que já estavam na biblioteca com uma entrada por disco são juntados na entrada do disco 1, com tempo de jogo, sessões, conquistas e edições.
+
 ### Recomps
 
 A fonte **Recomps** entra sozinha na importação, sem nada para configurar. Ela traz os recomps que gravam a entrada em Aplicativos instalados do Windows e deixam um `recomp.json` na pasta, como Wyrmbreath IV e Savage Arms 2, e os jogos instalados pelo RecompLauncher e pelo Quiver Launcher. **JOGAR** abre o jogo pelo launcher do recomp; nos jogos do Quiver, abre o programa do jogo direto. Um recomp desinstalado some da lista na próxima importação.
