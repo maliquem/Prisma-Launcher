@@ -146,6 +146,20 @@ fn esquecer_sem_correspondencia_deixa_os_tempos_achados() {
     assert_eq!(Hltb::row(&db, hit.id).unwrap(), Some(t));
 }
 
+#[test]
+fn limpeza_dos_sem_correspondencia_antigos_roda_so_uma_vez() {
+    let db = db();
+    let g = game(&db, "Elden Ring");
+    Hltb::save_no_match(&db, g.id, NOW).unwrap();
+    glue::forget_old_misses(&db).unwrap();
+    assert_eq!(Hltb::row(&db, g.id).unwrap(), None);
+
+    // Um "sem correspondência" de verdade, gravado depois, não é apagado na próxima chamada.
+    Hltb::save_no_match(&db, g.id, NOW).unwrap();
+    glue::forget_old_misses(&db).unwrap();
+    assert!(Hltb::row(&db, g.id).unwrap().is_some());
+}
+
 #[tokio::test]
 async fn lookup_busca_de_novo_depois_de_30_dias() {
     let server = MockServer::start().await;

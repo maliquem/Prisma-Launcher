@@ -122,7 +122,7 @@ impl Core {
 
 /// Uma vez só: apaga os "sem correspondência" guardados por versões que escondiam a falha da busca (o HLTB passou
 /// a exigir `Origin` e `Referer`), para o jogo ser buscado de novo.
-fn forget_old_misses(db: &Db) -> Result<(), DbError> {
+pub(super) fn forget_old_misses(db: &Db) -> Result<(), DbError> {
     if Settings::get(db, MISSES_KEY)?.is_some() {
         return Ok(());
     }
