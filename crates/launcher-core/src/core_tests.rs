@@ -2259,6 +2259,54 @@ fn preview_checks_only_empty_fields_not_edited() {
     assert!(rows.iter().all(|r| r.field != "criticSource"));
 }
 
+#[test]
+fn preview_fits_single_value_terms_so_the_save_is_accepted() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({ "terms": { "platform": ["PS1"] } })))
+        .unwrap();
+    let e = f.core.game_edit(id).unwrap();
+    let fetched = crate::metadata::Fetched {
+        text: vec![
+            (Field::Platforms, "Saturn, PC, PS1, PS3, PSP".into()),
+            (Field::Series, "Suikoden, Outra".into()),
+            (Field::AgeRating, "ESRB E; PEGI 3".into()),
+            (Field::Genres, "RPG, Aventura".into()),
+        ],
+        ..Default::default()
+    };
+    let rows = edit::preview_rows(&e, edit::MetadataSource::Igdb, fetched);
+    let incoming = |k: &str| rows.iter().find(|r| r.field == k).unwrap().incoming.as_str();
+    // O próprio jogo, mesmo que a fonte o liste fora de ordem; sem ele, o primeiro.
+    assert_eq!(incoming("terms.platform"), "PS1");
+    assert_eq!(incoming("terms.series"), "Suikoden");
+    assert_eq!(incoming("terms.age_rating"), "ESRB E");
+    assert_eq!(incoming("terms.genres"), "RPG, Aventura");
+    // Aplicadas como a tela as manda, o salvamento passa.
+    let one = |k: &str| incoming(k).split(',').map(|s| s.trim().to_string()).collect::<Vec<_>>();
+    f.core
+        .save_game_edit(
+            id,
+            patch(serde_json::json!({ "terms": {
+                "platform": one("terms.platform"), "series": one("terms.series"),
+                "age_rating": one("terms.age_rating"), "genres": one("terms.genres") } })),
+        )
+        .unwrap();
+    assert_eq!(f.core.game_edit(id).unwrap().general.terms[&library::TermField::Platform].edited, Some(vec!["PS1".to_string()]));
+}
+
+#[test]
+fn single_value_term_with_several_values_names_the_field() {
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let err = f
+        .core
+        .save_game_edit(id, patch(serde_json::json!({ "terms": { "platform": ["PS1", "PC"] } })))
+        .unwrap_err();
+    assert!(matches!(err, CoreError::Invalid { ref field, .. } if field == "terms.platform"));
+}
+
 fn exe_action(name: &str, path: &str, tracking: &str) -> serde_json::Value {
     serde_json::json!({ "name": name, "isPlay": true, "kind": "file", "tracking": tracking, "path": path })
 }

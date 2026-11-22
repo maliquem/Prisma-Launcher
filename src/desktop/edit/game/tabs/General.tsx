@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useT } from "../../../../data/i18n";
 import { useTags, useTerms } from "../../../../data/queries";
 import type { TermField } from "../../../../data/types";
@@ -13,11 +14,29 @@ function Term({ draft, field }: { draft: EditDraft; field: TermField }) {
   const all = useTerms(field);
   const label = t(`gameEdit.term.${field}`);
   const id = `ge-term-${field}`;
+  const bad = draft.errors.general.includes(`terms.${field}`);
+  const { reveal, setReveal } = draft;
+  // O Salvar barrou aqui: rola até o campo e leva o foco (roda também ao montar, vindo de outra aba).
+  useEffect(() => {
+    if (reveal !== `terms.${field}`) return;
+    const el = document.getElementById(id);
+    el?.scrollIntoView?.({ block: "center" });
+    el?.focus({ preventScroll: true });
+    setReveal(null);
+  }, [reveal, field, id, setReveal]);
   return (
-    <Field label={label} htmlFor={id} draft={draft} path={`terms.${field}`}>
+    <Field
+      label={label}
+      htmlFor={id}
+      draft={draft}
+      path={`terms.${field}`}
+      error={bad}
+      message={bad ? t("gameEdit.error.singleTerm", { field: label }) : undefined}
+    >
       <TermPicker
         id={id}
         label={label}
+        invalid={bad}
         suggestions={all.data ?? []}
         single={SINGLE_TERMS.has(field)}
         value={draft.draft.terms[field]}

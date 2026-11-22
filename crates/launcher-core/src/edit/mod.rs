@@ -286,7 +286,7 @@ impl GameEditPatch {
         }
         for (f, names) in self.terms.iter().flatten() {
             if f.single() && names.as_ref().is_some_and(|n| n.len() > 1) {
-                return Err(invalid("terms", format!("{} takes one value", f.as_str())));
+                return Err(invalid(&format!("terms.{}", f.as_str()), "takes one value"));
             }
         }
         Ok(())
@@ -360,6 +360,20 @@ pub fn to_iso_date(s: &str) -> Option<String> {
     parse_iso_date(&iso).map(|_| iso)
 }
 
+/// O valor de uma fonte no formato que o campo aceita: campo de um valor só fica com um. Na
+/// plataforma, o do próprio jogo (`current`) se a fonte o lista; senão, o primeiro.
+fn fit_term(t: TermField, incoming: String, current: Option<&str>) -> String {
+    if !t.single() {
+        return incoming;
+    }
+    if t == TermField::Platform {
+        let list = crate::platform::split(&incoming);
+        let own = current.and_then(|c| crate::platform::split(c).into_iter().next());
+        return own.filter(|o| list.contains(o)).or_else(|| list.into_iter().next()).unwrap_or_default();
+    }
+    incoming.split([',', ';']).map(str::trim).find(|v| !v.is_empty()).unwrap_or_default().to_string()
+}
+
 /// As linhas da prévia de uma fonte, comparando com o que a tela de edição mostra hoje.
 pub fn preview_rows(e: &GameEdit, source: MetadataSource, fetched: crate::metadata::Fetched) -> Vec<PreviewRow> {
     use crate::metadata::Field;
@@ -404,7 +418,9 @@ pub fn preview_rows(e: &GameEdit, source: MetadataSource, fetched: crate::metada
                         Field::Features => TermField::Features,
                         _ => continue,
                     };
-                    push(format!("terms.{}", t.as_str()), term(t), value);
+                    let now = term(t);
+                    let value = fit_term(t, value, now.0.as_deref());
+                    push(format!("terms.{}", t.as_str()), now, value);
                     continue;
                 }
             };

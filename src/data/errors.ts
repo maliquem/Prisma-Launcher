@@ -26,6 +26,12 @@ export function errorText(e: unknown, tr: Translate = defaultT): string {
         if (k === "message") continue;
         if (typeof v === "string" || typeof v === "number") params[k] = v;
       }
+      // O campo vem como nome do patch (`terms.platform`, `releaseDate`): mostra o rótulo da tela.
+      if (e.code === "invalid_field" && typeof params.field === "string") {
+        const f = params.field;
+        const label = f.startsWith("terms.") ? `gameEdit.term.${f.slice(6)}` : `gameEdit.${f}`;
+        if (hasKey(label)) params.field = tr(label);
+      }
       return tr(key, params);
     }
   }

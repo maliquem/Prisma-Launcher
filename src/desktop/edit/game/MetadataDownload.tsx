@@ -46,15 +46,15 @@ export default function MetadataDownload({
   id,
   draft,
   steam,
-  onArt,
+  onArts,
   onClose,
   auto,
 }: {
   id: number;
   draft: EditDraft;
   steam: boolean;
-  /** Arte escolhida: vai para o banco no Salvar, com o resto. */
-  onArt(kind: ArtKind, url: string): void;
+  /** Artes escolhidas: baixadas e aplicadas na hora, sem esperar o Salvar. */
+  onArts(arts: [ArtKind, string][]): void;
   onClose(): void;
   /** Vindo do menu de botão direito: busca ao abrir; com `all`, marca todas as linhas. */
   auto?: "missing" | "all";
@@ -95,15 +95,17 @@ export default function MetadataDownload({
 
   function apply() {
     const values: Partial<Record<DraftPath, unknown>> = {};
+    const arts: [ArtKind, string][] = [];
     for (const r of rows ?? []) {
       if (!r.checked) continue;
-      if (r.field.startsWith("art.")) onArt(r.field.slice(4) as ArtKind, r.incoming);
+      if (r.field.startsWith("art.")) arts.push([r.field.slice(4) as ArtKind, r.incoming]);
       else {
         const v = value(r);
         if (v !== undefined) values[r.field as DraftPath] = v;
       }
     }
     draft.merge(values);
+    if (arts.length > 0) onArts(arts);
     onClose();
   }
 

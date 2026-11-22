@@ -925,6 +925,7 @@
   "settings.ra.noKeys": "Save the username and key before testing.",
   "settings.ra.offline": "Could not reach RetroAchievements. Check the connection and try again.",
   "gameEdit.tabHasError": "This tab has an error",
+  "gameEdit.error.singleTerm": "{field} takes one value only. Remove the extras.",
   "gameEdit.discardTitle": "Discard changes?",
   "gameEdit.keepEditing": "Keep editing",
   "gameEdit.discard": "Discard",

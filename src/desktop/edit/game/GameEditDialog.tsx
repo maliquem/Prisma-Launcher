@@ -83,14 +83,12 @@ function Editor({
   const sync = syncEdit ?? syncSaved;
   const syncChanged = syncSaved !== null && syncEdit !== null && syncEdit !== syncSaved;
   const setOverride = useSetOverride();
-  // Arte vinda de "Baixar metadados": só baixa no Salvar.
-  const [pendingArt, setPendingArt] = useState<Partial<Record<ArtKind, string>>>({});
   const artChange = useArtChange();
   const [downloading, setDownloading] = useState(!!open?.meta);
   const metaBtn = useRef<HTMLButtonElement>(null);
   // Painel por cima (Baixar metadados ou Descartar?): o resto do formulário fica inerte.
   const layer = downloading || asking;
-  const dirty = draft.dirty || syncChanged || Object.keys(pendingArt).length > 0;
+  const dirty = draft.dirty || syncChanged;
   const ra = useRaMatch(id).data;
   const views = tabViews(id, draft, onError, { value: sync, set: setSyncEdit }, ra, open?.art);
   const tabs = TABS.filter((k) => views[k]);
@@ -106,6 +104,18 @@ function Editor({
   const [submitting, setSubmitting] = useState(false);
   const busy = useRef(false);
 
+  /** Arte de "Baixar metadados": vale na hora, como na aba Mídia (que recarrega ao terminar cada uma). */
+  async function applyArt(arts: [ArtKind, string][]) {
+    if (busy.current) return;
+    busy.current = true;
+    setSubmitting(true);
+    for (const [kind, url] of arts) {
+      await artChange.mutateAsync({ id, run: () => setArtUrl(id, kind, url) }).catch(onError);
+    }
+    busy.current = false;
+    setSubmitting(false);
+  }
+
   async function submit() {
     if (busy.current) return;
     setError(null);
@@ -113,6 +123,8 @@ function Editor({
     if (bad) {
       setTab(bad);
       setShake((n) => n + 1);
+      const first = draft.errors[bad][0];
+      if (first.startsWith("terms.")) draft.setReveal(first);
       return;
     }
     const patch = draft.toPatch();
@@ -121,15 +133,6 @@ function Editor({
     try {
       if (syncChanged) await setOverride.mutateAsync({ id, key: "steam.sync", value: syncEdit ? null : "off" });
       if (Object.keys(patch).length > 0) await save.mutateAsync({ id, patch });
-      for (const [kind, url] of Object.entries(pendingArt)) {
-        await artChange.mutateAsync({ id, run: () => setArtUrl(id, kind as ArtKind, url) });
-        // Já aplicada: tentar de novo depois de uma falha não a baixa outra vez.
-        setPendingArt((p) => {
-          const rest = { ...p };
-          delete rest[kind as ArtKind];
-          return rest;
-        });
-      }
       onClose();
     } catch (e) {
       onError(e);
@@ -230,6 +233,7 @@ function Editor({
           ref={metaBtn}
           variant="outline"
           className="edit-btn"
+          disabled={submitting}
           onClick={() => setDownloading(true)}
         >
           {t("gameEdit.meta.open")}
@@ -250,7 +254,7 @@ function Editor({
             id={id}
             draft={draft}
             steam={edit.advanced.source === "steam"}
-            onArt={(kind, url) => setPendingArt((a) => ({ ...a, [kind]: url }))}
+            onArts={(arts) => void applyArt(arts)}
             auto={open?.meta}
             onClose={() => {
               setDownloading(false);

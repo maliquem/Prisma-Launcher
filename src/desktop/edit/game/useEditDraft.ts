@@ -176,6 +176,9 @@ export function validate(d: Draft): Record<TabId, string[]> {
     if (!isScore(d[k])) errors.general.push(k);
   }
   if (d.releaseDate && !/^\d{4}-\d{2}-\d{2}$/.test(d.releaseDate)) errors.general.push("releaseDate");
+  for (const f of SINGLE_TERMS) {
+    if (d.terms[f].length > 1) errors.general.push(`terms.${f}`);
+  }
   for (const k of ["playtimeSecs", "sessionCount"] as const) {
     const v = d[k];
     if (v !== null && (!Number.isInteger(v) || v < 0)) errors.advanced.push(k);
@@ -208,6 +211,8 @@ function write(d: Draft, path: DraftPath, value: unknown): Draft {
 export function useEditDraft(edit: GameEdit) {
   const [draft, setDraft] = useState(() => draftOf(edit));
   const [reverted, setReverted] = useState<ReadonlySet<DraftPath>>(new Set());
+  // Campo com erro que o Salvar pede para mostrar: o campo rola até ele e leva o foco.
+  const [reveal, setReveal] = useState<string | null>(null);
 
   const source = (path: DraftPath): unknown => {
     if (path.startsWith("terms.")) return edit.general.terms[path.slice(6) as TermField]?.source ?? [];
@@ -246,6 +251,8 @@ export function useEditDraft(edit: GameEdit) {
     source,
     dirty: Object.keys(patch).length > 0,
     errors,
+    reveal,
+    setReveal,
     toPatch: () => patch,
     /** Aplica vários campos de uma vez (Baixar metadados). */
     merge(values: Partial<Record<DraftPath, unknown>>) {

@@ -15,6 +15,7 @@ export default function TermPicker({
   single,
   onChange,
   id,
+  invalid,
 }: {
   suggestions: string[];
   label: string;
@@ -22,6 +23,7 @@ export default function TermPicker({
   single?: boolean;
   onChange(v: string[]): void;
   id?: string;
+  invalid?: boolean;
 }) {
   const t = useT();
   const listId = useId();
@@ -67,6 +69,8 @@ export default function TermPicker({
           type="text"
           list={listId}
           aria-label={label}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${id}-err` : undefined}
           placeholder={single && value.length ? t("gameEdit.termReplace") : t("gameEdit.termAdd")}
           value={text}
           onChange={(e) => {

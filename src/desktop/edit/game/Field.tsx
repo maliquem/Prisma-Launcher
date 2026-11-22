@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useT } from "../../../data/i18n";
+import { AlertIcon } from "../../../ui/icons";
 import type { DraftPath, EditDraft } from "./useEditDraft";
 
 /** Rótulo, campo e "Voltar ao original" quando há edição gravada. */
@@ -10,6 +11,7 @@ export default function Field({
   path,
   error,
   hint,
+  message,
   wide,
   children,
 }: {
@@ -19,6 +21,8 @@ export default function Field({
   path?: DraftPath;
   error?: boolean;
   hint?: ReactNode;
+  /** Texto do erro, embaixo do campo; o `id` é `${htmlFor}-err`, para o `aria-describedby`. */
+  message?: string;
   wide?: boolean;
   children: ReactNode;
 }) {
@@ -41,6 +45,12 @@ export default function Field({
         )}
       </div>
       {children}
+      {message && (
+        <p className="err-text" id={`${htmlFor}-err`} role="alert">
+          <AlertIcon />
+          {message}
+        </p>
+      )}
       {hint && <p className="dialog-note">{hint}</p>}
     </div>
   );

@@ -135,6 +135,29 @@ describe("GameEditDialog", () => {
     expect(api.saveGameEdit).not.toHaveBeenCalled();
   });
 
+  it("lista de um valor com vários: o erro diz o campo, marca o campo na aba Geral e não salva", async () => {
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
+    await screen.findByLabelText("Nome");
+    fireEvent.click(screen.getByRole("tab", { name: /Avançado/ }));
+    fireEvent.click(screen.getByRole("button", { name: "BAIXAR METADADOS" }));
+    preview = {
+      rows: [{ field: "terms.platform", current: null, incoming: "PS1, Saturn, PC", source: "igdb", checked: true }],
+      needsCandidate: [],
+    };
+    fireEvent.click(await screen.findByRole("button", { name: "BUSCAR" }));
+    fireEvent.click(await screen.findByRole("button", { name: "APLICAR" }));
+    // Fechar o painel devolve o foco ao botão dele; o Salvar vem depois, como numa pessoa.
+    await waitFor(() => expect(screen.getByRole("button", { name: "BAIXAR METADADOS" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    const field = await screen.findByLabelText("Plataforma");
+    expect(screen.getByRole("tab", { name: /Geral/ })).toHaveAttribute("aria-selected", "true");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field.closest("[data-invalid]")).not.toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Plataforma aceita um valor só");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+
   it("Salvar manda o patch e fecha", async () => {
     const onClose = vi.fn();
     wrap(<GameEditDialog id={1} onClose={onClose} />);
@@ -374,6 +397,23 @@ describe("Baixar metadados", () => {
     await openPanel();
     fireEvent.click(await screen.findByRole("button", { name: "APLICAR" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Baixar metadados" })).toBeNull());
+    expect(api.saveGameEdit).not.toHaveBeenCalled();
+  });
+
+  it("a arte aplicada vale na hora: aparece na aba Mídia sem Salvar nem reabrir", async () => {
+    preview = {
+      rows: [{ field: "art.cover", current: null, incoming: "https://x.example/c.png", source: "igdb", checked: true }],
+      needsCandidate: [],
+    };
+    vi.mocked(api.setArtUrl).mockImplementationOnce(async () => {
+      edit = makeEdit({ media: { art: { cover: { path: "C:/m/cover.png", thumbPath: null } }, user: ["cover"], hidden: [] } });
+    });
+    await openPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "APLICAR" }));
+    await waitFor(() => expect(api.setArtUrl).toHaveBeenCalledWith(1, "cover", "https://x.example/c.png"));
+    fireEvent.click(screen.getByRole("tab", { name: /Mídia/ }));
+    const cover = await screen.findByRole("region", { name: "Capa" });
+    await waitFor(() => expect(cover.querySelector("img")).toHaveAttribute("src", "asset://C:/m/cover.png"));
     expect(api.saveGameEdit).not.toHaveBeenCalled();
   });
 

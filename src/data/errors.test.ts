@@ -20,6 +20,16 @@ describe("errorText", () => {
     expect(errorText({ code: "not_found", params: { id: 7 } })).toBe("Jogo não encontrado.");
   });
 
+  it("campo inválido sai com o nome que a tela mostra, não o do patch", () => {
+    expect(errorText({ code: "invalid_field", params: { field: "terms.platform" } })).toBe(
+      "Valor inválido no campo Plataforma.",
+    );
+    expect(errorText({ code: "invalid_field", params: { field: "releaseDate" } })).toBe(
+      "Valor inválido no campo Data de lançamento.",
+    );
+    expect(errorText({ code: "invalid_field", params: { field: "zzz" } })).toBe("Valor inválido no campo zzz.");
+  });
+
   it("código desconhecido e erro comum caem em error.unknown", () => {
     expect(errorText({ code: "zzz", params: {} })).toBe("Erro inesperado.");
     expect(errorText(new Error("boom"))).toBe("Erro inesperado.");

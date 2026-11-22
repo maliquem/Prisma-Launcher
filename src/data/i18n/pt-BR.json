@@ -924,6 +924,7 @@
   "settings.ra.noKeys": "Salve o usuário e a chave antes de testar.",
   "settings.ra.offline": "Não consegui falar com o RetroAchievements. Confira a conexão e tente de novo.",
   "gameEdit.tabHasError": "Esta aba tem erro",
+  "gameEdit.error.singleTerm": "{field} aceita um valor só. Tire os que sobram.",
   "gameEdit.discardTitle": "Descartar alterações?",
   "gameEdit.keepEditing": "Continuar editando",
   "gameEdit.discard": "Descartar",
