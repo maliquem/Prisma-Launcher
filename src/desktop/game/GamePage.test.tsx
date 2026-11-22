@@ -63,6 +63,7 @@ vi.mock("../../data/api", () => ({
   installGame: vi.fn(async () => {}),
   prismaLearnMore: vi.fn(async () => {}),
   launchGame: vi.fn(() => launchImpl()),
+  launchUsesDiscs: vi.fn(async () => true),
   listPlayActions: vi.fn(async () => playActions),
   setFavorite: vi.fn(async () => {}),
   prismaOpenPage: vi.fn(async () => {}),
@@ -982,6 +983,17 @@ describe("GamePage: jogo de vários discos", () => {
     await screen.findByRole("heading", { name: "Hollow Tide" });
     fireEvent.click(playButton());
     await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(1));
+    expect(screen.queryByTestId("disc-pick")).toBeNull();
+  });
+
+  it("uma ação que não abre os discos (arquivo, link) abre direto, sem perguntar", async () => {
+    vi.mocked(api.launchUsesDiscs).mockResolvedValueOnce(false);
+    detail = makeDetail(rom(discs));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(1));
+    expect(api.launchUsesDiscs).toHaveBeenCalledWith(1, null);
     expect(screen.queryByTestId("disc-pick")).toBeNull();
   });
 });

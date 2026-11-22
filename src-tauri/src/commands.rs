@@ -320,6 +320,16 @@ pub fn list_play_actions(
     Ok(state.core.play_actions(id)?)
 }
 
+/// Se o Jogar por esta ação (sem ela, a padrão) abre os discos do jogo: só então se pergunta o disco.
+#[tauri::command]
+pub fn launch_uses_discs(
+    state: State<'_, AppState>,
+    id: i64,
+    action: Option<launcher_core::edit::ActionRef>,
+) -> CmdResult<bool> {
+    Ok(state.core.launch_uses_discs(id, action)?)
+}
+
 /// Grava `window.on_close` quando a usuária pediu para lembrar a escolha do diálogo.
 fn remember_close(state: &AppState, remember: bool, choice: OnClose) -> CmdResult<()> {
     if remember {

@@ -2690,6 +2690,17 @@ fn multi_disc_game_is_one_entry_and_opens_through_a_generated_m3u() {
     }
     f.core.launch_game(id, None, Some(2)).unwrap();
     assert_eq!(opened(&f), ["FF7 (USA) (Disc 3).chd", "FF7 (USA) (Disc 1).chd", "FF7 (USA) (Disc 2).chd"]);
+
+    // Só a ação que abre os discos pergunta o disco: um arquivo (o manual) não, nem quando vira a padrão.
+    assert!(f.core.launch_uses_discs(id, None).unwrap());
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({ "actions": [exe_action("Manual", "D:/ff7.pdf", "none")] })))
+        .unwrap();
+    let manual = f.core.play_actions(id).unwrap()[1].action;
+    assert!(!f.core.launch_uses_discs(id, Some(manual)).unwrap());
+    assert!(f.core.launch_uses_discs(id, Some(edit::ActionRef::Integration)).unwrap());
+    f.core.launch_game(id, Some(manual), None).unwrap();
+    assert!(!f.core.launch_uses_discs(id, None).unwrap(), "a última usada é a padrão");
 }
 
 #[test]

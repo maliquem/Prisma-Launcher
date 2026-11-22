@@ -29,6 +29,7 @@ vi.mock("../../data/api", () => ({
   prepareCaptures: vi.fn(async () => {}),
   listGames: vi.fn(async () => []),
   launchGame: vi.fn(async () => {}),
+  launchUsesDiscs: vi.fn(async () => true),
   setFavorite: vi.fn(async () => {}),
   prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1", caps: ["options"] })),
   prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: false, exeKnown: false, game: null })),

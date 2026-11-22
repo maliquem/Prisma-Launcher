@@ -243,6 +243,7 @@ pub fn run() {
             overlay::game_graphics_api,
             overlay::steam_restart_overlay_off,
             commands::list_play_actions,
+            commands::launch_uses_discs,
             commands::test_script,
             commands::measure_install_size,
             commands::cancel_measure_install_size,

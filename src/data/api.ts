@@ -311,6 +311,9 @@ export const fetchMetadataPreview = (
 ) => invoke<MetadataPreview>("fetch_metadata_preview", { id, sources, picks });
 export const listPlayActions = (id: number) =>
   invoke<PlayAction[]>("list_play_actions", { id });
+/** Se o Jogar por esta ação (sem ela, a padrão) abre os discos do jogo: só então se pergunta o disco. */
+export const launchUsesDiscs = (id: number, action: ActionRef | null = null) =>
+  invoke<boolean>("launch_uses_discs", { id, action });
 export const testScript = (id: number, stage: Stage, body: string) =>
   invoke<ScriptRun>("test_script", { id, stage, body });
 

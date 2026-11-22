@@ -54,10 +54,12 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
         plan = { kind: plan.mode, id: s.id };
       }
       const { kind, id } = plan;
-      // Os discos são os da própria entrada: outra loja escolhida não é este jogo de emulador.
+      // Os discos são os da própria entrada: outra loja escolhida não é este jogo de emulador. A ação (ou a
+      // padrão, que é a última usada) pode ser um arquivo ou link: o núcleo diz se ela abre os discos. Se a
+      // consulta falhar, não pergunta: o `launch_game` mostra o erro.
       const discs = kind === "launch" && id === game.id ? discsOf(game) : [];
       let disc: number | null = null;
-      if (discs.length) {
+      if (discs.length && (await api.launchUsesDiscs(id, action ?? null).catch(() => false))) {
         disc = await choose({ name: game.name, mode: "disc", discs });
         if (disc === null || inFlight.has(game.id)) return;
       }
