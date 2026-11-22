@@ -4,6 +4,7 @@ import { useT } from "../../../data/i18n";
 import { useMetadataPreview } from "../../../data/queries";
 import type { ArtKind, Link, MetadataSource, PreviewRow } from "../../../data/types";
 import Button from "../../../ui/Button";
+import CandidatesDialog from "../CandidatesDialog";
 import { DUR, EASE_SMOOTH } from "../../../ui/motion";
 import type { DraftPath, EditDraft } from "./useEditDraft";
 
@@ -46,7 +47,6 @@ export default function MetadataDownload({
   draft,
   steam,
   onArt,
-  onChooseCandidates,
   onClose,
   auto,
 }: {
@@ -55,7 +55,6 @@ export default function MetadataDownload({
   steam: boolean;
   /** Arte escolhida: vai para o banco no Salvar, com o resto. */
   onArt(kind: ArtKind, url: string): void;
-  onChooseCandidates(): void;
   onClose(): void;
   /** Vindo do menu de botão direito: busca ao abrir; com `all`, marca todas as linhas. */
   auto?: "missing" | "all";
@@ -66,15 +65,20 @@ export default function MetadataDownload({
   const [sources, setSources] = useState<MetadataSource[]>(offered);
   const [rows, setRows] = useState<PreviewRow[] | null>(null);
   const [error, setError] = useState(false);
+  // Fonte sem candidato certo: a escolha volta para cá e a prévia é refeita com ela.
+  const [need, setNeed] = useState<MetadataSource[]>([]);
+  const [picks, setPicks] = useState<Partial<Record<MetadataSource, string>>>({});
+  const markAll = useRef(false);
 
-  function fetch(all = false) {
+  function fetch(all = false, chosen = picks) {
     setError(false);
+    markAll.current = all;
     preview.mutate(
-      { id, sources },
+      { id, sources, picks: chosen },
       {
         onSuccess: (p) => {
           setRows(all ? p.rows.map((r) => ({ ...r, checked: true })) : p.rows);
-          if (p.needsCandidate.length > 0) onChooseCandidates();
+          setNeed(p.needsCandidate);
         },
         onError: () => setError(true),
       },
@@ -192,6 +196,19 @@ export default function MetadataDownload({
           </Button>
         </div>
       </div>
+      {need.length > 0 && (
+        <CandidatesDialog
+          id={id}
+          providers={need}
+          onPick={(c) => {
+            const next = { ...picks, [c.provider as MetadataSource]: c.providerId };
+            setPicks(next);
+            setNeed([]);
+            fetch(markAll.current, next);
+          }}
+          onClose={() => setNeed([])}
+        />
+      )}
     </motion.div>
   );
 }

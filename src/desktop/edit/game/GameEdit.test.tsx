@@ -29,6 +29,11 @@ vi.mock("../../../data/api", () => ({
   pickExe: vi.fn(async () => null),
   testScript: vi.fn(async () => ({ code: 0, output: "olá do script", timedOut: false })),
   fetchMetadataPreview: vi.fn(async () => preview),
+  metadataCandidates: vi.fn(async () => [
+    { provider: "steamgriddb", providerId: "s1", name: "Hollow Tide", year: null, coverUrl: null, confidence: 1 },
+    { provider: "igdb", providerId: "77", name: "Hollow Tide", year: 2005, coverUrl: null, confidence: 1 },
+  ]),
+  chooseCandidate: vi.fn(async () => {}),
   setArtUrl: vi.fn(async () => {}),
 }));
 
@@ -79,7 +84,7 @@ describe("useEditDraft", () => {
 describe("GameEditDialog", () => {
   it("fechar com alterações pergunta e Continuar editando mantém o texto", async () => {
     const onClose = vi.fn();
-    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={onClose} />);
     const name = await screen.findByLabelText("Nome");
     fireEvent.change(name, { target: { value: "Outro nome" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -95,7 +100,7 @@ describe("GameEditDialog", () => {
 
   it("sem alterações, fechar não pergunta", async () => {
     const onClose = vi.fn();
-    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={onClose} />);
     await screen.findByLabelText("Nome");
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
@@ -103,7 +108,7 @@ describe("GameEditDialog", () => {
 
   it("setas trocam de aba; Esc no Descartar? fecha só a pergunta", async () => {
     const onClose = vi.fn();
-    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={onClose} />);
     await screen.findByLabelText("Nome");
     const tabs = screen.getAllByRole("tab");
     fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
@@ -120,7 +125,7 @@ describe("GameEditDialog", () => {
   });
 
   it("Salvar com erro vai para a primeira aba com erro", async () => {
-    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
     const score = await screen.findByLabelText("Nota da usuária");
     fireEvent.change(score, { target: { value: "150" } });
     expect(screen.getByRole("tab", { name: /Geral.*Esta aba tem erro/ })).toBeInTheDocument();
@@ -132,7 +137,7 @@ describe("GameEditDialog", () => {
 
   it("Salvar manda o patch e fecha", async () => {
     const onClose = vi.fn();
-    wrap(<GameEditDialog id={1} onClose={onClose} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={onClose} />);
     fireEvent.click(await screen.findByRole("button", { name: /Voltar ao original: Nome$/ }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -142,7 +147,7 @@ describe("GameEditDialog", () => {
 
 describe("abas Avançado e Instalação", () => {
   async function openTab(name: string) {
-    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("tab", { name: new RegExp(name) }));
   }
 
@@ -205,7 +210,7 @@ describe("abas Mídia e Links", () => {
     { name: "Wiki", url: "https://b.example" },
   ];
   async function openTab(name: string) {
-    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("tab", { name: new RegExp(name) }));
   }
 
@@ -255,7 +260,7 @@ describe("abas Mídia e Links", () => {
 
 describe("abas Ações e Scripts", () => {
   async function openTab(name: string) {
-    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={() => {}} />);
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("tab", { name: new RegExp(name) }));
   }
   const action = (tracking: "none" | "default") => ({
@@ -349,8 +354,8 @@ describe("Baixar metadados", () => {
     { field: "description", current: "velha", incoming: "nova", source: "igdb", checked: false },
   ];
 
-  async function openPanel(onChooseMetadata = () => {}) {
-    wrap(<GameEditDialog id={1} onClose={() => {}} onChooseMetadata={onChooseMetadata} />);
+  async function openPanel() {
+    wrap(<GameEditDialog id={1} onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "BAIXAR METADADOS" }));
     fireEvent.click(await screen.findByRole("button", { name: "BUSCAR" }));
   }
@@ -372,10 +377,16 @@ describe("Baixar metadados", () => {
     expect(api.saveGameEdit).not.toHaveBeenCalled();
   });
 
-  it("fonte sem candidato abre a escolha de candidatos", async () => {
+  it("fonte sem candidato: o escolhido volta para a prévia, sem gravar, e as linhas aparecem", async () => {
     preview = { rows: [], needsCandidate: ["igdb"] };
-    const choose = vi.fn();
-    await openPanel(choose);
-    await waitFor(() => expect(choose).toHaveBeenCalledWith(1));
+    await openPanel();
+    const pick = await screen.findAllByRole("button", { name: "ESCOLHER Hollow Tide" });
+    expect(pick).toHaveLength(1); // só os candidatos da fonte que pediu escolha
+    preview = { rows, needsCandidate: [] };
+    fireEvent.click(pick[0]);
+    expect(await screen.findByRole("checkbox", { name: "Nota da crítica (IGDB)" })).toBeInTheDocument();
+    expect(api.fetchMetadataPreview).toHaveBeenLastCalledWith(1, expect.any(Array), { igdb: "77" });
+    expect(api.chooseCandidate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("candidates-dialog")).toBeNull();
   });
 });

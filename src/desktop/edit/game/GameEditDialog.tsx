@@ -58,14 +58,12 @@ function Editor({
   id,
   edit,
   onClose,
-  onChooseMetadata,
   closeRequest,
   open,
 }: {
   id: number;
   edit: GameEdit;
   onClose: () => void;
-  onChooseMetadata: () => void;
   closeRequest: number;
   open?: EditOpen;
 }) {
@@ -253,7 +251,6 @@ function Editor({
             draft={draft}
             steam={edit.advanced.source === "steam"}
             onArt={(kind, url) => setPendingArt((a) => ({ ...a, [kind]: url }))}
-            onChooseCandidates={onChooseMetadata}
             auto={open?.meta}
             onClose={() => {
               setDownloading(false);
@@ -294,12 +291,10 @@ function Editor({
 export default function GameEditDialog({
   id,
   onClose,
-  onChooseMetadata,
   open,
 }: {
   id: number;
   onClose: () => void;
-  onChooseMetadata: (id: number) => void;
   open?: EditOpen;
 }) {
   const t = useT();
@@ -318,7 +313,6 @@ export default function GameEditDialog({
           id={id}
           edit={edit.data}
           onClose={onClose}
-          onChooseMetadata={() => onChooseMetadata(id)}
           closeRequest={closeRequest}
           open={open}
         />

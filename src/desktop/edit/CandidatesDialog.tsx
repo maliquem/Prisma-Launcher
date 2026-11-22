@@ -21,18 +21,32 @@ function Cover({ c }: { c: Candidate }) {
   );
 }
 
-/** Escolha de metadados: os candidatos do núcleo para um jogo que "precisa confirmar". */
-export default function CandidatesDialog({ id, onClose }: { id: number; onClose: () => void }) {
+/**
+ * Escolha de metadados: os candidatos do núcleo para um jogo que "precisa confirmar". Com `onPick`
+ * (o "Baixar metadados" do Editar jogo) só devolve o escolhido, sem gravar; `providers` filtra a lista.
+ */
+export default function CandidatesDialog({
+  id,
+  onClose,
+  onPick,
+  providers,
+}: {
+  id: number;
+  onClose: () => void;
+  onPick?: (c: Candidate) => void;
+  providers?: string[];
+}) {
   const t = useT();
   const game = useGame(id);
   const cands = useCandidates(id);
   const choose = useChooseCandidate();
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const list = cands.data ?? [];
+  const list = (cands.data ?? []).filter((c) => !providers || providers.includes(c.provider));
   const title = game.data ? `${t("candidates.title")} · ${game.data.name}` : t("candidates.title");
 
   function pick(c: Candidate) {
+    if (onPick) return onPick(c);
     setError(null);
     setChosen(`${c.provider}:${c.providerId}`);
     choose.mutate(

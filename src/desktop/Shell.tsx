@@ -108,7 +108,6 @@ function Dialogs({
           id={state.edit}
           open={state.editOpen}
           onClose={() => setState((s) => ({ ...s, edit: null, editOpen: undefined }))}
-          onChooseMetadata={(id) => setState((s) => ({ ...s, candidates: id }))}
         />
       )}
       </AnimatePresence>
