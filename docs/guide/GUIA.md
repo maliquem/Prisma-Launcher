@@ -64,7 +64,7 @@ Ao gravar ou remover uma chave, os jogos que ficaram sem metadados voltam para a
 ### Serviços
 
 - **How Long to Beat** e **Backloggd** começam desligados. Ligue aqui só o que quiser; as opções e a conta são as mesmas de **Configurações > Integrações**. O Backloggd mostra o aviso de risco antes de ligar.
-- O **PCGamingWiki** não tem chave nem conta e funciona sozinho: o launcher consulta a página de cada jogo de PC para mostrar **MELHORIAS E PROBLEMAS** e ajudar a achar o mesmo jogo em várias lojas.
+- O **PCGamingWiki** não tem chave nem conta e funciona sozinho: o launcher consulta a página de cada jogo de PC, por um navegador embutido e escondido, para mostrar **MELHORIAS E PROBLEMAS** e ajudar a achar o mesmo jogo em várias lojas.
 
 ### Capturas
 
@@ -235,7 +235,7 @@ Em jogos de PC (Steam, GOG, Epic, Xbox e os que você adicionou), a seção **ME
 - Abaixo, os grupos **Melhorias essenciais**, **Problemas corrigidos**, **Problemas conhecidos** e **Ajustes de vídeo, controle e som**. Clique num grupo para abrir a lista e num item para ler no navegador. O launcher mostra só os títulos; o texto fica no wiki.
 - **Abrir no PCGamingWiki** abre a página do jogo. Se o jogo não tem página, o botão vira **Buscar no PCGamingWiki**.
 - O HDR e os shaders do Prisma ficam nas opções do Prisma, no item **HDR E SHADERS** da barra (veja abaixo).
-- Os dados ficam guardados por alguns dias e são pedidos de novo sozinhos. Se o wiki barrar o pedido (ele usa uma proteção contra programas), a seção avisa e deixa abrir a página no navegador; **Tentar de novo** pede outra vez. Se o wiki diz que o jogo só roda em DirectX 9, o aviso do overlay para esse jogo aparece sem você precisar abri-lo antes.
+- Os dados ficam guardados por alguns dias e são pedidos de novo sozinhos. O launcher consulta o wiki por um navegador embutido e escondido, que passa sozinho pela proteção do site. Às vezes a proteção pede um clique: a seção mostra **Verificar**, que abre uma janela pequena do wiki; marque a caixa e a janela some sozinha, e a seção se atualiza. Isso só acontece quando você abre a página do jogo, nunca em segundo plano. Se o wiki barrar o pedido, a seção avisa e deixa abrir a página no navegador; **Tentar de novo** pede outra vez. Se o wiki diz que o jogo só roda em DirectX 9, o aviso do overlay para esse jogo aparece sem você precisar abri-lo antes.
 
 Dados do PCGamingWiki, licença CC BY-NC-SA 3.0.
 

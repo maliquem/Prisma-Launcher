@@ -64,7 +64,7 @@ When you save or remove a key, games left without metadata go back into the queu
 ### Services
 
 - **How Long to Beat** and **Backloggd** start off. Turn on only what you want here; the options and the account are the same as in **Settings > Integrations**. Backloggd shows the risk warning before it turns on.
-- **PCGamingWiki** has no key and no account and works on its own: the launcher looks up each PC game's page to show **IMPROVEMENTS AND ISSUES** and to help find the same game across stores.
+- **PCGamingWiki** has no key and no account and works on its own: the launcher looks up each PC game's page, through a hidden built-in browser, to show **IMPROVEMENTS AND ISSUES** and to help find the same game across stores.
 
 ### Captures
 
@@ -235,7 +235,7 @@ For PC games (Steam, GOG, Epic, Xbox, and the ones you added), the **IMPROVEMENT
 - Below, the groups **Essential improvements**, **Issues fixed**, **Known issues**, and **Video, input and audio tweaks**. Click a group to open its list and an item to read it in your browser. The launcher shows titles only; the text stays on the wiki.
 - **Open on PCGamingWiki** opens the game's page. If the game has no page, the button becomes **Search PCGamingWiki**.
 - Prisma's HDR and shaders live in the Prisma options, under **HDR & SHADERS** in the bar (see below).
-- The data is kept for a few days and asked for again on its own. If the wiki blocks the request (it uses a protection against programs), the section says so and lets you open the page in your browser; **Try again** asks once more. If the wiki says the game only runs on DirectX 9, the overlay warning for that game shows up without you having to open it first.
+- The data is kept for a few days and asked for again on its own. The launcher asks the wiki through a hidden built-in browser that gets past the site protection on its own. Sometimes the protection asks for a click: the section shows **Verify**, which opens a small wiki window; tick the box and the window goes away on its own, and the section updates. This only happens when you open the game's page, never in the background. If the wiki blocks the request, the section says so and lets you open the page in your browser; **Try again** asks once more. If the wiki says the game only runs on DirectX 9, the overlay warning for that game shows up without you having to open it first.
 
 Data from PCGamingWiki, CC BY-NC-SA 3.0 license.
 

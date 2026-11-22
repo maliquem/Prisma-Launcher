@@ -349,7 +349,7 @@ pub struct Core {
     capture_failures: Mutex<HashSet<String>>,
     /// O `Http` sem intervalo que os provedores de metadados também usam.
     http: Arc<Http>,
-    /// PCGamingWiki (Plano 18), com 1 s entre pedidos.
+    /// PCGamingWiki (Plano 18), com 1 s entre pedidos. O app troca o buscador pelo da janela WebView2.
     pcgw: metadata::PcgwClient,
     /// Jogos com a consulta ao PCGamingWiki em andamento: uma por jogo.
     pcgw_busy: Mutex<HashSet<i64>>,
@@ -841,6 +841,11 @@ impl Core {
         // Companheiros de uma execução anterior: as sessões dela já foram fechadas acima.
         core.close_companions(None);
         Ok(core)
+    }
+
+    /// Quem faz as consultas ao PCGamingWiki (no app, a janela WebView2: o Cloudflare barra o reqwest).
+    pub fn set_pcgw_fetch(&mut self, fetch: Arc<dyn metadata::PcgwFetch>) {
+        self.pcgw = metadata::PcgwClient::new(fetch, metadata::PCGW_BASE_URL);
     }
 
     #[cfg(test)]
@@ -2508,7 +2513,8 @@ impl Core {
         let now = self.clock.now();
         if let Ok(Some(row)) = library::Pcgw::get(&self.db, id) {
             let last_try = row.retry_at - row.state.ttl_secs();
-            if if force { now - last_try < 60 } else { row.retry_at > now } {
+            // Depois de `Verify` a pessoa acabou de passar pela verificação: pergunta na hora.
+            if row.state != library::PcgwState::Verify && if force { now - last_try < 60 } else { row.retry_at > now } {
                 return false;
             }
         }
@@ -2525,6 +2531,10 @@ impl Core {
                 library::Pcgw::put_ok(&self.db, id, &found.page, &found.data, now)
             }
             Ok(None) => library::Pcgw::put_failure(&self.db, id, library::PcgwState::NotFound, now),
+            Err(metadata::PcgwError::Verify) => {
+                tracing::info!(game = id, "PCGamingWiki pediu a verificação do Cloudflare");
+                library::Pcgw::put_failure(&self.db, id, library::PcgwState::Verify, now)
+            }
             Err(metadata::PcgwError::Blocked) => {
                 tracing::info!(game = id, "PCGamingWiki barrou o pedido (Cloudflare)");
                 library::Pcgw::put_failure(&self.db, id, library::PcgwState::Blocked, now)

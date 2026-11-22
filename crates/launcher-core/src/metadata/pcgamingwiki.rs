@@ -1,11 +1,14 @@
 //! PCGamingWiki (Plano 18): acha a página do jogo e lê os campos técnicos e a lista de seções (só títulos e
 //! âncoras, nunca o texto). O wiki é um MediaWiki com tabelas Cargo.
 //!
-//! O site fica atrás de um desafio do Cloudflare: o 403/503 vira `Blocked` e a interface cai no link da página.
+//! O site fica atrás de um desafio do Cloudflare. No app as consultas passam por [`PcgwFetch`], que o `src-tauri`
+//! faz por dentro de uma janela WebView2 (o Cloudflare a trata como navegador); o 403/503 vira `Blocked` e a
+//! verificação que precisa da pessoa vira `Verify`.
 //! Os nomes dos campos Cargo vêm da documentação, não de uma resposta real; ficam todos em [`FIELDS`].
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use serde_json::Value;
 
 use super::{Http, ProviderError, normalize};
@@ -29,6 +32,9 @@ pub enum PcgwError {
     /// Cloudflare (403/503): o site recusou o programa.
     #[error("blocked")]
     Blocked,
+    /// O Cloudflare pediu a verificação, que só a pessoa faz.
+    #[error("verify")]
+    Verify,
     #[error("{0}")]
     Failed(String),
 }
@@ -48,8 +54,31 @@ pub struct Found {
     pub data: PcgwData,
 }
 
+/// Quem faz o GET em `/w/api.php` e devolve o JSON.
+#[async_trait]
+pub trait PcgwFetch: Send + Sync {
+    async fn get_json(&self, url: &str) -> Result<Value, PcgwError>;
+}
+
+#[async_trait]
+impl PcgwFetch for Http {
+    async fn get_json(&self, url: &str) -> Result<Value, PcgwError> {
+        Ok(Http::get_json(self, url, &[]).await?)
+    }
+}
+
+/// O que a página do wiki devolveu a um `fetch` (status e texto); `None` = o prazo estourou.
+pub fn page_reply(reply: Option<(u16, &str)>) -> Result<Value, PcgwError> {
+    match reply {
+        None | Some((403 | 503, _)) => Err(PcgwError::Blocked),
+        Some((0, error)) => Err(PcgwError::Failed(error.to_string())),
+        Some((status, _)) if status >= 400 => Err(ProviderError::Http(status).into()),
+        Some((_, body)) => serde_json::from_str(body).map_err(|e| PcgwError::Failed(format!("parse: {e}"))),
+    }
+}
+
 pub struct PcgwClient {
-    http: Arc<Http>,
+    fetch: Arc<dyn PcgwFetch>,
     base_url: String,
 }
 
@@ -60,8 +89,8 @@ pub fn eligible(game: &Game) -> bool {
 }
 
 impl PcgwClient {
-    pub fn new(http: Arc<Http>, base_url: impl Into<String>) -> PcgwClient {
-        PcgwClient { http, base_url: base_url.into().trim_end_matches('/').to_string() }
+    pub fn new(fetch: Arc<dyn PcgwFetch>, base_url: impl Into<String>) -> PcgwClient {
+        PcgwClient { fetch, base_url: base_url.into().trim_end_matches('/').to_string() }
     }
 
     /// Endereço da página do jogo (a seção é acrescentada pela interface).
@@ -129,7 +158,7 @@ impl PcgwClient {
             [("action", "opensearch"), ("format", "json"), ("namespace", "0"), ("limit", "10"), ("search", &game.name)],
         )
         .expect("base fixa");
-        let v: Value = self.http.get_json(url.as_str(), &[]).await?;
+        let v = self.fetch.get_json(url.as_str()).await?;
         let want = normalize(&game.name);
         Ok(v.get(1)
             .and_then(Value::as_array)
@@ -159,7 +188,7 @@ impl PcgwClient {
             ],
         )
         .expect("base fixa");
-        let v: Value = self.http.get_json(url.as_str(), &[]).await?;
+        let v = self.fetch.get_json(url.as_str()).await?;
         if let Some(e) = v.get("error") {
             return Err(PcgwError::Failed(e.to_string()));
         }
@@ -181,7 +210,7 @@ impl PcgwClient {
             [("action", "parse"), ("format", "json"), ("prop", "sections"), ("page", page)],
         )
         .expect("base fixa");
-        let v: Value = self.http.get_json(url.as_str(), &[]).await?;
+        let v = self.fetch.get_json(url.as_str()).await?;
         let list = v.pointer("/parse/sections").and_then(Value::as_array).cloned().unwrap_or_default();
         Ok(groups_of(&list))
     }
@@ -336,6 +365,17 @@ mod tests {
             list.push(json!({"toclevel": 2, "line": format!("Item {i}"), "anchor": format!("Item_{i}")}));
         }
         assert_eq!(groups_of(&list).fixed.len(), MAX_ITEMS);
+    }
+
+    #[test]
+    fn page_reply_maps_block_timeout_and_json() {
+        assert!(matches!(page_reply(None), Err(PcgwError::Blocked)), "prazo estourado");
+        assert!(matches!(page_reply(Some((403, "Just a moment..."))), Err(PcgwError::Blocked)));
+        assert!(matches!(page_reply(Some((503, ""))), Err(PcgwError::Blocked)));
+        assert!(matches!(page_reply(Some((500, ""))), Err(PcgwError::Failed(_))));
+        assert!(matches!(page_reply(Some((0, "TypeError"))), Err(PcgwError::Failed(_))), "erro de rede");
+        assert!(matches!(page_reply(Some((200, "<html>"))), Err(PcgwError::Failed(_))));
+        assert_eq!(page_reply(Some((200, r#"{"a":1}"#))).unwrap(), json!({"a": 1}));
     }
 
     #[test]

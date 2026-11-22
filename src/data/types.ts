@@ -232,7 +232,7 @@ export interface PrismaStatus {
 }
 
 /** O que o PCGamingWiki diz do jogo (Plano 18). */
-export type PcgwState = "ok" | "not_found" | "blocked" | "error";
+export type PcgwState = "ok" | "not_found" | "blocked" | "error" | "verify";
 export type PcgwTri = "true" | "false" | "limited" | "hackable" | "unknown";
 export interface PcgwItem {
   title: string;

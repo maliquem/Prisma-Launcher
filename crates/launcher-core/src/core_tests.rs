@@ -3222,6 +3222,42 @@ async fn pcgw_blocked_keeps_last_good_data_and_ineligible_games_are_skipped() {
     assert!(!f.core.game_pcgw(eid).unwrap().eligible);
 }
 
+/// Buscador falso do PCGamingWiki (no app é a janela WebView2).
+struct FakePcgw(fn() -> Result<serde_json::Value, crate::metadata::PcgwError>);
+
+#[async_trait::async_trait]
+impl crate::metadata::PcgwFetch for FakePcgw {
+    async fn get_json(&self, _url: &str) -> Result<serde_json::Value, crate::metadata::PcgwError> {
+        (self.0)()
+    }
+}
+
+#[tokio::test]
+async fn pcgw_verify_is_stored_and_asked_again_right_after() {
+    use crate::metadata::PcgwError;
+    let mut f = fixture();
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| Err(PcgwError::Verify))));
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert!(f.core.refresh_pcgw(id, false).await);
+    assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Verify));
+
+    // A pessoa passou pela verificação: o "forçar" logo em seguida pergunta, sem esperar 1 minuto.
+    // A página respondeu 403: barrado.
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(Some((403, "Just a moment..."))))));
+    assert!(f.core.refresh_pcgw(id, true).await);
+    assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Blocked));
+    assert!(!f.core.refresh_pcgw(id, true).await, "fora do Verify o minuto vale");
+}
+
+#[tokio::test]
+async fn pcgw_page_timeout_is_blocked() {
+    let mut f = fixture();
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(None))));
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert!(f.core.refresh_pcgw(id, false).await);
+    assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Blocked));
+}
+
 /// Prisma falso pelo pipe: responde `launch.hdr` e guarda o que recebeu.
 fn fake_prisma(
     tag: &str,

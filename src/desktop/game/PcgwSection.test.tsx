@@ -9,6 +9,7 @@ let view: PcgwView;
 vi.mock("../../data/api", () => ({
   getGamePcgw: vi.fn(async () => view),
   refreshGamePcgw: vi.fn(async () => true),
+  verifyGamePcgw: vi.fn(async () => true),
   openExternal: vi.fn(async () => {}),
 }));
 
@@ -96,6 +97,28 @@ describe("PcgwSection", () => {
     expect(api.openExternal).toHaveBeenCalledWith(PAGE);
     fireEvent.click(screen.getByText("Tentar de novo"));
     expect(api.refreshGamePcgw).toHaveBeenLastCalledWith(1, true);
+  });
+
+  it("verificação pedida: mostra Verificar, que chama o comando e espera", async () => {
+    view = { eligible: true, state: "verify", url: PAGE, data: null, fetchedAt: null };
+    let done = () => {};
+    vi.mocked(api.verifyGamePcgw).mockImplementationOnce(() => new Promise((r) => (done = () => r(true))));
+    renderSection();
+    expect(await screen.findByText(/pediu uma verificação/)).toBeTruthy();
+    expect(screen.queryByText("Tentar de novo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Verificar" }));
+    expect(api.verifyGamePcgw).toHaveBeenCalledWith(1);
+    expect((screen.getByRole("button", { name: "Esperando a verificação…" }) as HTMLButtonElement).disabled).toBe(true);
+    done();
+    expect(await screen.findByRole("button", { name: "Verificar" })).toBeTruthy();
+  });
+
+  it("verificação pedida com dados guardados: mantém os dados e oferece Verificar", async () => {
+    view = { ...view, state: "verify" };
+    renderSection();
+    expect(await screen.findByText("DirectX 9")).toBeTruthy();
+    expect(screen.getByText(/Não atualizou agora/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Verificar" })).toBeTruthy();
   });
 
   it("falha depois de já ter dados: mantém os dados e avisa que não atualizou", async () => {

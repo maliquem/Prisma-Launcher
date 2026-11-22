@@ -55,6 +55,8 @@ export const getGamePcgw = (id: number) => invoke<PcgwView>("get_game_pcgw", { i
 /** Consulta o wiki se o prazo passou (ou sempre, com `force`); a resposta chega por `pcgwChanged`. */
 export const refreshGamePcgw = (id: number, force: boolean) =>
   invoke<boolean>("refresh_game_pcgw", { id, force });
+/** Mostra a janela do wiki para a verificação do Cloudflare; `true` se passou e consultou de novo. */
+export const verifyGamePcgw = (id: number) => invoke<boolean>("pcgw_verify", { id });
 export const refreshLibrary = () => invoke<void>("refresh_library");
 /** A fila de metadados: os últimos feitos, o atual e os próximos. */
 export const metadataQueue = () => invoke<QueueSnapshot>("metadata_queue");

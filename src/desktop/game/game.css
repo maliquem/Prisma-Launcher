@@ -915,6 +915,10 @@
   color: var(--primary);
   cursor: pointer;
 }
+.pcgw-link:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
 .pcgw-empty p,
 .pcgw-none {
   margin: 0 0 10px;

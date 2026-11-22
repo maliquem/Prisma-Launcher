@@ -3,8 +3,7 @@ mod commands;
 mod error;
 mod hltb;
 mod overlay;
-#[cfg(debug_assertions)]
-mod pcgw_probe;
+mod pcgw;
 mod site_login;
 mod social;
 mod state;
@@ -46,9 +45,6 @@ pub fn run() {
         .plugin(overlay::shortcut_plugin())
         .manage(overlay::OverlayState::default())
         .setup(|app| {
-            // Fase 0 do PCGamingWiki pelo WebView2: o comando que o site alcança (capabilities/pcgw.json).
-            #[cfg(debug_assertions)]
-            app.handle().plugin(pcgw_probe::plugin())?;
             let paths = state::resolve_paths(app.handle())?;
             let log_guard = launcher_core::init_logging(&paths.logs);
             let logs = paths.logs.clone();
@@ -129,7 +125,10 @@ pub fn run() {
                 state::emit_core_event(&handle, event);
             });
             let core = match Core::new(paths, sink) {
-                Ok(core) => Arc::new(core),
+                Ok(mut core) => {
+                    core.set_pcgw_fetch(Arc::new(pcgw::WebviewFetch::new(app.handle().clone())));
+                    Arc::new(core)
+                }
                 Err(e) => {
                     // Sem o núcleo não há o que mostrar: avisa numa caixa nativa e sai.
                     tracing::error!("launcher core failed to start: {e}");
@@ -234,6 +233,7 @@ pub fn run() {
             commands::get_game,
             commands::get_game_pcgw,
             commands::refresh_game_pcgw,
+            pcgw::pcgw_verify,
             commands::refresh_library,
             commands::metadata_queue,
             commands::clear_metadata,
@@ -401,10 +401,6 @@ pub fn run() {
             social::social_voice_mute,
             social::social_voice_deafen,
             social::social_audio_devices,
-            #[cfg(debug_assertions)]
-            pcgw_probe::pcgw_probe,
-            #[cfg(debug_assertions)]
-            pcgw_probe::pcgw_probe_show,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

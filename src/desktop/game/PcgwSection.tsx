@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
@@ -59,6 +59,28 @@ function Facts({ data }: { data: PcgwData }) {
   return chips.length === 0 ? null : <ul className="pcgw-chips">{chips}</ul>;
 }
 
+/** O Cloudflare pediu um clique: abre a janela do wiki para a pessoa passar; a consulta volta por pcgwChanged. */
+function VerifyButton({ id, link }: { id: number; link?: boolean }) {
+  const t = useT();
+  const [pending, setPending] = useState(false);
+  const verify = () => {
+    setPending(true);
+    Promise.resolve(api.verifyGamePcgw(id))
+      .catch(() => {})
+      .finally(() => setPending(false));
+  };
+  const label = t(pending ? "pcgw.verifying" : "pcgw.verifyButton");
+  return link ? (
+    <button type="button" className="pcgw-link" disabled={pending} onClick={verify}>
+      {label}
+    </button>
+  ) : (
+    <Button size="sm" disabled={pending} onClick={verify}>
+      {label}
+    </Button>
+  );
+}
+
 /** Melhorias e problemas do jogo, do PCGamingWiki (Plano 18). HDR e shaders ficam nas opções do Prisma. */
 export default function PcgwSection({ id }: { id: number }) {
   const t = useT();
@@ -75,7 +97,8 @@ export default function PcgwSection({ id }: { id: number }) {
   if (q.isPending || !q.data || !q.data.eligible) return null;
   const v = q.data;
   const data = v.data;
-  const failed = v.state === "blocked" || v.state === "error";
+  const failed = v.state === "blocked" || v.state === "error" || v.state === "verify";
+  const verify = v.state === "verify";
 
   // O resultado volta pelo evento pcgwChanged; uma falha aqui já fica no estado guardado.
   const retry = () => Promise.resolve(api.refreshGamePcgw(id, true)).catch(() => {});
@@ -86,12 +109,13 @@ export default function PcgwSection({ id }: { id: number }) {
   } else if (!data) {
     body = (
       <div className="pcgw-empty" data-testid="pcgw-empty">
-        <p>{t(v.state === "not_found" ? "pcgw.notFound" : v.state === "blocked" ? "pcgw.blocked" : "pcgw.error")}</p>
+        <p>{t(`pcgw.${v.state === "not_found" ? "notFound" : v.state}`)}</p>
         <div className="pcgw-card-foot">
+          {verify && <VerifyButton id={id} />}
           <Button variant="outline" size="sm" onClick={() => void api.openExternal(v.url)}>
             {t(v.state === "not_found" ? "pcgw.search" : "pcgw.open")}
           </Button>
-          {failed && (
+          {failed && !verify && (
             <Button variant="ghost" size="sm" onClick={() => void retry()}>
               {t("common.retry")}
             </Button>
@@ -117,6 +141,12 @@ export default function PcgwSection({ id }: { id: number }) {
               {" · "}
               {t(failed ? "pcgw.stale" : "pcgw.fetched", { date: new Date(v.fetchedAt * 1000).toLocaleDateString() })}
             </span>
+          )}
+          {verify && (
+            <>
+              {" · "}
+              <VerifyButton id={id} link />
+            </>
           )}
         </p>
       </>

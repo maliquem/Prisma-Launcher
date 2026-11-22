@@ -74,6 +74,8 @@ pub enum PcgwState {
     NotFound,
     /// O Cloudflare (403/503) barrou o pedido.
     Blocked,
+    /// O Cloudflare pediu a verificação, que só a pessoa faz (botão Verificar).
+    Verify,
     Error,
 }
 
@@ -83,6 +85,7 @@ impl PcgwState {
             PcgwState::Ok => "ok",
             PcgwState::NotFound => "not_found",
             PcgwState::Blocked => "blocked",
+            PcgwState::Verify => "verify",
             PcgwState::Error => "error",
         }
     }
@@ -92,6 +95,7 @@ impl PcgwState {
             "ok" => PcgwState::Ok,
             "not_found" => PcgwState::NotFound,
             "blocked" => PcgwState::Blocked,
+            "verify" => PcgwState::Verify,
             _ => PcgwState::Error,
         }
     }
@@ -102,6 +106,8 @@ impl PcgwState {
             PcgwState::Ok => 7 * 86_400,
             PcgwState::NotFound => 3 * 86_400,
             PcgwState::Blocked => 86_400,
+            // Sem prazo: abrir a seção de novo já pergunta outra vez.
+            PcgwState::Verify => 0,
             PcgwState::Error => 6 * 3_600,
         }
     }
@@ -211,6 +217,15 @@ mod tests {
         assert_eq!((row.state, row.data, row.retry_at), (PcgwState::NotFound, None, 5 + 3 * 86_400));
         db.with(|c| c.execute("UPDATE pcgw SET data = '{\"api\":3}'", [])).unwrap();
         assert_eq!(Pcgw::get(&db, 1).unwrap().unwrap().data, None);
+    }
+
+    #[test]
+    fn verify_is_stored_and_read_without_ttl() {
+        let db = db_with_game();
+        Pcgw::put_failure(&db, 1, PcgwState::Verify, 7).unwrap();
+        let row = Pcgw::get(&db, 1).unwrap().unwrap();
+        assert_eq!((row.state, row.retry_at), (PcgwState::Verify, 7));
+        assert_eq!(serde_json::to_string(&row.state).unwrap(), "\"verify\"");
     }
 
     #[test]
