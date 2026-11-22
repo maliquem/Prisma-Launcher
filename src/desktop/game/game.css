@@ -559,7 +559,6 @@
 
 .stat-blocks {
   display: grid;
-  /* Quatro blocos; cinco com o How Long to Beat ligado. */
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   margin-bottom: 40px;
@@ -583,43 +582,79 @@
   font: 200 40px/1.1 var(--font-display);
   white-space: nowrap;
 }
-.stat-link {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+.camp {
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
 }
-.stat-link:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 4px;
-}
-.stat-link[data-stale] {
+.camp[data-stale] {
   color: var(--text-dim);
 }
-.stat-sub {
-  display: block;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-dim);
+.camp-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 14px;
 }
-.stat-bar {
-  display: block;
-  height: 2px;
-  margin-top: 12px;
+.camp-name {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.camp-bar {
+  position: relative;
+  height: 4px;
   background: var(--line);
 }
-.stat-bar i {
-  display: block;
-  height: 100%;
+.camp-bar i,
+.camp-bar u {
+  position: absolute;
+  inset: 0 auto 0 0;
+  transform-origin: left;
+  text-decoration: none;
+  animation: bar-fill var(--duration-very-slow) var(--ease-smooth-out);
+}
+.camp-bar i {
+  background: var(--line-field);
+}
+.camp-bar u {
   background: var(--primary);
-  transition:
-    var(--tx-color),
-    width var(--duration-slow) var(--ease-smooth-out);
+}
+.camp-time {
+  font: 200 22px/1 var(--font-display);
+  text-align: right;
+  white-space: nowrap;
+}
+.camp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.camp-link {
+  padding: 2px 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.camp-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.ra-state + .camp-link {
+  margin-top: 8px;
+  font-size: 12px;
 }
 .stat-with-ring {
   display: flex;

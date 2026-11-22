@@ -15,7 +15,7 @@ export default function About({ game, edit }: { game: GameDetail; edit?: GameEdi
   if (!text && chips.length === 0) return null;
   return (
     <section>
-      <SectionTitle n="02">{t("section.about")}</SectionTitle>
+      <SectionTitle n="03">{t("section.about")}</SectionTitle>
       {text && (
       <div
         className="about-text"

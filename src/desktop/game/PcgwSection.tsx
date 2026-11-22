@@ -125,7 +125,7 @@ export default function PcgwSection({ id }: { id: number }) {
 
   return (
     <section className="pcgw-section" data-testid="pcgw-section">
-      <SectionTitle n="04">{t("section.pcgw")}</SectionTitle>
+      <SectionTitle n="05">{t("section.pcgw")}</SectionTitle>
       {body}
       <p className="pcgw-attr">{t("pcgw.attr")}</p>
     </section>

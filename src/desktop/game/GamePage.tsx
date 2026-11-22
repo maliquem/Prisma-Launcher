@@ -14,6 +14,7 @@ import { useLibrary } from "../LibraryContext";
 import AchievementsSection from "./AchievementsSection";
 import About from "./About";
 import ActionRow from "./ActionRow";
+import CampaignSection from "./CampaignSection";
 import CapturesSection from "./CapturesSection";
 import DataBlock from "./DataBlock";
 import Hero from "./Hero";
@@ -120,6 +121,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
                   <SessionsChart sessions={detail.sessions} />
                 </section>
               )}
+              <CampaignSection game={detail} onOpenSettings={lib.openSettings} />
               <About game={detail} edit={edit} />
             </div>
             <div className="page-col">

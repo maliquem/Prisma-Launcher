@@ -97,7 +97,7 @@ describe("AchievementsSection", () => {
     };
     const { container } = wrap(<AchievementsSection id={1} />);
     await screen.findByText("Nome u");
-    expect(screen.getByText("05")).toBeTruthy();
+    expect(screen.getByText("06")).toBeTruthy();
     expect(screen.getByTestId("ach-count").textContent).toBe("1/2");
     expect(screen.getAllByTestId("ach-rare")).toHaveLength(1);
     const rows = container.querySelectorAll(".ach-row");

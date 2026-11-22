@@ -20,7 +20,7 @@ export default function AchievementsSection({ id }: { id: number }) {
   const [listOpen, setListOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const data = q.data;
-  const head = <SectionTitle n="05">{t("section.achievements")}</SectionTitle>;
+  const head = <SectionTitle n="06">{t("section.achievements")}</SectionTitle>;
   if (ra && raWantsPanel(ra)) {
     return (
       <section className="ach-section" data-section="achievements">

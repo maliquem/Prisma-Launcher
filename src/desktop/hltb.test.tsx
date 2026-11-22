@@ -30,7 +30,7 @@ vi.mock("../data/api", () => ({
 
 import * as api from "../data/api";
 import { ToastProvider } from "../ui/Toast";
-import StatBlocks from "./game/StatBlocks";
+import CampaignSection from "./game/CampaignSection";
 import Hltb from "./settings/Hltb";
 
 const game = { id: 7, playtimeSecs: 18_000, sessionCount: 3, addedAt: 0 } as GameDetail;
@@ -52,36 +52,46 @@ beforeEach(() => {
   for (const f of Object.values(api)) if (vi.isMockFunction(f)) f.mockClear();
 });
 
-describe("bloco HLTB nos números do jogo", () => {
-  it("ligado: mostra a duração, a porcentagem e abre a página do jogo", async () => {
-    wrap(<StatBlocks game={game} />);
-    const btn = await screen.findByRole("button", { name: /Abrir no How Long to Beat/ });
-    expect(btn.textContent).toContain("21% jogado");
-    fireEvent.click(btn);
+describe("seção Campanha da página do jogo", () => {
+  const section = (onOpenSettings = () => {}) => wrap(<CampaignSection game={game} onOpenSettings={onOpenSettings} />);
+
+  it("ligado: três durações, a parte jogada e o link para o site", async () => {
+    section();
+    expect(await screen.findByText("HISTÓRIA + EXTRAS")).toBeTruthy();
+    expect(screen.getByText("23H 35M")).toBeTruthy();
+    expect(screen.getByText("COMPLETISTA")).toBeTruthy();
+    expect(screen.getByText(/Você: 5H 00M · 21% da história/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir no How Long to Beat" }));
     expect(api.openHltbPage).toHaveBeenCalledWith(62941);
   });
 
-  it("desligado: não aparece e não consulta o site", async () => {
+  it("jogo sem tempo jogado: não mostra a linha 'Você'", async () => {
+    wrap(<CampaignSection game={{ ...game, playtimeSecs: 0 }} onOpenSettings={() => {}} />);
+    await screen.findByText("COMPLETISTA");
+    expect(screen.queryByText(/Você:/)).toBeNull();
+  });
+
+  it("desligado: explica, leva às Configurações e não consulta o site", async () => {
     status = { ...status, enabled: false };
-    wrap(<StatBlocks game={game} />);
-    await waitFor(() => expect(api.hltbStatus).toHaveBeenCalled());
-    expect(screen.queryByText("HISTÓRIA · HLTB")).toBeNull();
+    const open = vi.fn();
+    section(open);
+    expect(await screen.findByText("O How Long to Beat está desligado.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Configurações" }));
+    expect(open).toHaveBeenCalled();
     expect(api.hltbGame).not.toHaveBeenCalled();
   });
 
-  it("sem correspondência: o bloco some", async () => {
+  it("sem correspondência: avisa que o site não tem a duração", async () => {
     times = null;
-    wrap(<StatBlocks game={game} />);
-    await waitFor(() => expect(api.hltbGame).toHaveBeenCalled());
-    expect(screen.queryByText("HISTÓRIA · HLTB")).toBeNull();
+    section();
+    expect(await screen.findByText(/não tem a duração deste jogo/)).toBeTruthy();
   });
 
-  it("site mudado: mostra a data da cópia guardada em vez da porcentagem", async () => {
+  it("site mudado: mantém a cópia guardada, apagada, com a data", async () => {
     status = { ...status, state: "site_changed" };
-    wrap(<StatBlocks game={game} />);
-    const btn = await screen.findByRole("button", { name: /Abrir no How Long to Beat/ });
-    expect(btn.textContent).toContain("Atualizado em");
-    expect(btn.textContent).not.toContain("jogado");
+    const { container } = section();
+    await screen.findByText(/Atualizado em/);
+    expect(container.querySelector(".camp[data-stale]")).not.toBeNull();
   });
 });
 

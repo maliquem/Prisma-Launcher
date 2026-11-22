@@ -117,7 +117,7 @@ export default function DataBlock({ game, edit }: { game: GameDetail; edit?: Gam
   }
   return (
     <section>
-      <SectionTitle n="03">{t("section.data")}</SectionTitle>
+      <SectionTitle n="04">{t("section.data")}</SectionTitle>
       <dl className="data-list">
         {rows.map((r) => (
           <Row key={r.key} label={r.label}>
