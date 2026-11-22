@@ -23,7 +23,8 @@
   border: 0;
 }
 .edit-field > label,
-.edit-field > legend {
+.edit-field > legend,
+.edit-field > .mono {
   padding: 0;
   font-size: 12px;
   color: var(--text-dim);

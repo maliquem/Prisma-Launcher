@@ -156,7 +156,10 @@ The **Recomps** source joins the import on its own, with nothing to set up. It b
 
 ### Search
 
-- The search field, always visible in the top bar, looks for the game name. The shortcut is `/`.
+- The search field, always visible in the top bar, looks for the game name. The shortcuts are `/` and `Ctrl+F`.
+- **Find in page**: `Ctrl+Shift+F` opens a bar in the corner that highlights everything on screen matching what you type; **Enter** goes to the next match, **Shift+Enter** to the previous one, and **Esc** closes it.
+- In large libraries, on grids and lists, **Home** and **End** jump to the first and last game, and **Page Up** and **Page Down** move one page; focus follows and the list scrolls with it.
+- Prisma opens maximized on every start.
 - **Advanced search** looks for the name, developer, or genre. It has:
   - **Show**: All, Installed, or Favorites.
   - **Order**: Last played, Most played, Added, or A to Z.

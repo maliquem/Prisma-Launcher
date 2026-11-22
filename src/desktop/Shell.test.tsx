@@ -134,6 +134,25 @@ describe("Shell", () => {
     expect(input).toHaveFocus();
   });
 
+  it("Ctrl+F foca a busca da biblioteca sem abrir a busca do WebView2", async () => {
+    renderShell();
+    const input = await screen.findByLabelText("Buscar jogos");
+    // fireEvent devolve false quando alguém chamou preventDefault.
+    expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true })).toBe(false);
+    expect(input).toHaveFocus();
+  });
+
+  it("Ctrl+Shift+F abre a barra de procurar na página e Esc fecha", async () => {
+    renderShell();
+    await screen.findByLabelText("Buscar jogos");
+    expect(screen.queryByRole("search", { name: "Procurar na página" })).toBeNull();
+    fireEvent.keyDown(window, { key: "F", ctrlKey: true, shiftKey: true });
+    const field = await screen.findByRole("textbox", { name: "Procurar na página" });
+    expect(field).toHaveFocus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("search", { name: "Procurar na página" })).toBeNull());
+  });
+
   it("a tecla / dentro de um campo não rouba o foco", async () => {
     renderShell();
     const input = await screen.findByLabelText("Buscar jogos");

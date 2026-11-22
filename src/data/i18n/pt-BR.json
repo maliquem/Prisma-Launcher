@@ -375,6 +375,7 @@
   "add.roms.adding": "ADICIONANDO…",
   "add.roms.add": "ADICIONAR {count} ROMS",
   "add.roms.add_one": "ADICIONAR {count} ROM",
+  "add.roms.addNone": "ADICIONAR ROMS",
   "settings.title": "Configurações",
   "settings.nav": "Seções das configurações",
   "settings.integrations": "Integrações",
@@ -1503,5 +1504,11 @@
   "menu.removeManyTitle": "Remover {n} jogos da biblioteca?",
   "menu.removeMsg": "Some daqui com o tempo jogado e as edições, e não volta ao atualizar as lojas. Nada é apagado do disco.",
   "menu.removed": "{name} saiu da biblioteca.",
-  "menu.removedMany": "{n} jogos saíram da biblioteca."
+  "menu.removedMany": "{n} jogos saíram da biblioteca.",
+  "find.label": "Procurar na página",
+  "find.placeholder": "Procurar na página",
+  "find.prev": "Ocorrência anterior",
+  "find.next": "Próxima ocorrência",
+  "find.count": "{current} de {total}",
+  "find.none": "Nada encontrado"
 }

@@ -30,6 +30,7 @@ export default function CloseDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <DialogFrame title={t("close.title")} onClose={onClose} testId="close-dialog">
+      <div className="edit-form">
       <p className="dialog-note">{t("close.text")}</p>
       <label className="edit-check">
         <input
@@ -62,6 +63,7 @@ export default function CloseDialog({ onClose }: { onClose: () => void }) {
         >
           {t("close.tray")}
         </Button>
+      </div>
       </div>
     </DialogFrame>
   );

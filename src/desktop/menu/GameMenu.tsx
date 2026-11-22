@@ -69,14 +69,41 @@ const ART: [ArtKind, string][] = [
   ["background", "menu.art.background"],
 ];
 
-/** Rola a página do jogo até a seção quando ela aparecer (a página pode estar abrindo ou carregando). */
+/**
+ * Rola a página do jogo até a seção quando ela aparecer. A página pode estar abrindo ou carregando
+ * (conquistas e PCGamingWiki chegam da rede e empurram o resto), então espera até 12 s e, depois de
+ * achar, alinha de novo se algo acima mudou de altura.
+ */
 function scrollToSection(id: number, section: string) {
-  let tries = 0;
-  const step = () => {
-    const el = document.querySelector(`.game-page[data-game="${id}"] [data-section="${section}"]`);
-    if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
-    else if (++tries < 120) requestAnimationFrame(step);
+  const start = performance.now();
+  let last = 0;
+  let stopped = false;
+  // Quem rola ou toca na página assume o controle: não puxa de volta.
+  const stop = () => {
+    stopped = true;
+    window.removeEventListener("wheel", stop);
+    window.removeEventListener("touchstart", stop);
+    window.removeEventListener("keydown", stop);
   };
+  const step = (now: number) => {
+    if (stopped) return;
+    if (now - start > 12000) return stop();
+    const el = document.querySelector(`.game-page[data-game="${id}"] [data-section="${section}"]`);
+    if (el) {
+      const page = el.closest(".game-page");
+      const off = el.getBoundingClientRect().top - (page?.getBoundingClientRect().top ?? 0);
+      const atEnd = !!page && page.scrollTop + page.clientHeight >= page.scrollHeight - 1;
+      const aligned = Math.abs(off) <= 8 || atEnd;
+      if (!last || (!aligned && now - last > 700)) {
+        el.scrollIntoView({ block: "start", behavior: last ? "auto" : "smooth" });
+        last = now;
+      } else if (aligned && now - last > 1500) return stop();
+    }
+    requestAnimationFrame(step);
+  };
+  window.addEventListener("wheel", stop, { passive: true });
+  window.addEventListener("touchstart", stop, { passive: true });
+  window.addEventListener("keydown", stop);
   requestAnimationFrame(step);
 }
 

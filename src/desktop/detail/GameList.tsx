@@ -76,6 +76,9 @@ export default function GameList() {
     if (rowIndex >= 0) virtualizer.scrollToIndex(rowIndex, { align: "auto" });
   }
 
+  /** Quantos jogos cabem na área visível. */
+  const pageSize = () => Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / ROW_H));
+
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (isMenuKey(e)) {
       const row = scrollRef.current?.querySelector('[role="option"][aria-selected="true"]');
@@ -86,6 +89,8 @@ export default function GameList() {
     }
     if (e.key === "ArrowDown") move(1);
     else if (e.key === "ArrowUp") move(-1);
+    else if (e.key === "PageDown") move(pageSize());
+    else if (e.key === "PageUp") move(-pageSize());
     else if (e.key === "Home") move(-ordered.length);
     else if (e.key === "End") move(ordered.length);
     else return;

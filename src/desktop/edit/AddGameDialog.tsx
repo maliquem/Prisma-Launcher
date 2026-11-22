@@ -71,9 +71,11 @@ function RomsPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="edit-form">
       <div className="edit-field">
-        <span className="mono">{t("add.roms.folder")}</span>
+        <label className="mono" htmlFor="add-roms-path">
+          {t("add.roms.folder")}
+        </label>
         <div className="add-buttons">
-          <input type="text" aria-label={t("add.roms.folder")} placeholder="D:\ROMs\SNES" value={path} onChange={(e) => setPath(e.target.value)} />
+          <input id="add-roms-path" type="text" placeholder="D:\ROMs\SNES" value={path} onChange={(e) => setPath(e.target.value)} />
           <Button variant="outline" className="edit-btn" onClick={() => void choose()}>
             {t("add.roms.choose")}
           </Button>
@@ -120,17 +122,17 @@ function RomsPanel({ onClose }: { onClose: () => void }) {
           </ul>
         </>
       )}
-      <div className="edit-actions">
-        <Button className="edit-btn edit-primary" disabled={busy || !path || !preview?.length} onClick={() => void addFolder()}>
-          {busy ? t("add.roms.adding") : t("add.roms.add", { count: preview?.length ?? 0 })}
-        </Button>
-      </div>
       {!path && <p className="dialog-note">{t("add.roms.needFolder")}</p>}
       {error && (
         <p className="dialog-error" role="alert">
           {error}
         </p>
       )}
+      <div className="edit-actions">
+        <Button className="edit-btn edit-primary" disabled={busy || !path || !preview?.length} onClick={() => void addFolder()}>
+          {busy ? t("add.roms.adding") : preview?.length ? t("add.roms.add", { count: preview.length }) : t("add.roms.addNone")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -224,6 +226,7 @@ export default function AddGameDialog({
 
   return (
     <DialogFrame title={t("add.title")} onClose={onClose} wide testId="add-dialog">
+      <div className="edit-form">
       <Segmented<"program" | "roms">
         label={t("add.kind")}
         value={tab}
@@ -297,6 +300,7 @@ export default function AddGameDialog({
       </div>
       )}
       </ViewSwap>
+      </div>
     </DialogFrame>
   );
 }

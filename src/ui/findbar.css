@@ -1,0 +1,35 @@
+/* Barra de procurar na página: pílula flutuante no canto, abaixo da barra de cima. */
+.findbar {
+  position: fixed;
+  top: 64px;
+  right: 24px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 8px 24px color-mix(in srgb, #000 35%, transparent);
+}
+.findbar .field {
+  width: 200px;
+}
+.findbar-count {
+  min-width: 56px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+/* As ocorrências pintadas por `ui/findInPage.ts`; a atual na primária. */
+::highlight(find-all) {
+  background-color: color-mix(in srgb, var(--tertiary) 55%, transparent);
+  color: var(--text);
+}
+::highlight(find-current) {
+  background-color: var(--primary);
+  color: var(--on-primary);
+}

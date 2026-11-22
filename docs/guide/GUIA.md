@@ -156,7 +156,10 @@ A fonte **Recomps** entra sozinha na importação, sem nada para configurar. Ela
 
 ### Busca
 
-- O campo de busca, sempre visível na barra de cima, procura pelo nome do jogo. O atalho é `/`.
+- O campo de busca, sempre visível na barra de cima, procura pelo nome do jogo. Os atalhos são `/` e `Ctrl+F`.
+- **Procurar na página**: `Ctrl+Shift+F` abre uma barra no canto que marca no texto da tela tudo o que combina com o que você digitou; **Enter** vai para a próxima ocorrência, **Shift+Enter** para a anterior e **Esc** fecha.
+- Em bibliotecas grandes, nas grades e nas listas, **Home** e **End** vão ao primeiro e ao último jogo, e **Page Up** e **Page Down** andam uma página; o foco acompanha e a lista rola junto.
+- O Prisma abre maximizado a cada início.
 - **Busca avançada** procura por nome, desenvolvedora ou gênero. Ela tem:
   - **Mostrar**: Todos, Instalados ou Favoritos.
   - **Ordem**: Último jogado, Mais jogado, Adicionados ou A a Z.

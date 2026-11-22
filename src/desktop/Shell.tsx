@@ -4,6 +4,7 @@ import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
 import { modalOpen } from "../ui/focusTrap";
+import FindBar from "../ui/FindBar";
 import { ToastProvider, useToast } from "../ui/Toast";
 import DesktopStoreChoice from "./game/StorePickDialog";
 import ViewSwap from "../ui/ViewSwap";
@@ -150,10 +151,22 @@ function ShellInner({
   useRecoveredNotice();
   const { searchRef, openSettings, editGame } = lib;
   const selectedId = page === "library" ? lib.state.selectedId : null;
+  const [finding, setFinding] = useState(false);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        // Barra sempre a busca embutida do WebView2: Ctrl+F é a busca da biblioteca e Ctrl+Shift+F a
+        // barra de procurar na página. As Configurações tratam o Ctrl+F delas antes (defaultPrevented).
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        if (modalOpen()) return;
+        if (e.shiftKey) setFinding(true);
+        else {
+          searchRef.current?.focus();
+          searchRef.current?.select();
+        }
+      } else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (isTyping(e.target)) return;
         // Com um diálogo aberto, o foco não sai dele para a busca atrás.
         const target = e.target instanceof HTMLElement ? e.target : null;
@@ -218,6 +231,7 @@ function ShellInner({
         </ViewSwap>
       </div>
       <StatusBar />
+      <AnimatePresence>{finding && <FindBar onClose={() => setFinding(false)} />}</AnimatePresence>
     </div>
   );
 }

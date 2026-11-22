@@ -266,6 +266,29 @@ describe("GridView", () => {
     expect(api.launchGame).toHaveBeenCalledWith(1);
   });
 
+  it("teclado: PageDown e PageUp andam uma página e param nas pontas", async () => {
+    games = Array.from({ length: 200 }, (_, i) => game({ id: i + 1, name: `Jogo ${String(i + 1).padStart(3, "0")}` }));
+    renderGrid();
+    await screen.findAllByTestId("cover-card");
+    const grid = screen.getByRole("grid");
+    const selected = () =>
+      screen
+        .getAllByTestId("cover-card")
+        .filter((c) => c.getAttribute("data-selected") === "true")
+        .map((c) => c.textContent ?? "");
+    fireEvent.keyDown(grid, { key: "Home" });
+    expect(selected()[0]).toContain("Jogo 001");
+    fireEvent.keyDown(grid, { key: "PageDown" });
+    const down = Number(/Jogo (\d+)/.exec(selected()[0] ?? "")?.[1]);
+    // Pelo menos uma linha para a frente, sem pular para o fim da biblioteca.
+    expect(down).toBeGreaterThan(1);
+    expect(down).toBeLessThan(200);
+    fireEvent.keyDown(grid, { key: "PageUp" });
+    expect(selected()[0]).toContain("Jogo 001");
+    fireEvent.keyDown(grid, { key: "PageUp" });
+    expect(selected()[0]).toContain("Jogo 001");
+  });
+
   it("duplo clique no JOGAR da faixa lança uma vez só e mostra ocupado", async () => {
     let finish!: () => void;
     vi.mocked(api.launchGame).mockImplementationOnce(

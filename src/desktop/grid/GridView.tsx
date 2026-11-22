@@ -234,6 +234,13 @@ export default function GridView() {
       case "ArrowUp":
         next = cur < 0 ? 0 : cur - cols;
         break;
+      case "PageDown":
+      case "PageUp": {
+        // Uma página: as linhas inteiras que cabem na área, na mesma coluna.
+        const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / layout.rowH)) * cols;
+        next = (cur < 0 ? 0 : cur) + (e.key === "PageDown" ? page : -page);
+        break;
+      }
       case "Home":
         next = 0;
         break;

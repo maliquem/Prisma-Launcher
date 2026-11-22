@@ -376,6 +376,7 @@
   "add.roms.adding": "ADDING…",
   "add.roms.add": "ADD {count} ROMS",
   "add.roms.add_one": "ADD {count} ROM",
+  "add.roms.addNone": "ADD ROMS",
   "settings.title": "Settings",
   "settings.nav": "Settings sections",
   "settings.integrations": "Integrations",
@@ -1503,5 +1504,11 @@
   "menu.removeManyTitle": "Remove {n} games from the library?",
   "menu.removeMsg": "It leaves with its playtime and edits, and won't come back when stores refresh. Nothing is deleted from disk.",
   "menu.removed": "{name} left the library.",
-  "menu.removedMany": "{n} games left the library."
+  "menu.removedMany": "{n} games left the library.",
+  "find.label": "Find in page",
+  "find.placeholder": "Find in page",
+  "find.prev": "Previous match",
+  "find.next": "Next match",
+  "find.count": "{current} of {total}",
+  "find.none": "No matches"
 }

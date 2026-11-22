@@ -129,7 +129,7 @@ export default function TopBar({
 
         <div className="topbar-spacer" data-tauri-drag-region />
 
-        <label className="search" title={`${t("topbar.search")} (/)`}>
+        <label className="search" title={`${t("topbar.search")} (/, Ctrl+F)`}>
           <span className="search-bg" aria-hidden />
           <input
             ref={lib.searchRef}
