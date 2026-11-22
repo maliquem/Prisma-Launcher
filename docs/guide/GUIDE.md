@@ -166,7 +166,9 @@ On the **Program** tab, you choose an executable with **CHOOSE EXECUTABLE**. Or 
 
 On the **ROMs** tab, choose the folder with **CHOOSE FOLDER**, the **Platform**, the **Emulator**, and **Rescan when**. The preview lists the ROMs that will be added, with name, file, and platform. The **ADD 12 ROMS** button (with the number of ROMs) saves the folder and imports the ROMs. The folder stays saved, and new ROMs come in by themselves at the time you chose.
 
-A game with more than one disc, such as `Game (Disc 1).chd` and `Game (Disc 2).chd` (also `Disk`, `CD`, `Disco`, and `Disc 1 of 2`), appears as a single game, and the preview counts it once. If the folder has an `.m3u` playlist for it, the launcher uses that playlist. If not, it creates one in its own data folder, never in your ROM folder, and opens the game through it when the emulator accepts `.m3u` (RetroArch, DuckStation, and others). Otherwise it opens disc 1. Games that were already in your library with one entry per disc are merged into the disc 1 entry, with their play time, sessions, achievements, and edits.
+A game with more than one disc, such as `Game (Disc 1).chd` and `Game (Disc 2).chd` (also `Disk`, `CD`, `Disco`, and `Disc 1 of 2`), appears as a single game, and the preview counts it once. If the folder has an `.m3u` playlist for it, the launcher uses that playlist. If not, it creates one in its own data folder, never in your ROM folder, and opens the game through it when the emulator accepts `.m3u` (RetroArch, DuckStation, and others). Otherwise it opens the chosen disc. Games that were already in your library with one entry per disc are merged into the disc 1 entry, with their play time, sessions, achievements, and edits.
+
+When you play a game with several discs, Prisma asks **Start on which disc?**, with **Disc 1** already selected: Enter (or A on the controller) starts it, and Esc (or B) cancels. This applies to the **PLAY** button, the game menu, **Continue playing**, and full screen. The `.m3u` playlist starts at the chosen disc and goes on with the others, so the emulator can still swap discs while you play. With an emulator that does not accept `.m3u`, Prisma opens the chosen disc's file directly. An action that does not open the discs, such as a manual or a link, does not ask. The desktop shortcut does not ask and opens disc 1.
 
 ### Recomps
 
@@ -288,6 +290,7 @@ Nothing is lost when joining or separating: each store keeps its own time, sessi
 
 - **Launch command**: **URI** or **Executable**. For an executable, enter the full **Path to the .exe**, which ends in `.exe`. **Arguments** and a **Working folder (optional)** are optional. The screen warns you when the path is incomplete or does not end in `.exe`.
 - **ROM games** show the ROM and the platform in place of the store's launch command.
+- **Discs**: for a game with several discs, the list **Disc 1**, **Disc 2**… with the path of each one. **ADD DISC** picks another file, the arrows change the order, and **✕** removes a disc (the last one stays). The order is the emulator's disc-swap order, and the first one in the list opens by default. Games with a single disc do not show this list.
 
 Actions are the ways to open the game besides the main one. They appear in the menu of the **PLAY** button when there is more than one.
 

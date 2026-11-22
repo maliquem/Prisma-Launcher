@@ -119,7 +119,7 @@ fn unknown_ids_are_not_found() {
     assert_eq!(code(c.set_favorite(99, true)), "not_found");
     assert_eq!(code(c.set_hidden(99, true)), "not_found");
     assert_eq!(code(c.set_override(99, "name", Some("x"))), "not_found");
-    assert_eq!(code(c.launch_game(99, None)), "not_found");
+    assert_eq!(code(c.launch_game(99, None, None)), "not_found");
     assert_eq!(code(c.tag_game(99, "rpg")), "not_found");
     assert_eq!(code(c.delete_collection(5)), "not_found");
     assert_eq!(code(c.rename_collection(5, "x")), "not_found");
@@ -232,7 +232,7 @@ fn settings_round_trip() {
 fn launch_game_starts_then_tracks_the_session() {
     let f = fixture();
     let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     assert_eq!(
         f.shell.calls(),
         vec![ShellCall::Uri("steam://rungameid/620".into())]
@@ -302,7 +302,7 @@ fn launch_failure_is_launch_failed_and_not_tracked() {
     let id = Games::reconcile(&core.db, clock.as_ref(), SourceId::Steam, &[g])
         .unwrap()
         .added[0];
-    assert_eq!(code(core.launch_game(id, None)), "launch_failed");
+    assert_eq!(code(core.launch_game(id, None, None)), "launch_failed");
     procs.set(vec![(1, PathBuf::from("C:/G/one/one.exe"))]);
     clock.advance(2);
     core.tick();
@@ -790,7 +790,7 @@ fn source_order_and_proxy_settings_requeue_games_without_metadata() {
 fn launch_with_root_install_dir_opens_without_tracking() {
     let f = fixture();
     let id = add_game(&f, "9", "C:\\");
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     assert_eq!(
         f.shell.calls(),
         vec![ShellCall::Uri("steam://rungameid/9".into())]
@@ -856,7 +856,7 @@ fn set_override_accepts_only_known_keys_and_values() {
 fn close_sessions_on_exit_ends_the_running_game_at_last_seen() {
     let f = fixture();
     let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     f.procs.set(vec![(
         7,
         PathBuf::from("C:/Steam/common/Portal 2/portal2.exe"),
@@ -2341,7 +2341,7 @@ fn actions_last_becomes_the_default_and_tracks_by_process() {
     assert_eq!(list[0].action, edit::ActionRef::Integration);
     assert!(list[0].is_default);
     let mod_ref = list[1].action;
-    f.core.launch_game(id, Some(mod_ref)).unwrap();
+    f.core.launch_game(id, Some(mod_ref), None).unwrap();
     assert!(matches!(f.shell.calls().last(), Some(ShellCall::Spawn { exe, .. }) if exe == &PathBuf::from("D:/Mods/run.exe")));
     let list = f.core.play_actions(id).unwrap();
     assert!(list[1].is_default && !list[0].is_default);
@@ -2351,7 +2351,7 @@ fn actions_last_becomes_the_default_and_tracks_by_process() {
     f.core.tick();
     assert!(f.events.lock().unwrap().contains(&CoreEvent::SessionStarted { game_id: id }));
     // Sem ação: abre a padrão (a última usada).
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     assert_eq!(f.shell.calls().iter().filter(|c| matches!(c, ShellCall::Spawn { .. })).count(), 2);
 }
 
@@ -2388,7 +2388,7 @@ fn launch_order_is_global_pre_game_pre_companions_action_post_start() {
         "pre": { "body": "jpre", "runGlobal": true },
         "post_start": { "body": "jpost", "runGlobal": true }
     }));
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     assert_eq!(
         f.log.lock().unwrap()[..4],
         ["script:pre:gpre", "script:pre:jpre", "spawn:C:/Tools/a.exe", "spawn:C:/Tools/b.exe"]
@@ -2401,7 +2401,7 @@ fn launch_order_is_global_pre_game_pre_companions_action_post_start() {
 fn failing_pre_script_cancels_the_launch_with_its_output() {
     let f = fixture();
     let id = scripted_game(&f, serde_json::json!({ "pre": { "body": "fail", "runGlobal": true } }));
-    match f.core.launch_game(id, None) {
+    match f.core.launch_game(id, None, None) {
         Err(CoreError::Script(run)) => assert_eq!(run.output, "deu ruim"),
         other => panic!("{other:?}"),
     }
@@ -2413,7 +2413,7 @@ fn failing_pre_script_cancels_the_launch_with_its_output() {
 fn pre_script_past_sixty_seconds_cancels() {
     let f = fixture();
     let id = scripted_game(&f, serde_json::json!({ "pre": { "body": "slow", "runGlobal": false } }));
-    assert_eq!(code(f.core.launch_game(id, None)), "script_failed");
+    assert_eq!(code(f.core.launch_game(id, None, None)), "script_failed");
     assert!(f.shell.calls().is_empty());
 }
 
@@ -2421,7 +2421,7 @@ fn pre_script_past_sixty_seconds_cancels() {
 fn unchecked_run_global_skips_the_global_script() {
     let f = fixture();
     let id = scripted_game(&f, serde_json::json!({ "pre": { "body": "jpre", "runGlobal": false } }));
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     let log = f.log.lock().unwrap();
     assert!(log.contains(&"script:pre:jpre".to_string()));
     assert!(!log.contains(&"script:pre:gpre".to_string()));
@@ -2431,7 +2431,7 @@ fn unchecked_run_global_skips_the_global_script() {
 fn session_end_runs_post_exit_and_closes_only_marked_companions() {
     let f = fixture();
     let id = scripted_game(&f, serde_json::json!({ "post_exit": { "body": "jexit", "runGlobal": true } }));
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     let a = (101, PathBuf::from(r"C:\Tools\a.exe"));
     let b = (102, PathBuf::from(r"C:\Tools\b.exe"));
     f.procs.set(vec![(7, PathBuf::from("C:/Steam/common/Portal 2/portal2.exe")), a.clone(), b.clone()]);
@@ -2656,7 +2656,7 @@ fn rom_folder_imports_and_plays_through_the_default_profile() {
     f.core.import_library();
     assert!(Games::by_source(&f.core.db, SourceId::Emulator).unwrap()[0].installed);
 
-    f.core.launch_game(games[0].id, None).unwrap();
+    f.core.launch_game(games[0].id, None, None).unwrap();
     match f.shell.calls().last() {
         Some(ShellCall::Spawn { exe, args, workdir }) => {
             assert_eq!(exe, &ra_dir.join("retroarch.exe"));
@@ -2673,7 +2673,7 @@ fn rom_folder_imports_and_plays_through_the_default_profile() {
     Emulators::save(&f.core.db, &all[0]).unwrap();
     emulators::set_default_profile(&f.core.db, "SNES", None).unwrap();
     let before = f.shell.calls().len();
-    assert_eq!(code(f.core.launch_game(games[0].id, None)), "no_emulator");
+    assert_eq!(code(f.core.launch_game(games[0].id, None, None)), "no_emulator");
     assert_eq!(f.shell.calls().len(), before);
 }
 
@@ -2696,7 +2696,7 @@ fn multi_disc_game_is_one_entry_and_opens_through_a_generated_m3u() {
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].name, "FF7");
 
-    f.core.launch_game(games[0].id, None).unwrap();
+    f.core.launch_game(games[0].id, None, None).unwrap();
     match f.shell.calls().last() {
         Some(ShellCall::Spawn { args, .. }) => {
             let m3u = PathBuf::from(args.last().unwrap());
@@ -2707,6 +2707,48 @@ fn multi_disc_game_is_one_entry_and_opens_through_a_generated_m3u() {
         }
         other => panic!("{other:?}"),
     }
+
+    // O .m3u que o emulador abriu, linha a linha (só o nome do arquivo).
+    let opened = |f: &Fixture| match f.shell.calls().last() {
+        Some(ShellCall::Spawn { args, .. }) => std::fs::read_to_string(args.last().unwrap())
+            .unwrap()
+            .lines()
+            .map(|l| PathBuf::from(l).file_name().unwrap().to_string_lossy().into_owned())
+            .collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    // Escolhido o disco 2: o .m3u começa nele e o disco 1 vem depois.
+    let id = games[0].id;
+    f.core.launch_game(id, None, Some(1)).unwrap();
+    assert_eq!(opened(&f), ["FF7 (USA) (Disc 2).chd", "FF7 (USA) (Disc 1).chd"]);
+
+    // Editar jogo › Ações: um disco a mais, gravado como a tela manda (a ação da loja com a lista nova).
+    let disc3 = psx.join("FF7 (USA) (Disc 3).chd");
+    std::fs::write(&disc3, b"").unwrap();
+    let mut discs: Vec<PathBuf> = (1..=2).map(|d| psx.join(format!("FF7 (USA) (Disc {d}).chd"))).collect();
+    discs.push(disc3.clone());
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({
+            "launch": { "kind": "emulator", "rom": discs[0], "profile": null, "platform": "PS1", "discs": discs },
+        })))
+        .unwrap();
+    match &f.core.game(id).unwrap().launch {
+        sources::LaunchSpec::Emulator { discs: saved, .. } => assert_eq!(saved, &discs),
+        other => panic!("{other:?}"),
+    }
+    f.core.launch_game(id, None, Some(2)).unwrap();
+    assert_eq!(opened(&f), ["FF7 (USA) (Disc 3).chd", "FF7 (USA) (Disc 1).chd", "FF7 (USA) (Disc 2).chd"]);
+
+    // Só a ação que abre os discos pergunta o disco: um arquivo (o manual) não, nem quando vira a padrão.
+    assert!(f.core.launch_uses_discs(id, None).unwrap());
+    f.core
+        .save_game_edit(id, patch(serde_json::json!({ "actions": [exe_action("Manual", "D:/ff7.pdf", "none")] })))
+        .unwrap();
+    let manual = f.core.play_actions(id).unwrap()[1].action;
+    assert!(!f.core.launch_uses_discs(id, Some(manual)).unwrap());
+    assert!(f.core.launch_uses_discs(id, Some(edit::ActionRef::Integration)).unwrap());
+    f.core.launch_game(id, Some(manual), None).unwrap();
+    assert!(!f.core.launch_uses_discs(id, None).unwrap(), "a última usada é a padrão");
 }
 
 #[test]
@@ -3230,7 +3272,7 @@ fn launch_by_prisma_hdr_skips_the_shell_and_still_tracks_the_session() {
     let (f, exe) = core_with_prisma(pipe);
     let id = f.core.add_manual_game(&exe, None).unwrap();
 
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     // O Prisma recebeu o pedido com o exe do jogo e o launcher não abriu nada por conta própria.
     match rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap() {
         prisma_link::Request::LaunchGame { exe: got, args } => {
@@ -3269,7 +3311,7 @@ fn prisma_refusing_hdr_falls_back_to_the_shell_without_the_marker() {
     let id = f.core.add_manual_game(&exe, None).unwrap();
     // Uma marca antiga de um lançamento pelo Prisma não pode ficar.
     Games::set_override(&f.core.db, id, "hdr.prisma", Some("1")).unwrap();
-    f.core.launch_game(id, None).unwrap();
+    f.core.launch_game(id, None, None).unwrap();
     assert_eq!(f.shell.calls().len(), 1, "o launcher abre como sempre");
     assert!(!f.core.game_detail(id).unwrap().overrides.contains_key("hdr.prisma"));
 }

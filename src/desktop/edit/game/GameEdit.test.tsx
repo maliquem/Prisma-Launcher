@@ -27,6 +27,7 @@ vi.mock("../../../data/api", () => ({
   removeArt: vi.fn(async () => {}),
   openMediaFolder: vi.fn(async () => {}),
   pickExe: vi.fn(async () => null),
+  pickFile: vi.fn(async () => "X:/xg/Xenogears (Disc 3).cue"),
   testScript: vi.fn(async () => ({ code: 0, output: "olá do script", timedOut: false })),
   fetchMetadataPreview: vi.fn(async () => preview),
   metadataCandidates: vi.fn(async () => [
@@ -319,6 +320,53 @@ describe("abas Ações e Scripts", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Rastreio da ação 1"), { target: { value: "none" } });
     expect(screen.getByRole("note")).toBeInTheDocument();
+  });
+
+  const rom = (discs: string[]) => {
+    const base = makeEdit();
+    const spec = { kind: "emulator" as const, rom: discs[0] ?? "X:/xg/Xenogears.cue", profile: null, platform: "PS1", discs };
+    return makeEdit({ actions: { ...base.actions, integration: { source: spec, edited: null } } });
+  };
+
+  it("jogo de vários discos: a lista reordena, remove e adiciona, e Salvar grava os discos na ação da loja", async () => {
+    edit = rom(["X:/xg/Xenogears (Disc 1).cue", "X:/xg/Xenogears (Disc 2).cue"]);
+    await openTab("Ações");
+    const list = await screen.findByRole("list", { name: "Discos" });
+    expect(list).toHaveTextContent("Disco 1X:/xg/Xenogears (Disc 1).cue");
+    fireEvent.click(screen.getByRole("button", { name: "Descer Disco 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "ADICIONAR DISCO" }));
+    await waitFor(() => expect(screen.getByRole("list", { name: "Discos" })).toHaveTextContent("Disc 3"));
+    fireEvent.click(screen.getByRole("button", { name: "Remover Disco 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(api.saveGameEdit).toHaveBeenCalledWith(1, {
+        launch: {
+          kind: "emulator",
+          // O primeiro da lista é o que o emulador abre: a ROM acompanha.
+          rom: "X:/xg/Xenogears (Disc 2).cue",
+          profile: null,
+          platform: "PS1",
+          discs: ["X:/xg/Xenogears (Disc 2).cue", "X:/xg/Xenogears (Disc 1).cue"],
+        },
+      }),
+    );
+  });
+
+  it("o último disco não sai da lista", async () => {
+    edit = rom(["X:/xg/Xenogears (Disc 1).cue", "X:/xg/Xenogears (Disc 2).cue"]);
+    await openTab("Ações");
+    fireEvent.click(await screen.findByRole("button", { name: "Remover Disco 2" }));
+    const last = screen.getByRole("button", { name: "Remover Disco 1" });
+    expect(last).toBeDisabled();
+    expect(last).toHaveAttribute("title", "O jogo precisa de pelo menos um disco.");
+  });
+
+  it("jogo de um disco só não mostra a lista de discos", async () => {
+    edit = rom([]);
+    await openTab("Ações");
+    expect(await screen.findByText(/PS1 · X:\/xg\/Xenogears\.cue/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Discos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ADICIONAR DISCO" })).not.toBeInTheDocument();
   });
 
   it("comando da loja inválido marca a aba e não salva", async () => {

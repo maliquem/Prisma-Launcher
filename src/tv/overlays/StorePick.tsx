@@ -1,12 +1,11 @@
 import { useRef, type ReactNode } from "react";
 import { useT } from "../../data/i18n";
-import type { StoreRef } from "../../data/types";
-import { StoreChoiceProvider, type StoreAsk } from "../../desktop/grid/storeChoice";
+import { fileName, StoreChoiceProvider, type LaunchAnswer, type LaunchAsk } from "../../desktop/grid/storeChoice";
 import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "../ui/HintBar";
 import { useLayer } from "./layer";
 
-function Item({ label, i, onPress }: { label: string; i: number; onPress(): void }) {
+function Item({ label, sub, i, onPress }: { label: string; sub?: string; i: number; onPress(): void }) {
   const ref = useRef<HTMLLIElement>(null);
   useFocusAction(ref, (a) => {
     if (a !== "confirm") return false;
@@ -16,37 +15,38 @@ function Item({ label, i, onPress }: { label: string; i: number; onPress(): void
   return (
     <li ref={ref} data-f role="button" style={{ "--k": i } as React.CSSProperties}>
       {label}
+      {sub && <span className="tv-pick-file"> {sub}</span>}
     </li>
   );
 }
 
-/** Gaveta "Jogar em qual loja?": A escolhe, B volta sem abrir. */
-function StorePick({ ask, onPick }: { ask: StoreAsk; onPick(s: StoreRef | null): void }) {
+/** Gaveta "Jogar em qual loja?" ou "Começar em qual disco?": A escolhe (o primeiro já vem focado), B volta sem abrir. */
+function StorePick({ ask, onPick }: { ask: LaunchAsk; onPick(s: LaunchAnswer): void }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   useLayer(ref, () => onPick(null));
-  const launch = ask.mode === "launch";
+  const disc = ask.mode === "disc";
+  const install = ask.mode === "install";
+  const items: { key: string; label: string; sub?: string; pick: LaunchAnswer }[] =
+    ask.mode === "disc"
+      ? ask.discs.map((d, i) => ({ key: `d${i}`, label: t("discPick.disc", { n: i + 1 }), sub: fileName(d), pick: i }))
+      : ask.options.map((s) => ({ key: String(s.id), label: t(`source.${s.source}`), pick: s }));
   return (
-    <div ref={ref} className="tv-ov tv-menu" data-testid="tv-store-pick">
+    <div ref={ref} className="tv-ov tv-menu" data-testid={disc ? "tv-disc-pick" : "tv-store-pick"}>
       <div className="tv-dim" />
-      <nav className="tv-drawer right" aria-label={t("storePick.stores")}>
-        <h2>{t(launch ? "storePick.playTitle" : "storePick.installTitle")}</h2>
+      <nav className="tv-drawer right" aria-label={t(disc ? "discPick.discs" : "storePick.stores")}>
+        <h2>{t(disc ? "discPick.title" : install ? "storePick.installTitle" : "storePick.playTitle")}</h2>
         <div className="tv-sub">{ask.name}</div>
         <ul>
-          {ask.options.map((s, i) => (
-            <Item
-              key={s.id}
-              i={i}
-              label={t(`source.${s.source}`)}
-              onPress={() => onPick(s)}
-            />
+          {items.map((it, i) => (
+            <Item key={it.key} i={i} label={it.label} sub={it.sub} onPress={() => onPick(it.pick)} />
           ))}
         </ul>
-        <div className="tv-sub tv-pick-hint">{t("storePick.hint")}</div>
+        {!disc && <div className="tv-sub tv-pick-hint">{t("storePick.hint")}</div>}
       </nav>
       <HintBar
         items={[
-          ["confirm", t(launch ? "tv.play" : "tv.install")],
+          ["confirm", t(install ? "tv.install" : "tv.play")],
           ["back", t("tv.back")],
         ]}
       />
@@ -54,7 +54,7 @@ function StorePick({ ask, onPick }: { ask: StoreAsk; onPick(s: StoreRef | null):
   );
 }
 
-/** Na tela cheia, a escolha da loja é uma gaveta guiada pelo controle. */
+/** Na tela cheia, a escolha da loja ou do disco é uma gaveta guiada pelo controle. */
 export function TvStoreChoice({ children }: { children: ReactNode }) {
   return (
     <StoreChoiceProvider view={(ask, answer) => ask && <StorePick ask={ask} onPick={answer} />}>

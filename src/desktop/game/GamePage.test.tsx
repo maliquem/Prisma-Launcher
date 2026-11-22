@@ -63,6 +63,7 @@ vi.mock("../../data/api", () => ({
   installGame: vi.fn(async () => {}),
   prismaLearnMore: vi.fn(async () => {}),
   launchGame: vi.fn(() => launchImpl()),
+  launchUsesDiscs: vi.fn(async () => true),
   listPlayActions: vi.fn(async () => playActions),
   setFavorite: vi.fn(async () => {}),
   prismaOpenPage: vi.fn(async () => {}),
@@ -947,5 +948,52 @@ describe("GamePage: o mesmo jogo em várias lojas", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "GOG" }));
     await waitFor(() => expect(api.installGame).toHaveBeenCalledWith(5));
     expect(api.launchGame).not.toHaveBeenCalled();
+  });
+});
+
+describe("GamePage: jogo de vários discos", () => {
+  const discs = ["X:/xg/Xenogears (Disc 1).cue", "X:/xg/Xenogears (Disc 2).cue"];
+  const rom = (d: string[]): Partial<GameDetail> => ({
+    source: "emulator",
+    launch: { kind: "emulator", rom: d[0] ?? "X:/xg/Xenogears.cue", profile: null, platform: "PS1", discs: d },
+  });
+
+  it("pergunta em qual disco começar, com o disco 1 focado; abre o escolhido e Esc desiste", async () => {
+    detail = makeDetail(rom(discs));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    const dialog = await screen.findByTestId("disc-pick");
+    expect(within(dialog).getByRole("heading", { name: "Começar em qual disco?" })).toBeInTheDocument();
+    // Enter já começa pelo disco 1: é ele que recebe o foco.
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: /^Disco 1/ })).toHaveFocus());
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Disco 2/ }));
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(1, null, 1));
+    await waitFor(() => expect(playButton()).not.toBeDisabled());
+
+    fireEvent.click(playButton());
+    fireEvent.keyDown(await screen.findByTestId("disc-pick"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("disc-pick")).toBeNull());
+    expect(api.launchGame).toHaveBeenCalledTimes(1);
+  });
+
+  it("um disco só abre direto, sem perguntar", async () => {
+    detail = makeDetail(rom([]));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(1));
+    expect(screen.queryByTestId("disc-pick")).toBeNull();
+  });
+
+  it("uma ação que não abre os discos (arquivo, link) abre direto, sem perguntar", async () => {
+    vi.mocked(api.launchUsesDiscs).mockResolvedValueOnce(false);
+    detail = makeDetail(rom(discs));
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    fireEvent.click(playButton());
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(1));
+    expect(api.launchUsesDiscs).toHaveBeenCalledWith(1, null);
+    expect(screen.queryByTestId("disc-pick")).toBeNull();
   });
 });

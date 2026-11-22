@@ -377,6 +377,18 @@ span.ge-label {
   flex: 1 1 160px;
   min-width: 0;
 }
+/* Lista de discos (Ações): "Disco N", o caminho cortado com reticências e os botões. */
+.ge-disc-n {
+  flex: none;
+}
+.ge-disc-path {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
 .ge-launch-exe {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr;

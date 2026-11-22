@@ -311,23 +311,28 @@ pub fn expand(text: &str, rom: &Path, emu_dir: &Path) -> String {
 }
 
 /// O arquivo que o emulador recebe: num jogo de vários discos, um `.m3u` com todos (gravado em `dir`, a pasta
-/// de dados do launcher, nunca na das ROMs) se o perfil abre `.m3u`; senão, ou se não der para gravar, o disco 1.
-pub fn playlist(p: &Profile, rom: &Path, discs: &[PathBuf], dir: &Path) -> PathBuf {
-    let m3u = p.extensions.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case("m3u"));
-    if discs.len() < 2 || !m3u {
+/// de dados do launcher, nunca na das ROMs) se o perfil abre `.m3u`; senão, ou se não der para gravar, o disco
+/// escolhido. `start` é o índice do disco escolhido: o `.m3u` começa nele e segue girado (N, N+1… 1… N-1), para
+/// o emulador abrir esse disco sem perder a troca para os outros. Fora da lista, vale o disco 1.
+pub fn playlist(p: &Profile, rom: &Path, discs: &[PathBuf], dir: &Path, start: usize) -> PathBuf {
+    if discs.len() < 2 {
         return rom.to_path_buf();
+    }
+    let start = if start < discs.len() { start } else { 0 };
+    let order: Vec<&PathBuf> = discs[start..].iter().chain(&discs[..start]).collect();
+    if !p.extensions.iter().any(|e| e.trim_start_matches('.').eq_ignore_ascii_case("m3u")) {
+        return order[0].clone();
     }
     let stem = rom.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let name = roms::disc_of(&stem).map_or(stem, |d| d.0);
     let file = dir.join(roms::rom_id(rom)).join(format!("{name}.m3u"));
-    let text: String = discs.iter().map(|d| format!("{}
-", d.display())).collect();
+    let text: String = order.iter().map(|d| format!("{}\n", d.display())).collect();
     let written = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, text));
     match written {
         Ok(()) => file,
         Err(e) => {
-            tracing::warn!(error = %e, "não gravou o .m3u; abrindo o disco 1");
-            rom.to_path_buf()
+            tracing::warn!(error = %e, "não gravou o .m3u; abrindo o disco escolhido");
+            order[0].clone()
         }
     }
 }
@@ -420,20 +425,30 @@ mod tests {
         let duck = presets::build("duckstation", Path::new("C:/d/duckstation-qt-x64.exe")).unwrap();
         let ppsspp = presets::build("ppsspp", Path::new("C:/p/PPSSPPWindows64.exe")).unwrap();
 
-        let m3u = playlist(&duck.profiles[0], &discs[0], &discs, &data);
+        let m3u = playlist(&duck.profiles[0], &discs[0], &discs, &data, 0);
         assert!(m3u.starts_with(&data) && m3u.file_name().unwrap() == "FF7.m3u", "{m3u:?}");
         let text = std::fs::read_to_string(&m3u).unwrap();
         assert_eq!(text.lines().collect::<Vec<_>>(), discs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>());
         assert_eq!(std::fs::read_dir(&roms).unwrap().count(), 0, "nada na pasta das ROMs");
-        assert_eq!(playlist(&duck.profiles[0], &discs[0], &discs, &data), m3u, "o mesmo jogo, o mesmo arquivo");
+        assert_eq!(playlist(&duck.profiles[0], &discs[0], &discs, &data, 0), m3u, "o mesmo jogo, o mesmo arquivo");
 
         // Sem suporte a .m3u, ou um disco só: abre o disco 1.
-        assert_eq!(playlist(&ppsspp.profiles[0], &discs[0], &discs, &data), discs[0]);
-        assert_eq!(playlist(&duck.profiles[0], &discs[0], &[], &data), discs[0]);
+        assert_eq!(playlist(&ppsspp.profiles[0], &discs[0], &discs, &data, 0), discs[0]);
+        assert_eq!(playlist(&duck.profiles[0], &discs[0], &[], &data, 0), discs[0]);
         // Não deu para gravar (a "pasta" é um arquivo): disco 1.
         let blocked = tmp.path().join("arquivo");
         std::fs::write(&blocked, b"").unwrap();
-        assert_eq!(playlist(&duck.profiles[0], &discs[0], &discs, &blocked), discs[0]);
+        assert_eq!(playlist(&duck.profiles[0], &discs[0], &discs, &blocked, 0), discs[0]);
+
+        // Começar no disco 3: o .m3u gira (3, 1, 2) no mesmo arquivo; sem .m3u, abre o disco 3.
+        let three: Vec<PathBuf> = (1..=3).map(|n| roms.join(format!("FF7 (Disc {n}).chd"))).collect();
+        let m3u = playlist(&duck.profiles[0], &three[0], &three, &data, 2);
+        let text = std::fs::read_to_string(&m3u).unwrap();
+        assert_eq!(text.lines().collect::<Vec<_>>(), [2, 0, 1].map(|i| three[i].display().to_string()));
+        assert_eq!(m3u, playlist(&duck.profiles[0], &three[0], &three, &data, 0), "o mesmo arquivo para qualquer disco");
+        assert_eq!(playlist(&ppsspp.profiles[0], &three[0], &three, &data, 2), three[2]);
+        assert_eq!(playlist(&duck.profiles[0], &three[0], &three, &blocked, 1), three[1], "não gravou: o disco escolhido");
+        assert_eq!(playlist(&ppsspp.profiles[0], &three[0], &three, &data, 9), three[0], "fora da lista: disco 1");
     }
 
     #[test]

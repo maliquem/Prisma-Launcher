@@ -5,7 +5,16 @@ import type { Game, SourceId, StoreRef } from "../../data/types";
 /** Lojas que abrem a instalação no próprio app. */
 const INSTALLABLE: ReadonlySet<SourceId> = new Set<SourceId>(["steam", "epic", "gog"]);
 
-export type Entry = Pick<Game, "id" | "name" | "source" | "installed" | "stores" | "storeDefault">;
+export type Entry = Pick<Game, "id" | "name" | "source" | "installed" | "stores" | "storeDefault"> & Partial<Pick<Game, "launch">>;
+
+/** "X:\jogos\FF7 (Disc 2).chd" → "FF7 (Disc 2).chd". */
+export const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+
+/** Os discos de um jogo de emulador com mais de um; senão, vazio (não há o que perguntar). */
+export function discsOf(g: Entry): string[] {
+  const discs = g.launch?.kind === "emulator" ? (g.launch.discs ?? []) : [];
+  return discs.length > 1 ? discs : [];
+}
 
 /** O que o Jogar faz: abrir ou instalar numa loja, ou perguntar em qual. */
 export type StorePlan =
@@ -47,12 +56,25 @@ export interface StoreAsk {
   options: StoreRef[];
 }
 
-type Choose = (ask: StoreAsk) => Promise<StoreRef | null>;
+/** "Começar em qual disco?": a resposta é o índice em `discs`. */
+export interface DiscAsk {
+  name: string;
+  mode: "disc";
+  discs: string[];
+}
+
+export type LaunchAsk = StoreAsk | DiscAsk;
+export type LaunchAnswer = StoreRef | number | null;
+
+type Choose = {
+  (ask: StoreAsk): Promise<StoreRef | null>;
+  (ask: DiscAsk): Promise<number | null>;
+};
 
 // Sem quem pergunte (testes antigos, janelas sem Jogar): não escolhe.
 const Ctx = createContext<Choose>(() => Promise.resolve(null));
 
-/** Quem pergunta a loja: a janela usa um diálogo, a TV uma gaveta com o controle. */
+/** Quem pergunta a loja ou o disco: a janela usa um diálogo, a TV uma gaveta com o controle. */
 export const useStoreChoice = () => useContext(Ctx);
 
 /** Guarda a pergunta aberta; `view` desenha (ou não, com `ask` nulo) e responde. */
@@ -61,18 +83,18 @@ export function StoreChoiceProvider({
   view,
 }: {
   children: ReactNode;
-  view: (ask: StoreAsk | null, answer: (s: StoreRef | null) => void) => ReactNode;
+  view: (ask: LaunchAsk | null, answer: (s: LaunchAnswer) => void) => ReactNode;
 }) {
-  const [ask, setAsk] = useState<StoreAsk | null>(null);
-  const resolver = useRef<((s: StoreRef | null) => void) | null>(null);
-  const choose = useCallback((a: StoreAsk) => {
+  const [ask, setAsk] = useState<LaunchAsk | null>(null);
+  const resolver = useRef<((s: LaunchAnswer) => void) | null>(null);
+  const choose = useCallback((a: LaunchAsk) => {
     resolver.current?.(null);
     setAsk(a);
-    return new Promise<StoreRef | null>((resolve) => {
+    return new Promise<LaunchAnswer>((resolve) => {
       resolver.current = resolve;
     });
-  }, []);
-  const answer = useCallback((s: StoreRef | null) => {
+  }, []) as Choose;
+  const answer = useCallback((s: LaunchAnswer) => {
     resolver.current?.(s);
     resolver.current = null;
     setAsk(null);
