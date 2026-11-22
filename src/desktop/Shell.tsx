@@ -12,6 +12,8 @@ import { socialOpenFriends } from "../data/social/api";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
 import CandidatesDialog from "./edit/CandidatesDialog";
+import ReviewDialog from "./ReviewDialog";
+import type { GameSummary } from "../data/types";
 import GameEditDialog, { type EditOpen } from "./edit/game/GameEditDialog";
 import DetailView from "./detail/DetailView";
 import GamePage from "./game/GamePage";
@@ -88,6 +90,8 @@ interface DialogState {
   editOpen?: EditOpen;
   candidates: number | null;
   add: boolean;
+  /** Análise manual: os jogos do momento em que ela abriu. */
+  review: GameSummary[] | null;
 }
 
 /** Os diálogos da Task 9; ficam por cima de tudo e se empilham (candidatos sobre a edição). */
@@ -118,6 +122,11 @@ function Dialogs({
           id={state.candidates}
           onClose={() => setState((s) => ({ ...s, candidates: null }))}
         />
+      )}
+      </AnimatePresence>
+      <AnimatePresence>
+      {state.review !== null && (
+        <ReviewDialog games={state.review} onClose={() => setState((s) => ({ ...s, review: null }))} />
       )}
       </AnimatePresence>
       <AnimatePresence>
@@ -235,6 +244,7 @@ export default function Shell({
     edit: null,
     candidates: null,
     add: false,
+    review: null,
   });
   const [page, setPage] = useState<ShellPage>("library");
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
@@ -259,6 +269,10 @@ export default function Shell({
     (id: number) => setDialogs((s) => ({ ...s, candidates: id })),
     [],
   );
+  const reviewMetadata = useCallback(
+    (games: GameSummary[]) => setDialogs((s) => ({ ...s, review: games })),
+    [],
+  );
   return (
     <MotionConfig reducedMotion="user">
       <ToastProvider>
@@ -268,6 +282,8 @@ export default function Shell({
           onAddGame={addGame}
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
+          onReviewMetadata={reviewMetadata}
+
         >
           <DesktopStoreChoice>
             <GameMenuProvider>

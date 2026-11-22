@@ -37,6 +37,8 @@ export const keys = {
   /** Prefixo de todas as listas de candidatos. */
   candidatesAll: ["candidates"] as const,
   candidates: (id: number) => ["candidates", id] as const,
+  candidateSearch: (id: number, query: string) => ["candidates", id, query] as const,
+  ignored: ["ignored"] as const,
   gameEdit: (id: number) => ["gameEdit", id] as const,
   terms: (field: string) => ["terms", field] as const,
   termsAll: ["terms"] as const,

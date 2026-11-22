@@ -16,6 +16,7 @@ import type {
   ArtCandidate,
   ArtKind,
   Candidate,
+  IgnoredGame,
   Capture,
   Collection,
   GameDetail,
@@ -86,8 +87,18 @@ export const addManualGame = (exe: string, name: string | null = null) =>
 export const scanFolder = (path: string) =>
   invoke<string[]>("scan_folder", { path });
 
-export const metadataCandidates = (id: number) =>
-  invoke<Candidate[]>("metadata_candidates", { id });
+/** Candidatos de todos os provedores; com `query`, buscando por esse nome em vez do nome do jogo. */
+export const metadataCandidates = (id: number, query: string | null = null) =>
+  invoke<Candidate[]>("metadata_candidates", { id, query });
+/** Resposta da Análise manual: guarda o candidato e devolve o jogo à fila, que baixa pelas preferências. */
+export const metadataConfirm = (id: number, c: Candidate) =>
+  invoke<void>("metadata_confirm", {
+    id,
+    provider: c.provider,
+    providerId: c.providerId,
+    name: c.name,
+    year: c.year,
+  });
 export const chooseCandidate = (
   id: number,
   provider: string,
@@ -279,6 +290,12 @@ export const openGameFolder = (id: number, kind: GameFolder) => invoke<void>("op
 export const uninstallGame = (id: number) => invoke<void>("uninstall_game", { id });
 /** Tira a entrada da biblioteca; a importação não a traz de volta. */
 export const removeGame = (id: number) => invoke<void>("remove_game", { id });
+/** "Não é jogo · Ignorar": tira como `removeGame`, e nenhuma importação traz de volta (nem por outra fonte). */
+export const ignoreGame = (id: number) => invoke<void>("ignore_game", { id });
+export const ignoredGames = () => invoke<IgnoredGame[]>("ignored_games");
+/** "Voltar a mostrar": a próxima importação traz o jogo de volta. */
+export const unignoreGame = (source: string, sourceId: string) =>
+  invoke<void>("unignore_game", { source, sourceId });
 export const createDesktopShortcut = (id: number) => invoke<void>("create_desktop_shortcut", { id });
 export const fetchMetadataPreview = (
   id: number,

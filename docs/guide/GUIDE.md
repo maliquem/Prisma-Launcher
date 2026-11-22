@@ -107,11 +107,28 @@ In a conversation with a friend, the **More options** button (the three dots, to
 
 ### The bottom bar and the metadata queue
 
-In the bottom bar, the **Metadata 312/2,299** counter shows how many games already had their metadata fetched. Click it to open the queue: **Previous** (the last 5, with the result of each: **Fetched**, **No data**, **Needs confirming** or **Error**), **Now** (the game being fetched) and **Next** (the following 5, with a count of how many are still waiting). Each game shows its name and a small cover. With the queue idle, the list says **Nothing in the queue.** If the queue fails to load, the panel says so and offers **Try again**. Esc or a click outside closes the panel.
+In the bottom bar, the **Metadata 312/2,299** counter shows how many games already had their metadata fetched. Click it to open the queue: **Previous** (the last 5, with the result of each: **Fetched**, **No data**, **Needs confirming** or **Error**), **Now** (the game being fetched) and **Next** (the following 5, with a count of how many are still waiting). Each game shows its name and a small cover. With the queue idle, the list says **Nothing in the queue.** If the queue fails to load, the panel says so and offers **Try again**. Esc or a click outside closes the panel. When games are waiting for your answer, the panel shows a **Review N games** button at the top, which opens [Manual review](#manual-review).
 
 At the right end of the bottom bar there are two icon buttons (hidden in full screen). The **bug** one (**Report a bug**) opens a form: pick **Where the problem was**, say **what happened** (required), the **steps to repeat it** (optional) and, if you have a photo, tick the box as a reminder to paste it on the page. **Open on GitHub** opens the new-issue page in your browser, already written, with the version, PC details and the end of the launcher log, without your user name, PC name or file paths. Nothing is sent until you confirm there, and the GitHub page is public. If the text is too big for the address, it is cut and the whole report goes to the clipboard so you can paste it on the page (Ctrl+V). The **cup** one (**Support on Ko-fi**) opens the author's Ko-fi page.
 
 The launcher always opens in the middle of the screen.
+
+### Manual review
+
+When the search isn't sure which game it is, it doesn't guess: the game goes to **Manual review**. It holds the games that **need confirming**, the ones left with **no metadata**, and the ones added while **Download metadata when games are added** is off (Settings › Integrations › Metadata). The **Manual review** filter (in **Filters** and **More filters**) shows only them.
+
+- A result with the same name and the same platform as the game (100%) is accepted right away, even with similar ones just below it. Two identical results at 100% still ask for your answer.
+- For emulator games, IGDB searches first and says which game it is; SteamGridDB looks for the art by the name IGDB found, not by the file name, and breaks ties by year. If SteamGridDB has no game with that name, the game goes to Manual review.
+
+**Review N games**, in the queue panel, opens the review: one game at a time, with the count (**3 of 10**), the name it has in your library, and the question **Is this game X (year · platform · source)?**, with the guess's cover.
+
+- **Yes** (**Enter**) confirms. The game goes back to the queue and downloads text and art by your source preferences.
+- **No, pick another** (**N**) shows the other results and a search by another name. Clicking a result confirms that one.
+- **Skip** leaves the game in Manual review for later.
+- **Not a game · Ignore** takes the item out of the library and puts it in [Ignored](#03-library). The notice that shows up has **Undo**.
+- Each answer is saved right away: closing halfway (**Esc**) keeps what you already answered. At the end, a summary says how many were confirmed, skipped and ignored.
+
+Manual review is only in the window, not in full screen.
 
 ### Grid and Detail
 
@@ -135,6 +152,7 @@ Right-click a game (a Grid card, a Detail row, the highlight strip or the top of
 - **Add to favorites**, **Hide this game**, **Add to collection** (with **New collection…**) and **Backloggd status**, with the account linked.
 - **Edit…** (**F3**), **Metadata** (download missing, download everything again, choose another game) and **Change art**.
 - **Uninstall…** opens the uninstall in the store (Steam, GOG) or the recomp's uninstaller. **Remove from library…** takes the game off the list without deleting anything from disk, and it doesn't come back when stores refresh. Both ask for confirmation.
+- **Not a game · Ignore…**, for tools, installers and programs that came in as games: asks for confirmation, takes the item out of the library and puts it in **Ignored** (Settings › Library). It doesn't come back when stores refresh, and the same exe or ROM doesn't come in from another source (the recomps or ROMs folder, for example). The notice has **Undo**. A game you add by hand with **Add game** always comes in.
 
 An item that doesn't apply to the game doesn't show; a blocked item is dimmed and says why. In the Grid, **Ctrl+click** marks several games and **Shift+click** marks a range; right-clicking a marked game opens the group menu (favorite, hide, collection, status, download metadata, remove). **Esc** unmarks.
 
@@ -160,13 +178,13 @@ The **Recomps** source joins the import on its own, with nothing to set up. It b
 - **Advanced search** looks for the name, developer, or genre. It has:
   - **Show**: All, Installed, or Favorites.
   - **Order**: Last played, Most played, Added, or A to Z.
-  - **More filters**: play time, year, played in the last few days, already played, installed only, needs confirmation, and show hidden.
+  - **More filters**: play time, year, played in the last few days, already played, installed only, manual review, and show hidden.
   - **Save as list** saves the current search as a list. Use **Save list** to update a list you already created.
   - **Freeze into collection** creates a collection with the games that show up now. After that, the collection does not change by itself.
 
 ### Filters
 
-**Filters** opens a menu with these groups: **Source**, **State** (Installed, Favorites, and Hidden), **Tags** (with the mode **Any** or **All**), **Collections**, **Platform**, **Genre**, and **Needs confirmation**. **Clear all** removes all the filters at once.
+**Filters** opens a menu with these groups: **Source**, **State** (Installed, Favorites, and Hidden), **Tags** (with the mode **Any** or **All**), **Collections**, **Platform**, **Genre**, and **Manual review** (the games waiting for your answer, see [Manual review](#manual-review)). **Clear all** removes all the filters at once.
 
 The order is at the top of the library, next to **Order:**. The options are name, last played, most hours, and added, in both directions.
 
@@ -542,6 +560,11 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 
 - **Extra captures folder**: choose or clear the extra folder. See [Captures](#captures).
 
+**Ignored**
+
+- The list of what you marked as **Not a game**, with the store and path of each item. **Show again** takes the item off the list, and it comes back on the next library refresh (a game added by hand comes back right away).
+- The Steam import can't tell whether an item is a tool, a dedicated server or a game: it only reads the install files. So Steam tools may show up; ignore them once and they don't come back.
+
 ### 04 Emulators
 
 - **Manage emulators**: opens the emulators screen, with the emulators, the platforms, and the ROM folders. See [Emulators and ROMs](#emulators-and-roms).
@@ -566,6 +589,8 @@ Here you sign in to Epic Games and GOG so Prisma lists the games you bought and 
 - A bought game you install shows as installed in the library at the next refresh, without repeating.
 
 #### Metadata
+
+- **Download metadata when games are added**: on by default. When off, new games (from any source) skip the queue and go straight to [Manual review](#manual-review). The buttons below and each game's **Download metadata** still work.
 
 Two buttons to redo the search:
 
@@ -686,7 +711,8 @@ Do not delete `library.db` while the launcher is open. If you need to copy the d
 
 ### Game with no cover, no text, or wrong data
 
-- If the page shows **no metadata** or **needs confirmation**, click **CHOOSE METADATA** and pick the right game.
+- If the page shows **no metadata** or **needs confirmation**, click **CHOOSE METADATA** and pick the right game. For many games at once, use **Review N games** in the queue panel (see [Manual review](#manual-review)).
+
 - If nothing shows up, check your connection and the API keys in Settings > Integrations. Then, in **Edit**, use **DOWNLOAD METADATA**.
 - To go back to what came from the store, use **REVERT TO ORIGINAL**.
 

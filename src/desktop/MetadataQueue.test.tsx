@@ -13,8 +13,17 @@ vi.mock("../data/api", () => ({
   }),
 }));
 vi.mock("../data/assets", () => ({ assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined) }));
+const reviewMetadata = vi.hoisted(() => vi.fn());
 vi.mock("./LibraryContext", () => ({
-  useLibrary: () => ({ games: [{ id: 2, name: "Halo", coverThumb: "C:/capas/2.jpg" }] }),
+  useLibrary: () => ({
+    games: [
+      { id: 2, name: "Halo", coverThumb: "C:/capas/2.jpg", metadataState: "done", hidden: false },
+      { id: 7, name: "setup", coverThumb: null, metadataState: "needs_confirm", hidden: false },
+      { id: 8, name: "rom", coverThumb: null, metadataState: "none", hidden: false },
+      { id: 9, name: "oculto", coverThumb: null, metadataState: "none", hidden: true },
+    ],
+    reviewMetadata,
+  }),
 }));
 
 import * as api from "../data/api";
@@ -69,6 +78,15 @@ describe("contador de metadados", () => {
     expect(now.querySelector("img")).toHaveAttribute("src", expect.stringContaining("2.jpg"));
     expect(within(panel).getByText("Portal")).toBeInTheDocument();
     expect(within(panel).getByText("e mais 3 esperando")).toBeInTheDocument();
+  });
+
+  it("Revisar N jogos fecha o painel e abre a Análise manual com os jogos à espera, sem os ocultos", async () => {
+    snapshot = { recent: [], current: null, upcoming: [], pending: 0 };
+    renderCounter();
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar 2 jogos" }));
+    expect(reviewMetadata).toHaveBeenCalledWith([expect.objectContaining({ id: 7 }), expect.objectContaining({ id: 8 })]);
+    await waitFor(() => expect(screen.queryByTestId("metadata-queue")).toBeNull());
   });
 
   it("fila vazia diz que não há nada", async () => {

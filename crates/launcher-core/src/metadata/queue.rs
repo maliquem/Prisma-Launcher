@@ -12,12 +12,13 @@ use serde::Serialize;
 
 use super::{
     ArtKind, Candidate, Decision, Fetched, Http, MetadataProvider, MetadataStore, ProviderError,
-    SourceOrders, decide,
+    SourceOrders, decide, decide_cross,
 };
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
 use crate::library::{Db, DbError, Game, Games, MetadataState};
 use crate::media::{ArtAttempts, MediaCache, MediaStore, ScreenshotStore};
+use crate::sources::SourceId;
 
 const MAX_ATTEMPTS: u32 = 3;
 /// `Retry-After` maior que isto não é esperado: o erro volta e o jogo fica para depois.
@@ -53,6 +54,41 @@ pub enum QueueError {
 /// A escolha feita à mão em `choose` (`provedor:id`), em `game_overrides`: a fila a reaplica
 /// quando o jogo volta a ser buscado (ex.: depois de "Apagar todos os metadados").
 pub const PICK_KEY: &str = "metadata.pick";
+
+/// O jogo que o IGDB achou para um jogo de emulador (`ano|nome`, ano vazio se não há), em
+/// `game_overrides`: o SteamGridDB busca por esse nome, não pelo do arquivo.
+pub const MATCH_KEY: &str = "metadata.match";
+
+const IGDB: &str = "igdb";
+const STEAMGRIDDB: &str = "steamgriddb";
+
+/// Nome e ano do jogo que o IGDB achou (o cruzamento com o SteamGridDB usa os dois).
+#[derive(Clone, Debug, PartialEq)]
+struct Identity {
+    name: String,
+    year: Option<i32>,
+}
+
+impl Identity {
+    fn of(c: &Candidate) -> Identity {
+        Identity { name: c.name.clone(), year: c.year }
+    }
+
+    fn parse(v: &str) -> Option<Identity> {
+        let (year, name) = v.split_once('|')?;
+        (!name.trim().is_empty()).then(|| Identity { name: name.to_string(), year: year.parse().ok() })
+    }
+
+    fn encode(&self) -> String {
+        format!("{}|{}", self.year.map(|y| y.to_string()).unwrap_or_default(), self.name)
+    }
+}
+
+/// A escolha à mão (`provedor`, `id`) de um jogo de emulador; nos outros a fila a reaplica sozinha.
+fn cross_pick(game: &Game, overrides: &std::collections::HashMap<String, String>) -> Option<(String, String)> {
+    let pick = overrides.get(PICK_KEY)?.split_once(':')?;
+    (game.source == SourceId::Emulator).then(|| (pick.0.to_string(), pick.1.to_string()))
+}
 
 /// Quantos jogos já feitos e quantos próximos o retrato da fila mostra.
 const SNAPSHOT_SIDE: usize = 5;
@@ -353,27 +389,55 @@ impl MetadataQueue {
     /// jeito que passa sozinho (rede, HTTP 5xx, limite de uso), mesmo que alguma arte tenha
     /// entrado; senão `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
     /// algum pediu confirmação; senão `Pending` se faltou chave; senão `None`.
+    ///
+    /// Jogo de emulador (cruzamento): o IGDB roda primeiro e diz qual é o jogo; o SteamGridDB busca
+    /// pelo nome que o IGDB achou. IGDB em dúvida ou SteamGridDB sem esse jogo, sem escolha à mão,
+    /// deixam o jogo `NeedsConfirm` (a Análise manual), mesmo com algo gravado.
     async fn process_game(&self, game: &Game) -> Result<bool, DbError> {
         let epoch = self.epoch.load(Ordering::SeqCst);
-        if let Some(done) = self.reapply_pick(game, epoch).await? {
-            return Ok(done);
+        let cross = game.source == SourceId::Emulator;
+        if !cross {
+            if let Some(done) = self.reapply_pick(game, epoch).await? {
+                return Ok(done);
+            }
         }
         let searched = crate::platform::search_game(game);
         let game = &*searched;
         let orders = SourceOrders::load(&self.db)?;
+        let overrides = Games::overrides(&self.db, game.id)?;
+        let pick = cross_pick(game, &overrides);
+        // Identidade escolhida à mão vale; sem ela, a busca do IGDB desta volta decide.
+        let mut identity = pick
+            .as_ref()
+            .filter(|p| p.0 == IGDB)
+            .and_then(|_| Identity::parse(overrides.get(MATCH_KEY)?));
+        let mut providers: Vec<&Arc<dyn MetadataProvider>> = self.providers.iter().collect();
+        if cross {
+            providers.sort_by_key(|p| p.name() != IGDB);
+        }
         let mut applied = false;
         let mut text_saved = false;
         let mut needs_confirm = false;
+        let mut unsure = false;
         let mut retry_later = false;
         // Falha passageira que não é chave ausente: sem chave, ficar `Pending` seria para sempre.
         let mut offline = false;
-        for provider in &self.providers {
+        for provider in providers {
             // Fonte desligada (Plano 16): nem é consultada.
             if orders.skips(provider.name()) {
                 continue;
             }
-            let cands = match with_retry(|| provider.find(game)).await {
-                Ok(c) => c,
+            let picked = pick.as_ref().is_some_and(|p| p.0 == provider.name());
+            let crossing = cross && !picked && provider.name() == STEAMGRIDDB;
+            // IGDB em dúvida: a arte espera a resposta da pessoa, não busca pelo nome do arquivo.
+            if crossing && unsure {
+                continue;
+            }
+            let decision = match self
+                .decision(game, provider.as_ref(), pick.as_ref(), identity.as_ref().filter(|_| crossing))
+                .await
+            {
+                Ok(d) => d,
                 Err(e) => {
                     retry_later |= is_transient(&e);
                     offline |= is_transient(&e) && !matches!(e, ProviderError::NoCredentials);
@@ -387,7 +451,18 @@ impl MetadataQueue {
                     continue;
                 }
             };
-            match decide(cands) {
+            if cross && provider.name() == IGDB && !picked {
+                identity = match &decision {
+                    Decision::Apply(c) => Some(Identity::of(c)),
+                    _ => None,
+                };
+                Games::set_override(&self.db, game.id, MATCH_KEY, identity.as_ref().map(Identity::encode).as_deref())?;
+                unsure |= matches!(decision, Decision::Confirm(_));
+            }
+            if crossing && identity.is_some() && !matches!(decision, Decision::Apply(_)) {
+                unsure = true;
+            }
+            match decision {
                 Decision::Apply(c) => match self.apply(game.id, provider.as_ref(), &c, Some(&orders)).await {
                     Ok((saved, text)) => {
                         applied |= saved;
@@ -422,7 +497,9 @@ impl MetadataQueue {
             }
             return Ok(applied);
         }
-        let state = if applied {
+        let state = if unsure && pick.is_none() {
+            MetadataState::NeedsConfirm
+        } else if applied {
             MetadataState::Done
         } else if needs_confirm {
             MetadataState::NeedsConfirm
@@ -444,6 +521,34 @@ impl MetadataQueue {
             _ => {}
         }
         Ok(applied)
+    }
+
+    /// O que fazer com `provider` neste jogo: a escolha à mão (`pick`) é aplicada sem buscar; com
+    /// `identity` (cruzamento), busca pelo nome do IGDB e aceita só o mesmo nome; senão, busca pelo
+    /// nome do jogo e decide pela confiança.
+    async fn decision(
+        &self,
+        game: &Game,
+        provider: &dyn MetadataProvider,
+        pick: Option<&(String, String)>,
+        identity: Option<&Identity>,
+    ) -> Result<Decision, ProviderError> {
+        if let Some((_, id)) = pick.filter(|p| p.0 == provider.name()) {
+            return Ok(Decision::Apply(Candidate {
+                provider: provider.name(),
+                provider_id: id.clone(),
+                name: game.name.clone(),
+                year: None,
+                cover_url: None,
+                confidence: 1.0,
+            }));
+        }
+        if let Some(i) = identity {
+            let renamed = Game { name: i.name.clone(), ..game.clone() };
+            let cands = with_retry(|| provider.find(&renamed)).await?;
+            return Ok(decide_cross(cands, &i.name, i.year));
+        }
+        Ok(decide(with_retry(|| provider.find(game)).await?))
     }
 
     /// A escolha feita à mão (`PICK_KEY`) vale mais que a busca: reaplica o mesmo candidato.
@@ -666,8 +771,14 @@ impl MetadataQueue {
     async fn art_of(&self, game: &Game, provider: &dyn MetadataProvider) -> Option<Fetched> {
         let searched = crate::platform::search_game(game);
         let game = &*searched;
-        let cands = match with_retry(|| provider.find(game)).await {
-            Ok(c) => c,
+        let overrides = Games::overrides(&self.db, game.id).ok()?;
+        let pick = cross_pick(game, &overrides);
+        // Jogo de emulador: o SteamGridDB busca pelo nome que o IGDB achou, se já achou.
+        let identity = (game.source == SourceId::Emulator && provider.name() == STEAMGRIDDB)
+            .then(|| Identity::parse(overrides.get(MATCH_KEY)?))
+            .flatten();
+        let decision = match self.decision(game, provider, pick.as_ref(), identity.as_ref()).await {
+            Ok(d) => d,
             Err(e) => {
                 if !matches!(e, ProviderError::NoCredentials) {
                     tracing::warn!("arte: {} falhou no jogo {}: {e}", provider.name(), game.id);
@@ -676,7 +787,7 @@ impl MetadataQueue {
             }
         };
         // Sem candidato claro, o provedor não tem o que oferecer: conta como tentado.
-        let Decision::Apply(cand) = decide(cands) else {
+        let Decision::Apply(cand) = decision else {
             return Some(Fetched::default());
         };
         match with_retry(|| provider.fetch(&cand)).await {
@@ -689,9 +800,13 @@ impl MetadataQueue {
     }
 
     /// Todos os candidatos de todos os provedores, do mais para o menos confiável.
-    pub async fn candidates(&self, game_id: i64) -> Result<Vec<Candidate>, QueueError> {
+    pub async fn candidates(&self, game_id: i64, query: Option<&str>) -> Result<Vec<Candidate>, QueueError> {
         let game = Games::get(&self.db, game_id)?.ok_or(QueueError::NotFound)?;
-        let game = crate::platform::search_game(&game).into_owned();
+        let mut game = crate::platform::search_game(&game).into_owned();
+        // "Buscar por outro nome" da Análise manual.
+        if let Some(q) = query {
+            game.name = q.to_string();
+        }
         let mut all = Vec::new();
         for provider in &self.providers {
             match with_retry(|| provider.find(&game)).await {
@@ -767,8 +882,36 @@ impl MetadataQueue {
         });
         self.apply(game_id, p.as_ref(), &cand, None).await?;
         Games::set_override(&self.db, game_id, PICK_KEY, Some(&format!("{provider}:{provider_id}")))?;
+        if game.source == SourceId::Emulator && provider == IGDB {
+            Games::set_override(&self.db, game_id, MATCH_KEY, Some(&Identity::of(&cand).encode()))?;
+        }
         Games::set_metadata_state(&self.db, game_id, MetadataState::Done)?;
         (self.sink)(CoreEvent::MetadataUpdated { game_id });
+        Ok(())
+    }
+
+    /// A resposta da Análise manual: guarda o candidato como escolha à mão (no jogo de emulador, o
+    /// do IGDB vira a identidade que o SteamGridDB usa) e devolve o jogo à fila, que baixa texto e
+    /// arte pelas preferências. Quem chama roda a fila.
+    pub fn confirm(
+        &self,
+        game_id: i64,
+        provider: &str,
+        provider_id: &str,
+        name: &str,
+        year: Option<i32>,
+    ) -> Result<(), QueueError> {
+        let game = Games::get(&self.db, game_id)?.ok_or(QueueError::NotFound)?;
+        if !self.providers.iter().any(|p| p.name() == provider) {
+            return Err(QueueError::Provider(ProviderError::Parse("unknown provider".into())));
+        }
+        Games::set_override(&self.db, game_id, PICK_KEY, Some(&format!("{provider}:{provider_id}")))?;
+        if game.source == SourceId::Emulator && provider == IGDB {
+            let identity = Identity { name: name.to_string(), year };
+            Games::set_override(&self.db, game_id, MATCH_KEY, Some(&identity.encode()))?;
+        }
+        Games::set_metadata_state(&self.db, game_id, MetadataState::Pending)?;
+        (self.sink)(CoreEvent::LibraryChanged);
         Ok(())
     }
 }
@@ -876,7 +1019,6 @@ mod tests {
     }
 
     fn env(providers: Vec<Arc<Fake>>) -> Env {
-        let db = Arc::new(Db::open_in_memory().unwrap());
         let g = ImportedGame {
             source: SourceId::Steam,
             source_id: "1".into(),
@@ -886,16 +1028,18 @@ mod tests {
                 uri: "steam://run/1".into(),
             },
         };
-        Games::reconcile(&db, &FakeClock::new(1), SourceId::Steam, &[g]).unwrap();
+        env_with(g, providers.into_iter().map(|p| p as Arc<dyn MetadataProvider>).collect())
+    }
+
+    fn env_with(g: ImportedGame, providers: Vec<Arc<dyn MetadataProvider>>) -> Env {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let source = g.source;
+        Games::reconcile(&db, &FakeClock::new(1), source, &[g]).unwrap();
         let id = Games::list(&db).unwrap()[0].id;
         let dir = tempfile::tempdir().unwrap();
         let events = Arc::new(Mutex::new(Vec::new()));
         let ev = events.clone();
         let sink: EventSink = Arc::new(move |e| ev.lock().unwrap().push(e));
-        let providers: Vec<Arc<dyn MetadataProvider>> = providers
-            .into_iter()
-            .map(|p| p as Arc<dyn MetadataProvider>)
-            .collect();
         let queue = MetadataQueue::new(
             db.clone(),
             providers,
@@ -937,8 +1081,138 @@ mod tests {
         Games::get(&e.db, e.id).unwrap().unwrap().metadata_state
     }
 
+    /// A ROM `tales_abyss_disc1` de PS2, com o IGDB falso na frente (a ordem da lista é a do
+    /// núcleo: SteamGridDB antes do IGDB) e o SteamGridDB de verdade contra `server`.
+    fn emulator_env(igdb: Arc<Fake>, server: &wiremock::MockServer) -> Env {
+        let creds = crate::sys::credentials::MemoryCredentials::default();
+        crate::sys::credentials::Credentials::set(&creds, crate::sys::credentials::KEY_STEAMGRIDDB, "k").unwrap();
+        let sgdb = crate::metadata::SteamGridDb::new(
+            Arc::new(Http::new(Duration::ZERO)),
+            Arc::new(creds),
+            server.uri(),
+        );
+        let g = ImportedGame {
+            source: SourceId::Emulator,
+            source_id: "rom1".into(),
+            name: "tales_abyss_disc1".into(),
+            install_dir: "C:/roms".into(),
+            launch: LaunchSpec::Emulator {
+                rom: "C:/roms/tales_abyss_disc1.iso".into(),
+                profile: None,
+                platform: "ps2".into(),
+                discs: vec![],
+            },
+        };
+        env_with(g, vec![Arc::new(sgdb), igdb])
+    }
+
+    fn abyss(id: &str, year: i32, confidence: f32) -> Candidate {
+        Candidate { name: "Tales of the Abyss".into(), year: Some(year), ..cand("igdb", id, confidence) }
+    }
+
+    /// O SteamGridDB responde a busca por `name` com `found` (`[id, nome, ano]`) e tem uma capa
+    /// para cada id.
+    async fn sgdb_search(server: &wiremock::MockServer, name: &str, found: &[(i64, &str, i32)]) {
+        use wiremock::matchers::{method, path};
+        let games: Vec<_> = found
+            .iter()
+            .map(|(id, n, y)| serde_json::json!({"id": id, "name": n, "release_date": (y - 1970) as i64 * 31_557_600 + 86_400 * 200}))
+            .collect();
+        wiremock::Mock::given(method("GET"))
+            .and(path(format!("/search/autocomplete/{}", name.replace(' ', "%20"))))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": games})))
+            .mount(server)
+            .await;
+        for (id, ..) in found {
+            let image = serde_json::json!({"data": [{"url": format!("{}/capa{id}.jpg", server.uri())}]});
+            wiremock::Mock::given(method("GET"))
+                .and(path(format!("/grids/game/{id}")))
+                .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(image))
+                .mount(server)
+                .await;
+            wiremock::Mock::given(method("GET"))
+                .and(path(format!("/capa{id}.jpg")))
+                .respond_with(wiremock::ResponseTemplate::new(200).set_body_bytes(b"capa".to_vec()))
+                .mount(server)
+                .await;
+        }
+    }
+
+    /// A capa que entrou e de qual provedor (o arquivo diz o id do SteamGridDB).
+    fn cover(e: &Env) -> Option<(String, String)> {
+        e.db.with(|c| {
+            use rusqlite::OptionalExtension;
+            c.query_row("SELECT provider, path FROM media WHERE game_id = ?1 AND kind = 'cover'", [e.id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()
+        })
+        .unwrap()
+    }
+
+    /// Plano da análise manual, item 2: o nome do arquivo não acha nada no SteamGridDB, o do IGDB acha.
+    #[tokio::test]
+    async fn emulator_game_finds_steamgriddb_by_the_igdb_name() {
+        let server = wiremock::MockServer::start().await;
+        sgdb_search(&server, "Tales of the Abyss", &[(7, "Tales of the Abyss", 2005)]).await;
+        let igdb = Fake::new("igdb", vec![Ok(vec![abyss("ps2", 2005, 1.0), abyss("3ds", 2011, 0.9)])], vec![Ok(text("oi"))]);
+        let e = emulator_env(igdb, &server);
+        assert_eq!(e.queue.process_pending().await, 1);
+        assert_eq!(state(&e), MetadataState::Done);
+        assert_eq!(Games::overrides(&e.db, e.id).unwrap()[MATCH_KEY], "2005|Tales of the Abyss");
+        assert_eq!(cover(&e).unwrap().0, "steamgriddb");
+    }
+
+    #[tokio::test]
+    async fn two_steamgriddb_games_with_the_igdb_name_are_told_apart_by_year() {
+        let server = wiremock::MockServer::start().await;
+        sgdb_search(&server, "Tales of the Abyss", &[(8, "Tales of the Abyss", 2011), (7, "Tales of the Abyss", 2005)]).await;
+        let igdb = Fake::new("igdb", vec![Ok(vec![abyss("ps2", 2005, 1.0)])], vec![Ok(text("oi"))]);
+        let e = emulator_env(igdb, &server);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Done);
+        let hits: Vec<String> = server.received_requests().await.unwrap().iter().map(|r| r.url.path().to_string()).collect();
+        assert!(hits.contains(&"/grids/game/7".to_string()) && !hits.contains(&"/grids/game/8".to_string()), "{hits:?}");
+    }
+
+    /// Sem o jogo no SteamGridDB, ele vai para a análise; o "Sim" da pessoa (`confirm`) fecha a dúvida.
+    #[tokio::test]
+    async fn emulator_game_without_steamgriddb_match_goes_to_review_until_confirmed() {
+        let server = wiremock::MockServer::start().await;
+        sgdb_search(&server, "Tales of the Abyss", &[(9, "Tales of Vesperia", 2008)]).await;
+        let igdb = Fake::new(
+            "igdb",
+            vec![Ok(vec![abyss("ps2", 2005, 1.0)])],
+            vec![Ok(text("oi")), Ok(text("oi"))],
+        );
+        let e = emulator_env(igdb.clone(), &server);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::NeedsConfirm);
+        assert!(!MetadataStore::text(&e.db, e.id).unwrap().is_empty(), "o texto do IGDB fica");
+
+        e.queue.confirm(e.id, "igdb", "ps2", "Tales of the Abyss", Some(2005)).unwrap();
+        assert_eq!(state(&e), MetadataState::Pending);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Done);
+        assert_eq!(*igdb.find_calls.lock().unwrap(), 1, "a escolha não busca de novo no IGDB");
+        assert_eq!(*igdb.fetched_ids.lock().unwrap(), ["ps2", "ps2"]);
+    }
+
+    /// IGDB em dúvida: o SteamGridDB nem busca pelo nome do arquivo, e o jogo vai para a análise.
+    #[tokio::test]
+    async fn emulator_game_with_igdb_in_doubt_waits_for_the_answer() {
+        let server = wiremock::MockServer::start().await;
+        let igdb = Fake::new("igdb", vec![Ok(vec![abyss("a", 2005, 1.0), abyss("b", 2006, 1.0)])], vec![]);
+        let e = emulator_env(igdb, &server);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::NeedsConfirm);
+        assert!(server.received_requests().await.unwrap().is_empty());
+        assert!(!Games::overrides(&e.db, e.id).unwrap().contains_key(MATCH_KEY));
+    }
+
     #[tokio::test]
     async fn preview_asks_for_a_candidate_when_unsure_and_writes_nothing() {
+
         let unsure = vec![cand("fake", "1", 0.80), cand("fake", "2", 0.78)];
         let p = Fake::new("fake", vec![Ok(unsure)], vec![Ok(text("oi"))]);
         let e = env(vec![p.clone()]);
@@ -1374,7 +1648,7 @@ mod tests {
         let e = env(vec![a, b]);
         let ids: Vec<String> = e
             .queue
-            .candidates(e.id)
+            .candidates(e.id, None)
             .await
             .unwrap()
             .into_iter()
@@ -1382,7 +1656,7 @@ mod tests {
             .collect();
         assert_eq!(ids, vec!["2", "1", "3"]);
         assert!(matches!(
-            e.queue.candidates(9999).await,
+            e.queue.candidates(9999, None).await,
             Err(QueueError::NotFound)
         ));
     }

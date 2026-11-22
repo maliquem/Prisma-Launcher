@@ -8,7 +8,7 @@ import GeneratedCover from "../../ui/GeneratedCover";
 import Skeleton from "../../ui/Skeleton";
 import DialogFrame from "./DialogFrame";
 
-function Cover({ c }: { c: Candidate }) {
+export function Cover({ c }: { c: Candidate }) {
   const [broken, setBroken] = useState(false);
   return (
     <div className="cand-cover">
@@ -21,8 +21,54 @@ function Cover({ c }: { c: Candidate }) {
   );
 }
 
+/** Os candidatos com capa, ano, provedor e confiança, cada um com "Escolher". */
+export function CandidateList({
+  list,
+  busy,
+  chosen,
+  onPick,
+}: {
+  list: Candidate[];
+  busy: boolean;
+  /** `provedor:id` do que está sendo gravado. */
+  chosen: string | null;
+  onPick: (c: Candidate) => void;
+}) {
+  const t = useT();
+  return (
+    <ul className="cand-list">
+      {list.map((c) => {
+        const key = `${c.provider}:${c.providerId}`;
+        return (
+          <li key={key} className="cand-row" data-testid="candidate">
+            <Cover c={c} />
+            <div className="cand-info">
+              <span className="cand-name">{c.name}</span>
+              <span className="cand-meta mono">
+                {c.year !== null && <span>{c.year}</span>}
+                <span>{t(`provider.${c.provider}`)}</span>
+                <span data-testid="candidate-confidence">{Math.round(c.confidence * 100)}%</span>
+              </span>
+            </div>
+            <Button
+              className="edit-btn edit-primary"
+              aria-label={`${t("candidates.choose")} ${c.name}`}
+              disabled={busy}
+              aria-busy={chosen === key}
+              onClick={() => onPick(c)}
+            >
+              {t("candidates.choose")}
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
- * Escolha de metadados: os candidatos do núcleo para um jogo que "precisa confirmar". Com `onPick`
+ * Escolha de metadados:
+ os candidatos do núcleo para um jogo que "precisa confirmar". Com `onPick`
  * (o "Baixar metadados" do Editar jogo) só devolve o escolhido, sem gravar; `providers` filtra a lista.
  */
 export default function CandidatesDialog({
@@ -80,33 +126,7 @@ export default function CandidatesDialog({
         </p>
       )}
       {list.length > 0 && <p className="dialog-note">{t("candidates.intro")}</p>}
-      <ul className="cand-list">
-        {list.map((c) => {
-          const key = `${c.provider}:${c.providerId}`;
-          return (
-            <li key={key} className="cand-row" data-testid="candidate">
-              <Cover c={c} />
-              <div className="cand-info">
-                <span className="cand-name">{c.name}</span>
-                <span className="cand-meta mono">
-                  {c.year !== null && <span>{c.year}</span>}
-                  <span>{t(`provider.${c.provider}`)}</span>
-                  <span data-testid="candidate-confidence">{Math.round(c.confidence * 100)}%</span>
-                </span>
-              </div>
-              <Button
-                className="edit-btn edit-primary"
-                aria-label={`${t("candidates.choose")} ${c.name}`}
-                disabled={choose.isPending}
-                aria-busy={chosen === key}
-                onClick={() => pick(c)}
-              >
-                {t("candidates.choose")}
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
+      <CandidateList list={list} busy={choose.isPending} chosen={chosen} onPick={pick} />
       {error && (
         <p className="dialog-error" role="alert" data-testid="candidates-error">
           {error}

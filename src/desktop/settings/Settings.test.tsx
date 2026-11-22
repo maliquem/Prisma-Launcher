@@ -13,6 +13,7 @@ let autostart = { enabled: false, minimized: false };
 let stores: StoreStatus[] = [];
 
 vi.mock("../../data/api", () => ({
+  ignoredGames: vi.fn(async () => []),
   hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
   hltbGame: vi.fn(async () => null),
   hltbSetEnabled: vi.fn(async () => {}),

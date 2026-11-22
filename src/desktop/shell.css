@@ -339,6 +339,10 @@ body,
 .queue-empty {
   padding: 8px 4px;
 }
+.queue-review {
+  flex: none;
+  align-self: flex-start;
+}
 
 /* ---- Corpo e filtros ---- */
 

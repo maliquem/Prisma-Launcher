@@ -10,8 +10,10 @@ import {
   useHltbGame,
   usePcgw,
   useRaMatch,
+  useIgnoreGame,
   useRemoveFromCollection,
   useRemoveGame,
+  useUnignoreGame,
   useSaveGameEdit,
   useSetFavorite,
   useSetHidden,
@@ -24,6 +26,7 @@ import { useLaunch } from "../desktop/grid/useLaunch";
 import type { MenuEntry, MenuItem } from "./ContextMenu";
 import {
   ArrowRightIcon,
+  BanIcon,
   CopyIcon,
   DiskIcon,
   EyeOffIcon,
@@ -73,6 +76,8 @@ export function useMenuActions(host: Pick<MenuHost, "confirm" | "nameCollection"
   const favorite = useSetFavorite();
   const hidden = useSetHidden();
   const removeGame = useRemoveGame();
+  const ignoreGame = useIgnoreGame();
+  const unignore = useUnignoreGame();
   const bk = useBackloggdStatus().data;
 
   const collections = (games: GameSummary[]): MenuEntry[] => [
@@ -119,10 +124,35 @@ export function useMenuActions(host: Pick<MenuHost, "confirm" | "nameCollection"
     toast.show(one ? t("menu.removed", { name: games[0].name }) : t("menu.removedMany", { n: done }));
   }
 
+  /** "Não é jogo · Ignorar": confirma, tira e oferece Desfazer (que traz o jogo de volta). */
+  async function ignore(g: GameSummary) {
+    const ok = await host.confirm({
+      title: t("menu.ignoreTitle", { name: g.name }),
+      message: t("menu.ignoreMsg"),
+      confirmLabel: t("menu.ignoreConfirm"),
+    });
+    if (!ok) return;
+    host.onRemoving([g.id]);
+    try {
+      await ignoreGame.mutateAsync(g.id);
+    } catch (e) {
+      return fail(e);
+    }
+    const exe = g.launch.kind === "exe" ? g.launch.path : undefined;
+    toast.show(t("menu.ignored", { name: g.name }), {
+      action: {
+        label: t("common.undo"),
+        onClick: () =>
+          void unignore.mutateAsync({ source: g.source, sourceId: g.sourceId, exe, name: g.name }).catch(fail),
+      },
+    });
+  }
+
   return {
     t,
     toast,
     fail,
+    ignore,
     favorite,
     hidden,
     backloggd: !!bk?.enabled && bk.signedIn,
@@ -292,6 +322,7 @@ export function useGameEntries(g: GameSummary, host: MenuHost): MenuEntry[] | nu
       danger: true,
       sub: uninstall.map((rowId) => ({ label: storeName(rowId), onSelect: () => void uninstallRow(rowId)() })),
     },
+    { label: t("menu.ignore"), icon: <BanIcon />, danger: true, onSelect: () => void s.ignore(g) },
     { label: t("menu.remove"), icon: <TrashIcon />, danger: true, onSelect: () => void s.removeAll([g]) },
   ];
 }

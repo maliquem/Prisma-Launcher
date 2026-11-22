@@ -250,7 +250,15 @@ export const EyeOffIcon = () => (
     <path d="M2 2l12 12M7.1 4.1A6.6 6.6 0 0 1 8 4c3.3 0 6 4 6 4a10.7 10.7 0 0 1-1.7 2.1M4.4 4.4C2.9 5.4 2 8 2 8s2.7 4 6 4a5.7 5.7 0 0 0 2.9-.8M6.6 6.6a2 2 0 0 0 2.8 2.8" />
   </Svg>
 );
+/** "Não é jogo · Ignorar": círculo cortado. */
+export const BanIcon = () => (
+  <Svg>
+    <circle cx="8" cy="8" r="5.7" />
+    <path d="M4 4l8 8" />
+  </Svg>
+);
 export const ListIcon = () => (
+
   <Svg>
     <path d="M2.7 4h10.6M2.7 8h10.6M2.7 12h6.6" />
   </Svg>

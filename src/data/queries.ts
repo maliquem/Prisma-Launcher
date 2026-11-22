@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import * as api from "./api";
-import type { ArtKind, GameEditPatch, MetadataSource, SourceId, TermField } from "./types";
+import type { ArtKind, Candidate, GameEditPatch, MetadataSource, SourceId, TermField } from "./types";
 import { keys } from "./keys";
 
 // ---- Consultas ----
@@ -143,6 +143,15 @@ export const useCandidates = (id: number | null, enabled = true) =>
     queryKey: keys.candidates(id ?? -1),
     queryFn: () => api.metadataCandidates(id as number),
     enabled: enabled && id !== null,
+    staleTime: Infinity,
+  });
+
+/** "Buscar por outro nome" da Análise manual: os candidatos para `query`; vazio não busca. */
+export const useCandidateSearch = (id: number, query: string) =>
+  useQuery({
+    queryKey: keys.candidateSearch(id, query),
+    queryFn: () => api.metadataCandidates(id, query),
+    enabled: query.trim() !== "",
     staleTime: Infinity,
   });
 
@@ -285,6 +294,52 @@ export function useRemoveGame() {
     onSuccess: () => {
       games(qc);
       void qc.invalidateQueries({ queryKey: keys.collections });
+    },
+  });
+}
+
+/** "Não é jogo · Ignorar". */
+export function useIgnoreGame() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.ignoreGame(id),
+    onSuccess: () => {
+      games(qc);
+      void qc.invalidateQueries({ queryKey: keys.collections });
+      void qc.invalidateQueries({ queryKey: keys.ignored });
+    },
+  });
+}
+
+export const useIgnoredGames = () => useQuery({ queryKey: keys.ignored, queryFn: api.ignoredGames });
+
+/**
+ * "Voltar a mostrar" (e o Desfazer do Ignorar): tira da lista e atualiza a biblioteca para o jogo voltar.
+ * Jogo manual não volta pela importação: com `exe`, é adicionado de novo.
+ */
+export function useUnignoreGame() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { source: string; sourceId: string; exe?: string; name?: string }) => {
+      await api.unignoreGame(v.source, v.sourceId);
+      if (v.source === "manual" && v.exe) await api.addManualGame(v.exe, v.name ?? null);
+      else await api.refreshLibrary();
+    },
+    onSuccess: () => {
+      games(qc);
+      void qc.invalidateQueries({ queryKey: keys.ignored });
+    },
+  });
+}
+
+/** O "Sim" (ou a escolha) da Análise manual. */
+export function useConfirmCandidate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; candidate: Candidate }) => api.metadataConfirm(v.id, v.candidate),
+    onSuccess: (_d, v) => {
+      gameAndList(qc, v.id);
+      void qc.invalidateQueries({ queryKey: keys.metadataQueue });
     },
   });
 }

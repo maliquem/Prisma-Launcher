@@ -209,6 +209,15 @@ export interface Candidate {
   confidence: number;
 }
 
+/** Um item de "Ignorados" (Configurações › Biblioteca): o que a pessoa disse que não é jogo. */
+export interface IgnoredGame {
+  source: string;
+  sourceId: string;
+  /** O exe, a ROM ou a pasta, normalizado; barra o mesmo caminho vindo de outra fonte. */
+  path: string | null;
+  name: string;
+}
+
 export interface Collection {
   id: number;
   name: string;

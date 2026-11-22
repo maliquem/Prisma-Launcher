@@ -189,6 +189,59 @@
   color: var(--secondary);
 }
 
+/* ---- Análise manual ---- */
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.review-progress,
+.review-game {
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-game b {
+  font-weight: 500;
+  color: var(--text);
+}
+.review-guess {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.review-guess .cand-cover {
+  width: 72px;
+  height: 96px;
+}
+.review-question {
+  margin: 0;
+  font-size: 16px;
+}
+/* O Ignorar fica longe do Sim: à esquerda, sozinho. */
+.review-actions .review-ignore {
+  margin-right: auto;
+}
+.review-search {
+  display: flex;
+  gap: 10px;
+}
+.review-search input {
+  flex: 1;
+  min-width: 0;
+}
+.review-list {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
 /* ---- Jogo manual ---- */
 
 .add-found {

@@ -348,6 +348,19 @@ fn removed_ids(c: &Connection, source: SourceId) -> rusqlite::Result<HashSet<Str
         .collect())
 }
 
+/// "Baixar metadados ao adicionar jogos" (Configurações › Metadados). Desligado (`"false"`), o jogo novo entra
+/// com `metadata_state = none`: a fila não o toca e ele aparece na Análise manual.
+pub const AUTO_METADATA_KEY: &str = "metadata.auto";
+
+/// O estado de metadados de um jogo que acabou de entrar.
+fn new_state(c: &Connection) -> rusqlite::Result<&'static str> {
+    let off = c
+        .query_row("SELECT value FROM settings WHERE key = ?1", [AUTO_METADATA_KEY], |r| r.get::<_, String>(0))
+        .optional()?
+        .is_some_and(|v| v == "false");
+    Ok(if off { MetadataState::None } else { MetadataState::Pending }.as_str())
+}
+
 impl Games {
     /// Importa o resultado de uma fonte numa única transação. Nunca apaga linhas nem toca
     /// `game_overrides`. Jogos existentes recebem os dados importados e voltam a
@@ -365,6 +378,9 @@ impl Games {
             let mut report = ReconcileReport::default();
             let mut seen: HashSet<&str> = HashSet::with_capacity(found.len());
             let removed = removed_ids(&tx, source)?;
+            // Jogo adicionado à mão passa: a pessoa escolheu aquele exe.
+            let ignored = if source == SourceId::Manual { Vec::new() } else { super::ignored::load(&tx)? };
+            let state = new_state(&tx)?;
             if source == SourceId::Emulator {
                 merge_discs(&tx, found)?;
             }
@@ -389,19 +405,22 @@ impl Games {
                         params![source.as_str(), g.source_id],
                         |r| r.get::<_, bool>(0),
                     )?;
+                let path = super::ignored::path_of(&g.launch, &g.install_dir);
+                let blocked = || ignored.iter().any(|i| i.blocks(source.as_str(), &g.source_id, path.as_deref()));
                 if changed > 0 {
                     report.updated += 1;
-                } else if !exists {
+                } else if !exists && !blocked() {
                     tx.execute(
-                        "INSERT INTO games (source, source_id, name, install_dir, launch, added_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        "INSERT INTO games (source, source_id, name, install_dir, launch, added_at, metadata_state)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                         params![
                             source.as_str(),
                             g.source_id,
                             g.name,
                             install_dir,
                             launch,
-                            now
+                            now,
+                            state
                         ],
                     )?;
                     report.added.push(tx.last_insert_rowid());
@@ -448,14 +467,19 @@ impl Games {
             let tx = c.unchecked_transaction()?;
             let mut added = Vec::new();
             let removed = removed_ids(&tx, source)?;
-            for g in owned.iter().filter(|g| !removed.contains(&g.source_id)) {
+            let ignored = super::ignored::load(&tx)?;
+            let state = new_state(&tx)?;
+            let keep = |g: &&OwnedGame| {
+                !removed.contains(&g.source_id) && !ignored.iter().any(|i| i.blocks(source.as_str(), &g.source_id, None))
+            };
+            for g in owned.iter().filter(keep) {
                 let Some(uri) = install_uri(source, &g.source_id) else { continue };
                 let launch = serde_json::to_string(&LaunchSpec::Uri { uri })
                     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
                 let n = tx.execute(
-                    "INSERT OR IGNORE INTO games (source, source_id, name, install_dir, launch, installed, added_at)
-                     VALUES (?1, ?2, ?3, '', ?4, 0, ?5)",
-                    params![source.as_str(), g.source_id, g.name, launch, now],
+                    "INSERT OR IGNORE INTO games (source, source_id, name, install_dir, launch, installed, added_at, metadata_state)
+                     VALUES (?1, ?2, ?3, '', ?4, 0, ?5, ?6)",
+                    params![source.as_str(), g.source_id, g.name, launch, now, state],
                 )?;
                 if n > 0 {
                     added.push(tx.last_insert_rowid());
