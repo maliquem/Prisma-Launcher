@@ -1,4 +1,4 @@
-# Metadados: análise manual em lista e match cruzado IGDB → SteamGridDB
+# Metadados: análise manual em lista, match cruzado IGDB → SteamGridDB e lista de ignorados
 
 **Objetivo:** parar de exigir uma escolha jogo a jogo. O launcher aceita sozinho o que tem certeza, cruza o IGDB com o
 SteamGridDB nos jogos de emulador e junta as dúvidas numa lista de "Análise manual". A pessoa responde a lista de uma
@@ -77,6 +77,33 @@ banner, logo, fundo) vem do SteamGridDB, conforme a preferência que já existe.
   2. A pessoa não vê a tabela por jogo.
 - **Fim da lista:** um resumo ("8 confirmados, 2 pulados") e a fila trabalhando em segundo plano.
 - **Telas:** só na janela. A TV continua sem essa revisão.
+
+### 5. "Não é jogo · Ignorar" (lista de ignorados)
+- **Pedido (2026-11-22):** a importação da Steam trouxe programas que não são jogos nem emuladores, como o Special K,
+  que apareceu na biblioteca pelo exe dele. A pessoa quer marcar "não é jogo" e nunca mais ver o programa, em
+  nenhum scan.
+- **Onde fica a ação:**
+  - um quarto botão na revisão do item 4: **"Não é jogo · Ignorar"**;
+  - um item no menu de botão direito do jogo, na janela, e na gaveta da TV (o menu aprovado em 2026-11-21 ganha
+    essa linha perto de "Remover");
+  - na janela, a ação pede confirmação com Desfazer, como manda o guia de design.
+- **O que já existe:** o `Entries::remove` (`library/entries.rs`) já guarda os jogos de loja em `library.removed`,
+  por fonte e id, para a importação não trazê-los de volta. O jogo manual e o de ROM não entram nessa lista.
+- **O que muda:** criar a lista `library.ignored`. Cada item tem:
+  - a fonte e o id;
+  - o caminho do exe ou da ROM, normalizado;
+  - o nome, para mostrar.
+  Todo scan e toda importação (Steam, Epic, GOG, Xbox, ROMs, pastas de jogos avulsos e recomps) conferem essa lista
+  antes de criar a entrada. O caminho bate com o mesmo exe vindo de outra fonte. Ignorar também remove a entrada,
+  pelo mesmo caminho do `remove`.
+- **Para desfazer:** em Configurações › Biblioteca, uma lista "Ignorados" com o botão "Voltar a mostrar". O item sai
+  da lista e o próximo scan traz o programa de volta.
+- **Steam:** conferir se a importação já sabe o tipo do app (jogo, ferramenta ou aplicativo, no `appinfo`). Se der,
+  ferramentas e aplicativos deixam de entrar por padrão. Senão, fica só a lista de ignorados.
+- **Testes:**
+  - ignorar um jogo da Steam e importar de novo: ele não volta;
+  - ignorar um exe e o mesmo exe chegar por outra fonte: não entra;
+  - "Voltar a mostrar" faz o próximo scan trazer o programa de volta.
 
 ## Regras do projeto
 - **Telas:** o diálogo novo e a chave seguem `docs/design/GUIA_DESIGN.md` e passam pelo checklist da seção 3. O
