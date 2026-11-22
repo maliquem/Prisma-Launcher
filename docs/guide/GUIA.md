@@ -166,7 +166,9 @@ Na aba **Programa**, você escolhe um executável com **ESCOLHER EXECUTÁVEL** o
 
 Na aba **ROMs**, escolha a pasta com **ESCOLHER PASTA**, a **Plataforma**, o **Emulador** e **Quando varrer de novo**. A prévia lista as ROMs que vão entrar, com nome, arquivo e plataforma. O botão **ADICIONAR 12 ROMS** (com o número de ROMs) cadastra a pasta e importa as ROMs. A pasta fica cadastrada, e ROMs novas entram sozinhas no momento escolhido.
 
-Um jogo com mais de um disco, como `Jogo (Disc 1).chd` e `Jogo (Disc 2).chd` (também `Disk`, `CD`, `Disco` e `Disc 1 of 2`), aparece como um jogo só, e a prévia o conta uma vez. Se a pasta tiver uma lista `.m3u` dele, o launcher usa essa lista. Se não tiver, ele cria uma na pasta de dados dele, nunca na das suas ROMs, e abre o jogo por ela quando o emulador aceita `.m3u` (RetroArch, DuckStation e outros). Senão, abre o disco 1. Jogos que já estavam na biblioteca com uma entrada por disco são juntados na entrada do disco 1, com tempo de jogo, sessões, conquistas e edições.
+Um jogo com mais de um disco, como `Jogo (Disc 1).chd` e `Jogo (Disc 2).chd` (também `Disk`, `CD`, `Disco` e `Disc 1 of 2`), aparece como um jogo só, e a prévia o conta uma vez. Se a pasta tiver uma lista `.m3u` dele, o launcher usa essa lista. Se não tiver, ele cria uma na pasta de dados dele, nunca na das suas ROMs, e abre o jogo por ela quando o emulador aceita `.m3u` (RetroArch, DuckStation e outros). Senão, abre o disco escolhido. Jogos que já estavam na biblioteca com uma entrada por disco são juntados na entrada do disco 1, com tempo de jogo, sessões, conquistas e edições.
+
+Ao jogar um jogo de vários discos, o Prisma pergunta **Começar em qual disco?**, com o **Disco 1** já selecionado: Enter (ou A no controle) começa por ele, e Esc (ou B) desiste. Vale para o botão **JOGAR**, o menu do jogo, **Continuar jogando** e a tela cheia. A lista `.m3u` começa no disco escolhido e segue com os outros, então o emulador ainda troca de disco durante o jogo. Num emulador que não aceita `.m3u`, o Prisma abre direto o arquivo do disco escolhido. O atalho da área de trabalho não pergunta e abre o disco 1.
 
 ### Recomps
 
@@ -288,6 +290,7 @@ Nada se perde ao juntar ou separar: cada loja guarda o próprio tempo, sessões,
 
 - **Comando de abertura**: **URI** ou **Executável**. No executável, informe o **Caminho do .exe** completo, que termina em `.exe`. **Argumentos** e uma **Pasta de trabalho** são opcionais. A tela avisa quando o caminho está incompleto ou não termina em `.exe`.
 - **Jogos de ROM** mostram a ROM e a plataforma no lugar do comando de abertura da loja.
+- **Discos**: num jogo de vários discos, a lista **Disco 1**, **Disco 2**… com o caminho de cada um. **ADICIONAR DISCO** escolhe outro arquivo, as setas mudam a ordem e o **✕** tira um disco (o último fica). A ordem é a da troca de disco no emulador, e o primeiro da lista é o que abre por padrão. Jogos de um disco só não mostram essa lista.
 
 Ações são os jeitos de abrir o jogo além do principal. Elas aparecem no menu do botão **JOGAR** quando há mais de uma.
 

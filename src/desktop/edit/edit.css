@@ -292,6 +292,15 @@
 }
 .store-pick .btn {
   justify-content: flex-start;
+  max-width: 100%;
+}
+/* O arquivo do disco, ao lado do "Disco N": apagado e cortado se não couber. */
+.store-pick-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+  font-weight: 400;
 }
 
 /* ---- Relatório de bug ---- */

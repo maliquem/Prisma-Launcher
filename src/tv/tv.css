@@ -916,6 +916,14 @@
 .tv-pick-hint {
   margin: 24px 0 0;
 }
+/* O arquivo do disco, ao lado do "Disco N" (texto de corpo da TV: 20px). */
+.tv-pick-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 20px var(--font-sans);
+}
 .tv-menu hr {
   border: 0;
   border-top: 1px solid var(--line);

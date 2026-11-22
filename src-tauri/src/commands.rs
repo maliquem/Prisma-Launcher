@@ -258,6 +258,7 @@ pub async fn launch_game(
     state: State<'_, AppState>,
     id: i64,
     action: Option<launcher_core::edit::ActionRef>,
+    disc: Option<usize>,
 ) -> CmdResult<()> {
     // Duplo clique: o mesmo jogo não roda o script nem o exe duas vezes.
     if state.core.running_games().iter().any(|g| g.0 == id) || !LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).insert(id) {
@@ -265,7 +266,7 @@ pub async fn launch_game(
     }
     // Os scripts "antes de iniciar" podem levar até 60 s: fora da thread principal.
     let core = state.core.clone();
-    let done = tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action)).await;
+    let done = tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action, disc)).await;
     LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
     done.map_err(join_error)??;
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
@@ -553,7 +554,7 @@ pub fn play_link(app: &AppHandle, url: &str) {
     let Some(id) = launcher_core::game_menu::parse_play_link(url) else { return };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = launch_game(app.clone(), app.state::<AppState>(), id, None).await {
+        if let Err(e) = launch_game(app.clone(), app.state::<AppState>(), id, None, None).await {
             tracing::warn!(id, "atalho não abriu o jogo: {e:?}");
         }
     });

@@ -66,8 +66,9 @@ export const requeueMissingMetadata = () => invoke<number>("requeue_missing_meta
 export const requeueGamesMetadata = (ids: number[]) => invoke<number>("requeue_games_metadata", { ids });
 export const getLibraryActivity = () =>
   invoke<LibraryActivity>("library_activity");
-export const launchGame = (id: number, action: ActionRef | null = null) =>
-  invoke<void>("launch_game", { id, action });
+/** `disc`: num jogo de vários discos, o índice do disco em que começar (sem ele, o disco 1). */
+export const launchGame = (id: number, action: ActionRef | null = null, disc: number | null = null) =>
+  invoke<void>("launch_game", { id, action, disc });
 export const setFavorite = (id: number, on: boolean) =>
   invoke<void>("set_favorite", { id, on });
 export const setHidden = (id: number, on: boolean) =>
@@ -247,6 +248,12 @@ export async function pickImage(): Promise<string | null> {
     directory: false,
     filters: [{ name: "Imagem", extensions: ["png", "jpg", "jpeg", "webp", "ico", "bmp"] }],
   });
+  return typeof r === "string" ? r : null;
+}
+
+/** Diálogo de arquivo: escolhe um arquivo qualquer (um disco do jogo). `null` se a usuária cancelar. */
+export async function pickFile(): Promise<string | null> {
+  const r = await open({ multiple: false, directory: false });
   return typeof r === "string" ? r : null;
 }
 

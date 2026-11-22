@@ -3,16 +3,39 @@ import { AnimatePresence } from "motion/react";
 import { useT } from "../../data/i18n";
 import Button from "../../ui/Button";
 import DialogFrame from "../edit/DialogFrame";
-import { StoreChoiceProvider } from "../grid/storeChoice";
+import { fileName, StoreChoiceProvider } from "../grid/storeChoice";
 
-/** Na janela, o Jogar de um jogo em várias lojas pergunta num diálogo; Esc e Cancelar desistem. */
+/**
+ * Na janela, o Jogar de um jogo em várias lojas pergunta a loja num diálogo, e o de um jogo de vários
+ * discos pergunta o disco; Esc e Cancelar desistem.
+ */
 export default function DesktopStoreChoice({ children }: { children: ReactNode }) {
   const t = useT();
   return (
     <StoreChoiceProvider
       view={(ask, answer) => (
         <AnimatePresence>
-          {ask && (
+          {ask?.mode === "disc" && (
+            <DialogFrame title={t("discPick.title")} onClose={() => answer(null)} testId="disc-pick">
+              <p className="confirm-msg">{t("discPick.message", { name: ask.name })}</p>
+              {/* O disco 1 recebe o foco inicial do DialogFrame: Enter já começa por ele. */}
+              <div className="store-pick" role="group" aria-label={t("discPick.discs")}>
+                {ask.discs.map((d, i) => (
+                  <Button key={i} variant="outline" title={d} onClick={() => answer(i)}>
+                    {t("discPick.disc", { n: i + 1 })}
+                    {" "}
+                    <span className="store-pick-file">{fileName(d)}</span>
+                  </Button>
+                ))}
+              </div>
+              <div className="edit-actions">
+                <Button variant="ghost" className="edit-btn" onClick={() => answer(null)}>
+                  {t("common.cancel")}
+                </Button>
+              </div>
+            </DialogFrame>
+          )}
+          {ask && ask.mode !== "disc" && (
             <DialogFrame
               title={t(ask.mode === "launch" ? "storePick.playTitle" : "storePick.installTitle")}
               onClose={() => answer(null)}

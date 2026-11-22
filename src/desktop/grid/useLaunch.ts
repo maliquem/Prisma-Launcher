@@ -4,7 +4,7 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
-import { storePlan, storesOf, useStoreChoice, type Entry } from "./storeChoice";
+import { discsOf, storePlan, storesOf, useStoreChoice, type Entry } from "./storeChoice";
 
 // Lançamentos em voo, por entrada (o id da linha principal, mesmo abrindo outra loja). Compartilhado por todos os pontos de lançamento (página, faixa
 // "continuar jogando", Ctrl+Enter na Grade): um segundo pedido do mesmo jogo antes da resposta
@@ -37,6 +37,7 @@ export function resetLaunches(): void {
  * Abre a entrada na loja certa (perguntando qual, se for o caso) ou instala; se falhar, mostra o
  * erro num aviso. A promessa termina com a resposta (nunca rejeita). Um lançamento por entrada de
  * cada vez: repetir antes da resposta não abre de novo. Com `action`, roda a ação da própria entrada.
+ * Jogo de vários discos: pergunta em qual começar (Esc desiste).
  */
 export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> {
   const toast = useToast();
@@ -53,6 +54,13 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
         plan = { kind: plan.mode, id: s.id };
       }
       const { kind, id } = plan;
+      // Os discos são os da própria entrada: outra loja escolhida não é este jogo de emulador.
+      const discs = kind === "launch" && id === game.id ? discsOf(game) : [];
+      let disc: number | null = null;
+      if (discs.length) {
+        disc = await choose({ name: game.name, mode: "disc", discs });
+        if (disc === null || inFlight.has(game.id)) return;
+      }
       const source = storesOf(game).find((s) => s.id === id)?.source ?? game.source;
       // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
       const p = (
@@ -60,9 +68,11 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
           ? api.installGame(id).then(() => {
               toast.show(t("page.installing", { store: t(`source.${source}`) }));
             })
-          : action === undefined
-            ? api.launchGame(id)
-            : api.launchGame(id, action)
+          : disc !== null
+            ? api.launchGame(id, action ?? null, disc)
+            : action === undefined
+              ? api.launchGame(id)
+              : api.launchGame(id, action)
       )
         .catch((e: unknown) => {
           toast.show(errorText(e), { tone: "error" });

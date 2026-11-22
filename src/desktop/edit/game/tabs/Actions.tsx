@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { pickExe } from "../../../../data/api";
+import { pickExe, pickFile } from "../../../../data/api";
 import { useT } from "../../../../data/i18n";
 import type { Action, Companion, LaunchSpec, Tracking } from "../../../../data/types";
 import Button from "../../../../ui/Button";
@@ -82,21 +82,58 @@ function IntegrationLaunch({ draft }: { draft: EditDraft }) {
   );
 }
 
-/** Jogo de ROM: a integração é a ROM e a plataforma; o emulador se escolhe nas ações ou no padrão. */
-function RomLaunch({ draft }: { draft: EditDraft }) {
+/**
+ * Jogo de ROM: a integração é a ROM e a plataforma; o emulador se escolhe nas ações ou no padrão. Jogo de vários
+ * discos: a lista deles, na ordem da troca de disco no emulador (o primeiro é a ROM; o `.m3u` sai dela ao jogar).
+ */
+function RomLaunch({ draft, onError }: { draft: EditDraft; onError(e: unknown): void }) {
   const t = useT();
   const launch = draft.draft.launch;
+  const discs = launch?.kind === "emulator" ? (launch.discs ?? []) : [];
+  const rows = useRows(discs, (v) => launch?.kind === "emulator" && draft.set("launch", { ...launch, rom: v[0] ?? launch.rom, discs: v }));
   if (launch?.kind !== "emulator") return null;
+  const add = () => pickFile().then((p) => p && rows.add(p), onError);
   return (
-    <Field label={t("gameEdit.actions.integration")} draft={draft} path="launch" wide>
-      <p className="dialog-note mono">
-        {launch.platform} · {launch.rom}
-      </p>
-    </Field>
+    <>
+      <Field label={t("gameEdit.actions.integration")} draft={draft} path="launch" wide>
+        <p className="dialog-note mono">
+          {launch.platform} · {launch.rom}
+        </p>
+      </Field>
+      {discs.length > 0 && (
+        <>
+          <h3 className="ge-sub mono">{t("gameEdit.discs.title")}</h3>
+          <p className="dialog-note">{t("gameEdit.discs.hint")}</p>
+          <ul className="ge-list" aria-label={t("gameEdit.discs.title")}>
+            <AnimatePresence initial={false}>
+              {discs.map((d, i) => {
+                const label = t("gameEdit.discs.item", { n: i + 1 });
+                return (
+                  <motion.li key={rows.keys[i]} className="ge-card" {...ROW_MOTION}>
+                    <div className="ge-card-row">
+                      <span className="ge-disc-n mono">{label}</span>
+                      <span className="ge-disc-path mono" title={d}>
+                        {d}
+                      </span>
+                      {/* O último disco não sai: um jogo de ROM sempre tem um arquivo. */}
+                      <MoveButtons i={i} n={discs.length} label={label} move={rows.move} remove={discs.length > 1 ? rows.remove : undefined} why={t("gameEdit.discs.last")} />
+                    </div>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+          <Button variant="outline" className="edit-btn" onClick={add}>
+            {t("gameEdit.discs.add")}
+          </Button>
+        </>
+      )}
+    </>
   );
 }
 
-function MoveButtons({ i, n, label, move, remove }: { i: number; n: number; label: string; move(i: number, j: number): void; remove(i: number): void }) {
+/** Sem `remove`, o ✕ fica desligado e `why` diz o motivo. */
+function MoveButtons({ i, n, label, move, remove, why }: { i: number; n: number; label: string; move(i: number, j: number): void; remove?(i: number): void; why?: string }) {
   const t = useT();
   return (
     <span className="edit-inline">
@@ -106,7 +143,7 @@ function MoveButtons({ i, n, label, move, remove }: { i: number; n: number; labe
       <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.list.down", { item: label })} disabled={i === n - 1} onClick={() => move(i, i + 1)}>
         ↓
       </Button>
-      <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.list.remove", { item: label })} onClick={() => remove(i)}>
+      <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.list.remove", { item: label })} disabled={!remove} title={remove ? undefined : why} onClick={() => remove?.(i)}>
         ✕
       </Button>
     </span>
@@ -134,7 +171,7 @@ export default function Actions({ draft, onError }: { draft: EditDraft; onError(
         </label>
         <HelpPopover />
       </div>
-      {d.includeIntegration && (d.launch?.kind === "emulator" ? <RomLaunch draft={draft} /> : <IntegrationLaunch draft={draft} />)}
+      {d.includeIntegration && (d.launch?.kind === "emulator" ? <RomLaunch draft={draft} onError={onError} /> : <IntegrationLaunch draft={draft} />)}
 
       <h3 className="ge-sub mono">{t("gameEdit.actions.list")}</h3>
       <ul className="ge-list">

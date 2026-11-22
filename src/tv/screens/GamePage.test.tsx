@@ -207,4 +207,22 @@ describe("GamePage", () => {
     await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(9));
     await waitFor(() => expect(screen.queryByTestId("tv-store-pick")).toBeNull());
   });
+
+  test("vários discos: A pergunta o disco na gaveta com o disco 1 focado, e A de novo começa por ele", async () => {
+    detail = {
+      ...detail,
+      source: "emulator",
+      launch: { kind: "emulator", rom: "X:/xg/XG (Disc 1).cue", profile: null, platform: "PS1", discs: ["X:/xg/XG (Disc 1).cue", "X:\\xg\\XG (Disc 2).cue"] },
+    };
+    mount();
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("confirm"));
+    const pick = await screen.findByTestId("tv-disc-pick");
+    expect([...pick.querySelectorAll("[data-f]")].map((b) => b.textContent)).toEqual(["Disco 1 XG (Disc 1).cue", "Disco 2 XG (Disc 2).cue"]);
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/^Disco 1/));
+    expect(api.launchGame).not.toHaveBeenCalled();
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(7, null, 0));
+    await waitFor(() => expect(screen.queryByTestId("tv-disc-pick")).toBeNull());
+  });
 });

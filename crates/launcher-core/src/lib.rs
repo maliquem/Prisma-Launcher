@@ -2286,7 +2286,8 @@ impl Core {
 
     /// Abre o jogo pela ação pedida (sem ela, a padrão de `play_actions`) e passa a
     /// acompanhar o processo do jeito que a ação manda. Grava a ação em `actions.last`.
-    pub fn launch_game(&self, id: i64, action: Option<edit::ActionRef>) -> Result<(), CoreError> {
+    /// `disc`: num jogo de vários discos, o índice do disco em que começar (sem ele, o disco 1).
+    pub fn launch_game(&self, id: i64, action: Option<edit::ActionRef>, disc: Option<usize>) -> Result<(), CoreError> {
         use edit::ActionRef;
         let game = self.game(id)?;
         let action = match action {
@@ -2315,7 +2316,7 @@ impl Core {
         let (spec, track) = match spec {
             sources::LaunchSpec::Emulator { rom, profile, platform, discs } => {
                 let extra = chosen.as_ref().map(|a| a.args.clone()).unwrap_or_default();
-                let (spec, emu_track) = self.emulator_command(&rom, &discs, profile, &platform, &extra)?;
+                let (spec, emu_track) = self.emulator_command(&rom, &discs, disc.unwrap_or(0), profile, &platform, &extra)?;
                 (spec.clone(), emulator_track(chosen.as_ref(), &spec, emu_track))
             }
             other => (other, track),
@@ -2598,6 +2599,7 @@ impl Core {
         &self,
         rom: &Path,
         discs: &[PathBuf],
+        disc: usize,
         profile: Option<i64>,
         platform: &str,
         extra: &str,
@@ -2607,7 +2609,7 @@ impl Core {
         let emus: Vec<_> = emus.into_iter().filter(|e| !e.exe.trim().is_empty()).collect();
         let (emu, p) = emulators::pick(&emus, profile, default, platform)
             .ok_or_else(|| CoreError::NoEmulator { platform: platform.to_string() })?;
-        let rom = emulators::playlist(p, rom, discs, &self.m3u_dir);
+        let rom = emulators::playlist(p, rom, discs, &self.m3u_dir, disc);
         let spec = emulators::command(emu, p, &rom, extra);
         let track = match &spec {
             sources::LaunchSpec::Exe { path, .. } => {
