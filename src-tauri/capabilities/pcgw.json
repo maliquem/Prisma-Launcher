@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pcgw",
+  "description": "Janela escondida do PCGamingWiki: o site só pode devolver a resposta de uma consulta",
+  "windows": ["pcgw"],
+  "remote": { "urls": ["https://www.pcgamingwiki.com/*"] },
+  "permissions": ["pcgw:allow-reply"]
+}

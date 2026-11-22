@@ -3,6 +3,8 @@ mod commands;
 mod error;
 mod hltb;
 mod overlay;
+#[cfg(debug_assertions)]
+mod pcgw_probe;
 mod site_login;
 mod social;
 mod state;
@@ -44,6 +46,9 @@ pub fn run() {
         .plugin(overlay::shortcut_plugin())
         .manage(overlay::OverlayState::default())
         .setup(|app| {
+            // Fase 0 do PCGamingWiki pelo WebView2: o comando que o site alcança (capabilities/pcgw.json).
+            #[cfg(debug_assertions)]
+            app.handle().plugin(pcgw_probe::plugin())?;
             let paths = state::resolve_paths(app.handle())?;
             let log_guard = launcher_core::init_logging(&paths.logs);
             let logs = paths.logs.clone();
@@ -396,6 +401,10 @@ pub fn run() {
             social::social_voice_mute,
             social::social_voice_deafen,
             social::social_audio_devices,
+            #[cfg(debug_assertions)]
+            pcgw_probe::pcgw_probe,
+            #[cfg(debug_assertions)]
+            pcgw_probe::pcgw_probe_show,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
