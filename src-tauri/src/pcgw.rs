@@ -32,8 +32,8 @@ const IDLE: Duration = Duration::from_secs(300);
 const VERIFY_LIMIT: Duration = Duration::from_secs(300);
 
 /// Estado da página: `json` quando a API está na tela (passou); `challenge` quando o Cloudflare está verificando.
-/// Com `URL` e `ID` substituídos, também dispara o `fetch` quando a API está na tela e nenhum deste `ID` existe;
-/// devolve o resultado dele quando acaba.
+/// Com `URL`, `ID` e `FINAL` substituídos, também dispara o `fetch` quando a API está na tela e nenhum deste `ID`
+/// existe; devolve o resultado dele quando acaba (com `FINAL`, o endereço final no lugar do texto).
 const SCRIPT: &str = r#"(() => {
   const r = {
     host: location.host,
@@ -51,7 +51,7 @@ const SCRIPT: &str = r#"(() => {
   } else if (r.json) {
     all[id] = { done: false };
     fetch(URL, { credentials: 'same-origin' })
-      .then(async f => { all[id] = { done: true, status: f.status, body: await f.text() }; })
+      .then(async f => { all[id] = { done: true, status: f.status, body: FINAL ? f.url : await f.text() }; })
       .catch(e => { all[id] = { done: true, status: 0, body: String(e) }; });
   }
   return r;
@@ -71,13 +71,27 @@ impl WebviewFetch {
         Self { app, last: Mutex::new(None), generation: Arc::new(AtomicU64::new(0)) }
     }
 
-    async fn run(&self, url: &str, id: u64) -> Result<Value, PcgwError> {
+    /// Uma consulta na fila: o texto da resposta (ou o endereço final, com `final_url`).
+    async fn request(&self, url: &str, final_url: bool) -> Result<String, PcgwError> {
+        let mut last = self.last.lock().await;
+        if let Some(wait) = last.and_then(|t| PACE.checked_sub(t.elapsed())) {
+            tokio::time::sleep(wait).await;
+        }
+        let id = self.generation.fetch_add(1, Ordering::Relaxed) + 1;
+        let result = self.run(url, id, final_url).await;
+        *last = Some(Instant::now());
+        self.close_when_idle(id);
+        result
+    }
+
+    async fn run(&self, url: &str, id: u64, final_url: bool) -> Result<String, PcgwError> {
         if !url.starts_with(SITE) {
             return Err(PcgwError::Failed(format!("fora do wiki: {url}")));
         }
         let win = window(&self.app).map_err(PcgwError::Failed)?;
         let script = SCRIPT
             .replace("ID", &id.to_string())
+            .replace("FINAL", if final_url { "true" } else { "false" })
             .replace("URL", &serde_json::to_string(url).unwrap_or_default());
         let start = Instant::now();
         let (mut challenge, mut reloaded) = (false, false);
@@ -97,7 +111,7 @@ impl WebviewFetch {
                     reloaded = true;
                     navigate(&win);
                 } else {
-                    return pcgw_page_reply(Some((status, reply["body"].as_str().unwrap_or(""))));
+                    return pcgw_page_reply(Some((status, reply["body"].as_str().unwrap_or("").to_string())));
                 }
             }
             tokio::time::sleep(Duration::from_millis(300)).await;
@@ -126,15 +140,14 @@ impl WebviewFetch {
 #[async_trait]
 impl PcgwFetch for WebviewFetch {
     async fn get_json(&self, url: &str) -> Result<Value, PcgwError> {
-        let mut last = self.last.lock().await;
-        if let Some(wait) = last.and_then(|t| PACE.checked_sub(t.elapsed())) {
-            tokio::time::sleep(wait).await;
-        }
-        let id = self.generation.fetch_add(1, Ordering::Relaxed) + 1;
-        let result = self.run(url, id).await;
-        *last = Some(Instant::now());
-        self.close_when_idle(id);
-        result
+        let body = self.request(url, false).await?;
+        serde_json::from_str(&body).map_err(|e| {
+            PcgwError::Failed(format!("parse: {e}: {}", body.chars().take(200).collect::<String>()))
+        })
+    }
+
+    async fn final_url(&self, url: &str) -> Result<String, PcgwError> {
+        self.request(url, true).await
     }
 }
 

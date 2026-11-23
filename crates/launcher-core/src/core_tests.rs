@@ -3127,22 +3127,28 @@ mod stores_core {
 
 async fn pcgw_server(api: &str) -> wiremock::MockServer {
     use serde_json::json;
-    use wiremock::matchers::{method, query_param};
+    use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
     let server = MockServer::start().await;
-    let cargo = |t: &'static str, row: serde_json::Value| {
-        Mock::given(method("GET"))
-            .and(query_param("action", "cargoquery"))
-            .and(query_param("tables", t))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "cargoquery": [{ "title": row }] })))
-    };
-    cargo("Infobox_game", json!({"Page": "Portal 2"})).mount(&server).await;
-    cargo("API", json!({"Direct3D versions": api})).mount(&server).await;
-    cargo("Video", json!({"HDR": "false"})).mount(&server).await;
-    cargo("Input", json!({"Controller support": "true"})).mount(&server).await;
+    // O ID da Steam leva à página pelo redirecionamento do wiki.
+    Mock::given(method("GET"))
+        .and(path("/api/appid.php"))
+        .and(query_param("appid", "620"))
+        .respond_with(ResponseTemplate::new(302).insert_header("Location", format!("{}/wiki/Portal_2", server.uri())))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/wiki/Portal_2"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html></html>"))
+        .mount(&server)
+        .await;
+    let wikitext = format!("{{{{API\n|direct3d versions = {api}\n}}}}\n{{{{Video\n|hdr = false\n}}}}");
     Mock::given(method("GET"))
         .and(query_param("action", "parse"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"parse": {"sections": []}})))
+        .and(query_param("page", "Portal 2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({"parse": {"title": "Portal 2", "wikitext": {"*": wikitext}, "sections": []}}),
+        ))
         .mount(&server)
         .await;
     server
@@ -3230,6 +3236,9 @@ impl crate::metadata::PcgwFetch for FakePcgw {
     async fn get_json(&self, _url: &str) -> Result<serde_json::Value, crate::metadata::PcgwError> {
         (self.0)()
     }
+    async fn final_url(&self, _url: &str) -> Result<String, crate::metadata::PcgwError> {
+        (self.0)().map(|_| String::new())
+    }
 }
 
 #[tokio::test]
@@ -3243,7 +3252,7 @@ async fn pcgw_verify_is_stored_and_asked_again_right_after() {
 
     // A pessoa passou pela verificação: o "forçar" logo em seguida pergunta, sem esperar 1 minuto.
     // A página respondeu 403: barrado.
-    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(Some((403, "Just a moment..."))))));
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(Some((403, "Just a moment...".into()))).map(Into::into))));
     assert!(f.core.refresh_pcgw(id, true).await);
     assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Blocked));
     assert!(!f.core.refresh_pcgw(id, true).await, "fora do Verify o minuto vale");
@@ -3252,7 +3261,7 @@ async fn pcgw_verify_is_stored_and_asked_again_right_after() {
 #[tokio::test]
 async fn pcgw_page_timeout_is_blocked() {
     let mut f = fixture();
-    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(None))));
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(None).map(Into::into))));
     let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
     assert!(f.core.refresh_pcgw(id, false).await);
     assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Blocked));

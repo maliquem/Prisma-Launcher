@@ -2540,7 +2540,7 @@ impl Core {
                 library::Pcgw::put_failure(&self.db, id, library::PcgwState::Blocked, now)
             }
             Err(e) => {
-                tracing::debug!(game = id, error = %e, "PCGamingWiki: falha");
+                tracing::warn!(game = id, error = %e, "PCGamingWiki: falha");
                 library::Pcgw::put_failure(&self.db, id, library::PcgwState::Error, now)
             }
         };

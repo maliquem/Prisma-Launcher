@@ -1,10 +1,10 @@
 //! PCGamingWiki (Plano 18): acha a página do jogo e lê os campos técnicos e a lista de seções (só títulos e
-//! âncoras, nunca o texto). O wiki é um MediaWiki com tabelas Cargo.
+//! âncoras, nunca o texto). O wiki é um MediaWiki; a consulta Cargo pede permissão que visitante não tem, então os
+//! dados vêm do texto-fonte da página (os parâmetros das predefinições `{{API}}`, `{{Video}}` e `{{Input}}`).
 //!
 //! O site fica atrás de um desafio do Cloudflare. No app as consultas passam por [`PcgwFetch`], que o `src-tauri`
 //! faz por dentro de uma janela WebView2 (o Cloudflare a trata como navegador); o 403/503 vira `Blocked` e a
 //! verificação que precisa da pessoa vira `Verify`.
-//! Os nomes dos campos Cargo vêm da documentação, não de uma resposta real; ficam todos em [`FIELDS`].
 
 use std::sync::Arc;
 
@@ -19,13 +19,6 @@ pub const DEFAULT_BASE_URL: &str = "https://www.pcgamingwiki.com";
 
 /// Máximo de itens por grupo; o resto fica no link da página inteira.
 pub const MAX_ITEMS: usize = 40;
-
-/// Tabela Cargo e os campos lidos dela. O primeiro grupo é a API gráfica.
-const FIELDS: &[(&str, &str)] = &[
-    ("API", "Direct3D_versions,OpenGL_versions,Vulkan_versions"),
-    ("Video", "Windowed,Borderless_fullscreen_windowed,Ultra_widescreen,HDR,High_frame_rate"),
-    ("Input", "Controller_support,Full_controller_support"),
-];
 
 #[derive(Debug, thiserror::Error)]
 pub enum PcgwError {
@@ -54,10 +47,13 @@ pub struct Found {
     pub data: PcgwData,
 }
 
-/// Quem faz o GET em `/w/api.php` e devolve o JSON.
+/// Quem faz os GET no wiki.
 #[async_trait]
 pub trait PcgwFetch: Send + Sync {
+    /// GET em `/w/api.php`, resposta em JSON.
     async fn get_json(&self, url: &str) -> Result<Value, PcgwError>;
+    /// Endereço final depois dos redirecionamentos (`/api/appid.php` leva à página do jogo).
+    async fn final_url(&self, url: &str) -> Result<String, PcgwError>;
 }
 
 #[async_trait]
@@ -65,15 +61,18 @@ impl PcgwFetch for Http {
     async fn get_json(&self, url: &str) -> Result<Value, PcgwError> {
         Ok(Http::get_json(self, url, &[]).await?)
     }
+    async fn final_url(&self, url: &str) -> Result<String, PcgwError> {
+        Ok(self.page(reqwest::Method::GET, url, &[], None).await?.0)
+    }
 }
 
-/// O que a página do wiki devolveu a um `fetch` (status e texto); `None` = o prazo estourou.
-pub fn page_reply(reply: Option<(u16, &str)>) -> Result<Value, PcgwError> {
+/// O que a página do wiki devolveu a um `fetch` (status e texto); `None` = o prazo estourou. Deu certo: o texto.
+pub fn page_reply(reply: Option<(u16, String)>) -> Result<String, PcgwError> {
     match reply {
         None | Some((403 | 503, _)) => Err(PcgwError::Blocked),
-        Some((0, error)) => Err(PcgwError::Failed(error.to_string())),
+        Some((0, error)) => Err(PcgwError::Failed(error)),
         Some((status, _)) if status >= 400 => Err(ProviderError::Http(status).into()),
-        Some((_, body)) => serde_json::from_str(body).map_err(|e| PcgwError::Failed(format!("parse: {e}"))),
+        Some((_, body)) => Ok(body),
     }
 }
 
@@ -114,43 +113,41 @@ impl PcgwClient {
         let Some(page) = self.find_page(game).await? else {
             return Ok(None);
         };
-        let mut data = PcgwData::default();
-        for (table, fields) in FIELDS {
-            let row = self.cargo(table, fields, &format!("_pageName=\"{}\"", escape(&page))).await?;
-            let get = |k: &str| row.as_ref().and_then(|r| r.get(k)).map(String::as_str).unwrap_or("");
-            match *table {
-                "API" => data.api = api_list(get("Direct3D_versions"), get("OpenGL_versions"), get("Vulkan_versions")),
-                "Video" => {
-                    data.windowed = Tri::parse(get("Windowed"));
-                    data.borderless = Tri::parse(get("Borderless_fullscreen_windowed"));
-                    data.ultrawide = Tri::parse(get("Ultra_widescreen"));
-                    data.hdr = Tri::parse(get("HDR"));
-                    data.fps = Tri::parse(get("High_frame_rate"));
-                }
-                _ => {
-                    data.controller = match (Tri::parse(get("Full_controller_support")), Tri::parse(get("Controller_support"))) {
-                        (Tri::True, _) => Tri::True,
-                        (_, Tri::True) => Tri::Limited,
-                        (_, other) => other,
-                    };
-                }
-            }
+        // Um pedido só: texto-fonte (os dados) e seções (melhorias e problemas).
+        let url = reqwest::Url::parse_with_params(
+            &format!("{}/w/api.php", self.base_url),
+            [("action", "parse"), ("format", "json"), ("prop", "wikitext|sections"), ("redirects", "1"), ("page", &page)],
+        )
+        .expect("base fixa");
+        let v = self.fetch.get_json(url.as_str()).await?;
+        if let Some(e) = v.get("error") {
+            return if e["code"] == "missingtitle" { Ok(None) } else { Err(PcgwError::Failed(e.to_string())) };
         }
-        data.groups = self.sections(&page).await?;
+        let mut data = data_of(v.pointer("/parse/wikitext/*").and_then(Value::as_str).unwrap_or(""));
+        let list = v.pointer("/parse/sections").and_then(Value::as_array).cloned().unwrap_or_default();
+        data.groups = groups_of(&list);
+        let page = v.pointer("/parse/title").and_then(Value::as_str).map_or(page, str::to_string);
         Ok(Some(Found { page, data }))
     }
 
-    /// Por ID (Steam, GOG) e, se não achar, pelo nome exato (sem palpite).
+    /// Por ID (Steam, GOG: o redirecionamento do próprio wiki) e, se não achar, pelo nome exato (sem palpite).
     async fn find_page(&self, game: &Game) -> Result<Option<String>, PcgwError> {
         let by_id = match game.source {
-            SourceId::Steam => Some(("Steam_AppID", &game.source_id)),
-            SourceId::Gog => Some(("GOGcom_ID", &game.source_id)),
+            SourceId::Steam => Some("appid.php?appid="),
+            SourceId::Gog => Some("gog.php?page="),
             _ => None,
         };
-        if let Some((field, id)) = by_id.filter(|(_, id)| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit())) {
-            let row = self.cargo("Infobox_game", "_pageName=Page", &format!("{field} HOLDS \"{id}\"")).await?;
-            if let Some(page) = row.and_then(|mut r| r.remove("Page")).filter(|p| !p.is_empty()) {
-                return Ok(Some(page));
+        let id = &game.source_id;
+        if let Some(path) = by_id.filter(|_| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit())) {
+            match self.fetch.final_url(&format!("{}/api/{path}{id}", self.base_url)).await {
+                Ok(at) => {
+                    if let Some(page) = self.title_of(&at) {
+                        return Ok(Some(page));
+                    }
+                }
+                Err(e @ (PcgwError::Blocked | PcgwError::Verify)) => return Err(e),
+                // ID que o wiki não conhece: tenta pelo nome.
+                Err(_) => {}
             }
         }
         let url = reqwest::Url::parse_with_params(
@@ -169,56 +166,48 @@ impl PcgwClient {
             .map(str::to_string))
     }
 
-    /// A primeira linha do resultado, com os valores como texto.
-    async fn cargo(
-        &self,
-        tables: &str,
-        fields: &str,
-        cond: &str,
-    ) -> Result<Option<std::collections::HashMap<String, String>>, PcgwError> {
-        let url = reqwest::Url::parse_with_params(
-            &format!("{}/w/api.php", self.base_url),
-            [
-                ("action", "cargoquery"),
-                ("format", "json"),
-                ("limit", "1"),
-                ("tables", tables),
-                ("fields", fields),
-                ("where", cond),
-            ],
-        )
-        .expect("base fixa");
-        let v = self.fetch.get_json(url.as_str()).await?;
-        if let Some(e) = v.get("error") {
-            return Err(PcgwError::Failed(e.to_string()));
-        }
-        Ok(v.get("cargoquery")
-            .and_then(Value::as_array)
-            .and_then(|rows| rows.first())
-            .and_then(|r| r.get("title"))
-            .and_then(Value::as_object)
-            .map(|o| {
-                o.iter()
-                    .map(|(k, v)| (k.replace(' ', "_"), v.as_str().unwrap_or("").to_string()))
-                    .collect()
-            }))
-    }
-
-    async fn sections(&self, page: &str) -> Result<Groups, PcgwError> {
-        let url = reqwest::Url::parse_with_params(
-            &format!("{}/w/api.php", self.base_url),
-            [("action", "parse"), ("format", "json"), ("prop", "sections"), ("page", page)],
-        )
-        .expect("base fixa");
-        let v = self.fetch.get_json(url.as_str()).await?;
-        let list = v.pointer("/parse/sections").and_then(Value::as_array).cloned().unwrap_or_default();
-        Ok(groups_of(&list))
+    /// O título de um endereço `…/wiki/Título` do wiki; outra página (busca, especial) não vale.
+    fn title_of(&self, at: &str) -> Option<String> {
+        let rest = at.strip_prefix(&format!("{}/wiki/", self.base_url))?;
+        let raw = rest.split(['#', '?']).next()?.replace('+', "%2B");
+        // Decodifica o %XX pelo leitor de query do `Url`.
+        let url = reqwest::Url::parse(&format!("http://x/?t={raw}")).ok()?;
+        let title = url.query_pairs().next()?.1.replace('_', " ");
+        (!title.is_empty() && !title.starts_with("Special:")).then_some(title)
     }
 }
 
-fn escape(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
+/// Os parâmetros `|nome = valor` do texto-fonte (o primeiro de cada nome), sem notas nem referências.
+fn params(wikitext: &str) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    for line in wikitext.lines() {
+        let Some((k, v)) = line.trim().strip_prefix('|').and_then(|l| l.split_once('=')) else { continue };
+        let v = v.split(['<', '{']).next().unwrap_or("").trim();
+        out.entry(k.trim().to_ascii_lowercase()).or_insert_with(|| v.to_string());
+    }
+    out
 }
+
+/// Os dados técnicos (sem os grupos) a partir de `{{API}}`, `{{Video}}` e `{{Input}}`.
+fn data_of(wikitext: &str) -> PcgwData {
+    let p = params(wikitext);
+    let get = |k: &str| p.get(k).map(String::as_str).unwrap_or("");
+    PcgwData {
+        api: api_list(get("direct3d versions"), get("opengl versions"), get("vulkan versions")),
+        windowed: Tri::parse(get("windowed")),
+        borderless: Tri::parse(get("borderless windowed")),
+        ultrawide: Tri::parse(get("ultrawidescreen")),
+        hdr: Tri::parse(get("hdr")),
+        fps: Tri::parse(get("120 fps")),
+        controller: match (Tri::parse(get("full controller")), Tri::parse(get("controller support"))) {
+            (Tri::True, _) => Tri::True,
+            (_, Tri::True) => Tri::Limited,
+            (_, other) => other,
+        },
+        ..Default::default()
+    }
+}
+
 
 /// `dx9`... da lista de versões ("9, 11"), `vulkan` e `opengl` quando o campo tem algo além de "false".
 fn api_list(d3d: &str, opengl: &str, vulkan: &str) -> Vec<String> {
@@ -368,14 +357,38 @@ mod tests {
     }
 
     #[test]
-    fn page_reply_maps_block_timeout_and_json() {
+    fn page_reply_maps_block_timeout_and_errors() {
+        let r = |s: u16, b: &str| page_reply(Some((s, b.to_string())));
         assert!(matches!(page_reply(None), Err(PcgwError::Blocked)), "prazo estourado");
-        assert!(matches!(page_reply(Some((403, "Just a moment..."))), Err(PcgwError::Blocked)));
-        assert!(matches!(page_reply(Some((503, ""))), Err(PcgwError::Blocked)));
-        assert!(matches!(page_reply(Some((500, ""))), Err(PcgwError::Failed(_))));
-        assert!(matches!(page_reply(Some((0, "TypeError"))), Err(PcgwError::Failed(_))), "erro de rede");
-        assert!(matches!(page_reply(Some((200, "<html>"))), Err(PcgwError::Failed(_))));
-        assert_eq!(page_reply(Some((200, r#"{"a":1}"#))).unwrap(), json!({"a": 1}));
+        assert!(matches!(r(403, "Just a moment..."), Err(PcgwError::Blocked)));
+        assert!(matches!(r(503, ""), Err(PcgwError::Blocked)));
+        assert!(matches!(r(500, ""), Err(PcgwError::Failed(_))));
+        assert!(matches!(r(0, "TypeError"), Err(PcgwError::Failed(_))), "erro de rede");
+        assert_eq!(r(200, "{}").unwrap(), "{}");
+    }
+
+    #[test]
+    fn data_from_wikitext() {
+        let text = "{{API\n|direct3d versions = 9, 11\n|direct3d notes = <ref>x</ref>\n|vulkan versions = \n}}\n\
+                    {{Video\n|windowed = true\n|windowed notes = {{term|x}}\n|borderless windowed = hackable\n\
+                    |ultrawidescreen   = limited<ref>y</ref>\n|hdr = false\n|120 fps = unknown\n}}\n\
+                    {{Input\n|controller support = true\n|full controller = false\n}}";
+        let d = data_of(text);
+        assert_eq!(d.api, ["dx9", "dx11"]);
+        assert_eq!(
+            (d.windowed, d.borderless, d.ultrawide, d.hdr, d.fps, d.controller),
+            (Tri::True, Tri::Hackable, Tri::Limited, Tri::False, Tri::Unknown, Tri::Limited)
+        );
+    }
+
+    #[test]
+    fn title_from_redirect() {
+        let c = PcgwClient::new(Arc::new(Http::new(std::time::Duration::ZERO)), "https://wiki.test/");
+        assert_eq!(c.title_of("https://wiki.test/wiki/Portal_2").as_deref(), Some("Portal 2"));
+        assert_eq!(c.title_of("https://wiki.test/wiki/Tom_Clancy%27s_Rainbow_Six_Siege#x").as_deref(), Some("Tom Clancy's Rainbow Six Siege"));
+        assert_eq!(c.title_of("https://wiki.test/wiki/Hitman+").as_deref(), Some("Hitman+"));
+        assert_eq!(c.title_of("https://wiki.test/wiki/Special:Search?search=1"), None);
+        assert_eq!(c.title_of("https://wiki.test/api/appid.php?appid=1"), None);
     }
 
     #[test]
