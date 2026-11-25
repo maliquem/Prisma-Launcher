@@ -61,6 +61,8 @@ vi.mock("../../data/api", () => ({
   getGame: vi.fn(async () => detail),
   getGameEdit: vi.fn(async () => editData),
   openExternal: vi.fn(async () => {}),
+  openGameFolder: vi.fn(async () => {}),
+  openPcgwPath: vi.fn(async () => {}),
   openManual: vi.fn(async () => {}),
   openRecompLauncher: vi.fn(async () => {}),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
@@ -848,6 +850,13 @@ describe("GamePage: campos da edição", () => {
     expect(screen.getByText(String.raw`%APPDATA%\Hollow\cfg.ini`)).toBeInTheDocument();
     // Caminho de uma loja (não o do Windows): o nome dela vem antes.
     expect(screen.getByText(String.raw`C:\Jogos\Hollow\saves`).querySelector("small")?.textContent).toBe("Steam");
+    // Pasta, Config e Saves abrem no Explorer; o núcleo acha a pasta (só o índice da lista vai).
+    fireEvent.click(screen.getByText(String.raw`%APPDATA%\Hollow\cfg.ini`));
+    expect(api.openPcgwPath).toHaveBeenCalledWith(1, "config", 0);
+    fireEvent.click(screen.getByText(String.raw`C:\Jogos\Hollow\saves`));
+    expect(api.openPcgwPath).toHaveBeenCalledWith(1, "saves", 0);
+    fireEvent.click(screen.getByText(String.raw`C:\Jogos\Hollow`));
+    expect(api.openGameFolder).toHaveBeenCalledWith(1, "install");
   });
 
   it("links viram chips", async () => {

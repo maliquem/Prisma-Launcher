@@ -296,6 +296,9 @@ export interface GameMenuInfo {
 }
 export const gameMenuInfo = (id: number) => invoke<GameMenuInfo>("game_menu_info", { id });
 export const openGameFolder = (id: number, kind: GameFolder) => invoke<void>("open_game_folder", { id, kind });
+/** Abre a pasta do caminho `index` da lista de config ou de saves do PCGamingWiki; o núcleo resolve as variáveis. */
+export const openPcgwPath = (id: number, kind: "config" | "saves", index: number) =>
+  invoke<void>("open_pcgw_path", { id, kind, index });
 export const uninstallGame = (id: number) => invoke<void>("uninstall_game", { id });
 /** Tira a entrada da biblioteca; a importação não a traz de volta. */
 export const removeGame = (id: number) => invoke<void>("remove_game", { id });

@@ -3190,6 +3190,31 @@ async fn pcgw_refresh_stores_emits_respects_ttl_and_fills_dx9() {
     assert!(f.core.game_pcgw(id).unwrap().data.is_some());
 }
 
+#[test]
+fn open_pcgw_path_opens_only_stored_folders_that_exist() {
+    use crate::library::{GamePath, Pcgw, PcgwData};
+    let f = fixture();
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    let tmp = tempfile::tempdir().unwrap();
+    let here = |p: &str| GamePath { system: "Windows".into(), path: p.into() };
+    let data = PcgwData {
+        config: vec![here(&tmp.path().to_string_lossy()), here(r"HKEY_CURRENT_USER\Software\X")],
+        saves: vec![here(&tmp.path().join("nope").to_string_lossy())],
+        ..PcgwData::default()
+    };
+    // Sem dado guardado não há o que abrir.
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Config, 0)), "not_found");
+    Pcgw::put_ok(&f.core.db, id, "Portal_2", &data, f.clock.now()).unwrap();
+
+    f.core.open_pcgw_path(id, PcgwPathKind::Config, 0).unwrap();
+    assert_eq!(f.shell.calls(), vec![ShellCall::Uri(tmp.path().to_string_lossy().into_owned())]);
+    // Chave do registro, pasta que não existe e índice fora da lista: nada abre.
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Config, 1)), "not_found");
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Saves, 0)), "not_found");
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Saves, 9)), "not_found");
+    assert_eq!(f.shell.calls().len(), 1);
+}
+
 #[tokio::test]
 async fn pcgw_newer_direct3d_does_not_mark_dx9() {
     let server = pcgw_server("9, 11").await;

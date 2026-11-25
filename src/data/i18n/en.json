@@ -283,6 +283,7 @@
   "pcgw.chip.hdr": "HDR",
   "pcgw.chip.fps": "Free FPS",
   "pcgw.chip.controller": "Controller",
+  "data.openFolder": "Open in Explorer: {path}",
   "pcgw.config": "Config",
   "pcgw.saves": "Saves",
   "pcgw.tri.true": "yes",

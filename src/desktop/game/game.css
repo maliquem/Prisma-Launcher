@@ -787,6 +787,21 @@
   font-size: 12px;
   color: var(--text-dim);
 }
+.data-open {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.data-open:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.data-open:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 .data-paths {
   display: grid;
   gap: 4px;

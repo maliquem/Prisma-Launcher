@@ -8,7 +8,7 @@ use launcher_core::captures::Capture;
 use launcher_core::library::{Collection, SmartList};
 use launcher_core::metadata::{ArtCandidate, ArtKind, Candidate};
 use launcher_core::prisma::{PrismaOptions, PrismaSet, PrismaSetReply, PrismaStatus};
-use launcher_core::game_menu::{GameFolder, GameMenuInfo};
+use launcher_core::game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
 use launcher_core::{CoreError, GameDetail, Page};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -515,6 +515,12 @@ pub async fn open_media_folder(state: State<'_, AppState>, id: i64) -> CmdResult
 pub async fn game_menu_info(state: State<'_, AppState>, id: i64) -> CmdResult<GameMenuInfo> {
     let core = state.core.clone();
     Ok(tauri::async_runtime::spawn_blocking(move || core.game_menu_info(id)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn open_pcgw_path(state: State<'_, AppState>, id: i64, kind: PcgwPathKind, index: usize) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.open_pcgw_path(id, kind, index)).await.map_err(join_error)??)
 }
 
 #[tauri::command]

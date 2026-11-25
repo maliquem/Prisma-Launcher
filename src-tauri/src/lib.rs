@@ -274,6 +274,7 @@ pub fn run() {
             commands::game_menu_info,
             commands::requeue_games_metadata,
             commands::open_game_folder,
+            commands::open_pcgw_path,
             commands::uninstall_game,
             commands::remove_game,
             commands::ignore_game,

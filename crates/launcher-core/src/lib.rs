@@ -42,7 +42,7 @@ use captures::scan::{self, FileEntry};
 use captures::{Capture, CaptureKind, CaptureOrigin, mp4};
 use clock::Clock;
 use events::{CoreEvent, EventSink};
-use game_menu::{GameFolder, GameMenuInfo};
+use game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
 use launch::Tracker;
 use library::{
     Collection, Db, DbError, Entries, Flag, Game, Games, MetadataState, Organize, SessionInfo, Sessions, Settings, Stage,
@@ -2088,6 +2088,27 @@ impl Core {
     pub fn open_game_folder(&self, id: i64, kind: GameFolder) -> Result<(), CoreError> {
         let rows = self.entry_rows(id)?;
         let dir = self.folder_path(&rows, kind).ok_or(CoreError::NotFound { id })?;
+        self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
+    }
+
+    /// Abre no Explorer a pasta do caminho `index` da lista `kind` do PCGamingWiki (a guardada em `game_pcgw`).
+    /// O caminho nunca vem da interface; só abre pasta que existe.
+    pub fn open_pcgw_path(&self, id: i64, kind: PcgwPathKind, index: usize) -> Result<(), CoreError> {
+        let data = library::Pcgw::get(&self.db, id)?.and_then(|r| r.data).ok_or(CoreError::NotFound { id })?;
+        let list = match kind {
+            PcgwPathKind::Config => data.config,
+            PcgwPathKind::Saves => data.saves,
+        };
+        let entry = list.get(index).ok_or(CoreError::NotFound { id })?;
+        let game = self.folder_path(&self.entry_rows(id)?, GameFolder::Install);
+        let steam = steam_root(self.registry.as_ref());
+        let active = steam.as_deref().and_then(active_account);
+        let mut accounts: Vec<u32> = steam.as_deref().map(|r| sources::steam::steam_accounts(r).iter().map(|a| a.id).collect()).unwrap_or_default();
+        // A conta ativa primeiro: com duas contas no PC, `<user-id>` abre a pasta de quem está jogando.
+        accounts.sort_by_key(|a| Some(*a) != active);
+        let env = |name: &str| std::env::var(name).ok();
+        let vars = game_menu::PathVars { env: &env, game: game.as_deref(), steam: steam.as_deref(), accounts: &accounts };
+        let dir = game_menu::pcgw_folder(&entry.path, &vars).ok_or(CoreError::NotFound { id })?;
         self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
     }
 
