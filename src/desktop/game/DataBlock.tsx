@@ -4,7 +4,7 @@ import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
 import { storeNames } from "../grid/storeChoice";
 import { SiteIcon } from "../../ui/siteIcons";
-import { linkName, siteOf } from "../../ui/siteOf";
+import { gameLinks, linkName, siteOf } from "../../ui/siteOf";
 import type { GameDetail, GameEdit, Link, MetadataState, PcgwPath, TermField } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
 import { eff } from "../edit/game/useEditDraft";
@@ -187,13 +187,14 @@ function SiteLinks({ links }: { links: Link[] }) {
 export default function DataBlock({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
   const t = useT();
   const rows = useDataRows(game, edit);
+  const links = gameLinks(game.name, edit?.links ?? []);
   return (
     <section>
       <SectionTitle n="04">{t("section.data")}</SectionTitle>
       <dl className="data-list">
-        {edit && edit.links.length > 0 && (
+        {links.length > 0 && (
           <Row label={t("data.links")} className="links-row">
-            <SiteLinks links={edit.links} />
+            <SiteLinks links={links} />
           </Row>
         )}
         {rows.map((r) => (

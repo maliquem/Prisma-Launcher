@@ -2,7 +2,7 @@ import type { Link } from "../data/types";
 
 export type SiteIconId =
   | "steam" | "playstation" | "xbox" | "nintendo" | "gog" | "epic" | "itch"
-  | "twitch" | "youtube" | "x" | "reddit" | "discord" | "wikipedia" | "fandom";
+  | "twitch" | "youtube" | "x" | "reddit" | "discord" | "wikipedia" | "fandom" | "gamefaqs";
 
 /** `initial`: site sem logotipo, a placa mostra a inicial do nome. `color` é a do site em foco; sem logotipo, a primária. */
 export interface Site {
@@ -28,6 +28,7 @@ const SITES: [SiteIconId, string, string, string[]][] = [
   ["discord", "Discord", "#7f93ff", ["discord.com", "discord.gg"]],
   ["wikipedia", "Wikipedia", "#e6eaf0", ["wikipedia.org"]],
   ["fandom", "Fandom", "#ff4f8b", ["fandom.com"]],
+  ["gamefaqs", "GameFAQs", "#6c84e8", ["gamefaqs.gamespot.com", "gamefaqs.com"]],
 ];
 
 const hostOf = (url: string) => {
@@ -62,4 +63,13 @@ export function linkName(l: Link) {
   const site = siteOf(l.url);
   const name = l.name.trim();
   return name && name.toLowerCase() !== site.host ? name : site.name;
+}
+
+/** Os links de Dados: os do jogo mais a busca no GameFAQs, calculada na hora (não é gravada). Jogo sem nome ou que já tem link do GameFAQs fica como está. */
+export function gameLinks(game: string, links: Link[]): Link[] {
+  // ™ ® © vêm no nome de algumas lojas e a busca do site não os conhece.
+  const q = game.replace(/[™®©]/g, "").trim();
+  if (!q || links.some((l) => siteOf(l.url).id === "gamefaqs")) return links;
+  // URLSearchParams codifica o espaço como "+", como na busca do próprio site.
+  return [...links, { name: "GameFAQs", url: `https://gamefaqs.gamespot.com/search?${new URLSearchParams({ game: q })}` }];
 }

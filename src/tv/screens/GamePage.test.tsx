@@ -171,7 +171,8 @@ describe("GamePage", () => {
     mount();
     const sec = await screen.findByRole("region", { name: "Dados" });
     const plates = await within(sec).findAllByRole("button");
-    expect(plates.map((b) => b.getAttribute("aria-label"))).toEqual(["Steam", "Wiki do jogo"]);
+    expect(plates.map((b) => b.getAttribute("aria-label"))).toEqual(["Steam", "Wiki do jogo", "GameFAQs"]);
+    expect(sec.querySelector("h2 small")).toHaveTextContent("3 links");
     // O nome e o domínio do link em foco ficam embaixo da fileira.
     act(() => focus.setFocus(plates[0]));
     await waitFor(() => expect(sec.querySelector(".tv-site-name")).toHaveTextContent("Steamstore.steampowered.com"));
@@ -210,11 +211,17 @@ describe("GamePage", () => {
     expect(api.openGameFolder).not.toHaveBeenCalled();
   });
 
-  test("Dados sem links: some a fileira e o resto fica para ler", async () => {
+  test("Dados sem links: fica só a placa do GameFAQs, que abre a busca no navegador do Prisma", async () => {
     mount();
     const sec = await screen.findByRole("region", { name: "Dados" });
-    expect(sec.querySelector(".tv-sites")).toBeNull();
-    expect(sec.querySelector("[data-f]")).toBeNull();
+    const plate = await within(sec).findByRole("button", { name: "GameFAQs" });
+    expect(sec.querySelectorAll("[data-f]").length).toBe(1);
+    act(() => focus.setFocus(plate));
+    act(() => void focus.act("confirm"));
+    await screen.findByRole("dialog", { name: "Navegador" });
+    await waitFor(() =>
+      expect(overlay.overlayBrowser).toHaveBeenCalledWith("https://gamefaqs.gamespot.com/search?game=Breath+of+Fire+IV", expect.any(Object), true),
+    );
     expect(sec).toHaveTextContent("Fonte");
   });
 
