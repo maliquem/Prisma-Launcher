@@ -74,6 +74,30 @@ describe("Toast", () => {
     expect(screen.queryByText("Não gravou")).toBeNull();
   });
 
+  it("o aviso fixo mostrado de novo continua fixo", () => {
+    vi.useFakeTimers();
+    function Pin() {
+      const toast = useToast();
+      return (
+        <>
+          <button onClick={() => toast.show("Recuperado", { duration: 0 })}>fixo</button>
+          <button onClick={() => toast.show("Recuperado")}>comum</button>
+        </>
+      );
+    }
+    render(
+      <ToastProvider>
+        <Pin />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByText("fixo"));
+    fireEvent.click(screen.getByText("comum"));
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(screen.getAllByText("Recuperado")).toHaveLength(1);
+  });
+
   it("a pilha tem teto: o erro mais antigo sai", () => {
     render(
       <ToastProvider>

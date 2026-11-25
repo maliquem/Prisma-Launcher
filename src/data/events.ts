@@ -156,7 +156,6 @@ export async function seedActivity(
   }
 }
 
-/** Começa a ouvir `core-event` e semeia a atividade. Devolve a função que para de ouvir. */
 /** Opções mudadas no app do Prisma não chegam por evento: relê ao voltar para o launcher. */
 export function refreshPrismaOnFocus(qc: QueryClient): () => void {
   const on = () => void qc.invalidateQueries({ queryKey: keys.prismaOptions });
@@ -164,6 +163,7 @@ export function refreshPrismaOnFocus(qc: QueryClient): () => void {
   return () => window.removeEventListener("focus", on);
 }
 
+/** Começa a ouvir `core-event` e semeia a atividade. Devolve a função que para de ouvir. */
 export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
   const stop = await listen<CoreEvent>("core-event", (ev) =>
     handleCoreEvent(qc, ev.payload),

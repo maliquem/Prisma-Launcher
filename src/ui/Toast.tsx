@@ -113,6 +113,8 @@ export function ToastProvider({ children, onError }: { children: ReactNode; onEr
         ? undefined
         : list.current.find((x) => !x.action && x.tone === tone && x.message === message);
       const id = same?.id ?? nextId.current++;
+      // O igual que está fixo (`duration: 0`, sem relógio) segue fixo.
+      if (same && !timers.current.has(id)) return () => dismiss(id);
       stop(id);
       if (!same) {
         const all = [...list.current, { id, message, tone, action: opts.action }];
