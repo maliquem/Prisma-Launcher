@@ -212,9 +212,16 @@ export interface InstallInfo {
   dataDir: string;
   mediaDir: string;
   mediaAppdata: string;
-  mediaLauncher: string;
+  /** Ausente quando não serve (instalação do NSIS: cai dentro da pasta dos dados). */
+  mediaLauncher: string | null;
   /** Mudanças que falharam na abertura (a origem ficou intacta). */
-  errors: string[];
+  errors: MoveIssue[];
+}
+/** `path`: origem dos dados ("data") ou destino das mídias ("media"); `detail`: erro do sistema. */
+export interface MoveIssue {
+  kind: "data" | "media";
+  path: string;
+  detail: string;
 }
 export interface Shortcuts {
   startMenu: boolean;

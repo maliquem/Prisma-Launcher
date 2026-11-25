@@ -17,6 +17,9 @@ type MediaKind = (typeof MEDIA)[number];
 
 const samePath = (a: string, b: string) =>
   a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
+/** Mesma unidade (`C:`): mover é renomear e não precisa de espaço livre. */
+const sameDrive = (a: string, b: string) =>
+  a[1] === ":" && a.slice(0, 2).toLowerCase() === b.slice(0, 2).toLowerCase();
 
 /**
  * Modo instalado ou portátil e a pasta das mídias. As duas mudanças movem arquivos com o banco fechado:
@@ -38,8 +41,8 @@ export default function Storage() {
         <div className="err-text" role="alert">
           <p>{t("settings.storageErrors")}</p>
           {info.data.errors.map((e) => (
-            <p key={e} className="set-path">
-              {e}
+            <p key={`${e.kind}:${e.path}`} className="set-path">
+              {t(`settings.storageError.${e.kind}`, { path: e.path })} ({e.detail})
             </p>
           ))}
         </div>
@@ -133,9 +136,10 @@ function MediaFolder({ info }: { info: api.InstallInfo }) {
   const t = useT();
   const toast = useToast();
   const [confirm, dialog] = useConfirm();
+  const launcher = info.mediaLauncher;
   const current: MediaKind = samePath(info.mediaDir, info.mediaAppdata)
     ? "appdata"
-    : samePath(info.mediaDir, info.mediaLauncher)
+    : launcher && samePath(info.mediaDir, launcher)
       ? "launcher"
       : "custom";
   // Pasta escolhida e ainda não aplicada; `null` = a atual.
@@ -143,11 +147,12 @@ function MediaFolder({ info }: { info: api.InstallInfo }) {
   const [busy, setBusy] = useState(false);
   const dir = target?.dir ?? info.mediaDir;
   const space = useQuery({ queryKey: keys.mediaSpace(dir), queryFn: () => api.mediaSpace(dir) }).data;
-  const noRoom = target !== null && space?.free != null && space.free < space.used.bytes;
+  const noRoom =
+    target !== null && !sameDrive(target.dir, info.mediaDir) && space?.free != null && space.free < space.used.bytes;
 
   const choose = async (kind: MediaKind) => {
     if (kind !== "custom") {
-      const next = kind === "appdata" ? info.mediaAppdata : info.mediaLauncher;
+      const next = kind === "appdata" ? info.mediaAppdata : (launcher ?? info.mediaAppdata);
       return setTarget(kind === current ? null : { kind, dir: next });
     }
     const picked = await api.pickFolder();
@@ -177,7 +182,10 @@ function MediaFolder({ info }: { info: api.InstallInfo }) {
       <Choice
         label={t("settings.mediaDir")}
         value={target?.kind ?? current}
-        options={MEDIA.map((v) => ({ value: v, label: t(`settings.mediaDir.${v}`) }))}
+        options={MEDIA.filter((v) => v !== "launcher" || launcher).map((v) => ({
+          value: v,
+          label: t(`settings.mediaDir.${v}`),
+        }))}
         onChange={(v) => void choose(v)}
         hint={t("settings.mediaDirHint")}
       />

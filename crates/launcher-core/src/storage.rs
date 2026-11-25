@@ -76,7 +76,22 @@ pub struct Resolved {
     pub layout: Layout,
     pub media: PathBuf,
     /// O que não deu certo nesta abertura, para a tela mostrar.
-    pub errors: Vec<String>,
+    pub errors: Vec<MoveIssue>,
+}
+
+/// Uma mudança de pasta que falhou na abertura: `kind` é "data" ou "media"; `path` é a origem dos dados
+/// ou o destino das mídias; `detail` é o erro do sistema.
+#[derive(Clone, Debug, Serialize)]
+pub struct MoveIssue {
+    pub kind: &'static str,
+    pub path: PathBuf,
+    pub detail: String,
+}
+
+impl std::fmt::Display for MoveIssue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}: {}", self.kind, self.path.display(), self.detail)
+    }
 }
 
 /// Decide os caminhos desta abertura, fazendo antes a mudança pedida na anterior. Roda antes de abrir o
@@ -94,7 +109,7 @@ pub fn resolve(exe_dir: &Path, installed: &Layout) -> Resolved {
             }
             // O pedido fica: a próxima abertura tenta de novo. Até lá, os dados seguem na origem.
             Err(e) => {
-                errors.push(format!("dados não mudaram de {}: {e}", from.local.display()));
+                errors.push(MoveIssue { kind: "data", path: from.local.clone(), detail: e.to_string() });
                 from
             }
         },
@@ -112,7 +127,7 @@ pub fn resolve(exe_dir: &Path, installed: &Layout) -> Resolved {
         if next != media {
             match move_media(&layout, &media, &next, &fs_copy) {
                 Ok(()) => media = next,
-                Err(e) => errors.push(format!("mídias não mudaram para {}: {e}", next.display())),
+                Err(e) => errors.push(MoveIssue { kind: "media", path: next, detail: e.to_string() }),
             }
         }
     }
@@ -138,18 +153,51 @@ pub fn request_data_move(from: &Layout, to: &Layout) -> io::Result<()> {
     fs::write(to.local.join(MOVE_FROM), json)
 }
 
-/// Pede a troca da pasta das mídias, feita na próxima abertura. Recusa pasta dentro da atual (ou o
-/// contrário) e pasta dentro dos dados que não seja a padrão: a troca de modo a levaria junto.
-pub fn request_media_move(layout: &Layout, current: &Path, to: &Path) -> io::Result<()> {
+/// Por que uma pasta não serve para as mídias (`Err` com o código que a tela traduz).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaDirRejected {
+    Relative,
+    /// Uma pasta dentro da outra.
+    Nested,
+    /// Dentro da pasta dos dados sem ser a padrão: a troca de modo a levaria junto.
+    InsideData,
+    /// Já tem arquivos: misturaria com os nossos e o banco passaria a apontar para eles.
+    NotEmpty,
+}
+
+impl MediaDirRejected {
+    pub fn code(self) -> &'static str {
+        match self {
+            MediaDirRejected::Relative => "media_dir_relative",
+            MediaDirRejected::Nested => "media_dir_nested",
+            MediaDirRejected::InsideData => "media_dir_inside_data",
+            MediaDirRejected::NotEmpty => "media_dir_not_empty",
+        }
+    }
+}
+
+/// Confere se `to` pode receber as mídias que estão em `current`.
+pub fn check_media_dir(layout: &Layout, current: &Path, to: &Path) -> Result<(), MediaDirRejected> {
     if !to.is_absolute() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "caminho relativo"));
+        return Err(MediaDirRejected::Relative);
     }
     if to != current && (to.starts_with(current) || current.starts_with(to)) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "uma pasta dentro da outra"));
+        return Err(MediaDirRejected::Nested);
     }
-    if to != layout.default_media() && layout.roots().iter().any(|r| to.starts_with(r)) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "dentro da pasta dos dados"));
+    if to != current && to != layout.default_media() {
+        if layout.roots().iter().any(|r| to.starts_with(r)) {
+            return Err(MediaDirRejected::InsideData);
+        }
+        if fs::read_dir(to).is_ok_and(|mut d| d.next().is_some()) {
+            return Err(MediaDirRejected::NotEmpty);
+        }
     }
+    Ok(())
+}
+
+/// Pede a troca da pasta das mídias, feita na próxima abertura (ver [`check_media_dir`]).
+pub fn request_media_move(layout: &Layout, current: &Path, to: &Path) -> io::Result<()> {
+    check_media_dir(layout, current, to).map_err(|r| io::Error::new(io::ErrorKind::InvalidInput, r.code()))?;
     fs::write(layout.local.join(MEDIA_NEXT), to.to_string_lossy().as_bytes())
 }
 
@@ -158,6 +206,15 @@ pub type CopyFn<'a> = dyn Fn(&Path, &Path) -> io::Result<u64> + 'a;
 
 pub fn fs_copy(from: &Path, to: &Path) -> io::Result<u64> {
     fs::copy(from, to)
+}
+
+/// O conteúdo de uma pasta; pasta que não existe conta como vazia, qualquer outro erro volta.
+fn entries(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    match fs::read_dir(dir) {
+        Ok(it) => it.map(|e| e.map(|e| e.path())).collect(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 fn is_db_file(name: &str) -> bool {
@@ -169,13 +226,12 @@ fn is_db_file(name: &str) -> bool {
 pub fn move_data(from: &Layout, to: &Layout, copy: &CopyFn<'_>) -> io::Result<()> {
     let mut moves = Vec::new();
     for root in from.roots() {
-        let Ok(entries) = fs::read_dir(root) else { continue };
-        for e in entries {
-            let src = e?.path();
+        for src in entries(root)? {
             let name = src.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let lower = name.to_lowercase();
-            // O exe e a pasta de destino podem morar aqui (instalação do NSIS em `%LOCALAPPDATA%`).
+            // O exe, o marcador e a pasta de destino podem morar aqui (instalação do NSIS em `%LOCALAPPDATA%`).
             if name == MOVE_FROM
+                || name == PORTABLE_MARKER
                 || lower.ends_with(".exe")
                 || lower.ends_with(".dll")
                 || to.roots().iter().any(|t| t.starts_with(&src))
@@ -208,11 +264,8 @@ pub fn move_data(from: &Layout, to: &Layout, copy: &CopyFn<'_>) -> io::Result<()
 /// quando é a padrão).
 pub fn move_media(layout: &Layout, from: &Path, to: &Path, copy: &CopyFn<'_>) -> io::Result<()> {
     let mut moves = Vec::new();
-    if let Ok(entries) = fs::read_dir(from) {
-        for e in entries {
-            let src = e?.path();
-            moves.push((src.clone(), to.join(src.file_name().unwrap_or_default())));
-        }
+    for src in entries(from)? {
+        moves.push((src.clone(), to.join(src.file_name().unwrap_or_default())));
     }
     fs::create_dir_all(to)?;
     let done = transfer(&moves, copy, true)?;
@@ -499,7 +552,12 @@ mod tests {
         put(&cover, "c");
         db_with(&inst.db(), &cover);
         let to = Layout::portable(&exe);
-        move_data(&inst, &to, &fs_copy).unwrap();
+        fs::write(exe.join(PORTABLE_MARKER), "").unwrap();
+        request_data_move(&inst, &to).unwrap();
+        let r = resolve(&exe, &inst);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(r.mode, Mode::Portable);
+        assert!(exe.join(PORTABLE_MARKER).is_file(), "o marcador fica ao lado do exe");
         assert!(exe.join("Prisma Launcher.exe").is_file() && exe.join("uninstall.exe").is_file());
         let moved = to.local.join("media").join("1").join("c.jpg");
         assert!(moved.is_file() && !cover.exists());
@@ -609,8 +667,8 @@ mod tests {
         put(&cover, "capa");
         db_with(&inst.db(), &cover);
         let custom = dir.path().join("D");
-        put(&custom.join("1").join("cover.jpg"), "outra");
         request_media_move(&inst, &inst.default_media(), &custom).unwrap();
+        put(&custom.join("1").join("cover.jpg"), "outra"); // apareceu depois do pedido
         let r = resolve(&dir.path().join("app"), &inst);
         assert_eq!(r.media, inst.default_media());
         assert_eq!(r.errors.len(), 1);
@@ -626,6 +684,25 @@ mod tests {
         assert!(request_media_move(&inst, &cur, &cur.join("sub")).is_err());
         assert!(request_media_move(&inst, &cur, &inst.local.join("outra")).is_err());
         assert!(request_media_move(&inst, &cur, Path::new("relativa")).is_err());
+        let other = dir.path().join("Fotos");
+        put(&other.join("minha.jpg"), "x");
+        assert_eq!(check_media_dir(&inst, &cur, &other), Err(MediaDirRejected::NotEmpty));
+        let empty = dir.path().join("Vazia");
+        fs::create_dir_all(&empty).unwrap();
+        assert_eq!(check_media_dir(&inst, &cur, &empty), Ok(()));
+        assert_eq!(check_media_dir(&inst, &cur, &dir.path().join("Nova")), Ok(()));
+    }
+
+    #[test]
+    fn unreadable_media_folder_stops_the_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let inst = installed(dir.path());
+        let not_a_dir = dir.path().join("arquivo");
+        put(&not_a_dir, "x");
+        let custom = dir.path().join("D");
+        assert!(move_media(&inst, &not_a_dir, &custom, &fs_copy).is_err());
+        assert!(!inst.local.join(MEDIA_FILE).exists(), "a escolha não muda");
+        assert!(not_a_dir.is_file());
     }
 
     #[test]

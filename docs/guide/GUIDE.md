@@ -33,7 +33,7 @@ In Settings > General > **Installation and data**, **Mode** chooses where the la
 
 **Apply and restart** asks first, closes the launcher and opens it again in the new mode. The files are copied, checked and only then deleted from the old folder. If something fails halfway (full drive, folder without permission), nothing is deleted: the launcher opens with the data where it was, warns in **Installation and data** and tries again next time it opens.
 
-**Media folder** chooses where the downloaded covers, backgrounds, logos and icons are kept: **AppData** (default when installed), **Launcher folder** (`data\media`, default when portable) or **Other folder**. Before moving, the screen shows how much the media takes, how many games have media, the average per game and the free space on the target drive; if it won't fit, **Move and restart** is blocked. The change follows the same rules: copy, check, delete the old one and restart.
+**Media folder** chooses where the downloaded covers, backgrounds, logos and icons are kept: **AppData** (default when installed), **Launcher folder** (`data\media`, default when portable) or **Other folder**. Before moving, the screen shows how much the media takes, how many games have media, the average per game and the free space on the target drive; if it goes to another drive and won't fit, **Move and restart** is blocked. **Other folder** must be empty or not exist yet. When the launcher was installed with the installer, **Launcher folder** is not offered, because it would fall inside the data folder. The change follows the same rules: copy, check, delete the old one and restart.
 
 ## Welcome screen
 

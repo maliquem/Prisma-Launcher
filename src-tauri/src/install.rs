@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use launcher_core::CoreError;
-use launcher_core::storage::{self, Layout, MediaUsage, Mode};
+use launcher_core::storage::{self, Layout, MediaUsage, Mode, MoveIssue};
 use launcher_core::sys::install::{self, InstallDirs, Shortcuts};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -36,11 +36,12 @@ pub struct InstallInfo {
     installed: bool,
     data_dir: PathBuf,
     media_dir: PathBuf,
-    /// As duas pastas de mídia prontas para escolher: no AppData e ao lado do launcher.
+    /// As duas pastas de mídia prontas para escolher: no AppData e ao lado do launcher (ausente quando
+    /// não serve, como na instalação do NSIS, em que ela cai dentro da pasta dos dados).
     media_appdata: PathBuf,
-    media_launcher: PathBuf,
+    media_launcher: Option<PathBuf>,
     /// O que não deu certo ao abrir (uma mudança que falhou e ficou para a próxima).
-    errors: Vec<String>,
+    errors: Vec<MoveIssue>,
 }
 
 #[tauri::command]
@@ -53,7 +54,9 @@ pub fn install_mode(app: AppHandle) -> CmdResult<InstallInfo> {
         data_dir: s.resolved.layout.local.clone(),
         media_dir: s.resolved.media.clone(),
         media_appdata: s.installed.default_media(),
-        media_launcher: Layout::portable(exe_dir).default_media(),
+        media_launcher: Some(Layout::portable(exe_dir).default_media()).filter(|d| {
+            *d == s.resolved.media || storage::check_media_dir(&s.resolved.layout, &s.resolved.media, d).is_ok()
+        }),
         errors: s.resolved.errors.clone(),
     })
 }
@@ -90,11 +93,12 @@ pub fn set_install_mode(app: AppHandle, mode: Mode, shortcuts: Option<Shortcuts>
                 let _ = shortcuts;
                 s.exe.clone()
             };
+            // O pedido antes de tirar o marcador: se o pedido falha, segue tudo portátil como estava.
+            storage::request_data_move(current, &s.installed).map_err(io)?;
             let marker = exe.parent().unwrap_or(Path::new(".")).join(storage::PORTABLE_MARKER);
             if marker.is_file() {
                 std::fs::remove_file(&marker).map_err(io)?;
             }
-            storage::request_data_move(current, &s.installed).map_err(io)?;
             if exe == s.exe && *current == s.installed {
                 return Ok(()); // já instalado e com os dados no lugar: só os atalhos
             }
@@ -109,6 +113,9 @@ pub fn set_media_dir(app: AppHandle, dir: PathBuf) -> CmdResult<()> {
     let s = state::storage(&app).map_err(io)?;
     if dir == s.resolved.media {
         return Ok(());
+    }
+    if let Err(r) = storage::check_media_dir(&s.resolved.layout, &s.resolved.media, &dir) {
+        return Err(CommandError { code: r.code().to_string(), params: serde_json::json!({}) });
     }
     storage::request_media_move(&s.resolved.layout, &s.resolved.media, &dir).map_err(io)?;
     relaunch(&app, &s.exe)
@@ -177,7 +184,8 @@ pub fn before_start(args: &[String]) -> bool {
     true
 }
 
-/// Tira atalhos e registro; se o exe está na nossa pasta em `Programs`, um `cmd` espera ele sair e a apaga.
+/// Tira atalhos e registro; se o exe está na nossa pasta em `Programs`, um `cmd` espera ele sair, apaga o
+/// exe e o marcador e tira a pasta só se ficou vazia (dados portáteis ou mídias ali ficam).
 #[cfg(windows)]
 fn uninstall_here() -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
@@ -186,7 +194,12 @@ fn uninstall_here() -> std::io::Result<()> {
     let dirs = dirs().map_err(|_| std::io::Error::other("pasta do Windows não encontrada"))?;
     if install::uninstall(&exe, &dirs, &install::WinInstall)? {
         std::process::Command::new("cmd")
-            .raw_arg(format!("/c ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"{}\"", dirs.programs.display()))
+            .raw_arg(format!(
+                "/c ping 127.0.0.1 -n 3 > nul & del /f /q \"{}\" & del /f /q \"{}\" 2> nul & rmdir \"{}\"",
+                exe.display(),
+                dirs.programs.join(storage::PORTABLE_MARKER).display(),
+                dirs.programs.display()
+            ))
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()?;
     }

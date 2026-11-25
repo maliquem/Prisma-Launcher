@@ -343,10 +343,21 @@ impl MetadataQueue {
         Ok(QueueSnapshot { recent, current, upcoming, pending })
     }
 
-    fn begin(&self, game: &Game) {
-        let entry = QueueEntry { game_id: game.id, name: game.name.clone(), result: None };
-        self.progress.lock().unwrap_or_else(|e| e.into_inner()).current = Some(entry);
+    /// Tira o próximo da fila e o marca como atual, sob a mesma trava que `process_one` olha: um jogo
+    /// nunca fica entre os dois sem estar em nenhum. Pula o que `process_one` já está buscando.
+    fn next(&self) -> Option<Game> {
+        let game = {
+            let mut p = self.progress.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                let game = p.todo.pop_front()?;
+                if !self.on_demand.lock().unwrap_or_else(|e| e.into_inner()).contains(&game.id) {
+                    p.current = Some(QueueEntry { game_id: game.id, name: game.name.clone(), result: None });
+                    break game;
+                }
+            }
+        };
         (self.sink)(CoreEvent::MetadataQueueChanged);
+        Some(game)
     }
 
     fn finish(&self, game: &Game, result: QueueResult) {
@@ -404,11 +415,8 @@ impl MetadataQueue {
         self.progress.lock().unwrap_or_else(|e| e.into_inner()).todo = todo;
         let mut updated = 0;
         loop {
-            let Some(game) = self.progress.lock().unwrap_or_else(|e| e.into_inner()).todo.pop_front() else {
-                break;
-            };
+            let Some(game) = self.next() else { break };
             let game = &game;
-            self.begin(game);
             let outcome = self.process_game(game).await;
             // O estado que ficou no banco diz o resultado; `Pending` é falha que passa.
             let result = match (&outcome, Games::get(&self.db, game.id)) {
@@ -2082,8 +2090,8 @@ mod tests {
         let e = env(vec![]);
         add_games(&e, 8);
         let games = Games::list(&e.db).unwrap();
-        e.queue.progress.lock().unwrap().todo = games[3..].iter().cloned().collect();
-        e.queue.begin(&games[2]);
+        e.queue.progress.lock().unwrap().todo = games[2..].iter().cloned().collect();
+        e.queue.next().unwrap();
         let s = e.queue.snapshot().unwrap();
         assert_eq!(s.current.unwrap().name, "J3");
         assert_eq!(s.upcoming.first().unwrap().name, "J4", "os próximos vêm depois do atual");

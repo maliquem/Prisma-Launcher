@@ -33,7 +33,7 @@ Em Configurações > Geral > **Instalação e dados**, **Modo** escolhe onde o l
 
 **Aplicar e reabrir** pede confirmação, fecha o launcher e abre de novo já no modo novo. Os arquivos são copiados, conferidos e só então apagados da pasta antiga. Se algo falhar no meio (disco cheio, pasta sem permissão), nada é apagado: o launcher abre com os dados onde estavam, avisa em **Instalação e dados** e tenta de novo na próxima abertura.
 
-**Pasta das mídias** escolhe onde ficam as capas, os fundos, os logos e os ícones baixados: **AppData** (padrão no modo instalado), **Pasta do launcher** (`data\media`, padrão no portátil) ou **Outra pasta**. Antes de mover, a tela mostra quanto as mídias ocupam, quantos jogos têm mídia, a média por jogo e o espaço livre no disco de destino; se não couber, **Mover e reabrir** fica bloqueado. A mudança segue as mesmas regras: copia, confere, apaga a antiga e reabre.
+**Pasta das mídias** escolhe onde ficam as capas, os fundos, os logos e os ícones baixados: **AppData** (padrão no modo instalado), **Pasta do launcher** (`data\media`, padrão no portátil) ou **Outra pasta**. Antes de mover, a tela mostra quanto as mídias ocupam, quantos jogos têm mídia, a média por jogo e o espaço livre no disco de destino; se for para outro disco e não couber, **Mover e reabrir** fica bloqueado. **Outra pasta** precisa estar vazia ou ainda não existir. Com o launcher instalado pelo instalador, **Pasta do launcher** não aparece, porque cairia dentro da pasta dos dados. A mudança segue as mesmas regras: copia, confere, apaga a antiga e reabre.
 
 ## Boas-vindas
 

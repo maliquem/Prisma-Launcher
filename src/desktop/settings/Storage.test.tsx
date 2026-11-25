@@ -95,7 +95,21 @@ describe("Configurações › Instalação e dados", () => {
   });
 
   it("mudança que falhou na abertura aparece como aviso", async () => {
-    renderStorage({ errors: ["disco cheio"] });
-    expect(await screen.findByRole("alert")).toHaveTextContent("disco cheio");
+    renderStorage({ errors: [{ kind: "media", path: "E:\midias", detail: "disco cheio" }] });
+    expect(await screen.findByRole("alert")).toHaveTextContent("As mídias não foram para E:\midias. (disco cheio)");
+  });
+
+  it("no mesmo disco não confere espaço: mover é renomear", async () => {
+    vi.mocked(api.mediaSpace).mockResolvedValue({ free: 10, used: { bytes: 2000, games: 1 } });
+    renderStorage({ mediaLauncher: "C:\Prisma\data\media" });
+    fireEvent.click(await screen.findByRole("radio", { name: "Pasta do launcher" }));
+    expect(await screen.findByRole("button", { name: "Mover e reabrir" })).toHaveAttribute("aria-disabled", "false");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sem pasta do launcher possível (instalador), a opção some", async () => {
+    renderStorage({ mediaLauncher: null });
+    await screen.findByRole("radio", { name: "AppData" });
+    expect(screen.queryByRole("radio", { name: "Pasta do launcher" })).not.toBeInTheDocument();
   });
 });
