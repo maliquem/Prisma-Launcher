@@ -1481,6 +1481,24 @@ fn organize_captures_files_the_last_session_into_the_game_folder() {
     assert_eq!(c.f.core.organize_captures(id), 1);
     assert!(folder.join("Screenshots").join("Prisma_en.png").is_file());
     assert_eq!(c.f.core.captures(id).unwrap().len(), 7);
+
+    // Guardada na pasta de um jogo, não aparece no que abriu logo depois (dentro da folga).
+    session(&c.f, id, 30_000, 30_500);
+    session(&c.f, other, 30_540, 30_900);
+    put(&c.prisma, "Prisma_slack.png", 30_520, b"x");
+    assert_eq!(c.f.core.organize_captures(id), 1);
+    assert!(names(&c.f.core.captures(id).unwrap()).contains(&"Prisma_slack.png".to_string()));
+    assert!(!names(&c.f.core.captures(other).unwrap()).contains(&"Prisma_slack.png".to_string()));
+
+    // Na pasta extra, subpasta "Fotos" é de outro programa: não entra.
+    let extra = c.f.dir.path().join("extra");
+    let phone = extra.join("Celular").join("Fotos");
+    std::fs::create_dir_all(&phone).unwrap();
+    put(&phone, "celular.png", 10_100, b"x");
+    c.f.core
+        .set_setting("captures.extra_dir", &extra.to_string_lossy())
+        .unwrap();
+    assert_eq!(c.f.core.captures(id).unwrap().len(), 8);
 }
 
 #[test]

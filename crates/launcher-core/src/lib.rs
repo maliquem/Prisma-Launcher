@@ -1232,8 +1232,10 @@ impl Core {
         for dir in self.prisma_capture_dirs() {
             for file in scan::within_sessions(scan::list_dir(&dir), &[last]) {
                 // Na dúvida (erro ou outro jogo aberto naquela hora), não mexe.
-                let shared = Sessions::other_game_at(&self.db, id, file.modified).unwrap_or(true);
-                if !shared && folders::file_away(&file.path, &folder, portuguese) {
+                let at = file.modified;
+                let alone = Sessions::other_games_between(&self.db, id, at, at)
+                    .is_ok_and(|others| others.is_empty());
+                if alone && folders::file_away(&file.path, &folder, portuguese) {
                     moved += 1;
                 }
             }
@@ -1245,8 +1247,8 @@ impl Core {
     }
 
     /// Arquivos do jogador ligados ao jogo: a pasta da Steam do jogo inteira (só jogos da Steam)
-    /// e, filtrados pelas sessões, os do Game Bar, do Prisma e da pasta extra, soltos ou nas
-    /// pastas por jogo. Pasta ou arquivo repetido entra uma vez só.
+    /// e, filtrados pelas sessões, os do Game Bar, do Prisma (soltos ou nas pastas por jogo) e da
+    /// pasta extra. Pasta ou arquivo repetido entra uma vez só.
     fn player_captures(&self, game: &Game) -> Result<Vec<(CaptureOrigin, FileEntry)>, CoreError> {
         let mut out = Vec::new();
         let mut seen = HashSet::new();
@@ -1280,12 +1282,41 @@ impl Core {
             if !seen.insert(path_key(&dir)) {
                 continue;
             }
-            let files = scan::within_sessions(folders::list(&dir), &windows);
+            // Só o Prisma tem pastas por jogo: nas outras origens, subpasta não é lida.
+            let files = match origin {
+                CaptureOrigin::Prisma => folders::list(&dir),
+                _ => scan::list_dir(&dir),
+            };
+            let files = scan::within_sessions(files, &windows);
             // Uma pasta pode estar dentro da outra (a extra apontando para a de um jogo).
-            let new = files.into_iter().filter(|f| seen.insert(path_key(&f.path)));
+            let new = files.into_iter().filter(|f| {
+                !self.filed_under_another(game, &dir, f) && seen.insert(path_key(&f.path))
+            });
             out.extend(new.map(|f| (origin, f)));
         }
         Ok(out)
+    }
+
+    /// A captura está na pasta de outro jogo que estava aberto naquela hora (com a folga das
+    /// sessões)? Pasta que não é de nenhum deles (jogo renomeado) continua valendo pela hora.
+    fn filed_under_another(&self, game: &Game, dir: &Path, file: &FileEntry) -> bool {
+        // `{dir}/{jogo}/{subpasta}/arquivo`; arquivo solto em `dir` não é de pasta nenhuma.
+        if file.path.parent() == Some(dir) {
+            return false;
+        }
+        let Some(folder) = file.path.parent().and_then(Path::parent).and_then(Path::file_name)
+        else {
+            return false;
+        };
+        if folder == folders::safe_name(&game.name).as_str() {
+            return false;
+        }
+        let (from, to) = (file.modified - scan::SLACK_SECS, file.modified + scan::SLACK_SECS);
+        Sessions::other_games_between(&self.db, game.id, from, to)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|id| self.entry_rows(id).ok()?.into_iter().next())
+            .any(|main| folder == folders::safe_name(&main.name).as_str())
     }
 
     /// Pasta extra de capturas escolhida nas Configurações; vazio é "nenhuma".

@@ -118,15 +118,20 @@ impl Sessions {
         })
     }
 
-    /// Algum outro jogo estava em sessão no instante `at`? Sessão aberta conta até `at`.
-    pub fn other_game_at(db: &Db, game_id: i64, at: i64) -> Result<bool, DbError> {
+    /// Os outros jogos com sessão em algum instante de `from..=to`. Sessão aberta não tem fim.
+    pub fn other_games_between(
+        db: &Db,
+        game_id: i64,
+        from: i64,
+        to: i64,
+    ) -> Result<Vec<i64>, DbError> {
         db.with(|c| {
-            c.query_row(
-                "SELECT EXISTS(SELECT 1 FROM play_sessions WHERE game_id <> ?1
-                 AND started_at <= ?2 AND COALESCE(ended_at, ?2) >= ?2)",
-                params![game_id, at],
-                |r| r.get(0),
-            )
+            c.prepare(
+                "SELECT DISTINCT game_id FROM play_sessions WHERE game_id <> ?1
+                 AND started_at <= ?3 AND COALESCE(ended_at, ?3) >= ?2",
+            )?
+            .query_map(params![game_id, from, to], |r| r.get(0))?
+            .collect()
         })
     }
 

@@ -7,7 +7,7 @@ use std::time::UNIX_EPOCH;
 use crate::sys::registry::{Hive, RegistryReader};
 
 /// Folga, em segundos, antes do início e depois do fim de uma sessão.
-const SLACK_SECS: i64 = 60;
+pub(crate) const SLACK_SECS: i64 = 60;
 const IMAGE_EXTS: [&str; 5] = ["png", "jpg", "jpeg", "jxr", "webp"];
 pub(crate) const VIDEO_EXT: &str = "mp4";
 
