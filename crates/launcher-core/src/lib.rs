@@ -341,6 +341,8 @@ pub struct Core {
     steam_global_journal: PathBuf,
     /// O overlay geral da Steam ainda não segue a opção: aplica no próximo tique com a Steam fechada.
     steam_global_due: std::sync::atomic::AtomicBool,
+    /// A Steam estava aberta no último tique: ao fechar, confere de novo (conta nova, overlay religado nela).
+    steam_was_running: std::sync::atomic::AtomicBool,
     user_registry: Arc<dyn overlay::gamebar::UserRegistry>,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
@@ -839,6 +841,7 @@ impl Core {
             steam_journal_lock: Default::default(),
             // Na abertura confere uma vez: a Steam pode ter trocado de conta ou sido reinstalada.
             steam_global_due: std::sync::atomic::AtomicBool::new(true),
+            steam_was_running: Default::default(),
             steam_global_journal,
             user_registry,
             prisma,
@@ -2533,7 +2536,14 @@ impl Core {
     /// ela aberta fica para um próximo tique.
     fn sync_steam_global(&self) -> Result<(), CoreError> {
         use std::sync::atomic::Ordering::SeqCst;
-        if !self.steam_global_due.load(SeqCst) || self.steam_running() {
+        if self.steam_running() {
+            self.steam_was_running.store(true, SeqCst);
+            return Ok(());
+        }
+        if self.steam_was_running.swap(false, SeqCst) && overlay::everywhere(&self.db) {
+            self.steam_global_due.store(true, SeqCst);
+        }
+        if !self.steam_global_due.load(SeqCst) {
             return Ok(());
         }
         let _one_at_a_time = self.steam_journal_lock.lock().unwrap_or_else(|e| e.into_inner());

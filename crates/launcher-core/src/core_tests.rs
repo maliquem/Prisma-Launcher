@@ -2909,6 +2909,13 @@ fn overlay_everywhere_turns_steam_off_for_good_and_back() {
     // Ao contrário da sessão de jogo, não volta sozinho com a Steam fechada.
     c.f.core.tick();
     assert_eq!(c.f.core.store_overlays().steam, Some(true));
+    // Religado na Steam (ou outra conta) com o launcher aberto: desliga de novo quando ela fecha.
+    c.f.procs.set(vec![(1, PathBuf::from(r"C:\Steam\steam.exe"))]);
+    c.f.core.tick();
+    std::fs::write(&file, vdf).unwrap();
+    c.f.procs.set(vec![]);
+    c.f.core.tick();
+    assert_eq!(c.f.core.store_overlays().steam, Some(true));
 
     c.f.core.set_overlay_everywhere(false).unwrap();
     assert!(!c.f.core.overlay_on(id));

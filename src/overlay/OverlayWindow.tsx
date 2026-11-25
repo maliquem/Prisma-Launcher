@@ -10,6 +10,7 @@ import {
   OVERLAY_STEAM_BANNER_KEY,
   overlayBrowserClose,
   overlayClose,
+  overlayEverywhere,
   useOverlayEvents,
   useOverlayPad,
   useOverlayStick,
@@ -118,10 +119,13 @@ function Shell() {
     if (on) setFoc(null);
   });
 
-  // Faixa do overlay da Steam: uma vez por jogo da Steam.
+  // Faixa do overlay da Steam: uma vez por jogo da Steam. Com "em todos os jogos" ele já está
+  // desligado de vez e a faixa (que fala do desligar por jogo) não vale.
   useEffect(() => {
     if (!open || !game || game.source !== "steam") return;
-    void markOnce(OVERLAY_STEAM_BANNER_KEY, game.id).then((seen) => !seen && setBanner(true));
+    void overlayEverywhere()
+      .catch(() => false)
+      .then(async (all) => !all && !(await markOnce(OVERLAY_STEAM_BANNER_KEY, game.id)) && setBanner(true));
   }, [open, game]);
 
   // Sem o Prisma a aba dele some; quem estava nela volta à Principal.
