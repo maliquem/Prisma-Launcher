@@ -68,9 +68,10 @@ export async function steamRestartOverlayOff(id: number): Promise<SteamRestartFa
 export const graphicsApi = (id: number) => invoke<string | null>("game_graphics_api", { id });
 export const overlayCurrent = () => invoke<OverlayOpen | null>("overlay_current");
 export const overlayClose = () => invoke<void>("overlay_close");
-export const overlayBrowser = (url: string, rect: { x: number; y: number; w: number; h: number }) =>
-  invoke<void>("overlay_browser", { url, ...rect });
-export const overlayBrowserGo = (action: "back" | "forward" | "reload") =>
+/** `tv`: aberto pela tela cheia (B fecha, LB/RB andam no histórico). */
+export const overlayBrowser = (url: string, rect: { x: number; y: number; w: number; h: number }, tv = false) =>
+  invoke<void>("overlay_browser", { url, ...rect, tv });
+export const overlayBrowserGo = (action: "back" | "forward" | "reload" | "focus") =>
   invoke<void>("overlay_browser_go", { action });
 export const overlayBrowserClose = () => invoke<void>("overlay_browser_close");
 
@@ -99,6 +100,16 @@ export function useOverlayPad(onPad: (action: string) => void) {
 /** Quem aponta no overlay: `true` o cursor do analógico (o A clica nele), `false` o foco do direcional. */
 export function useOverlayStick(onStick: (on: boolean) => void) {
   useEvent("overlay-stick", onStick);
+}
+
+/** Tela cheia: o navegador fechou pelo B do controle (o B vai à página, não à tela). */
+export function useTvBrowserClosed(onClosed: () => void) {
+  useEvent("tv-browser-closed", onClosed);
+}
+
+/** Tela cheia: endereço da página que acabou de carregar no navegador. */
+export function useTvBrowserUrl(onUrl: (url: string) => void) {
+  useEvent("tv-browser-url", onUrl);
 }
 
 function useEvent<T>(name: string, on: (payload: T) => void) {
