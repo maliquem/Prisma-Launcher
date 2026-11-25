@@ -24,7 +24,7 @@ p256 = { workspace = true }
 sha2 = { workspace = true }
 md-5 = { workspace = true }
 zip = { workspace = true }
-prisma-link = { git = "https://github.com/maliquem/Prisma", rev = "69c42107fc0d77a62cf58357af74be49e8265d9f" }
+prisma-link = { git = "https://github.com/maliquem/Prisma", rev = "807f261af0d3696f2243d709afbc35053913de40" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

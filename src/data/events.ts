@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getLibraryActivity } from "./api";
 import { refreshMark, seedRefreshing, setRefreshing, updateActivity } from "./activity";
 import { keys } from "./keys";
-import type { CoreEvent } from "./types";
+import type { CoreEvent, PrismaStatus } from "./types";
 
 /** Janela em que os pedidos de reler a lista inteira viram um só. */
 export const GAMES_BATCH_MS = 500;
@@ -156,9 +156,15 @@ export async function seedActivity(
   }
 }
 
-/** Opções mudadas no app do Prisma não chegam por evento: relê ao voltar para o launcher. */
+/**
+ * Prisma antigo, sem `watch`, não avisa das opções mudadas no app dele: relê ao voltar para o
+ * launcher. Com `watch` o aviso chega como `prismaOptionsChanged`.
+ */
 export function refreshPrismaOnFocus(qc: QueryClient): () => void {
-  const on = () => void qc.invalidateQueries({ queryKey: keys.prismaOptions });
+  const on = () => {
+    if (qc.getQueryData<PrismaStatus>(keys.prisma)?.caps.includes("watch")) return;
+    void qc.invalidateQueries({ queryKey: keys.prismaOptions });
+  };
   window.addEventListener("focus", on);
   return () => window.removeEventListener("focus", on);
 }

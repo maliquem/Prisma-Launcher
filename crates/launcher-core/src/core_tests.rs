@@ -3658,3 +3658,52 @@ fn requeue_games_metadata_only_touches_the_chosen_games() {
     assert_eq!(f.core.game(a).unwrap().metadata_state, MetadataState::Pending);
     assert_eq!(f.core.game(b).unwrap().metadata_state, MetadataState::Done);
 }
+
+/// Prisma novo: avisa das opções mudadas lá (`watch`) e já grava as capturas na pasta do jogo.
+#[cfg(windows)]
+#[test]
+fn prisma_watch_and_game_dirs() {
+    use std::time::{Duration, Instant};
+    let name = format!(r"\\.\pipe\prisma-link-test-watch-{}", std::process::id());
+    let (etx, erx) = std::sync::mpsc::channel();
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let caps = vec!["watch".into(), "capture.game_dirs".into()];
+        let info = prisma_link::ServerInfo { app_version: "1.12.0".into(), caps };
+        let _ = prisma_link::serve_events(&n, info, &erx, |_| None, || {});
+    });
+    let (f, _) = core_with_prisma(name);
+    let id = add_game(&f, "1", "C:/G/one");
+    let other = add_game(&f, "2", "C:/G/two");
+    f.core.set_setting(&launch::exe_key(id), r"C:\G\one\Jogo.EXE").unwrap();
+    f.core.set_setting(&launch::exe_key(other), r"C:\G\two\outro.exe").unwrap();
+
+    // O `Watch` pode chegar depois do primeiro aviso (o Prisma joga fora os de antes): manda até passar.
+    let start = Instant::now();
+    let changed = || -> Vec<i64> {
+        let ev = f.events.lock().unwrap();
+        assert!(!ev.iter().any(|e| matches!(e, CoreEvent::PrismaExeOptionsChanged { .. })));
+        ev.iter()
+            .filter_map(|e| match e {
+                CoreEvent::PrismaOptionsChanged { game_id } => Some(*game_id),
+                _ => None,
+            })
+            .collect()
+    };
+    while changed().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(5), "o aviso não chegou");
+        let _ = etx.send(prisma_link::Reply::OptionsChanged { exe: "jogo.exe".into() });
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(changed().iter().all(|g| *g == id));
+
+    // Com `capture.game_dirs` o launcher não move nada.
+    let shots = f.dir.path().join("prisma");
+    std::fs::create_dir_all(&shots).unwrap();
+    let dirs = serde_json::json!({ "shots": shots, "replays": shots }).to_string();
+    f.core.set_setting("prisma.capture_dirs", &dirs).unwrap();
+    session(&f, id, 500, 900);
+    let loose = put(&shots, "Prisma_shot.png", 600, b"x");
+    assert_eq!(f.core.organize_captures(id), 0);
+    assert!(loose.is_file());
+}

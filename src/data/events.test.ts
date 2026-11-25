@@ -29,6 +29,16 @@ describe("refreshPrismaOnFocus", () => {
     window.dispatchEvent(new Event("focus"));
     expect(spy).toHaveBeenCalledTimes(1);
   });
+
+  it("não relê no foco quando o Prisma avisa sozinho (watch)", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["prisma"], { ...status, caps: ["watch"] });
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    const stop = refreshPrismaOnFocus(qc);
+    window.dispatchEvent(new Event("focus"));
+    expect(spy).not.toHaveBeenCalled();
+    stop();
+  });
 });
 
 describe("handleCoreEvent: invalidações", () => {

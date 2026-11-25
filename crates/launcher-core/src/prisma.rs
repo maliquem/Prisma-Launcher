@@ -3,6 +3,7 @@
 //! `CoreEvent::PrismaChanged` a cada mudança e repassa início e fim de jogo.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -27,6 +28,8 @@ const INVITE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_DIRS_TIMEOUT: Duration = Duration::from_secs(5);
 /// Pedidos de opção (HDR, energia, volume...): o HDR do Windows pode levar uns segundos.
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
+/// De quanto em quanto a ponte lê os avisos do Prisma (`watch`): com o pipe cheio ele para de mandar.
+const EVENTS_POLL: Duration = Duration::from_millis(250);
 
 /// Prazos de resposta dos pedidos que esperam o Prisma (os testes usam prazos curtos).
 #[derive(Clone, Copy)]
@@ -46,7 +49,7 @@ pub struct PrismaStatus {
 }
 
 impl PrismaStatus {
-    fn has(&self, c: &str) -> bool {
+    pub fn has(&self, c: &str) -> bool {
         self.connected && self.caps.iter().any(|x| x == c)
     }
 }
@@ -182,6 +185,16 @@ pub struct PrismaBridge {
     game: Mutex<Option<(u32, String)>>,
     /// Perfil do controle de antes da tela cheia, enquanto ela segura o Base.
     pad_before: Mutex<Option<String>>,
+    /// O overlay do launcher está aberto; repassado ao Prisma a cada conexão (`controllers.guide`).
+    overlay_open: Arc<AtomicBool>,
+}
+
+/// Como o launcher usa o Guia: segurar `HOLD` abre o overlay dele, e com ele aberto o Guia é do launcher.
+fn guide(overlay_open: bool) -> Request {
+    Request::LauncherGuide {
+        hold_ms: crate::overlay::tap::HOLD.as_millis() as u32,
+        overlay_open,
+    }
 }
 
 /// Perfil do Prisma sem mapeamento: o controle chega como controle, sem virar teclado e mouse.
@@ -230,9 +243,11 @@ impl PrismaBridge {
         let (tx, rx) = mpsc::channel();
         let status = Arc::new(Mutex::new(PrismaStatus::default()));
         let shared = status.clone();
+        let overlay_open = Arc::new(AtomicBool::new(false));
+        let overlay = overlay_open.clone();
         thread::Builder::new()
             .name("prisma-bridge".into())
-            .spawn(move || run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink))
+            .spawn(move || run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink, &overlay))
             .expect("não consegui criar a thread da ponte com o Prisma");
         Arc::new(PrismaBridge {
             tx,
@@ -240,6 +255,7 @@ impl PrismaBridge {
             timeouts,
             game: Mutex::new(None),
             pad_before: Mutex::new(None),
+            overlay_open,
         })
     }
 
@@ -345,6 +361,17 @@ impl PrismaBridge {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
             Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
+        }
+    }
+
+    /// O overlay do launcher abriu ou fechou: o Prisma deixa o Guia com o launcher enquanto ele está
+    /// aberto. Nunca bloqueia; sem conexão, vale na próxima.
+    pub fn set_overlay_open(&self, open: bool) {
+        self.overlay_open.store(open, Ordering::Relaxed);
+        if self.has(cap::CONTROLLERS_GUIDE) {
+            // O `Done` é lido pela thread e descartado: ninguém espera por ele.
+            let (otx, _) = mpsc::channel();
+            let _ = self.tx.send(Cmd::Ask(guide(open), otx));
         }
     }
 
@@ -653,6 +680,7 @@ fn run(
     rx: &mpsc::Receiver<Cmd>,
     _shared: &Mutex<PrismaStatus>,
     _sink: &EventSink,
+    _overlay_open: &AtomicBool,
 ) {
     while idle(retry, rx) {}
 }
@@ -666,6 +694,7 @@ fn run(
     rx: &mpsc::Receiver<Cmd>,
     shared: &Mutex<PrismaStatus>,
     sink: &EventSink,
+    overlay_open: &AtomicBool,
 ) {
     use prisma_link::Client;
 
@@ -691,7 +720,9 @@ fn run(
                 caps: caps.caps.clone(),
             },
         );
-        let keep = serve_connection(&mut client, retry, timeouts, rx);
+        // Depois do `publish`: um `set_overlay_open` de antes dele só mudou o estado lido aqui.
+        let keep = !subscribe(&mut client, timeouts, overlay_open.load(Ordering::Relaxed))
+            || serve_connection(&mut client, retry, timeouts, rx, sink);
         tracing::info!("conexão com o Prisma encerrada");
         publish(shared, sink, PrismaStatus::default());
         if !keep {
@@ -700,19 +731,50 @@ fn run(
     }
 }
 
-/// Atende os comandos enquanto a conexão vive. `false` quando a ponte foi solta.
+/// O que vale só para esta conexão: os avisos de opções (`watch`) e o Guia (`controllers.guide`).
+/// Prisma sem as capacidades não recebe nada. `false` se a conexão caiu.
+#[cfg(windows)]
+fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, overlay_open: bool) -> bool {
+    let caps = &client.capabilities().caps;
+    let has = |c: &str| caps.iter().any(|x| x == c);
+    let mut reqs = Vec::new();
+    if has(cap::WATCH) {
+        reqs.push(Request::Watch);
+    }
+    if has(cap::CONTROLLERS_GUIDE) {
+        reqs.push(guide(overlay_open));
+    }
+    // Os dois respondem `Done`.
+    reqs.iter()
+        .all(|r| client.send(r).is_ok() && client.recv_timeout(timeouts.ask).is_ok())
+}
+
+/// Atende os comandos enquanto a conexão vive e repassa os avisos do Prisma. `false` quando a
+/// ponte foi solta.
 #[cfg(windows)]
 fn serve_connection(
     client: &mut prisma_link::Client,
     retry: Duration,
     timeouts: Timeouts,
     rx: &mpsc::Receiver<Cmd>,
+    sink: &EventSink,
 ) -> bool {
     use std::io::ErrorKind;
     use std::time::Instant;
 
     loop {
-        match rx.recv_timeout(retry) {
+        // Também confere a conexão: erro aqui é o Prisma que fechou.
+        match client.events() {
+            Ok(events) => {
+                for ev in events {
+                    if let Reply::OptionsChanged { exe } = ev {
+                        sink(CoreEvent::PrismaExeOptionsChanged { exe });
+                    }
+                }
+            }
+            Err(_) => return true,
+        }
+        match rx.recv_timeout(retry.min(EVENTS_POLL)) {
             Ok(Cmd::Send(req)) => {
                 if client.send(&req).is_err() {
                     return true;
@@ -797,11 +859,7 @@ fn serve_connection(
                     }
                 }
             }
-            Err(RecvTimeoutError::Timeout) => {
-                if !client.alive() {
-                    return true;
-                }
-            }
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return false,
         }
     }
@@ -1482,5 +1540,59 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(1));
         b.signal(GameSignal::Stopped { pid: 1 });
         assert!(statuses(&events).is_empty());
+    }
+
+    fn guide_req(open: bool) -> Request {
+        Request::LauncherGuide { hold_ms: 1000, overlay_open: open }
+    }
+
+    #[test]
+    fn guide_state_is_sent_on_connect_and_on_change() {
+        let name = unique_name();
+        let (b, _events) = bridge(&name);
+        // Antes de conectar só guarda: vai junto na conexão.
+        b.set_overlay_open(true);
+        let rx = spawn_server_at(&name, &[cap::CONTROLLERS_GUIDE], |req| {
+            matches!(req, Request::LauncherGuide { .. }).then_some(Reply::Done)
+        });
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), guide_req(true));
+        connected(&b);
+        b.set_overlay_open(false);
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), guide_req(false));
+    }
+
+    #[test]
+    fn old_prisma_gets_no_guide() {
+        let (name, rx) = spawn_server(&[cap::PAGE_METER], |_| None);
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        b.set_overlay_open(true);
+        b.open_page(Page::Meter).unwrap();
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::OpenPage { page: Page::Meter });
+    }
+
+    #[test]
+    fn options_changed_reaches_the_sink() {
+        let name = unique_name();
+        let (etx, erx) = mpsc::channel();
+        let n = name.clone();
+        thread::spawn(move || {
+            let info = ServerInfo { app_version: "0.16.0".into(), caps: strings(&[cap::WATCH, cap::CAPTURE_DIRS]) };
+            let _ = prisma_link::serve_events(&n, info, &erx, |_| dirs_reply(), || {});
+        });
+        let (b, events) = bridge(&name);
+        connected(&b);
+        // O Prisma descarta os avisos de antes do `Watch`: manda até um passar.
+        wait_until("aviso", || {
+            let _ = etx.send(Reply::OptionsChanged { exe: "g.exe".into() });
+            events.lock().unwrap().iter().any(
+                |e| matches!(e, CoreEvent::PrismaExeOptionsChanged { exe } if exe == "g.exe"),
+            )
+        });
+        // Avisos no meio não viram a resposta de um pedido.
+        for _ in 0..20 {
+            etx.send(Reply::OptionsChanged { exe: "h.exe".into() }).unwrap();
+        }
+        assert!(b.capture_dirs().is_ok());
     }
 }

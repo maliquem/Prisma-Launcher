@@ -194,6 +194,7 @@ fn open(app: &AppHandle) {
         i.open = Some(Open { game_id, hwnd, shot: shot.clone() });
         i.session
     };
+    core.prisma_overlay_open(true);
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit_to(OVERLAY, "overlay-open", OpenPayload { game_id, shot });
@@ -341,9 +342,17 @@ fn hide_all(app: &AppHandle) -> Option<Open> {
             let _ = w.hide();
         }
     }
-    let mut i = inner(app);
-    i.closes += 1;
-    i.open.take()
+    let was = {
+        let mut i = inner(app);
+        i.closes += 1;
+        i.open.take()
+    };
+    if was.is_some()
+        && let Some(s) = app.try_state::<AppState>()
+    {
+        s.core.prisma_overlay_open(false);
+    }
+    was
 }
 
 /// O overlay aberto agora: a janela recém-criada pode perder o primeiro `overlay-open`.
