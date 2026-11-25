@@ -477,7 +477,7 @@ The mouse works too: hover an item to highlight it and click to pick it, like th
 
 With Prisma open, the controller uses the **Base** profile while full screen is open: it reaches the launcher only as a controller, without acting as keyboard and mouse, and each button counts once. When you leave full screen or close the launcher, the controller goes back to its previous profile. A controller with its own profile in Prisma's Controllers keeps that profile.
 
-The controller only responds when the launcher window is in focus. On Xbox controllers, Windows opens Game Bar with the Guide button: to let the launcher have it alone, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.
+The controller only responds when the launcher window is in focus. On Xbox controllers, Windows opens Game Bar with the Guide button: to let the launcher have it alone, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**, or check **Turn off the Windows Game Bar** in **Settings > General > Overlay**.
 
 ### Controller, sounds and icons
 
@@ -499,7 +499,7 @@ The overlay opens on top of the game, on its monitor: the game blurs in the back
 
 ### Turning it on
 
-- On the game page, turn on **Launcher overlay**. In full screen, the switch is in **Game options**. It applies to that game only and does not need Prisma.
+- On the game page, turn on **Launcher overlay**. In full screen, the switch is in **Game options**. It applies to that game only and does not need Prisma. To turn it on in every game at once, use **Prisma overlay in every game** in **Settings > General > Overlay**; while it is checked, each game's switch stays on and locked.
 - The game must run in a window or borderless window. In exclusive full screen the overlay does not open, and the launcher tells you when the game closes. With Prisma, **Turn both on** turns on the overlay and the Fullscreenizer together.
 - DirectX 9 games show a warning. They rarely have a borderless mode: for the overlay to work, play in windowed mode and use Prisma's Fullscreenizer to maximize.
 
@@ -507,7 +507,8 @@ The overlay opens on top of the game, on its monitor: the game blurs in the back
 
 | Action | Controller | Keyboard |
 | --- | --- | --- |
-| Open or close | Quick tap on Guide (Xbox) or PS | Shift+Tab (same as Steam) |
+| Open | Hold Guide (Xbox) or PS for 1 second | Shift+Tab (same as Steam) |
+| Close with Guide | Press Guide or PS again | Shift+Tab |
 | Close | East button (south on Nintendo) | Esc |
 | Previous or next tab | LB and RB | Q and E |
 | Save replay | North button | R |
@@ -530,7 +531,9 @@ Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; th
 - The Steam overlay also uses the Guide button. If Steam is closed when you start the game from the launcher, the launcher turns the Steam overlay off for that game only and turns it back on when Steam closes. If you start the same game from Steam itself before that, its overlay stays off.
 - With Steam already open, the launcher leaves it alone: the first time, a banner explains how to turn the Steam overlay off for that game only, in **Game properties > General**.
 - To turn it off right away, close the game and, with the launcher's overlay on, use **Restart Steam and turn it off** on the game's page. The button asks for confirmation, because it closes Steam and stops downloads in progress; then it turns the Steam overlay off for that game and opens Steam again. With the game open, it refuses. The Steam overlay comes back the next time Steam closes.
-- On Xbox, if the Game Bar opens too, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.
+- On Xbox, if the Game Bar opens too, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**, or check **Turn off the Windows Game Bar** in **Settings > General > Overlay**.
+- A quick tap on Guide still belongs to Prisma's radial menu; the overlay only opens when you hold it.
+- To turn the Steam overlay off for good in every game, use **Prisma overlay in every game** (see **Settings > General > Overlay**).
 
 ## Settings and API keys
 
@@ -547,6 +550,8 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 - **When closing the window**: **Ask**, **Go to the tray**, or **Close the launcher**. When the question appears, the **Remember my choice** option saves your answer. You can change it later in this same section.
 - **When a game starts, send the launcher to the tray**: the window disappears from the taskbar while you play, and comes back when the game closes.
 - **Block ads in the browser** (**Browser** group, on by default): Prisma's own browser (the **Data** links in fullscreen and the overlay's **Browser** tab) uses uBlock Origin Lite to hide ads. The first time the browser opens with the blocker on, the launcher downloads the extension (about 9 MB, one pinned version checked by hash); that first time the page takes a few seconds longer. If the download fails, the browser opens without a blocker (and without your logins, which live in the profile used with the blocker) and tries again in a few minutes. Changing the option applies the next time the browser opens, and with it off the browser uses a separate profile (logins made in one do not show in the other). If you had signed in to sites in Prisma's browser before, you need to sign in once more. In fullscreen the option is in **Settings > General**.
+- **Prisma overlay in every game** (**Overlay** group, off by default): turns the Prisma overlay on in every game and turns the store overlays off for good. Steam's general overlay is turned off on its own for every account on the PC as soon as Steam is closed; while Steam is open, the **Steam** row shows **Restart Steam**, which asks for confirmation (it closes Steam and stops downloads) and turns it off right away. Epic Games, GOG Galaxy, Discord and the NVIDIA App don't let the launcher change them: each shows **Needs you** with the path to turn it off there. A store that isn't on the PC shows **Nothing to do**. **Restore the store overlays** (or unchecking the option) puts the Steam overlay back the way it was and keeps the Prisma overlay on only in the games you turned it on for one by one.
+- **Turn off the Windows Game Bar** (**Overlay** group): turns off background recording, opening it with the controller button and the Win+G shortcut, for your Windows account only. Win+G stops after you sign out and back in. Unchecking puts everything back.
 
 **Full screen and controller**
 

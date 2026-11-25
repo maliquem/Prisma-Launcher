@@ -278,6 +278,8 @@ pub struct CoreDeps {
     pub videos_dir: Option<PathBuf>,
     /// `%APPDATA%`: dados do RecompLauncher e do Quiver (fonte Recomps).
     pub app_data: PathBuf,
+    /// `HKCU` para escrita: Barra de Jogo desligada pelo launcher.
+    pub user_registry: Arc<dyn overlay::gamebar::UserRegistry>,
 }
 
 impl CoreDeps {
@@ -296,6 +298,7 @@ impl CoreDeps {
             thumbnailer: Arc::new(sys::thumbs::ShellThumbnailer),
             videos_dir: sys::thumbs::videos_folder(),
             app_data: std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default(),
+            user_registry: Arc::new(overlay::gamebar::WinUserRegistry),
         }
     }
 }
@@ -334,6 +337,11 @@ pub struct Core {
     steam_restarting: std::sync::atomic::AtomicBool,
     /// Desligar (ao jogar) e devolver (no tique) leem e regravam o mesmo diário: um de cada vez.
     steam_journal_lock: std::sync::Mutex<()>,
+    /// Diário do overlay geral da Steam desligado de vez (Configurações › Overlay).
+    steam_global_journal: PathBuf,
+    /// O overlay geral da Steam ainda não segue a opção: aplica no próximo tique com a Steam fechada.
+    steam_global_due: std::sync::atomic::AtomicBool,
+    user_registry: Arc<dyn overlay::gamebar::UserRegistry>,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// Lojas com conta (jogos comprados); `stores_lock` impede duas atualizações ao mesmo tempo.
@@ -700,6 +708,7 @@ impl Core {
         std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
         let downloads_dir = paths.data.join("downloads");
         let steam_journal = paths.data.join("steam-overlay.json");
+        let steam_global_journal = paths.data.join("steam-overlay-global.json");
         let m3u_dir = paths.data.join("m3u");
 
         let CoreDeps {
@@ -715,6 +724,7 @@ impl Core {
             thumbnailer,
             videos_dir,
             app_data,
+            user_registry,
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
@@ -827,6 +837,10 @@ impl Core {
             m3u_dir,
             steam_restarting: Default::default(),
             steam_journal_lock: Default::default(),
+            // Na abertura confere uma vez: a Steam pode ter trocado de conta ou sido reinstalada.
+            steam_global_due: std::sync::atomic::AtomicBool::new(true),
+            steam_global_journal,
+            user_registry,
             prisma,
             achievement_sources,
             stores: store_list,
@@ -2422,7 +2436,12 @@ impl Core {
 
     /// Overlay do launcher (Plano 11): com a Steam fechada, desliga o da Steam neste jogo e anota.
     fn steam_overlay_off(&self, game: &Game) {
-        if game.source != SourceId::Steam || !overlay::is_on(&self.db, game.id) || self.steam_running() {
+        // Com a opção "em todos os jogos" o overlay geral da Steam já está desligado.
+        if game.source != SourceId::Steam
+            || !overlay::is_on(&self.db, game.id)
+            || overlay::everywhere(&self.db)
+            || self.steam_running()
+        {
             return;
         }
         if let Err(e) = self.steam_overlay_write(game) {
@@ -2444,7 +2463,6 @@ impl Core {
     /// a Steam de novo. Derruba downloads em curso (a pessoa é avisada antes). Recusa com o jogo
     /// aberto: fechar a Steam fecharia o jogo junto. Demora até a Steam fechar: fora da janela.
     pub fn steam_restart_overlay_off(&self, game_id: i64) -> Result<(), CoreError> {
-        use std::sync::atomic::Ordering::SeqCst;
         let game = self.game(game_id)?;
         if game.source != SourceId::Steam {
             return Err(CoreError::InvalidArgument("not_steam".into()));
@@ -2452,6 +2470,26 @@ impl Core {
         if self.running_games().iter().any(|g| g.0 == game_id) {
             return Err(CoreError::InvalidArgument("game_running".into()));
         }
+        self.steam_restart_then(|| self.steam_overlay_write(&game))
+    }
+
+    /// Configurações › Overlay: o mesmo reinício, para desligar o overlay geral da Steam já, sem
+    /// esperar a pessoa fechar a Steam. Recusa com qualquer jogo da Steam aberto.
+    pub fn steam_restart_overlay_global(&self) -> Result<(), CoreError> {
+        let steam_game_open = self
+            .running_games()
+            .iter()
+            .any(|g| self.game(g.0).is_ok_and(|g| g.source == SourceId::Steam));
+        if steam_game_open {
+            return Err(CoreError::InvalidArgument("game_running".into()));
+        }
+        self.steam_global_due.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.steam_restart_then(|| self.sync_steam_global())
+    }
+
+    /// Fecha a Steam, roda `write` com ela fechada e abre a Steam de novo.
+    fn steam_restart_then(&self, write: impl FnOnce() -> Result<(), CoreError>) -> Result<(), CoreError> {
+        use std::sync::atomic::Ordering::SeqCst;
         let root = steam_root(self.registry.as_ref())
             .ok_or_else(|| CoreError::InvalidArgument("steam_not_found".into()))?;
         let exe = root.join("steam.exe");
@@ -2470,7 +2508,7 @@ impl Core {
                 // Os processos auxiliares terminam de gravar logo depois do steam.exe.
                 std::thread::sleep(std::time::Duration::from_secs(2));
             }
-            self.steam_overlay_write(&game)?;
+            write()?;
             self.shell.spawn(&exe, &[], None).map_err(CoreError::Io)
         })();
         // Deu certo: a devolução espera a Steam reaberta aparecer (`restore_steam_overlay` solta).
@@ -2478,6 +2516,92 @@ impl Core {
             self.steam_restarting.store(false, SeqCst);
         }
         r
+    }
+
+    /// Os `localconfig.vdf` de todas as contas da Steam neste PC.
+    fn steam_configs(&self) -> Vec<PathBuf> {
+        let Some(root) = steam_root(self.registry.as_ref()) else { return Vec::new() };
+        let Ok(dirs) = std::fs::read_dir(root.join("userdata")) else { return Vec::new() };
+        dirs.flatten()
+            .map(|d| d.path().join("config").join("localconfig.vdf"))
+            .filter(|f| f.is_file())
+            .collect()
+    }
+
+    /// Faz o overlay geral da Steam seguir a opção "em todos os jogos": desligado em todas as
+    /// contas com ela ligada, de volta ao que era com ela desligada. Só com a Steam fechada; com
+    /// ela aberta fica para um próximo tique.
+    fn sync_steam_global(&self) -> Result<(), CoreError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if !self.steam_global_due.load(SeqCst) || self.steam_running() {
+            return Ok(());
+        }
+        let _one_at_a_time = self.steam_journal_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let journal = &self.steam_global_journal;
+        if overlay::everywhere(&self.db) {
+            for file in self.steam_configs() {
+                overlay::steam_overlay::disable(&file, "", journal).map_err(CoreError::Io)?;
+            }
+        } else if overlay::steam_overlay::pending(journal) {
+            overlay::steam_overlay::restore(journal).map_err(CoreError::Io)?;
+            // Arquivo que não deu para regravar fica no diário: tenta de novo no próximo tique.
+            if overlay::steam_overlay::pending(journal) {
+                return Ok(());
+            }
+        }
+        self.steam_global_due.store(false, SeqCst);
+        Ok(())
+    }
+
+    /// Configurações › Overlay: o do Prisma em todos os jogos e o das lojas desligado de vez
+    /// (Steam pelo arquivo; o resto a pessoa desliga, ver `store_overlays`). Desligar devolve.
+    pub fn set_overlay_everywhere(&self, on: bool) -> Result<(), CoreError> {
+        library::Settings::set(&self.db, overlay::EVERYWHERE_KEY, if on { "true" } else { "false" })?;
+        self.steam_global_due.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.sync_steam_global()
+    }
+
+    pub fn overlay_everywhere(&self) -> bool {
+        overlay::everywhere(&self.db)
+    }
+
+    /// O que cada loja instalada tem de overlay, para a lista em Configurações › Overlay.
+    pub fn store_overlays(&self) -> overlay::StoreOverlays {
+        let configs = self.steam_configs();
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        let program_files = std::env::var_os("ProgramFiles").map(PathBuf::from);
+        overlay::StoreOverlays {
+            steam: (!configs.is_empty()).then(|| configs.iter().all(|f| overlay::steam_overlay::global_off(f))),
+            epic: self.epic_dir.is_dir(),
+            gog: sources::gog::galaxy_installed(self.registry.as_ref()),
+            discord: local.is_some_and(|d| d.join("Discord").is_dir()),
+            nvidia: program_files.is_some_and(|d| d.join("NVIDIA Corporation").join("NVIDIA App").is_dir()),
+        }
+    }
+
+    /// Barra de Jogo do Windows desligada (gravação, botão do controle e Win+G).
+    pub fn gamebar_off(&self) -> bool {
+        overlay::gamebar::is_off(self.user_registry.as_ref())
+    }
+
+    /// Desliga a Barra de Jogo guardando o que havia, ou põe de volta o guardado.
+    pub fn set_gamebar_off(&self, off: bool) -> Result<(), CoreError> {
+        use overlay::gamebar::{disable, restore, Saved};
+        let reg = self.user_registry.as_ref();
+        let saved: Option<Saved> = library::Settings::get(&self.db, overlay::GAMEBAR_SAVED_KEY)?
+            .and_then(|v| serde_json::from_str(&v).ok());
+        if off {
+            let now = disable(reg).map_err(CoreError::Io)?;
+            // Já desligada por nós antes: o guardado de lá é o original, não o de agora.
+            if saved.is_none() {
+                let json = serde_json::to_string(&now).map_err(|e| CoreError::Io(std::io::Error::other(e)))?;
+                library::Settings::set(&self.db, overlay::GAMEBAR_SAVED_KEY, &json)?;
+            }
+        } else if let Some(s) = saved {
+            restore(reg, &s).map_err(CoreError::Io)?;
+            library::Settings::set(&self.db, overlay::GAMEBAR_SAVED_KEY, "")?;
+        }
+        Ok(())
     }
 
     fn steam_running(&self) -> bool {
@@ -2686,6 +2810,9 @@ impl Core {
     /// Uma verificação do `Tracker`; chame a cada `launch::POLL_SECS`.
     pub fn tick(&self) {
         self.restore_steam_overlay();
+        if let Err(e) = self.sync_steam_global() {
+            tracing::warn!(erro = %e, "overlay geral da Steam: não seguiu a opção");
+        }
         let ended = {
             let mut t = self.tracker.lock().unwrap_or_else(|e| e.into_inner());
             t.tick();

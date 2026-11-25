@@ -1,4 +1,5 @@
-//! Overlay da Steam desligado só durante a sessão aberta pelo launcher.
+//! Overlay da Steam desligado só durante a sessão aberta pelo launcher, ou de vez na conta toda
+//! (`appid` vazio: `system/EnableGameOverlay`, com o diário próprio que só volta a pedido).
 //!
 //! A Steam lê o `localconfig.vdf` ao abrir e grava por cima ao fechar, então só se mexe no
 //! arquivo com a Steam fechada. O valor de antes vai para um diário; ele volta na próxima vez
@@ -15,6 +16,19 @@ use serde::{Deserialize, Serialize};
 
 const KEY: &str = "OverlayAppEnable";
 const APPS: [&str; 4] = ["Software", "Valve", "Steam", "apps"];
+/// Overlay geral da conta (Configurações › No jogo da Steam).
+const GLOBAL_KEY: &str = "EnableGameOverlay";
+
+/// Bloco e chave do overlay: o do app ou, com `appid` vazio, o geral da conta.
+fn spot(appid: &str) -> (Vec<&str>, &'static str) {
+    if appid.is_empty() {
+        (vec!["system"], GLOBAL_KEY)
+    } else {
+        let mut b = APPS.to_vec();
+        b.push(appid);
+        (b, KEY)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Entry {
@@ -48,15 +62,15 @@ fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
-/// Desliga o overlay da Steam no app (com a Steam fechada) e anota o valor de antes.
-/// Falso quando já estava desligado ou o arquivo não tem o bloco `apps`.
+/// Desliga o overlay da Steam no app (`appid` vazio: na conta toda), com a Steam fechada, e anota
+/// o valor de antes. Falso quando já estava desligado ou o arquivo não tem o bloco.
 pub fn disable(file: &Path, appid: &str, journal: &Path) -> io::Result<bool> {
     let text = fs::read_to_string(file)?;
-    let before = get_app_value(&text, appid, KEY);
+    let before = get_app_value(&text, appid);
     if before.as_deref() == Some("0") {
         return Ok(false);
     }
-    let Some(new) = set_app_value(&text, appid, KEY, Some("0")) else {
+    let Some(new) = set_app_value(&text, appid, Some("0")) else {
         return Ok(false);
     };
     // Diário antes do arquivo: se cair entre os dois, devolver só regrava o valor de antes.
@@ -77,6 +91,11 @@ pub fn pending(journal: &Path) -> bool {
     !read_journal(journal).entries.is_empty()
 }
 
+/// O overlay geral da conta está desligado neste `localconfig.vdf`?
+pub fn global_off(file: &Path) -> bool {
+    fs::read_to_string(file).is_ok_and(|t| get_app_value(&t, "").as_deref() == Some("0"))
+}
+
 /// Devolve os valores anotados (chame só com a Steam fechada) e apaga o diário. Entradas cujo
 /// arquivo não deu para regravar ficam para a próxima vez. Devolve quantas voltaram.
 pub fn restore(journal: &Path) -> io::Result<usize> {
@@ -86,10 +105,10 @@ pub fn restore(journal: &Path) -> io::Result<usize> {
     for e in j.entries {
         let ok = fs::read_to_string(&e.file).ok().and_then(|text| {
             // A chave não existia antes e segue ausente: já está como era.
-            if e.before.is_none() && get_app_value(&text, &e.appid, KEY).is_none() {
+            if e.before.is_none() && get_app_value(&text, &e.appid).is_none() {
                 return Some(());
             }
-            let new = set_app_value(&text, &e.appid, KEY, e.before.as_deref())?;
+            let new = set_app_value(&text, &e.appid, e.before.as_deref())?;
             write_atomic(&e.file, &new).ok()
         });
         match ok {
@@ -165,19 +184,17 @@ fn scan(text: &str) -> (Vec<Val>, Vec<Block>) {
     (vals, blocks)
 }
 
-/// O caminho (sem a raiz) é `Software/Valve/Steam/apps[/appid]`, ignorando maiúsculas.
-fn is_apps(path: &[String], appid: Option<&str>) -> bool {
-    let want = APPS.len() + 1 + usize::from(appid.is_some());
-    path.len() == want
-        && path[1..=APPS.len()].iter().zip(APPS).all(|(a, b)| a.eq_ignore_ascii_case(b))
-        && appid.is_none_or(|id| path[want - 1] == id)
+/// O caminho (sem a raiz) é `block`, ignorando maiúsculas.
+fn is_at(path: &[String], block: &[&str]) -> bool {
+    path.len() == block.len() + 1 && path[1..].iter().zip(block).all(|(a, b)| a.eq_ignore_ascii_case(b))
 }
 
-pub(crate) fn get_app_value(text: &str, appid: &str, key: &str) -> Option<String> {
+pub(crate) fn get_app_value(text: &str, appid: &str) -> Option<String> {
+    let (block, key) = spot(appid);
     scan(text)
         .0
         .into_iter()
-        .find(|v| v.key.eq_ignore_ascii_case(key) && is_apps(&v.path, Some(appid)))
+        .find(|v| v.key.eq_ignore_ascii_case(key) && is_at(&v.path, &block))
         .map(|v| text[v.val.0..v.val.1].to_string())
 }
 
@@ -187,11 +204,12 @@ fn line_indent(text: &str, pos: usize) -> &str {
     &line[..line.len() - line.trim_start().len()]
 }
 
-/// Texto novo com `key` do app em `value` (`None` tira a linha). `None` se o arquivo não tem o
-/// bloco `apps` (aí não se mexe).
-pub(crate) fn set_app_value(text: &str, appid: &str, key: &str, value: Option<&str>) -> Option<String> {
+/// Texto novo com a chave do overlay do app (ou da conta) em `value` (`None` tira a linha).
+/// `None` se o arquivo não tem o bloco de cima (`apps` ou `system`): aí não se mexe.
+pub(crate) fn set_app_value(text: &str, appid: &str, value: Option<&str>) -> Option<String> {
+    let (block, key) = spot(appid);
     let (vals, blocks) = scan(text);
-    if let Some(v) = vals.iter().find(|v| v.key.eq_ignore_ascii_case(key) && is_apps(&v.path, Some(appid))) {
+    if let Some(v) = vals.iter().find(|v| v.key.eq_ignore_ascii_case(key) && is_at(&v.path, &block)) {
         return Some(match value {
             Some(new) => format!("{}{new}{}", &text[..v.val.0], &text[v.val.1..]),
             None => {
@@ -202,16 +220,17 @@ pub(crate) fn set_app_value(text: &str, appid: &str, key: &str, value: Option<&s
         });
     }
     let value = value?; // Tirar uma chave que já não existe: nada a fazer.
-    if let Some(app) = blocks.iter().find(|b| is_apps(&b.path, Some(appid))) {
+    if let Some(app) = blocks.iter().find(|b| is_at(&b.path, &block)) {
         let ind = line_indent(text, app.close);
         let at = text[..app.close].rfind('\n').map_or(app.close, |n| n + 1);
         return Some(format!("{}{ind}\t\"{key}\"\t\t\"{value}\"\n{}", &text[..at], &text[at..]));
     }
-    let apps = blocks.iter().find(|b| is_apps(&b.path, None))?;
+    let (last, parent) = block.split_last()?;
+    let apps = blocks.iter().find(|b| is_at(&b.path, parent))?;
     let ind = line_indent(text, apps.close);
     let at = text[..apps.close].rfind('\n').map_or(apps.close, |n| n + 1);
     Some(format!(
-        "{}{ind}\t\"{appid}\"\n{ind}\t{{\n{ind}\t\t\"{key}\"\t\t\"{value}\"\n{ind}\t}}\n{}",
+        "{}{ind}\t\"{last}\"\n{ind}\t{{\n{ind}\t\t\"{key}\"\t\t\"{value}\"\n{ind}\t}}\n{}",
         &text[..at],
         &text[at..]
     ))
@@ -236,7 +255,7 @@ mod tests {
         let (_d, file, journal) = setup(BASE);
         assert!(disable(&file, "10", &journal).unwrap());
         let t = fs::read_to_string(&file).unwrap();
-        assert_eq!(get_app_value(&t, "10", KEY).as_deref(), Some("0"));
+        assert_eq!(get_app_value(&t, "10").as_deref(), Some("0"));
         assert!(keyvalues_parser::parse(&t).is_ok());
         assert!(pending(&journal));
         assert_eq!(restore(&journal).unwrap(), 1);
@@ -248,7 +267,7 @@ mod tests {
     fn key_present_goes_back_to_old_value() {
         let (_d, file, journal) = setup(BASE);
         assert!(disable(&file, "20", &journal).unwrap());
-        assert_eq!(get_app_value(&fs::read_to_string(&file).unwrap(), "20", KEY).as_deref(), Some("0"));
+        assert_eq!(get_app_value(&fs::read_to_string(&file).unwrap(), "20").as_deref(), Some("0"));
         // O launcher fechou no meio: o diário segue no disco e a devolução vem depois.
         assert!(pending(&journal));
         restore(&journal).unwrap();
@@ -263,11 +282,11 @@ mod tests {
         let (_d, file, journal) = setup(BASE);
         assert!(disable(&file, "30", &journal).unwrap());
         let t = fs::read_to_string(&file).unwrap();
-        assert_eq!(get_app_value(&t, "30", KEY).as_deref(), Some("0"));
+        assert_eq!(get_app_value(&t, "30").as_deref(), Some("0"));
         assert!(keyvalues_parser::parse(&t).is_ok());
         restore(&journal).unwrap();
         let back = fs::read_to_string(&file).unwrap();
-        assert_eq!(get_app_value(&back, "30", KEY), None);
+        assert_eq!(get_app_value(&back, "30"), None);
     }
 
     #[test]
@@ -290,6 +309,37 @@ mod tests {
         assert_eq!(restore(&journal).unwrap(), 1);
         assert!(!pending(&journal));
         assert_eq!(fs::read_to_string(&file).unwrap(), BASE);
+    }
+
+    #[test]
+    fn global_overlay_off_and_back_keeps_the_rest() {
+        let with_system = BASE.replacen(
+            "	\"Software\"",
+            "	\"system\"
+	{
+		\"enablegameoverlay\"		\"1\"
+	}
+	\"Software\"",
+            1,
+        );
+        let (_d, file, journal) = setup(&with_system);
+        assert!(!global_off(&file));
+        assert!(disable(&file, "", &journal).unwrap());
+        assert!(global_off(&file));
+        let t = fs::read_to_string(&file).unwrap();
+        assert!(keyvalues_parser::parse(&t).is_ok());
+        // O overlay do app não mudou.
+        assert_eq!(get_app_value(&t, "20").as_deref(), Some("1"));
+        // De novo: já está desligado, o diário guarda o valor do começo.
+        assert!(!disable(&file, "", &journal).unwrap());
+        assert_eq!(restore(&journal).unwrap(), 1);
+        assert_eq!(fs::read_to_string(&file).unwrap(), with_system);
+        // Sem o bloco `system`, ele nasce na raiz e some de novo ao devolver.
+        let (_d2, file2, journal2) = setup(BASE);
+        assert!(disable(&file2, "", &journal2).unwrap());
+        assert!(global_off(&file2));
+        restore(&journal2).unwrap();
+        assert_eq!(get_app_value(&fs::read_to_string(&file2).unwrap(), ""), None);
     }
 
     #[test]

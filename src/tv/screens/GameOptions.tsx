@@ -178,8 +178,15 @@ export function GameOptions({ gameId }: { gameId: number }) {
       <OptionRow
         kind="toggle"
         label={t("overlay.gameToggle")}
-        hint={ov.on && ov.dx9 ? t("overlay.warnDx9") : t("overlay.gameToggleHint", buttonNames(kind, t("common.guide")))}
+        hint={
+          ov.on && ov.dx9
+            ? t("overlay.warnDx9")
+            : ov.everywhere
+              ? t("settings.overlay.lockedHint")
+              : t("overlay.gameToggleHint", buttonNames(kind, t("common.guide")))
+        }
         value={ov.on}
+        disabled={ov.everywhere}
         onChange={(x) => void setOverlay(x)}
       />
       {g && !g.fullscreenizer && prisma?.caps.includes("fullscreenizer") && (
@@ -191,7 +198,7 @@ export function GameOptions({ gameId }: { gameId: number }) {
           }
         />
       )}
-      {ov.on && steam && (
+      {ov.on && steam && !ov.everywhere && (
         <ActionRow
           label={t(
             steamBusy ? "overlay.steamRestart.busy" : steamArmed ? "overlay.steamRestart.confirm" : "overlay.steamRestart.button",

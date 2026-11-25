@@ -12,6 +12,7 @@ import Button from "../../ui/Button";
 import Autostart from "./Autostart";
 import Choice from "./Choice";
 import { GlyphsChoice, OpenOnControllerCheck, TvSoundSettings } from "./Fullscreen";
+import OverlaySettings from "./Overlay";
 import Storage from "./Storage";
 import { Category, Check, Group, Row } from "./layout";
 import { useSave } from "./useSave";
@@ -175,6 +176,10 @@ export default function General() {
           checked={adblock}
           onChange={(v) => save(ADBLOCK_KEY, v ? "true" : "false", adblock ? "true" : "false")}
         />
+      </Group>
+
+      <Group title={t("settings.grp.overlay")}>
+        <OverlaySettings />
       </Group>
 
       <Group title={t("settings.grp.storage")}>
