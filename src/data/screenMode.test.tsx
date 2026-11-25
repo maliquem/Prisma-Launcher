@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
-import { ScreenModeProvider, useScreenMode, type ScreenMode } from "./screenMode";
+import { PAD_REARM_MS, ScreenModeProvider, useScreenMode, type ScreenMode } from "./screenMode";
 
 let sm: ScreenMode;
 function Grab() {
@@ -170,6 +170,22 @@ describe("controle conectado", () => {
     await emit("pad-connected");
     expect(sm.mode).toBe("desktop");
     expect(social.socialShowMain).not.toHaveBeenCalled();
+  });
+
+  test("logo depois de sair da tela cheia não volta; passado o intervalo, volta", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      await open(on);
+      await act(async () => sm.enter());
+      await act(async () => sm.exit());
+      await emit("pad-connected");
+      expect(sm.mode).toBe("desktop");
+      now.mockReturnValue(1000 + PAD_REARM_MS);
+      await emit("pad-connected");
+      await waitFor(() => expect(sm.mode).toBe("tv"));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   test("não passa por cima de um diálogo aberto", async () => {

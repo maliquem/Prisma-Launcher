@@ -35,7 +35,12 @@ function load(ac: AudioContext) {
       const bin = atob(url.slice(url.indexOf(",") + 1));
       return [name, await ac.decodeAudioData(Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer)] as const;
     }),
-  ).then((all) => new Map(all));
+  )
+    .then((all) => new Map(all))
+    .catch((e) => {
+      buffers = undefined; // o próximo som tenta decodificar de novo
+      throw e;
+    });
   return buffers;
 }
 

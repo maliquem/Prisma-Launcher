@@ -21,15 +21,18 @@ use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use state::AppState;
 
 /// Um controle acabou de ligar: avisa a tela, que decide se vai para a tela cheia. Não avisa com
-/// jogo rodando, com um programa em tela cheia exclusiva nem com o launcher fora da janela
-/// (bandeja ou minimizado).
+/// jogo rodando, com outro programa em tela cheia na frente (jogo aberto por fora, vídeo) nem com
+/// o launcher fora da janela (bandeja ou minimizado).
 #[cfg(windows)]
 fn pad_connected(app: &tauri::AppHandle) {
     let in_window = app
         .get_webview_window(tray::MAIN_WINDOW)
         .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
     let free = app.try_state::<AppState>().is_some_and(|s| !s.core.has_active_session());
-    if in_window && free && !launcher_core::sys::game_window::exclusive_fullscreen() {
+    // Com o próprio launcher na frente a pergunta não vale: maximizado, ele pode contar como tela cheia.
+    use launcher_core::sys::game_window::{foreground_pid, fullscreen_app};
+    let covered = foreground_pid() != Some(std::process::id()) && fullscreen_app();
+    if in_window && free && !covered {
         let _ = app.emit("pad-connected", ());
     }
 }

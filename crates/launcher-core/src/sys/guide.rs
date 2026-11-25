@@ -75,6 +75,8 @@ pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>, on_connect: impl Fn() + Se
             }
             guide.set_xbox(mask);
             // Os lugares vazios só são lidos na varredura: é nela que um controle novo aparece.
+            // shortcut: desligar e religar entre duas varreduras (menos de 1 s) não conta; comparar a
+            // cada volta se isso aparecer no uso.
             if scan && arrivals.arrived((0..4).filter(|&i| connected[i]).collect()) {
                 on_connect();
             }

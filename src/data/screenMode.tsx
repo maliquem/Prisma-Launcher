@@ -17,6 +17,8 @@ export const ANIM_OPEN_KEY = "ui.anim_open";
 export const ANIM_TRANSITIONS_KEY = "ui.anim_transitions";
 /** Quanto segurar o Guia para abrir e para fechar a tela cheia, e o Esc para fechar (o mesmo tempo em tudo). */
 export const GUIDE_HOLD_MS = 1000;
+/** Depois de sair da tela cheia, conexões são ignoradas: o Prisma devolve o perfil, e o controle virtual pode reaparecer. */
+export const PAD_REARM_MS = 5000;
 
 async function transitionsOn() {
   // Sem Web Animations (jsdom dos testes) não há o que tocar.
@@ -50,6 +52,7 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
   const [motion, setMotion] = useState<{ kind: "enter" | "exit"; swap: () => void } | null>(null);
   const busy = useRef(false);
   const modeRef = useRef(mode);
+  const leftTvAt = useRef(-Infinity);
   // Toca o hexágono e resolve no meio dele, quando a tela por baixo deve trocar.
   const play = (kind: "enter" | "exit") => new Promise<void>((swap) => setMotion({ kind, swap }));
 
@@ -61,6 +64,7 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
       if (animate && (await transitionsOn())) await play(to === "tv" ? "enter" : "exit");
       await setFullscreen(to === "tv");
       modeRef.current = to;
+      if (to === "desktop") leftTvAt.current = Date.now();
       setMode(to);
     } finally {
       busy.current = false;
@@ -103,10 +107,11 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
     };
   }, [enter, exit]);
 
-  // Um controle ligou (o Rust só avisa com o launcher na janela e sem jogo rodando). Não passa por
+  // Um controle ligou (o Rust só avisa com o launcher na janela, sem jogo nem tela cheia alheia). Não passa por
   // cima das boas-vindas nem de um diálogo aberto, que perderia o que está sendo editado.
   useEffect(() => {
     const off = listen("pad-connected", async () => {
+      if (Date.now() - leftTvAt.current < PAD_REARM_MS) return;
       const read = (key: string) => api.getSetting(key).catch(() => null);
       const [on, welcomed] = await Promise.all([read(OPEN_ON_CONTROLLER_KEY), read(WELCOME_DONE_KEY)]);
       if (on !== "true" || welcomed !== "true" || modeRef.current === "tv" || modalOpen()) return;
