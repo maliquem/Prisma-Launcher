@@ -10,6 +10,8 @@ import type { GameOption, GameOptions as Opts, HdrMode, PrismaOptions } from "..
 import { enableGameOptions, useHdrInfo } from "../../desktop/game/PrismaBar";
 import { nativeOptions, nativeParse, nativeValue, presetOptions, hdrModes } from "../../desktop/game/hdrShaders";
 import { useToast } from "../../ui/Toast";
+import { buttonNames } from "../glyphs";
+import { usePadKind } from "../input/useInput";
 import { OptionRow } from "../ui/OptionRow";
 import { ActionRow } from "./Settings";
 import { markOnce, OVERLAY_WARNED_KEY, steamRestartOverlayOff, useOverlayGame } from "../../data/overlay";
@@ -110,6 +112,7 @@ export function GameOptions({ gameId }: { gameId: number }) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
+  const kind = usePadKind();
   const prisma = usePrisma().data;
   const ov = useOverlayGame(gameId);
   const steam = useGame(gameId).data?.source === "steam";
@@ -175,7 +178,7 @@ export function GameOptions({ gameId }: { gameId: number }) {
       <OptionRow
         kind="toggle"
         label={t("overlay.gameToggle")}
-        hint={ov.on && ov.dx9 ? t("overlay.warnDx9") : t("overlay.gameToggleHint")}
+        hint={ov.on && ov.dx9 ? t("overlay.warnDx9") : t("overlay.gameToggleHint", buttonNames(kind, t("common.guide")))}
         value={ov.on}
         onChange={(x) => void setOverlay(x)}
       />

@@ -432,6 +432,7 @@ The launcher has a full-screen mode, made for use with a controller in the livin
 
 - In **Settings > General**, under **When the launcher opens**, choose **Open in full screen**.
 - Or open the launcher with the `--fullscreen` argument.
+- Or turn on **Open full screen when a controller connects** (see **Controller, sounds and icons**).
 
 ### Screens
 
@@ -466,6 +467,14 @@ The mouse works too: hover an item to highlight it and click to pick it, like th
 With Prisma open, the controller uses the **Base** profile while full screen is open: it reaches the launcher only as a controller, without acting as keyboard and mouse, and each button counts once. When you leave full screen or close the launcher, the controller goes back to its previous profile. A controller with its own profile in Prisma's Controllers keeps that profile.
 
 The controller only responds when the launcher window is in focus. On Xbox controllers, Windows opens Game Bar with the Guide button: to let the launcher have it alone, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**.
+
+### Controller, sounds and icons
+
+The three options are in **Settings > General**, in the **Full screen and controller** group, and in the **Full screen and controller** section of the full-screen Settings.
+
+- **Open full screen when a controller connects** (off by default): turn the controller on while the launcher is in a window and it switches to full screen within a second or two. It works with Xbox, DualShock 4 and DualSense controllers. A controller that was already on when the launcher started does not count, and neither does pressing buttons. Nothing happens with the launcher minimized or in the tray, with a dialog open, with a game started from the launcher running or another program in full screen in front (bordered or borderless game, video, presentation), in the 5 seconds after leaving full screen, or before you finish the welcome screen. Virtual controllers, such as the ones Prisma creates, also count when they appear.
+- **Sound effects** (on by default): short sounds when moving the focus, confirming, going back, opening and closing menus and drawers, and a different one for error notices. Full screen only. **Effects volume** goes from 0 to 100% (default 60%) and **Play** plays a sample.
+- **Button icons**: **Automatic** (default) follows the last controller used (Xbox shows Xbox icons; DualShock and DualSense, PlayStation ones); **Xbox** and **PlayStation** pin the drawing. The choice applies to hint bars, on-screen icons, hints that name buttons and the overlay, and does not change what each button does. In the window, where no controller is in use, automatic shows the Xbox ones.
 
 ### Menu
 
@@ -527,6 +536,10 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 - **When closing the window**: **Ask**, **Go to the tray**, or **Close the launcher**. When the question appears, the **Remember my choice** option saves your answer. You can change it later in this same section.
 - **When a game starts, send the launcher to the tray**: the window disappears from the taskbar while you play, and comes back when the game closes.
 - **Block ads in the browser** (**Browser** group, on by default): Prisma's own browser (the **Data** links in fullscreen and the overlay's **Browser** tab) uses uBlock Origin Lite to hide ads. The first time the browser opens with the blocker on, the launcher downloads the extension (about 9 MB, one pinned version checked by hash); that first time the page takes a few seconds longer. If the download fails, the browser opens without a blocker (and without your logins, which live in the profile used with the blocker) and tries again in a few minutes. Changing the option applies the next time the browser opens, and with it off the browser uses a separate profile (logins made in one do not show in the other). If you had signed in to sites in Prisma's browser before, you need to sign in once more. In fullscreen the option is in **Settings > General**.
+
+**Full screen and controller**
+
+- **Open full screen when a controller connects**, **Sound effects** (with **Play** and **Effects volume**) and **Button icons**. See [Controller, sounds and icons](#controller-sounds-and-icons).
 
 **Updates**
 

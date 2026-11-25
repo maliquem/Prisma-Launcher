@@ -46,12 +46,13 @@ impl GuideHeld {
 }
 
 /// Lê o Guia dos controles XInput (e publica o estado deles para o `pad_mouse`): os ligados a cada ~16 ms, os lugares vazios a cada segundo
-/// (ler um lugar vazio custa caro).
+/// (ler um lugar vazio custa caro). `on_connect`: um controle acabou de ligar.
 #[cfg(windows)]
-pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>) {
+pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>, on_connect: impl Fn() + Send + 'static) {
     use std::time::{Duration, Instant};
     let Some(get) = xinput::get_state() else { return };
     std::thread::spawn(move || {
+        let mut arrivals = super::pad_mouse::Arrivals::default();
         let mut connected = [false; 4];
         let mut last_scan = Instant::now() - Duration::from_secs(1);
         loop {
@@ -73,6 +74,12 @@ pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>) {
                 super::pad_mouse::publish(i as u32, (*c).then(|| super::pad_mouse::Snap::from_xinput(st.buttons, st.thumbs)));
             }
             guide.set_xbox(mask);
+            // Os lugares vazios só são lidos na varredura: é nela que um controle novo aparece.
+            // shortcut: desligar e religar entre duas varreduras (menos de 1 s) não conta; comparar a
+            // cada volta se isso aparecer no uso.
+            if scan && arrivals.arrived((0..4).filter(|&i| connected[i]).collect()) {
+                on_connect();
+            }
             std::thread::sleep(Duration::from_millis(16));
         }
     });

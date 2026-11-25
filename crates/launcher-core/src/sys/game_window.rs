@@ -18,7 +18,9 @@ mod win {
         DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, GetMonitorInfoW, HGDIOBJ,
         MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ReleaseDC, SRCCOPY, SelectObject,
     };
-    use windows::Win32::UI::Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
+    use windows::Win32::UI::Shell::{
+        QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsWindowVisible,
         SetForegroundWindow,
@@ -86,6 +88,14 @@ mod win {
         unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
     }
 
+    /// O Windows vê um programa em tela cheia (sem bordas ou exclusiva, vídeo) ou uma apresentação.
+    pub fn fullscreen_app() -> bool {
+        // SAFETY: sem ponteiros além do retorno.
+        unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| {
+            [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&s)
+        })
+    }
+
     /// Foto do retângulo da tela, reduzida para `max_w` de largura, em JPEG.
     pub fn shot(r: Rect, max_w: u32, out: &Path) -> bool {
         let (x, y, w, h) = r;
@@ -136,7 +146,7 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{exclusive_fullscreen, focus, foreground_pid, main_window, monitor_of};
+pub use win::{exclusive_fullscreen, focus, foreground_pid, fullscreen_app, main_window, monitor_of};
 
 #[cfg(windows)]
 pub fn shot(r: Rect, max_w: u32, out: &Path) -> bool {
@@ -161,6 +171,10 @@ pub fn monitor_of(_hwnd: isize) -> Option<Rect> {
 }
 #[cfg(not(windows))]
 pub fn exclusive_fullscreen() -> bool {
+    false
+}
+#[cfg(not(windows))]
+pub fn fullscreen_app() -> bool {
     false
 }
 #[cfg(not(windows))]

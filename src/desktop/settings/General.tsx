@@ -6,11 +6,12 @@ import { useToast } from "../../ui/Toast";
 import { errorText } from "../../data/errors";
 import { getLang, LANGS, setLang, useT } from "../../data/i18n";
 import { useSetting } from "../../data/queries";
-import { ANIM_OPEN_KEY, ANIM_TRANSITIONS_KEY, START_FULLSCREEN_KEY } from "../../data/screenMode";
+import { ANIM_OPEN_KEY, ANIM_TRANSITIONS_KEY, START_FULLSCREEN_KEY, WELCOME_DONE_KEY } from "../../data/screenMode";
 import { ON_CLOSE_KEY, ON_CLOSE_VALUES, parseOnClose } from "../../data/window";
 import Button from "../../ui/Button";
 import Autostart from "./Autostart";
 import Choice from "./Choice";
+import { GlyphsChoice, OpenOnControllerCheck, TvSoundSettings } from "./Fullscreen";
 import { Category, Check, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
@@ -21,7 +22,7 @@ export const ADBLOCK_KEY = "browser.adblock";
 /** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
 export const GENERAL_OPTIONS = { lang: LANGS, onClose: ON_CLOSE_VALUES, startFullscreen: ["0", "1"] } as const;
 
-export const WELCOME_DONE_KEY = "welcome.done";
+export { WELCOME_DONE_KEY };
 
 /** Idioma: troca a tela na hora. Também na boas-vindas. */
 export function LanguageChoice() {
@@ -158,6 +159,12 @@ export default function General() {
           checked={tray}
           onChange={(v) => save(TRAY_KEY, v ? "true" : "false", tray ? "true" : "false")}
         />
+      </Group>
+
+      <Group title={t("settings.grp.fullscreen")}>
+        <OpenOnControllerCheck />
+        <TvSoundSettings />
+        <GlyphsChoice />
       </Group>
 
       <Group title={t("settings.grp.browser")}>

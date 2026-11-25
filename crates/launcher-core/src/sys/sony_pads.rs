@@ -66,16 +66,22 @@ pub fn parse(ds: bool, bt: bool, r: &[u8]) -> Option<PadState> {
 
 /// Observa os controles da Sony ligados e chama `on_change(id, estado)` quando a entrada muda,
 /// e `None` quando o controle sai. Cada controle tem uma thread parada na leitura.
+/// `on_connect`: um controle acabou de ligar.
 #[cfg(windows)]
-pub fn watch(on_change: impl Fn(u32, Option<PadState>) + Send + Sync + 'static) {
+pub fn watch(on_change: impl Fn(u32, Option<PadState>) + Send + Sync + 'static, on_connect: impl Fn() + Send + 'static) {
     use std::collections::HashSet;
     use std::sync::{Arc, Mutex};
     let on_change = Arc::new(on_change);
     let open: Arc<Mutex<HashSet<String>>> = Arc::default();
     std::thread::spawn(move || {
         let mut next_id = 0u32;
+        let mut arrivals = super::pad_mouse::Arrivals::default();
         loop {
-            for (path, ds) in win::devices() {
+            let found = win::devices();
+            if arrivals.arrived(found.iter().map(|(p, _)| p.clone()).collect::<HashSet<_>>()) {
+                on_connect();
+            }
+            for (path, ds) in found {
                 if !open.lock().unwrap().insert(path.clone()) {
                     continue;
                 }

@@ -4,7 +4,8 @@ import { usePadKind, usePress } from "../input/useInput";
 import { Glyph, PRESS, type HintAction } from "./Glyph";
 
 /**
- * Barra de dicas: ações da tela à esquerda, controle em uso à direita. Clicar numa dica aperta o
+ * Barra de dicas: ações da tela à esquerda; à direita, o controle em uso (ou o
+ * fixado em Ícones dos botões). Clicar numa dica aperta o
  * botão dela; nos pares (LB/RB), cada ícone é o seu botão.
  */
 export function HintBar({ items }: { items: [HintAction, string][] }) {

@@ -2,6 +2,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useRe
 import { sonyPads, watchSonyPads } from "../../data/sonyPads";
 import { GUIDE_HOLD_MS } from "../../data/screenMode";
 import { notePadActivity } from "../../data/social/api";
+import { glyphKind } from "../glyphs";
 import { padActions, padKind, Repeater, type Action, type PadKind } from "./pad";
 
 const PadKindContext = createContext<PadKind>("xbox");
@@ -139,13 +140,16 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
 export function InputProvider({
   onAction,
   onExitHold,
+  glyphs = "auto",
   children,
 }: {
   onAction: (a: Action) => void;
   onExitHold?: () => void;
+  /** Escolha dos ícones (`tv.glyphs`); o mapa dos botões segue sempre o controle de verdade. */
+  glyphs?: string;
   children: ReactNode;
 }) {
-  const kind = useInput(onAction, onExitHold);
+  const kind = glyphKind(glyphs, useInput(onAction, onExitHold));
   const latest = useRef(onAction);
   latest.current = onAction;
   const press = useCallback((a: Action) => latest.current(a), []);

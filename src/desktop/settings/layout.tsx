@@ -80,6 +80,7 @@ export function Check({
   checked,
   disabled = false,
   sub,
+  extra,
   onChange,
 }: {
   label: ReactNode;
@@ -87,21 +88,33 @@ export function Check({
   checked: boolean;
   disabled?: boolean;
   sub?: boolean;
+  /** Botão ao lado do nome (fora do <label>: clicar nele não marca a caixa). */
+  extra?: ReactNode;
   onChange: (on: boolean) => void;
 }) {
   const hintId = useId();
+  const box = (
+    <label className="edit-check" data-disabled={disabled}>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={hint ? hintId : undefined}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
   return (
     <Opt className="set-chk" data-sub={sub || undefined}>
-      <label className="edit-check" data-disabled={disabled}>
-        <input
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          aria-describedby={hint ? hintId : undefined}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        <span>{label}</span>
-      </label>
+      {extra ? (
+        <div className="set-row">
+          {box}
+          {extra}
+        </div>
+      ) : (
+        box
+      )}
       {hint && (
         <p className="set-hint" id={hintId}>
           {hint}

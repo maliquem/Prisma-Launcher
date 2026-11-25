@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { overlayBrowser, overlayBrowserClose, overlayBrowserGo } from "../data/overlay";
+import { buttonNames } from "../tv/glyphs";
+import { usePadKind } from "../tv/input/useInput";
 import Button from "../ui/Button";
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ReloadIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
@@ -15,6 +17,7 @@ import { FAVORITES, favoriteUrl } from "./favorites";
 export function BrowserPanel({ game }: { game: string | null }) {
   const t = useT();
   const toast = useToast();
+  const kind = usePadKind();
   const [url, setUrl] = useState("");
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -88,7 +91,7 @@ export function BrowserPanel({ game }: { game: string | null }) {
         ))}
       </div>
       <div className="ov-page" ref={frame}>
-        {!open && <p>{t("overlay.browserHint")}</p>}
+        {!open && <p>{t("overlay.browserHint", buttonNames(kind, t("common.guide")))}</p>}
       </div>
     </div>
   );

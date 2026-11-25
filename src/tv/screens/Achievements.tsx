@@ -21,6 +21,8 @@ import SoftcoreMark from "../../ui/SoftcoreMark";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
+import { buttonNames } from "../glyphs";
+import { usePadKind } from "../input/useInput";
 import { Glyph, type HintAction } from "../ui/Glyph";
 import { GameTitle } from "../ui/GameTitle";
 import { HintBar } from "../ui/HintBar";
@@ -365,6 +367,7 @@ function Tile({ a, i, secret, onReveal }: { a: AchievementView; i: number; secre
 
 function Detail({ a, now, revealed }: { a: AchievementView; now: number; revealed: boolean }) {
   const t = useT();
+  const kind = usePadKind();
   const secret = isSecret(a) && !revealed;
   const icon = assetUrl(a.unlockedAt !== null ? a.iconPath : a.iconLockedPath);
   return (
@@ -382,7 +385,7 @@ function Detail({ a, now, revealed }: { a: AchievementView; now: number; reveale
         </div>
       </div>
       <p className={secret ? "tv-asecret" : undefined}>{secret ? t("achievements.secretDesc") : a.description}</p>
-      {secret && <p className="tv-areveal">{t("tv.ach.revealHint")}</p>}
+      {secret && <p className="tv-areveal">{t("tv.ach.revealHint", buttonNames(kind, t("common.guide")))}</p>}
       {a.rarity !== null && (
         <div className="tv-arr">
           <span>{t("tv.ach.rarity")}</span>

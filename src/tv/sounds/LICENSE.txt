@@ -1,0 +1,5 @@
+Sons da tela cheia: move.ogg, confirm.ogg, back.ogg, open.ogg, close.ogg e error.ogg
+
+Sintetizados para o Prisma Launcher (senoides com envelope), sem amostras de terceiros.
+Licença: CC0 1.0 Universal (domínio público)
+https://creativecommons.org/publicdomain/zero/1.0/

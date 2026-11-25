@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
 }));
 const win = vi.hoisted(() => ({ setFullscreen: vi.fn(async (_on: boolean) => {}) }));
 vi.mock("./api", () => api);
+const social = vi.hoisted(() => ({ socialShowMain: vi.fn(async () => {}) }));
+vi.mock("./social/api", () => social);
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
 vi.mock("@tauri-apps/api/event", () => ({
@@ -16,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
-import { ScreenModeProvider, useScreenMode, type ScreenMode } from "./screenMode";
+import { PAD_REARM_MS, ScreenModeProvider, useScreenMode, type ScreenMode } from "./screenMode";
 
 let sm: ScreenMode;
 function Grab() {
@@ -135,6 +137,67 @@ describe("botão Guia", () => {
     } finally {
       vi.useRealTimers();
       vi.restoreAllMocks();
+    }
+  });
+});
+
+describe("controle conectado", () => {
+  const settings = (values: Record<string, string>) => api.getSetting.mockImplementation(async (k) => values[k] ?? null);
+  const on = { "tv.openOnController": "true", "welcome.done": "true", "ui.anim_transitions": "false" };
+  const emit = (name: string, payload?: unknown) => act(async () => void (await handlers.get(name)?.({ payload })));
+  async function open(values: Record<string, string>) {
+    settings(values);
+    mount();
+    await act(async () => {});
+  }
+
+  test("conectar não é apertar: só o aviso de conexão do Rust passa para a tela cheia", async () => {
+    await open(on);
+    // Botões de um controle que já estava ligado (o Guia tocado e solto) não contam.
+    await emit("pad-guide", true);
+    await emit("pad-guide", false);
+    expect(sm.mode).toBe("desktop");
+    await emit("pad-connected");
+    await waitFor(() => expect(sm.mode).toBe("tv"));
+    expect(social.socialShowMain).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["com a opção desligada (o padrão)", { "welcome.done": "true" }],
+    ["antes de terminar as boas-vindas", { "tv.openOnController": "true" }],
+  ])("não abre %s", async (_name, values) => {
+    await open(values);
+    await emit("pad-connected");
+    expect(sm.mode).toBe("desktop");
+    expect(social.socialShowMain).not.toHaveBeenCalled();
+  });
+
+  test("logo depois de sair da tela cheia não volta; passado o intervalo, volta", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      await open(on);
+      await act(async () => sm.enter());
+      await act(async () => sm.exit());
+      await emit("pad-connected");
+      expect(sm.mode).toBe("desktop");
+      now.mockReturnValue(1000 + PAD_REARM_MS);
+      await emit("pad-connected");
+      await waitFor(() => expect(sm.mode).toBe("tv"));
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  test("não passa por cima de um diálogo aberto", async () => {
+    await open(on);
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    try {
+      await emit("pad-connected");
+      expect(sm.mode).toBe("desktop");
+    } finally {
+      dialog.remove();
     }
   });
 });

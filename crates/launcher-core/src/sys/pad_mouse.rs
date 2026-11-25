@@ -2,7 +2,8 @@
 //! rola, o A clica enquanto o cursor é o jeito de apontar. O direcional devolve o foco à tela.
 //! Os controles escrevem aqui o último estado; o overlay lê enquanto está aberto.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::sync::Mutex;
 
 /// O que o overlay precisa de um controle. Eixos de -1 a 1, y positivo para baixo (como a tela).
@@ -86,6 +87,21 @@ pub fn publish(key: u32, s: Option<Snap>) {
 pub fn current() -> Snap {
     let m = SNAPS.lock().unwrap_or_else(|e| e.into_inner());
     m.iter().flat_map(|m| m.values()).fold(Snap::default(), |a, s| a.merge(*s))
+}
+
+/// Controle que acabou de conectar, a cada nova lista dos ligados. A primeira lista só registra:
+/// quem já estava ligado quando o launcher abriu não conta, e apertar botão não muda a lista.
+#[derive(Default)]
+pub struct Arrivals<K> {
+    seen: Option<HashSet<K>>,
+}
+
+impl<K: Eq + Hash> Arrivals<K> {
+    pub fn arrived(&mut self, now: HashSet<K>) -> bool {
+        let new = self.seen.as_ref().is_some_and(|old| !now.is_subset(old));
+        self.seen = Some(now);
+        new
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -265,6 +281,23 @@ mod tests {
         // Fora do navegador os ombros são da tela.
         let mut m = primed();
         assert!(run(&mut m, Snap { rb: true, ..Default::default() }, false).is_empty());
+    }
+
+    #[test]
+    fn a_pad_connects_only_after_the_first_look() {
+        let mut a = Arrivals::default();
+        let on = |pads: &[u32]| pads.iter().copied().collect::<HashSet<_>>();
+        // Já ligado quando o launcher abriu; continuar ligado também não é conectar.
+        assert!(!a.arrived(on(&[0])));
+        assert!(!a.arrived(on(&[0])));
+        assert!(a.arrived(on(&[0, 1])));
+        // Sair não conta; voltar conta.
+        assert!(!a.arrived(on(&[1])));
+        assert!(a.arrived(on(&[0, 1])));
+        // Abrir sem controle: o primeiro que ligar conta.
+        let mut a = Arrivals::default();
+        assert!(!a.arrived(on(&[])));
+        assert!(a.arrived(on(&[2])));
     }
 
     #[test]

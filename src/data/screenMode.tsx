@@ -1,16 +1,24 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { modalOpen } from "../ui/focusTrap";
 import { LogoMotion, reducedMotion } from "../ui/LogoMotion";
 import * as api from "./api";
+import { socialShowMain } from "./social/api";
 
 export const START_FULLSCREEN_KEY = "ui.start_fullscreen";
+/** "true": ligar um controle com o launcher na janela passa para a tela cheia. */
+export const OPEN_ON_CONTROLLER_KEY = "tv.openOnController";
+/** "true" depois da tela de boas-vindas. */
+export const WELCOME_DONE_KEY = "welcome.done";
 /** "false" desliga o hexágono da abertura (lido em App.tsx). */
 export const ANIM_OPEN_KEY = "ui.anim_open";
 /** "false" desliga o hexágono ao entrar e sair da tela cheia: a troca vira corte direto. */
 export const ANIM_TRANSITIONS_KEY = "ui.anim_transitions";
 /** Quanto segurar o Guia para abrir e para fechar a tela cheia, e o Esc para fechar (o mesmo tempo em tudo). */
 export const GUIDE_HOLD_MS = 1000;
+/** Depois de sair da tela cheia, conexões são ignoradas: o Prisma devolve o perfil, e o controle virtual pode reaparecer. */
+export const PAD_REARM_MS = 5000;
 
 async function transitionsOn() {
   // Sem Web Animations (jsdom dos testes) não há o que tocar.
@@ -43,15 +51,20 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ScreenMode["mode"]>("desktop");
   const [motion, setMotion] = useState<{ kind: "enter" | "exit"; swap: () => void } | null>(null);
   const busy = useRef(false);
+  const modeRef = useRef(mode);
+  const leftTvAt = useRef(-Infinity);
   // Toca o hexágono e resolve no meio dele, quando a tela por baixo deve trocar.
   const play = (kind: "enter" | "exit") => new Promise<void>((swap) => setMotion({ kind, swap }));
 
   const change = useCallback(async (to: ScreenMode["mode"], animate: boolean) => {
-    if (busy.current) return;
+    // Já estar no modo pedido não repete a transição (Guia segurado ao ligar o controle).
+    if (busy.current || modeRef.current === to) return;
     busy.current = true;
     try {
       if (animate && (await transitionsOn())) await play(to === "tv" ? "enter" : "exit");
       await setFullscreen(to === "tv");
+      modeRef.current = to;
+      if (to === "desktop") leftTvAt.current = Date.now();
       setMode(to);
     } finally {
       busy.current = false;
@@ -78,8 +91,6 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
   }, [enter, change]);
 
   // Botão Guia segurado com o launcher em foco: 1 s abre a tela cheia e 1 s nela volta ao desktop.
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = listen<boolean>("pad-guide", ({ payload: held }) => {
@@ -95,6 +106,20 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
       void off.then((f) => f?.());
     };
   }, [enter, exit]);
+
+  // Um controle ligou (o Rust só avisa com o launcher na janela, sem jogo nem tela cheia alheia). Não passa por
+  // cima das boas-vindas nem de um diálogo aberto, que perderia o que está sendo editado.
+  useEffect(() => {
+    const off = listen("pad-connected", async () => {
+      if (Date.now() - leftTvAt.current < PAD_REARM_MS) return;
+      const read = (key: string) => api.getSetting(key).catch(() => null);
+      const [on, welcomed] = await Promise.all([read(OPEN_ON_CONTROLLER_KEY), read(WELCOME_DONE_KEY)]);
+      if (on !== "true" || welcomed !== "true" || modeRef.current === "tv" || modalOpen()) return;
+      await socialShowMain().catch(() => {});
+      await enter();
+    }).catch(() => undefined);
+    return () => void off.then((f) => f?.());
+  }, [enter]);
 
   const value = useMemo(() => ({ mode, enter, exit }), [mode, enter, exit]);
   return (
