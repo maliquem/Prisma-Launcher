@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { prismaPadBase } from "../data/api";
 import { useT } from "../data/i18n";
+import { useSetting } from "../data/queries";
 import { useScreenMode } from "../data/screenMode";
 import { LibraryProvider } from "../desktop/LibraryContext";
 import { FocusProvider, useFocus } from "./focus/Focus";
+import { GLYPHS_KEY } from "./glyphs";
 import type { Action } from "./input/pad";
 import { InputProvider } from "./input/useInput";
+import { tvSound, useTvSounds } from "./sounds";
 import { Stage } from "./Stage";
 import { Filters } from "./overlays/Filters";
 import { GameMenu } from "./overlays/GameMenu";
@@ -39,6 +42,7 @@ function Tv() {
   useRecoveredNotice();
   const { exit } = useScreenMode();
   const focus = useFocus();
+  const glyphs = useSetting(GLYPHS_KEY, "auto").value;
   const [gameId, setGameId] = useState<number | null>(null);
   const [ov, setOv] = useState<"filters" | "menu" | "search" | "game" | null>(null);
   // Jogo da gaveta do Select.
@@ -136,6 +140,7 @@ function Tv() {
         if (!focus.move(a as "up" | "down" | "left" | "right")) bump(focus.focused);
       } else if (a === "back" && !ov && (editing || gameId !== null)) {
         // A tela ainda carrega (ou falhou) e não tem foco: B sai mesmo assim (guia 1.7.6).
+        tvSound("back");
         back();
       } else if (a === "menu" && !ov && !document.querySelector(".tv-kb")) setOv("menu");
       else if (a === "filters" && !ov && gameId === null && !settings && !friends && !ach) setOv("filters");
@@ -153,7 +158,7 @@ function Tv() {
   );
 
   return (
-    <InputProvider onAction={onAction} onExitHold={() => void exit()}>
+    <InputProvider onAction={onAction} onExitHold={() => void exit()} glyphs={glyphs}>
       <Stage>
         <TvStoreChoice>
         <main
@@ -258,11 +263,14 @@ function usePadBase() {
   }, []);
 }
 
+const playError = () => tvSound("error");
+
 /** Tela cheia para controle: biblioteca compartilhada com o desktop, entrada e foco próprios. */
 export default function TvApp() {
   usePadBase();
+  useTvSounds();
   return (
-    <ToastProvider>
+    <ToastProvider onError={playError}>
       <OverlayBlocked />
       <LibraryProvider>
         <FocusProvider>

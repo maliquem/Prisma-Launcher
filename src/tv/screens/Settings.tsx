@@ -4,7 +4,13 @@ import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { getLang, setLang, useT } from "../../data/i18n";
 import { usePrisma, useRefreshLibrary, useSetting } from "../../data/queries";
-import { ANIM_OPEN_KEY, ANIM_TRANSITIONS_KEY, START_FULLSCREEN_KEY, useScreenMode } from "../../data/screenMode";
+import {
+  ANIM_OPEN_KEY,
+  ANIM_TRANSITIONS_KEY,
+  OPEN_ON_CONTROLLER_KEY,
+  START_FULLSCREEN_KEY,
+  useScreenMode,
+} from "../../data/screenMode";
 import { THEME_KEY, parseTheme } from "../../data/settings";
 import {
   COLOR_CHROME_KEY,
@@ -22,8 +28,10 @@ import { LIBRARY_OPTIONS } from "../../desktop/settings/Library";
 import { useSave } from "../../desktop/settings/useSave";
 import { useToast } from "../../ui/Toast";
 import { useFocus, useFocusAction } from "../focus/Focus";
+import { GLYPH_PREFS, GLYPHS_KEY } from "../glyphs";
 import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
+import { DEFAULT_VOLUME, parseVolume, playSound, SOUNDS_KEY, VOLUME_KEY } from "../sounds";
 import { OptionRow } from "../ui/OptionRow";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "../../data/keys";
@@ -119,7 +127,7 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
   if (!s) return null;
   const set = (v: Parameters<typeof save>[0]) => void save(v).catch(onError);
   return (
-    <Section n={6} title={t("settings.social")}>
+    <Section n={7} title={t("settings.social")}>
       {!on && <p className="tv-note">{t("social.set.off")}</p>}
       <p className="tv-note">
         {t("social.set.relayCurrent", { relay: s.relay || t("social.set.relay.default") })}
@@ -150,6 +158,62 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
           }
         />
       )}
+    </Section>
+  );
+}
+
+/** Os passos do volume na tela cheia (o ciclo `‹ valor ›`); um valor do meio, vindo da janela, entra na lista. */
+const VOLUMES = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+/** Controle, sons e ícones dos botões. */
+function FullscreenSection() {
+  const t = useT();
+  const save = useSave();
+  const connect = useSetting(OPEN_ON_CONTROLLER_KEY, "false").value === "true";
+  const sounds = useSetting(SOUNDS_KEY, "true").value !== "false";
+  const volume = parseVolume(useSetting(VOLUME_KEY, String(DEFAULT_VOLUME)).value);
+  const saved = useSetting(GLYPHS_KEY, "auto").value;
+  const glyphs = GLYPH_PREFS.find((v) => v === saved) ?? "auto";
+  const volumes = VOLUMES.includes(volume) ? VOLUMES : [...VOLUMES, volume].sort((a, b) => a - b);
+  return (
+    <Section n={3} title={t("settings.grp.fullscreen")}>
+      <OptionRow
+        kind="toggle"
+        label={t("settings.openOnController")}
+        hint={t("settings.openOnControllerHint")}
+        value={connect}
+        onChange={(on) => save(OPEN_ON_CONTROLLER_KEY, String(on), String(connect))}
+      />
+      <OptionRow
+        kind="toggle"
+        label={t("settings.tvSounds")}
+        hint={t("settings.tvSoundsHint")}
+        value={sounds}
+        onChange={(on) => save(SOUNDS_KEY, String(on), String(sounds))}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("settings.tvSoundsVolume")}
+        disabled={!sounds}
+        value={String(volume)}
+        options={volumes.map((v) => ({ value: String(v), label: `${v}%` }))}
+        onChange={(v) => save(VOLUME_KEY, v, String(volume))}
+      />
+      <ActionRow
+        label={t("settings.tvSoundsPlay")}
+        // Com os sons ligados o próprio A já toca o de confirmar; os dois juntos soariam dobrados.
+        onPress={() => {
+          if (!sounds) void playSound("confirm", volume);
+        }}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("settings.tvGlyphs")}
+        hint={t("settings.tvGlyphsHint")}
+        value={glyphs}
+        options={GLYPH_PREFS.map((v) => ({ value: v, label: t(`settings.tvGlyphs.${v}`) }))}
+        onChange={(v) => save(GLYPHS_KEY, v, glyphs)}
+      />
     </Section>
   );
 }
@@ -298,7 +362,9 @@ export function Settings({ onBack }: { onBack(): void }) {
           />
         </Section>
 
-        <Section n={3} title={t("settings.library")}>
+        <FullscreenSection />
+
+        <Section n={4} title={t("settings.library")}>
           <ActionRow
             label={refreshing ? t("settings.refreshingNow") : t("settings.refreshLibrary")}
             hint={t("settings.refreshLibraryHint")}
@@ -328,14 +394,14 @@ export function Settings({ onBack }: { onBack(): void }) {
           />
         </Section>
 
-        <Section n={4} title={t("settings.prisma")}>
+        <Section n={5} title={t("settings.prisma")}>
           {prisma && <p className="tv-note">{prismaStatus}</p>}
           {prisma && !prisma.installed && (
             <ActionRow label={t("status.learnPrisma")} onPress={() => void api.prismaLearnMore().catch(onError)} />
           )}
         </Section>
 
-        <Section n={5} title={t("settings.keys")}>
+        <Section n={6} title={t("settings.keys")}>
           <DesktopOnly />
         </Section>
 

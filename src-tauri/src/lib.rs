@@ -20,6 +20,20 @@ use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 use state::AppState;
 
+/// Um controle acabou de ligar: avisa a tela, que decide se vai para a tela cheia. Não avisa com
+/// jogo rodando, com um programa em tela cheia exclusiva nem com o launcher fora da janela
+/// (bandeja ou minimizado).
+#[cfg(windows)]
+fn pad_connected(app: &tauri::AppHandle) {
+    let in_window = app
+        .get_webview_window(tray::MAIN_WINDOW)
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+    let free = app.try_state::<AppState>().is_some_and(|s| !s.core.has_active_session());
+    if in_window && free && !launcher_core::sys::game_window::exclusive_fullscreen() {
+        let _ = app.emit("pad-connected", ());
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -69,12 +83,17 @@ pub fn run() {
                     let _ = guide_events.emit("pad-guide", on);
                     overlay::on_guide(&guide_events, on);
                 }));
-                guide::watch_xinput(held.clone());
-                sony_pads::watch(move |id, s| {
-                    held.set_sony(id, s.is_some_and(|s| s.buttons[16]));
-                    pad_mouse::publish(pad_mouse::SONY_KEY + id, s.map(|s| pad_mouse::Snap::from_standard(&s.buttons, s.axes)));
-                    let _ = pads.emit("sony-pad", (id, s));
-                });
+                let xinput = app.handle().clone();
+                guide::watch_xinput(held.clone(), move || pad_connected(&xinput));
+                let sony = app.handle().clone();
+                sony_pads::watch(
+                    move |id, s| {
+                        held.set_sony(id, s.is_some_and(|s| s.buttons[16]));
+                        pad_mouse::publish(pad_mouse::SONY_KEY + id, s.map(|s| pad_mouse::Snap::from_standard(&s.buttons, s.axes)));
+                        let _ = pads.emit("sony-pad", (id, s));
+                    },
+                    move || pad_connected(&sony),
+                );
             }
 
             let handle = app.handle().clone();

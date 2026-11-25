@@ -480,3 +480,7 @@
 .vol-row input {
   accent-color: var(--primary);
 }
+.set-range {
+  width: 220px;
+  accent-color: var(--primary);
+}

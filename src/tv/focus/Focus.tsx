@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Action } from "../input/pad";
+import { tvSound, type Sound } from "../sounds";
 import { nearest, pickNext, type Box, type Dir } from "./engine";
 
 export interface FocusApi {
@@ -22,6 +23,10 @@ export function useFocus(): FocusApi {
   if (!api) throw new Error("useFocus fora do FocusProvider");
   return api;
 }
+
+const MOVES = new Set<Action>(["up", "down", "left", "right", "prev", "next", "prevGame", "nextGame"]);
+/** O som de uma ação que alguém consumiu. */
+const soundOf = (a: Action): Sound => (a === "back" ? "back" : MOVES.has(a) ? "move" : "confirm");
 
 const box = (el: Element): Box => {
   const r = el.getBoundingClientRect();
@@ -136,6 +141,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       const all = candidates(root).filter((e) => e !== cur.current);
       if (!cur.current || !cur.current.isConnected || !root.contains(cur.current)) {
         setFocus(all[0]);
+        if (all[0]) tvSound("move");
         return !!all[0];
       }
       const from = box(cur.current);
@@ -148,6 +154,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         const i = pickNext(from, pool.map(box), d);
         if (i === null) continue;
         setFocus(pool[i]);
+        tvSound("move");
         return true;
       }
       return false;
@@ -160,7 +167,9 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       const entry = { root, ret: orphan.current ?? cur.current };
       layers.current.push(entry);
       setFocus(root.querySelector<HTMLElement>("[data-f].on, [data-f]") ?? undefined);
+      tvSound("open");
       return () => {
+        tvSound("close");
         layers.current = layers.current.filter((l) => l !== entry);
         const layer = top();
         const back = entry.ret?.isConnected ? entry.ret : layer ? candidates(layer)[0] : undefined;
@@ -204,7 +213,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const el = cur.current;
     if (!el?.isConnected) return false;
     for (let n: HTMLElement | null = el; n && n !== base.current; n = n.parentElement)
-      if (handlers.current.get(n)?.(a)) return true;
+      if (handlers.current.get(n)?.(a)) {
+        tvSound(soundOf(a));
+        return true;
+      }
     return false;
   }, []);
 
@@ -221,7 +233,9 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const moved = lastPt.current !== "" && pt !== lastPt.current;
     lastPt.current = pt;
     const el = moved && pointed(e);
-    if (el) setFocus(el, false);
+    if (!el || el === cur.current) return;
+    setFocus(el, false);
+    tvSound("move");
   };
   const onClick = (e: React.MouseEvent) => {
     const el = pointed(e);

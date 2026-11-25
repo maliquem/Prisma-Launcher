@@ -5,7 +5,8 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { markOnce, OVERLAY_WARNED_KEY, steamRestartOverlayOff, useOverlayGame } from "../../data/overlay";
-import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
+import { useGame, usePrisma, usePrismaOptions, useSetting } from "../../data/queries";
+import { buttonNames, glyphKind, GLYPHS_KEY } from "../../tv/glyphs";
 import { useToast } from "../../ui/Toast";
 
 /**
@@ -25,6 +26,8 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
   // Reiniciar a Steam derruba downloads: o primeiro clique só pede a confirmação.
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Na janela não há controle em uso: o automático mostra o do Xbox.
+  const kind = glyphKind(useSetting(GLYPHS_KEY, "auto").value, "xbox");
 
   async function restartSteam() {
     setBusy(true);
@@ -59,7 +62,7 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
         role="switch"
         aria-checked={ov.on}
         className="prisma-btn prisma-switch"
-        title={t("overlay.gameToggleHint")}
+        title={t("overlay.gameToggleHint", buttonNames(kind, t("common.guide")))}
         onClick={() => void set(!ov.on)}
       >
         <span className="pswitch-label">{t("overlay.gameToggle")}</span>

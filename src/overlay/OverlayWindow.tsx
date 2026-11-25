@@ -15,12 +15,13 @@ import {
   useOverlayStick,
   type OverlayOpen,
 } from "../data/overlay";
-import { useAchievements, useGame, usePrisma } from "../data/queries";
+import { useAchievements, useGame, usePrisma, useSetting } from "../data/queries";
 import { useAppearance } from "../data/settings";
 import { useSocial } from "../data/social/useSocial";
 import { FilteredAchievements } from "../desktop/game/AchievementsList";
 import CapturesSection from "../desktop/game/CapturesSection";
 import FriendsPage from "../desktop/friends/FriendsPage";
+import { glyphKind, GLYPHS_KEY } from "../tv/glyphs";
 import { PadKindProvider } from "../tv/input/useInput";
 import type { Action } from "../tv/input/pad";
 import { Glyph } from "../tv/ui/Glyph";
@@ -188,6 +189,7 @@ function Shell() {
   }
 
   const { mode, kind } = useOverlayInput(cur !== null, onAction);
+  const glyphs = useSetting(GLYPHS_KEY, "auto").value;
 
   // A pílula clara corre até a aba escolhida.
   const pill = useRef<HTMLSpanElement>(null);
@@ -202,7 +204,7 @@ function Shell() {
   const logo = game?.art.logo?.path;
 
   return (
-    <PadKindProvider value={kind}>
+    <PadKindProvider value={glyphKind(glyphs, kind)}>
       <div className={`ov${open ? " open" : ""}`} data-in={mode} data-testid="overlay">
         {cur?.shot && <img className="ov-shot" src={`${assetUrl(cur.shot)}?v=${stamp}`} alt="" draggable={false} />}
         <div className="ov-scrim" onClick={close} />

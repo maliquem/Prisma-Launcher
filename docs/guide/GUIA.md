@@ -432,6 +432,7 @@ O launcher tem um modo de tela cheia, pensado para usar com controle, na sala ou
 
 - Em **Configurações > Geral**, em **Ao abrir o launcher**, escolha **Abrir em tela cheia**.
 - Ou abra o launcher com o argumento `--fullscreen`.
+- Ou ligue **Abrir a tela cheia quando um controle conectar** (veja **Controle, sons e ícones**).
 
 ### Telas
 
@@ -461,11 +462,19 @@ Num jogo que está em mais de uma loja, **Jogar** abre uma gaveta com as lojas: 
 
 Controles Xbox, PlayStation e Nintendo são reconhecidos pelo fabricante. Outros controles usam o layout do Xbox.
 
-O mouse também funciona: passe o mouse sobre um item para destacá-lo e clique para escolher, como o botão A. A roda anda pela tela como o direcional (com Shift, para os lados). As abas de cima, os filtros das conquistas e os botões LB e RB ao lado deles respondem ao clique. Os botões da barra de dicas embaixo também são clicáveis e fazem o mesmo que o botão do controle; no par LB/RB, cada ícone é o seu botão. Os ícones continuam os do controle. O mouse parado não tira o destaque de onde o controle o deixou.
+O mouse também funciona: passe o mouse sobre um item para destacá-lo e clique para escolher, como o botão A. A roda anda pela tela como o direcional (com Shift, para os lados). As abas de cima, os filtros das conquistas e os botões LB e RB ao lado deles respondem ao clique. Os botões da barra de dicas embaixo também são clicáveis e fazem o mesmo que o botão do controle; no par LB/RB, cada ícone é o seu botão. Os ícones continuam os de botões. O mouse parado não tira o destaque de onde o controle o deixou.
 
 Com o Prisma aberto, o controle usa o perfil **Base** enquanto a tela cheia está aberta: ele chega ao launcher só como controle, sem virar teclado e mouse, e cada botão conta uma vez. Ao sair da tela cheia ou fechar o launcher, o controle volta ao perfil de antes. Um controle com perfil próprio nos Controles do Prisma fica no perfil dele.
 
 O controle só responde quando a janela do launcher está em foco. No Xbox, o Windows abre a Game Bar com o botão Guia: para o launcher recebê-lo sozinho, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.
+
+### Controle, sons e ícones
+
+As três opções ficam em **Configurações > Geral**, no grupo **Tela cheia e controle**, e na seção **Tela cheia e controle** das Configurações da tela cheia.
+
+- **Abrir a tela cheia quando um controle conectar** (desligada por padrão): ligue o controle com o launcher na janela e ele passa para a tela cheia em um ou dois segundos. Vale para controles Xbox, DualShock 4 e DualSense. Um controle que já estava ligado quando o launcher abriu não conta, e apertar botões também não. Nada acontece com o launcher minimizado ou na bandeja, com um diálogo aberto, com um jogo aberto pelo launcher ou com um jogo em tela cheia exclusiva, nem antes de terminar as boas-vindas. Controles virtuais, como os criados pelo Prisma, também contam quando aparecem.
+- **Efeitos de som** (ligados por padrão): sons curtos ao mover o foco, confirmar, voltar, abrir e fechar menus e gavetas, e um som diferente nos avisos de erro. Só na tela cheia. **Volume dos efeitos** vai de 0 a 100% (padrão 60%) e **Ouvir** toca um exemplo.
+- **Ícones dos botões**: **Automático** (padrão) segue o último controle usado (Xbox mostra os ícones do Xbox; DualShock e DualSense, os do PlayStation); **Xbox** e **PlayStation** fixam o desenho. A escolha vale para as barras de dicas, os ícones na tela, as dicas que citam botões e o overlay, e não muda o que cada botão faz. Na janela, onde não há controle em uso, o automático mostra os do Xbox.
 
 ### Menu
 
@@ -526,6 +535,10 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 - **Abrir com o Windows** e **Abrir escondido na bandeja**.
 - **Ao fechar a janela**: **Perguntar**, **Ir para a bandeja** ou **Fechar o launcher**. Ao aparecer a pergunta, a opção **Lembrar minha escolha** guarda a resposta. Dá para mudar depois nesta mesma seção.
 - **Ao iniciar o jogo, mandar o launcher para a bandeja**: a janela some da barra de tarefas enquanto você joga, e volta quando o jogo fecha.
+
+**Tela cheia e controle**
+
+- **Abrir a tela cheia quando um controle conectar**, **Efeitos de som** (com **Ouvir** e **Volume dos efeitos**) e **Ícones dos botões**. Veja [Controle, sons e ícones](#controle-sons-e-ícones).
 - **Bloquear anúncios no navegador** (grupo **Navegador**, ligado por padrão): o navegador do próprio Prisma (links de **Dados** na tela cheia e aba **Navegador** do overlay) usa o uBlock Origin Lite para esconder anúncios. Na primeira vez que o navegador abre com o bloqueador ligado, o launcher baixa a extensão (cerca de 9 MB, uma versão fixa conferida por hash); nessa primeira vez a página demora alguns segundos a mais. Se o download falhar, o navegador abre sem bloqueador (e sem os logins, que ficam no perfil com bloqueador) e tenta de novo em alguns minutos. Mudar a opção vale na próxima vez que o navegador abrir, e com ela desligada o navegador usa um perfil separado (logins feitos num não aparecem no outro). Quem já tinha entrado em sites no navegador do Prisma precisa entrar de novo uma vez. Na tela cheia a opção fica em **Configurações > Geral**.
 
 **Atualizações**

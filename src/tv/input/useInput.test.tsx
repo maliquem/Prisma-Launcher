@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { buttonNames, glyphKind } from "../glyphs";
 import type { Action } from "./pad";
 import { DUP_MS, InputProvider, usePadKind } from "./useInput";
 
@@ -158,5 +159,45 @@ describe("entrada", () => {
     act(() => void window.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" })));
     expect(onAction.mock.calls).toEqual([["back"]]);
     expect(onExitHold).not.toHaveBeenCalled();
+  });
+});
+
+describe("ícones dos botões", () => {
+  const kind = () => screen.getByTestId("kind").textContent;
+  const tree = (glyphs: string, onAction = vi.fn()) => (
+    <InputProvider onAction={onAction} glyphs={glyphs}>
+      <Kind />
+    </InputProvider>
+  );
+
+  test("no automático seguem o último controle usado", () => {
+    render(tree("auto"));
+    sony = [sonyPad([0])];
+    frames(3);
+    expect(kind()).toBe("ps");
+    sony = [];
+    act(() => vi.advanceTimersByTime(DUP_MS));
+    pads = [pad(0, "Xbox (Vendor: 045e)", [0])];
+    frames(3);
+    expect(kind()).toBe("xbox");
+  });
+
+  test("a escolha fixa o desenho sem mudar o que o controle faz", () => {
+    const onAction = vi.fn();
+    const view = render(tree("xbox", onAction));
+    sony = [sonyPad([0])];
+    frames(3);
+    expect(kind()).toBe("xbox");
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
+    view.rerender(tree("playstation", onAction));
+    expect(kind()).toBe("ps");
+    view.rerender(tree("auto", onAction));
+    expect(kind()).toBe("ps");
+  });
+
+  test("os textos citam os botões do desenho escolhido", () => {
+    expect(buttonNames(glyphKind("playstation", "xbox"), "Guia")).toEqual({ a: "✕", b: "○", lb: "L1", rb: "R1", guide: "PS" });
+    expect(buttonNames(glyphKind("xbox", "ps"), "Guia")).toEqual({ a: "A", b: "B", lb: "LB", rb: "RB", guide: "Guia" });
+    expect(glyphKind("auto", "nin")).toBe("nin");
   });
 });

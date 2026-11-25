@@ -62,3 +62,24 @@ export const GLYPHS: Record<PadKind, Record<GlyphAction, GlyphDef>> = {
 };
 
 export const PAD_NAMES: Record<PadKind, string> = { xbox: "Xbox", ps: "PlayStation", nin: "Nintendo" };
+
+/** Ícones dos botões: "auto" (ausente) segue o último controle usado. */
+export const GLYPHS_KEY = "tv.glyphs";
+export const GLYPH_PREFS = ["auto", "xbox", "playstation"] as const;
+
+/** Que desenho mostrar: o escolhido nas Configurações ou, no automático, o do controle `last`. */
+export function glyphKind(pref: string, last: PadKind): PadKind {
+  return pref === "xbox" ? "xbox" : pref === "playstation" ? "ps" : last;
+}
+
+/** Nomes dos botões para textos corridos; `guide` é o nome do Guia no idioma (Xbox). */
+export function buttonNames(kind: PadKind, guide: string) {
+  const g = GLYPHS[kind];
+  return {
+    a: g.confirm.label,
+    b: g.back.label,
+    lb: g.lb.label,
+    rb: g.rb.label,
+    guide: kind === "ps" ? "PS" : kind === "nin" ? "HOME" : guide,
+  };
+}
