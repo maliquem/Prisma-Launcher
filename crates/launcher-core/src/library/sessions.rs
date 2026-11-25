@@ -118,6 +118,18 @@ impl Sessions {
         })
     }
 
+    /// Algum outro jogo estava em sessão no instante `at`? Sessão aberta conta até `at`.
+    pub fn other_game_at(db: &Db, game_id: i64, at: i64) -> Result<bool, DbError> {
+        db.with(|c| {
+            c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM play_sessions WHERE game_id <> ?1
+                 AND started_at <= ?2 AND COALESCE(ended_at, ?2) >= ?2)",
+                params![game_id, at],
+                |r| r.get(0),
+            )
+        })
+    }
+
     /// Fecha sessões que ficaram abertas (launcher morto) em `last_seen_at`,
     /// sem somar o tempo em que o launcher esteve fechado.
     pub fn recover(db: &Db) -> Result<usize, DbError> {

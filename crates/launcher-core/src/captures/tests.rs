@@ -299,3 +299,65 @@ fn size_zero_box_runs_to_end_of_file() {
     std::fs::write(&p, bytes).unwrap();
     assert_eq!(duration_secs(&p), None);
 }
+
+#[test]
+fn game_name_becomes_a_valid_windows_folder() {
+    use super::folders::safe_name;
+    assert_eq!(safe_name("Halo: Reach"), "Halo - Reach");
+    assert_eq!(safe_name("Halo : Reach"), "Halo - Reach");
+    assert_eq!(safe_name("A<B>C\"D/E\u{5c}F|G?H*I\tJ"), "A B C D E F G H I J");
+    assert_eq!(safe_name("Fez. . "), "Fez");
+    assert_eq!(safe_name("CON"), "_CON");
+    assert_eq!(safe_name("nul.txt"), "_nul.txt");
+    assert_eq!(safe_name("com1 "), "_com1");
+    assert_eq!(safe_name("LPT³"), "_LPT³");
+    assert_eq!(safe_name("CONTROL"), "CONTROL");
+    assert_eq!(safe_name("Command"), "Command");
+    assert_eq!(safe_name(".."), "_");
+    assert_eq!(safe_name("???"), "_");
+    // O corte em 100 letras não deixa ponto nem espaço no fim.
+    assert_eq!(safe_name(&format!("{} b", "a".repeat(99))), "a".repeat(99));
+}
+
+#[test]
+fn subfolder_names_per_language() {
+    use super::folders::subfolders;
+    assert_eq!(subfolders(true), &["Fotos", "Vídeos"]);
+    assert_eq!(subfolders(false), &["Screenshots", "Videos"]);
+}
+
+#[test]
+fn file_away_moves_only_prisma_files_and_never_overwrites() {
+    use super::folders::{file_away, list};
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let shot = touch(d, "Prisma_a.png", 1);
+    let other = touch(d, "foto.png", 1);
+    let text = touch(d, "Prisma_a.txt", 1);
+    assert!(file_away(&shot, "Jogo", true));
+    assert!(d.join("Jogo").join("Fotos").join("Prisma_a.png").is_file());
+    assert!(!file_away(&other, "Jogo", true) && other.is_file());
+    assert!(!file_away(&text, "Jogo", true) && text.is_file());
+
+    // Já existe no destino: o solto fica, o guardado não muda.
+    let again = d.join("Prisma_a.png");
+    std::fs::write(&again, b"novo").unwrap();
+    assert!(!file_away(&again, "Jogo", true));
+    assert_eq!(std::fs::read(d.join("Jogo").join("Fotos").join("Prisma_a.png")).unwrap(), b"");
+    assert_eq!(std::fs::read(&again).unwrap(), b"novo");
+
+    // A listagem acha soltas e guardadas, nos dois idiomas, e só nas pastas do esquema.
+    for sub in ["Vídeos", "Screenshots", "Videos", "Outra"] {
+        std::fs::create_dir_all(d.join("Jogo").join(sub)).unwrap();
+        touch(&d.join("Jogo").join(sub), &format!("{sub}.png"), 1);
+    }
+    let mut found: Vec<String> = list(d)
+        .into_iter()
+        .map(|f| f.path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        ["Prisma_a.png", "Prisma_a.png", "Screenshots.png", "Videos.png", "Vídeos.png", "foto.png"]
+    );
+}

@@ -41,7 +41,7 @@ use serde::Serialize;
 use achievements::steam::{STEAM_API_BASE_URL, SteamAchievements};
 use achievements::{AchievementHighlights, AchievementSource, AchievementStore, AchievementsView};
 use captures::scan::{self, FileEntry};
-use captures::{Capture, CaptureKind, CaptureOrigin, mp4};
+use captures::{Capture, CaptureKind, CaptureOrigin, folders, mp4};
 use clock::Clock;
 use events::{CoreEvent, EventSink};
 use game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
@@ -1206,8 +1206,47 @@ impl Core {
             .collect()
     }
 
+    /// Move as fotos e os vídeos que o Prisma gravou soltos na pasta dele durante a última sessão
+    /// do jogo para `{pasta}/{jogo}/Fotos` e `…/Vídeos` (nomes no idioma do launcher) e devolve
+    /// quantos moveu. Arquivo que também cai na sessão de outro jogo fica solto. Bloqueia até 5 s
+    /// (pergunta as pastas ao Prisma): chame de uma thread de bloqueio.
+    // shortcut: só no fim da sessão; foto salva depois (editor do Prisma ainda aberto) fica solta,
+    // e continua listada. Se incomodar, o Prisma precisa receber a pasta do jogo.
+    pub fn organize_captures(&self, id: i64) -> usize {
+        // O nome é o da entrada principal: o mesmo jogo em duas lojas usa uma pasta só.
+        let Some(main) = self.entry_rows(id).ok().and_then(|rows| rows.into_iter().next()) else {
+            return 0;
+        };
+        let windows = Sessions::windows(&self.db, id, self.clock.now()).unwrap_or_default();
+        let Some(&last) = windows.last() else {
+            return 0;
+        };
+        let folder = folders::safe_name(&main.name);
+        let portuguese = match Settings::get(&self.db, "lang").ok().flatten().as_deref() {
+            Some("pt-BR") => true,
+            Some("en") => false,
+            // Sem escolha, como a interface: o idioma do Windows.
+            _ => sys::locale::is_portuguese(),
+        };
+        let mut moved = 0;
+        for dir in self.prisma_capture_dirs() {
+            for file in scan::within_sessions(scan::list_dir(&dir), &[last]) {
+                // Na dúvida (erro ou outro jogo aberto naquela hora), não mexe.
+                let shared = Sessions::other_game_at(&self.db, id, file.modified).unwrap_or(true);
+                if !shared && folders::file_away(&file.path, &folder, portuguese) {
+                    moved += 1;
+                }
+            }
+        }
+        if moved > 0 {
+            (self.sink)(CoreEvent::CapturesUpdated { game_id: id });
+        }
+        moved
+    }
+
     /// Arquivos do jogador ligados ao jogo: a pasta da Steam do jogo inteira (só jogos da Steam)
-    /// e, filtrados pelas sessões, os do Game Bar e do Prisma. Pasta repetida entra uma vez só.
+    /// e, filtrados pelas sessões, os do Game Bar, do Prisma e da pasta extra, soltos ou nas
+    /// pastas por jogo. Pasta ou arquivo repetido entra uma vez só.
     fn player_captures(&self, game: &Game) -> Result<Vec<(CaptureOrigin, FileEntry)>, CoreError> {
         let mut out = Vec::new();
         let mut seen = HashSet::new();
@@ -1241,8 +1280,10 @@ impl Core {
             if !seen.insert(path_key(&dir)) {
                 continue;
             }
-            let files = scan::within_sessions(scan::list_dir(&dir), &windows);
-            out.extend(files.into_iter().map(|f| (origin, f)));
+            let files = scan::within_sessions(folders::list(&dir), &windows);
+            // Uma pasta pode estar dentro da outra (a extra apontando para a de um jogo).
+            let new = files.into_iter().filter(|f| seen.insert(path_key(&f.path)));
+            out.extend(new.map(|f| (origin, f)));
         }
         Ok(out)
     }

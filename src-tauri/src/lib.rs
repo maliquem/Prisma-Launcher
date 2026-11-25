@@ -145,6 +145,8 @@ pub fn run() {
                     CoreEvent::SessionEnded { game_id, .. } => {
                         if let Some(core) = sink_core.get() {
                             hltb::on_session_end(&handle, core.clone(), *game_id);
+                            let (core, id) = (core.clone(), *game_id);
+                            tauri::async_runtime::spawn_blocking(move || core.organize_captures(id));
                         }
                         social::on_session(&handle, None);
                         overlay::on_session_end(&handle, *game_id);

@@ -20,12 +20,19 @@ pub struct FileEntry {
     pub size: u64,
 }
 
+/// A extensão é de vídeo?
+pub(crate) fn is_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(VIDEO_EXT))
+}
+
 /// A extensão é de captura (imagem ou vídeo aceitos)?
 pub(crate) fn is_accepted(path: &Path) -> bool {
     let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
         return false;
     };
-    ext.eq_ignore_ascii_case(VIDEO_EXT) || IMAGE_EXTS.iter().any(|e| ext.eq_ignore_ascii_case(e))
+    is_video(path) || IMAGE_EXTS.iter().any(|e| ext.eq_ignore_ascii_case(e))
 }
 
 /// Arquivos com extensão aceita, sem subpastas; pasta ausente = vazio.
