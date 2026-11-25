@@ -1,5 +1,5 @@
 //! Cliente do PCGamingWiki contra um servidor falso. As respostas seguem o formato documentado do MediaWiki
-//! (cargoquery, opensearch, parse), montadas na mão: não vieram do site de verdade.
+//! (redirecionamento de /api/appid.php e gog.php, opensearch, parse), montadas na mão: não vieram do site de verdade.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,46 +29,65 @@ fn client(server: &MockServer) -> PcgwClient {
     PcgwClient::new(Arc::new(Http::new(Duration::ZERO)), server.uri())
 }
 
-fn cargo(table: &str, rows: serde_json::Value) -> Mock {
+/// `/api/appid.php` ou `gog.php` redirecionando para a página `/wiki/{slug}`, como o wiki faz.
+async fn mount_redirect(server: &MockServer, api: &str, key: &str, id: &str, slug: &str) {
+    let wiki = format!("/wiki/{slug}");
     Mock::given(method("GET"))
-        .and(path("/w/api.php"))
-        .and(query_param("action", "cargoquery"))
-        .and(query_param("tables", table))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "cargoquery": rows })))
+        .and(path(api))
+        .and(query_param(key, id))
+        .respond_with(ResponseTemplate::new(302).insert_header("Location", format!("{}{wiki}", server.uri()).as_str()))
+        .expect(1)
+        .mount(server)
+        .await;
+    Mock::given(method("GET")).and(path(wiki)).respond_with(ResponseTemplate::new(200)).mount(server).await;
 }
 
-async fn mount_page_data(server: &MockServer) {
-    cargo("API", json!([{"title": {"Direct3D versions": "9, 11", "OpenGL versions": "", "Vulkan versions": "false"}}]))
-        .mount(server)
-        .await;
-    cargo(
-        "Video",
-        json!([{"title": {"Windowed": "true", "Borderless fullscreen windowed": "hackable",
-                          "Ultra widescreen": "false", "HDR": "false", "High frame rate": "limited"}}]),
-    )
-    .mount(server)
-    .await;
-    cargo("Input", json!([{"title": {"Controller support": "true", "Full controller support": "true"}}]))
-        .mount(server)
-        .await;
+/// O `action=parse` de uma página: texto-fonte e seções num pedido só.
+async fn mount_parse(server: &MockServer, page: &str, wikitext: &str, sections: serde_json::Value) {
     Mock::given(method("GET"))
         .and(path("/w/api.php"))
         .and(query_param("action", "parse"))
-        .and(query_param("page", "Portal 2"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"parse": {"sections": [
-            {"toclevel": 1, "line": "Essential improvements", "anchor": "Essential_improvements"},
-            {"toclevel": 2, "line": "Skip intro videos", "anchor": "Skip_intro_videos"},
-            {"toclevel": 1, "line": "Issues unresolved", "anchor": "Issues_unresolved"},
-            {"toclevel": 2, "line": "Crash on alt-tab", "anchor": "Crash_on_alt-tab"},
-        ]}})))
+        .and(query_param("prop", "wikitext|sections"))
+        .and(query_param("redirects", "1"))
+        .and(query_param("page", page))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({"parse": {"title": page, "wikitext": {"*": wikitext}, "sections": sections}}),
+        ))
+        .expect(1)
         .mount(server)
         .await;
+}
+
+async fn mount_page_data(server: &MockServer) {
+    let wikitext = "{{API
+|direct3d versions = 9, 11
+|opengl versions = 
+|vulkan versions = false
+}}
+                    {{Video
+|windowed = true
+|borderless windowed = hackable
+|ultrawidescreen = false
+                    |hdr = false
+|120 fps = limited
+}}
+                    {{Input
+|controller support = true
+|full controller = true
+}}";
+    let sections = json!([
+        {"toclevel": 1, "line": "Essential improvements", "anchor": "Essential_improvements"},
+        {"toclevel": 2, "line": "Skip intro videos", "anchor": "Skip_intro_videos"},
+        {"toclevel": 1, "line": "Issues unresolved", "anchor": "Issues_unresolved"},
+        {"toclevel": 2, "line": "Crash on alt-tab", "anchor": "Crash_on_alt-tab"},
+    ]);
+    mount_parse(server, "Portal 2", wikitext, sections).await;
 }
 
 #[tokio::test]
 async fn steam_game_found_by_app_id_with_fields_and_sections() {
     let server = MockServer::start().await;
-    cargo("Infobox_game", json!([{"title": {"Page": "Portal 2"}}])).mount(&server).await;
+    mount_redirect(&server, "/api/appid.php", "appid", "620", "Portal_2").await;
     mount_page_data(&server).await;
     let found = client(&server).lookup(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap().unwrap();
     assert_eq!(found.page, "Portal 2");
@@ -84,19 +103,21 @@ async fn steam_game_found_by_app_id_with_fields_and_sections() {
 }
 
 #[tokio::test]
-async fn app_id_is_sent_as_a_holds_condition() {
+async fn an_app_id_the_wiki_does_not_know_falls_back_to_the_name() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(query_param("tables", "Infobox_game"))
-        .and(query_param("where", "Steam_AppID HOLDS \"620\""))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"cargoquery": []})))
+        .and(path("/api/appid.php"))
+        .and(query_param("appid", "620"))
+        .respond_with(ResponseTemplate::new(404))
         .expect(1)
         .mount(&server)
         .await;
     // Sem a página por ID, cai na busca pelo nome, que também não acha.
     Mock::given(method("GET"))
         .and(query_param("action", "opensearch"))
+        .and(query_param("search", "Portal 2"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!(["Portal 2", [], [], []])))
+        .expect(1)
         .mount(&server)
         .await;
     assert!(client(&server).lookup(&game(SourceId::Steam, "620", "Portal 2")).await.unwrap().is_none());
@@ -152,17 +173,10 @@ async fn cloudflare_challenge_is_blocked_and_other_failures_are_errors() {
 }
 
 #[tokio::test]
-async fn a_page_with_empty_tables_still_comes_back_with_unknowns() {
+async fn a_page_without_the_fields_still_comes_back_with_unknowns() {
     let server = MockServer::start().await;
-    cargo("Infobox_game", json!([{"title": {"Page": "Obscure"}}])).mount(&server).await;
-    for t in ["API", "Video", "Input"] {
-        cargo(t, json!([])).mount(&server).await;
-    }
-    Mock::given(method("GET"))
-        .and(query_param("action", "parse"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"parse": {"sections": []}})))
-        .mount(&server)
-        .await;
+    mount_redirect(&server, "/api/gog.php", "page", "99", "Obscure").await;
+    mount_parse(&server, "Obscure", "", json!([])).await;
     let d = client(&server).lookup(&game(SourceId::Gog, "99", "Obscure")).await.unwrap().unwrap().data;
     assert!(d.api.is_empty());
     assert_eq!((d.windowed, d.hdr, d.controller), (Tri::Unknown, Tri::Unknown, Tri::Unknown));
@@ -171,21 +185,17 @@ async fn a_page_with_empty_tables_still_comes_back_with_unknowns() {
 
 #[tokio::test]
 async fn controller_support_keeps_limited_and_hackable_from_the_wiki() {
-    let server = MockServer::start().await;
-    cargo("Infobox_game", json!([{"title": {"Page": "Obscure"}}])).mount(&server).await;
-    for t in ["API", "Video"] {
-        cargo(t, json!([])).mount(&server).await;
+    for (support, want) in [("true", Tri::Limited), ("limited", Tri::Limited), ("hackable", Tri::Hackable)] {
+        let server = MockServer::start().await;
+        mount_redirect(&server, "/api/gog.php", "page", "99", "Obscure").await;
+        let wikitext = format!("{{{{Input
+|controller support = {support}
+|full controller = false
+}}}}");
+        mount_parse(&server, "Obscure", &wikitext, json!([])).await;
+        let d = client(&server).lookup(&game(SourceId::Gog, "99", "Obscure")).await.unwrap().unwrap().data;
+        assert_eq!(d.controller, want, "controller support = {support}");
     }
-    cargo("Input", json!([{"title": {"Controller support": "hackable", "Full controller support": "false"}}]))
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(query_param("action", "parse"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"parse": {"sections": []}})))
-        .mount(&server)
-        .await;
-    let d = client(&server).lookup(&game(SourceId::Gog, "99", "Obscure")).await.unwrap().unwrap().data;
-    assert_eq!(d.controller, Tri::Hackable);
 }
 
 /// Manual, na máquina dela: bate no site de verdade (o Cloudflare pode barrar) e confere os nomes dos campos.
