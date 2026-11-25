@@ -8,5 +8,5 @@ mod tracker;
 pub use command::start;
 pub use tracker::{
     END_GRACE_SECS, GameSignal, GameSignalSink, HEARTBEAT_SECS, POLL_SECS, START_TIMEOUT_SECS,
-    Track, Tracker, belongs_to, exe_key, trackable,
+    Track, Tracker, belongs_to, exe_key, is_helper, trackable,
 };

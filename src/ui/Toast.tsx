@@ -23,7 +23,7 @@ export interface ToastAction {
 
 export interface ToastOptions {
   tone?: "info" | "error";
-  /** Milissegundos até sumir; 0 fixa o aviso até a usuária fechar. Erro fica até fechar. */
+  /** Milissegundos até sumir; 0 fixa o aviso até a usuária fechar. Erro some em `ERROR_MS`. */
   duration?: number;
   /** Um botão no aviso ("Desfazer", "Tentar de novo"); clicar também fecha o aviso. */
   action?: ToastAction;
@@ -62,21 +62,37 @@ export function useErrorToast(): (e: unknown) => void {
 
 /** Avisos na tela ao mesmo tempo. */
 export const MAX_TOASTS = 4;
+/** Erro fica mais que o aviso comum (5 s), para dar tempo de ler (guia 1.8.9). */
+export const ERROR_MS = 10000;
 
 /** `onError`: chamado a cada aviso de erro (a tela cheia toca o som dele). */
 export function ToastProvider({ children, onError }: { children: ReactNode; onError?: () => void }) {
   const t = useT();
   const [items, setItems] = useState<ToastItem[]>([]);
+  // Cópia síncrona da lista: `show` precisa achar o aviso igual que já está na tela.
+  const list = useRef<ToastItem[]>([]);
   const nextId = useRef(1);
   const timers = useRef(new Map<number, Timer>());
   const paused = useRef(false);
 
-  const dismiss = useCallback((id: number) => {
+  const put = useCallback((xs: ToastItem[]) => {
+    list.current = xs;
+    setItems(xs);
+  }, []);
+
+  const stop = useCallback((id: number) => {
     const timer = timers.current.get(id);
     if (timer?.handle !== undefined) clearTimeout(timer.handle);
     timers.current.delete(id);
-    setItems((xs) => xs.filter((x) => x.id !== id));
   }, []);
+
+  const dismiss = useCallback(
+    (id: number) => {
+      stop(id);
+      put(list.current.filter((x) => x.id !== id));
+    },
+    [put, stop],
+  );
 
   const arm = useCallback(
     (id: number, timer: Timer) => {
@@ -88,13 +104,24 @@ export function ToastProvider({ children, onError }: { children: ReactNode; onEr
 
   const show = useCallback(
     (message: string, opts: ToastOptions = {}) => {
-      const id = nextId.current++;
       const tone = opts.tone ?? "info";
       if (tone === "error") onError?.();
-      // Erro fica até fechar, então a pilha tem teto: o mais antigo sai (o timer dele só encontra nada).
-      setItems((xs) => [...xs, { id, message, tone, action: opts.action }].slice(-MAX_TOASTS));
-      // Erro não some sozinho (guia 1.8.9); aviso com ação dá mais tempo para clicar.
-      const duration = opts.duration ?? (tone === "error" ? 0 : opts.action ? 10000 : 5000);
+      // Aviso com ação fica mais para dar tempo de clicar; o ponteiro ou o foco em cima seguram todos.
+      const duration = opts.duration ?? (tone === "error" ? ERROR_MS : opts.action ? 10000 : 5000);
+      // O mesmo aviso de novo (a mesma falha repetida) não empilha: o que está na tela recomeça o tempo.
+      const same = opts.action
+        ? undefined
+        : list.current.find((x) => !x.action && x.tone === tone && x.message === message);
+      const id = same?.id ?? nextId.current++;
+      // O igual que está fixo (`duration: 0`, sem relógio) segue fixo.
+      if (same && !timers.current.has(id)) return () => dismiss(id);
+      stop(id);
+      if (!same) {
+        const all = [...list.current, { id, message, tone, action: opts.action }];
+        // A pilha tem teto: o mais antigo sai.
+        all.slice(0, -MAX_TOASTS).forEach((x) => stop(x.id));
+        put(all.slice(-MAX_TOASTS));
+      }
       if (duration > 0) {
         const timer: Timer = { end: 0, left: duration };
         timers.current.set(id, timer);
@@ -102,7 +129,7 @@ export function ToastProvider({ children, onError }: { children: ReactNode; onEr
       }
       return () => dismiss(id);
     },
-    [arm, dismiss, onError],
+    [arm, dismiss, onError, put, stop],
   );
 
   // Com o ponteiro ou o foco nos avisos, o tempo para (guia 1.5.5).

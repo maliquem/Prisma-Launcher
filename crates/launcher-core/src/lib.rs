@@ -141,6 +141,7 @@ impl CoreError {
             CoreError::Prisma(PrismaError::Failed(_)) => "prisma_failed",
             CoreError::Prisma(PrismaError::NoGame) => "prisma_no_game",
             CoreError::Prisma(PrismaError::NoExe) => "prisma_no_exe",
+            CoreError::Prisma(PrismaError::NeedsAdmin) => "prisma_needs_admin",
             CoreError::Invalid { .. } => "invalid_field",
             CoreError::Script(_) => "script_failed",
             // Ação Emulador num jogo que não é ROM: falta escolher o perfil, não a plataforma.
@@ -2950,7 +2951,11 @@ impl Core {
 
     /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
     fn game_exe(&self, id: i64) -> Result<Option<String>, CoreError> {
-        if let Some(exe) = Settings::get(&self.db, &launch::exe_key(id))? {
+        // Um ajudante guardado por versão antiga (o `UnityCrashHandler64.exe` que roda junto do jogo)
+        // não é o jogo: vale como desconhecido até o jogo rodar de novo.
+        if let Some(exe) = Settings::get(&self.db, &launch::exe_key(id))?
+            .filter(|e| !launch::is_helper(Path::new(e)))
+        {
             return Ok(Some(exe));
         }
         Ok(match self.game(id)?.launch {
@@ -2984,6 +2989,7 @@ impl Core {
             return Err(CoreError::InvalidArgument(format!("not a game exe: {exe}")));
         }
         Settings::set(&self.db, &launch::exe_key(game_id), exe)?;
+        (self.sink)(CoreEvent::PrismaOptionsChanged { game_id });
         Ok(())
     }
 
@@ -3000,9 +3006,12 @@ impl Core {
         s: prisma::PrismaSet,
     ) -> Result<prisma::PrismaSetReply, CoreError> {
         let bridge = self.bridge()?;
-        bridge
+        let reply = bridge
             .set(self.game_exe(game_id)?.as_deref(), s)
-            .map_err(CoreError::Prisma)
+            .map_err(CoreError::Prisma)?;
+        // As outras telas (overlay, tela cheia, menu) releem; a que mudou já relê sozinha.
+        (self.sink)(CoreEvent::PrismaOptionsChanged { game_id });
+        Ok(reply)
     }
 
     /// Abre a página de downloads do Prisma.

@@ -80,7 +80,8 @@ impl Track {
 
     fn matches(&self, exe: &Path) -> bool {
         match self {
-            Track::Folder(dir) => belongs_to(exe, dir),
+            // O ajudante que o jogo abre junto (Unity) não é o jogo: o exe dele iria para o Prisma.
+            Track::Folder(dir) => belongs_to(exe, dir) && !is_helper(exe),
             Track::ExeName(name) => exe
                 .file_name()
                 .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name)),
@@ -113,6 +114,12 @@ pub struct Tracker {
 pub fn belongs_to(exe: &Path, install_dir: &Path) -> bool {
     let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
     lower(exe).starts_with(lower(install_dir))
+}
+
+/// Instalador ou utilitário da pasta do jogo (`UnityCrashHandler64.exe`), não o jogo.
+pub fn is_helper(exe: &Path) -> bool {
+    exe.file_name()
+        .is_some_and(|f| crate::sources::manual::is_ignored(&f.to_string_lossy()))
 }
 
 /// Só pastas absolutas com ao menos dois níveis depois da raiz (`C:\Jogos\Hades`) são
@@ -405,6 +412,13 @@ mod tests {
         let dir = Path::new(r"C:\Games\Hades");
         assert!(!belongs_to(Path::new(r"C:\Games\Hades II\Hades2.exe"), dir));
         assert!(belongs_to(Path::new(r"c:\games\HADES\x64\Hades.exe"), dir));
+    }
+
+    #[test]
+    fn folder_track_skips_the_unity_crash_handler() {
+        let t = Track::Folder(PathBuf::from(r"K:\Jogos\Castlevania"));
+        assert!(t.matches(Path::new(r"K:\Jogos\Castlevania\Castlevania.exe")));
+        assert!(!t.matches(Path::new(r"K:\Jogos\Castlevania\UnityCrashHandler64.exe")));
     }
 
     #[test]

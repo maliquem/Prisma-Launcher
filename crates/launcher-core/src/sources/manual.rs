@@ -37,7 +37,8 @@ pub fn manual_entry(exe: &Path, name: Option<String>) -> ImportedGame {
     }
 }
 
-fn is_ignored(file_name: &str) -> bool {
+/// Instalador ou utilitário que roda junto do jogo (`UnityCrashHandler64.exe`, `unins000.exe`), não o jogo.
+pub(crate) fn is_ignored(file_name: &str) -> bool {
     let n = file_name.to_lowercase();
     n.contains("setup") || IGNORED_PREFIXES.iter().any(|p| n.starts_with(p))
 }

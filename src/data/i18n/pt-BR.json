@@ -35,6 +35,7 @@
   "error.credentials": "Erro ao acessar as credenciais guardadas.",
   "error.prisma_unavailable": "O Prisma não está disponível.",
   "error.prisma_failed": "O Prisma falhou: {reason}",
+  "error.prisma_needs_admin": "O driver NVIDIA só aceita o RTX HDR com o Prisma aberto como administrador.",
   "activity.refreshing": "Atualizando a biblioteca",
   "activity.importing": "Importando de {source}",
   "activity.importFailed": "Falha ao importar de {source}",
