@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boas-vindas em 14 passos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Página do mock (fora da janela). Dentro da janela, só os tokens da direção C. */
+:root{
+  color-scheme:dark;
+  --pg:#0a0d12;--pg-tx:#e7ebf2;--pg-mu:#8791a1;--pg-ln:#1c2230;--pg-pn:#121722;
+  --bg:#0c131b;--surface:#121b25;--surface-2:#16202b;--line:#1c2733;--line-field:#5a626b;
+  --text:#e6eaf0;--text-2:#aeb8c5;--text-dim:#7a8799;
+  --primary:#ff5a1f;--on-primary:#000;--secondary:#2fb8a6;--tertiary:#f2c14e;
+  --radius-pill:999px;--radius-sm:4px;--radius-xs:3px;
+  --duration-stagger:40ms;--duration-quick:150ms;--duration-fast:250ms;--duration-medium:350ms;--duration-slow:400ms;--duration-enter:280ms;
+  --eso:cubic-bezier(0.22,1,0.36,1);
+  --font-sans:"Geist",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;--font-display:"Sora",var(--font-sans);
+}
+@media (prefers-reduced-motion:reduce){:root{--duration-quick:0ms;--duration-fast:0ms;--duration-medium:0ms;--duration-slow:0ms;--duration-enter:0ms}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pg);color:var(--pg-tx);font-family:var(--font-sans)}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:20px}
+.intro h1{font:600 26px/1.1 var(--font-display);margin:0}
+.intro p{margin:8px 0 0;color:var(--pg-mu);max-width:78ch;line-height:1.55;font-size:14px}
+.intro b{color:var(--pg-tx);font-weight:500}
+.frame{position:relative;width:100%;aspect-ratio:1280/800;border-radius:14px;overflow:hidden;border:1px solid var(--pg-ln)}
+.notes{background:var(--pg-pn);border:1px solid var(--pg-ln);border-radius:12px;padding:18px 22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px}
+@media (max-width:820px){.notes{grid-template-columns:1fr}}
+.notes h2{grid-column:1/-1;margin:0 0 4px;font:600 16px var(--font-sans)}
+.notes h2 b{font:500 12px var(--font-mono);color:var(--primary);margin-right:8px}
+.notes h3{margin:6px 0 4px;font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--pg-mu)}
+.notes ul{margin:0;padding-left:18px;color:var(--pg-mu);font-size:13px;line-height:1.55}
+.notes li b{color:var(--pg-tx);font-weight:500}
+.tag{display:inline-block;font:500 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:3px;margin-right:6px;vertical-align:1px}
+.tag.new{color:#000;background:var(--primary)}.tag.same{color:var(--pg-mu);border:1px solid var(--pg-ln)}.tag.work{color:#000;background:var(--tertiary)}
+
+/* ===== Janela do launcher 1280x800, escalada ===== */
+.app{position:absolute;top:0;left:0;width:1280px;height:800px;transform-origin:0 0;transform:scale(var(--s,1));display:grid;grid-template-rows:40px minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.4 var(--font-sans);overflow:hidden}
+.app :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.titlebar{display:flex;align-items:center;gap:10px;padding:0 0 0 20px;border-bottom:1px solid var(--line);color:var(--text-dim);font-size:12px}
+.titlebar .brand{display:flex;gap:10px;align-items:center;color:var(--text);font:600 13px var(--font-display)}
+.titlebar .brand i{width:14px;height:14px;border:2px solid var(--primary);border-radius:3px;transform:rotate(45deg)}
+.titlebar .grow{flex:1}
+.winbtn{width:46px;height:40px;display:grid;place-items:center;color:var(--text-2)}
+.shell{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:0}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* trilho de passos */
+.rail{border-right:1px solid var(--line);padding:32px 0 24px;display:flex;flex-direction:column;gap:20px;overflow:auto}
+.rail h1{margin:0;padding:0 28px;font:300 28px/1.15 var(--font-display);letter-spacing:-.025em}
+.rail .count{padding:0 28px;margin-top:-12px;font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.bar{margin:0 28px;height:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--primary);transform-origin:0 0;transform:scaleX(var(--p,0));transition:transform var(--duration-slow) var(--eso)}
+.grp{display:flex;flex-direction:column}
+.grp b{padding:0 28px 6px;font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.rail button{position:relative;display:flex;align-items:center;gap:12px;height:34px;padding:0 28px;border:0;background:none;color:var(--text-dim);font:400 14px var(--font-sans);text-align:left;cursor:pointer;transition:color var(--duration-medium) var(--eso),background-color var(--duration-medium) var(--eso)}
+.rail button:hover{background:var(--surface-2);color:var(--text);transition-duration:var(--duration-fast)}
+.rail button .n{font:400 12px var(--font-mono);width:20px;color:var(--text-dim)}
+.rail button .ok{margin-left:auto;color:var(--secondary)}
+.rail button[data-done="true"]{color:var(--text-2)}
+.rail button[aria-current="step"]{color:var(--text);background:var(--surface)}
+.rail button[aria-current="step"] .n{color:var(--primary)}
+.rail button[aria-current="step"]::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;background:var(--primary)}
+
+/* conteúdo do passo */
+.main{display:grid;grid-template-rows:minmax(0,1fr) 72px;min-height:0}
+.scroll{overflow:auto;padding:40px 56px 32px;scrollbar-width:thin;scrollbar-color:var(--line-field) transparent}
+.step{max-width:680px;display:none;flex-direction:column;gap:20px}
+.step.on{display:flex;animation:enter var(--duration-enter) var(--eso) both}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.kicker{font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.kicker em{font-style:normal;color:var(--primary);margin-right:8px}
+.step h2{margin:-8px 0 0;font:300 44px/1.1 var(--font-display);letter-spacing:-.025em}
+.lead{margin:0;color:var(--text-2);line-height:1.55;max-width:64ch}
+.dim{color:var(--text-dim);font-size:12px;line-height:1.5}
+.mono{font-family:var(--font-mono);font-size:12px}
+.sec{margin-top:8px;font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+
+/* peças da casa (visual de ui/) */
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 20px;border-radius:var(--radius-pill);font:500 14px var(--font-sans);cursor:pointer;white-space:nowrap;transition:transform var(--duration-quick) var(--eso),filter var(--duration-fast),background-color var(--duration-fast)}
+.btn.sm{height:32px;padding:0 14px;font-size:13px}
+.btn:active{transform:scale(.97)}
+.btn.outline{background:none;color:var(--text);border:1px solid var(--line-field)}
+.btn.outline:hover{background:var(--surface-2)}
+.btn.ghost{background:none;border:1px solid transparent;color:var(--text-2)}
+.btn.ghost:hover{background:var(--surface-2);color:var(--text)}
+.btn.solid{background:var(--primary);color:var(--on-primary);border:0}
+.btn.solid:hover{filter:brightness(1.08)}
+.seg{display:inline-flex;padding:3px;border:1px solid var(--line-field);border-radius:var(--radius-pill);width:max-content}
+.seg button{height:30px;padding:0 16px;border:0;border-radius:var(--radius-pill);background:none;color:var(--text-2);font:500 13px/1 var(--font-sans);cursor:pointer;white-space:nowrap;transition:color var(--duration-fast),background-color var(--duration-fast)}
+.seg button[aria-checked="true"]{color:var(--on-primary);background:var(--primary)}
+.field{width:100%;min-width:0;height:36px;padding:0 14px;font:13px var(--font-sans);color:var(--text);background:var(--surface-2);border:1px solid var(--line-field);border-radius:var(--radius-pill)}
+.field.mono{font-family:var(--font-mono);font-size:12px}
+.field:focus-visible{border-color:var(--primary);outline:2px solid color-mix(in srgb,var(--primary) 35%,transparent);outline-offset:1px}
+.frow{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:12px;align-items:center}
+.frow label{font-size:13px;color:var(--text-2)}
+.link{color:var(--secondary);text-decoration:underline;background:none;border:0;padding:0;font:inherit;font-size:13px;cursor:pointer;text-align:left;width:max-content}
+
+/* linhas com caixa de marcar (como Configurações) */
+.rows{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row:first-child{border-top:1px solid var(--line)}
+.row input{margin:2px 0 0;width:16px;height:16px;accent-color:var(--primary)}
+.row .nm{color:var(--text)}
+.row .hint{grid-column:2;font-size:12px;color:var(--text-dim);line-height:1.45;max-width:62ch}
+.row .ctl{grid-row:1/3;grid-column:3;align-self:center}
+
+/* cartões de escolha (seleção = contorno 2px primária afastado 3px) */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{display:flex;flex-direction:column;gap:8px;padding:18px 20px;border:1px solid var(--line-field);border-radius:var(--radius-sm);background:none;color:var(--text);text-align:left;font:inherit;cursor:pointer;transition:background-color var(--duration-medium) var(--eso)}
+.card:hover{background:var(--surface-2);transition-duration:var(--duration-fast)}
+.card[aria-checked="true"]{outline:2px solid var(--primary);outline-offset:3px;border-color:transparent;background:var(--surface)}
+.card .hd{display:flex;align-items:center;gap:10px;font:500 16px var(--font-sans)}
+.card .dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line-field);display:grid;place-items:center;flex:none}
+.card[aria-checked="true"] .dot{border-color:var(--primary)}
+.card[aria-checked="true"] .dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--primary)}
+.card p{margin:0;font-size:13px;color:var(--text-2);line-height:1.5}
+.card .mono{color:var(--text-dim)}
+.badge{font:500 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);border:1px solid var(--line);border-radius:3px;padding:2px 8px;margin-left:auto}
+
+/* opções em lista (rádio) */
+.opts{display:flex;flex-direction:column}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.opt:first-child{border-top:1px solid var(--line)}
+.opt input{margin:0;width:16px;height:16px;accent-color:var(--primary)}
+.opt .p{grid-column:2;font-family:var(--font-mono);font-size:12px;color:var(--text-dim)}
+.opt .badge{grid-column:3;grid-row:1}
+
+/* estado */
+.state{font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.state.ok{color:var(--secondary)}.state.you{color:var(--tertiary)}
+.state.ok::before,.state.you::before,.state.off::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.list{display:flex;flex-direction:column}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.li:first-child{border-top:1px solid var(--line)}
+.li .nm{color:var(--text)}
+.li .hint{font-size:12px;color:var(--text-dim);line-height:1.45}
+.li .r{grid-row:1/3;grid-column:2;display:flex;gap:12px;align-items:center}
+.box{border:1px solid var(--line);border-radius:var(--radius-sm);padding:16px 20px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.box ol{margin:0;padding-left:20px;color:var(--text-2);line-height:1.55;font-size:13px}
+.box ol li+li{margin-top:4px}
+.prog{display:flex;flex-direction:column;gap:6px}
+.prog .t{display:flex;justify-content:space-between;font-size:12px;color:var(--text-2)}
+.prog .track{height:4px;border-radius:2px;background:var(--surface-2);overflow:hidden}
+.prog .track i{display:block;height:100%;background:var(--primary);transform-origin:0 0;transform:scaleX(var(--p))}
+.feat{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;margin:0;padding:0;list-style:none}
+.feat li{display:flex;gap:10px;align-items:baseline;color:var(--text-2);font-size:13px;line-height:1.45}
+.feat li::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--text-dim);flex:none;transform:translateY(-2px)}
+.tbl{display:grid;grid-template-columns:200px minmax(0,1fr);border-top:1px solid var(--line)}
+.tbl>*{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.tbl>span{color:var(--text-dim)}
+.sel{height:32px;padding:0 12px;border:1px solid var(--line-field);border-radius:var(--radius-pill);background:var(--surface-2);color:var(--text);font:13px var(--font-sans);width:max-content}
+.avatar{width:56px;height:56px;border-radius:50%;background:var(--surface-2);border:1px dashed var(--line-field);display:grid;place-items:center;color:var(--text-dim);flex:none}
+.glyphs{display:flex;gap:10px;align-items:center}
+.glyphs svg{width:28px;height:28px}
+.kv{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:4px 16px;align-items:baseline;border-top:1px solid var(--line)}
+.kv>*{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.kv>span{color:var(--text-dim)}
+.kv .link{font-size:12px}
+.hide{display:none!important}
+
+.foot{display:flex;align-items:center;gap:8px;padding:0 56px;border-top:1px solid var(--line);background:var(--bg)}
+.foot .grow{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>Boas-vindas em 14 passos</h1>
+    <p>A janela abaixo funciona: clique nos passos à esquerda ou use <b>Continuar</b> e <b>Voltar</b>. As escolhas também respondem (desligar o Social esconde a configuração, por exemplo). Embaixo da janela fica a nota de cada passo, com o que é <span class="tag new">novo</span>, o que fica <span class="tag same">igual</span> e o que vai pedir <span class="tag work">trabalho fora da tela</span>.</p>
+    <p>Os passos agora ficam numa coluna à esquerda, em quatro grupos, porque 14 pílulas no alto quebrariam em três linhas. <b>Capturas</b> tinha ficado de fora da lista por engano; entrou no passo 3, <b>Pastas</b>, junto com as mídias.</p>
+  </div>
+
+  <div class="frame" id="frame">
+  <div class="app" id="app">
+    <div class="titlebar">
+      <span class="brand"><i></i>Prisma Launcher</span><span class="grow"></span>
+      <span class="winbtn"><svg class="i" viewBox="0 0 16 16"><path d="M3 8h10"/></svg></span>
+      <span class="winbtn"><svg class="i" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg></span>
+      <span class="winbtn"><svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span>
+    </div>
+    <div class="shell">
+      <nav class="rail" aria-label="Passos">
+        <h1>Boas-vindas</h1>
+        <div class="count" id="count">Passo 1 de 14</div>
+        <div class="bar"><i id="bar"></i></div>
+        <div id="groups"></div>
+      </nav>
+      <div class="main">
+        <div class="scroll" id="scroll">
+
+<!-- 01 -->
+<section class="step" data-n="1">
+  <div class="kicker"><em>01</em>Começo</div>
+  <h2>Idioma</h2>
+  <p class="lead">Escolha o idioma do launcher. Os nomes dos jogos não mudam.</p>
+  <div class="seg" role="radiogroup"><button aria-checked="true">Português (Brasil)</button><button aria-checked="false">English</button></div>
+  <p class="dim">Dá para trocar depois em Configurações.</p>
+</section>
+
+<!-- 02 -->
+<section class="step" data-n="2">
+  <div class="kicker"><em>02</em>Começo</div>
+  <h2>Instalação</h2>
+  <p class="lead">O launcher pode ficar instalado no Windows ou rodar só desta pasta. Isso decide onde os seus dados ficam.</p>
+  <div class="cards" role="radiogroup" data-group="mode">
+    <button class="card" role="radio" aria-checked="true" data-v="install">
+      <span class="hd"><span class="dot"></span>Instalar<span class="badge">Recomendado</span></span>
+      <p>Vai para a pasta de programas do Windows, ganha atalho e aparece em Aplicativos instalados para desinstalar.</p>
+      <span class="mono">%LOCALAPPDATA%\Programs\Prisma Launcher</span>
+    </button>
+    <button class="card" role="radio" aria-checked="false" data-v="portable">
+      <span class="hd"><span class="dot"></span>Portátil</span>
+      <p>Tudo fica nesta pasta, junto do launcher. Bom para pendrive ou disco externo. Nada vai para o registro do Windows.</p>
+      <span class="mono">D:\Jogos\Prisma Launcher</span>
+    </button>
+  </div>
+  <div class="rows" id="shortcuts">
+    <label class="row"><input type="checkbox" checked><span class="nm">Atalho no Menu Iniciar</span></label>
+    <label class="row"><input type="checkbox"><span class="nm">Atalho na Área de Trabalho</span></label>
+  </div>
+  <p class="dim">Dá para trocar depois em Configurações. O launcher leva os dados junto.</p>
+</section>
+
+<!-- 03 -->
+<section class="step" data-n="3">
+  <div class="kicker"><em>03</em>Começo</div>
+  <h2>Pastas</h2>
+  <p class="lead">Capas, fundos, logotipos e vídeos dos jogos ficam guardados no disco para abrir rápido e funcionar sem internet.</p>
+  <div class="sec">Mídias dos jogos</div>
+  <div class="opts" id="media">
+    <label class="opt"><input type="radio" name="media" checked data-v="appdata"><span>AppData do Windows</span><span class="badge" id="b-app">Padrão ao instalar</span><span class="p">%APPDATA%\Prisma Launcher\media</span></label>
+    <label class="opt"><input type="radio" name="media" data-v="local"><span>Pasta do launcher</span><span class="badge hide" id="b-port">Padrão do portátil</span><span class="p">D:\Jogos\Prisma Launcher\data\media</span></label>
+    <label class="opt"><input type="radio" name="media" data-v="other"><span>Outra pasta</span><button class="btn outline sm" style="grid-row:1/3;grid-column:3">Escolher…</button><span class="p">Ex.: um disco com mais espaço</span></label>
+  </div>
+  <p class="dim">Disco C: 212 GB livres. A biblioteca deve ocupar de 2 a 4 GB, uns 6 MB por jogo.</p>
+  <div class="sec">Capturas</div>
+  <p class="lead" style="font-size:13px">O launcher já lê as capturas da Steam, da Barra de Jogo do Windows e do Prisma. Se você guarda capturas em outra pasta (NVIDIA, OBS), escolha aqui.</p>
+  <div class="frow"><label for="cap">Outra pasta</label><input id="cap" class="field mono" placeholder="Nenhuma"><button class="btn outline sm">Escolher…</button></div>
+</section>
+
+<!-- 04 -->
+<section class="step" data-n="4">
+  <div class="kicker"><em>04</em>Começo</div>
+  <h2>Prisma</h2>
+  <div><span class="state">Não instalado</span></div>
+  <p class="lead">O Prisma é o app que fica por cima do jogo. Com ele, o launcher ganha:</p>
+  <ul class="feat">
+    <li>Medidor de FPS e desempenho</li><li>HDR automático por jogo</li>
+    <li>Ajustes de som por jogo</li><li>Tela cheia sem bordas para jogos em janela</li>
+    <li>Otimizar o PC antes de jogar</li><li>Replay dos últimos segundos</li>
+    <li>Compartilhar o jogo com amigos</li><li>Ajustes de controle</li>
+  </ul>
+  <div style="display:flex;gap:16px;align-items:center"><button class="btn outline">Baixar e abrir o Prisma</button><button class="link">Página de versões do Prisma</button></div>
+</section>
+
+<!-- 05 -->
+<section class="step" data-n="5">
+  <div class="kicker"><em>05</em>Biblioteca</div>
+  <h2>Lojas</h2>
+  <p class="lead">Os jogos das lojas achadas entram na biblioteca. Entrando na conta, vêm também os jogos que não estão instalados.</p>
+  <div class="list">
+    <div class="li"><span class="nm">Steam</span><span class="hint">Conta ativa: jogador · 412 jogos</span><span class="r"><span class="state ok">Achada</span></span></div>
+    <div class="li"><span class="nm">Epic Games</span><span class="hint">38 instalados. Entre para ver os outros.</span><span class="r"><span class="state ok">Achada</span><button class="btn outline sm">Entrar na conta</button></span></div>
+    <div class="li"><span class="nm">GOG Galaxy</span><span class="hint">Sem o Galaxy, a conta ainda traz a biblioteca da GOG.</span><span class="r"><span class="state">Não achada</span><button class="btn outline sm">Entrar na conta</button></span></div>
+    <div class="li"><span class="nm">App Xbox</span><span class="hint">9 jogos</span><span class="r"><span class="state ok">Achado</span></span></div>
+  </div>
+  <div class="prog"><div class="t"><span>Procurando os jogos das lojas…</span><span class="mono">459 achados</span></div><div class="track"><i style="--p:.62"></i></div></div>
+  <button class="btn ghost sm" style="width:max-content;margin-left:-14px">Adicionar jogos avulsos</button>
+</section>
+
+<!-- 06 -->
+<section class="step" data-n="6">
+  <div class="kicker"><em>06</em>Biblioteca</div>
+  <h2>Emuladores</h2>
+  <p class="lead">Achei estes emuladores no PC. Marque os que quer usar e diga onde ficam as ROMs.</p>
+  <div class="rows">
+    <label class="row"><input type="checkbox" checked><span class="nm">RetroArch</span><span class="ctl state ok">12 núcleos</span><span class="hint mono">C:\RetroArch-Win64\retroarch.exe</span></label>
+    <label class="row"><input type="checkbox" checked><span class="nm">DuckStation</span><span class="ctl state ok">Achado</span><span class="hint mono">C:\Emuladores\DuckStation\duckstation-qt.exe</span></label>
+    <label class="row"><input type="checkbox" checked><span class="nm">PCSX2</span><span class="ctl state ok">Achado</span><span class="hint mono">C:\Program Files\PCSX2\pcsx2-qt.exe</span></label>
+    <label class="row"><input type="checkbox"><span class="nm">Dolphin</span><span class="ctl state ok">Achado</span><span class="hint mono">C:\Emuladores\Dolphin\Dolphin.exe</span></label>
+  </div>
+  <div class="frow"><label for="roms">Pasta das ROMs</label><input id="roms" class="field mono" value="E:\ROMs"><button class="btn outline sm">Escolher…</button></div>
+  <div class="sec">Emulador padrão por plataforma</div>
+  <div class="tbl">
+    <span>PlayStation</span><span><select class="sel"><option>DuckStation</option><option>RetroArch · Beetle PSX</option></select></span>
+    <span>PlayStation 2</span><span><select class="sel"><option>PCSX2</option></select></span>
+    <span>Super Nintendo</span><span><select class="sel"><option>RetroArch · Snes9x</option></select></span>
+  </div>
+  <button class="btn ghost sm" style="width:max-content;margin-left:-14px">Adicionar outro emulador</button>
+</section>
+
+<!-- 07 -->
+<section class="step" data-n="7">
+  <div class="kicker"><em>07</em>Biblioteca</div>
+  <h2>Metadados</h2>
+  <p class="lead">Capa, descrição, estúdio, data e notas de cada jogo. Baixar de todos ocupa mais disco e leva mais tempo.</p>
+  <div class="seg" role="radiogroup" data-group="meta"><button aria-checked="false" data-v="all">De todos os jogos</button><button aria-checked="true" data-v="inst">Só dos instalados</button></div>
+  <p class="dim" id="meta-hint">62 jogos agora. Os outros baixam quando você abre a página do jogo ou quando ele é instalado.</p>
+  <div class="sec">Chaves (opcionais)</div>
+  <p class="lead" style="font-size:13px">Com elas vêm mais artes e dados. Sem elas, o launcher usa o que as lojas e o PCGamingWiki oferecem.</p>
+  <div class="frow"><label for="sgdb">SteamGridDB</label><input id="sgdb" class="field mono" placeholder="Chave da API"><button class="link">Como conseguir</button></div>
+  <div class="frow"><label for="igid">IGDB Client ID</label><input id="igid" class="field mono" placeholder="Client ID"><button class="link">Como conseguir</button></div>
+  <div class="frow"><label for="igsec">IGDB Client Secret</label><input id="igsec" class="field mono" type="password" placeholder="Client Secret"><span></span></div>
+</section>
+
+<!-- 08 -->
+<section class="step" data-n="8">
+  <div class="kicker"><em>08</em>Biblioteca</div>
+  <h2>Serviços</h2>
+  <p class="lead">HowLongToBeat e Backloggd são opcionais e começam desligados: ligue só o que quiser.</p>
+  <div class="rows">
+    <label class="row"><input type="checkbox"><span class="nm">HowLongToBeat</span><span class="ctl"><button class="btn outline sm">Entrar</button></span><span class="hint">Tempo para terminar cada jogo e o seu progresso no site.</span></label>
+    <label class="row"><input type="checkbox"><span class="nm">Backloggd</span><span class="ctl"><button class="btn outline sm">Entrar</button></span><span class="hint">Leva o que você joga para o seu diário no Backloggd.</span></label>
+  </div>
+  <p class="dim">PCGamingWiki: não tem chave nem conta. O launcher consulta sozinho a página de cada jogo de PC para mostrar melhorias e problemas.</p>
+</section>
+
+<!-- 09 -->
+<section class="step" data-n="9">
+  <div class="kicker"><em>09</em>Recursos</div>
+  <h2>Overlay</h2>
+  <p class="lead">O overlay do launcher abre por cima do jogo com conquistas, amigos, capturas e navegador. Quer que ele seja o padrão?</p>
+  <div class="cards" role="radiogroup" data-group="ov">
+    <button class="card" role="radio" aria-checked="true" data-v="yes"><span class="hd"><span class="dot"></span>Sim, usar o do launcher</span><p>O launcher desliga os outros overlays onde der, para não abrirem dois por cima do jogo.</p></button>
+    <button class="card" role="radio" aria-checked="false" data-v="no"><span class="hd"><span class="dot"></span>Não, manter como está</span><p>Os overlays das lojas continuam ligados. O do launcher ainda abre pelo atalho.</p></button>
+  </div>
+  <div id="ov-list" class="list">
+    <div class="li"><span class="nm">Steam</span><span class="hint">Desligado nos jogos que o launcher abrir. Volta sozinho depois.</span><span class="r"><span class="state ok">Automático</span></span></div>
+    <div class="li"><span class="nm">Barra de Jogo do Windows</span><span class="hint">Só a gravação em segundo plano e o atalho Win+G.</span><span class="r"><span class="state ok">Automático</span></span></div>
+    <div class="li"><span class="nm">Discord</span><span class="hint">No Discord: Configurações › Overlay do jogo › desligar.</span><span class="r"><span class="state you">Precisa de você</span></span></div>
+    <div class="li"><span class="nm">Epic Games</span><span class="hint">Na Epic: Configurações › desmarcar o overlay.</span><span class="r"><span class="state you">Precisa de você</span></span></div>
+    <div class="li"><span class="nm">NVIDIA App</span><span class="hint">Não achado neste PC.</span><span class="r"><span class="state">Nada a fazer</span></span></div>
+  </div>
+  <div class="frow"><label>Atalho do overlay</label><span class="mono" style="color:var(--text)">Shift + F1 · segurar o botão Guia</span><button class="btn outline sm">Trocar</button></div>
+  <p class="dim" id="ov-undo">Dá para desfazer em Configurações › Overlay › Restaurar os overlays das lojas.</p>
+</section>
+
+<!-- 10 -->
+<section class="step" data-n="10">
+  <div class="kicker"><em>10</em>Recursos</div>
+  <h2>Social</h2>
+  <p class="lead">Amigos, conversa, voz e convites para jogar junto. Começa desligado.</p>
+  <div class="seg" role="radiogroup" data-group="soc"><button aria-checked="true" data-v="on">Ligado</button><button aria-checked="false" data-v="off">Desligado</button></div>
+  <div id="soc-on" style="display:flex;flex-direction:column;gap:20px">
+    <div class="box">
+      <div class="sec" style="margin:0">Como funciona</div>
+      <ol>
+        <li>Você e seus amigos conversam direto, de PC para PC, sem um servidor do Prisma no meio. Tudo vai criptografado.</li>
+        <li>Para um PC achar o outro pela internet, o launcher usa um relay. Ele só aproxima as duas pontas e não lê as mensagens.</li>
+        <li>O grupo inteiro precisa usar o mesmo caminho. Quem estiver em outro relay ou fora da VPN não aparece.</li>
+      </ol>
+    </div>
+    <div class="sec">Como conectar</div>
+    <div class="opts" id="net">
+      <label class="opt"><input type="radio" name="net" checked data-v="def"><span>Relay padrão (n0, gratuito)</span><span class="badge">Recomendado</span><span class="p">Funciona sem configurar nada.</span></label>
+      <label class="opt"><input type="radio" name="net" data-v="own"><span>Relay próprio</span><span></span><span class="p">Um relay seu ou do grupo, num servidor de vocês.</span></label>
+      <label class="opt"><input type="radio" name="net" data-v="vpn"><span>VPN (Tailscale, ZeroTier, Radmin)</span><span></span><span class="p">Conecta direto pelo endereço da VPN. O relay não é usado.</span></label>
+    </div>
+    <div class="frow hide" id="net-own"><label for="relay">Endereço do relay</label><input id="relay" class="field mono" placeholder="https://"><span></span></div>
+    <div class="frow hide" id="net-vpn"><label>Rede achada</label><span class="mono" style="color:var(--text)">Tailscale · 100.84.12.7</span><span class="state ok">Conectado</span></div>
+    <div class="sec">Seu perfil</div>
+    <div style="display:flex;gap:16px;align-items:center">
+      <span class="avatar"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="6" r="3"/><path d="M2.5 14c.8-2.6 3-4 5.5-4s4.7 1.4 5.5 4"/></svg></span>
+      <div style="flex:1;display:flex;flex-direction:column;gap:6px"><label class="dim" for="nick">Nome que os amigos veem</label><input id="nick" class="field" placeholder="Seu nome"></div>
+      <button class="btn outline sm" style="align-self:end">Escolher foto</button>
+    </div>
+  </div>
+  <p class="dim hide" id="soc-off">Dá para ligar depois na aba Amigos ou em Configurações › Social.</p>
+</section>
+
+<!-- 11 -->
+<section class="step" data-n="11">
+  <div class="kicker"><em>11</em>Recursos</div>
+  <h2>Tela cheia e controle</h2>
+  <p class="lead">A tela cheia é o modo para jogar no sofá, tudo pelo controle.</p>
+  <div class="rows">
+    <label class="row"><input type="checkbox"><span class="nm">Começar em tela cheia</span><span class="hint">O launcher já abre no modo TV.</span></label>
+    <label class="row"><input type="checkbox" checked><span class="nm">Abrir a tela cheia quando um controle conectar</span><span class="hint">Ligou o controle com o launcher na janela, ele passa para a tela cheia.</span></label>
+    <label class="row"><input type="checkbox" checked><span class="nm">Efeitos de som</span><span class="ctl"><button class="btn ghost sm">Ouvir</button></span><span class="hint">Sons curtos ao mover o foco, abrir e voltar. Só na tela cheia.</span></label>
+  </div>
+  <div class="sec">Ícones dos botões</div>
+  <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+    <div class="seg" role="radiogroup" data-group="pad"><button aria-checked="true" data-v="auto">Automático</button><button aria-checked="false" data-v="xbox">Xbox</button><button aria-checked="false" data-v="ps">PlayStation</button></div>
+    <div class="glyphs" id="g-xbox" aria-label="A B X Y">
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5" fill="none" stroke="var(--text-2)" stroke-width="1.6"/><text x="14" y="18.5" text-anchor="middle" font-family="Geist,sans-serif" font-weight="600" font-size="13" fill="var(--text)">A</text></svg>
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5" fill="none" stroke="var(--text-2)" stroke-width="1.6"/><text x="14" y="18.5" text-anchor="middle" font-family="Geist,sans-serif" font-weight="600" font-size="13" fill="var(--text)">B</text></svg>
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5" fill="none" stroke="var(--text-2)" stroke-width="1.6"/><text x="14" y="18.5" text-anchor="middle" font-family="Geist,sans-serif" font-weight="600" font-size="13" fill="var(--text)">X</text></svg>
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5" fill="none" stroke="var(--text-2)" stroke-width="1.6"/><text x="14" y="18.5" text-anchor="middle" font-family="Geist,sans-serif" font-weight="600" font-size="13" fill="var(--text)">Y</text></svg>
+    </div>
+    <div class="glyphs hide" id="g-ps" aria-label="Cruz, círculo, quadrado, triângulo">
+      <svg viewBox="0 0 28 28" fill="none" stroke="var(--text)" stroke-width="1.6"><circle cx="14" cy="14" r="12.5" stroke="var(--text-2)"/><path d="M9.5 9.5l9 9M18.5 9.5l-9 9"/></svg>
+      <svg viewBox="0 0 28 28" fill="none" stroke="var(--text)" stroke-width="1.6"><circle cx="14" cy="14" r="12.5" stroke="var(--text-2)"/><circle cx="14" cy="14" r="5.5"/></svg>
+      <svg viewBox="0 0 28 28" fill="none" stroke="var(--text)" stroke-width="1.6"><circle cx="14" cy="14" r="12.5" stroke="var(--text-2)"/><rect x="9" y="9" width="10" height="10"/></svg>
+      <svg viewBox="0 0 28 28" fill="none" stroke="var(--text)" stroke-width="1.6"><circle cx="14" cy="14" r="12.5" stroke="var(--text-2)"/><path d="M14 8.5l6 10.5H8z"/></svg>
+    </div>
+  </div>
+  <p class="dim" id="pad-hint">Automático segue o controle ligado: Xbox para XInput, PlayStation para DualShock e DualSense.</p>
+</section>
+
+<!-- 12 -->
+<section class="step" data-n="12">
+  <div class="kicker"><em>12</em>Recursos</div>
+  <h2>Comportamento</h2>
+  <div class="rows">
+    <label class="row"><input type="checkbox"><span class="nm">Abrir com o Windows</span><span class="hint">Começa minimizado na bandeja.</span></label>
+    <label class="row"><input type="checkbox" checked><span class="nm">Procurar atualizações sozinho</span><span class="hint">Só avisa. Nada é instalado sem você mandar.</span></label>
+    <label class="row"><input type="checkbox" checked><span class="nm">Bloquear anúncios no navegador do launcher</span><span class="hint">Usa o uBlock Origin Lite, baixado na primeira vez que o navegador abrir.</span></label>
+  </div>
+  <div class="sec">Ao fechar a janela</div>
+  <div class="seg" role="radiogroup"><button aria-checked="true">Perguntar</button><button aria-checked="false">Ficar na bandeja</button><button aria-checked="false">Fechar o launcher</button></div>
+</section>
+
+<!-- 13 -->
+<section class="step" data-n="13">
+  <div class="kicker"><em>13</em>Fim</div>
+  <h2>Conquistas</h2>
+  <p class="lead">O launcher pode importar as conquistas de todos os jogos agora, depois de procurar os jogos das lojas.</p>
+  <button class="btn outline" style="width:max-content">Importar as conquistas agora</button>
+  <p class="dim">Roda em segundo plano e pode levar alguns minutos. O rodapé da biblioteca mostra o andamento.</p>
+</section>
+
+<!-- 14 -->
+<section class="step" data-n="14">
+  <div class="kicker"><em>14</em>Fim</div>
+  <h2>Tudo pronto</h2>
+  <p class="lead">Confira o que ficou escolhido. Clique em um item para voltar ao passo dele.</p>
+  <div class="kv">
+    <span>Instalação</span><span id="s-mode">Instalado, atalho no Menu Iniciar</span><button class="link" data-go="2">Mudar</button>
+    <span>Mídias</span><span id="s-media">AppData do Windows</span><button class="link" data-go="3">Mudar</button>
+    <span>Jogos</span><span>Steam 412 · Epic 38 · Xbox 9 · ROMs 230</span><button class="link" data-go="5">Mudar</button>
+    <span>Emuladores</span><span>RetroArch, DuckStation, PCSX2</span><button class="link" data-go="6">Mudar</button>
+    <span>Metadados</span><span id="s-meta">Só dos instalados · chaves: 0 de 3</span><button class="link" data-go="7">Mudar</button>
+    <span>Overlay</span><span id="s-ov">O do launcher · Discord e Epic precisam de você</span><button class="link" data-go="9">Mudar</button>
+    <span>Social</span><span id="s-soc">Ligado · relay padrão</span><button class="link" data-go="10">Mudar</button>
+    <span>Tela cheia</span><span>Abre com o controle · efeitos de som</span><button class="link" data-go="11">Mudar</button>
+    <span>Prisma</span><span>Não instalado</span><button class="link" data-go="4">Mudar</button>
+  </div>
+  <div class="prog"><div class="t"><span>Ainda rodando: biblioteca e conquistas</span><span class="mono">conquistas 40 de 412</span></div><div class="track"><i style="--p:.1"></i></div></div>
+  <p class="dim">Os metadados começam a baixar quando você entrar na biblioteca.</p>
+</section>
+
+        </div>
+        <div class="foot">
+          <button class="btn ghost sm" id="skipall">Pular tudo</button>
+          <button class="btn ghost sm">Guia</button>
+          <span class="grow"></span>
+          <button class="btn outline" id="back">Voltar</button>
+          <button class="btn ghost" id="skip">Pular</button>
+          <button class="btn solid" id="next">Continuar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+const GROUPS=[["Começo",[1,2,3,4]],["Biblioteca",[5,6,7,8]],["Recursos",[9,10,11,12]],["Fim",[13,14]]];
+const NAMES={1:"Idioma",2:"Instalação",3:"Pastas",4:"Prisma",5:"Lojas",6:"Emuladores",7:"Metadados",8:"Serviços",9:"Overlay",10:"Social",11:"Tela cheia",12:"Comportamento",13:"Conquistas",14:"Resumo"};
+const NOTES={
+ 1:[["same","Igual a hoje."]],
+ 2:[["new","Passo novo: <b>Instalar</b> ou <b>Portátil</b>, com os atalhos."],["work","Hoje os dados ficam sempre no AppData. O modo portátil precisa que o launcher leia o caminho da pasta dele e que exista um instalador de verdade."],["same","Trocar depois em Configurações, levando os dados junto."]],
+ 3:[["new","<b>Mídias:</b> AppData (padrão ao instalar), pasta do launcher (padrão do portátil) ou outra. O selo de padrão acompanha o passo 2."],["new","Espaço livre no disco e estimativa de quanto a biblioteca ocupa."],["same","<b>Capturas</b> veio para cá, sem mudar: os dois são escolhas de pasta."]],
+ 4:[["same","Igual a hoje. O botão de baixar virou contorno: o laranja cheio fica só no Continuar (uma ação principal por tela)."]],
+ 5:[["new","<b>Entrar na conta</b> da Epic e da GOG ali mesmo, para trazer os jogos não instalados (a entrada já existe em Lojas)."],["same","Detecção, procura e jogos avulsos."]],
+ 6:[["new","Passo novo. Lista os emuladores achados, a pasta das ROMs e o emulador padrão de cada plataforma, com os perfis estilo Playnite que já existem."]],
+ 7:[["new","<b>De todos os jogos</b> ou <b>só dos instalados</b>. A nota embaixo diz quantos jogos cada opção dá."],["work","Hoje o launcher baixa de todos. A opção \"só instalados\" precisa de uma regra na fila de metadados."],["same","As chaves do SteamGridDB e do IGDB vieram para cá (eram o passo Chaves de API)."]],
+ 8:[["same","Igual a hoje."]],
+ 9:[["new","Passo novo: o overlay do launcher como padrão. Com <b>Sim</b>, a lista diz o que o launcher desliga sozinho e o que precisa de você, com o caminho."],["work","Hoje só o da Steam é desligado (durante a sessão aberta pelo launcher). A Barra de Jogo é trabalho novo; Discord e Epic guardam isso do lado deles, então ficam como instrução."],["new","Escolher o atalho do overlay, com aviso se bater com outro."]],
+ 10:[["new","Passo novo: Social ligado ou desligado. Ligado, explica em três linhas como funciona e escolhe o caminho: relay padrão, relay próprio ou VPN."],["work","A opção <b>VPN</b> é nova: o Social hoje só conhece relay padrão e próprio."],["same","Nome e foto reaproveitam o primeiro uso que o Social já tem."]],
+ 11:[["new","Passo novo, com <b>Começar em tela cheia</b> (saiu de Comportamento)."],["work","<b>Efeitos de som</b> na tela cheia ainda não existem: precisam dos sons e de onde tocar."],["new","Abrir a tela cheia quando um controle conectar, e os ícones dos botões (Automático, Xbox, PlayStation)."]],
+ 12:[["same","Abrir com o Windows, atualizações e o que fazer ao fechar."],["new","O interruptor do bloqueador de anúncios, que está sendo feito agora."]],
+ 13:[["same","Igual a hoje."]],
+ 14:[["new","O resumo mostra cada escolha com um <b>Mudar</b> que volta ao passo. O botão final é <b>Ir para a biblioteca</b>."],["new","Os metadados só começam a baixar ao sair daqui, depois de escolhida a pasta e o alcance."]]
+};
+const LABEL={new:"novo",same:"igual",work:"trabalho fora da tela"};
+let cur=1;const done=new Set();
+const groups=document.getElementById("groups");
+GROUPS.forEach(([g,ns])=>{const d=document.createElement("div");d.className="grp";d.innerHTML=`<b>${g}</b>`+ns.map(n=>`<button data-n="${n}"><span class="n">${String(n).padStart(2,"0")}</span>${NAMES[n]}<svg class="i ok hide" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></button>`).join("");groups.appendChild(d);});
+function go(n){
+  if(n<1||n>14)return; if(n>cur)for(let k=cur;k<n;k++)done.add(k);
+  cur=n;
+  document.querySelectorAll(".step").forEach(s=>s.classList.toggle("on",+s.dataset.n===n));
+  document.querySelectorAll(".rail button").forEach(b=>{const k=+b.dataset.n;b.toggleAttribute("aria-current",k===n);if(k===n)b.setAttribute("aria-current","step");b.dataset.done=done.has(k)&&k!==n;b.querySelector(".ok").classList.toggle("hide",!(done.has(k)&&k!==n));});
+  document.getElementById("count").textContent=`Passo ${n} de 14`;
+  document.getElementById("bar").style.setProperty("--p",(n-1)/13);
+  document.getElementById("back").classList.toggle("hide",n===1);
+  document.getElementById("skip").classList.toggle("hide",n===14);
+  document.getElementById("next").textContent=n===14?"Ir para a biblioteca":"Continuar";
+  document.getElementById("scroll").scrollTop=0;
+  const notes=NOTES[n];
+  document.getElementById("notes").innerHTML=`<h2><b>${String(n).padStart(2,"0")}</b>${NAMES[n]}: o que muda</h2><ul style="grid-column:1/-1">`+notes.map(([k,t])=>`<li><span class="tag ${k}">${LABEL[k]}</span>${t}</li>`).join("")+`</ul>`;
+  if(location.hash!=="#"+n)history.replaceState(null,"","#"+n);
+}
+document.querySelector(".rail").addEventListener("click",e=>{const b=e.target.closest("button[data-n]");if(b)go(+b.dataset.n);});
+document.getElementById("next").onclick=()=>go(Math.min(cur+1,14));
+document.getElementById("skip").onclick=()=>go(cur+1);
+document.getElementById("back").onclick=()=>go(cur-1);
+document.getElementById("skipall").onclick=()=>go(14);
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(+b.dataset.go));
+
+// escolhas que mudam a tela
+const st={mode:"install",media:"appdata",meta:"inst",ov:"yes",soc:"on",net:"def",pad:"auto"};
+document.querySelectorAll(".seg,.cards").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!g.contains(b))return;g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-checked",x===b));if(g.dataset.group&&b.dataset.v){st[g.dataset.group]=b.dataset.v;sync();}}));
+document.querySelectorAll("input[type=radio]").forEach(r=>r.addEventListener("change",()=>{st[r.name]=r.dataset.v;sync();}));
+function sync(){
+  const port=st.mode==="portable";
+  document.getElementById("shortcuts").classList.toggle("hide",port);
+  document.getElementById("b-app").classList.toggle("hide",port);
+  document.getElementById("b-port").classList.toggle("hide",!port);
+  document.getElementById("s-mode").textContent=port?"Portátil, em D:\\Jogos\\Prisma Launcher":"Instalado, atalho no Menu Iniciar";
+  document.getElementById("s-media").textContent={appdata:"AppData do Windows",local:"Pasta do launcher",other:"Outra pasta"}[st.media];
+  document.getElementById("meta-hint").textContent=st.meta==="all"?"459 jogos, uns 2,8 GB. Roda em segundo plano; dá para usar o launcher enquanto isso.":"62 jogos agora. Os outros baixam quando você abre a página do jogo ou quando ele é instalado.";
+  document.getElementById("s-meta").textContent=(st.meta==="all"?"De todos os jogos":"Só dos instalados")+" · chaves: 0 de 3";
+  ["ov-list","ov-undo"].forEach(id=>document.getElementById(id).classList.toggle("hide",st.ov!=="yes"));
+  document.getElementById("s-ov").textContent=st.ov==="yes"?"O do launcher · Discord e Epic precisam de você":"Os das lojas continuam ligados";
+  document.getElementById("soc-on").classList.toggle("hide",st.soc!=="on");
+  document.getElementById("soc-off").classList.toggle("hide",st.soc==="on");
+  document.getElementById("net-own").classList.toggle("hide",st.net!=="own");
+  document.getElementById("net-vpn").classList.toggle("hide",st.net!=="vpn");
+  document.getElementById("s-soc").textContent=st.soc!=="on"?"Desligado":"Ligado · "+{def:"relay padrão",own:"relay próprio",vpn:"VPN (Tailscale)"}[st.net];
+  document.getElementById("g-ps").classList.toggle("hide",st.pad!=="ps");
+  document.getElementById("g-xbox").classList.toggle("hide",st.pad==="ps");
+  document.getElementById("pad-hint").classList.toggle("hide",st.pad!=="auto");
+}
+const fr=document.getElementById("frame"),app=document.getElementById("app");
+new ResizeObserver(()=>app.style.setProperty("--s",fr.clientWidth/1280)).observe(fr);
+sync();go(Math.min(14,Math.max(1,parseInt(location.hash.slice(1))||1)));
+</script>
+</body>
+</html>
