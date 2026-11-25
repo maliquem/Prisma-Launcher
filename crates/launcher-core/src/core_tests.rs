@@ -3184,6 +3184,10 @@ async fn pcgw_refresh_stores_emits_respects_ttl_and_fills_dx9() {
     // Passou a validade (7 dias): pergunta sem forçar.
     f.clock.advance(7 * 86_400 + 1);
     assert!(f.core.refresh_pcgw(id, false).await);
+    // Dado gravado por uma versão sem as pastas: busca de novo na hora, mesmo dentro do prazo.
+    f.core.db.with(|c| c.execute("UPDATE pcgw SET data = '{\"api\":[]}'", [])).unwrap();
+    assert!(f.core.refresh_pcgw(id, false).await);
+    assert!(f.core.game_pcgw(id).unwrap().data.is_some());
 }
 
 #[tokio::test]

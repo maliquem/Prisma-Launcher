@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { openExternal } from "../../data/api";
 import { useT } from "../../data/i18n";
+import { usePcgw } from "../../data/queries";
 import { storeNames } from "../grid/storeChoice";
-import type { GameDetail, GameEdit, MetadataState, TermField } from "../../data/types";
+import type { GameDetail, GameEdit, MetadataState, PcgwPath, TermField } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
 import { eff } from "../edit/game/useEditDraft";
 import SectionTitle from "./SectionTitle";
@@ -16,7 +17,27 @@ const META_KEY: Record<MetadataState, string> = {
 
 const CRITIC: Record<string, string> = { metacritic: "Metacritic", igdb: "IGDB" };
 
+/** Do PCGamingWiki: o valor vem escrito; desconhecido não aparece. */
+const PCGW_TRI = ["windowed", "borderless", "ultrawide", "hdr", "fps", "controller"] as const;
+
 export const termList = (edit: GameEdit | undefined, f: TermField) => eff(edit?.general.terms[f]) ?? [];
+
+/** Caminhos do wiki; `<path-to-game>` vira a pasta do jogo quando o Prisma a conhece. */
+function Paths({ list, dir }: { list: PcgwPath[]; dir: string | null }) {
+  return (
+    <span className="data-paths">
+      {list.map((p, i) => {
+        const path = dir ? p.path.replace("<path-to-game>", dir) : p.path;
+        return (
+          <span key={`${i}-${p.path}`} className="data-folder" title={path}>
+            {p.system !== "Windows" && <small className="mono">{p.system}</small>}
+            {path}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -33,6 +54,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  */
 export default function DataBlock({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
   const t = useT();
+  const pcgw = usePcgw(game.id).data?.data;
   const tone =
     game.metadataState === "done"
       ? "secondary"
@@ -114,6 +136,16 @@ export default function DataBlock({ game, edit }: { game: GameDetail; edit?: Gam
         {game.installDir}
       </span>,
     );
+  }
+  if (pcgw) {
+    if (pcgw.api.length > 0) {
+      add("pcgw-api", t("pcgw.chip.api"), <span className="mono">{pcgw.api.map((a) => t(`pcgw.api.${a}`)).join(", ")}</span>);
+    }
+    for (const k of PCGW_TRI) {
+      if (pcgw[k] !== "unknown") add(`pcgw-${k}`, t(`pcgw.chip.${k}`), <span className="mono">{t(`pcgw.tri.${pcgw[k]}`)}</span>);
+    }
+    if (pcgw.config.length > 0) add("pcgw-config", t("pcgw.config"), <Paths list={pcgw.config} dir={game.installDir || null} />);
+    if (pcgw.saves.length > 0) add("pcgw-saves", t("pcgw.saves"), <Paths list={pcgw.saves} dir={game.installDir || null} />);
   }
   return (
     <section>

@@ -282,6 +282,8 @@
   "pcgw.chip.hdr": "HDR",
   "pcgw.chip.fps": "FPS livre",
   "pcgw.chip.controller": "Controle",
+  "pcgw.config": "Config",
+  "pcgw.saves": "Saves",
   "pcgw.tri.true": "sim",
   "pcgw.tri.false": "não",
   "pcgw.tri.limited": "limitado",

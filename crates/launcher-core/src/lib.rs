@@ -2513,8 +2513,10 @@ impl Core {
         let now = self.clock.now();
         if let Ok(Some(row)) = library::Pcgw::get(&self.db, id) {
             let last_try = row.retry_at - row.state.ttl_secs();
-            // Depois de `Verify` a pessoa acabou de passar pela verificação: pergunta na hora.
-            if row.state != library::PcgwState::Verify && if force { now - last_try < 60 } else { row.retry_at > now } {
+            // Depois de `Verify` a pessoa acabou de passar pela verificação: pergunta na hora. `Ok` sem dado é o
+            // gravado por uma versão sem os campos novos: busca de novo.
+            let ask_now = row.state == library::PcgwState::Verify || (row.state == library::PcgwState::Ok && row.data.is_none());
+            if !ask_now && if force { now - last_try < 60 } else { row.retry_at > now } {
                 return false;
             }
         }

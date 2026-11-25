@@ -787,6 +787,15 @@
   font-size: 12px;
   color: var(--text-dim);
 }
+.data-paths {
+  display: grid;
+  gap: 4px;
+}
+.data-paths small {
+  margin-right: 6px;
+  font-size: inherit;
+  color: var(--text);
+}
 
 /* ---- Diálogo do convite ---- */
 
@@ -859,25 +868,6 @@
 
 .pcgw-section {
   margin-bottom: 40px;
-}
-.pcgw-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-}
-.pcgw-chip {
-  padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  font-size: 12px;
-  color: var(--text-dim);
-}
-.pcgw-chip b {
-  font-weight: 600;
-  color: var(--text);
 }
 .pcgw-group {
   border-top: 1px solid var(--line);

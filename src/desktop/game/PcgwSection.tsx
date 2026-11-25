@@ -2,24 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
-import type { PcgwData, PcgwItem } from "../../data/types";
+import type { PcgwItem } from "../../data/types";
 import Button from "../../ui/Button";
 import Skeleton from "../../ui/Skeleton";
 import SectionTitle from "./SectionTitle";
 
 const GROUPS = ["improvements", "fixed", "issues", "tweaks"] as const;
-const CHIPS = ["windowed", "borderless", "ultrawide", "hdr", "fps", "controller"] as const;
 
 const sectionUrl = (page: string, anchor: string) => `${page}#${anchor}`;
-
-/** Um dado do wiki: o valor vem escrito (não só na cor). Desconhecido não aparece. */
-function Chip({ label, value }: { label: string; value: string }) {
-  return (
-    <li className="pcgw-chip mono">
-      {label} <b>{value}</b>
-    </li>
-  );
-}
 
 function Group({ name, items, page }: { name: (typeof GROUPS)[number]; items: PcgwItem[]; page: string }) {
   const t = useT();
@@ -48,17 +38,6 @@ function Group({ name, items, page }: { name: (typeof GROUPS)[number]; items: Pc
   );
 }
 
-function Facts({ data }: { data: PcgwData }) {
-  const t = useT();
-  const chips = [
-    ...data.api.map((a) => <Chip key={a} label={t("pcgw.chip.api")} value={t(`pcgw.api.${a}`)} />),
-    ...CHIPS.filter((k) => data[k] !== "unknown").map((k) => (
-      <Chip key={k} label={t(`pcgw.chip.${k}`)} value={t(`pcgw.tri.${data[k]}`)} />
-    )),
-  ];
-  return chips.length === 0 ? null : <ul className="pcgw-chips">{chips}</ul>;
-}
-
 /** O Cloudflare pediu um clique: abre a janela do wiki para a pessoa passar; a consulta volta por pcgwChanged. */
 function VerifyButton({ id, link }: { id: number; link?: boolean }) {
   const t = useT();
@@ -81,7 +60,7 @@ function VerifyButton({ id, link }: { id: number; link?: boolean }) {
   );
 }
 
-/** Melhorias e problemas do jogo, do PCGamingWiki (Plano 18). HDR e shaders ficam nas opções do Prisma. */
+/** Melhorias e problemas do jogo, do PCGamingWiki (Plano 18). Os dados técnicos e as pastas ficam em Dados. */
 export default function PcgwSection({ id }: { id: number }) {
   const t = useT();
   const q = usePcgw(id);
@@ -104,7 +83,8 @@ export default function PcgwSection({ id }: { id: number }) {
   const retry = () => Promise.resolve(api.refreshGamePcgw(id, true)).catch(() => {});
 
   let body;
-  if (v.state === null) {
+  // `ok` sem dado: o gravado por uma versão anterior, que o núcleo já está buscando de novo.
+  if (v.state === null || (v.state === "ok" && !data)) {
     body = <Skeleton height={64} />;
   } else if (!data) {
     body = (
@@ -127,7 +107,6 @@ export default function PcgwSection({ id }: { id: number }) {
     const any = GROUPS.some((g) => data.groups[g].length > 0);
     body = (
       <>
-        <Facts data={data} />
         {!any && <p className="pcgw-none">{t("pcgw.none")}</p>}
         {GROUPS.map((g) => (
           <Group key={g} name={g} items={data.groups[g]} page={v.url} />

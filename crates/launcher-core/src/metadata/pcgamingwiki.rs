@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use super::{Http, ProviderError, normalize};
-use crate::library::{Game, Groups, Item, PcgwData, Tri};
+use crate::library::{GamePath, Game, Groups, Item, PcgwData, Tri};
 use crate::sources::SourceId;
 
 pub const DEFAULT_BASE_URL: &str = "https://www.pcgamingwiki.com";
@@ -204,8 +204,124 @@ fn data_of(wikitext: &str) -> PcgwData {
             (_, Tri::True) => Tri::Limited,
             (_, other) => other,
         },
+        config: game_paths(wikitext, "config"),
+        saves: game_paths(wikitext, "saves"),
         ..Default::default()
     }
+}
+
+/// Máximo de caminhos por tipo.
+const MAX_PATHS: usize = 8;
+
+/// `{{Game data/config|Sistema|caminho|…}}` (ou `saves`): os caminhos do Windows e das lojas; Linux e Mac não.
+fn game_paths(wikitext: &str, kind: &str) -> Vec<GamePath> {
+    let open = format!("{{{{Game data/{kind}|");
+    let mut out = Vec::new();
+    let mut rest = wikitext;
+    while let Some(i) = rest.find(&open) {
+        let body = &rest[i + open.len()..];
+        let Some(end) = template_end(body) else { break };
+        rest = &body[end..];
+        let parts = split_top(&body[..end]);
+        let Some((system, paths)) = parts.split_first() else { continue };
+        let system = system.trim();
+        let lower = system.to_ascii_lowercase();
+        if ["linux", "os x", "mac"].iter().any(|s| lower.contains(s)) {
+            continue;
+        }
+        for p in paths {
+            let path = clean_path(p);
+            if !path.is_empty() && out.len() < MAX_PATHS {
+                out.push(GamePath { system: system.to_string(), path });
+            }
+        }
+    }
+    out
+}
+
+/// Onde fecha a predefinição que abriu logo antes de `s` (o índice do `}}`), contando as de dentro.
+fn template_end(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let (mut depth, mut i) = (1, 0);
+    while i + 1 < b.len() {
+        match &b[i..i + 2] {
+            b"{{" => (depth, i) = (depth + 1, i + 2),
+            b"}}" if depth == 1 => return Some(i),
+            b"}}" => (depth, i) = (depth - 1, i + 2),
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Separa por `|` fora de `{{…}}` e `[[…]]`.
+fn split_top(s: &str) -> Vec<&str> {
+    let b = s.as_bytes();
+    let (mut depth, mut start, mut i, mut out) = (0i32, 0, 0, Vec::new());
+    while i < b.len() {
+        match b[i] {
+            b'{' | b'[' if b.get(i + 1) == Some(&b[i]) => (depth, i) = (depth + 1, i + 2),
+            b'}' | b']' if b.get(i + 1) == Some(&b[i]) => (depth, i) = (depth - 1, i + 2),
+            b'|' if depth == 0 => {
+                out.push(&s[start..i]);
+                (start, i) = (i + 1, i + 1);
+            }
+            _ => i += 1,
+        }
+    }
+    out.push(&s[start..]);
+    out
+}
+
+/// O caminho como o site mostra: `{{p|appdata}}` vira `%APPDATA%`, sem referências, notas nem outras predefinições.
+fn clean_path(raw: &str) -> String {
+    let mut s = raw.to_string();
+    // <ref>…</ref> e <ref … />
+    while let Some(i) = s.find("<ref") {
+        let tail = &s[i..];
+        let end = match (tail.find("/>"), tail.find('>')) {
+            (Some(a), Some(b)) if a + 1 == b => i + b + 1,
+            _ => tail.find("</ref>").map_or(s.len(), |e| i + e + "</ref>".len()),
+        };
+        s.replace_range(i..end, "");
+    }
+    // As marcas saem antes: os marcadores `<path-to-game>` entram depois.
+    let s = strip_tags(&s);
+    let mut out = String::new();
+    let mut rest = s.as_str();
+    while let Some(i) = rest.find("{{") {
+        out.push_str(&rest[..i]);
+        let body = &rest[i + 2..];
+        let Some(end) = template_end(body) else {
+            rest = "";
+            break;
+        };
+        let inner = &body[..end];
+        if let Some(name) = inner.strip_prefix("p|").or_else(|| inner.strip_prefix("P|")) {
+            out.push_str(&path_var(name));
+        }
+        rest = &body[end + 2..];
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+/// `{{p|…}}` do wiki: variável de ambiente (`%APPDATA%`), chave do registro ou marcador (`<path-to-game>`).
+fn path_var(name: &str) -> String {
+    let (head, tail) = name.split_once('\\').unwrap_or((name, ""));
+    let head = match head.trim().to_ascii_lowercase().as_str() {
+        "game" => "<path-to-game>".to_string(),
+        "uid" => "<user-id>".to_string(),
+        "steam" => "<Steam-folder>".to_string(),
+        "username" => "<username>".to_string(),
+        "hkcu" => "HKEY_CURRENT_USER".to_string(),
+        "hklm" => "HKEY_LOCAL_MACHINE".to_string(),
+        "wow64" => "Wow6432Node".to_string(),
+        v @ ("appdata" | "localappdata" | "userprofile" | "programdata" | "public" | "programfiles" | "windir"
+        | "allusersprofile" | "temp") => format!("%{}%", v.to_ascii_uppercase()),
+        v => format!("<{v}>"),
+    };
+    if tail.is_empty() { head } else { format!("{head}\\{tail}") }
 }
 
 
@@ -379,6 +495,34 @@ mod tests {
             (d.windowed, d.borderless, d.ultrawide, d.hdr, d.fps, d.controller),
             (Tri::True, Tri::Hackable, Tri::Limited, Tri::False, Tri::Unknown, Tri::Limited)
         );
+    }
+
+    #[test]
+    fn paths_from_game_data() {
+        let text = r#"{{Game data|
+{{Game data/config|Windows|{{p|appdata}}\EldenRing\GraphicsConfig.xml}}
+{{Game data/config|Linux|{{p|xdgconfighome}}/x}}
+}}
+{{Game data|
+{{Game data/saves|Windows|{{p|appdata}}\EldenRing\{{p|uid}}\<ref>{{Refcheck|user=X}}</ref>}}
+{{Game data/saves|Steam|{{p|steam}}\userdata\{{p|uid}}\1245620\|{{p|game}}\saves<ref name="a"/>}}
+{{Game data/saves|Microsoft Store|}}
+}}"#;
+        let d = data_of(text);
+        let w = |p: &str| GamePath { system: "Windows".into(), path: p.into() };
+        let st = |p: &str| GamePath { system: "Steam".into(), path: p.into() };
+        assert_eq!(d.config, [w(r"%APPDATA%\EldenRing\GraphicsConfig.xml")]);
+        assert_eq!(
+            d.saves,
+            [
+                w(r"%APPDATA%\EldenRing\<user-id>\"),
+                st(r"<Steam-folder>\userdata\<user-id>\1245620\"),
+                st(r"<path-to-game>\saves"),
+            ]
+        );
+        assert_eq!(path_var(r"userprofile\Documents"), r"%USERPROFILE%\Documents");
+        assert_eq!(path_var("hkcu"), "HKEY_CURRENT_USER");
+        assert_eq!(path_var("ubisoftconnect"), "<ubisoftconnect>");
     }
 
     #[test]

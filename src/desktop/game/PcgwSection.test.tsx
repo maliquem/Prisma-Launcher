@@ -34,6 +34,8 @@ function data(p: Partial<PcgwData> = {}): PcgwData {
       issues: [{ title: "Crash on alt-tab", anchor: "Crash_on_alt-tab" }],
       tweaks: [],
     },
+    config: [],
+    saves: [],
     ...p,
   };
 }
@@ -56,16 +58,21 @@ beforeEach(() => {
 });
 
 describe("PcgwSection", () => {
-  it("mostra os dados, só os grupos com itens, e pede a consulta ao abrir", async () => {
+  it("mostra só os grupos com itens (os dados técnicos ficam em Dados) e pede a consulta ao abrir", async () => {
     renderSection();
-    expect(await screen.findByText("DirectX 9")).toBeTruthy();
-    expect(screen.getByText("com ajuste")).toBeTruthy();
-    expect(screen.queryByText(/Ultrawide/)).toBeNull();
-    expect(screen.getByText("Melhorias essenciais")).toBeTruthy();
+    expect(await screen.findByText("Melhorias essenciais")).toBeTruthy();
+    expect(screen.queryByText("DirectX 9")).toBeNull();
     expect(screen.getByText("Problemas conhecidos")).toBeTruthy();
     expect(screen.queryByText("Problemas corrigidos")).toBeNull();
     expect(api.refreshGamePcgw).toHaveBeenCalledWith(1, false);
     expect(screen.getByText(/CC BY-NC-SA/)).toBeTruthy();
+  });
+
+  it("ok sem dado (gravado por versão anterior) espera a nova consulta em vez de dar erro", async () => {
+    view = { ...view, data: null };
+    renderSection();
+    await waitFor(() => expect(api.refreshGamePcgw).toHaveBeenCalled());
+    expect(screen.queryByTestId("pcgw-empty")).toBeNull();
   });
 
   it("abre a seção do wiki pelo navegador do sistema", async () => {
@@ -116,7 +123,7 @@ describe("PcgwSection", () => {
   it("verificação pedida com dados guardados: mantém os dados e oferece Verificar", async () => {
     view = { ...view, state: "verify" };
     renderSection();
-    expect(await screen.findByText("DirectX 9")).toBeTruthy();
+    expect(await screen.findByText("Melhorias essenciais")).toBeTruthy();
     expect(screen.getByText(/Não atualizou agora/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Verificar" })).toBeTruthy();
   });
@@ -124,7 +131,7 @@ describe("PcgwSection", () => {
   it("falha depois de já ter dados: mantém os dados e avisa que não atualizou", async () => {
     view = { ...view, state: "error" };
     renderSection();
-    expect(await screen.findByText("DirectX 9")).toBeTruthy();
+    expect(await screen.findByText("Melhorias essenciais")).toBeTruthy();
     expect(screen.getByText(/Não atualizou agora/)).toBeTruthy();
   });
 });

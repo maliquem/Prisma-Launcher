@@ -58,6 +58,18 @@ pub struct PcgwData {
     /// `True` = controle completo; `Limited` = parcial.
     pub controller: Tri,
     pub groups: Groups,
+    /// Arquivos de configuração e saves no Windows e nas lojas; sem `serde(default)`: o dado gravado antes delas não
+    /// lê e a próxima abertura busca de novo.
+    pub config: Vec<GamePath>,
+    pub saves: Vec<GamePath>,
+}
+
+/// Um caminho do wiki, com as variáveis escritas como no site (`%APPDATA%`, `<path-to-game>`, `<user-id>`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GamePath {
+    /// `Windows`, `Steam`, `GOG.com`, `Microsoft Store`…
+    pub system: String,
+    pub path: String,
 }
 
 impl PcgwData {
