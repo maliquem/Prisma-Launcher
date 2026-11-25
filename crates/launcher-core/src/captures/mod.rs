@@ -1,6 +1,7 @@
 //! Capturas do jogador (Steam, Xbox Game Bar, Prisma) e capturas oficiais, juntas numa lista só.
 //! O launcher guarda só o caminho dos arquivos do jogador; nada é copiado.
 
+pub mod folders;
 pub mod mp4;
 pub mod scan;
 
@@ -56,14 +57,9 @@ pub fn merge(
     });
     official.sort_by(|a, b| (&a.provider, a.ord).cmp(&(&b.provider, b.ord)));
     let mine = player.into_iter().map(|(origin, f)| {
-        let is_video = f
-            .path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case(scan::VIDEO_EXT));
         Capture {
             origin,
-            kind: if is_video {
+            kind: if scan::is_video(&f.path) {
                 CaptureKind::Video
             } else {
                 CaptureKind::Image

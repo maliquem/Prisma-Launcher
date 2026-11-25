@@ -336,6 +336,8 @@
   "captures.openWindows": "OPEN IN WINDOWS",
   "captures.prev": "Previous",
   "captures.next": "Next",
+  "captures.folderPhotos": "Screenshots",
+  "captures.folderVideos": "Videos",
   "page.chooseMetadata": "CHOOSE METADATA",
   "page.more": "More actions",
   "edit.title": "Edit game",

@@ -366,7 +366,22 @@ As origens são estas:
 - **PASTA**: capturas da pasta extra que você escolheu.
 - **OFICIAL**: imagens que o launcher baixa das informações do jogo, quando o banco de dados de jogos tem essas imagens.
 
-O launcher não copia as suas capturas. Ele guarda só o caminho do arquivo. Se você mover ou apagar o arquivo pelo Windows, ele some da lista.
+O launcher não copia as suas capturas. Ele guarda só o caminho do arquivo. Se você mover para fora dessas pastas ou apagar o arquivo pelo Windows, ele some da lista.
+
+#### Uma pasta para cada jogo
+
+Quando o jogo fecha, o launcher guarda as fotos e os vídeos que o Prisma gravou durante a sessão dentro da pasta de capturas escolhida no Prisma:
+
+- `pasta de capturas\Nome do jogo\Fotos`
+- `pasta de capturas\Nome do jogo\Vídeos`
+
+Com o launcher em inglês, as subpastas se chamam `Screenshots` e `Videos`. Caracteres que o Windows não aceita saem do nome (`:` vira ` -`).
+
+- O launcher precisa estar aberto quando o jogo fecha.
+- Capturas que já estavam soltas na pasta continuam lá e continuam aparecendo.
+- Ficam soltas, e continuam aparecendo: fotos salvas depois que o jogo fechou e capturas feitas com outro jogo aberto ao mesmo tempo.
+- Só os arquivos do Prisma (`Prisma_…`) são movidos. Os da Steam, da Barra de Jogo e da pasta extra ficam onde estão.
+- Se você mudar o nome de um jogo, as próximas capturas vão para a pasta com o nome novo. As antigas continuam aparecendo.
 
 No visualizador, **Anterior** e **Próxima** passam pelas capturas. **ABRIR NO WINDOWS** abre o arquivo no programa padrão do Windows. Vídeos mostram a duração.
 

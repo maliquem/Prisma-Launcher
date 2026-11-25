@@ -366,7 +366,22 @@ The sources are these:
 - **FOLDER**: captures from the extra folder you chose.
 - **OFFICIAL**: images the launcher downloads from the game's information, when the game database has them.
 
-The launcher does not copy your captures. It only keeps the file path. If you move or delete the file in Windows, it disappears from the list.
+The launcher does not copy your captures. It only keeps the file path. If you move the file out of these folders or delete it in Windows, it disappears from the list.
+
+#### One folder per game
+
+When a game closes, the launcher files the photos and videos Prisma recorded during the session inside the captures folder chosen in Prisma:
+
+- `captures folder\Game name\Screenshots`
+- `captures folder\Game name\Videos`
+
+With the launcher in Portuguese, the subfolders are called `Fotos` and `Vídeos`. Characters Windows does not accept are removed from the name (`:` becomes ` -`).
+
+- The launcher must be open when the game closes.
+- Captures that were already loose in the folder stay there and keep showing up.
+- These stay loose, and still show up: photos saved after the game closed, and captures taken while another game was open at the same time.
+- Only Prisma's files (`Prisma_…`) are moved. Steam, Game Bar, and extra-folder files stay where they are.
+- If you rename a game, new captures go to the folder with the new name. Older ones keep showing up.
 
 In the viewer, **Previous** and **Next** go through the captures. **OPEN IN WINDOWS** opens the file in the default Windows program. Videos show their length.
 

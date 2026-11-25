@@ -118,6 +118,23 @@ impl Sessions {
         })
     }
 
+    /// Os outros jogos com sessão em algum instante de `from..=to`. Sessão aberta não tem fim.
+    pub fn other_games_between(
+        db: &Db,
+        game_id: i64,
+        from: i64,
+        to: i64,
+    ) -> Result<Vec<i64>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT DISTINCT game_id FROM play_sessions WHERE game_id <> ?1
+                 AND started_at <= ?3 AND COALESCE(ended_at, ?3) >= ?2",
+            )?
+            .query_map(params![game_id, from, to], |r| r.get(0))?
+            .collect()
+        })
+    }
+
     /// Fecha sessões que ficaram abertas (launcher morto) em `last_seen_at`,
     /// sem somar o tempo em que o launcher esteve fechado.
     pub fn recover(db: &Db) -> Result<usize, DbError> {

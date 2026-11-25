@@ -1436,6 +1436,72 @@ fn captures_from_extra_folder_follow_sessions_and_repeat_once() {
 }
 
 #[test]
+fn organize_captures_files_the_last_session_into_the_game_folder() {
+    let c = cap_fixture();
+    c.f.core.set_setting("lang", "pt-BR").unwrap();
+    let id = add_game(&c.f, "1", "C:/G/one");
+    let other = add_game(&c.f, "2", "C:/G/two");
+    session(&c.f, id, 5_000, 5_500);
+    session(&c.f, id, 10_000, 10_500);
+    session(&c.f, other, 10_400, 10_450);
+    let old = put(&c.prisma, "Prisma_old.png", 5_100, b"x");
+    put(&c.prisma, "Prisma_shot.png", 10_100, b"x");
+    put(&c.prisma, "Prisma_clip.mp4", 10_200, &tiny_mp4(5));
+    let both = put(&c.prisma, "Prisma_both.png", 10_420, b"x");
+    let theirs = put(&c.prisma, "outro.png", 10_300, b"x");
+    let bar = put(&c.gamebar, "Prisma_bar.png", 10_300, b"x");
+
+    assert_eq!(c.f.core.organize_captures(id), 2);
+
+    let folder = c.prisma.join(captures::folders::safe_name(&c.f.core.game(id).unwrap().name));
+    assert!(folder.join("Fotos").join("Prisma_shot.png").is_file());
+    assert!(folder.join("Vídeos").join("Prisma_clip.mp4").is_file());
+    // Antigas, de outro jogo aberto junto, de outro programa e fora da pasta do Prisma: ficam.
+    assert!(old.is_file() && both.is_file() && theirs.is_file() && bar.is_file());
+    assert_eq!(captures_updated(&c.f), [id]);
+    // Novas e antigas continuam na tela do jogo.
+    assert_eq!(
+        names(&c.f.core.captures(id).unwrap()),
+        [
+            "Prisma_both.png",
+            "outro.png",
+            "Prisma_bar.png",
+            "Prisma_clip.mp4",
+            "Prisma_shot.png",
+            "Prisma_old.png"
+        ]
+    );
+    // De novo: nada a mover.
+    assert_eq!(c.f.core.organize_captures(id), 0);
+
+    // Em inglês os nomes mudam, e o que já foi guardado em português continua listado.
+    c.f.core.set_setting("lang", "en").unwrap();
+    session(&c.f, id, 20_000, 20_500);
+    put(&c.prisma, "Prisma_en.png", 20_100, b"x");
+    assert_eq!(c.f.core.organize_captures(id), 1);
+    assert!(folder.join("Screenshots").join("Prisma_en.png").is_file());
+    assert_eq!(c.f.core.captures(id).unwrap().len(), 7);
+
+    // Guardada na pasta de um jogo, não aparece no que abriu logo depois (dentro da folga).
+    session(&c.f, id, 30_000, 30_500);
+    session(&c.f, other, 30_540, 30_900);
+    put(&c.prisma, "Prisma_slack.png", 30_520, b"x");
+    assert_eq!(c.f.core.organize_captures(id), 1);
+    assert!(names(&c.f.core.captures(id).unwrap()).contains(&"Prisma_slack.png".to_string()));
+    assert!(!names(&c.f.core.captures(other).unwrap()).contains(&"Prisma_slack.png".to_string()));
+
+    // Na pasta extra, subpasta "Fotos" é de outro programa: não entra.
+    let extra = c.f.dir.path().join("extra");
+    let phone = extra.join("Celular").join("Fotos");
+    std::fs::create_dir_all(&phone).unwrap();
+    put(&phone, "celular.png", 10_100, b"x");
+    c.f.core
+        .set_setting("captures.extra_dir", &extra.to_string_lossy())
+        .unwrap();
+    assert_eq!(c.f.core.captures(id).unwrap().len(), 8);
+}
+
+#[test]
 fn captures_ignore_file_outside_sessions() {
     let c = cap_fixture();
     let id = add_game(&c.f, "1", "C:/G/one");
