@@ -574,6 +574,9 @@ pub fn on_session_start(app: &AppHandle, game_id: i64) {
     let app = app.clone();
     std::thread::spawn(move || {
         update_shortcut(&app);
+        if let Some(s) = app.try_state::<AppState>() {
+            s.core.prisma_guide_refresh();
+        }
         std::thread::sleep(Duration::from_secs(10));
         if let Some(s) = app.try_state::<AppState>() {
             s.core.detect_graphics_api(game_id);
@@ -594,6 +597,9 @@ pub fn on_session_end(app: &AppHandle, game_id: i64) {
         }
         if blocked {
             let _ = app.emit_to("main", "overlay-blocked", game_id);
+        }
+        if let Some(s) = app.try_state::<AppState>() {
+            s.core.prisma_guide_refresh();
         }
         update_shortcut(&app);
     });

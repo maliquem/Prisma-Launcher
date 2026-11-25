@@ -2674,6 +2674,7 @@ impl Core {
     pub fn set_overlay_everywhere(&self, on: bool) -> Result<(), CoreError> {
         library::Settings::set(&self.db, overlay::EVERYWHERE_KEY, if on { "true" } else { "false" })?;
         self.steam_global_due.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.prisma_guide_refresh();
         self.sync_steam_global()
     }
 
@@ -3113,6 +3114,14 @@ impl Core {
     /// Código e link do convite; espera até 30 s pelo Prisma.
     pub fn prisma_share_invite(&self) -> Result<(String, String), CoreError> {
         self.bridge()?.share_invite().map_err(CoreError::Prisma)
+    }
+
+    /// Diz ao Prisma se segurar o Guia é do launcher: só com um jogo em sessão que tenha o overlay
+    /// ligado. Chamar quando uma sessão começa ou acaba e quando o overlay muda.
+    pub fn prisma_guide_refresh(&self) {
+        if let Some(b) = &self.prisma {
+            b.set_guide_hold(self.running_games().iter().any(|(id, _)| self.overlay_on(*id)));
+        }
     }
 
     /// O overlay do launcher abriu ou fechou: o Prisma deixa o Guia com ele enquanto está aberto.

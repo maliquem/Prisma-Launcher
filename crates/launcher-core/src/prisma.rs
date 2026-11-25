@@ -188,15 +188,18 @@ pub struct PrismaBridge {
     pad_before: Mutex<Option<String>>,
     /// O overlay do launcher está aberto; repassado ao Prisma a cada conexão (`controllers.guide`).
     overlay_open: Arc<AtomicBool>,
+    /// Há jogo do launcher com o overlay ligado: só então segurar o Guia é do launcher.
+    guide_hold: Arc<AtomicBool>,
 }
 
 /// pid, exe e nome do jogo aberto pelo launcher.
 type GameNow = (u32, String, String);
 
-/// Como o launcher usa o Guia: segurar `HOLD` abre o overlay dele, e com ele aberto o Guia é do launcher.
-fn guide(overlay_open: bool) -> Request {
+/// Como o launcher usa o Guia: com `hold`, segurar `HOLD` abre o overlay dele; sem ele (nenhum
+/// jogo com o overlay), o segurar fica com o Prisma. Com o overlay aberto o Guia é do launcher.
+fn guide(hold: bool, overlay_open: bool) -> Request {
     Request::LauncherGuide {
-        hold_ms: crate::overlay::tap::HOLD.as_millis() as u32,
+        hold_ms: if hold { crate::overlay::tap::HOLD.as_millis() as u32 } else { 0 },
         overlay_open,
     }
 }
@@ -249,12 +252,14 @@ impl PrismaBridge {
         let shared = status.clone();
         let overlay_open = Arc::new(AtomicBool::new(false));
         let overlay = overlay_open.clone();
+        let guide_hold = Arc::new(AtomicBool::new(false));
+        let hold = guide_hold.clone();
         let game = Arc::new(Mutex::new(None));
         let playing = game.clone();
         thread::Builder::new()
             .name("prisma-bridge".into())
             .spawn(move || {
-                let conn = Conn { overlay_open: &overlay, game: &playing };
+                let conn = Conn { overlay_open: &overlay, guide_hold: &hold, game: &playing };
                 run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink, conn)
             })
             .expect("não consegui criar a thread da ponte com o Prisma");
@@ -265,6 +270,7 @@ impl PrismaBridge {
             game,
             pad_before: Mutex::new(None),
             overlay_open,
+            guide_hold,
         })
     }
 
@@ -377,10 +383,23 @@ impl PrismaBridge {
     /// aberto. Nunca bloqueia; sem conexão, vale na próxima.
     pub fn set_overlay_open(&self, open: bool) {
         self.overlay_open.store(open, Ordering::Relaxed);
+        self.send_guide();
+    }
+
+    /// Há (ou não) jogo do launcher com o overlay ligado. Sem nenhum, o Prisma volta a cuidar de
+    /// segurar o Guia, para o botão não ficar sem função. Só manda se mudou.
+    pub fn set_guide_hold(&self, hold: bool) {
+        if self.guide_hold.swap(hold, Ordering::Relaxed) != hold {
+            self.send_guide();
+        }
+    }
+
+    fn send_guide(&self) {
         if self.has(cap::CONTROLLERS_GUIDE) {
+            let req = guide(self.guide_hold.load(Ordering::Relaxed), self.overlay_open.load(Ordering::Relaxed));
             // O `Done` é lido pela thread e descartado: ninguém espera por ele.
             let (otx, _) = mpsc::channel();
-            let _ = self.tx.send(Cmd::Ask(guide(open), otx));
+            let _ = self.tx.send(Cmd::Ask(req, otx));
         }
     }
 
@@ -745,6 +764,7 @@ fn run(
 #[derive(Clone, Copy)]
 struct Conn<'a> {
     overlay_open: &'a AtomicBool,
+    guide_hold: &'a AtomicBool,
     game: &'a Mutex<Option<GameNow>>,
 }
 
@@ -760,7 +780,7 @@ fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, conn: Conn) -
         reqs.push(Request::Watch);
     }
     if has(cap::CONTROLLERS_GUIDE) {
-        reqs.push(guide(conn.overlay_open.load(Ordering::Relaxed)));
+        reqs.push(guide(conn.guide_hold.load(Ordering::Relaxed), conn.overlay_open.load(Ordering::Relaxed)));
     }
     let game_events = has(cap::GAME_EVENTS);
     // Os dois respondem `Done`.
@@ -1579,6 +1599,7 @@ mod tests {
         let name = unique_name();
         let (b, _events) = bridge(&name);
         // Antes de conectar só guarda: vai junto na conexão.
+        b.set_guide_hold(true);
         b.set_overlay_open(true);
         let rx = spawn_server_at(&name, &[cap::CONTROLLERS_GUIDE], |req| {
             matches!(req, Request::LauncherGuide { .. }).then_some(Reply::Done)
@@ -1587,6 +1608,12 @@ mod tests {
         connected(&b);
         b.set_overlay_open(false);
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), guide_req(false));
+        // Sem jogo com o overlay, o segurar volta ao Prisma; repetir o mesmo valor não manda nada.
+        b.set_guide_hold(false);
+        b.set_guide_hold(false);
+        let free = Request::LauncherGuide { hold_ms: 0, overlay_open: false };
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), free);
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
     }
 
     #[test]
