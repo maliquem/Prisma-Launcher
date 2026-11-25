@@ -2,6 +2,7 @@ mod backloggd;
 mod commands;
 mod error;
 mod hltb;
+mod install;
 mod overlay;
 mod pcgw;
 mod site_login;
@@ -22,6 +23,9 @@ use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if install::before_start(&std::env::args().collect::<Vec<_>>()) {
+        return;
+    }
     tauri::Builder::default()
         // Precisa ser o primeiro plugin: uma segunda instância só traz a janela da primeira
         // para a frente e sai, sem abrir o banco.
@@ -48,6 +52,9 @@ pub fn run() {
             let paths = state::resolve_paths(app.handle())?;
             let log_guard = launcher_core::init_logging(&paths.logs);
             let logs = paths.logs.clone();
+            for e in &state::storage(app.handle())?.resolved.errors {
+                tracing::error!("pastas de dados: {e}");
+            }
             // O escopo do `tauri.conf.json` é montado antes daqui, quando a pasta de mídia
             // pode ainda não existir — e aí ele fica sem o padrão canônico e bloqueia toda
             // imagem. Aqui a pasta já está no disco, então registrar de novo sempre vale.
@@ -347,6 +354,12 @@ pub fn run() {
             commands::download_prisma,
             commands::get_autostart,
             commands::set_autostart,
+            install::install_mode,
+            install::set_install_mode,
+            install::set_media_dir,
+            install::media_space,
+            install::metadata_scope_counts,
+            install::fetch_game_metadata,
             commands::get_captures,
             commands::prepare_captures,
             commands::open_capture,

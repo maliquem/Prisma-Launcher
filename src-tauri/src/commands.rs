@@ -688,7 +688,12 @@ pub async fn get_setting(state: State<'_, AppState>, key: String) -> CmdResult<O
 
 #[tauri::command]
 pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> CmdResult<()> {
-    Ok(state.core.set_setting(&key, &value)?)
+    state.core.set_setting(&key, &value)?;
+    // Alcance de volta a "todos": a fila busca já os jogos que tinham ficado de fora.
+    if key == launcher_core::metadata::SCOPE_KEY && value != "installed" {
+        spawn_metadata_run(state.core.clone());
+    }
+    Ok(())
 }
 
 #[tauri::command]

@@ -203,6 +203,36 @@ export interface AutostartState {
 }
 export const getAutostart = () => invoke<AutostartState>("get_autostart");
 export const setAutostart = (s: AutostartState) => invoke<void>("set_autostart", { ...s });
+/** Modo portátil ou instalado e as pastas dos dados e das mídias (Configurações › Geral). */
+export type InstallMode = "portable" | "install";
+export interface InstallInfo {
+  mode: InstallMode;
+  /** O exe está numa pasta instalada (Programs ou a do instalador). */
+  installed: boolean;
+  dataDir: string;
+  mediaDir: string;
+  mediaAppdata: string;
+  mediaLauncher: string;
+  /** Mudanças que falharam na abertura (a origem ficou intacta). */
+  errors: string[];
+}
+export interface Shortcuts {
+  startMenu: boolean;
+  desktop: boolean;
+}
+export interface MediaSpace {
+  free: number | null;
+  used: { bytes: number; games: number };
+}
+export const installMode = () => invoke<InstallInfo>("install_mode");
+/** Grava o pedido e reabre o launcher (a mudança acontece antes de abrir o banco). */
+export const setInstallMode = (mode: InstallMode, shortcuts?: Shortcuts) =>
+  invoke<void>("set_install_mode", { mode, shortcuts });
+export const setMediaDir = (dir: string) => invoke<void>("set_media_dir", { dir });
+export const mediaSpace = (dir: string) => invoke<MediaSpace>("media_space", { dir });
+export const metadataScopeCounts = () => invoke<{ all: number; installed: number }>("metadata_scope_counts");
+/** A página do jogo abriu: busca os metadados que faltam (alcance "só instalados"). */
+export const fetchGameMetadata = (id: number) => invoke<boolean>("fetch_game_metadata", { id });
 export const detectStores = () => invoke<StoreScan>("detect_stores");
 export const storeStatus = () => invoke<StoreStatus[]>("store_status");
 /** Abre a janela de login da loja; `null` = a janela foi fechada sem entrar. */

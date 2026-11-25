@@ -57,6 +57,17 @@ vi.mock("../data/api", () => ({
   refreshLibrary: vi.fn(async () => {}),
   refreshAchievements: vi.fn(async () => {}),
   getAutostart: vi.fn(async () => ({ enabled: false, minimized: false })),
+  installMode: vi.fn(async () => ({
+    mode: "install",
+    installed: true,
+    dataDir: "C:\dados",
+    mediaDir: "C:\dados\media",
+    mediaAppdata: "C:\dados\media",
+    mediaLauncher: "D:\launcher\data\media",
+    errors: [],
+  })),
+  mediaSpace: vi.fn(async () => ({ free: 100, used: { bytes: 10, games: 1 } })),
+  metadataScopeCounts: vi.fn(async () => ({ all: 10, installed: 4 })),
   achievementHighlights: vi.fn(async () => ({
     recent: [
       { gameId: 2, apiName: "a1", name: "Primeiro passo", description: "", hidden: false,

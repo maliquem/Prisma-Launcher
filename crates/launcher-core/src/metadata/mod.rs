@@ -28,7 +28,7 @@ pub use pcgamingwiki::{
     DEFAULT_BASE_URL as PCGW_BASE_URL, Found as PcgwFound, PcgwClient, PcgwError, PcgwFetch, eligible as pcgw_eligible,
     page_reply as pcgw_page_reply,
 };
-pub use queue::{MetadataQueue, QueueEntry, QueueError, QueueResult, QueueSnapshot};
+pub use queue::{MetadataQueue, QueueEntry, QueueError, QueueResult, QueueSnapshot, SCOPE_KEY, ScopeCounts, scope_counts};
 pub use steam_local::SteamLocalArt;
 pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};
 pub use store_gog::{DEFAULT_BASE_URL as GOG_BASE_URL, GogStore};

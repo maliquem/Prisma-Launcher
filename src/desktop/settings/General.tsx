@@ -11,6 +11,7 @@ import { ON_CLOSE_KEY, ON_CLOSE_VALUES, parseOnClose } from "../../data/window";
 import Button from "../../ui/Button";
 import Autostart from "./Autostart";
 import Choice from "./Choice";
+import Storage from "./Storage";
 import { Category, Check, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
@@ -167,6 +168,10 @@ export default function General() {
           checked={adblock}
           onChange={(v) => save(ADBLOCK_KEY, v ? "true" : "false", adblock ? "true" : "false")}
         />
+      </Group>
+
+      <Group title={t("settings.grp.storage")}>
+        <Storage />
       </Group>
 
       <Group title={t("settings.grp.updates")}>

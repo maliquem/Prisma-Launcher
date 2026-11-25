@@ -26,6 +26,7 @@ fn paths(dir: &Path) -> Paths {
         db: dir.join("library.db"),
         media: dir.join("media"),
         logs: dir.join("logs"),
+        data: dir.to_path_buf(),
     }
 }
 

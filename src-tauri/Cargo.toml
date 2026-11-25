@@ -34,6 +34,7 @@ tracing-appender = { workspace = true }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-global-shortcut = "2"
+dirs = "7"
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true }

@@ -24,6 +24,17 @@ Ao abrir, o launcher procura uma versão nova, no máximo uma vez por dia. Se ac
 
 Desinstalar o launcher não apaga seus dados. A biblioteca, as imagens, os logs e as chaves ficam guardados. Para apagar tudo, veja [Onde ficam os dados](#onde-ficam-os-dados).
 
+### Portátil ou instalado
+
+Em Configurações > Geral > **Instalação e dados**, **Modo** escolhe onde o launcher guarda tudo:
+
+- **Instalado** (padrão): os dados ficam no AppData do Windows, como em [Onde ficam os dados](#onde-ficam-os-dados). Se o launcher estiver solto numa pasta (baixado sem o instalador), escolher **Instalado** copia o launcher para `%LOCALAPPDATA%\Programs\Prisma Launcher`, cria os atalhos marcados (**Menu Iniciar** e **Área de Trabalho**) e o põe em **Aplicativos instalados** do Windows, de onde ele se desinstala sem apagar os seus dados.
+- **Portátil**: tudo (biblioteca, configurações, mídias, caches e logs) vai para a pasta `data`, ao lado do launcher, para levar num pendrive. O launcher sabe que é portátil pelo arquivo `portable` ao lado dele.
+
+**Aplicar e reabrir** pede confirmação, fecha o launcher e abre de novo já no modo novo. Os arquivos são copiados, conferidos e só então apagados da pasta antiga. Se algo falhar no meio (disco cheio, pasta sem permissão), nada é apagado: o launcher abre com os dados onde estavam, avisa em **Instalação e dados** e tenta de novo na próxima abertura.
+
+**Pasta das mídias** escolhe onde ficam as capas, os fundos, os logos e os ícones baixados: **AppData** (padrão no modo instalado), **Pasta do launcher** (`data\media`, padrão no portátil) ou **Outra pasta**. Antes de mover, a tela mostra quanto as mídias ocupam, quantos jogos têm mídia, a média por jogo e o espaço livre no disco de destino; se não couber, **Mover e reabrir** fica bloqueado. A mudança segue as mesmas regras: copia, confere, apaga a antiga e reabre.
+
 ## Boas-vindas
 
 A tela de boas-vindas abre na primeira vez, no lugar da biblioteca. Ela tem nove passos, nesta ordem: Idioma, Prisma, Lojas, Chaves de API, Serviços, Capturas, Comportamento, Conquistas e Resumo. Todos os passos podem ser pulados.
@@ -600,6 +611,7 @@ Aqui você entra na Epic Games e na GOG para o Prisma listar os jogos que você 
 #### Metadados
 
 - **Baixar metadados ao adicionar jogos**: ligado por padrão. Desligado, os jogos novos (de qualquer fonte) não entram na fila e vão direto para a [Análise manual](#análise-manual). Os botões abaixo e **Baixar metadados** de cada jogo continuam funcionando.
+- **Baixar automaticamente de**: **Todos os jogos** (padrão) ou **Só os instalados**, cada um com quantos jogos cobre. Com **Só os instalados**, a fila busca só os jogos instalados; os outros recebem metadados quando você abre a página deles ou quando são instalados. Poupa disco e rede em bibliotecas grandes. Voltar para **Todos os jogos** busca os que tinham ficado de fora.
 
 Dois botões para refazer a busca:
 
@@ -696,6 +708,8 @@ Os dados ficam em três lugares. Para apagar tudo, feche o launcher antes e apag
 - **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. São os registros do launcher. Se algo der errado e você precisar de ajuda, eles mostram o que aconteceu.
 - **Downloads do Prisma**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. Ali fica o instalador do Prisma baixado pela tela de boas-vindas.
 - **Chaves de API**: no Gerenciador de Credenciais do Windows, uma entrada por chave, todas com **Prisma Launcher** no nome.
+
+No modo portátil, tudo isso fica na pasta `data` ao lado do launcher, menos as chaves de API. Se você escolheu outra pasta para as mídias, as imagens ficam lá. Veja [Portátil ou instalado](#portátil-ou-instalado).
 
 Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de dados, feche o launcher antes.
 

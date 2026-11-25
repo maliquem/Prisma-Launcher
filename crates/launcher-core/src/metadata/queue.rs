@@ -58,6 +58,26 @@ pub const PICK_KEY: &str = "metadata.pick";
 /// O jogo que o IGDB achou para um jogo de emulador (`ano|nome`, ano vazio se não há), em
 /// `game_overrides`: o SteamGridDB busca por esse nome, não pelo do arquivo.
 pub const MATCH_KEY: &str = "metadata.match";
+/// Alcance da busca automática: `all` (padrão) ou `installed`. Com `installed`, os outros jogos
+/// buscam ao abrir a página deles ou quando são instalados.
+pub const SCOPE_KEY: &str = "metadata.scope";
+
+/// Só os instalados na busca automática?
+pub fn installed_only(db: &Db) -> Result<bool, DbError> {
+    Ok(crate::library::Settings::get(db, SCOPE_KEY)?.as_deref() == Some("installed"))
+}
+
+/// Quantos jogos cada alcance cobre.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ScopeCounts {
+    pub all: usize,
+    pub installed: usize,
+}
+
+pub fn scope_counts(db: &Db) -> Result<ScopeCounts, DbError> {
+    let games = Games::list(db)?;
+    Ok(ScopeCounts { all: games.len(), installed: games.iter().filter(|g| g.installed).count() })
+}
 
 const IGDB: &str = "igdb";
 const STEAMGRIDDB: &str = "steamgriddb";
@@ -187,6 +207,8 @@ pub struct MetadataQueue {
     /// Sobe a cada "Apagar todos os metadados": o jogo que estava sendo buscado antes não se
     /// marca `Done` depois (o texto dele pode ter sido apagado no meio) e volta na próxima volta.
     epoch: AtomicU64,
+    /// Jogos buscados agora por pedido (página aberta), para não buscar o mesmo duas vezes juntos.
+    on_demand: Mutex<std::collections::HashSet<i64>>,
 }
 
 /// Executa uma chamada de provedor com até 3 tentativas. Espera `retry_after` em
@@ -266,6 +288,7 @@ impl MetadataQueue {
             pending_run: SingleFlight::default(),
             art_run: SingleFlight::default(),
             epoch: AtomicU64::new(0),
+            on_demand: Mutex::default(),
         }
     }
 
@@ -292,8 +315,11 @@ impl MetadataQueue {
     fn pending_order(&self) -> Result<VecDeque<Game>, DbError> {
         let games = Games::list(&self.db)?;
         let shown = crate::stores::shown_rows(&self.db, &games);
-        let mut todo: Vec<Game> =
-            games.into_iter().filter(|g| g.metadata_state == MetadataState::Pending).collect();
+        let installed_only = installed_only(&self.db)?;
+        let mut todo: Vec<Game> = games
+            .into_iter()
+            .filter(|g| g.metadata_state == MetadataState::Pending && (g.installed || !installed_only))
+            .collect();
         todo.sort_by_key(|g| (!shown.contains(&g.id), g.id));
         Ok(todo.into())
     }
@@ -346,6 +372,25 @@ impl MetadataQueue {
     /// (duas voltas juntas repetiriam as consultas) e devolve 0.
     pub async fn process_pending(&self) -> usize {
         self.pending_run.run(|| self.run_pending()).await
+    }
+
+    /// Busca agora um jogo `Pending` que a fila automática deixou de fora (alcance "só instalados"): a
+    /// página dele abriu. Se a volta em andamento já o tem, não repete. Devolve se ele recebeu dados.
+    pub async fn process_one(&self, game_id: i64) -> Result<bool, DbError> {
+        let Some(game) = Games::get(&self.db, game_id)? else { return Ok(false) };
+        if game.metadata_state != MetadataState::Pending {
+            return Ok(false);
+        }
+        {
+            let p = self.progress.lock().unwrap_or_else(|e| e.into_inner());
+            let queued = p.current.as_ref().is_some_and(|c| c.game_id == game_id) || p.todo.iter().any(|g| g.id == game_id);
+            if queued || !self.on_demand.lock().unwrap_or_else(|e| e.into_inner()).insert(game_id) {
+                return Ok(false);
+            }
+        }
+        let r = self.process_game(&game).await;
+        self.on_demand.lock().unwrap_or_else(|e| e.into_inner()).remove(&game_id);
+        r
     }
 
     async fn run_pending(&self) -> usize {
@@ -2005,6 +2050,31 @@ mod tests {
         e.queue.process_pending().await;
         let done: Vec<_> = e.queue.snapshot().unwrap().recent.iter().map(|r| r.name.clone()).collect();
         assert_eq!(done, ["Halo", "J2", "J3", "Comprado"]);
+    }
+
+    /// "Só instalados": a volta automática pula o comprado; a página dele aberta busca na hora.
+    #[tokio::test]
+    async fn installed_scope_skips_purchases_until_their_page_opens() {
+        use crate::stores::OwnedGame;
+        let e = env(vec![]);
+        Games::add_owned(&e.db, &FakeClock::new(1), SourceId::Steam, &[OwnedGame { source_id: "99".into(), name: "Comprado".into() }])
+            .unwrap();
+        add_games(&e, 2);
+        assert_eq!(scope_counts(&e.db).unwrap(), ScopeCounts { all: 3, installed: 2 });
+        Settings::set(&e.db, SCOPE_KEY, "installed").unwrap();
+        let names: Vec<_> = e.queue.snapshot().unwrap().upcoming.into_iter().map(|u| u.name).collect();
+        assert_eq!(names, ["Halo", "J2"]);
+        e.queue.process_pending().await;
+        let owned = Games::list(&e.db).unwrap().into_iter().find(|g| g.name == "Comprado").unwrap();
+        assert_eq!(owned.metadata_state, MetadataState::Pending, "fora da volta automática");
+        e.queue.process_one(owned.id).await.unwrap();
+        assert_ne!(Games::get(&e.db, owned.id).unwrap().unwrap().metadata_state, MetadataState::Pending);
+
+        Settings::set(&e.db, SCOPE_KEY, "all").unwrap();
+        Games::add_owned(&e.db, &FakeClock::new(2), SourceId::Steam, &[OwnedGame { source_id: "98".into(), name: "Outro".into() }])
+            .unwrap();
+        let names: Vec<_> = e.queue.snapshot().unwrap().upcoming.into_iter().map(|u| u.name).collect();
+        assert_eq!(names, ["Outro"], "com \"todos\", o comprado entra na volta");
     }
 
     #[tokio::test]

@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { isGamePalette } from "../../data/color";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
-import { useGame, useGameEdit, useSetting } from "../../data/queries";
+import { useFetchMetadataOnOpen, useGame, useGameEdit, useSetting } from "../../data/queries";
 import type { ActionRef } from "../../data/types";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
 import { modalOpen } from "../../ui/focusTrap";
@@ -45,6 +45,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
   const t = useT();
   const lib = useLibrary();
   const game = useGame(id);
+  useFetchMetadataOnOpen(id, game.data?.metadataState);
   // Os valores efetivos (editados ou da fonte) dos campos novos da edição.
   const edit = useGameEdit(id).data;
   const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game" ? "game" : "mine";

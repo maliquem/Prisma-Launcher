@@ -5227,6 +5227,7 @@ name = "prisma-launcher"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "dirs",
  "launcher-core",
  "serde",
  "serde_json",

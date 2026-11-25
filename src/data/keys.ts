@@ -17,6 +17,9 @@ export const keys = {
   backloggdStatus: ["backloggd", "status"] as const,
   backloggdGame: (id: number) => ["backloggd", "game", id] as const,
   autostart: ["autostart"] as const,
+  installMode: ["installMode"] as const,
+  mediaSpace: (dir: string) => ["mediaSpace", dir] as const,
+  metadataScope: ["metadataScope"] as const,
   stores: ["stores"] as const,
   /** Lojas com jogos comprados (Steam, Epic, GOG) e a conta de cada uma. */
   storeStatus: ["storeStatus"] as const,

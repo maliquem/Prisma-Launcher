@@ -4,7 +4,15 @@ import { errorText } from "../../data/errors";
 import { campaignPercent, formatPlaytime } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
 import { storeNames } from "../../desktop/grid/storeChoice";
-import { useAchievements, useCaptures, useGame, useGameEdit, useHltbGame, useSetFavorite } from "../../data/queries";
+import {
+  useAchievements,
+  useCaptures,
+  useFetchMetadataOnOpen,
+  useGame,
+  useGameEdit,
+  useHltbGame,
+  useSetFavorite,
+} from "../../data/queries";
 import type { MetadataState } from "../../data/types";
 import { useLaunch } from "../../desktop/grid/useLaunch";
 import { useFocus, useFocusAction } from "../focus/Focus";
@@ -99,6 +107,7 @@ export function GamePage({
   const fav = useSetFavorite();
   const toast = useToast();
   const g = useGame(id).data;
+  useFetchMetadataOnOpen(id, g?.metadataState);
   const ach = useAchievements(id).data;
   const story = useHltbGame(id).data;
   const edit = useGameEdit(id).data;
