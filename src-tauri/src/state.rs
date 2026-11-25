@@ -45,10 +45,15 @@ pub fn wants_minimized(args: &[String]) -> bool {
         .any(|a| a == launcher_core::sys::autostart::MINIMIZED_ARG)
 }
 
+/// `%LOCALAPPDATA%\Prisma Launcher`.
+pub fn local_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().local_data_dir()?.join(APP_DIR))
+}
+
 /// `%APPDATA%\Prisma Launcher\library.db`; mídia e logs em `%LOCALAPPDATA%\Prisma Launcher`.
 pub fn resolve_paths(app: &AppHandle) -> Result<Paths, Box<dyn std::error::Error>> {
     let roaming = app.path().data_dir()?.join(APP_DIR);
-    let local = app.path().local_data_dir()?.join(APP_DIR);
+    let local = local_dir(app)?;
     Ok(prepare_paths(roaming, local)?)
 }
 

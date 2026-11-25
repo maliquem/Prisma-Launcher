@@ -17,7 +17,7 @@ import {
 import { ON_CLOSE_KEY, parseOnClose } from "../../data/window";
 import { MODE_KEY } from "../../desktop/LibraryContext";
 import { APPEARANCE_OPTIONS } from "../../desktop/settings/Appearance";
-import { GENERAL_OPTIONS, LANG_KEY, TRAY_KEY } from "../../desktop/settings/General";
+import { ADBLOCK_KEY, GENERAL_OPTIONS, LANG_KEY, TRAY_KEY } from "../../desktop/settings/General";
 import { LIBRARY_OPTIONS } from "../../desktop/settings/Library";
 import { useSave } from "../../desktop/settings/useSave";
 import { useToast } from "../../ui/Toast";
@@ -173,6 +173,7 @@ export function Settings({ onBack }: { onBack(): void }) {
   const colorMode = useSetting(COLOR_MODE_KEY, "mine").value === "game" ? "game" : "mine";
   const chrome = useSetting(COLOR_CHROME_KEY, "false").value === "true";
   const tray = useSetting(TRAY_KEY, "true").value !== "false";
+  const adblock = useSetting(ADBLOCK_KEY, "true").value !== "false";
   const onClose = parseOnClose(useSetting(ON_CLOSE_KEY, "ask").value);
   const startTv = useSetting(START_FULLSCREEN_KEY, "0").value === "1" ? "1" : "0";
   const animOpen = useSetting(ANIM_OPEN_KEY, "true").value !== "false";
@@ -261,6 +262,13 @@ export function Settings({ onBack }: { onBack(): void }) {
             label={t("settings.tray")}
             value={tray}
             onChange={(on) => save(TRAY_KEY, on ? "true" : "false", tray ? "true" : "false")}
+          />
+          <OptionRow
+            kind="toggle"
+            label={t("settings.adblock")}
+            hint={t("settings.adblockHint")}
+            value={adblock}
+            onChange={(on) => save(ADBLOCK_KEY, on ? "true" : "false", adblock ? "true" : "false")}
           />
           <OptionRow
             kind="cycle"

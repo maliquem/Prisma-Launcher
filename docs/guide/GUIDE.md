@@ -503,7 +503,7 @@ Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; th
 - **Social**: friends and chats.
 - **Prisma**: Prisma's options for the game in five cards: **Performance** (meter, FPS limit, max FPS and power), **Sound**, **HDR & shaders** (HDR when the game opens, Auto HDR, Mode, Game's own HDR, shaders and **Adjust in Prisma**, which opens the game's profile in Prisma without closing the game), **Display and controller** (Fullscreenizer, Optimize and controller profile) and **Replay**. The **NOW** tag marks what applies while the game is running; **ON LAUNCH**, what applies the next time the game starts. Max FPS changes with D-pad left and right and is only on when the limit is **Manual**. Hidden when Prisma is closed.
 - **Achievements** and **Captures**: the game's.
-- **Browser**: the favorites (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat and Speedrun.com) open the site's search for the game's name. You can also type an address. Pages open as they do on a computer. On a controller, the left stick moves the cursor, A clicks, the right stick scrolls, B goes back a page, and LB and RB switch tabs. The page has no access to the launcher and closes with the overlay.
+- **Browser**: the favorites (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat and Speedrun.com) open the site's search for the game's name. You can also type an address. Pages open as they do on a computer. On a controller, the left stick moves the cursor, A clicks, the right stick scrolls, B goes back a page, and LB and RB switch tabs. The page has no access to the launcher and closes with the overlay. Ads are blocked by uBlock Origin Lite (option in **Settings**).
 
 ### Steam and Game Bar
 
@@ -526,6 +526,7 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 - **Start with Windows** and **Start hidden in the tray**.
 - **When closing the window**: **Ask**, **Go to the tray**, or **Close the launcher**. When the question appears, the **Remember my choice** option saves your answer. You can change it later in this same section.
 - **When a game starts, send the launcher to the tray**: the window disappears from the taskbar while you play, and comes back when the game closes.
+- **Block ads in the browser** (**Browser** group, on by default): Prisma's own browser (the **Data** links in fullscreen and the overlay's **Browser** tab) uses uBlock Origin Lite to hide ads. The first time the browser opens with the blocker on, the launcher downloads the extension (about 9 MB, one pinned version checked by hash); that first time the page takes a few seconds longer. If the download fails, the browser opens without a blocker (and without your logins, which live in the profile used with the blocker) and tries again in a few minutes. Changing the option applies the next time the browser opens, and with it off the browser uses a separate profile (logins made in one do not show in the other). If you had signed in to sites in Prisma's browser before, you need to sign in once more. In fullscreen the option is in **Settings > General**.
 
 **Updates**
 

@@ -3479,6 +3479,7 @@ dependencies = [
  "windows",
  "winreg",
  "wiremock",
+ "zip",
 ]
 
 [[package]]
@@ -9002,6 +9003,7 @@ checksum = "80cc68510ea7553c30a69c732de5278e94183f68765af6c642dbccefd6ec777e"
 dependencies = [
  "constant_time_eq 0.6.1",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.3",
  "indexmap 2.14.2",
  "libc",

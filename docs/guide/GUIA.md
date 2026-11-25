@@ -503,7 +503,7 @@ As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de ab
 - **Social**: os amigos e as conversas.
 - **Prisma**: as opções do Prisma para o jogo em cinco cartões: **Desempenho** (medidor, limite de FPS, FPS máximo e energia), **Som**, **HDR e shaders** (HDR ao abrir o jogo, Auto HDR, Modo, HDR próprio do jogo, shaders e **Ajustar no Prisma**, que abre o perfil do jogo no Prisma sem fechar o jogo), **Imagem e controle** (Fullscreenizer, Otimizar e perfil do controle) e **Replay**. A etiqueta **AGORA** marca o que vale com o jogo aberto; **AO ABRIR**, o que vale na próxima vez que o jogo abrir. O FPS máximo muda com o direcional para os lados e só fica ligado com o limite em **Manual**. Some quando o Prisma está fechado.
 - **Conquistas** e **Capturas**: as do jogo.
-- **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. As páginas abrem como no computador. No controle, o analógico esquerdo move o cursor, A clica, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay.
+- **Navegador**: os favoritos (PCGamingWiki, GameFAQs, Fandom, StrategyWiki, IGN, HowLongToBeat e Speedrun.com) já abrem a busca do site com o nome do jogo. Também dá para digitar um endereço. As páginas abrem como no computador. No controle, o analógico esquerdo move o cursor, A clica, o analógico direito rola, B volta uma página e LB e RB trocam de aba. A página não tem acesso ao launcher e fecha junto com o overlay. Os anúncios são bloqueados pelo uBlock Origin Lite (opção em **Configurações**).
 
 ### Steam e Game Bar
 
@@ -526,6 +526,7 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 - **Abrir com o Windows** e **Abrir escondido na bandeja**.
 - **Ao fechar a janela**: **Perguntar**, **Ir para a bandeja** ou **Fechar o launcher**. Ao aparecer a pergunta, a opção **Lembrar minha escolha** guarda a resposta. Dá para mudar depois nesta mesma seção.
 - **Ao iniciar o jogo, mandar o launcher para a bandeja**: a janela some da barra de tarefas enquanto você joga, e volta quando o jogo fecha.
+- **Bloquear anúncios no navegador** (grupo **Navegador**, ligado por padrão): o navegador do próprio Prisma (links de **Dados** na tela cheia e aba **Navegador** do overlay) usa o uBlock Origin Lite para esconder anúncios. Na primeira vez que o navegador abre com o bloqueador ligado, o launcher baixa a extensão (cerca de 9 MB, uma versão fixa conferida por hash); nessa primeira vez a página demora alguns segundos a mais. Se o download falhar, o navegador abre sem bloqueador (e sem os logins, que ficam no perfil com bloqueador) e tenta de novo em alguns minutos. Mudar a opção vale na próxima vez que o navegador abrir, e com ela desligada o navegador usa um perfil separado (logins feitos num não aparecem no outro). Quem já tinha entrado em sites no navegador do Prisma precisa entrar de novo uma vez. Na tela cheia a opção fica em **Configurações > Geral**.
 
 **Atualizações**
 

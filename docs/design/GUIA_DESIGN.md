@@ -397,6 +397,9 @@ mock aprovado, vale o mock (divergências na seção 4).
   linha que bata; nada encontrado mostra o texto e **Limpar busca**. Esc no campo limpa; fora dele, volta.
 - Categorias entram com `set-in` (8px, `--duration-medium`, escalonadas). Opção nova entra numa categoria e num
   grupo existentes, com `Row`/`Check`; as mesmas peças aparecem empilhadas na Boas-vindas.
+- Navegador (2026-11-25): grupo **Navegador** em Geral, com uma `Check` "Bloquear anúncios no navegador" (ligada
+  quando a chave `browser.adblock` não existe) e a dica de uma linha. Na TV é um `OptionRow` toggle com a mesma dica,
+  logo depois da bandeja, na seção Geral. Sem tela nova: o bloqueador não tem interface própria.
 
 ---
 

@@ -16,6 +16,8 @@ import { useSave } from "./useSave";
 
 export const LANG_KEY = "lang";
 export const TRAY_KEY = "tray.on_launch";
+/** Bloqueador de anúncios do navegador interno (ausente = ligado); o Rust lê a mesma chave. */
+export const ADBLOCK_KEY = "browser.adblock";
 /** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
 export const GENERAL_OPTIONS = { lang: LANGS, onClose: ON_CLOSE_VALUES, startFullscreen: ["0", "1"] } as const;
 
@@ -138,6 +140,7 @@ export default function General() {
   const t = useT();
   const save = useSave();
   const tray = useSetting(TRAY_KEY, "true").value !== "false";
+  const adblock = useSetting(ADBLOCK_KEY, "true").value !== "false";
 
   return (
     <Category id="general" title={t("settings.general")}>
@@ -154,6 +157,15 @@ export default function General() {
           hint={t("settings.trayHint")}
           checked={tray}
           onChange={(v) => save(TRAY_KEY, v ? "true" : "false", tray ? "true" : "false")}
+        />
+      </Group>
+
+      <Group title={t("settings.grp.browser")}>
+        <Check
+          label={t("settings.adblock")}
+          hint={t("settings.adblockHint")}
+          checked={adblock}
+          onChange={(v) => save(ADBLOCK_KEY, v ? "true" : "false", adblock ? "true" : "false")}
         />
       </Group>
 

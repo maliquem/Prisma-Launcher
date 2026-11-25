@@ -3,9 +3,11 @@
 //! os links na mesma `navegador`, presa à janela principal, com o controle no mesmo papel de mouse.
 
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use launcher_core::adblock;
 use launcher_core::overlay::tap::TapDetector;
 use launcher_core::sys::game_window;
 use serde::Serialize;
@@ -17,6 +19,10 @@ use crate::state::AppState;
 
 pub const OVERLAY: &str = "overlay";
 pub const BROWSER: &str = "navegador";
+/// Interruptor "Bloquear anúncios no navegador" (ausente = ligado).
+pub const ADBLOCK_KEY: &str = "browser.adblock";
+/// Teto para baixar o bloqueador: passou disso, o navegador abre sem ele.
+const ADBLOCK_TIMEOUT: Duration = Duration::from_secs(45);
 const MAIN: &str = "main";
 /// Largura da foto do jogo que vira o fundo borrado (borrada, não precisa de mais).
 const SHOT_WIDTH: u32 = 960;
@@ -44,6 +50,8 @@ struct Inner {
     session: u64,
     /// O navegador está aberto pela tela cheia (link de Dados), não pelo overlay.
     tv: bool,
+    /// Conta os fechamentos: quem esperou o download do bloqueador não abre a janela que já foi dispensada.
+    closes: u64,
 }
 
 #[derive(Default)]
@@ -55,6 +63,54 @@ pub struct OpenPayload {
     game_id: i64,
     /// Foto do jogo para o fundo borrado; sem ela o fundo é só escurecido.
     shot: Option<String>,
+}
+
+/// Duas aberturas ao mesmo tempo não baixam (nem desempacotam) o bloqueador duas vezes.
+static ADBLOCK_INSTALL: tokio::sync::Mutex<Option<Instant>> = tokio::sync::Mutex::const_new(None);
+/// Depois de uma falha, as aberturas seguintes não esperam a rede de novo por este tempo (rede fora, firewall).
+const ADBLOCK_RETRY: Duration = Duration::from_secs(300);
+
+/// Pasta de dados do navegador e, com o bloqueador ligado e instalado, a pasta de extensões dele. O
+/// WebView2 pede as mesmas opções de ambiente a quem divide uma pasta de dados, e a extensão fica
+/// guardada no perfil: com o bloqueador ligado ou desligado o navegador usa pastas diferentes.
+/// Falha ao baixar ou conferir: abre sem bloqueador (a próxima abertura tenta de novo).
+async fn browser_profile(app: &AppHandle, local: &Path) -> (PathBuf, Option<PathBuf>) {
+    let on = app
+        .try_state::<AppState>()
+        .and_then(|s| s.core.get_setting(ADBLOCK_KEY).ok().flatten())
+        .is_none_or(|v| v != "false");
+    if !on {
+        return (local.join("navegador-limpo"), None);
+    }
+    let data = local.join("navegador");
+    let dir = local.join("adblock");
+    let mut failed = ADBLOCK_INSTALL.lock().await;
+    if let Some(ext) = adblock::installed(&dir, adblock::SHA256) {
+        return (data, Some(ext));
+    }
+    if failed.is_some_and(|t| t.elapsed() < ADBLOCK_RETRY) {
+        return (local.join("navegador-limpo"), None);
+    }
+    let got = async {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let url = adblock::url(adblock::GITHUB);
+        tokio::time::timeout(ADBLOCK_TIMEOUT, adblock::install(&url, adblock::SHA256, &dir))
+            .await
+            .map_err(|_| "tempo esgotado".to_string())?
+    }
+    .await;
+    match got {
+        Ok(ext) => {
+            *failed = None;
+            tracing::info!(version = adblock::VERSION, "bloqueador de anúncios instalado");
+            (data, Some(ext))
+        }
+        Err(e) => {
+            *failed = Some(Instant::now());
+            tracing::warn!("bloqueador de anúncios não instalou, o navegador abre sem ele: {e}");
+            (local.join("navegador-limpo"), None)
+        }
+    }
 }
 
 fn inner(app: &AppHandle) -> std::sync::MutexGuard<'_, Inner> {
@@ -267,7 +323,9 @@ fn hide_all(app: &AppHandle) -> Option<Open> {
             let _ = w.hide();
         }
     }
-    inner(app).open.take()
+    let mut i = inner(app);
+    i.closes += 1;
+    i.open.take()
 }
 
 /// O overlay aberto agora: a janela recém-criada pode perder o primeiro `overlay-open`.
@@ -299,20 +357,30 @@ pub async fn overlay_browser(
 ) -> CmdResult<()> {
     let tv = tv.unwrap_or(false);
     let url = browser_url(&url).ok_or_else(|| err("endereço inválido"))?;
-    let win = match app.get_webview_window(BROWSER) {
-        Some(win) => {
-            win.navigate(url).map_err(err)?;
-            win
+    let mut found = app.get_webview_window(BROWSER);
+    let mut built = false;
+    if found.is_none() {
+        let closes = inner(&app).closes;
+        let local = crate::state::local_dir(&app).map_err(err)?;
+        let (data, extensions) = browser_profile(&app, &local).await;
+        // Fechada durante o download: a janela dispensada não abre. Aberta por outra chamada: só navega.
+        if inner(&app).closes != closes {
+            return Ok(());
         }
-        // Sem capacidades (o rótulo não está em `capabilities/default.json`): a página não chama o launcher.
-        // Página como no computador: o controle entra pelo `pad_mouse` (cursor, rolagem, LB/RB, B).
-        None => {
-            let b = WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
+        found = app.get_webview_window(BROWSER);
+        if found.is_none() {
+            // Sem capacidades (o rótulo não está em `capabilities/default.json`): a página não chama o launcher.
+            // Página como no computador: o controle entra pelo `pad_mouse` (cursor, rolagem, LB/RB, B).
+            let mut b = WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url.clone()))
+                .data_directory(data)
                 .title("Navegador")
                 .decorations(false)
                 .skip_taskbar(true)
                 .resizable(false)
                 .visible(false);
+            if let Some(ext) = extensions {
+                b = b.browser_extensions_enabled(true).extensions_path(ext);
+            }
             let b = match app.get_webview_window(MAIN).filter(|_| tv) {
                 // Presa à tela cheia: fica sobre ela e vai junto para trás no Alt-Tab.
                 Some(main) => b.parent(&main).map_err(err)?,
@@ -321,9 +389,14 @@ pub async fn overlay_browser(
             let w = b.build().map_err(err)?;
             close_on_focus_loss(&app, &w);
             tv_closed_on_destroy(&app, &w);
-            w
+            found = Some(w);
+            built = true;
         }
-    };
+    }
+    let win = found.ok_or_else(|| err("navegador indisponível"))?;
+    if !built {
+        win.navigate(url).map_err(err)?;
+    }
     win.set_position(PhysicalPosition::new(x, y)).map_err(err)?;
     win.set_size(PhysicalSize::new(w.clamp(1, 16_384), h.clamp(1, 16_384))).map_err(err)?;
     win.show().map_err(err)?;
@@ -372,7 +445,11 @@ pub async fn overlay_browser_close(app: AppHandle) -> CmdResult<()> {
 
 /// Fecha a página a pedido da tela, que já sabe: sem aviso, só o foco de volta à tela cheia.
 fn close_browser(app: &AppHandle) -> tauri::Result<()> {
-    let tv = std::mem::take(&mut inner(app).tv);
+    let tv = {
+        let mut i = inner(app);
+        i.closes += 1;
+        std::mem::take(&mut i.tv)
+    };
     if let Some(w) = app.get_webview_window(BROWSER) {
         w.close()?;
     }
