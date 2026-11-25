@@ -51,7 +51,7 @@ export function GameData({ game, edit }: { game: GameDetail; edit?: GameEdit }) 
             {cur && (
               <>
                 {linkName(cur)}
-                <span>{siteOf(cur.url).host}</span>
+                {linkName(cur) !== siteOf(cur.url).host && <span>{siteOf(cur.url).host}</span>}
               </>
             )}
           </div>

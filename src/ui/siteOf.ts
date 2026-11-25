@@ -57,5 +57,9 @@ export function siteOf(url: string): Site {
   return { id: "initial", name: host, color: "var(--primary)", host };
 }
 
-/** O nome dado na edição vale; sem ele, o do site. */
-export const linkName = (l: Link) => l.name.trim() || siteOf(l.url).name;
+/** O nome dado na edição vale; sem ele, o do site. Nome igual ao domínio (os links do IGDB chegam assim) conta como sem nome. */
+export function linkName(l: Link) {
+  const site = siteOf(l.url);
+  const name = l.name.trim();
+  return name && name.toLowerCase() !== site.host ? name : site.name;
+}

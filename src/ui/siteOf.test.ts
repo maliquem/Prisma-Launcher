@@ -49,5 +49,8 @@ describe("linkName", () => {
   it("o nome da edição vale; sem ele, o do site", () => {
     expect(linkName({ name: " Minha loja ", url: "https://store.steampowered.com/app/1" })).toBe("Minha loja");
     expect(linkName({ name: "  ", url: "https://store.steampowered.com/app/1" })).toBe("Steam");
+    // Links do IGDB chegam com o domínio como nome.
+    expect(linkName({ name: "store.steampowered.com", url: "https://store.steampowered.com/app/1" })).toBe("Steam");
+    expect(linkName({ name: "konami.com", url: "https://www.konami.com/" })).toBe("konami.com");
   });
 });
