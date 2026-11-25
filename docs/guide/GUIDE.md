@@ -24,6 +24,17 @@ When it opens, the launcher looks for a new version. It checks at most once a da
 
 Uninstalling the launcher does not delete your data. The library, images, logs, and keys stay saved. To delete everything, see [Where the data is kept](#where-the-data-is-kept).
 
+### Portable or installed
+
+In Settings > General > **Installation and data**, **Mode** chooses where the launcher keeps everything:
+
+- **Installed** (default): the data is kept in Windows AppData, as in [Where the data is kept](#where-the-data-is-kept). If the launcher is loose in a folder (downloaded without the installer), choosing **Installed** copies it to `%LOCALAPPDATA%\Programs\Prisma Launcher`, creates the shortcuts you tick (**Start menu** and **Desktop**) and adds it to Windows **Installed apps**, where it uninstalls without deleting your data.
+- **Portable**: everything (library, settings, media, caches and logs) goes to the `data` folder next to the launcher, to carry on a USB drive. The launcher knows it is portable from the `portable` file next to it.
+
+**Apply and restart** asks first, closes the launcher and opens it again in the new mode. The files are copied, checked and only then deleted from the old folder. If something fails halfway (full drive, folder without permission), nothing is deleted: the launcher opens with the data where it was, warns in **Installation and data** and tries again next time it opens.
+
+**Media folder** chooses where the downloaded covers, backgrounds, logos and icons are kept: **AppData** (default when installed), **Launcher folder** (`data\media`, default when portable) or **Other folder**. Before moving, the screen shows how much the media takes, how many games have media, the average per game and the free space on the target drive; if it goes to another drive and won't fit, **Move and restart** is blocked. **Other folder** must be empty or not exist yet. When the launcher was installed with the installer, **Launcher folder** is not offered, because it would fall inside the data folder. The change follows the same rules: copy, check, delete the old one and restart.
+
 ## Welcome screen
 
 The welcome screen opens the first time you start the launcher, in place of the library. It has nine steps, in this order: Language, Prisma, Stores, API keys, Services, Captures, Behavior, Achievements, and Summary. Every step can be skipped.
@@ -613,6 +624,7 @@ Here you sign in to Epic Games and GOG so Prisma lists the games you bought and 
 #### Metadata
 
 - **Download metadata when games are added**: on by default. When off, new games (from any source) skip the queue and go straight to [Manual review](#manual-review). The buttons below and each game's **Download metadata** still work.
+- **Download automatically for**: **All games** (default) or **Installed only**, each with how many games it covers. With **Installed only**, the queue fetches only installed games; the others get metadata when you open their page or install them. It saves disk and bandwidth on big libraries. Switching back to **All games** fetches the ones that were left out.
 
 Two buttons to redo the search:
 
@@ -709,6 +721,8 @@ Your data is kept in three places. To delete everything, close the launcher firs
 - **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. These are the launcher's records. If something goes wrong and you need help, they show what happened.
 - **Prisma downloads**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. This is where the Prisma installer downloaded from the welcome screen is kept.
 - **API keys**: in the Windows Credential Manager, one entry per key, all with **Prisma Launcher** in the name.
+
+In portable mode, all of this is in the `data` folder next to the launcher, except the API keys. If you chose another folder for the media, the images are there. See [Portable or installed](#portable-or-installed).
 
 Do not delete `library.db` while the launcher is open. If you need to copy the data folder, close the launcher first.
 

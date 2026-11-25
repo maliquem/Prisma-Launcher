@@ -1,6 +1,6 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -8,6 +8,7 @@ use launcher_core::Core;
 use launcher_core::events::CoreEvent;
 use launcher_core::launch::POLL_SECS;
 use launcher_core::paths::Paths;
+use launcher_core::storage;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing_appender::non_blocking::WorkerGuard;
@@ -45,32 +46,65 @@ pub fn wants_minimized(args: &[String]) -> bool {
         .any(|a| a == launcher_core::sys::autostart::MINIMIZED_ARG)
 }
 
-/// `%LOCALAPPDATA%\Prisma Launcher`.
-pub fn local_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
-    Ok(app.path().local_data_dir()?.join(APP_DIR))
+/// Onde os dados estão nesta abertura, decidido uma vez só (a mudança pedida roda aqui).
+static STORAGE: OnceLock<Storage> = OnceLock::new();
+
+pub struct Storage {
+    pub resolved: storage::Resolved,
+    /// Onde os dados ficam no modo instalado (`%APPDATA%` e `%LOCALAPPDATA%`).
+    pub installed: storage::Layout,
+    pub exe: PathBuf,
 }
 
-/// `%APPDATA%\Prisma Launcher\library.db`; mídia e logs em `%LOCALAPPDATA%\Prisma Launcher`.
+impl Storage {
+    pub fn exe_dir(&self) -> &Path {
+        self.exe.parent().unwrap_or(Path::new("."))
+    }
+}
+
+/// Os dados do modo instalado: `%APPDATA%\Prisma Launcher` (banco) e `%LOCALAPPDATA%\Prisma Launcher`.
+fn installed_layout(app: &AppHandle) -> tauri::Result<storage::Layout> {
+    Ok(storage::Layout {
+        roaming: app.path().data_dir()?.join(APP_DIR),
+        local: app.path().local_data_dir()?.join(APP_DIR),
+    })
+}
+
+pub fn storage(app: &AppHandle) -> Result<&'static Storage, Box<dyn std::error::Error>> {
+    if let Some(s) = STORAGE.get() {
+        return Ok(s);
+    }
+    let exe = std::env::current_exe()?;
+    let installed = installed_layout(app)?;
+    let resolved = storage::resolve(exe.parent().unwrap_or(Path::new(".")), &installed);
+    Ok(STORAGE.get_or_init(|| Storage { resolved, installed, exe }))
+}
+
+/// Raiz dos dados locais: `%LOCALAPPDATA%\Prisma Launcher`, ou `data` ao lado do exe no modo portátil.
+pub fn local_dir(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    Ok(storage(app)?.resolved.layout.local.clone())
+}
+
+/// Banco em `roaming`, logs em `local`, mídia onde foi escolhida (`storage`).
 pub fn resolve_paths(app: &AppHandle) -> Result<Paths, Box<dyn std::error::Error>> {
-    let roaming = app.path().data_dir()?.join(APP_DIR);
-    let local = local_dir(app)?;
-    Ok(prepare_paths(roaming, local)?)
+    let r = &storage(app)?.resolved;
+    Ok(prepare_paths(&r.layout, r.media.clone())?)
 }
 
-/// Cria as três pastas e devolve os caminhos. A de logs porque o núcleo exige que ela exista
+/// Cria as pastas e devolve os caminhos. A de logs porque o núcleo exige que ela exista
 /// antes de `init_logging`; a de mídia porque o escopo do protocolo `asset:` só vale para pasta
 /// que já está no disco: o Tauri compara o caminho canônico (`\\?\C:\...`) e só chega a essa
 /// forma canonicalizando a pasta de verdade.
-fn prepare_paths(roaming: PathBuf, local: PathBuf) -> std::io::Result<Paths> {
-    let logs = local.join("logs");
-    let media = local.join("media");
-    std::fs::create_dir_all(&roaming)?;
+fn prepare_paths(layout: &storage::Layout, media: PathBuf) -> std::io::Result<Paths> {
+    let logs = layout.local.join("logs");
+    std::fs::create_dir_all(&layout.roaming)?;
     std::fs::create_dir_all(&logs)?;
     std::fs::create_dir_all(&media)?;
     Ok(Paths {
-        db: roaming.join("library.db"),
+        db: layout.db(),
         media,
         logs,
+        data: layout.local.clone(),
     })
 }
 
@@ -382,7 +416,8 @@ mod tests {
     fn prepare_paths_creates_media_dir() {
         let base = std::env::temp_dir().join(format!("prisma-paths-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let paths = prepare_paths(base.join("roaming"), base.join("local")).unwrap();
+        let layout = storage::Layout { roaming: base.join("roaming"), local: base.join("local") };
+        let paths = prepare_paths(&layout, layout.default_media()).unwrap();
         assert!(paths.media.is_dir(), "pasta de mídia não foi criada");
         assert!(paths.logs.is_dir(), "pasta de logs não foi criada");
         assert!(paths.db.parent().unwrap().is_dir());

@@ -1,14 +1,21 @@
+import { useQuery } from "@tanstack/react-query";
+import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
+import { keys } from "../../data/keys";
 import { useClearMetadata, useRequeueMissingMetadata, useSetting } from "../../data/queries";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { useConfirm } from "../edit/ConfirmDialog";
+import Choice from "./Choice";
 import { Check, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
 /** Igual a `AUTO_METADATA_KEY` do núcleo: desligado, o jogo novo vai direto para a Análise manual. */
 export const AUTO_METADATA_KEY = "metadata.auto";
+/** Igual a `SCOPE_KEY` do núcleo: "installed" deixa os comprados fora da fila até a página abrir. */
+export const METADATA_SCOPE_KEY = "metadata.scope";
+const SCOPES = ["all", "installed"] as const;
 
 /**
  * Metadados: apagar o que veio dos provedores (textos e artes baixadas) para buscar tudo de novo,
@@ -23,6 +30,8 @@ export default function Metadata() {
   const retry = useRequeueMissingMetadata();
   const save = useSave();
   const auto = useSetting(AUTO_METADATA_KEY, "true").value !== "false";
+  const scope = useSetting(METADATA_SCOPE_KEY, "all").value === "installed" ? "installed" : "all";
+  const counts = useQuery({ queryKey: keys.metadataScope, queryFn: api.metadataScopeCounts }).data;
 
   const onClear = async () => {
     if (clear.isPending) return;
@@ -51,6 +60,17 @@ export default function Metadata() {
         hint={t("settings.metaAutoHint")}
         checked={auto}
         onChange={(v) => save(AUTO_METADATA_KEY, v ? "true" : "false", auto ? "true" : "false")}
+      />
+      <Choice
+        sub
+        label={t("settings.metaScope")}
+        value={scope}
+        options={SCOPES.map((v) => ({
+          value: v,
+          label: counts ? t(`settings.metaScope.${v}Count`, { count: counts[v] }) : t(`settings.metaScope.${v}`),
+        }))}
+        onChange={(v) => save(METADATA_SCOPE_KEY, v, scope)}
+        hint={t("settings.metaScopeHint")}
       />
 
       <Row name={t("settings.metaRetry")} hint={t("settings.metaRetryHint")}>

@@ -5,8 +5,9 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 import * as api from "./api";
-import type { ArtKind, Candidate, GameEditPatch, MetadataSource, SourceId, TermField } from "./types";
+import type { ArtKind, Candidate, GameEditPatch, MetadataSource, MetadataState, SourceId, TermField } from "./types";
 import { keys } from "./keys";
 
 // ---- Consultas ----
@@ -25,6 +26,16 @@ export const useGame = (id: number | null, opts: { keepPrevious?: boolean } = {}
     enabled: id !== null,
     placeholderData: opts.keepPrevious ? keepPreviousData : undefined,
   });
+
+/**
+ * Página de um jogo ainda sem metadados: busca na hora. Com o alcance "só instalados" a fila deixa os
+ * outros de fora; a resposta chega pelo evento `metadataUpdated`.
+ */
+export function useFetchMetadataOnOpen(id: number | null, state: MetadataState | undefined) {
+  useEffect(() => {
+    if (id !== null && state === "pending") api.fetchGameMetadata(id).catch(() => {});
+  }, [id, state]);
+}
 
 export const useAchievements = (id: number | null) =>
   useQuery({

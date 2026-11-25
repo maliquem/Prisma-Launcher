@@ -6,6 +6,7 @@ import { setLang } from "../../data/i18n";
 vi.mock("../../data/api", () => ({
   clearMetadata: vi.fn(async () => 3),
   requeueMissingMetadata: vi.fn(async () => 2),
+  metadataScopeCounts: vi.fn(async () => ({ all: 10, installed: 4 })),
   getSetting: vi.fn(async (k: string) => saved.get(k) ?? null),
   setSetting: vi.fn(async (k: string, v: string) => void saved.set(k, v)),
 }));
@@ -64,6 +65,14 @@ describe("Configurações › Metadados", () => {
     fireEvent.click(box);
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.auto", "false"));
     expect(box).not.toBeChecked();
+  });
+
+  it("alcance mostra quantos jogos cada opção cobre e grava metadata.scope", async () => {
+    renderGroup();
+    const installed = await screen.findByRole("radio", { name: "Só os instalados (4)" });
+    expect(screen.getByRole("radio", { name: "Todos os jogos (10)" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(installed);
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("metadata.scope", "installed"));
   });
 
   it("falha ao apagar vira aviso de erro", async () => {

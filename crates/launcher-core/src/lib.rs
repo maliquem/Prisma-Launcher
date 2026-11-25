@@ -23,6 +23,7 @@ pub mod prisma;
 pub mod prisma_download;
 pub mod report;
 pub mod sources;
+pub mod storage;
 pub mod stores;
 pub mod sys;
 
@@ -697,9 +698,9 @@ impl Core {
             );
         }
         std::fs::create_dir_all(&paths.media).map_err(CoreError::Io)?;
-        let downloads_dir = paths.media.parent().unwrap_or(&paths.media).join("downloads");
-        let steam_journal = paths.media.parent().unwrap_or(&paths.media).join("steam-overlay.json");
-        let m3u_dir = paths.media.parent().unwrap_or(&paths.media).join("m3u");
+        let downloads_dir = paths.data.join("downloads");
+        let steam_journal = paths.data.join("steam-overlay.json");
+        let m3u_dir = paths.data.join("m3u");
 
         let CoreDeps {
             clock,
@@ -747,7 +748,7 @@ impl Core {
             achievements::retroachievements::RA_API_BASE_URL,
             db.clone(),
             clock.clone(),
-            Some(paths.media.parent().unwrap_or(&paths.media).join("ra_cache")),
+            Some(paths.data.join("ra_cache")),
         ));
         let achievement_sources: Vec<Arc<dyn AchievementSource>> = vec![
             Arc::new(SteamAchievements::new(steam_dir, paced(), credentials.clone(), STEAM_API_BASE_URL)),
@@ -1970,6 +1971,16 @@ impl Core {
     /// Consulta os provedores para os jogos pendentes. Devolve quantos receberam metadados.
     pub async fn process_metadata(&self) -> usize {
         self.queue.process_pending().await
+    }
+
+    /// A página do jogo abriu: busca já os metadados dele se a fila automática o deixou de fora.
+    pub async fn fetch_game_metadata(&self, id: i64) -> Result<bool, CoreError> {
+        Ok(self.queue.process_one(id).await?)
+    }
+
+    /// Quantos jogos "todos" e "só instalados" cobrem (Configurações › Metadados).
+    pub fn metadata_scope_counts(&self) -> Result<metadata::ScopeCounts, CoreError> {
+        Ok(metadata::scope_counts(&self.db)?)
     }
 
     /// O que a fila de metadados fez, está fazendo e vai fazer.
