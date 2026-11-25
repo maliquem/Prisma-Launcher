@@ -372,12 +372,14 @@ O launcher não copia as suas capturas. Ele guarda só o caminho do arquivo. Se 
 
 #### Uma pasta para cada jogo
 
-Quando o jogo fecha, o launcher guarda as fotos e os vídeos que o Prisma gravou durante a sessão dentro da pasta de capturas escolhida no Prisma:
+As fotos e os vídeos que o Prisma grava num jogo aberto pelo launcher ficam numa pasta do jogo, dentro da pasta de capturas escolhida no Prisma:
 
 - `pasta de capturas\Nome do jogo\Fotos`
 - `pasta de capturas\Nome do jogo\Vídeos`
 
-Com o launcher em inglês, as subpastas se chamam `Screenshots` e `Videos`. Caracteres que o Windows não aceita saem do nome (`:` vira ` -`).
+Com o Prisma atual, ele mesmo já grava ali, na hora, com as subpastas no idioma do Prisma (`Screenshots` e `Videos` em inglês), e o launcher não move nada.
+
+Com um Prisma mais antigo, quem guarda é o launcher, quando o jogo fecha, com as subpastas no idioma do launcher (`Screenshots` e `Videos` em inglês). Caracteres que o Windows não aceita saem do nome (`:` vira ` -`).
 
 - O launcher precisa estar aberto quando o jogo fecha.
 - Capturas que já estavam soltas na pasta continuam lá e continuam aparecendo.
@@ -449,7 +451,7 @@ Na página de um jogo, a barra do Prisma tem estes itens:
 
 Para usar as opções num jogo, clique em **Habilitar** na barra. O launcher procura o executável do jogo na pasta dele. Se houver mais de um, pergunta qual é. Se não achar nenhum, abra o jogo uma vez pelo launcher e tente de novo.
 
-As opções são as mesmas em todas as telas: o que você muda na barra, no menu do botão direito, na tela cheia ou no overlay aparece nas outras na hora. O que você muda no próprio Prisma aparece quando você volta para o launcher; no overlay, em poucos segundos.
+As opções são as mesmas em todas as telas: o que você muda na barra, no menu do botão direito, na tela cheia ou no overlay aparece nas outras na hora. O que você muda no próprio Prisma aparece na hora. Com um Prisma mais antigo, aparece quando você volta para o launcher; no overlay, em poucos segundos.
 
 ### O que o launcher não faz com o Prisma
 
@@ -551,7 +553,7 @@ As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de ab
 - Com a Steam já aberta, o launcher não mexe nela: na primeira vez, uma faixa explica como desligar o overlay da Steam só naquele jogo, em **Propriedades do jogo > Geral**.
 - Para desligar na hora, feche o jogo e, com o overlay do launcher ligado, use **Reiniciar a Steam e desligar** na página do jogo. O botão pede confirmação, porque fecha a Steam e para os downloads em andamento; depois desliga o overlay da Steam naquele jogo e abre a Steam de novo. Com o jogo aberto, ele recusa. O overlay da Steam volta na próxima vez que a Steam fechar.
 - No Xbox, se a Game Bar abrir junto, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**, ou marque **Desligar a Barra de Jogo do Windows** em **Configurações > Geral > Overlay**.
-- Um toque rápido no Guia continua sendo do menu radial do Prisma; o overlay só abre segurando.
+- Um toque rápido no Guia continua sendo do menu radial do Prisma; o overlay só abre segurando. Com o Prisma atual, segurar o Guia é só do launcher (o Prisma não faz nada ao segurar), e com o overlay aberto o Guia é todo do launcher: o radial não abre por cima dele.
 - Para desligar o overlay da Steam de vez em todos os jogos, use **Overlay do Prisma em todos os jogos** (veja **Configurações > Geral > Overlay**).
 
 ## Configurações e chaves de API

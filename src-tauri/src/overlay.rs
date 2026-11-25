@@ -192,6 +192,8 @@ fn open(app: &AppHandle) {
         let mut i = inner(app);
         i.session += 1;
         i.open = Some(Open { game_id, hwnd, shot: shot.clone() });
+        // Dentro da trava: um `hide_all` ao mesmo tempo não manda o `false` antes deste `true`.
+        core.prisma_overlay_open(true);
         i.session
     };
     let _ = win.show();
@@ -341,9 +343,17 @@ fn hide_all(app: &AppHandle) -> Option<Open> {
             let _ = w.hide();
         }
     }
+    let state = app.try_state::<AppState>();
     let mut i = inner(app);
     i.closes += 1;
-    i.open.take()
+    let was = i.open.take();
+    // Dentro da trava, como no `open`: o Prisma recebe as mudanças na ordem em que aconteceram.
+    if was.is_some()
+        && let Some(s) = &state
+    {
+        s.core.prisma_overlay_open(false);
+    }
+    was
 }
 
 /// O overlay aberto agora: a janela recém-criada pode perder o primeiro `overlay-open`.

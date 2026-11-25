@@ -372,12 +372,14 @@ The launcher does not copy your captures. It only keeps the file path. If you mo
 
 #### One folder per game
 
-When a game closes, the launcher files the photos and videos Prisma recorded during the session inside the captures folder chosen in Prisma:
+Photos and videos Prisma records in a game started from the launcher go into a folder for that game, inside the captures folder chosen in Prisma:
 
 - `captures folder\Game name\Screenshots`
 - `captures folder\Game name\Videos`
 
-With the launcher in Portuguese, the subfolders are called `Fotos` and `Vídeos`. Characters Windows does not accept are removed from the name (`:` becomes ` -`).
+With the current Prisma, Prisma itself saves them there right away, with the subfolders in Prisma's language (`Fotos` and `Vídeos` in Portuguese), and the launcher moves nothing.
+
+With an older Prisma, the launcher files them when the game closes, with the subfolders in the launcher's language (`Fotos` and `Vídeos` in Portuguese). Characters Windows does not accept are removed from the name (`:` becomes ` -`).
 
 - The launcher must be open when the game closes.
 - Captures that were already loose in the folder stay there and keep showing up.
@@ -449,7 +451,7 @@ On a game's page, the **PRISMA** bar has these items:
 
 To use these options for a game, click **Enable** on the bar. The launcher looks for the game's executable in its folder. If there is more than one, it asks which one to use. If it finds none, open the game once from the launcher and try again.
 
-The options are the same on every screen: what you change on the bar, in the right-click menu, in full screen or in the overlay shows on the others right away. What you change in Prisma itself shows when you come back to the launcher; in the overlay, within a few seconds.
+The options are the same on every screen: what you change on the bar, in the right-click menu, in full screen or in the overlay shows on the others right away. What you change in Prisma itself shows right away. With an older Prisma, it shows when you come back to the launcher; in the overlay, within a few seconds.
 
 ### What the launcher does not do with Prisma
 
@@ -551,7 +553,7 @@ Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; th
 - With Steam already open, the launcher leaves it alone: the first time, a banner explains how to turn the Steam overlay off for that game only, in **Game properties > General**.
 - To turn it off right away, close the game and, with the launcher's overlay on, use **Restart Steam and turn it off** on the game's page. The button asks for confirmation, because it closes Steam and stops downloads in progress; then it turns the Steam overlay off for that game and opens Steam again. With the game open, it refuses. The Steam overlay comes back the next time Steam closes.
 - On Xbox, if the Game Bar opens too, turn off **Open Xbox Game Bar using this button on a controller** in **Windows Settings > Gaming > Game Bar**, or check **Turn off the Windows Game Bar** in **Settings > General > Overlay**.
-- A quick tap on Guide still belongs to Prisma's radial menu; the overlay only opens when you hold it.
+- A quick tap on Guide still belongs to Prisma's radial menu; the overlay only opens when you hold it. With the current Prisma, holding Guide belongs to the launcher alone (Prisma does nothing on a hold), and while the overlay is open Guide is entirely the launcher's: the radial does not open over it.
 - To turn the Steam overlay off for good in every game, use **Prisma overlay in every game** (see **Settings > General > Overlay**).
 
 ## Settings and API keys

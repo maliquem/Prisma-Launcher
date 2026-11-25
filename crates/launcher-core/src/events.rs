@@ -54,6 +54,11 @@ pub enum CoreEvent {
     PrismaOptionsChanged {
         game_id: i64,
     },
+    /// Aviso do Prisma (`watch`): uma opção do exe (só o nome do arquivo) mudou lá. Só entre a ponte
+    /// e o `Core`, que o troca por `PrismaOptionsChanged` de cada jogo com esse exe.
+    PrismaExeOptionsChanged {
+        exe: String,
+    },
     /// As conquistas (ou os ícones) de um jogo mudaram.
     AchievementsUpdated {
         game_id: i64,

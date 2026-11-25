@@ -385,6 +385,29 @@ pub struct PcgwView {
 /// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
 const PRISMA_PROTOCOL_KEY: &str = r"Software\Classes\prisma\shell\open\command";
 
+/// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
+fn game_exe(db: &Db, game: &Game) -> Result<Option<String>, DbError> {
+    // Um ajudante guardado por versão antiga (o `UnityCrashHandler64.exe` que roda junto do jogo)
+    // não é o jogo: vale como desconhecido até o jogo rodar de novo.
+    if let Some(exe) = Settings::get(db, &launch::exe_key(game.id))?.filter(|e| !launch::is_helper(Path::new(e))) {
+        return Ok(Some(exe));
+    }
+    Ok(match &game.launch {
+        sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
+        sources::LaunchSpec::Uri { .. } | sources::LaunchSpec::Emulator { .. } => None,
+    })
+}
+
+/// Um jogo cujo exe para o Prisma tem o nome de arquivo `exe` (o aviso `OptionsChanged` só traz o nome).
+fn game_with_exe(db: &Db, exe: &str) -> Option<i64> {
+    let named = |path: &str| Path::new(path).file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(exe));
+    Games::list(db)
+        .unwrap_or_default()
+        .iter()
+        .find(|g| game_exe(db, g).ok().flatten().is_some_and(|p| named(&p)))
+        .map(|g| g.id)
+}
+
 /// O Prisma está instalado se está conectado ou se a chave dele existe.
 fn prisma_installed(registry: &dyn RegistryReader, connected: bool) -> bool {
     connected
@@ -794,11 +817,17 @@ impl Core {
         ];
         let prisma = prisma_pipe.map(|pipe| {
             // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.
-            let (reg, inner) = (registry.clone(), sink.clone());
+            let (reg, inner, games) = (registry.clone(), sink.clone(), db.clone());
             let bridge_sink: EventSink = Arc::new(move |ev| match ev {
                 CoreEvent::PrismaChanged { mut status } => {
                     status.installed = prisma_installed(reg.as_ref(), status.connected);
                     inner(CoreEvent::PrismaChanged { status })
+                }
+                CoreEvent::PrismaExeOptionsChanged { exe } => {
+                    // Um aviso basta: a tela relê as opções de todos os jogos.
+                    if let Some(game_id) = game_with_exe(&games, &exe) {
+                        inner(CoreEvent::PrismaOptionsChanged { game_id });
+                    }
                 }
                 other => inner(other),
             });
@@ -1231,6 +1260,10 @@ impl Core {
     // shortcut: só no fim da sessão; foto salva depois (editor do Prisma ainda aberto) fica solta,
     // e continua listada. Se incomodar, o Prisma precisa receber a pasta do jogo.
     pub fn organize_captures(&self, id: i64) -> usize {
+        // Esse Prisma já grava na pasta do jogo: não há o que mover.
+        if self.prisma.as_ref().is_some_and(|b| b.status().has(prisma_link::cap::CAPTURE_GAME_DIRS)) {
+            return 0;
+        }
         // O nome é o da entrada principal: o mesmo jogo em duas lojas usa uma pasta só.
         let Some(main) = self.entry_rows(id).ok().and_then(|rows| rows.into_iter().next()) else {
             return 0;
@@ -3082,23 +3115,20 @@ impl Core {
         self.bridge()?.share_invite().map_err(CoreError::Prisma)
     }
 
+    /// O overlay do launcher abriu ou fechou: o Prisma deixa o Guia com ele enquanto está aberto.
+    pub fn prisma_overlay_open(&self, open: bool) {
+        if let Some(b) = &self.prisma {
+            b.set_overlay_open(open);
+        }
+    }
+
     pub fn prisma_save_replay(&self) -> Result<(), CoreError> {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
     }
 
     /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
     fn game_exe(&self, id: i64) -> Result<Option<String>, CoreError> {
-        // Um ajudante guardado por versão antiga (o `UnityCrashHandler64.exe` que roda junto do jogo)
-        // não é o jogo: vale como desconhecido até o jogo rodar de novo.
-        if let Some(exe) = Settings::get(&self.db, &launch::exe_key(id))?
-            .filter(|e| !launch::is_helper(Path::new(e)))
-        {
-            return Ok(Some(exe));
-        }
-        Ok(match self.game(id)?.launch {
-            sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
-            sources::LaunchSpec::Uri { .. } | sources::LaunchSpec::Emulator { .. } => None,
-        })
+        Ok(game_exe(&self.db, &self.game(id)?)?)
     }
 
     /// Exes que podem ser o do jogo, para habilitar as opções do Prisma sem abri-lo: o do atalho,
