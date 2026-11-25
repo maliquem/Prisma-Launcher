@@ -35,7 +35,7 @@ function Plate({ i, url, name, onOpen }: { i: number; url: string; name: string;
 export function GameData({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
   const focused = useFocus().focused;
   const rows = useDataRows(game, edit, true);
-  const links = edit ? gameLinks(game.name, edit.links) : [];
+  const links = gameLinks(game.name, edit?.links ?? []);
   const at = focused?.closest(".tv-sites") ? Number(focused.dataset.site) : -1;
   const cur = links[at];
   // O navegador do controle: o do Windows não se usa sem mouse.

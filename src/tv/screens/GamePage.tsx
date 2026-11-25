@@ -156,7 +156,7 @@ export function GamePage({
   if (!g) return <div ref={root} className="tv-screen tv-game" />;
 
   const art = assetUrl(g.art.background?.path ?? g.art.cover?.path);
-  const linkCount = edit ? gameLinks(g.name, edit.links).length : 0;
+  const linkCount = gameLinks(g.name, edit?.links ?? []).length;
   const genre = g.text.genres?.split(",")[0]?.trim();
   const year = g.text.release_date?.slice(0, 4);
   const exe = g.launch.kind === "exe" ? g.launch.path.split(/[\\/]/).pop() : t("tv.game.byStore");

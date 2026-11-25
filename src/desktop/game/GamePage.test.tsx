@@ -890,6 +890,12 @@ describe("GamePage: campos da edição", () => {
     expect(document.querySelectorAll(".site-ic")).toHaveLength(1);
   });
 
+  it("a placa do GameFAQs não depende da leitura da edição", async () => {
+    vi.mocked(api.getGameEdit).mockRejectedValueOnce(new Error("falhou"));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "GameFAQs" })).toBeInTheDocument();
+  });
+
   it("manual mostra o botão", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
