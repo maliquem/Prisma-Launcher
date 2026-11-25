@@ -3,9 +3,11 @@
 //! os links na mesma `navegador`, presa à janela principal, com o controle no mesmo papel de mouse.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use launcher_core::adblock;
 use launcher_core::overlay::tap::TapDetector;
 use launcher_core::sys::game_window;
 use serde::Serialize;
@@ -17,6 +19,10 @@ use crate::state::AppState;
 
 pub const OVERLAY: &str = "overlay";
 pub const BROWSER: &str = "navegador";
+/// Interruptor "Bloquear anúncios no navegador" (ausente = ligado).
+pub const ADBLOCK_KEY: &str = "browser.adblock";
+/// Teto para baixar o bloqueador: passou disso, o navegador abre sem ele.
+const ADBLOCK_TIMEOUT: Duration = Duration::from_secs(45);
 const MAIN: &str = "main";
 /// Largura da foto do jogo que vira o fundo borrado (borrada, não precisa de mais).
 const SHOT_WIDTH: u32 = 960;
@@ -55,6 +61,48 @@ pub struct OpenPayload {
     game_id: i64,
     /// Foto do jogo para o fundo borrado; sem ela o fundo é só escurecido.
     shot: Option<String>,
+}
+
+/// Duas aberturas ao mesmo tempo não baixam (nem desempacotam) o bloqueador duas vezes.
+static ADBLOCK_INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Pasta de dados do navegador e, com o bloqueador ligado e instalado, a pasta de extensões dele. O
+/// WebView2 pede as mesmas opções de ambiente a quem divide uma pasta de dados, e a extensão fica
+/// guardada no perfil: com o bloqueador ligado ou desligado o navegador usa pastas diferentes.
+/// Falha ao baixar ou conferir: abre sem bloqueador (a próxima abertura tenta de novo).
+async fn browser_profile(app: &AppHandle) -> (PathBuf, Option<PathBuf>) {
+    let local = crate::state::local_dir(app);
+    let on = app
+        .try_state::<AppState>()
+        .and_then(|s| s.core.get_setting(ADBLOCK_KEY).ok().flatten())
+        .is_none_or(|v| v != "false");
+    if !on {
+        return (local.join("navegador-limpo"), None);
+    }
+    let data = local.join("navegador");
+    let dir = local.join("adblock");
+    let _one = ADBLOCK_INSTALL.lock().await;
+    if let Some(ext) = adblock::installed(&dir, adblock::SHA256) {
+        return (data, Some(ext));
+    }
+    let got = async {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let url = adblock::url(adblock::GITHUB);
+        tokio::time::timeout(ADBLOCK_TIMEOUT, adblock::install(&url, adblock::SHA256, &dir))
+            .await
+            .map_err(|_| "tempo esgotado".to_string())?
+    }
+    .await;
+    match got {
+        Ok(ext) => {
+            tracing::info!(version = adblock::VERSION, "bloqueador de anúncios instalado");
+            (data, Some(ext))
+        }
+        Err(e) => {
+            tracing::warn!("bloqueador de anúncios não instalou, o navegador abre sem ele: {e}");
+            (local.join("navegador-limpo"), None)
+        }
+    }
 }
 
 fn inner(app: &AppHandle) -> std::sync::MutexGuard<'_, Inner> {
@@ -307,12 +355,17 @@ pub async fn overlay_browser(
         // Sem capacidades (o rótulo não está em `capabilities/default.json`): a página não chama o launcher.
         // Página como no computador: o controle entra pelo `pad_mouse` (cursor, rolagem, LB/RB, B).
         None => {
-            let b = WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
+            let (data, extensions) = browser_profile(&app).await;
+            let mut b = WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
+                .data_directory(data)
                 .title("Navegador")
                 .decorations(false)
                 .skip_taskbar(true)
                 .resizable(false)
                 .visible(false);
+            if let Some(ext) = extensions {
+                b = b.browser_extensions_enabled(true).extensions_path(ext);
+            }
             let b = match app.get_webview_window(MAIN).filter(|_| tv) {
                 // Presa à tela cheia: fica sobre ela e vai junto para trás no Alt-Tab.
                 Some(main) => b.parent(&main).map_err(err)?,

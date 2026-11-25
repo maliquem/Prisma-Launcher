@@ -188,6 +188,14 @@ describe("Aparência", () => {
     await waitFor(() => expect(store.get("updates.auto_check")).toBe("false"));
   });
 
+  it("o bloqueador de anúncios do navegador começa ligado e grava browser.adblock", async () => {
+    renderPage();
+    const box = await screen.findByRole("checkbox", { name: /Bloquear anúncios no navegador/ });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => expect(store.get("browser.adblock")).toBe("false"));
+  });
+
   it("o tema grava ui.theme e aplica na hora", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("radio", { name: "Escuro" }));

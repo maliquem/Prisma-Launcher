@@ -74,7 +74,7 @@ struct Asset {
     browser_download_url: String,
 }
 
-fn client() -> reqwest::Client {
+pub(crate) fn client() -> reqwest::Client {
     // Sem teto para a resposta inteira: o exe tem dezenas de MB. O que trava é a leitura parada.
     reqwest::Client::builder()
         .user_agent("Prisma-Launcher")
@@ -84,7 +84,7 @@ fn client() -> reqwest::Client {
         .expect("cliente HTTP com configuração fixa")
 }
 
-fn net(e: reqwest::Error) -> String {
+pub(crate) fn net(e: reqwest::Error) -> String {
     e.without_url().to_string()
 }
 

@@ -3,6 +3,16 @@
 O launcher se atualiza sozinho pelo plugin updater do Tauri. Cada versão publicada precisa vir assinada com a
 chave privada do projeto; o launcher instalado só aceita o que essa chave assinou.
 
+## Software de terceiros fora do instalador
+
+O bloqueador de anúncios do navegador interno é o **uBlock Origin Lite** (GPLv3), do repositório
+`uBlockOrigin/uBOL-home`. Ele **não vai no instalador nem no repositório**: o launcher o baixa na primeira vez que
+o navegador abre com o bloqueador ligado, de uma versão fixa (`VERSION` e `SHA256` em
+`crates/launcher-core/src/adblock.rs`), e só carrega o pacote cujo SHA-256 bate. Ele fica em
+`%LOCALAPPDATA%\Prisma Launcher\adblock`, com o `LICENSE.txt` do pacote ao lado do código dele. Para trocar de
+versão: pegue o `uBOLite_<versão>.chromium.zip` do lançamento, confira o SHA-256 que o GitHub mostra e atualize as
+duas constantes.
+
 ## Uma vez só: a chave
 
 1. Gere o par de chaves (a senha é pedida no terminal; guarde-a num gerenciador de senhas):

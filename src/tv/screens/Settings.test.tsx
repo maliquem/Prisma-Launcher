@@ -51,6 +51,12 @@ describe("Settings (tela cheia)", () => {
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.start_fullscreen", "1"));
   });
 
+  test("bloquear anúncios no navegador (ligado por padrão) grava browser.adblock", async () => {
+    mount();
+    fireEvent.click(row("Bloquear anúncios no navegador"));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("browser.adblock", "false"));
+  });
+
   test("chaves de API mandam para o desktop", () => {
     mount();
     expect(screen.getAllByText("Abra no desktop").length).toBeGreaterThan(0);
