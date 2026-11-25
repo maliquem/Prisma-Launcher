@@ -42,11 +42,24 @@ vi.mock("../../data/api", () => ({
   prismaExeCandidates: vi.fn(async () => ["C:/Jogos/X/Jogo.exe", "C:/Jogos/X/Launcher.exe"]),
   prismaSetExe: vi.fn(async () => {}),
 }));
+// Navegador da TV: comandos do launcher falsos; `closed` é o aviso de B apertado na página.
+const browserEvents = vi.hoisted(() => ({ closed: null as null | (() => void) }));
+vi.mock("../../data/overlay", async (orig) => ({
+  ...(await orig<typeof import("../../data/overlay")>()),
+  overlayBrowser: vi.fn(async () => {}),
+  overlayBrowserGo: vi.fn(async () => {}),
+  overlayBrowserClose: vi.fn(async () => {}),
+  useTvBrowserClosed: (cb: () => void) => {
+    browserEvents.closed = cb;
+  },
+  useTvBrowserUrl: () => {},
+}));
 vi.mock("../../data/assets", () => ({
   assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
 }));
 
 import * as api from "../../data/api";
+import * as overlay from "../../data/overlay";
 import { setLang } from "../../data/i18n";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
 import { TvStoreChoice } from "../overlays/StorePick";
@@ -148,7 +161,7 @@ describe("GamePage", () => {
     expect(sec.querySelectorAll("[data-f]").length).toBe(0);
   });
 
-  test("Dados: placas dos links, A abre o site e a pasta só aparece", async () => {
+  test("Dados: placas dos links, A abre o site no navegador do Prisma e a pasta só aparece", async () => {
     edit = makeEdit({
       links: [
         { name: "", url: "https://store.steampowered.com/app/1" },
@@ -165,7 +178,29 @@ describe("GamePage", () => {
     // O jsdom não tem geometria para o direcional: o foco vai direto na segunda placa.
     act(() => focus.setFocus(plates[1]));
     act(() => void focus.act("confirm"));
-    expect(api.openExternal).toHaveBeenCalledWith("https://castlevania.fandom.com/wiki/X");
+    // Na tela cheia o link abre no navegador do Prisma (o controle navega), não no do Windows.
+    const dialog = await screen.findByRole("dialog", { name: "Navegador" });
+    expect(overlay.overlayBrowser).toHaveBeenCalledWith("https://castlevania.fandom.com/wiki/X", expect.any(Object), true);
+    expect(api.openExternal).not.toHaveBeenCalled();
+    expect(dialog).toHaveTextContent("castlevania.fandom.com");
+    expect(dialog.contains(focus.focused)).toBe(true);
+    // LB/RB com a barra em foco andam no histórico; nada vaza para a página do jogo atrás.
+    act(() => void focus.act("prev"));
+    expect(overlay.overlayBrowserGo).toHaveBeenCalledWith("back");
+    // Baixo na barra devolve o foco à página.
+    act(() => void focus.act("down"));
+    expect(overlay.overlayBrowserGo).toHaveBeenCalledWith("focus");
+    // B fecha a página e o foco volta à placa que a abriu.
+    act(() => void focus.act("back"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(overlay.overlayBrowserClose).toHaveBeenCalled();
+    expect(focus.focused).toBe(plates[1]);
+    // B apertado com a página em foco chega pelo launcher: também fecha e devolve o foco.
+    act(() => void focus.act("confirm"));
+    await screen.findByRole("dialog", { name: "Navegador" });
+    act(() => browserEvents.closed?.());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(focus.focused).toBe(plates[1]);
     // A pasta de instalação aparece, mas não é botão: não abre o Explorer.
     expect(within(sec).getByText(String.raw`C:\Jogos\BoF4`)).toBeInTheDocument();
     expect(within(sec).queryByTitle(/C:/)).toBeNull();

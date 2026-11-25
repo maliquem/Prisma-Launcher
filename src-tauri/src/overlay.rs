@@ -1,5 +1,6 @@
 //! Overlay dentro do jogo (Plano 11): a janela `overlay` por cima do jogo, aberta pelo toque no
-//! Guia ou por `Shift+Tab` (o mesmo da Steam), e a `navegador` dentro dela.
+//! Guia ou por `Shift+Tab` (o mesmo da Steam), e a `navegador` dentro dela. A tela cheia (TV) abre
+//! os links na mesma `navegador`, presa à janela principal, com o controle no mesmo papel de mouse.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -10,8 +11,8 @@ use launcher_core::sys::game_window;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    webview::PageLoadEvent, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
 };
 
 use crate::error::CommandError;
@@ -19,6 +20,7 @@ use crate::state::AppState;
 
 pub const OVERLAY: &str = "overlay";
 pub const BROWSER: &str = "navegador";
+const MAIN: &str = "main";
 /// Largura da foto do jogo que vira o fundo borrado (borrada, não precisa de mais).
 const SHOT_WIDTH: u32 = 960;
 
@@ -43,6 +45,8 @@ struct Inner {
     shortcut: bool,
     /// Conta as aberturas: o mouse do controle de uma abertura antiga para sozinho.
     session: u64,
+    /// O navegador está aberto pela tela cheia (link de Dados), não pelo overlay.
+    tv: bool,
 }
 
 #[derive(Default)]
@@ -125,38 +129,88 @@ fn open(app: &AppHandle) {
     pad_mouse(app.clone(), session);
 }
 
-/// Enquanto o overlay desta abertura está aberto: analógicos viram mouse e roda (`pad_mouse`).
+/// Enquanto o overlay desta abertura (ou o navegador da tela cheia) está aberto: analógicos viram
+/// mouse e roda (`pad_mouse`).
 fn pad_mouse(app: AppHandle, session: u64) {
     use launcher_core::sys::pad_mouse::{self, Out, PadMouse};
     std::thread::spawn(move || {
         let mut m = PadMouse::default();
         let mut last = Instant::now();
-        while inner(&app).session == session && inner(&app).open.is_some() {
+        loop {
+            let tv = {
+                let i = inner(&app);
+                if i.session != session || (i.open.is_none() && !i.tv) {
+                    break;
+                }
+                i.open.is_none()
+            };
             std::thread::sleep(Duration::from_millis(16));
             let dt = last.elapsed().as_secs_f32();
             last = Instant::now();
             let browser = app.get_webview_window(BROWSER).is_some_and(|w| w.is_focused().unwrap_or(false));
+            // Na tela cheia o controle é mouse só com a página em foco: na barra da TV o direcional e o A
+            // são dela (senão o A valeria duas vezes), e noutro programa (Alt-Tab) não mexe no mouse dele.
+            let ours = !tv || browser;
             for o in m.step(pad_mouse::current(), dt, browser) {
-                match o {
-                    Out::Stick(on) => {
+                // Só o soltar passa: o botão do mouse não fica preso.
+                if !ours && o != Out::Click(false) {
+                    continue;
+                }
+                match route(o, tv) {
+                    Some(Route::Stick(on)) => {
                         let _ = app.emit_to(OVERLAY, "overlay-stick", on);
                     }
-                    Out::Prev | Out::Next => {
+                    Some(Route::Tab(dir)) => {
                         if let Some(w) = app.get_webview_window(OVERLAY) {
                             let _ = w.set_focus();
                         }
-                        let _ = app.emit_to(OVERLAY, "overlay-pad", if o == Out::Prev { "prev" } else { "next" });
+                        let _ = app.emit_to(OVERLAY, "overlay-pad", dir);
                     }
-                    Out::Back => {
+                    Some(Route::Page(js)) => {
                         if let Some(w) = app.get_webview_window(BROWSER) {
-                            let _ = w.eval("history.back()");
+                            let _ = w.eval(js);
                         }
                     }
-                    o => pad_mouse::send(o),
+                    Some(Route::CloseTv) => {
+                        if let Err(e) = close_browser(&app) {
+                            tracing::warn!("navegador da tela cheia não fechou: {e}");
+                        }
+                    }
+                    Some(Route::Mouse(o)) => pad_mouse::send(o),
+                    None => {}
                 }
             }
         }
     });
+}
+
+/// O que cada saída do controle faz com o navegador em foco.
+#[derive(Debug, PartialEq)]
+enum Route {
+    Mouse(launcher_core::sys::pad_mouse::Out),
+    /// Quem aponta no overlay (cursor ou foco).
+    Stick(bool),
+    /// Troca de aba do overlay (`prev`/`next`).
+    Tab(&'static str),
+    /// Script na página: voltar ou avançar no histórico.
+    Page(&'static str),
+    CloseTv,
+}
+
+/// No overlay LB/RB trocam de aba e B volta a página. Na tela cheia (`tv`) não há abas: LB/RB voltam e
+/// avançam a página e B fecha o navegador, como em toda tela da TV.
+fn route(o: launcher_core::sys::pad_mouse::Out, tv: bool) -> Option<Route> {
+    use launcher_core::sys::pad_mouse::Out;
+    Some(match (o, tv) {
+        (Out::Stick(_), true) => return None,
+        (Out::Stick(on), false) => Route::Stick(on),
+        (Out::Prev, false) => Route::Tab("prev"),
+        (Out::Next, false) => Route::Tab("next"),
+        (Out::Prev, true) | (Out::Back, false) => Route::Page("history.back()"),
+        (Out::Next, true) => Route::Page("history.forward()"),
+        (Out::Back, true) => Route::CloseTv,
+        (o, _) => Route::Mouse(o),
+    })
 }
 
 /// Alt-Tab (ou qualquer janela de outro programa na frente): o overlay sai sem animar e sem
@@ -222,9 +276,19 @@ pub async fn overlay_close(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
-/// Abre (ou leva) o navegador para `url`, no retângulo do painel (pixels da tela).
+/// Abre (ou leva) o navegador para `url`, no retângulo do painel (pixels da tela). `tv`: aberto pela
+/// tela cheia, que não tem overlay em volta.
 #[tauri::command]
-pub async fn overlay_browser(app: AppHandle, url: String, x: i32, y: i32, w: u32, h: u32) -> CmdResult<()> {
+pub async fn overlay_browser(
+    app: AppHandle,
+    url: String,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    tv: Option<bool>,
+) -> CmdResult<()> {
+    let tv = tv.unwrap_or(false);
     let url = browser_url(&url).ok_or_else(|| err("endereço inválido"))?;
     let win = match app.get_webview_window(BROWSER) {
         Some(win) => {
@@ -234,15 +298,24 @@ pub async fn overlay_browser(app: AppHandle, url: String, x: i32, y: i32, w: u32
         // Sem capacidades (o rótulo não está em `capabilities/default.json`): a página não chama o launcher.
         // Página como no computador: o controle entra pelo `pad_mouse` (cursor, rolagem, LB/RB, B).
         None => {
-            let w = WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
+            let b = WebviewWindowBuilder::new(&app, BROWSER, WebviewUrl::External(url))
                 .title("Navegador")
                 .decorations(false)
-                .always_on_top(true)
                 .skip_taskbar(true)
                 .resizable(false)
                 .visible(false)
-                .build()
-                .map_err(err)?;
+                // A tela cheia mostra o endereço da página aberta.
+                .on_page_load(|w, p| {
+                    if p.event() == PageLoadEvent::Finished && inner(w.app_handle()).tv {
+                        let _ = w.emit_to(MAIN, "tv-browser-url", p.url().as_str());
+                    }
+                });
+            let b = match app.get_webview_window(MAIN).filter(|_| tv) {
+                // Presa à tela cheia: fica sobre ela e vai junto para trás no Alt-Tab.
+                Some(main) => b.parent(&main).map_err(err)?,
+                None => b.always_on_top(true),
+            };
+            let w = b.build().map_err(err)?;
             close_on_focus_loss(&app, &w);
             w
         }
@@ -251,26 +324,60 @@ pub async fn overlay_browser(app: AppHandle, url: String, x: i32, y: i32, w: u32
     win.set_size(PhysicalSize::new(w.clamp(1, 16_384), h.clamp(1, 16_384))).map_err(err)?;
     win.show().map_err(err)?;
     win.set_focus().map_err(err)?;
+    if tv {
+        let start = {
+            let mut i = inner(&app);
+            (!i.tv).then(|| {
+                i.tv = true;
+                i.session += 1;
+                i.session
+            })
+        };
+        if let Some(session) = start {
+            pad_mouse(app.clone(), session);
+        }
+    }
     Ok(())
 }
 
-/// Voltar, avançar e recarregar da página aberta.
+/// Voltar, avançar e recarregar da página aberta; `focus` só devolve o foco a ela (tela cheia).
 #[tauri::command]
 pub async fn overlay_browser_go(app: AppHandle, action: String) -> CmdResult<()> {
     let Some(win) = app.get_webview_window(BROWSER) else { return Ok(()) };
     let js = match action.as_str() {
-        "back" => "history.back()",
-        "forward" => "history.forward()",
-        "reload" => "location.reload()",
+        "back" => Some("history.back()"),
+        "forward" => Some("history.forward()"),
+        "reload" => Some("location.reload()"),
+        "focus" => None,
         _ => return Err(err("ação desconhecida")),
     };
-    win.eval(js).map_err(err)
+    if let Some(js) = js {
+        win.eval(js).map_err(err)?;
+    }
+    // Na tela cheia, depois da barra (cursor ou direcional), o foco volta à página e o controle a ela.
+    if inner(&app).tv {
+        win.set_focus().map_err(err)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn overlay_browser_close(app: AppHandle) -> CmdResult<()> {
+    close_browser(&app).map_err(err)
+}
+
+/// Fecha a página. Se era da tela cheia, o foco volta a ela e ela fica sabendo (o B do controle chega
+/// aqui, não na tela).
+fn close_browser(app: &AppHandle) -> tauri::Result<()> {
+    let tv = std::mem::take(&mut inner(app).tv);
     if let Some(w) = app.get_webview_window(BROWSER) {
-        w.close().map_err(err)?;
+        w.close()?;
+    }
+    if tv {
+        if let Some(main) = app.get_webview_window(MAIN) {
+            let _ = main.set_focus();
+        }
+        let _ = app.emit_to(MAIN, "tv-browser-closed", ());
     }
     Ok(())
 }
@@ -372,7 +479,22 @@ pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg(test)]
 mod tests {
-    use super::browser_url;
+    use super::{browser_url, route, Route};
+    use launcher_core::sys::pad_mouse::Out;
+
+    #[test]
+    fn tv_shoulders_walk_history_and_b_closes() {
+        assert_eq!(route(Out::Prev, true), Some(Route::Page("history.back()")));
+        assert_eq!(route(Out::Next, true), Some(Route::Page("history.forward()")));
+        assert_eq!(route(Out::Back, true), Some(Route::CloseTv));
+        assert_eq!(route(Out::Stick(true), true), None);
+        assert_eq!(route(Out::Click(true), true), Some(Route::Mouse(Out::Click(true))));
+        // O overlay segue como antes: ombros trocam de aba e B volta a página.
+        assert_eq!(route(Out::Prev, false), Some(Route::Tab("prev")));
+        assert_eq!(route(Out::Back, false), Some(Route::Page("history.back()")));
+        assert_eq!(route(Out::Stick(false), false), Some(Route::Stick(false)));
+        assert_eq!(route(Out::Wheel(120), false), Some(Route::Mouse(Out::Wheel(120))));
+    }
 
     #[test]
     fn browser_only_http_and_https() {

@@ -770,6 +770,59 @@
   font: 400 18px var(--font-mono);
   color: var(--text-dim);
 }
+/* Navegador da TV: barra em cima, a página (janela própria) no quadro do meio, dicas embaixo.
+   Acima da barra de dicas da página do jogo (z 65). */
+.tv-brow {
+  z-index: 70;
+  background: var(--bg);
+}
+.tv-brow-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 120px;
+  padding: 0 96px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  animation: tv-fade var(--duration-fast) var(--ease-smooth-out);
+}
+.tv-brow-b {
+  flex: none;
+  width: 64px;
+  padding: 0;
+}
+.tv-brow-b svg {
+  width: 26px;
+  height: 26px;
+}
+.tv-brow-addr {
+  flex: 1;
+  min-width: 0;
+  margin: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tv-brow-addr b {
+  font: 500 26px var(--font-sans);
+  color: var(--text);
+}
+.tv-brow-addr span {
+  font: 400 18px var(--font-mono);
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-brow-page {
+  position: absolute;
+  inset: 120px 0 84px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: var(--text-dim);
+}
 .tv-data {
   display: grid;
   grid-template-columns: 1fr 1fr;

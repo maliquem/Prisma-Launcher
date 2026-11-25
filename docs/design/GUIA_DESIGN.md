@@ -472,6 +472,13 @@ mock aprovado, vale o mock (divergências na seção 4).
 - TV: bloco Dados depois de Sobre. Placas de 104 px, ícone 48 px; foco com escala 1,1, anel laranja e a cor do site;
   o nome e o domínio do link em foco aparecem embaixo da fileira. A abre o site; o resto de Dados é só leitura (as
   pastas aparecem, mas não abrem o Explorer).
+- TV, navegador (2026-11-25): A na placa abre o site no navegador do Prisma (a mesma janela `navegador` do
+  overlay, sem capacidades, só http/https), presa à janela principal e posta no quadro entre uma barra de 120 px em
+  cima e a barra de dicas. Barra: botões `tv-pill` redondos de 64 px (voltar, avançar, recarregar), o domínio em
+  26 px com o endereço em mono 18 px, e fechar à direita; entra com `tv-fade` em `--duration-fast`. Com a página em
+  foco o controle é mouse (`pad_mouse`): analógico esquerdo cursor, direito rola, A clica, LB/RB histórico, B fecha
+  e o foco volta à placa. Na barra (clicada com o cursor) valem o direcional e o A da TV, e baixo devolve o foco à
+  página. Código: `src/tv/overlays/Browser.tsx`.
 
 ## 3. Checklist antes de entregar uma tela
 
