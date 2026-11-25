@@ -461,6 +461,18 @@ mock aprovado, vale o mock (divergências na seção 4).
   trocar arte, metadados além de "baixar os que faltam", Ir para sessões/capturas e a seleção de vários jogos.
   Select deixou de abrir as Conquistas na página do jogo (o bloco Conquistas leva a elas).
 
+### 2.13 Links com ícones em Dados (2026-11-25)
+- Mock aprovado: `docs/superpowers/specs/assets/2026-11-25-links-dados-final.html` (estilo "na placa"; a folha
+  `2026-11-25-links-icones-vetor.html` tem todos os ícones). Formas dos logotipos do Simple Icons (CC0), uma cor só
+  (`--text-2`); site sem ícone ganha a inicial na placa.
+- Janela: Links é a primeira linha de Dados, só ícones: placa 34 px, raio 9 px, fundo `--surface-2`, ícone 18 px.
+  Mouse ou foco: escala 1,12, ícone na cor do site, placa com 18% dela; o nome aparece numa etiqueta acima. Entrada
+  `--duration-fast`, saída `--duration-medium`, `--ease-smooth-out`. Nome: o dado na edição; sem ele, o do site
+  pelo domínio.
+- TV: bloco Dados depois de Sobre. Placas de 104 px, ícone 48 px; foco com escala 1,1, anel laranja e a cor do site;
+  o nome e o domínio do link em foco aparecem embaixo da fileira. A abre o site; o resto de Dados é só leitura (as
+  pastas aparecem, mas não abrem o Explorer).
+
 ## 3. Checklist antes de entregar uma tela
 
 - [ ] Nenhum hex/rgb, duração, curva, raio fora dos tokens no CSS novo (`npm test` passa o `transitions.test.ts`).
