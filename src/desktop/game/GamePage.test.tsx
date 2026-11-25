@@ -859,11 +859,27 @@ describe("GamePage: campos da edição", () => {
     expect(api.openGameFolder).toHaveBeenCalledWith(1, "install");
   });
 
-  it("links viram chips", async () => {
-    editData = editOf({}, { links: [{ name: "Wiki", url: "https://wiki.example" }] });
+  it("links viram placas de ícone, na primeira linha de Dados", async () => {
+    editData = editOf(
+      {},
+      {
+        links: [
+          { name: "", url: "https://store.steampowered.com/app/1" },
+          { name: "Wiki", url: "https://wiki.example" },
+        ],
+      },
+    );
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Wiki" }));
+    // Sem nome na edição, o nome vem do site; com nome, vale o dado.
+    fireEvent.click(await screen.findByRole("button", { name: "Steam" }));
+    expect(api.openExternal).toHaveBeenCalledWith("https://store.steampowered.com/app/1");
+    fireEvent.click(screen.getByRole("button", { name: "Wiki" }));
     expect(api.openExternal).toHaveBeenCalledWith("https://wiki.example");
+    expect(screen.getByRole("button", { name: "Steam" }).querySelector("svg path")).not.toBeNull();
+    // Site sem ícone: a inicial do domínio na placa.
+    expect(screen.getByRole("button", { name: "Wiki" })).toHaveTextContent("W");
+    const first = document.querySelector(".data-list .data-row");
+    expect(first).toHaveTextContent("Links");
   });
 
   it("manual mostra o botão", async () => {

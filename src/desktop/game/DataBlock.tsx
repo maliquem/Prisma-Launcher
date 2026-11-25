@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { openExternal, openGameFolder, openPcgwPath } from "../../data/api";
 import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
 import { storeNames } from "../grid/storeChoice";
-import type { GameDetail, GameEdit, MetadataState, PcgwPath, TermField } from "../../data/types";
+import { SiteIcon } from "../../ui/siteIcons";
+import { linkName, siteOf } from "../../ui/siteOf";
+import type { GameDetail, GameEdit, Link, MetadataState, PcgwPath, TermField } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
 import { eff } from "../edit/game/useEditDraft";
 import { useErrorToast } from "../../ui/Toast";
@@ -23,10 +25,11 @@ const PCGW_TRI = ["windowed", "borderless", "ultrawide", "hdr", "fps", "controll
 
 export const termList = (edit: GameEdit | undefined, f: TermField) => eff(edit?.general.terms[f]) ?? [];
 
-/** Caminho que abre no Explorer ao clicar; quem decide a pasta é o núcleo, que só abre a que existe. */
-function OpenLink({ path, onOpen, children }: { path: string; onOpen: () => Promise<void>; children: ReactNode }) {
+/** Caminho que abre no Explorer ao clicar; quem decide a pasta é o núcleo, que só abre a que existe. `readOnly` (TV) só mostra. */
+function OpenLink({ path, onOpen, readOnly, children }: { path: string; onOpen: () => Promise<void>; readOnly?: boolean; children: ReactNode }) {
   const t = useT();
   const fail = useErrorToast();
+  if (readOnly) return <span className="data-folder">{children}</span>;
   return (
     <button type="button" className="data-folder data-open" title={t("data.openFolder", { path })} onClick={() => void onOpen().catch(fail)}>
       {children}
@@ -35,13 +38,13 @@ function OpenLink({ path, onOpen, children }: { path: string; onOpen: () => Prom
 }
 
 /** Caminhos do wiki; `<path-to-game>` vira a pasta do jogo quando o Prisma a conhece. */
-function Paths({ gameId, kind, list, dir }: { gameId: number; kind: "config" | "saves"; list: PcgwPath[]; dir: string | null }) {
+function Paths({ gameId, kind, list, dir, readOnly }: { gameId: number; kind: "config" | "saves"; list: PcgwPath[]; dir: string | null; readOnly?: boolean }) {
   return (
     <span className="data-paths">
       {list.map((p, i) => {
         const path = dir ? p.path.replace("<path-to-game>", dir) : p.path;
         return (
-          <OpenLink key={`${i}-${p.path}`} path={path} onOpen={() => openPcgwPath(gameId, kind, i)}>
+          <OpenLink key={`${i}-${p.path}`} path={path} readOnly={readOnly} onOpen={() => openPcgwPath(gameId, kind, i)}>
             {p.system !== "Windows" && <small className="mono">{p.system}</small>}
             {path}
           </OpenLink>
@@ -51,20 +54,25 @@ function Paths({ gameId, kind, list, dir }: { gameId: number; kind: "config" | "
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
-    <div className="data-row">
+    <div className={className ? `data-row ${className}` : "data-row"}>
       <dt className="mono">{label}</dt>
       <dd>{children}</dd>
     </div>
   );
 }
 
-/**
- * `03 DADOS`. O núcleo não informa o provedor por campo, só o estado de confirmação;
- * por isso "metadados" mostra só esse estado.
- */
-export default function DataBlock({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
+export interface DataRow {
+  key: string;
+  label: string;
+  value: ReactNode;
+  /** Caminhos longos: na TV ocupam a linha toda. */
+  wide?: boolean;
+}
+
+/** Linhas de DADOS (sem os links). O núcleo não informa o provedor por campo, só o estado de confirmação: "metadados" mostra só esse estado. */
+export function useDataRows(game: GameDetail, edit?: GameEdit, readOnly = false): DataRow[] {
   const t = useT();
   const pcgw = usePcgw(game.id).data?.data;
   const tone =
@@ -73,8 +81,8 @@ export default function DataBlock({ game, edit }: { game: GameDetail; edit?: Gam
       : game.metadataState === "needs_confirm"
         ? "tertiary"
         : "dim";
-  const rows: { key: string; label: string; value: ReactNode }[] = [];
-  const add = (key: string, label: string, value: ReactNode) => rows.push({ key, label, value });
+  const rows: DataRow[] = [];
+  const add = (key: string, label: string, value: ReactNode, wide?: boolean) => rows.push({ key, label, value, wide });
   const g = edit?.general;
   const terms = (f: TermField) => termList(edit, f).join(", ");
   const dev = edit ? terms("developers") : game.text.developer;
@@ -127,26 +135,14 @@ export default function DataBlock({ game, edit }: { game: GameDetail; edit?: Gam
       </span>,
     );
   }
-  if (edit && edit.links.length > 0) {
-    add(
-      "links",
-      t("data.links"),
-      <span className="data-tags">
-        {edit.links.map((l, i) => (
-          <button key={`${i}-${l.url}`} type="button" className="data-tag data-link mono" title={l.url} onClick={() => void openExternal(l.url)}>
-            {l.name}
-          </button>
-        ))}
-      </span>,
-    );
-  }
   if (game.installDir) {
     add(
       "dir",
       t("data.folder"),
-      <OpenLink path={game.installDir} onOpen={() => openGameFolder(game.id, "install")}>
+      <OpenLink path={game.installDir} readOnly={readOnly} onOpen={() => openGameFolder(game.id, "install")}>
         {game.installDir}
       </OpenLink>,
+      true,
     );
   }
   if (pcgw) {
@@ -156,13 +152,50 @@ export default function DataBlock({ game, edit }: { game: GameDetail; edit?: Gam
     for (const k of PCGW_TRI) {
       if (pcgw[k] !== "unknown") add(`pcgw-${k}`, t(`pcgw.chip.${k}`), <span className="mono">{t(`pcgw.tri.${pcgw[k]}`)}</span>);
     }
-    if (pcgw.config.length > 0) add("pcgw-config", t("pcgw.config"), <Paths gameId={game.id} kind="config" list={pcgw.config} dir={game.installDir || null} />);
-    if (pcgw.saves.length > 0) add("pcgw-saves", t("pcgw.saves"), <Paths gameId={game.id} kind="saves" list={pcgw.saves} dir={game.installDir || null} />);
+    if (pcgw.config.length > 0) add("pcgw-config", t("pcgw.config"), <Paths gameId={game.id} kind="config" list={pcgw.config} dir={game.installDir || null} readOnly={readOnly} />, true);
+    if (pcgw.saves.length > 0) add("pcgw-saves", t("pcgw.saves"), <Paths gameId={game.id} kind="saves" list={pcgw.saves} dir={game.installDir || null} readOnly={readOnly} />, true);
   }
+  return rows;
+}
+
+/** Os links como placas só de ícone (o nome aparece numa etiqueta ao passar o mouse ou focar). */
+function SiteLinks({ links }: { links: Link[] }) {
+  return (
+    <span className="site-links">
+      {links.map((l, i) => {
+        const site = siteOf(l.url);
+        const name = linkName(l);
+        return (
+          <button
+            key={`${i}-${l.url}`}
+            type="button"
+            className="site-ic"
+            style={{ "--brand": site.color } as CSSProperties}
+            data-tip={name}
+            aria-label={name}
+            onClick={() => void openExternal(l.url)}
+          >
+            <SiteIcon site={site} />
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** `04 DADOS`: links em placas primeiro, depois as linhas. */
+export default function DataBlock({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
+  const t = useT();
+  const rows = useDataRows(game, edit);
   return (
     <section>
       <SectionTitle n="04">{t("section.data")}</SectionTitle>
       <dl className="data-list">
+        {edit && edit.links.length > 0 && (
+          <Row label={t("data.links")} className="links-row">
+            <SiteLinks links={edit.links} />
+          </Row>
+        )}
         {rows.map((r) => (
           <Row key={r.key} label={r.label}>
             {r.value}
