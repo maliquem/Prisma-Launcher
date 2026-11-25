@@ -4,7 +4,7 @@ import { errorText } from "../../data/errors";
 import { campaignPercent, formatPlaytime } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
 import { storeNames } from "../../desktop/grid/storeChoice";
-import { useAchievements, useCaptures, useGame, useHltbGame, useSetFavorite } from "../../data/queries";
+import { useAchievements, useCaptures, useGame, useGameEdit, useHltbGame, useSetFavorite } from "../../data/queries";
 import type { MetadataState } from "../../data/types";
 import { useLaunch } from "../../desktop/grid/useLaunch";
 import { useFocus, useFocusAction } from "../focus/Focus";
@@ -12,6 +12,7 @@ import type { Action } from "../input/pad";
 import { Glyph, type HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
+import { GameData } from "./GameData";
 import { GameOptions } from "./GameOptions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
@@ -100,6 +101,7 @@ export function GamePage({
   const g = useGame(id).data;
   const ach = useAchievements(id).data;
   const story = useHltbGame(id).data;
+  const edit = useGameEdit(id).data;
   const caps = useCaptures(id).data ?? [];
   const root = useRef<HTMLDivElement>(null);
   const col = useRef<HTMLDivElement>(null);
@@ -229,6 +231,12 @@ export function GamePage({
             </div>
           </Block>
         )}
+        <Block
+          title={t("tv.game.data")}
+          note={edit && edit.links.length > 0 ? t(edit.links.length === 1 ? "tv.game.linkOne" : "tv.game.linkMany", { n: edit.links.length }) : undefined}
+        >
+          <GameData game={g} edit={edit} />
+        </Block>
         <Block id="tv-opts" title={t("tv.game.options")} note={t("tv.game.optionsNote")}>
           <GameOptions gameId={g.id} />
         </Block>
@@ -317,7 +325,9 @@ export function GamePage({
       </aside>
       <HintBar
         items={[
-          ...(focus.focused?.dataset.inert === undefined ? [["confirm", t("tv.select")] as [HintAction, string]] : []),
+          ...(focus.focused?.dataset.inert === undefined
+            ? [["confirm", focus.focused?.classList.contains("tv-site") ? t("tv.game.openSite") : t("tv.select")] as [HintAction, string]]
+            : []),
           ["details", t("tv.game.options")],
           ["filters", t("page.edit")],
           ["view", t("tv.gameMenu")],

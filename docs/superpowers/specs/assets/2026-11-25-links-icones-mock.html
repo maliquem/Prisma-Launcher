@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Links com ícones</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#0c131b;--surface:#121b25;--surface-2:#16202b;--line:#1c2733;--line-field:#5a626b;
+  --text:#e6eaf0;--text-2:#aeb8c5;--text-dim:#7a8799;
+  --primary:#ff5a1f;--on-primary:#000;--secondary:#2fb8a6;--tertiary:#e8b44a;
+  --radius-pill:999px;--radius-sm:4px;
+  --duration-fast:250ms;--duration-medium:350ms;--ease-smooth-out:cubic-bezier(.22,1,.36,1);
+  --font-sans:"Geist",system-ui,sans-serif;--font-mono:"JetBrains Mono",monospace;--font-display:"Sora",var(--font-sans);
+}
+@media (prefers-reduced-motion:reduce){:root{--duration-fast:0ms;--duration-medium:0ms}}
+*{box-sizing:border-box}
+body{margin:0;background:#070b10;color:var(--text);font:14px/1.5 var(--font-sans);padding:24px 16px 64px}
+.intro,.opt{max-width:1280px;margin:0 auto}
+.intro h1{font:300 32px/1.1 var(--font-display);letter-spacing:-.025em;margin:0 0 8px}
+.intro p{color:var(--text-2);margin:0 0 6px;max-width:900px}
+.intro .why{border-left:2px solid var(--primary);padding-left:12px;margin-top:14px}
+.opt{margin-top:44px}
+.opt h2{font:600 16px/1.3 var(--font-sans);margin:0 0 4px}
+.opt h2 b{font:500 12px var(--font-mono);color:var(--primary);margin-right:8px}
+.opt .pros{color:var(--text-2);margin:0 0 14px;max-width:900px}
+.opt .pros em{color:var(--text-dim);font-style:normal}
+
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+svg.i .f{fill:currentColor;stroke:none}
+svg.i text{fill:currentColor;stroke:none;font:600 11px var(--font-mono)}
+
+/* coluna Dados da página do jogo, como no app (dt de 84px) */
+.page{width:1280px;background:var(--bg);outline:1px solid var(--line);padding:24px 40px 32px;display:grid;grid-template-columns:1.4fr 1fr;gap:40px}
+.sec{font:500 11px var(--font-mono);letter-spacing:.12em;color:var(--text-dim);text-transform:uppercase;margin-bottom:10px}
+.sec b{color:var(--primary);font-weight:500;margin-right:8px}
+.lines{display:grid;gap:8px}.lines i{height:12px;border-radius:2px;background:var(--surface-2)}
+dl{margin:0}
+.row{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.row dt{font:400 12px/18px var(--font-mono);color:var(--text-dim)}
+.row dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.mono{font-family:var(--font-mono)}
+.row.first{padding:10px 0 12px}
+
+/* link: ícone nosso, cor do site no hover, cresce um pouco */
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.lk{--brand:var(--text);display:inline-flex;align-items:center;gap:7px;border:0;cursor:pointer;color:var(--text-2);background:var(--surface-2);
+  font:500 12px var(--font-sans);border-radius:var(--radius-pill);padding:4px 11px 4px 8px;
+  transition:transform var(--duration-medium) var(--ease-smooth-out),color var(--duration-medium) var(--ease-smooth-out),background var(--duration-medium) var(--ease-smooth-out)}
+.lk:hover,.lk.demo{transform:scale(1.06);color:var(--text);background:color-mix(in srgb,var(--brand) 14%,var(--surface-2));transition-duration:var(--duration-fast)}
+.lk:hover svg,.lk.demo svg{color:var(--brand)}
+.lk:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+/* opção B: só o ícone, nome na dica */
+.links.only .lk{width:34px;height:34px;padding:0;justify-content:center;gap:0}
+.links.only .lk svg{width:20px;height:20px}
+.links.only .lk:hover,.links.only .lk.demo{transform:scale(1.15)}
+.tip{position:relative}
+.tip::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:3px 8px;font:500 11px var(--font-sans);color:var(--text);
+  opacity:0;pointer-events:none;transition:opacity var(--duration-fast) var(--ease-smooth-out)}
+.tip:hover::after,.tip.demo::after{opacity:1}
+
+/* biblioteca de ícones */
+.lib{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;max-width:1280px}
+.cell{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);padding:14px 8px 10px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.cell svg.i{width:30px;height:30px;stroke-width:1.5}
+.cell span{font:400 11px var(--font-mono);color:var(--text-dim);text-align:center}
+.cell.brand svg{color:var(--brand)}
+
+/* TV, desenhada em 1920 e reduzida para caber */
+.tvwrap{width:1280px;height:600px;overflow:hidden;outline:1px solid var(--line)}
+.tv{width:1920px;height:900px;transform:scale(.6667);transform-origin:0 0;background:linear-gradient(180deg,#101a25,var(--bg) 40%);padding:60px 96px;position:relative}
+.tv h2{font:300 34px var(--font-display);margin:0 0 20px;display:flex;align-items:baseline;gap:16px;letter-spacing:-.01em}
+.tv h2 small{font:400 20px var(--font-sans);color:var(--text-dim)}
+.tvcol{width:1180px}
+.tvlinks{display:flex;gap:18px;padding:14px 0 26px}
+.tl{--brand:var(--text);width:176px;height:132px;padding:0 14px;line-height:1.2;border-radius:12px;background:color-mix(in srgb,var(--surface) 90%,transparent);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--text-2);font:500 19px var(--font-sans);text-align:center;
+  transition:transform var(--duration-medium) var(--ease-smooth-out)}
+.tl svg.i{width:46px;height:46px;stroke-width:1.4}
+.tl.focus{transform:scale(1.08);outline:3px solid var(--primary);outline-offset:4px;color:var(--text);background:color-mix(in srgb,var(--brand) 16%,var(--surface));transition-duration:var(--duration-fast)}
+.tl.focus svg{color:var(--brand)}
+.tvpanel{background:color-mix(in srgb,var(--surface) 90%,transparent);border:1px solid var(--line);border-radius:10px;padding:26px 34px;display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
+.kv{display:flex;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--line);font-size:20px;color:var(--text-dim)}
+.kv b{color:var(--text);font-weight:500;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv.path{grid-column:1/-1}.kv.path b{font:400 18px var(--font-mono)}
+.hint{position:absolute;left:96px;bottom:40px;display:flex;gap:34px;font-size:19px;color:var(--text-2)}
+.hint i{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2px solid var(--text-2);font:600 15px var(--font-sans);font-style:normal;margin-right:10px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- versões nossas, no traço de 1,6 dos outros ícones do app; nada copiado dos logotipos -->
+  <symbol id="steam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="15.5" cy="9.5" r="2.6"/><circle cx="9" cy="15.4" r="1.8"/><path d="M13.4 11.2l-3 2.9M7.4 14.7 3.4 13"/></symbol>
+  <symbol id="playstation" viewBox="0 0 24 24"><path d="M9.5 19V5l4.6 1.5c2.6.9 2.5 5-.1 4.3l-1.6-.5"/><path d="M9.5 14.2 4 16.1c-.8.4-.4 1.1.8 1.1l4.7-1.4M13.5 17.6l6-2c.9-.4.4-1.2-1-1.1l-5 1.6"/></symbol>
+  <symbol id="xbox" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6.3 5.8c3.4 1.8 7.6 7.4 10.6 13.4M17.7 5.8c-3.4 1.8-7.6 7.4-10.6 13.4"/></symbol>
+  <symbol id="nintendo" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="19" height="11" rx="5.5"/><path d="M9.2 14.6V9.4l5.6 5.2V9.4"/></symbol>
+  <symbol id="twitch" viewBox="0 0 24 24"><path d="M5 3.5h15v10l-4 4h-4l-3 3v-3H5z"/><path d="M11 7.5v4M15.5 7.5v4"/></symbol>
+  <symbol id="fandom" viewBox="0 0 24 24"><path d="M12 2.8c3.2 3 6.5 5.8 6.5 10.2a6.5 6.5 0 0 1-13 0c0-4.4 3.3-7.2 6.5-10.2z"/><path d="M10.2 17.5v-6.3h4M10.2 14.1h3"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M4.5 4.5h4.2l10.8 15h-4.2z"/><path d="M19 4.5l-6.1 6.9M5 19.5l6.1-6.9"/></symbol>
+  <symbol id="wikipedia" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6.3 9l2.8 7.2L12 10l2.9 6.2L17.7 9"/></symbol>
+  <symbol id="youtube" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path class="f" d="M10 9.2v5.6l4.8-2.8z"/></symbol>
+  <symbol id="gog" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M11 9.3H8.6c-.7 0-1.2.5-1.2 1.2v3c0 .7.5 1.2 1.2 1.2H11v-2.6H9.5"/><circle cx="15" cy="12" r="2.2"/></symbol>
+  <symbol id="epic" viewBox="0 0 24 24"><path d="M5 3.5h14v13l-7 4-7-4z"/><path d="M14.5 7.5h-5v8h5M9.5 11.5h4"/></symbol>
+  <symbol id="reddit" viewBox="0 0 24 24"><ellipse cx="12" cy="14.3" rx="7.5" ry="5"/><path d="M12 9.3l1.2-4.6 3.8 1"/><circle cx="18" cy="5.6" r="1.3"/><circle class="f" cx="9.3" cy="13.7" r="1"/><circle class="f" cx="14.7" cy="13.7" r="1"/><path d="M9.5 16.5c1.6 1 3.4 1 5 0"/></symbol>
+  <symbol id="discord" viewBox="0 0 24 24"><path d="M8 6.2c2.6-1 5.4-1 8 0 1.9 2.6 2.9 5.6 2.7 9.2-1.5 1.2-3 1.9-4.6 2.3l-1-1.8h-2.2l-1 1.8c-1.6-.4-3.1-1.1-4.6-2.3C5.1 11.8 6.1 8.8 8 6.2z"/><circle class="f" cx="9.5" cy="12.3" r="1.2"/><circle class="f" cx="14.5" cy="12.3" r="1.2"/></symbol>
+  <symbol id="itch" viewBox="0 0 24 24"><path d="M4 9.5 5.5 5h13L20 9.5c0 1.3-1 2.2-2 2.2s-2-.9-2-2.2c0 1.3-1 2.2-2 2.2s-2-.9-2-2.2c0 1.3-1 2.2-2 2.2s-2-.9-2-2.2c0 1.3-1 2.2-2 2.2s-2-.9-2-2.2z"/><path d="M5 11.5V19h14v-7.5M10 19v-3.5h4V19"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></symbol>
+  <symbol id="mono-k" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><text x="12" y="16" text-anchor="middle">K</text></symbol>
+</svg>
+
+<div class="intro">
+  <h1>Links com ícones em Dados</h1>
+  <p>Os links passam a ser a primeira linha de <b>Dados</b>. Cada site conhecido ganha um ícone nosso, no mesmo traço dos outros ícones do Prisma. Passe o mouse num link: ele cresce um pouco e o ícone pega a cor do site.</p>
+  <p>O nome deixa de ser o endereço: <span class="mono">STORE.STEAMPOWERED.COM</span> vira <b>Steam</b>. Se você deu um nome ao link na edição, vale o seu nome.</p>
+  <p class="why">Site sem ícone desenhado (como <span class="mono">konami.com</span>, o site oficial da empresa) recebe a inicial num quadrado, para cada um ter cara própria. Se preferir, esse caso pode usar o globo.</p>
+</div>
+
+<section class="opt">
+  <h2><b>A</b>Ícone e nome (recomendada)</h2>
+  <p class="pros">Lê de relance, mesmo quando o ícone não é conhecido. Com nove links, ocupa duas linhas. <em>O primeiro link aparece como se o mouse estivesse em cima.</em></p>
+  <div class="page">
+    <div><div class="sec"><b>01</b>Sobre</div><div class="lines"><i style="width:96%"></i><i style="width:90%"></i><i style="width:94%"></i><i style="width:60%"></i></div></div>
+    <div>
+      <div class="sec"><b>04</b>Dados</div>
+      <dl>
+        <div class="row first"><dt>Links</dt><dd class="links">
+          <button class="lk demo" style="--brand:#4f8cff"><svg class="i"><use href="#playstation"/></svg>PlayStation Store</button>
+          <button class="lk" style="--brand:#66c0f4"><svg class="i"><use href="#steam"/></svg>Steam</button>
+          <button class="lk" style="--brand:#a970ff"><svg class="i"><use href="#twitch"/></svg>Twitch</button>
+          <button class="lk" style="--brand:#4fc94f"><svg class="i"><use href="#xbox"/></svg>Xbox</button>
+          <button class="lk" style="--brand:var(--primary)"><svg class="i"><use href="#mono-k"/></svg>konami.com</button>
+          <button class="lk" style="--brand:#ff4d5a"><svg class="i"><use href="#nintendo"/></svg>Nintendo</button>
+          <button class="lk" style="--brand:#ff4f8b"><svg class="i"><use href="#fandom"/></svg>Castlevania Wiki</button>
+          <button class="lk"><svg class="i"><use href="#x"/></svg>X</button>
+          <button class="lk"><svg class="i"><use href="#wikipedia"/></svg>Wikipedia</button>
+        </dd></div>
+        <div class="row"><dt>Estúdio</dt><dd>Konami</dd></div>
+        <div class="row"><dt>Lançamento</dt><dd>1997-03-20</dd></div>
+        <div class="row"><dt>Plataforma</dt><dd>PlayStation</dd></div>
+        <div class="row"><dt>Série</dt><dd>Castlevania</dd></div>
+        <div class="row"><dt>Origem</dt><dd class="mono">Emulador</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2><b>B</b>Só o ícone</h2>
+  <p class="pros">Cabe numa linha e fica mais limpo; o nome aparece na dica ao passar o mouse. <em>Ponto fraco: quem não reconhece um ícone precisa passar o mouse para saber o site.</em></p>
+  <div class="page">
+    <div><div class="sec"><b>01</b>Sobre</div><div class="lines"><i style="width:96%"></i><i style="width:90%"></i><i style="width:60%"></i></div></div>
+    <div>
+      <div class="sec"><b>04</b>Dados</div>
+      <dl>
+        <div class="row first"><dt>Links</dt><dd class="links only">
+          <button class="lk tip" data-tip="PlayStation Store" style="--brand:#4f8cff"><svg class="i"><use href="#playstation"/></svg></button>
+          <button class="lk tip demo" data-tip="Steam" style="--brand:#66c0f4"><svg class="i"><use href="#steam"/></svg></button>
+          <button class="lk tip" data-tip="Twitch" style="--brand:#a970ff"><svg class="i"><use href="#twitch"/></svg></button>
+          <button class="lk tip" data-tip="Xbox" style="--brand:#4fc94f"><svg class="i"><use href="#xbox"/></svg></button>
+          <button class="lk tip" data-tip="konami.com" style="--brand:var(--primary)"><svg class="i"><use href="#mono-k"/></svg></button>
+          <button class="lk tip" data-tip="Nintendo" style="--brand:#ff4d5a"><svg class="i"><use href="#nintendo"/></svg></button>
+          <button class="lk tip" data-tip="Castlevania Wiki" style="--brand:#ff4f8b"><svg class="i"><use href="#fandom"/></svg></button>
+          <button class="lk tip" data-tip="X"><svg class="i"><use href="#x"/></svg></button>
+          <button class="lk tip" data-tip="Wikipedia"><svg class="i"><use href="#wikipedia"/></svg></button>
+        </dd></div>
+        <div class="row" style="margin-top:14px"><dt>Estúdio</dt><dd>Konami</dd></div>
+        <div class="row"><dt>Lançamento</dt><dd>1997-03-20</dd></div>
+        <div class="row"><dt>Plataforma</dt><dd>PlayStation</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2><b>Ícones</b>Os que já vêm desenhados</h2>
+  <p class="pros">Na fileira de cima, como ficam parados (cor do texto); embaixo, a cor do site que aparece no hover. Dá para acrescentar outros sites depois.</p>
+  <div class="lib">
+    <div class="cell"><svg class="i"><use href="#steam"/></svg><span>Steam</span></div>
+    <div class="cell"><svg class="i"><use href="#playstation"/></svg><span>PlayStation</span></div>
+    <div class="cell"><svg class="i"><use href="#xbox"/></svg><span>Xbox</span></div>
+    <div class="cell"><svg class="i"><use href="#nintendo"/></svg><span>Nintendo</span></div>
+    <div class="cell"><svg class="i"><use href="#gog"/></svg><span>GOG</span></div>
+    <div class="cell"><svg class="i"><use href="#epic"/></svg><span>Epic</span></div>
+    <div class="cell"><svg class="i"><use href="#itch"/></svg><span>itch.io</span></div>
+    <div class="cell"><svg class="i"><use href="#twitch"/></svg><span>Twitch</span></div>
+    <div class="cell brand" style="--brand:#66c0f4"><svg class="i"><use href="#steam"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#4f8cff"><svg class="i"><use href="#playstation"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#4fc94f"><svg class="i"><use href="#xbox"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#ff4d5a"><svg class="i"><use href="#nintendo"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#b46cff"><svg class="i"><use href="#gog"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:var(--text)"><svg class="i"><use href="#epic"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#ff6b6b"><svg class="i"><use href="#itch"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#a970ff"><svg class="i"><use href="#twitch"/></svg><span>hover</span></div>
+    <div class="cell"><svg class="i"><use href="#youtube"/></svg><span>YouTube</span></div>
+    <div class="cell"><svg class="i"><use href="#x"/></svg><span>X / Twitter</span></div>
+    <div class="cell"><svg class="i"><use href="#reddit"/></svg><span>Reddit</span></div>
+    <div class="cell"><svg class="i"><use href="#discord"/></svg><span>Discord</span></div>
+    <div class="cell"><svg class="i"><use href="#wikipedia"/></svg><span>Wikipedia</span></div>
+    <div class="cell"><svg class="i"><use href="#fandom"/></svg><span>Fandom</span></div>
+    <div class="cell"><svg class="i"><use href="#mono-k"/></svg><span>outro site: inicial</span></div>
+    <div class="cell"><svg class="i"><use href="#globe"/></svg><span>outro site: globo</span></div>
+    <div class="cell brand" style="--brand:#ff3b3b"><svg class="i"><use href="#youtube"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:var(--text)"><svg class="i"><use href="#x"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#ff6a3d"><svg class="i"><use href="#reddit"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#7f93ff"><svg class="i"><use href="#discord"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:var(--text)"><svg class="i"><use href="#wikipedia"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:#ff4f8b"><svg class="i"><use href="#fandom"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:var(--primary)"><svg class="i"><use href="#mono-k"/></svg><span>hover</span></div>
+    <div class="cell brand" style="--brand:var(--primary)"><svg class="i"><use href="#globe"/></svg><span>hover</span></div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2><b>TV</b>Bloco Dados na tela cheia</h2>
+  <p class="pros">Um bloco novo, <b>Dados</b>, entra na coluna da página do jogo, depois de <b>Sobre</b>. Os links vêm primeiro, em blocos grandes que o controle percorre com o direcional; o que está em foco cresce, ganha o anel laranja e a cor do site. Embaixo vem o resto de Dados, só para ler. Confirmar num link abre o site no navegador, por cima do Prisma. <em>As pastas de Config e Saves aparecem na TV, mas não abrem o Explorer, que não se usa com o controle.</em></p>
+  <div class="tvwrap"><div class="tv">
+    <div class="tvcol">
+      <h2>Dados <small>9 links</small></h2>
+      <div class="tvlinks">
+        <div class="tl" style="--brand:#4f8cff"><svg class="i"><use href="#playstation"/></svg>PlayStation Store</div>
+        <div class="tl focus" style="--brand:#66c0f4"><svg class="i"><use href="#steam"/></svg>Steam</div>
+        <div class="tl" style="--brand:#a970ff"><svg class="i"><use href="#twitch"/></svg>Twitch</div>
+        <div class="tl" style="--brand:#4fc94f"><svg class="i"><use href="#xbox"/></svg>Xbox</div>
+        <div class="tl"><svg class="i"><use href="#mono-k"/></svg>konami.com</div>
+        <div class="tl"><svg class="i"><use href="#nintendo"/></svg>Nintendo</div>
+        <div class="tl"><svg class="i"><use href="#fandom"/></svg>Castlevania Wiki</div>
+      </div>
+      <div class="tvpanel">
+        <div class="kv">Estúdio<b>Konami</b></div>
+        <div class="kv">Lançamento<b>1997-03-20</b></div>
+        <div class="kv">Plataforma<b>PlayStation</b></div>
+        <div class="kv">Série<b>Castlevania</b></div>
+        <div class="kv">Modo janela<b>Sim</b></div>
+        <div class="kv">Ultrawide<b>Com ajuste</b></div>
+        <div class="kv path">Saves<b>%USERPROFILE%\Documents\KONAMI\Castlevania\save</b></div>
+      </div>
+    </div>
+    <div class="hint"><span><i>A</i>Abrir site</span><span><i>B</i>Voltar</span></div>
+  </div></div>
+</section>
+
+</body>
+</html>

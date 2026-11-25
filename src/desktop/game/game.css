@@ -1181,15 +1181,73 @@
   background: color-mix(in srgb, var(--bg) 70%, transparent);
 }
 
-.data-link {
-  border: 0;
-  border-radius: 999px;
-  padding: 3px 10px;
-  color: var(--text);
-  cursor: pointer;
+/* Links em Dados: só o ícone, numa placa (docs/design/GUIA_DESIGN.md 2.13). Entrada rápida, saída média. */
+.data-row.links-row {
+  align-items: center;
+  padding: 12px 0 10px;
 }
-.data-link:hover {
-  color: var(--primary);
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.site-ic {
+  --site-d: var(--duration-medium);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    var(--tx-color),
+    transform var(--site-d) var(--ease-smooth-out),
+    color var(--site-d) var(--ease-smooth-out),
+    background-color var(--site-d) var(--ease-smooth-out);
+}
+.site-ic svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.site-ic:hover,
+.site-ic:focus-visible {
+  --site-d: var(--duration-fast);
+  transform: scale(1.12);
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 18%, var(--surface-2));
+}
+.site-ic:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.site-ic::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: 500 11px var(--font-sans);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    var(--tx-color),
+    opacity var(--duration-fast) var(--ease-smooth-out);
+}
+.site-ic:hover::after,
+.site-ic:focus-visible::after {
+  opacity: 1;
 }
 .about-chips {
   margin-top: 12px;

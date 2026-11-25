@@ -724,6 +724,88 @@
   color: var(--text-dim);
   margin-bottom: 6px;
 }
+/* Bloco Dados: placas dos links (GUIA_DESIGN 2.13). Foco: escala 1,1, anel laranja e a cor do site. */
+.tv-sites {
+  gap: 22px;
+}
+.tv-site {
+  --site-d: var(--duration-medium);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  color: var(--text-2);
+  transition:
+    var(--tx-color),
+    transform var(--site-d) var(--ease-smooth-out),
+    color var(--site-d) var(--ease-smooth-out),
+    background-color var(--site-d) var(--ease-smooth-out);
+}
+.tv-site svg {
+  width: 48px;
+  height: 48px;
+  fill: currentColor;
+}
+.tv-site.is-f {
+  --site-d: var(--duration-fast);
+  transform: scale(1.1);
+  outline: 3px solid var(--primary);
+  outline-offset: 5px;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 18%, var(--surface));
+}
+.tv-site-name {
+  height: 64px;
+  padding-top: 8px;
+  font: 500 24px var(--font-sans);
+  color: var(--text);
+}
+.tv-site-name span {
+  margin-left: 14px;
+  font: 400 18px var(--font-mono);
+  color: var(--text-dim);
+}
+.tv-data {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 48px;
+  padding: 22px 34px;
+}
+.tv-drow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 20px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 20px;
+  color: var(--text-dim);
+}
+.tv-drow.wide {
+  grid-column: 1 / -1;
+}
+.tv-drow b {
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.tv-data .data-folder {
+  font-size: 18px;
+}
+.tv-data .data-tags {
+  justify-content: flex-end;
+}
+.tv-data .data-tag {
+  padding: 3px 10px;
+  font-size: 17px;
+}
 .tv-ach {
   flex: none;
   width: 380px;

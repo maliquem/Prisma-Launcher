@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import type { AchievementsView, GameDetail } from "../../data/types";
+import type { AchievementsView, GameDetail, GameEdit } from "../../data/types";
+import { makeEdit } from "../../desktop/edit/game/fixture";
 
 let detail: GameDetail;
 let achievements: AchievementsView;
+let edit: GameEdit;
 vi.mock("../../data/api", () => ({
   hltbStatus: vi.fn(async () => ({ enabled: false, user: null, queued: 0, state: "ok" })),
   hltbGame: vi.fn(async () => null),
@@ -24,6 +26,9 @@ vi.mock("../../data/api", () => ({
   openBackloggdPage: vi.fn(async () => {}),
   openHltbPage: vi.fn(async () => {}),
   getGame: vi.fn(async () => detail),
+  getGameEdit: vi.fn(async () => edit),
+  openExternal: vi.fn(async () => {}),
+  openGameFolder: vi.fn(async () => {}),
   getAchievements: vi.fn(async () => achievements),
   getCaptures: vi.fn(async () => []),
   prepareCaptures: vi.fn(async () => {}),
@@ -72,6 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
   achievements = { total: 0, unlocked: 0, items: [] };
+  edit = makeEdit();
   detail = {
     id: 7,
     name: "Breath of Fire IV",
@@ -140,6 +146,38 @@ describe("GamePage", () => {
     const sec = await screen.findByRole("region", { name: "Conquistas" });
     expect(sec.textContent).toMatch(/Sem conquistas/);
     expect(sec.querySelectorAll("[data-f]").length).toBe(0);
+  });
+
+  test("Dados: placas dos links, A abre o site e a pasta só aparece", async () => {
+    edit = makeEdit({
+      links: [
+        { name: "", url: "https://store.steampowered.com/app/1" },
+        { name: "Wiki do jogo", url: "https://castlevania.fandom.com/wiki/X" },
+      ],
+    });
+    mount();
+    const sec = await screen.findByRole("region", { name: "Dados" });
+    const plates = await within(sec).findAllByRole("button");
+    expect(plates.map((b) => b.getAttribute("aria-label"))).toEqual(["Steam", "Wiki do jogo"]);
+    // O nome e o domínio do link em foco ficam embaixo da fileira.
+    act(() => focus.setFocus(plates[0]));
+    await waitFor(() => expect(sec.querySelector(".tv-site-name")).toHaveTextContent("Steamstore.steampowered.com"));
+    // O jsdom não tem geometria para o direcional: o foco vai direto na segunda placa.
+    act(() => focus.setFocus(plates[1]));
+    act(() => void focus.act("confirm"));
+    expect(api.openExternal).toHaveBeenCalledWith("https://castlevania.fandom.com/wiki/X");
+    // A pasta de instalação aparece, mas não é botão: não abre o Explorer.
+    expect(within(sec).getByText(String.raw`C:\Jogos\BoF4`)).toBeInTheDocument();
+    expect(within(sec).queryByTitle(/C:/)).toBeNull();
+    expect(api.openGameFolder).not.toHaveBeenCalled();
+  });
+
+  test("Dados sem links: some a fileira e o resto fica para ler", async () => {
+    mount();
+    const sec = await screen.findByRole("region", { name: "Dados" });
+    expect(sec.querySelector(".tv-sites")).toBeNull();
+    expect(sec.querySelector("[data-f]")).toBeNull();
+    expect(sec).toHaveTextContent("Fonte");
   });
 
   test("direita sem vizinho leva a Editar jogo", async () => {
