@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEffect, type ReactNode } from "react";
-import { MAX_TOASTS, ToastProvider, useToast, type ToastOptions } from "./Toast";
+import { ERROR_MS, MAX_TOASTS, ToastProvider, useToast, type ToastOptions } from "./Toast";
 import { useConfirm } from "../desktop/edit/ConfirmDialog";
 
 function Shower({ msg, opts }: { msg: string; opts?: ToastOptions }) {
@@ -23,19 +23,55 @@ afterEach(() => {
 });
 
 describe("Toast", () => {
-  it("erro fica até fechar; info some sozinho", async () => {
+  it("info some em 5 s; erro fica mais e também some; duração 0 fica", () => {
     vi.useFakeTimers();
     render(
       <ToastProvider>
         <Shower msg="falhou" opts={{ tone: "error" }} />
         <Shower msg="feito" />
+        <Shower msg="fixo" opts={{ tone: "error", duration: 0 }} />
       </ToastProvider>,
     );
     act(() => {
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(5_000);
     });
     expect(screen.queryByText("feito")).toBeNull();
     expect(screen.getByText("falhou")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(ERROR_MS);
+    });
+    expect(screen.queryByText("falhou")).toBeNull();
+    expect(screen.getByText("fixo")).toBeInTheDocument();
+  });
+
+  it("o mesmo aviso não empilha: o da tela recomeça o tempo", () => {
+    vi.useFakeTimers();
+    function Repeat() {
+      const toast = useToast();
+      return <button onClick={() => toast.show("Não gravou", { tone: "error" })}>de novo</button>;
+    }
+    render(
+      <ToastProvider>
+        <Repeat />
+      </ToastProvider>,
+    );
+    const again = screen.getByText("de novo");
+    fireEvent.click(again);
+    act(() => {
+      vi.advanceTimersByTime(ERROR_MS - 1_000);
+    });
+    fireEvent.click(again);
+    fireEvent.click(again);
+    expect(screen.getAllByText("Não gravou")).toHaveLength(1);
+    // O tempo recomeçou no último: passado o prazo do primeiro, ele segue na tela.
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(screen.getByText("Não gravou")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(ERROR_MS);
+    });
+    expect(screen.queryByText("Não gravou")).toBeNull();
   });
 
   it("a pilha tem teto: o erro mais antigo sai", () => {

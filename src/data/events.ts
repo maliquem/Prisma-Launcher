@@ -88,6 +88,10 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
     case "prismaChanged":
       inv(keys.prisma);
       break;
+    case "prismaOptionsChanged":
+      // Todas as telas (barra, menu, TV) leem a mesma resposta do Prisma: relê para todas.
+      inv(keys.prismaOptions);
+      break;
     case "refreshStarted":
       setRefreshing(true);
       break;
@@ -153,6 +157,13 @@ export async function seedActivity(
 }
 
 /** Começa a ouvir `core-event` e semeia a atividade. Devolve a função que para de ouvir. */
+/** Opções mudadas no app do Prisma não chegam por evento: relê ao voltar para o launcher. */
+export function refreshPrismaOnFocus(qc: QueryClient): () => void {
+  const on = () => void qc.invalidateQueries({ queryKey: keys.prismaOptions });
+  window.addEventListener("focus", on);
+  return () => window.removeEventListener("focus", on);
+}
+
 export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
   const stop = await listen<CoreEvent>("core-event", (ev) =>
     handleCoreEvent(qc, ev.payload),
@@ -165,9 +176,11 @@ export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
   const stopBackloggd = await listen("backloggd-changed", () =>
     void qc.invalidateQueries({ queryKey: keys.backloggdAll }),
   );
+  const stopFocus = refreshPrismaOnFocus(qc);
   return () => {
     stop();
     stopHltb();
     stopBackloggd();
+    stopFocus();
   };
 }

@@ -35,6 +35,7 @@
   "error.credentials": "Error accessing the stored credentials.",
   "error.prisma_unavailable": "Prisma is not available.",
   "error.prisma_failed": "Prisma failed: {reason}",
+  "error.prisma_needs_admin": "The NVIDIA driver only accepts RTX HDR when Prisma runs as administrator.",
   "activity.refreshing": "Refreshing the library",
   "activity.importing": "Importing from {source}",
   "activity.importFailed": "Failed to import from {source}",

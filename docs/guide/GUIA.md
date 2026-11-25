@@ -112,6 +112,8 @@ A barra de cima também é a barra da janela: os botões **Minimizar**, **Maximi
 
 Com a janela estreita, a barra se ajusta para caber: abaixo de 1520 pixels de largura a busca fica menor e a marca mostra só o símbolo; abaixo de 1280 pixels as abas mostram só os ícones. Pare o mouse sobre um ícone para ver o nome.
 
+Os avisos que aparecem no canto da tela somem sozinhos: os comuns em 5 segundos, os de erro e os que têm um botão (como **Desfazer**) em 10. Com o mouse em cima, o aviso espera. O mesmo aviso repetido não se empilha: o que já está na tela recomeça a contar.
+
 A janela de Amigos tem uma faixa fina em cima com os mesmos três botões. Fechar ali só esconde a janela; os amigos continuam conectados.
 
 Na conversa com um amigo, o botão **Mais opções** (os três pontos, no canto de cima) tem **Remover amigo** e **Bloquear**. Na conversa de um grupo, ele tem **Sair do grupo**. Todos pedem confirmação antes. Remover guarda a conversa; para voltar, um dos dois manda um pedido novo. Quem foi bloqueado não consegue mais mandar mensagens nem pedidos de amizade.
@@ -422,7 +424,7 @@ A lista **Recursos** mostra o que o Prisma informou que consegue fazer.
 Na página de um jogo, a barra do Prisma tem estes itens:
 
 - **MEDIDOR**: mostra o desempenho por cima do jogo. Dá para escolher o modo **Compacto** ou **Completo**, abrir o medidor junto com o jogo, e definir o limite de FPS como **Automático**, **Manual** ou **Desligado**.
-- **HDR E SHADERS**: a seção **HDR** tem **HDR ao abrir o jogo**, **Auto HDR** (**Ligado**, **Desligado** ou **Windows decide**), o **Modo** (**Padrão do Windows**, **Desligado**, **Auto HDR (8 bits)**, **Auto HDR (10 bits)**, **RTX HDR (NVIDIA)** e **HDR do Prisma**) e o **HDR próprio do jogo** (**Detectar**, **Tem** ou **Não tem**; **Detectar** apaga o que o Prisma tinha detectado). O **RTX HDR** só aparece com placa NVIDIA. Embaixo, uma linha mostra o que o PCGamingWiki diz do HDR do jogo. A seção **Shaders** liga os shaders do jogo (**Shaders ligados**) e escolhe o **Preset** pelo nome: os seus vêm primeiro e os da biblioteca levam o nome da pasta; **Nenhum** tira os passes. Jogo com anticheat não aceita shaders, e o aviso diz o motivo. A etiqueta **ajustado** aparece quando o jogo foge do padrão. Com o **HDR do Prisma**, o Prisma abre o jogo para o HDR entrar a tempo, e o launcher segue contando a sessão, o tempo jogado e o overlay como sempre. **Ajustar no Prisma** abre o perfil do jogo lá, para montar uma cadeia de shaders própria. Essas linhas aparecem só com um Prisma que as traz; com um mais antigo, o ajuste continua só no Prisma. O HDR vale quando o jogo abrir de novo; os shaders mudam com o jogo aberto. A TV e o overlay têm as mesmas opções.
+- **HDR E SHADERS**: a seção **HDR** tem **HDR ao abrir o jogo**, **Auto HDR** (**Ligado**, **Desligado** ou **Windows decide**), o **Modo** (**Padrão do Windows**, **Desligado**, **Auto HDR (8 bits)**, **Auto HDR (10 bits)**, **RTX HDR (NVIDIA)** e **HDR do Prisma**) e o **HDR próprio do jogo** (**Detectar**, **Tem** ou **Não tem**; **Detectar** apaga o que o Prisma tinha detectado). O **RTX HDR** só aparece com placa NVIDIA e só funciona com o Prisma aberto como administrador, porque é o driver NVIDIA que exige; sem isso, o aviso diz o motivo. Embaixo, uma linha mostra o que o PCGamingWiki diz do HDR do jogo. A seção **Shaders** liga os shaders do jogo (**Shaders ligados**) e escolhe o **Preset** pelo nome: os seus vêm primeiro e os da biblioteca levam o nome da pasta; **Nenhum** tira os passes. Jogo com anticheat não aceita shaders, e o aviso diz o motivo. A etiqueta **ajustado** aparece quando o jogo foge do padrão. Com o **HDR do Prisma**, o Prisma abre o jogo para o HDR entrar a tempo, e o launcher segue contando a sessão, o tempo jogado e o overlay como sempre. **Ajustar no Prisma** abre o perfil do jogo lá, para montar uma cadeia de shaders própria. Essas linhas aparecem só com um Prisma que as traz; com um mais antigo, o ajuste continua só no Prisma. O HDR vale quando o jogo abrir de novo; os shaders mudam com o jogo aberto. A TV e o overlay têm as mesmas opções.
 - **CONTROLE**: escolha o perfil do controle para este jogo, ou crie um **Novo perfil**.
 - **SOM**: o **Volume** do jogo e a **Entrada** e **Saída** de áudio. **Padrão do Windows** usa o dispositivo que o Windows escolheu. **Volume fixo do jogo** mantém o volume no nível que você definir.
 - **COMPARTILHAR**: escolha **Tela inteira** ou **Só o jogo** e gere um convite com **Gerar convite**. O convite traz um **Código** e um **Link**, que você copia com **COPIAR**. O convite pode levar até 30 segundos para ficar pronto.
@@ -431,6 +433,8 @@ Na página de um jogo, a barra do Prisma tem estes itens:
 - **OTIMIZAR**: fecha o que pesa e ajusta o plano de energia, em **Energia**, com **Automático** como padrão.
 
 Para usar as opções num jogo, clique em **Habilitar** na barra. O launcher procura o executável do jogo na pasta dele. Se houver mais de um, pergunta qual é. Se não achar nenhum, abra o jogo uma vez pelo launcher e tente de novo.
+
+As opções são as mesmas em todas as telas: o que você muda na barra, no menu do botão direito, na tela cheia ou no overlay aparece nas outras na hora. O que você muda no próprio Prisma aparece quando você volta para o launcher; no overlay, em poucos segundos.
 
 ### O que o launcher não faz com o Prisma
 

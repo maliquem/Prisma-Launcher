@@ -969,6 +969,12 @@ fn prisma_learn_more_opens_releases() {
 }
 
 #[test]
+fn prisma_options_event_serializes() {
+    let e = CoreEvent::PrismaOptionsChanged { game_id: 7 };
+    assert_eq!(serde_json::to_string(&e).unwrap(), r#"{"type":"prismaOptionsChanged","gameId":7}"#);
+}
+
+#[test]
 fn prisma_event_serializes() {
     let e = CoreEvent::PrismaChanged {
         status: prisma::PrismaStatus {
@@ -1956,6 +1962,20 @@ fn prisma_exe_candidates_biggest_first_and_set_checks_the_list() {
     assert_eq!(code(f.core.prisma_set_exe(id, r"C:\outro.exe")), "invalid_argument");
     f.core.prisma_set_exe(id, &c[0]).unwrap();
     assert_eq!(f.core.game_exe(id).unwrap().as_deref(), Some(c[0].as_str()));
+    assert!(f.events.lock().unwrap().contains(&CoreEvent::PrismaOptionsChanged { game_id: id }));
+}
+
+#[test]
+fn game_exe_ignores_a_stored_helper() {
+    let f = fixture();
+    let id = add_game(&f, "78", r"K:\Jogos\Castlevania");
+    let key = launch::exe_key(id);
+    crate::library::Settings::set(&f.core.db, &key, r"K:\Jogos\Castlevania\UnityCrashHandler64.exe").unwrap();
+    // O ajudante do Unity guardado antes vale como desconhecido: o atalho é da Steam, não há exe.
+    assert_eq!(f.core.game_exe(id).unwrap(), None);
+    let game = r"K:\Jogos\Castlevania\Castlevania.exe";
+    crate::library::Settings::set(&f.core.db, &key, game).unwrap();
+    assert_eq!(f.core.game_exe(id).unwrap().as_deref(), Some(game));
 }
 
 #[test]

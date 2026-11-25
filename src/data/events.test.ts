@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getActivity, resetActivity } from "./activity";
-import { GAMES_BATCH_MS, handleCoreEvent, seedActivity } from "./events";
+import { GAMES_BATCH_MS, handleCoreEvent, refreshPrismaOnFocus, seedActivity } from "./events";
 import type { CoreEvent, PrismaStatus } from "./types";
 
 const status: PrismaStatus = {
@@ -17,6 +17,19 @@ function invalidated(e: CoreEvent): unknown[][] {
   handleCoreEvent(qc, e);
   return spy.mock.calls.map((c) => [...(c[0]?.queryKey as unknown[])]);
 }
+
+describe("refreshPrismaOnFocus", () => {
+  it("relê as opções do Prisma quando a janela volta ao foco, até parar", () => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    const stop = refreshPrismaOnFocus(qc);
+    window.dispatchEvent(new Event("focus"));
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["prismaOptions"] });
+    stop();
+    window.dispatchEvent(new Event("focus"));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("handleCoreEvent: invalidações", () => {
   beforeEach(resetActivity);
@@ -37,6 +50,7 @@ describe("handleCoreEvent: invalidações", () => {
     ],
     [{ type: "capturesUpdated", gameId: 4 }, [["captures", 4]]],
     [{ type: "prismaChanged", status }, [["prisma"]]],
+    [{ type: "prismaOptionsChanged", gameId: 4 }, [["prismaOptions"]]],
   ])("%j", (e, expected) => {
     expect(invalidated(e)).toEqual(expected);
   });

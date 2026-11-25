@@ -422,6 +422,7 @@ export type CoreEvent =
   | { type: "sessionEnded"; gameId: number; seconds: number }
   | { type: "launchTimedOut"; gameId: number }
   | { type: "prismaChanged"; status: PrismaStatus }
+  | { type: "prismaOptionsChanged"; gameId: number }
   | { type: "achievementsUpdated"; gameId: number }
   | { type: "achievementsProgress"; done: number; total: number }
   | { type: "achievementsFinished"; updated: number; failed: number }
@@ -442,7 +443,8 @@ export interface StoreStatus {
 
 /**
  * Erro dos comandos. Códigos: `db`, `not_found` ({id}), `io`, `launch_failed`,
- * `invalid_argument`, `credentials`, `prisma_unavailable` ({}), `prisma_failed` ({reason});
+ * `invalid_argument`, `credentials`, `prisma_unavailable` ({}), `prisma_failed` ({reason}),
+ * `prisma_needs_admin` ({});
  * os demais trazem {message}.
  */
 export interface CommandError {

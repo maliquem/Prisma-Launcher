@@ -64,6 +64,9 @@ pub enum PrismaError {
     /// O launcher ainda não sabe o exe do jogo (aberto por URI e nunca visto rodando).
     #[error("game exe unknown")]
     NoExe,
+    /// O driver NVIDIA recusou o RTX HDR: ele só aceita do Prisma aberto como administrador.
+    #[error("prisma needs admin")]
+    NeedsAdmin,
 }
 
 /// O que a barra do Prisma mostra para um jogo; o que ela pode mudar sai das capacidades.
@@ -524,6 +527,9 @@ impl PrismaBridge {
     /// Aplica a mudança para o jogo `exe` (`None`: exe ainda desconhecido).
     pub fn set(&self, exe: Option<&str>, s: PrismaSet) -> Result<PrismaSetReply, PrismaError> {
         let exe_of = || exe.map(str::to_owned).ok_or(PrismaError::NoExe);
+        // O Prisma só diz "não consegui gravar"; com o RTX HDR a causa é o driver, que pede administrador
+        // (a aba HDR do Prisma mostra o mesmo motivo).
+        let rtx = matches!(s, PrismaSet::Game(OptionValue::HdrMode(HdrMode::Rtx)));
         let pid = exe.map_or(0, |e| self.pid_for(e));
         let (needed, req) = match s {
             PrismaSet::PowerPlan(id) => (cap::POWER_PLAN, Request::SetPowerPlan { id }),
@@ -556,7 +562,12 @@ impl PrismaBridge {
                 Request::ShareInviteCancel { exe: exe_of()? },
             ),
         };
-        Ok(match self.ask(needed, req)? {
+        let reply = match self.ask(needed, req) {
+            // O Prisma só diz "Não consegui gravar a escolha."; com RTX é o driver NVIDIA pedindo admin.
+            Err(PrismaError::Failed(r)) if rtx && r != "timeout" => return Err(PrismaError::NeedsAdmin),
+            r => r?,
+        };
+        Ok(match reply {
             Reply::Toggled { on } => PrismaSetReply {
                 on: Some(on),
                 level: None,
@@ -1251,6 +1262,25 @@ mod tests {
         }));
         b.signal(GameSignal::Stopped { pid: 77 });
         assert!(!b.options(Some(exe)).game_running);
+    }
+
+    #[test]
+    fn rtx_hdr_refused_means_prisma_needs_admin() {
+        let (name, _rx) = spawn_server(&["options"], |req| match req {
+            Request::SetOption { .. } => Some(Reply::Failed {
+                code: "failed".into(),
+                reason: "Não consegui gravar a escolha.".into(),
+            }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let exe = Some(r"C:\Jogos\Jogo\jogo.exe");
+        let rtx = PrismaSet::Game(OptionValue::HdrMode(HdrMode::Rtx));
+        assert_eq!(b.set(exe, rtx), Err(PrismaError::NeedsAdmin));
+        // Outra opção recusada segue com o motivo do Prisma.
+        let auto = PrismaSet::Game(OptionValue::HdrMode(HdrMode::Auto));
+        assert!(matches!(b.set(exe, auto), Err(PrismaError::Failed(_))));
     }
 
     #[test]

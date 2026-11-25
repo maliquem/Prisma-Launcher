@@ -133,8 +133,10 @@ Todo componente que mostra dados tem os cinco estados desenhados: **carregando, 
    com `data-tone="error"`. — A pessoa olha onde agiu. *(GOV.UK error message)*
 4. **Texto de erro vem de `errorText()`** (`src/data/errors.ts`) e do i18n, nunca a mensagem crua do Rust. —
    Consistência e tradução.
-5. **Toast:** canto inferior direito, até 360px, empilha, some sozinho (sucesso) ou fica até fechar (erro), e tem no
-   máximo uma ação ("Desfazer", "Abrir"). — Toast é aviso, não lugar de decisão.
+5. **Toast:** canto inferior direito, até 360px, empilha, some sozinho (sucesso em 5 s, erro em 10 s) e tem no
+   máximo uma ação ("Desfazer", "Abrir"). O mesmo aviso repetido não empilha: o que está na tela recomeça o tempo.
+   Só fica até fechar o que pede `duration: 0` (ex.: biblioteca recuperada). — Toast é aviso, não lugar de decisão;
+   erro que não some vira pilha de ruído (2026-11-25, pedido dela).
 6. **Sucesso silencioso quando o resultado já aparece** (o jogo entrou na lista). Toast só quando o resultado está
    fora da vista. — Aviso demais vira ruído.
 7. **Avisos lidos por leitor de tela:** toasts e mudanças de status em região `aria-live="polite"`; erro bloqueante em
@@ -223,8 +225,8 @@ Todo componente que mostra dados tem os cinco estados desenhados: **carregando, 
    texto além do vermelho. — *(WCAG 1.4.1)*
 8. **Texto ampliável:** com zoom de 200% e espaçamento de texto aumentado nada some nem sobrepõe; nada de altura fixa
    em caixa de texto. — *(WCAG 1.4.4, 1.4.12: https://w3c.github.io/wcag/understanding/text-spacing)*
-9. **Tempo:** nada some antes de a pessoa ler sem um jeito de reabrir (toast de erro fica; o histórico de avisos
-   existe). Conteúdo que troca sozinho (o destaque "continuar jogando") tem botão de pausar e para no hover e no
+9. **Tempo:** nada some antes de a pessoa ler: erro fica 10 s, o dobro do aviso comum, e o ponteiro ou o foco em
+   cima seguram o tempo. Conteúdo que troca sozinho (o destaque "continuar jogando") tem botão de pausar e para no hover e no
    foco. — *(WCAG 2.2.1, 2.2.2)*
 10. **Movimento:** ver 1.6.7; nada pisca mais de 3 vezes por segundo. — *(WCAG 2.3.1)*
 
@@ -257,8 +259,8 @@ Usar estas antes de escrever uma nova:
 2. **Erro de carga:** `<LoadError error onRetry />` (`ui/LoadError.tsx`) no lugar do conteúdo, com o texto de
    `errorText()` e "Tentar de novo". Nunca mostrar falha como lista vazia.
 3. **Erro curto ao lado do controle:** classe `.err-text` (ícone `AlertIcon` + texto, cor de erro) com `role="alert"`.
-4. **Toast com ação:** `toast.show(msg, { action: { label, onClick } })`; erro fica até fechar, com ação fica 10 s,
-   o resto 5 s; o ponteiro ou o foco em cima seguram o aviso.
+4. **Toast com ação:** `toast.show(msg, { action: { label, onClick } })`; erro e aviso com ação ficam 10 s,
+   o resto 5 s (`duration: 0` fixa até fechar); o mesmo aviso de novo não empilha; o ponteiro ou o foco em cima seguram o aviso.
 5. **Menus em `Popover`** (o de botão direito é o `ContextMenu`, 2.12): `role="menu"` ganha foco no item marcado (ou no primeiro), setas/Home/End andam, Esc,
    clique fora e Tab para fora fecham. Item marcado mostra `CheckIcon`, não só a cor.
 6. **Painel por cima dentro de um diálogo** (ex.: Baixar metadados, "Descartar?"): o resto fica `inert`, o foco entra

@@ -50,6 +50,10 @@ pub enum CoreEvent {
     PrismaChanged {
         status: PrismaStatus,
     },
+    /// Uma opção do Prisma para o jogo mudou daqui (ou o exe dele): as outras telas releem.
+    PrismaOptionsChanged {
+        game_id: i64,
+    },
     /// As conquistas (ou os ícones) de um jogo mudaram.
     AchievementsUpdated {
         game_id: i64,
