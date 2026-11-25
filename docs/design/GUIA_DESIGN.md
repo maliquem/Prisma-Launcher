@@ -483,6 +483,23 @@ mock aprovado, vale o mock (divergências na seção 4).
   e o foco volta à placa. Na barra (clicada com o cursor) valem o direcional e o A da TV, e baixo devolve o foco à
   página. Código: `src/tv/overlays/Browser.tsx`.
 
+### 2.14 Boas-vindas em 14 passos (2026-11-25)
+- Mock aprovado: `docs/superpowers/specs/assets/2026-11-25-boas-vindas-mock.html` (cada passo tem a nota do que é
+  novo, igual ou trabalho fora da tela).
+- Janela 1280: trilho de passos à esquerda (280 px) em quatro grupos com rótulo mono (Começo, Biblioteca, Recursos,
+  Fim), "Passo N de 14" e barra fina de progresso em `scaleX`. Passo atual: fundo `--surface`, barra de 2 px na
+  primária à esquerda e número na primária; passos vistos com o visto na secundária. Conteúdo à direita com até
+  680 px: rótulo mono "NN Grupo", título Sora 300 44 px, texto e controles. Rodapé fixo de 72 px: Pular tudo e Guia
+  (ghost) à esquerda; Voltar (outline), Pular (ghost) e Continuar (solid) à direita. No Resumo o solid vira "Ir
+  para a biblioteca" e cada linha tem "Mudar", que volta ao passo.
+- Escolha entre duas formas (Instalar/Portátil, overlay sim/não) usa cartões: raio 4, borda `--line-field`, seleção
+  com contorno 2 px primária afastado 3 px e bolinha de rádio. Escolha curta usa `Segmented`; lista de opções com
+  caminho usa rádio por linha com o caminho em mono `--text-dim`. Estados em mono caixa alta com bolinha:
+  secundária = achado/automático, terciária = precisa de você.
+- Ordem: Idioma, Instalação, Pastas (mídias e capturas), Prisma | Lojas, Emuladores, Metadados (alcance e chaves),
+  Serviços | Overlay, Social, Tela cheia e controle, Comportamento | Conquistas, Resumo. O botão de baixar do Prisma
+  e o de importar conquistas são outline: o solid da tela é o Continuar.
+
 ## 3. Checklist antes de entregar uma tela
 
 - [ ] Nenhum hex/rgb, duração, curva, raio fora dos tokens no CSS novo (`npm test` passa o `transitions.test.ts`).
