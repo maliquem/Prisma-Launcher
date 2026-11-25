@@ -181,13 +181,17 @@ pub struct PrismaBridge {
     tx: mpsc::Sender<Cmd>,
     status: Arc<Mutex<PrismaStatus>>,
     timeouts: Timeouts,
-    /// pid e exe do jogo aberto pelo launcher, dos sinais de início e fim.
-    game: Mutex<Option<(u32, String)>>,
+    /// pid, exe e nome do jogo aberto pelo launcher, dos sinais de início e fim; repassado ao
+    /// Prisma a cada conexão (`game_events`).
+    game: Arc<Mutex<Option<GameNow>>>,
     /// Perfil do controle de antes da tela cheia, enquanto ela segura o Base.
     pad_before: Mutex<Option<String>>,
     /// O overlay do launcher está aberto; repassado ao Prisma a cada conexão (`controllers.guide`).
     overlay_open: Arc<AtomicBool>,
 }
+
+/// pid, exe e nome do jogo aberto pelo launcher.
+type GameNow = (u32, String, String);
 
 /// Como o launcher usa o Guia: segurar `HOLD` abre o overlay dele, e com ele aberto o Guia é do launcher.
 fn guide(overlay_open: bool) -> Request {
@@ -245,15 +249,20 @@ impl PrismaBridge {
         let shared = status.clone();
         let overlay_open = Arc::new(AtomicBool::new(false));
         let overlay = overlay_open.clone();
+        let game = Arc::new(Mutex::new(None));
+        let playing = game.clone();
         thread::Builder::new()
             .name("prisma-bridge".into())
-            .spawn(move || run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink, &overlay))
+            .spawn(move || {
+                let conn = Conn { overlay_open: &overlay, game: &playing };
+                run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink, conn)
+            })
             .expect("não consegui criar a thread da ponte com o Prisma");
         Arc::new(PrismaBridge {
             tx,
             status,
             timeouts,
-            game: Mutex::new(None),
+            game,
             pad_before: Mutex::new(None),
             overlay_open,
         })
@@ -277,10 +286,10 @@ impl PrismaBridge {
         {
             let mut g = self.game.lock().unwrap_or_else(|e| e.into_inner());
             match &s {
-                GameSignal::Started { pid, exe, .. } => {
-                    *g = Some((*pid, exe.to_string_lossy().into_owned()))
+                GameSignal::Started { pid, exe, name } => {
+                    *g = Some((*pid, exe.to_string_lossy().into_owned(), name.clone()))
                 }
-                GameSignal::Stopped { pid } if g.as_ref().is_some_and(|(p, _)| p == pid) => {
+                GameSignal::Stopped { pid } if g.as_ref().is_some_and(|(p, ..)| p == pid) => {
                     *g = None
                 }
                 GameSignal::Stopped { .. } => {}
@@ -450,7 +459,7 @@ impl PrismaBridge {
     /// pid do jogo `exe` se ele é o que está aberto; 0 senão.
     fn pid_for(&self, exe: &str) -> u32 {
         match &*self.game.lock().unwrap_or_else(|e| e.into_inner()) {
-            Some((pid, e)) if e.eq_ignore_ascii_case(exe) => *pid,
+            Some((pid, e, _)) if e.eq_ignore_ascii_case(exe) => *pid,
             _ => 0,
         }
     }
@@ -680,7 +689,7 @@ fn run(
     rx: &mpsc::Receiver<Cmd>,
     _shared: &Mutex<PrismaStatus>,
     _sink: &EventSink,
-    _overlay_open: &AtomicBool,
+    _conn: Conn,
 ) {
     while idle(retry, rx) {}
 }
@@ -694,7 +703,7 @@ fn run(
     rx: &mpsc::Receiver<Cmd>,
     shared: &Mutex<PrismaStatus>,
     sink: &EventSink,
-    overlay_open: &AtomicBool,
+    conn: Conn,
 ) {
     use prisma_link::Client;
 
@@ -720,8 +729,9 @@ fn run(
                 caps: caps.caps.clone(),
             },
         );
-        // Depois do `publish`: um `set_overlay_open` de antes dele só mudou o estado lido aqui.
-        let keep = !subscribe(&mut client, timeouts, overlay_open.load(Ordering::Relaxed))
+        // Depois do `publish`: um `set_overlay_open` ou `signal` de antes dele só mudou o estado
+        // lido aqui; um de depois também vai pela fila (repetir é inofensivo no Prisma).
+        let keep = !subscribe(&mut client, timeouts, conn)
             || serve_connection(&mut client, retry, timeouts, rx, sink);
         tracing::info!("conexão com o Prisma encerrada");
         publish(shared, sink, PrismaStatus::default());
@@ -731,10 +741,18 @@ fn run(
     }
 }
 
-/// O que vale só para esta conexão: os avisos de opções (`watch`) e o Guia (`controllers.guide`).
-/// Prisma sem as capacidades não recebe nada. `false` se a conexão caiu.
+/// O estado do launcher que cada conexão nova repassa ao Prisma.
+#[derive(Clone, Copy)]
+struct Conn<'a> {
+    overlay_open: &'a AtomicBool,
+    game: &'a Mutex<Option<GameNow>>,
+}
+
+/// O que vale só para esta conexão: os avisos de opções (`watch`), o Guia (`controllers.guide`)
+/// e o jogo já aberto (`game_events`, para as capturas irem à pasta dele). Prisma sem as
+/// capacidades não recebe nada. `false` se a conexão caiu.
 #[cfg(windows)]
-fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, overlay_open: bool) -> bool {
+fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, conn: Conn) -> bool {
     let caps = &client.capabilities().caps;
     let has = |c: &str| caps.iter().any(|x| x == c);
     let mut reqs = Vec::new();
@@ -742,11 +760,21 @@ fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, overlay_open:
         reqs.push(Request::Watch);
     }
     if has(cap::CONTROLLERS_GUIDE) {
-        reqs.push(guide(overlay_open));
+        reqs.push(guide(conn.overlay_open.load(Ordering::Relaxed)));
     }
+    let game_events = has(cap::GAME_EVENTS);
     // Os dois respondem `Done`.
-    reqs.iter()
-        .all(|r| client.send(r).is_ok() && client.recv_timeout(timeouts.ask).is_ok())
+    let answered = reqs
+        .iter()
+        .all(|r| client.send(r).is_ok() && client.recv_timeout(timeouts.ask).is_ok());
+    let game = conn.game.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match game {
+        // Sem resposta, como o `signal`.
+        Some((pid, exe, name)) if answered && game_events => {
+            client.send(&Request::GameStarted { pid, exe, name }).is_ok()
+        }
+        _ => answered,
+    }
 }
 
 /// Atende os comandos enquanto a conexão vive e repassa os avisos do Prisma. `false` quando a
@@ -1559,6 +1587,20 @@ mod tests {
         connected(&b);
         b.set_overlay_open(false);
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), guide_req(false));
+    }
+
+    #[test]
+    fn game_already_running_is_sent_on_connect() {
+        let name = unique_name();
+        let (b, _events) = bridge(&name);
+        // O jogo abriu antes do Prisma: a conexão nova recebe o jogo, sem esperar resposta.
+        b.signal(GameSignal::Started { pid: 7, exe: r"C:\g\jogo.exe".into(), name: "Jogo".into() });
+        let rx = spawn_server_at(&name, &[cap::GAME_EVENTS], |_| None);
+        let started = Request::GameStarted { pid: 7, exe: r"C:\g\jogo.exe".into(), name: "Jogo".into() };
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), started);
+        connected(&b);
+        b.signal(GameSignal::Stopped { pid: 7 });
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), Request::GameStopped { pid: 7 });
     }
 
     #[test]

@@ -398,15 +398,14 @@ fn game_exe(db: &Db, game: &Game) -> Result<Option<String>, DbError> {
     })
 }
 
-/// Jogos cujo exe para o Prisma tem o nome de arquivo `exe` (o aviso `OptionsChanged` só traz o nome).
-fn games_with_exe(db: &Db, exe: &str) -> Vec<i64> {
+/// Um jogo cujo exe para o Prisma tem o nome de arquivo `exe` (o aviso `OptionsChanged` só traz o nome).
+fn game_with_exe(db: &Db, exe: &str) -> Option<i64> {
     let named = |path: &str| Path::new(path).file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(exe));
     Games::list(db)
         .unwrap_or_default()
         .iter()
-        .filter(|g| game_exe(db, g).ok().flatten().is_some_and(|p| named(&p)))
+        .find(|g| game_exe(db, g).ok().flatten().is_some_and(|p| named(&p)))
         .map(|g| g.id)
-        .collect()
 }
 
 /// O Prisma está instalado se está conectado ou se a chave dele existe.
@@ -825,7 +824,8 @@ impl Core {
                     inner(CoreEvent::PrismaChanged { status })
                 }
                 CoreEvent::PrismaExeOptionsChanged { exe } => {
-                    for game_id in games_with_exe(&games, &exe) {
+                    // Um aviso basta: a tela relê as opções de todos os jogos.
+                    if let Some(game_id) = game_with_exe(&games, &exe) {
                         inner(CoreEvent::PrismaOptionsChanged { game_id });
                     }
                 }
