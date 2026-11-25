@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkName, siteOf } from "./siteOf";
+import { gameLinks, linkName, siteOf } from "./siteOf";
 
 describe("siteOf", () => {
   it.each([
@@ -20,6 +20,8 @@ describe("siteOf", () => {
     ["https://discord.gg/abc", "discord", "Discord"],
     ["https://pt.wikipedia.org/wiki/X", "wikipedia", "Wikipedia"],
     ["https://www.fandom.com/", "fandom", "Fandom"],
+    ["https://gamefaqs.gamespot.com/search?game=X", "gamefaqs", "GameFAQs"],
+    ["https://www.gamefaqs.com/ps/1-x", "gamefaqs", "GameFAQs"],
   ])("%s → %s", (url, id, name) => {
     expect(siteOf(url)).toMatchObject({ id, name });
   });
@@ -42,6 +44,33 @@ describe("siteOf", () => {
   it("URL inválida cai na inicial, sem estourar", () => {
     expect(siteOf("não é url")).toMatchObject({ id: "initial", name: "não é url", host: "" });
     expect(siteOf("")).toMatchObject({ id: "initial", name: "" });
+  });
+});
+
+describe("gameLinks", () => {
+  const store = { name: "", url: "https://store.steampowered.com/app/1" };
+
+  it("junta no fim a busca do GameFAQs, com o espaço como +", () => {
+    expect(gameLinks("Deadly Premonition", [store])).toEqual([
+      store,
+      { name: "GameFAQs", url: "https://gamefaqs.gamespot.com/search?game=Deadly+Premonition" },
+    ]);
+  });
+
+  it("codifica o nome e tira ™ ® ©", () => {
+    expect(gameLinks(" Ratchet & Clank™: Up Your Arsenal® ", [])[0].url).toBe(
+      "https://gamefaqs.gamespot.com/search?game=Ratchet+%26+Clank%3A+Up+Your+Arsenal",
+    );
+  });
+
+  it("não duplica um link do GameFAQs que o jogo já tem", () => {
+    const own = [store, { name: "Guia", url: "https://gamefaqs.gamespot.com/ps2/1-x/faqs" }];
+    expect(gameLinks("Deadly Premonition", own)).toBe(own);
+  });
+
+  it("jogo sem nome fica sem a busca", () => {
+    expect(gameLinks("  ", [store])).toEqual([store]);
+    expect(gameLinks("", [])).toEqual([]);
   });
 });
 

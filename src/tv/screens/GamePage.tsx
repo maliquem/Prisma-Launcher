@@ -27,6 +27,7 @@ import { useParallax } from "../ui/useParallax";
 import { ChevronRightIcon } from "../../ui/icons";
 import RaModeNote from "../../ui/RaModeNote";
 import { useToast } from "../../ui/Toast";
+import { gameLinks } from "../../ui/siteOf";
 
 const META_KEY: Record<MetadataState, string> = {
   done: "data.metaDone",
@@ -155,6 +156,7 @@ export function GamePage({
   if (!g) return <div ref={root} className="tv-screen tv-game" />;
 
   const art = assetUrl(g.art.background?.path ?? g.art.cover?.path);
+  const linkCount = edit ? gameLinks(g.name, edit.links).length : 0;
   const genre = g.text.genres?.split(",")[0]?.trim();
   const year = g.text.release_date?.slice(0, 4);
   const exe = g.launch.kind === "exe" ? g.launch.path.split(/[\\/]/).pop() : t("tv.game.byStore");
@@ -242,7 +244,7 @@ export function GamePage({
         )}
         <Block
           title={t("tv.game.data")}
-          note={edit && edit.links.length > 0 ? t(edit.links.length === 1 ? "tv.game.linkOne" : "tv.game.linkMany", { n: edit.links.length }) : undefined}
+          note={linkCount > 0 ? t(linkCount === 1 ? "tv.game.linkOne" : "tv.game.linkMany", { n: linkCount }) : undefined}
         >
           <GameData game={g} edit={edit} />
         </Block>

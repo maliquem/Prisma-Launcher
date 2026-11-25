@@ -880,6 +880,14 @@ describe("GamePage: campos da edição", () => {
     expect(screen.getByRole("button", { name: "Wiki" })).toHaveTextContent("W");
     const first = document.querySelector(".data-list .data-row");
     expect(first).toHaveTextContent("Links");
+    fireEvent.click(screen.getByRole("button", { name: "GameFAQs" }));
+    expect(api.openExternal).toHaveBeenCalledWith("https://gamefaqs.gamespot.com/search?game=Hollow+Tide");
+  });
+
+  it("jogo sem links ainda ganha a placa do GameFAQs", async () => {
+    renderPage();
+    expect(await screen.findByRole("button", { name: "GameFAQs" })).toBeInTheDocument();
+    expect(document.querySelectorAll(".site-ic")).toHaveLength(1);
   });
 
   it("manual mostra o botão", async () => {
