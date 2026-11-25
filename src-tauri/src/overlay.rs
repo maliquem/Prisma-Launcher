@@ -10,10 +10,7 @@ use launcher_core::overlay::tap::TapDetector;
 use launcher_core::sys::game_window;
 use serde::Serialize;
 use serde_json::json;
-use tauri::{
-    webview::PageLoadEvent, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
-};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::error::CommandError;
 use crate::state::AppState;
@@ -136,6 +133,7 @@ fn pad_mouse(app: AppHandle, session: u64) {
     std::thread::spawn(move || {
         let mut m = PadMouse::default();
         let mut last = Instant::now();
+        let (mut addr, mut tick) = (String::new(), 0u32);
         loop {
             let tv = {
                 let i = inner(&app);
@@ -148,6 +146,16 @@ fn pad_mouse(app: AppHandle, session: u64) {
             let dt = last.elapsed().as_secs_f32();
             last = Instant::now();
             let browser = app.get_webview_window(BROWSER).is_some_and(|w| w.is_focused().unwrap_or(false));
+            // A barra da tela cheia mostra o endereço, também o que muda sem recarregar (`pushState`).
+            tick = tick.wrapping_add(1);
+            if tv && tick % 16 == 0 {
+                if let Some(u) = app.get_webview_window(BROWSER).and_then(|w| w.url().ok()) {
+                    if u.as_str() != addr {
+                        addr = u.to_string();
+                        let _ = app.emit_to(MAIN, "tv-browser-url", &addr);
+                    }
+                }
+            }
             // Na tela cheia o controle é mouse só com a página em foco: na barra da TV o direcional e o A
             // são dela (senão o A valeria duas vezes), e noutro programa (Alt-Tab) não mexe no mouse dele.
             let ours = !tv || browser;
@@ -171,8 +179,9 @@ fn pad_mouse(app: AppHandle, session: u64) {
                             let _ = w.eval(js);
                         }
                     }
+                    // A tela fica sabendo pelo `Destroyed` da janela.
                     Some(Route::CloseTv) => {
-                        if let Err(e) = close_browser(&app) {
+                        if let Some(Err(e)) = app.get_webview_window(BROWSER).map(|w| w.close()) {
                             tracing::warn!("navegador da tela cheia não fechou: {e}");
                         }
                     }
@@ -303,13 +312,7 @@ pub async fn overlay_browser(
                 .decorations(false)
                 .skip_taskbar(true)
                 .resizable(false)
-                .visible(false)
-                // A tela cheia mostra o endereço da página aberta.
-                .on_page_load(|w, p| {
-                    if p.event() == PageLoadEvent::Finished && inner(w.app_handle()).tv {
-                        let _ = w.emit_to(MAIN, "tv-browser-url", p.url().as_str());
-                    }
-                });
+                .visible(false);
             let b = match app.get_webview_window(MAIN).filter(|_| tv) {
                 // Presa à tela cheia: fica sobre ela e vai junto para trás no Alt-Tab.
                 Some(main) => b.parent(&main).map_err(err)?,
@@ -317,6 +320,7 @@ pub async fn overlay_browser(
             };
             let w = b.build().map_err(err)?;
             close_on_focus_loss(&app, &w);
+            tv_closed_on_destroy(&app, &w);
             w
         }
     };
@@ -366,20 +370,34 @@ pub async fn overlay_browser_close(app: AppHandle) -> CmdResult<()> {
     close_browser(&app).map_err(err)
 }
 
-/// Fecha a página. Se era da tela cheia, o foco volta a ela e ela fica sabendo (o B do controle chega
-/// aqui, não na tela).
+/// Fecha a página a pedido da tela, que já sabe: sem aviso, só o foco de volta à tela cheia.
 fn close_browser(app: &AppHandle) -> tauri::Result<()> {
     let tv = std::mem::take(&mut inner(app).tv);
     if let Some(w) = app.get_webview_window(BROWSER) {
         w.close()?;
     }
     if tv {
-        if let Some(main) = app.get_webview_window(MAIN) {
-            let _ = main.set_focus();
-        }
-        let _ = app.emit_to(MAIN, "tv-browser-closed", ());
+        focus_main(app);
     }
     Ok(())
+}
+
+/// A página da tela cheia sumiu sem a tela pedir (B do controle, Alt+F4, WebView2 caiu): o controle
+/// para, o foco volta e a tela fecha a camada.
+fn tv_closed_on_destroy(app: &AppHandle, win: &WebviewWindow) {
+    let app = app.clone();
+    win.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Destroyed) && std::mem::take(&mut inner(&app).tv) {
+            focus_main(&app);
+            let _ = app.emit_to(MAIN, "tv-browser-closed", ());
+        }
+    });
+}
+
+fn focus_main(app: &AppHandle) {
+    if let Some(main) = app.get_webview_window(MAIN) {
+        let _ = main.set_focus();
+    }
 }
 
 /// Fecha a Steam, desliga o overlay dela no jogo e abre a Steam de novo. Espera a Steam fechar.

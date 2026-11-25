@@ -180,7 +180,9 @@ describe("GamePage", () => {
     act(() => void focus.act("confirm"));
     // Na tela cheia o link abre no navegador do Prisma (o controle navega), não no do Windows.
     const dialog = await screen.findByRole("dialog", { name: "Navegador" });
-    expect(overlay.overlayBrowser).toHaveBeenCalledWith("https://castlevania.fandom.com/wiki/X", expect.any(Object), true);
+    await waitFor(() =>
+      expect(overlay.overlayBrowser).toHaveBeenCalledWith("https://castlevania.fandom.com/wiki/X", expect.any(Object), true),
+    );
     expect(api.openExternal).not.toHaveBeenCalled();
     expect(dialog).toHaveTextContent("castlevania.fandom.com");
     expect(dialog.contains(focus.focused)).toBe(true);
@@ -193,7 +195,8 @@ describe("GamePage", () => {
     // B fecha a página e o foco volta à placa que a abriu.
     act(() => void focus.act("back"));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(overlay.overlayBrowserClose).toHaveBeenCalled();
+    // O fechar entra na fila depois do abrir.
+    await waitFor(() => expect(overlay.overlayBrowserClose).toHaveBeenCalled());
     expect(focus.focused).toBe(plates[1]);
     // B apertado com a página em foco chega pelo launcher: também fecha e devolve o foco.
     act(() => void focus.act("confirm"));

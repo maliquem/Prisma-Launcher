@@ -771,12 +771,12 @@
   color: var(--text-dim);
 }
 /* Navegador da TV: barra em cima, a página (janela própria) no quadro do meio, dicas embaixo.
-   Acima da barra de dicas da página do jogo (z 65). */
-.tv-brow {
+   Acima da barra de dicas da página do jogo (z 65); `.tv-ov` sozinho daria 50. */
+.tv-ov.tv-web {
   z-index: 70;
   background: var(--bg);
 }
-.tv-brow-bar {
+.tv-web-bar {
   position: absolute;
   inset: 0 0 auto;
   height: 120px;
@@ -787,16 +787,16 @@
   border-bottom: 1px solid var(--line);
   animation: tv-fade var(--duration-fast) var(--ease-smooth-out);
 }
-.tv-brow-b {
+.tv-web-b {
   flex: none;
   width: 64px;
   padding: 0;
 }
-.tv-brow-b svg {
+.tv-web-b svg {
   width: 26px;
   height: 26px;
 }
-.tv-brow-addr {
+.tv-web-addr {
   flex: 1;
   min-width: 0;
   margin: 0 16px;
@@ -804,18 +804,18 @@
   flex-direction: column;
   gap: 4px;
 }
-.tv-brow-addr b {
+.tv-web-addr b {
   font: 500 26px var(--font-sans);
   color: var(--text);
 }
-.tv-brow-addr span {
+.tv-web-addr span {
   font: 400 18px var(--font-mono);
   color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tv-brow-page {
+.tv-web-page {
   position: absolute;
   inset: 120px 0 84px;
   display: grid;

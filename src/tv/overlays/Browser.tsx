@@ -15,6 +15,14 @@ type Go = "back" | "forward" | "reload" | "focus";
 const DIRS = new Set<Action>(["up", "down", "left", "right"]);
 const go = (a: Go) => void overlayBrowserGo(a).catch(() => undefined);
 
+// Abrir e fechar em fila: um fechar que chegasse antes de a janela nascer a deixaria aberta sem a camada.
+let queue: Promise<unknown> = Promise.resolve();
+function inOrder<T>(f: () => Promise<T>): Promise<T> {
+  const p = queue.then(f);
+  queue = p.catch(() => undefined);
+  return p;
+}
+
 function BarButton({ label, onPress, children }: { label: string; onPress(): void; children: ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null);
   useFocusAction(ref, (a) => {
@@ -23,7 +31,7 @@ function BarButton({ label, onPress, children }: { label: string; onPress(): voi
     return true;
   });
   return (
-    <button ref={ref} type="button" tabIndex={-1} className="tv-pill tv-brow-b" aria-label={label} data-f>
+    <button ref={ref} type="button" tabIndex={-1} className="tv-pill tv-web-b" aria-label={label} data-f>
       {children}
     </button>
   );
@@ -56,7 +64,7 @@ export function TvBrowser({ url, onClose }: { url: string; onClose(): void }) {
     if (!el) return;
     const r = el.getBoundingClientRect();
     const k = window.devicePixelRatio || 1;
-    overlayBrowser(
+    inOrder(() => overlayBrowser(
       url,
       {
         x: Math.round((window.screenX + r.left) * k),
@@ -65,18 +73,18 @@ export function TvBrowser({ url, onClose }: { url: string; onClose(): void }) {
         h: Math.round(r.height * k),
       },
       true,
-    ).catch((e) => {
+    )).catch((e) => {
       toast.show(errorText(e), { tone: "error" });
       onClose();
     });
     // Fechar por qualquer caminho (B, Esc, botão, sair da tela cheia) desmonta e fecha a página.
-    return () => void overlayBrowserClose().catch(() => undefined);
+    return () => void inOrder(overlayBrowserClose).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
   const site = siteOf(addr);
   return createPortal(
-    <div ref={ref} className="tv-ov tv-brow" role="dialog" aria-label={t("tv.browser.title")}>
-      <header className="tv-brow-bar">
+    <div ref={ref} className="tv-ov tv-web" role="dialog" aria-label={t("tv.browser.title")}>
+      <header className="tv-web-bar">
         <BarButton label={t("overlay.back")} onPress={() => go("back")}>
           <ChevronLeftIcon />
         </BarButton>
@@ -86,7 +94,7 @@ export function TvBrowser({ url, onClose }: { url: string; onClose(): void }) {
         <BarButton label={t("overlay.reload")} onPress={() => go("reload")}>
           <ReloadIcon />
         </BarButton>
-        <div className="tv-brow-addr" aria-label={t("overlay.address")}>
+        <div className="tv-web-addr" aria-label={t("overlay.address")}>
           <b>{site.host}</b>
           <span>{addr}</span>
         </div>
@@ -94,7 +102,7 @@ export function TvBrowser({ url, onClose }: { url: string; onClose(): void }) {
           <CloseIcon />
         </BarButton>
       </header>
-      <div ref={page} className="tv-brow-page">
+      <div ref={page} className="tv-web-page">
         <p>{t("tv.browser.sticks")}</p>
       </div>
       <HintBar
