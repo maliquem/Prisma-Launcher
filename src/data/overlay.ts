@@ -52,10 +52,10 @@ export async function markOnce(key: string, gameId: number): Promise<boolean> {
 /** Por que o reinício da Steam foi recusado (a mensagem certa para cada caso). */
 export type SteamRestartFail = "game_running" | "steam_still_open" | "steam_not_found";
 
-/** Fecha a Steam, desliga o overlay dela no jogo e abre a Steam de novo. `null` quando deu certo. */
-export async function steamRestartOverlayOff(id: number): Promise<SteamRestartFail | null> {
+/** Fecha a Steam, roda o comando com ela fechada e abre de novo. `null` quando deu certo. */
+async function steamRestart(cmd: string, args?: Record<string, unknown>): Promise<SteamRestartFail | null> {
   try {
-    await invoke<void>("steam_restart_overlay_off", { id });
+    await invoke<void>(cmd, args);
     return null;
   } catch (e) {
     const m = isCommandError(e) ? String(e.params.message ?? "") : "";
@@ -64,6 +64,32 @@ export async function steamRestartOverlayOff(id: number): Promise<SteamRestartFa
     throw e;
   }
 }
+
+/** Desliga o overlay da Steam neste jogo. */
+export const steamRestartOverlayOff = (id: number) => steamRestart("steam_restart_overlay_off", { id });
+/** Configurações › Overlay: desliga o overlay geral da Steam já. */
+export const steamRestartOverlayGlobal = () => steamRestart("steam_restart_overlay_global");
+
+/** Lojas com overlay neste PC. `steam`: `null` sem Steam, senão se o overlay geral já está desligado. */
+export interface StoreOverlays {
+  steam: boolean | null;
+  epic: boolean;
+  gog: boolean;
+  discord: boolean;
+  nvidia: boolean;
+}
+
+/** Overlay do Prisma em todos os jogos, com o das lojas desligado de vez. */
+export const overlayEverywhere = () => invoke<boolean>("overlay_everywhere");
+export const setOverlayEverywhere = (on: boolean) => invoke<void>("set_overlay_everywhere", { on });
+export const storeOverlays = () => invoke<StoreOverlays>("store_overlays");
+/** Barra de Jogo do Windows desligada (gravação, botão do controle e Win+G). Também na boas-vindas. */
+export const gameBarOff = () => invoke<boolean>("gamebar_off");
+export const setGameBarOff = (off: boolean) => invoke<void>("set_gamebar_off", { off });
+
+export const EVERYWHERE_QK = ["overlay-everywhere"] as const;
+export const STORES_QK = ["store-overlays"] as const;
+export const GAMEBAR_QK = ["gamebar-off"] as const;
 
 export const graphicsApi = (id: number) => invoke<string | null>("game_graphics_api", { id });
 export const overlayCurrent = () => invoke<OverlayOpen | null>("overlay_current");
@@ -133,14 +159,18 @@ export function useOverlayBlocked(onBlocked: (gameId: number) => void) {
 
 const GAMES_QK = ["overlay-games"] as const;
 
-/** O overlay deste jogo: ligado?, ligar/desligar e a API gráfica vista (aviso do DirectX 9). */
+/**
+ * O overlay deste jogo: ligado?, ligar/desligar e a API gráfica vista (aviso do DirectX 9).
+ * `everywhere`: ligado em todos pelas Configurações (o interruptor do jogo fica preso).
+ */
 export function useOverlayGame(gameId: number) {
   const qc = useQueryClient();
   const ids = useQuery({ queryKey: GAMES_QK, queryFn: overlayGames }).data ?? [];
+  const everywhere = useQuery({ queryKey: EVERYWHERE_QK, queryFn: overlayEverywhere }).data ?? false;
   const api = useQuery({ queryKey: ["graphics-api", gameId], queryFn: () => graphicsApi(gameId) }).data ?? null;
   async function set(on: boolean) {
     await setOverlayGame(gameId, on);
     await qc.invalidateQueries({ queryKey: GAMES_QK });
   }
-  return { on: ids.includes(gameId), set, dx9: api === "dx9" };
+  return { on: everywhere || ids.includes(gameId), everywhere, set, dx9: api === "dx9" };
 }

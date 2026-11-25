@@ -49,6 +49,7 @@ fn deps_with(
         prisma_pipe: None,
         thumbnailer: Arc::new(FakeThumbnailer::new()),
         videos_dir: None,
+        user_registry: Arc::new(crate::overlay::gamebar::MemoryRegistry::default()),
     }
 }
 
@@ -2970,6 +2971,55 @@ fn steam_restart_refuses_other_stores() {
     let id = f.core.add_manual_game(&exe, None).unwrap();
     assert_eq!(code(f.core.steam_restart_overlay_off(id)), "invalid_argument");
     assert!(f.shell.calls().is_empty());
+}
+
+#[test]
+fn overlay_everywhere_turns_steam_off_for_good_and_back() {
+    let c = cap_fixture();
+    let cfg = c.steam.join("userdata").join("10").join("config");
+    std::fs::create_dir_all(&cfg).unwrap();
+    let vdf = "\"UserLocalConfigStore\"\n{\n\t\"system\"\n\t{\n\t\t\"EnableGameOverlay\"\t\t\"1\"\n\t}\n}\n";
+    let file = cfg.join("localconfig.vdf");
+    std::fs::write(&file, vdf).unwrap();
+    let id = add_game(&c.f, "10", "C:/G/ten");
+    assert_eq!(c.f.core.store_overlays().steam, Some(false));
+
+    // Steam aberta: a opção vale para o overlay do Prisma, o arquivo espera a Steam fechar.
+    c.f.procs.set(vec![(1, PathBuf::from(r"C:\Steam\steam.exe"))]);
+    c.f.core.set_overlay_everywhere(true).unwrap();
+    assert!(c.f.core.overlay_on(id));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), vdf);
+    c.f.procs.set(vec![]);
+    c.f.core.tick();
+    assert_eq!(c.f.core.store_overlays().steam, Some(true));
+    // Ao contrário da sessão de jogo, não volta sozinho com a Steam fechada.
+    c.f.core.tick();
+    assert_eq!(c.f.core.store_overlays().steam, Some(true));
+    // Religado na Steam (ou outra conta) com o launcher aberto: desliga de novo quando ela fecha.
+    c.f.procs.set(vec![(1, PathBuf::from(r"C:\Steam\steam.exe"))]);
+    c.f.core.tick();
+    std::fs::write(&file, vdf).unwrap();
+    c.f.procs.set(vec![]);
+    c.f.core.tick();
+    assert_eq!(c.f.core.store_overlays().steam, Some(true));
+
+    c.f.core.set_overlay_everywhere(false).unwrap();
+    assert!(!c.f.core.overlay_on(id));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), vdf);
+}
+
+#[test]
+fn gamebar_off_and_back_keeps_the_first_saved_values() {
+    let f = fixture();
+    assert!(!f.core.gamebar_off());
+    f.core.set_gamebar_off(true).unwrap();
+    assert!(f.core.gamebar_off());
+    // Ligar de novo não troca o guardado (o de agora já é o "desligado").
+    f.core.set_gamebar_off(true).unwrap();
+    f.core.set_gamebar_off(false).unwrap();
+    assert!(!f.core.gamebar_off());
+    // Desligar sem nada guardado não mexe.
+    f.core.set_gamebar_off(false).unwrap();
 }
 
 // --- Lojas (jogos comprados e não instalados) ---

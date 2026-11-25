@@ -61,8 +61,13 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
         type="button"
         role="switch"
         aria-checked={ov.on}
+        disabled={ov.everywhere}
         className="prisma-btn prisma-switch"
-        title={t("overlay.gameToggleHint", buttonNames(kind, t("common.guide")))}
+        title={
+          ov.everywhere
+            ? t("settings.overlay.lockedHint")
+            : t("overlay.gameToggleHint", buttonNames(kind, t("common.guide")))
+        }
         onClick={() => void set(!ov.on)}
       >
         <span className="pswitch-label">{t("overlay.gameToggle")}</span>
@@ -77,7 +82,7 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
         </>
       )}
       {ov.on && ov.dx9 && <span className="pmenu-note">{t("overlay.warnDx9")}</span>}
-      {ov.on && steam &&
+      {ov.on && steam && !ov.everywhere &&
         (armed ? (
           <>
             <span className="pmenu-note">{t("overlay.steamRestart.ask")}</span>

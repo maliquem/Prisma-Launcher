@@ -496,7 +496,7 @@ O mouse também funciona: passe o mouse sobre um item para destacá-lo e clique 
 
 Com o Prisma aberto, o controle usa o perfil **Base** enquanto a tela cheia está aberta: ele chega ao launcher só como controle, sem virar teclado e mouse, e cada botão conta uma vez. Ao sair da tela cheia ou fechar o launcher, o controle volta ao perfil de antes. Um controle com perfil próprio nos Controles do Prisma fica no perfil dele.
 
-O controle só responde quando a janela do launcher está em foco. No Xbox, o Windows abre a Game Bar com o botão Guia: para o launcher recebê-lo sozinho, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.
+O controle só responde quando a janela do launcher está em foco. No Xbox, o Windows abre a Game Bar com o botão Guia: para o launcher recebê-lo sozinho, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**, ou marque **Desligar a Barra de Jogo do Windows** em **Configurações > Geral > Overlay**.
 
 ### Controle, sons e ícones
 
@@ -518,7 +518,7 @@ O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e
 
 ### Ligar
 
-- Na página do jogo, ligue **Overlay do launcher**. Na tela cheia, a chave fica nas **Opções do jogo**. Vale só para aquele jogo e não precisa do Prisma.
+- Na página do jogo, ligue **Overlay do launcher**. Na tela cheia, a chave fica nas **Opções do jogo**. Vale só para aquele jogo e não precisa do Prisma. Para ligar em todos de uma vez, use **Overlay do Prisma em todos os jogos** em **Configurações > Geral > Overlay**; com ela marcada, a chave de cada jogo fica ligada e presa.
 - O jogo precisa estar em janela ou em janela sem bordas. Em tela cheia exclusiva o overlay não abre, e o launcher avisa quando o jogo fecha. Com o Prisma, o botão **Ligar os dois** liga o overlay e o Fullscreenizer juntos.
 - Jogos em DirectX 9 ganham um aviso. Eles quase nunca têm modo janela sem bordas: para o overlay funcionar, jogue no modo janela e use o Fullscreenizer do Prisma para maximizar.
 
@@ -526,7 +526,8 @@ O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e
 
 | Ação | Controle | Teclado |
 | --- | --- | --- |
-| Abrir ou fechar | Toque rápido no Guia (Xbox) ou no PS | Shift+Tab (o mesmo da Steam) |
+| Abrir | Segurar o Guia (Xbox) ou o PS por 1 segundo | Shift+Tab (o mesmo da Steam) |
+| Fechar pelo Guia | Apertar o Guia ou o PS de novo | Shift+Tab |
 | Fechar | Botão leste (no Nintendo, o sul) | Esc |
 | Aba anterior ou próxima | LB e RB | Q e E |
 | Salvar replay | Botão norte | R |
@@ -549,7 +550,9 @@ As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de ab
 - O overlay da Steam também usa o botão Guia. Se a Steam estiver fechada quando você abre o jogo pelo launcher, ele desliga o overlay da Steam só para aquele jogo e o religa quando a Steam fechar. Se você abrir o mesmo jogo pela própria Steam antes disso, o overlay dela continua desligado.
 - Com a Steam já aberta, o launcher não mexe nela: na primeira vez, uma faixa explica como desligar o overlay da Steam só naquele jogo, em **Propriedades do jogo > Geral**.
 - Para desligar na hora, feche o jogo e, com o overlay do launcher ligado, use **Reiniciar a Steam e desligar** na página do jogo. O botão pede confirmação, porque fecha a Steam e para os downloads em andamento; depois desliga o overlay da Steam naquele jogo e abre a Steam de novo. Com o jogo aberto, ele recusa. O overlay da Steam volta na próxima vez que a Steam fechar.
-- No Xbox, se a Game Bar abrir junto, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**.
+- No Xbox, se a Game Bar abrir junto, desligue **Abrir a Xbox Game Bar com este botão no controle** em **Configurações do Windows > Jogos > Game Bar**, ou marque **Desligar a Barra de Jogo do Windows** em **Configurações > Geral > Overlay**.
+- Um toque rápido no Guia continua sendo do menu radial do Prisma; o overlay só abre segurando.
+- Para desligar o overlay da Steam de vez em todos os jogos, use **Overlay do Prisma em todos os jogos** (veja **Configurações > Geral > Overlay**).
 
 ## Configurações e chaves de API
 
@@ -566,6 +569,8 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 - **Ao fechar a janela**: **Perguntar**, **Ir para a bandeja** ou **Fechar o launcher**. Ao aparecer a pergunta, a opção **Lembrar minha escolha** guarda a resposta. Dá para mudar depois nesta mesma seção.
 - **Ao iniciar o jogo, mandar o launcher para a bandeja**: a janela some da barra de tarefas enquanto você joga, e volta quando o jogo fecha.
 - **Bloquear anúncios no navegador** (grupo **Navegador**, ligado por padrão): o navegador do próprio Prisma (links de **Dados** na tela cheia e aba **Navegador** do overlay) usa o uBlock Origin Lite para esconder anúncios. Na primeira vez que o navegador abre com o bloqueador ligado, o launcher baixa a extensão (cerca de 9 MB, uma versão fixa conferida por hash); nessa primeira vez a página demora alguns segundos a mais. Se o download falhar, o navegador abre sem bloqueador (e sem os logins, que ficam no perfil com bloqueador) e tenta de novo em alguns minutos. Mudar a opção vale na próxima vez que o navegador abrir, e com ela desligada o navegador usa um perfil separado (logins feitos num não aparecem no outro). Quem já tinha entrado em sites no navegador do Prisma precisa entrar de novo uma vez. Na tela cheia a opção fica em **Configurações > Geral**.
+- **Overlay do Prisma em todos os jogos** (grupo **Overlay**, desligado por padrão): liga o overlay do Prisma em todos os jogos e desliga de vez o das lojas. O overlay geral da Steam é desligado sozinho em todas as contas do PC, assim que a Steam estiver fechada; com ela aberta, a linha **Steam** mostra **Reiniciar a Steam**, que pede confirmação (fecha a Steam e para os downloads) e desliga na hora. Epic Games, GOG Galaxy, Discord e NVIDIA App não deixam o launcher mexer: cada um mostra **Precisa de você** com o caminho para desligar lá. Loja que não está no PC mostra **Nada a fazer**. **Restaurar os overlays das lojas** (ou desmarcar a opção) devolve o overlay da Steam como era e deixa o do Prisma ligado só nos jogos que você ligou um a um.
+- **Desligar a Barra de Jogo do Windows** (grupo **Overlay**): desliga a gravação em segundo plano, a abertura pelo botão do controle e o atalho Win+G, só na sua conta do Windows. O Win+G para depois de sair e entrar no Windows. Desmarcar põe tudo como era.
 
 **Tela cheia e controle**
 

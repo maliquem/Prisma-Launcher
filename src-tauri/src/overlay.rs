@@ -1,5 +1,5 @@
-//! Overlay dentro do jogo (Plano 11): a janela `overlay` por cima do jogo, aberta pelo toque no
-//! Guia ou por `Shift+Tab` (o mesmo da Steam), e a `navegador` dentro dela. A tela cheia (TV) abre
+//! Overlay dentro do jogo (Plano 11): a janela `overlay` por cima do jogo, aberta segurando o
+//! Guia por 1 s (o toque é do menu radial do Prisma) ou por `Shift+Tab` (o mesmo da Steam), e a `navegador` dentro dela. A tela cheia (TV) abre
 //! os links na mesma `navegador`, presa à janela principal, com o controle no mesmo papel de mouse.
 
 use std::collections::HashSet;
@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use launcher_core::adblock;
-use launcher_core::overlay::tap::TapDetector;
+use launcher_core::overlay::tap::{Guide, GuideHold, HOLD};
 use launcher_core::sys::game_window;
 use serde::Serialize;
 use serde_json::json;
@@ -41,7 +41,7 @@ struct Open {
 
 #[derive(Default)]
 struct Inner {
-    tap: TapDetector,
+    guide: GuideHold,
     open: Option<Open>,
     /// Jogos em que o overlay não abriu por estarem em tela cheia exclusiva (aviso ao fechar).
     blocked: HashSet<i64>,
@@ -117,11 +117,29 @@ fn inner(app: &AppHandle) -> std::sync::MutexGuard<'_, Inner> {
     app.state::<OverlayState>().inner().0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Cada mudança do Guia (de `GuideHeld`): o toque abre ou fecha.
+/// Cada mudança do Guia (de `GuideHeld`): segurar 1 s abre; com o overlay aberto, apertar fecha.
 pub fn on_guide(app: &AppHandle, held: bool) {
-    let tap = inner(app).tap.feed(held, Instant::now());
-    if tap {
-        toggle(app);
+    let step = {
+        let mut i = inner(app);
+        let open = i.open.is_some();
+        i.guide.feed(held, open)
+    };
+    match step {
+        Guide::Close => toggle(app),
+        Guide::Arm(press) => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(HOLD);
+                let go = {
+                    let i = inner(&app);
+                    i.guide.due(press) && i.open.is_none()
+                };
+                if go {
+                    toggle(&app);
+                }
+            });
+        }
+        Guide::None => {}
     }
 }
 
@@ -485,6 +503,43 @@ pub async fn steam_restart_overlay_off(state: tauri::State<'_, AppState>, id: i6
         .await
         .map_err(|e| launcher_core::CoreError::Io(std::io::Error::other(e.to_string())))??;
     Ok(())
+}
+
+/// Configurações › Overlay: o mesmo reinício da Steam, para o overlay geral dela.
+#[tauri::command]
+pub async fn steam_restart_overlay_global(state: tauri::State<'_, AppState>) -> CmdResult<()> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.steam_restart_overlay_global())
+        .await
+        .map_err(|e| launcher_core::CoreError::Io(std::io::Error::other(e.to_string())))??;
+    Ok(())
+}
+
+/// Overlay do Prisma em todos os jogos e o das lojas desligado (Configurações › Overlay).
+#[tauri::command]
+pub async fn overlay_everywhere(state: tauri::State<'_, AppState>) -> CmdResult<bool> {
+    Ok(state.core.overlay_everywhere())
+}
+
+#[tauri::command]
+pub async fn set_overlay_everywhere(state: tauri::State<'_, AppState>, on: bool) -> CmdResult<()> {
+    Ok(state.core.set_overlay_everywhere(on)?)
+}
+
+#[tauri::command]
+pub async fn store_overlays(state: tauri::State<'_, AppState>) -> CmdResult<launcher_core::overlay::StoreOverlays> {
+    Ok(state.core.store_overlays())
+}
+
+/// Barra de Jogo do Windows desligada (Configurações e boas-vindas).
+#[tauri::command]
+pub async fn gamebar_off(state: tauri::State<'_, AppState>) -> CmdResult<bool> {
+    Ok(state.core.gamebar_off())
+}
+
+#[tauri::command]
+pub async fn set_gamebar_off(state: tauri::State<'_, AppState>, off: bool) -> CmdResult<()> {
+    Ok(state.core.set_gamebar_off(off)?)
 }
 
 /// API gráfica vista no jogo (`dx9` ou nada), para o aviso da página do jogo.
