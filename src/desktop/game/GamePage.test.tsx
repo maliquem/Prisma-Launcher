@@ -22,6 +22,19 @@ let prisma: PrismaStatus;
 let options: PrismaOptions;
 let candidates: string[] = [];
 let pcgw: PcgwView;
+const pcgwData = (p: Partial<NonNullable<PcgwView["data"]>>): NonNullable<PcgwView["data"]> => ({
+  api: [],
+  windowed: "unknown",
+  borderless: "unknown",
+  ultrawide: "unknown",
+  hdr: "unknown",
+  fps: "unknown",
+  controller: "unknown",
+  groups: { improvements: [], fixed: [], issues: [], tweaks: [] },
+  config: [],
+  saves: [],
+  ...p,
+});
 let launchImpl: () => Promise<void>;
 let playActions: { action: string; name: string; isDefault: boolean }[] = [];
 let inviteImpl: () => Promise<PrismaInvite>;
@@ -48,6 +61,8 @@ vi.mock("../../data/api", () => ({
   getGame: vi.fn(async () => detail),
   getGameEdit: vi.fn(async () => editData),
   openExternal: vi.fn(async () => {}),
+  openGameFolder: vi.fn(async () => {}),
+  openPcgwPath: vi.fn(async () => {}),
   openManual: vi.fn(async () => {}),
   openRecompLauncher: vi.fn(async () => {}),
   getAchievements: vi.fn(async () => ({ total: 0, unlocked: 0, items: [] })),
@@ -427,7 +442,7 @@ describe("GamePage: barra do Prisma", () => {
   it("HDR E SHADERS: o que funciona grava, o resto leva ao perfil do jogo no Prisma", async () => {
     prisma = { installed: true, connected: true, appVersion: "1.11.2", caps: ["options", "hdr.auto", "page.game_profile"] };
     options = { ...options, game: gameOptions({ autoHdr: true }) };
-    pcgw = { ...pcgw, state: "ok", data: { hdr: "true" } as PcgwView["data"] };
+    pcgw = { ...pcgw, state: "ok", data: pcgwData({ hdr: "true" }) };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
     const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
@@ -813,6 +828,35 @@ describe("GamePage: campos da edição", () => {
     expect(screen.getByText("77")).toBeInTheDocument();
     expect(screen.getByText("91 · Metacritic")).toBeInTheDocument();
     expect(screen.getByText("82")).toBeInTheDocument();
+  });
+
+  it("Dados trazem os do PCGamingWiki e as pastas, com a pasta do jogo no lugar do marcador", async () => {
+    pcgw = {
+      eligible: true,
+      state: "ok",
+      url: "",
+      fetchedAt: 1,
+      data: pcgwData({
+        api: ["dx12"],
+        borderless: "hackable",
+        config: [{ system: "Windows", path: String.raw`%APPDATA%\Hollow\cfg.ini` }],
+        saves: [{ system: "Steam", path: String.raw`<path-to-game>\saves` }],
+      }),
+    };
+    renderPage();
+    expect(await screen.findByText("DirectX 12")).toBeInTheDocument();
+    expect(screen.getByText("com ajuste")).toBeInTheDocument();
+    expect(screen.queryByText("Janela")).toBeNull();
+    expect(screen.getByText(String.raw`%APPDATA%\Hollow\cfg.ini`)).toBeInTheDocument();
+    // Caminho de uma loja (não o do Windows): o nome dela vem antes.
+    expect(screen.getByText(String.raw`C:\Jogos\Hollow\saves`).querySelector("small")?.textContent).toBe("Steam");
+    // Pasta, Config e Saves abrem no Explorer; o núcleo acha a pasta (só o índice da lista vai).
+    fireEvent.click(screen.getByText(String.raw`%APPDATA%\Hollow\cfg.ini`));
+    expect(api.openPcgwPath).toHaveBeenCalledWith(1, "config", 0);
+    fireEvent.click(screen.getByText(String.raw`C:\Jogos\Hollow\saves`));
+    expect(api.openPcgwPath).toHaveBeenCalledWith(1, "saves", 0);
+    fireEvent.click(screen.getByText(String.raw`C:\Jogos\Hollow`));
+    expect(api.openGameFolder).toHaveBeenCalledWith(1, "install");
   });
 
   it("links viram chips", async () => {

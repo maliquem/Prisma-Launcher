@@ -232,7 +232,7 @@ export interface PrismaStatus {
 }
 
 /** O que o PCGamingWiki diz do jogo (Plano 18). */
-export type PcgwState = "ok" | "not_found" | "blocked" | "error";
+export type PcgwState = "ok" | "not_found" | "blocked" | "error" | "verify";
 export type PcgwTri = "true" | "false" | "limited" | "hackable" | "unknown";
 export interface PcgwItem {
   title: string;
@@ -248,6 +248,14 @@ export interface PcgwData {
   fps: PcgwTri;
   controller: PcgwTri;
   groups: { improvements: PcgwItem[]; fixed: PcgwItem[]; issues: PcgwItem[]; tweaks: PcgwItem[] };
+  /** Arquivos de configuração e saves, como o wiki escreve (`%APPDATA%`, `<path-to-game>`). */
+  config: PcgwPath[];
+  saves: PcgwPath[];
+}
+export interface PcgwPath {
+  /** `Windows`, `Steam`, `GOG.com`… */
+  system: string;
+  path: string;
 }
 export interface PcgwView {
   eligible: boolean;

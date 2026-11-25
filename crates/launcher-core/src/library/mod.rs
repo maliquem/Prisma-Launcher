@@ -23,7 +23,7 @@ pub use ignored::{IGNORED_KEY, Ignored};
 pub use games::{AUTO_METADATA_KEY, Flag, Game, Games, MetadataState, ReconcileReport, StoreLinks, StoreRef};
 pub use migrations::SCHEMA_VERSION;
 pub use organize::{Collection, Organize};
-pub use pcgw::{Groups, Item, Pcgw, PcgwData, PcgwRow, PcgwState, Tri};
+pub use pcgw::{GamePath, Groups, Item, Pcgw, PcgwData, PcgwRow, PcgwState, Tri};
 pub use sessions::{SessionInfo, Sessions};
 pub use settings::Settings;
 pub use smart_lists::{SmartList, SmartLists};

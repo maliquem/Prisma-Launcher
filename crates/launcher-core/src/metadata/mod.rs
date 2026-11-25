@@ -24,7 +24,10 @@ pub use http::{Http, form_encode};
 pub use igdb::{DEFAULT_API_URL as IGDB_API_URL, DEFAULT_TOKEN_URL as IGDB_TOKEN_URL, Igdb, ProxyUrl};
 pub use matching::{Decision, decide, decide_cross, normalize, score};
 pub use order::{ART_KEY as ORDER_ART_KEY, OrderKind, SourceOrder, SourceOrders, TEXT_KEY as ORDER_TEXT_KEY};
-pub use pcgamingwiki::{DEFAULT_BASE_URL as PCGW_BASE_URL, Found as PcgwFound, PcgwClient, PcgwError, eligible as pcgw_eligible};
+pub use pcgamingwiki::{
+    DEFAULT_BASE_URL as PCGW_BASE_URL, Found as PcgwFound, PcgwClient, PcgwError, PcgwFetch, eligible as pcgw_eligible,
+    page_reply as pcgw_page_reply,
+};
 pub use queue::{MetadataQueue, QueueEntry, QueueError, QueueResult, QueueSnapshot};
 pub use steam_local::SteamLocalArt;
 pub use steamgriddb::{ArtCandidate, DEFAULT_BASE_URL as STEAMGRIDDB_BASE_URL, SteamGridDb};

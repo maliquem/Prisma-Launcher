@@ -3,6 +3,7 @@ mod commands;
 mod error;
 mod hltb;
 mod overlay;
+mod pcgw;
 mod site_login;
 mod social;
 mod state;
@@ -124,7 +125,10 @@ pub fn run() {
                 state::emit_core_event(&handle, event);
             });
             let core = match Core::new(paths, sink) {
-                Ok(core) => Arc::new(core),
+                Ok(mut core) => {
+                    core.set_pcgw_fetch(Arc::new(pcgw::WebviewFetch::new(app.handle().clone())));
+                    Arc::new(core)
+                }
                 Err(e) => {
                     // Sem o núcleo não há o que mostrar: avisa numa caixa nativa e sai.
                     tracing::error!("launcher core failed to start: {e}");
@@ -229,6 +233,7 @@ pub fn run() {
             commands::get_game,
             commands::get_game_pcgw,
             commands::refresh_game_pcgw,
+            pcgw::pcgw_verify,
             commands::refresh_library,
             commands::metadata_queue,
             commands::clear_metadata,
@@ -269,6 +274,7 @@ pub fn run() {
             commands::game_menu_info,
             commands::requeue_games_metadata,
             commands::open_game_folder,
+            commands::open_pcgw_path,
             commands::uninstall_game,
             commands::remove_game,
             commands::ignore_game,

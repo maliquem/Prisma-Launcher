@@ -64,7 +64,7 @@ When you save or remove a key, games left without metadata go back into the queu
 ### Services
 
 - **How Long to Beat** and **Backloggd** start off. Turn on only what you want here; the options and the account are the same as in **Settings > Integrations**. Backloggd shows the risk warning before it turns on.
-- **PCGamingWiki** has no key and no account and works on its own: the launcher looks up each PC game's page to show **IMPROVEMENTS AND ISSUES** and to help find the same game across stores.
+- **PCGamingWiki** has no key and no account and works on its own: the launcher looks up each PC game's page, through a hidden built-in browser, to show **IMPROVEMENTS AND ISSUES** and to help find the same game across stores.
 
 ### Captures
 
@@ -211,7 +211,7 @@ Click a game in the library to open its page. **BACK** returns to the library.
 - **Statistics**: total time, sessions, average per session, achievements, and the date the game was added.
 - **Campaign · How Long to Beat**: a page section after the sessions, with the length of the **Story**, **Story + extras**, and **Completionist** as bars and the part you have already played marked on top. Below are how much of the story you have played, the **Open on How Long to Beat** link, and the date of the saved copy. With How Long to Beat off, the section says so and takes you to Settings; with no safe match on the site, it says the game has no length. In fullscreen the length shows as **Story**, on the game's line.
 - **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
-- **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links.
+- **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, install folder, and links. For PC games, **DATA** also shows what PCGamingWiki reports: the **DirectX** version (or Vulkan and OpenGL), whether the game supports **Windowed**, **Borderless**, **Ultrawide**, **HDR**, **Free FPS**, and **Controller**, and where the configuration files (**Config**) and saves (**Saves**) live on Windows. Paths are written as the wiki writes them (`%APPDATA%`, `<user-id>`); `<path-to-game>` already shows as the game's folder. When a path belongs to a store, the store's name comes first. Click the install folder, **Config** or **Saves** to open that folder in Explorer; `<user-id>` is your Steam account ID, and if the folder does not exist on your PC the launcher tells you. Whatever the wiki does not say is left out.
 - **Metadata**: shows whether the game's information is **confirmed**, **searching**, **needs confirmation**, or **no metadata**.
 - **PRISMA** bar: appears when Prisma is installed and connected. See [Prisma in the launcher](#prisma-in-the-launcher).
 - **IMPROVEMENTS AND ISSUES**: what PCGamingWiki says about the game. See [Improvements and issues](#improvements-and-issues).
@@ -231,11 +231,11 @@ When you click **PLAY**, the launcher asks **Play from which store?** if the gam
 
 For PC games (Steam, GOG, Epic, Xbox, and the ones you added), the **IMPROVEMENTS AND ISSUES** section looks up what [PCGamingWiki](https://www.pcgamingwiki.com) knows about the game. Emulators and recomps do not have it.
 
-- At the top, a strip of facts: the **DirectX** version (or Vulkan and OpenGL) and whether the game supports **Windowed**, **Borderless**, **Ultrawide**, **HDR**, **Free FPS**, and **Controller**. Whatever the wiki does not say is left out.
-- Below, the groups **Essential improvements**, **Issues fixed**, **Known issues**, and **Video, input and audio tweaks**. Click a group to open its list and an item to read it in your browser. The launcher shows titles only; the text stays on the wiki.
+- The technical facts and the config and save folders are in **DATA** (see above).
+- The groups **Essential improvements**, **Issues fixed**, **Known issues**, and **Video, input and audio tweaks**. Click a group to open its list and an item to read it in your browser. The launcher shows titles only; the text stays on the wiki.
 - **Open on PCGamingWiki** opens the game's page. If the game has no page, the button becomes **Search PCGamingWiki**.
 - Prisma's HDR and shaders live in the Prisma options, under **HDR & SHADERS** in the bar (see below).
-- The data is kept for a few days and asked for again on its own. If the wiki blocks the request (it uses a protection against programs), the section says so and lets you open the page in your browser; **Try again** asks once more. If the wiki says the game only runs on DirectX 9, the overlay warning for that game shows up without you having to open it first.
+- The data is kept for a few days and asked for again on its own. The launcher asks the wiki through a hidden built-in browser that gets past the site protection on its own. Sometimes the protection asks for a click: the section shows **Verify**, which opens a small wiki window; tick the box and the window goes away on its own, and the section updates. This only happens when you open the game's page, never in the background. If the wiki blocks the request, the section says so and lets you open the page in your browser; **Try again** asks once more. If the wiki says the game only runs on DirectX 9, the overlay warning for that game shows up without you having to open it first.
 
 Data from PCGamingWiki, CC BY-NC-SA 3.0 license.
 

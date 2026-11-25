@@ -42,7 +42,7 @@ use captures::scan::{self, FileEntry};
 use captures::{Capture, CaptureKind, CaptureOrigin, mp4};
 use clock::Clock;
 use events::{CoreEvent, EventSink};
-use game_menu::{GameFolder, GameMenuInfo};
+use game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
 use launch::Tracker;
 use library::{
     Collection, Db, DbError, Entries, Flag, Game, Games, MetadataState, Organize, SessionInfo, Sessions, Settings, Stage,
@@ -349,7 +349,7 @@ pub struct Core {
     capture_failures: Mutex<HashSet<String>>,
     /// O `Http` sem intervalo que os provedores de metadados também usam.
     http: Arc<Http>,
-    /// PCGamingWiki (Plano 18), com 1 s entre pedidos.
+    /// PCGamingWiki (Plano 18), com 1 s entre pedidos. O app troca o buscador pelo da janela WebView2.
     pcgw: metadata::PcgwClient,
     /// Jogos com a consulta ao PCGamingWiki em andamento: uma por jogo.
     pcgw_busy: Mutex<HashSet<i64>>,
@@ -841,6 +841,11 @@ impl Core {
         // Companheiros de uma execução anterior: as sessões dela já foram fechadas acima.
         core.close_companions(None);
         Ok(core)
+    }
+
+    /// Quem faz as consultas ao PCGamingWiki (no app, a janela WebView2: o Cloudflare barra o reqwest).
+    pub fn set_pcgw_fetch(&mut self, fetch: Arc<dyn metadata::PcgwFetch>) {
+        self.pcgw = metadata::PcgwClient::new(fetch, metadata::PCGW_BASE_URL);
     }
 
     #[cfg(test)]
@@ -2087,6 +2092,27 @@ impl Core {
         self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
     }
 
+    /// Abre no Explorer a pasta do caminho `index` da lista `kind` do PCGamingWiki (a guardada em `game_pcgw`).
+    /// O caminho nunca vem da interface; só abre pasta que existe.
+    pub fn open_pcgw_path(&self, id: i64, kind: PcgwPathKind, index: usize) -> Result<(), CoreError> {
+        let data = library::Pcgw::get(&self.db, id)?.and_then(|r| r.data).ok_or(CoreError::NotFound { id })?;
+        let list = match kind {
+            PcgwPathKind::Config => data.config,
+            PcgwPathKind::Saves => data.saves,
+        };
+        let entry = list.get(index).ok_or(CoreError::NotFound { id })?;
+        let game = self.folder_path(&self.entry_rows(id)?, GameFolder::Install);
+        let steam = steam_root(self.registry.as_ref());
+        let active = steam.as_deref().and_then(active_account);
+        let mut accounts: Vec<u32> = steam.as_deref().map(|r| sources::steam::steam_accounts(r).iter().map(|a| a.id).collect()).unwrap_or_default();
+        // A conta ativa primeiro: com duas contas no PC, `<user-id>` abre a pasta de quem está jogando.
+        accounts.sort_by_key(|a| Some(*a) != active);
+        let env = |name: &str| std::env::var(name).ok();
+        let vars = game_menu::PathVars { env: &env, game: game.as_deref(), steam: steam.as_deref(), accounts: &accounts };
+        let dir = game_menu::pcgw_folder(&entry.path, &vars).ok_or(CoreError::NotFound { id })?;
+        self.shell.open_uri(&dir.to_string_lossy()).map_err(CoreError::Io)
+    }
+
     /// Desinstala a linha `id` pela loja (Steam, GOG Galaxy) ou pelo desinstalador do recomp.
     pub fn uninstall_game(&self, id: i64) -> Result<(), CoreError> {
         let game = Games::get_base(&self.db, id)?.ok_or(CoreError::NotFound { id })?;
@@ -2509,7 +2535,10 @@ impl Core {
         let now = self.clock.now();
         if let Ok(Some(row)) = library::Pcgw::get(&self.db, id) {
             let last_try = row.retry_at - row.state.ttl_secs();
-            if if force { now - last_try < 60 } else { row.retry_at > now } {
+            // Depois de `Verify` a pessoa acabou de passar pela verificação: pergunta na hora. `Ok` sem dado é o
+            // gravado por uma versão sem os campos novos: busca de novo.
+            let ask_now = row.state == library::PcgwState::Verify || (row.state == library::PcgwState::Ok && row.data.is_none());
+            if !ask_now && if force { now - last_try < 60 } else { row.retry_at > now } {
                 return false;
             }
         }
@@ -2526,12 +2555,16 @@ impl Core {
                 library::Pcgw::put_ok(&self.db, id, &found.page, &found.data, now)
             }
             Ok(None) => library::Pcgw::put_failure(&self.db, id, library::PcgwState::NotFound, now),
+            Err(metadata::PcgwError::Verify) => {
+                tracing::info!(game = id, "PCGamingWiki pediu a verificação do Cloudflare");
+                library::Pcgw::put_failure(&self.db, id, library::PcgwState::Verify, now)
+            }
             Err(metadata::PcgwError::Blocked) => {
                 tracing::info!(game = id, "PCGamingWiki barrou o pedido (Cloudflare)");
                 library::Pcgw::put_failure(&self.db, id, library::PcgwState::Blocked, now)
             }
             Err(e) => {
-                tracing::debug!(game = id, error = %e, "PCGamingWiki: falha");
+                tracing::warn!(game = id, error = %e, "PCGamingWiki: falha");
                 library::Pcgw::put_failure(&self.db, id, library::PcgwState::Error, now)
             }
         };

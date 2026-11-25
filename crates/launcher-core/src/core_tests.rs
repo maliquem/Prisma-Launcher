@@ -3144,22 +3144,28 @@ mod stores_core {
 
 async fn pcgw_server(api: &str) -> wiremock::MockServer {
     use serde_json::json;
-    use wiremock::matchers::{method, query_param};
+    use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
     let server = MockServer::start().await;
-    let cargo = |t: &'static str, row: serde_json::Value| {
-        Mock::given(method("GET"))
-            .and(query_param("action", "cargoquery"))
-            .and(query_param("tables", t))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "cargoquery": [{ "title": row }] })))
-    };
-    cargo("Infobox_game", json!({"Page": "Portal 2"})).mount(&server).await;
-    cargo("API", json!({"Direct3D versions": api})).mount(&server).await;
-    cargo("Video", json!({"HDR": "false"})).mount(&server).await;
-    cargo("Input", json!({"Controller support": "true"})).mount(&server).await;
+    // O ID da Steam leva à página pelo redirecionamento do wiki.
+    Mock::given(method("GET"))
+        .and(path("/api/appid.php"))
+        .and(query_param("appid", "620"))
+        .respond_with(ResponseTemplate::new(302).insert_header("Location", format!("{}/wiki/Portal_2", server.uri())))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/wiki/Portal_2"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html></html>"))
+        .mount(&server)
+        .await;
+    let wikitext = format!("{{{{API\n|direct3d versions = {api}\n}}}}\n{{{{Video\n|hdr = false\n}}}}");
     Mock::given(method("GET"))
         .and(query_param("action", "parse"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"parse": {"sections": []}})))
+        .and(query_param("page", "Portal 2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({"parse": {"title": "Portal 2", "wikitext": {"*": wikitext}, "sections": []}}),
+        ))
         .mount(&server)
         .await;
     server
@@ -3195,6 +3201,35 @@ async fn pcgw_refresh_stores_emits_respects_ttl_and_fills_dx9() {
     // Passou a validade (7 dias): pergunta sem forçar.
     f.clock.advance(7 * 86_400 + 1);
     assert!(f.core.refresh_pcgw(id, false).await);
+    // Dado gravado por uma versão sem as pastas: busca de novo na hora, mesmo dentro do prazo.
+    f.core.db.with(|c| c.execute("UPDATE pcgw SET data = '{\"api\":[]}'", [])).unwrap();
+    assert!(f.core.refresh_pcgw(id, false).await);
+    assert!(f.core.game_pcgw(id).unwrap().data.is_some());
+}
+
+#[test]
+fn open_pcgw_path_opens_only_stored_folders_that_exist() {
+    use crate::library::{GamePath, Pcgw, PcgwData};
+    let f = fixture();
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    let tmp = tempfile::tempdir().unwrap();
+    let here = |p: &str| GamePath { system: "Windows".into(), path: p.into() };
+    let data = PcgwData {
+        config: vec![here(&tmp.path().to_string_lossy()), here(r"HKEY_CURRENT_USER\Software\X")],
+        saves: vec![here(&tmp.path().join("nope").to_string_lossy())],
+        ..PcgwData::default()
+    };
+    // Sem dado guardado não há o que abrir.
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Config, 0)), "not_found");
+    Pcgw::put_ok(&f.core.db, id, "Portal_2", &data, f.clock.now()).unwrap();
+
+    f.core.open_pcgw_path(id, PcgwPathKind::Config, 0).unwrap();
+    assert_eq!(f.shell.calls(), vec![ShellCall::Uri(tmp.path().to_string_lossy().into_owned())]);
+    // Chave do registro, pasta que não existe e índice fora da lista: nada abre.
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Config, 1)), "not_found");
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Saves, 0)), "not_found");
+    assert_eq!(code(f.core.open_pcgw_path(id, PcgwPathKind::Saves, 9)), "not_found");
+    assert_eq!(f.shell.calls().len(), 1);
 }
 
 #[tokio::test]
@@ -3237,6 +3272,45 @@ async fn pcgw_blocked_keeps_last_good_data_and_ineligible_games_are_skipped() {
     let eid = Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Emulator, &[g]).unwrap().added[0];
     assert!(!f.core.refresh_pcgw(eid, true).await);
     assert!(!f.core.game_pcgw(eid).unwrap().eligible);
+}
+
+/// Buscador falso do PCGamingWiki (no app é a janela WebView2).
+struct FakePcgw(fn() -> Result<serde_json::Value, crate::metadata::PcgwError>);
+
+#[async_trait::async_trait]
+impl crate::metadata::PcgwFetch for FakePcgw {
+    async fn get_json(&self, _url: &str) -> Result<serde_json::Value, crate::metadata::PcgwError> {
+        (self.0)()
+    }
+    async fn final_url(&self, _url: &str) -> Result<String, crate::metadata::PcgwError> {
+        (self.0)().map(|_| String::new())
+    }
+}
+
+#[tokio::test]
+async fn pcgw_verify_is_stored_and_asked_again_right_after() {
+    use crate::metadata::PcgwError;
+    let mut f = fixture();
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| Err(PcgwError::Verify))));
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert!(f.core.refresh_pcgw(id, false).await);
+    assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Verify));
+
+    // A pessoa passou pela verificação: o "forçar" logo em seguida pergunta, sem esperar 1 minuto.
+    // A página respondeu 403: barrado.
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(Some((403, "Just a moment...".into()))).map(Into::into))));
+    assert!(f.core.refresh_pcgw(id, true).await);
+    assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Blocked));
+    assert!(!f.core.refresh_pcgw(id, true).await, "fora do Verify o minuto vale");
+}
+
+#[tokio::test]
+async fn pcgw_page_timeout_is_blocked() {
+    let mut f = fixture();
+    f.core.set_pcgw_fetch(Arc::new(FakePcgw(|| crate::metadata::pcgw_page_reply(None).map(Into::into))));
+    let id = add_game(&f, "620", "C:/Steam/common/Portal 2");
+    assert!(f.core.refresh_pcgw(id, false).await);
+    assert_eq!(f.core.game_pcgw(id).unwrap().state, Some(PcgwState::Blocked));
 }
 
 /// Prisma falso pelo pipe: responde `launch.hdr` e guarda o que recebeu.
