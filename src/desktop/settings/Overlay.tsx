@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
@@ -7,8 +7,13 @@ import {
   GAMEBAR_QK,
   gameBarOff,
   overlayEverywhere,
+  overlayShortcut,
   setGameBarOff,
   setOverlayEverywhere,
+  setOverlayShortcut,
+  SHORTCUT_QK,
+  shortcutLabel,
+  shortcutOf,
   steamRestartOverlayGlobal,
   storeOverlays,
   STORES_QK,
@@ -117,23 +122,11 @@ const MANUAL = [
   { key: "nvidia", name: "NVIDIA App" },
 ] as const satisfies readonly { key: keyof StoreOverlays; name: string }[];
 
-/**
- * Configurações › Overlay: o do Prisma em todos os jogos, com o das lojas desligado de vez (a Steam
- * pelo arquivo dela; as outras com o passo a passo), e a Barra de Jogo do Windows.
- */
-export default function OverlaySettings() {
-  const t = useT();
+/** O overlay do Prisma em todos os jogos: o valor e como mudar (Configurações e boas-vindas). */
+export function useOverlayEverywhere(): [boolean, (on: boolean) => Promise<void>] {
   const toast = useToast();
   const qc = useQueryClient();
   const everywhere = useQuery({ queryKey: EVERYWHERE_QK, queryFn: overlayEverywhere }).data ?? false;
-  const stores = useQuery({
-    queryKey: STORES_QK,
-    queryFn: storeOverlays,
-    enabled: everywhere,
-    // Steam aberta: o desligado entra quando ela fechar; a linha acompanha.
-    refetchInterval: (q) => (q.state.data?.steam === false ? 5000 : false),
-  }).data;
-
   async function set(on: boolean) {
     try {
       await setOverlayEverywhere(on);
@@ -143,7 +136,96 @@ export default function OverlaySettings() {
     void qc.invalidateQueries({ queryKey: EVERYWHERE_QK });
     void qc.invalidateQueries({ queryKey: STORES_QK });
   }
+  return [everywhere, set];
+}
 
+/** O que acontece com o overlay de cada loja e "Restaurar" (só com o do Prisma em todos os jogos). */
+export function StoreOverlayRows({ set }: { set: (on: boolean) => Promise<void> }) {
+  const t = useT();
+  const stores = useQuery({
+    queryKey: STORES_QK,
+    queryFn: storeOverlays,
+    // Steam aberta: o desligado entra quando ela fechar; a linha acompanha.
+    refetchInterval: (q) => (q.state.data?.steam === false ? 5000 : false),
+  }).data;
+  if (!stores) return null;
+  return (
+    <>
+      <SteamRow off={stores.steam} />
+      {MANUAL.map((s) => (
+        <StoreRow
+          key={s.key}
+          name={s.name}
+          hint={t(stores[s.key] ? `settings.overlay.how.${s.key}` : "settings.overlay.notFound")}
+          state={stores[s.key] ? "you" : "none"}
+        />
+      ))}
+      <Row name={t("settings.overlay.restore")} hint={t("settings.overlay.restoreHint")}>
+        <Button className="edit-btn" variant="outline" onClick={() => void set(false)}>
+          {t("settings.overlay.restoreButton")}
+        </Button>
+      </Row>
+    </>
+  );
+}
+
+/** Atalho de teclado do overlay: "Trocar" espera o próximo aperto com modificador; Esc desiste. */
+export function OverlayShortcut() {
+  const t = useT();
+  const qc = useQueryClient();
+  const keys = useQuery({ queryKey: SHORTCUT_QK, queryFn: overlayShortcut }).data;
+  const [listening, setListening] = useState(false);
+  const [err, setErr] = useState("");
+  const errId = useId();
+
+  async function onKey(e: ReactKeyboardEvent) {
+    // Só o Tab puro sai da escuta pelo teclado; Shift+Tab e afins são atalhos válidos (o padrão é Shift+Tab).
+    if (!listening || (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey)) return;
+    e.preventDefault();
+    if (e.key === "Escape") return setListening(false);
+    const next = shortcutOf(e);
+    if (!next) return;
+    setListening(false);
+    setErr("");
+    try {
+      qc.setQueryData(SHORTCUT_QK, await setOverlayShortcut(next));
+    } catch (x) {
+      setErr(errorText(x, t));
+    }
+  }
+
+  return (
+    <Row name={t("settings.overlay.shortcut")} hint={t("settings.overlay.shortcutHint")}>
+      <span className="set-value mono" data-testid="overlay-shortcut">
+        {listening ? t("settings.overlay.shortcutPress") : keys ? shortcutLabel(keys) : ""}
+      </span>
+      <Button
+        className="edit-btn"
+        variant="outline"
+        aria-pressed={listening}
+        aria-describedby={err ? errId : undefined}
+        onClick={() => setListening((v) => !v)}
+        onKeyDown={(e) => void onKey(e)}
+        onBlur={() => setListening(false)}
+      >
+        {t(listening ? "common.cancel" : "settings.overlay.shortcutChange")}
+      </Button>
+      {err && (
+        <p className="err-text" id={errId} role="alert">
+          {err}
+        </p>
+      )}
+    </Row>
+  );
+}
+
+/**
+ * Configurações › Overlay: o do Prisma em todos os jogos, com o das lojas desligado de vez (a Steam
+ * pelo arquivo dela; as outras com o passo a passo), o atalho e a Barra de Jogo do Windows.
+ */
+export default function OverlaySettings() {
+  const t = useT();
+  const [everywhere, set] = useOverlayEverywhere();
   return (
     <>
       <Check
@@ -152,24 +234,8 @@ export default function OverlaySettings() {
         checked={everywhere}
         onChange={(v) => void set(v)}
       />
-      {everywhere && stores && (
-        <>
-          <SteamRow off={stores.steam} />
-          {MANUAL.map((s) => (
-            <StoreRow
-              key={s.key}
-              name={s.name}
-              hint={t(stores[s.key] ? `settings.overlay.how.${s.key}` : "settings.overlay.notFound")}
-              state={stores[s.key] ? "you" : "none"}
-            />
-          ))}
-          <Row name={t("settings.overlay.restore")} hint={t("settings.overlay.restoreHint")}>
-            <Button className="edit-btn" variant="outline" onClick={() => void set(false)}>
-              {t("settings.overlay.restoreButton")}
-            </Button>
-          </Row>
-        </>
-      )}
+      {everywhere && <StoreOverlayRows set={set} />}
+      <OverlayShortcut />
       <GameBarCheck />
     </>
   );

@@ -89,6 +89,13 @@ impl Core {
     }
 
     /// Atualização automática: só se alguma loja está conectada e passaram 6 h da última.
+    /// Faz a próxima `refresh_stores_if_due` rodar mesmo dentro das 6 h (login feito com a atualização adiada).
+    pub fn stores_due_now(&self) {
+        if let Err(e) = Settings::set(&self.db, LAST_RUN, &(self.clock.now() - EVERY).to_string()) {
+            tracing::warn!("gravar {LAST_RUN}: {e}");
+        }
+    }
+
     pub async fn refresh_stores_if_due(&self) -> usize {
         let last = Settings::get(&self.db, LAST_RUN).ok().flatten().and_then(|v| v.parse::<i64>().ok());
         if last.is_some_and(|t| self.clock.now() - t < EVERY) {

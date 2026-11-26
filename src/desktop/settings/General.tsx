@@ -26,6 +26,21 @@ export const GENERAL_OPTIONS = { lang: LANGS, onClose: ON_CLOSE_VALUES, startFul
 
 export { WELCOME_DONE_KEY };
 
+/** Bloqueador de anúncios do navegador interno. Também na boas-vindas. */
+export function AdblockCheck() {
+  const t = useT();
+  const save = useSave();
+  const adblock = useSetting(ADBLOCK_KEY, "true").value !== "false";
+  return (
+    <Check
+      label={t("settings.adblock")}
+      hint={t("settings.adblockHint")}
+      checked={adblock}
+      onChange={(v) => save(ADBLOCK_KEY, v ? "true" : "false", adblock ? "true" : "false")}
+    />
+  );
+}
+
 /** Idioma: troca a tela na hora. Também na boas-vindas. */
 export function LanguageChoice() {
   const t = useT();
@@ -143,7 +158,6 @@ export default function General() {
   const t = useT();
   const save = useSave();
   const tray = useSetting(TRAY_KEY, "true").value !== "false";
-  const adblock = useSetting(ADBLOCK_KEY, "true").value !== "false";
 
   return (
     <Category id="general" title={t("settings.general")}>
@@ -170,12 +184,7 @@ export default function General() {
       </Group>
 
       <Group title={t("settings.grp.browser")}>
-        <Check
-          label={t("settings.adblock")}
-          hint={t("settings.adblockHint")}
-          checked={adblock}
-          onChange={(v) => save(ADBLOCK_KEY, v ? "true" : "false", adblock ? "true" : "false")}
-        />
+        <AdblockCheck />
       </Group>
 
       <Group title={t("settings.grp.overlay")}>

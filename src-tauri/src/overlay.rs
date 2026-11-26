@@ -1,5 +1,5 @@
 //! Overlay dentro do jogo (Plano 11): a janela `overlay` por cima do jogo, aberta segurando o
-//! Guia por 1 s (o toque é do menu radial do Prisma) ou por `Shift+Tab` (o mesmo da Steam), e a `navegador` dentro dela. A tela cheia (TV) abre
+//! Guia por 1 s (o toque é do menu radial do Prisma) ou pelo atalho de teclado (`Shift+Tab` por padrão, o mesmo da Steam), e a `navegador` dentro dela. A tela cheia (TV) abre
 //! os links na mesma `navegador`, presa à janela principal, com o controle no mesmo papel de mouse.
 
 use std::collections::HashSet;
@@ -45,7 +45,8 @@ struct Inner {
     open: Option<Open>,
     /// Jogos em que o overlay não abriu por estarem em tela cheia exclusiva (aviso ao fechar).
     blocked: HashSet<i64>,
-    shortcut: bool,
+    /// O atalho de teclado preso agora (só enquanto roda um jogo com o overlay).
+    shortcut: Option<tauri_plugin_global_shortcut::Shortcut>,
     /// Conta as aberturas: o mouse do controle de uma abertura antiga para sozinho.
     session: u64,
     /// O navegador está aberto pela tela cheia (link de Dados), não pelo overlay.
@@ -605,31 +606,75 @@ pub fn on_session_end(app: &AppHandle, game_id: i64) {
     });
 }
 
-fn shortcut() -> tauri_plugin_global_shortcut::Shortcut {
+/// Atalho de teclado do overlay (texto do `Shortcut`, ex. `shift+Tab`); ausente ou inválido = `Shift+Tab`.
+pub const SHORTCUT_KEY: &str = "overlay.shortcut";
+
+fn shortcut(core: &launcher_core::Core) -> tauri_plugin_global_shortcut::Shortcut {
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
-    Shortcut::new(Some(Modifiers::SHIFT), Code::Tab)
+    core.get_setting(SHORTCUT_KEY)
+        .ok()
+        .flatten()
+        .and_then(|s| parse_shortcut(&s))
+        .unwrap_or(Shortcut::new(Some(Modifiers::SHIFT), Code::Tab))
 }
 
-/// `Shift+Tab` registrado só enquanto roda um jogo com o overlay ligado: o atalho do Windows prende
+/// O atalho registrado só enquanto roda um jogo com o overlay ligado: o atalho do Windows prende
 /// a tecla em todo programa, então fora disso ela volta a ser de quem estiver em foco.
 /// shortcut: ligar o overlay no meio da sessão só vale para o atalho na próxima; o Guia vale já.
 fn update_shortcut(app: &AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let Some(s) = app.try_state::<AppState>() else { return };
-    let want = s.core.running_games().iter().any(|(id, _)| s.core.overlay_on(*id));
+    let want = s
+        .core
+        .running_games()
+        .iter()
+        .any(|(id, _)| s.core.overlay_on(*id))
+        .then(|| shortcut(&s.core));
     let mut i = inner(app);
     if want == i.shortcut {
         return;
     }
-    let r = if want {
-        app.global_shortcut().register(shortcut())
-    } else {
-        app.global_shortcut().unregister(shortcut())
-    };
-    match r {
-        Ok(()) => i.shortcut = want,
-        Err(e) => tracing::warn!("overlay: atalho Shift+Tab: {e}"),
+    if let Some(old) = i.shortcut.take()
+        && let Err(e) = app.global_shortcut().unregister(old)
+    {
+        tracing::warn!("overlay: soltar o atalho {}: {e}", old.into_string());
     }
+    if let Some(new) = want {
+        match app.global_shortcut().register(new) {
+            Ok(()) => i.shortcut = Some(new),
+            Err(e) => tracing::warn!("overlay: atalho {}: {e}", new.into_string()),
+        }
+    }
+}
+
+/// Atalho de teclado do overlay, para a tela (Configurações › Overlay e boas-vindas).
+#[tauri::command]
+pub async fn overlay_shortcut(state: tauri::State<'_, AppState>) -> CmdResult<String> {
+    Ok(shortcut(&state.core).into_string())
+}
+
+/// Troca o atalho do overlay. Recusa o que não é atalho (`overlay_shortcut_bad`) e o que outro
+/// programa já prendeu (`overlay_shortcut_taken`): prende e solta na hora para saber.
+#[tauri::command]
+pub async fn set_overlay_shortcut(app: AppHandle, state: tauri::State<'_, AppState>, keys: String) -> CmdResult<String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let fail = |code: &str| CommandError { code: code.into(), params: json!({}) };
+    let sc = parse_shortcut(&keys).ok_or_else(|| fail("overlay_shortcut_bad"))?;
+    let ours = inner(&app).shortcut == Some(sc);
+    if !ours {
+        app.global_shortcut().register(sc).map_err(|_| fail("overlay_shortcut_taken"))?;
+        if let Err(e) = app.global_shortcut().unregister(sc) {
+            tracing::warn!("overlay: soltar o teste do atalho: {e}");
+        }
+    }
+    state.core.set_setting(SHORTCUT_KEY, &sc.into_string())?;
+    update_shortcut(&app);
+    Ok(sc.into_string())
+}
+
+/// O atalho como a tela manda ("shift+control+KeyA"); sem modificador não vale (roubaria a tecla do jogo).
+fn parse_shortcut(keys: &str) -> Option<tauri_plugin_global_shortcut::Shortcut> {
+    keys.parse::<tauri_plugin_global_shortcut::Shortcut>().ok().filter(|sc| !sc.mods.is_empty())
 }
 
 pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -645,7 +690,17 @@ pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg(test)]
 mod tests {
-    use super::{browser_url, route, Route};
+    use super::{browser_url, parse_shortcut, route, Route};
+
+    #[test]
+    fn atalho_do_overlay_pede_modificador_e_volta_igual() {
+        use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+        assert_eq!(parse_shortcut("shift+Tab"), Some(Shortcut::new(Some(Modifiers::SHIFT), Code::Tab)));
+        let sc = parse_shortcut("shift+control+alt+super+KeyA").expect("formato da tela");
+        assert_eq!(parse_shortcut(&sc.into_string()), Some(sc));
+        assert_eq!(parse_shortcut("KeyA"), None);
+        assert_eq!(parse_shortcut("shift+nada"), None);
+    }
     use launcher_core::sys::pad_mouse::Out;
 
     #[test]

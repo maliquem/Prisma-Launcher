@@ -3158,6 +3158,17 @@ mod stores_core {
     }
 
     #[tokio::test]
+    async fn stores_due_now_skips_the_six_hour_wait() {
+        let mut f = fixture();
+        let store = fake(SourceId::Epic, owned(&[("a", "A")]));
+        f.core.set_stores(vec![store.clone()]);
+        f.core.refresh_stores_if_due().await;
+        f.core.stores_due_now();
+        f.core.refresh_stores_if_due().await;
+        assert_eq!(store.asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
     async fn failed_round_does_not_postpone_the_next_one() {
         let mut f = fixture();
         let store = fake(SourceId::Epic, Err(StoreError::Network("x".into())));

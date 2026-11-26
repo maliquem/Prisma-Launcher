@@ -90,6 +90,28 @@ export const setGameBarOff = (off: boolean) => invoke<void>("set_gamebar_off", {
 export const EVERYWHERE_QK = ["overlay-everywhere"] as const;
 export const STORES_QK = ["store-overlays"] as const;
 export const GAMEBAR_QK = ["gamebar-off"] as const;
+export const SHORTCUT_QK = ["overlay-shortcut"] as const;
+
+/** Atalho de teclado do overlay no formato do Rust (`shift+Tab`). */
+export const overlayShortcut = () => invoke<string>("overlay_shortcut");
+/** Troca o atalho; recusa com `overlay_shortcut_bad` ou `overlay_shortcut_taken`. Devolve o gravado. */
+export const setOverlayShortcut = (keys: string) => invoke<string>("set_overlay_shortcut", { keys });
+
+/** Atalho de um aperto de tecla (`KeyboardEvent`), no formato que o Rust lê; `null` sem modificador ou só modificador. */
+export function shortcutOf(e: { code: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean }): string | null {
+  if (/^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/.test(e.code)) return null;
+  const mods = [e.shiftKey && "shift", e.ctrlKey && "control", e.altKey && "alt"].filter(Boolean);
+  return mods.length ? [...mods, e.code].join("+") : null;
+}
+
+/** Texto do atalho para a tela: `shift+KeyA` → `Shift + A`. */
+export function shortcutLabel(keys: string): string {
+  const name: Record<string, string> = { shift: "Shift", control: "Ctrl", alt: "Alt", super: "Win" };
+  return keys
+    .split("+")
+    .map((k) => name[k.toLowerCase()] ?? k.replace(/^Key|^Digit/, ""))
+    .join(" + ");
+}
 
 export const graphicsApi = (id: number) => invoke<string | null>("game_graphics_api", { id });
 export const overlayCurrent = () => invoke<OverlayOpen | null>("overlay_current");

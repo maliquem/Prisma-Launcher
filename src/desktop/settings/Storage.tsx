@@ -8,7 +8,7 @@ import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { formatBytes } from "../edit/game/tabs/Install";
 import { useConfirm } from "../edit/ConfirmDialog";
-import Choice from "./Choice";
+import Choice, { ChoiceCards, ChoiceRows } from "./Choice";
 import { Check, Row } from "./layout";
 
 const MODES = ["install", "portable"] as const;
@@ -23,9 +23,10 @@ const sameDrive = (a: string, b: string) =>
 
 /**
  * Modo instalado ou portátil e a pasta das mídias. As duas mudanças movem arquivos com o banco fechado:
- * o launcher grava o pedido, fecha e abre de novo. Também usado na boas-vindas.
+ * o launcher grava o pedido, fecha e abre de novo. A boas-vindas mostra cada parte num passo (`only`),
+ * com o modo em cartões.
  */
-export default function Storage() {
+export default function Storage({ only }: { only?: "install" | "media" }) {
   const t = useT();
   const info = useQuery({ queryKey: keys.installMode, queryFn: api.installMode });
   if (info.isError)
@@ -47,13 +48,13 @@ export default function Storage() {
           ))}
         </div>
       )}
-      <InstallMode info={info.data} />
-      <MediaFolder info={info.data} />
+      {only !== "media" && <InstallMode info={info.data} cards={only === "install"} />}
+      {only !== "install" && <MediaFolder info={info.data} rows={only === "media"} />}
     </>
   );
 }
 
-function InstallMode({ info }: { info: api.InstallInfo }) {
+function InstallMode({ info, cards }: { info: api.InstallInfo; cards: boolean }) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -87,13 +88,27 @@ function InstallMode({ info }: { info: api.InstallInfo }) {
 
   return (
     <>
-      <Choice
-        label={t("settings.installMode")}
-        value={want}
-        options={MODES.map((v) => ({ value: v, label: t(`settings.installMode.${v}`) }))}
-        onChange={setWant}
-        hint={t("settings.installModeHint")}
-      />
+      {cards ? (
+        <ChoiceCards
+          label={t("settings.installMode")}
+          value={want}
+          options={MODES.map((v) => ({
+            value: v,
+            label: t(`welcome.install.${v}`),
+            text: t(`welcome.install.${v}Text`),
+            badge: v === "install" ? t("welcome.recommended") : undefined,
+          }))}
+          onChange={setWant}
+        />
+      ) : (
+        <Choice
+          label={t("settings.installMode")}
+          value={want}
+          options={MODES.map((v) => ({ value: v, label: t(`settings.installMode.${v}`) }))}
+          onChange={setWant}
+          hint={t("settings.installModeHint")}
+        />
+      )}
       {pending && want === "install" && (
         <>
           <Check
@@ -132,7 +147,7 @@ function InstallMode({ info }: { info: api.InstallInfo }) {
   );
 }
 
-function MediaFolder({ info }: { info: api.InstallInfo }) {
+function MediaFolder({ info, rows }: { info: api.InstallInfo; rows: boolean }) {
   const t = useT();
   const toast = useToast();
   const [confirm, dialog] = useConfirm();
@@ -179,16 +194,39 @@ function MediaFolder({ info }: { info: api.InstallInfo }) {
   const used = space?.used;
   return (
     <>
-      <Choice
-        label={t("settings.mediaDir")}
-        value={target?.kind ?? current}
-        options={MEDIA.filter((v) => v !== "launcher" || launcher).map((v) => ({
-          value: v,
-          label: t(`settings.mediaDir.${v}`),
-        }))}
-        onChange={(v) => void choose(v)}
-        hint={t("settings.mediaDirHint")}
-      />
+      {rows ? (
+        <ChoiceRows
+          label={t("settings.mediaDir")}
+          value={target?.kind ?? current}
+          options={MEDIA.filter((v) => v !== "launcher" || launcher).map((v) => ({
+            value: v,
+            label: t(`welcome.folders.${v}`),
+            detail:
+              v === "appdata"
+                ? info.mediaAppdata
+                : v === "launcher"
+                  ? (launcher ?? "")
+                  : target?.kind === "custom"
+                    ? target.dir
+                    : current === "custom"
+                      ? info.mediaDir
+                      : t("welcome.folders.customHint"),
+            badge: v === (info.mode === "portable" ? "launcher" : "appdata") ? t("welcome.folders.default") : undefined,
+          }))}
+          onChange={(v) => void choose(v)}
+        />
+      ) : (
+        <Choice
+          label={t("settings.mediaDir")}
+          value={target?.kind ?? current}
+          options={MEDIA.filter((v) => v !== "launcher" || launcher).map((v) => ({
+            value: v,
+            label: t(`settings.mediaDir.${v}`),
+          }))}
+          onChange={(v) => void choose(v)}
+          hint={t("settings.mediaDirHint")}
+        />
+      )}
       <Row stack name={t(target ? "settings.mediaTarget" : "settings.mediaCurrent")} data-sub>
         <p className="set-value set-path" data-testid="media-dir">
           {dir}
