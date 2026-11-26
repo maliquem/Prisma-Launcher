@@ -385,7 +385,7 @@ svg.si {
 @keyframes soc-dash { to { stroke-dashoffset: -20; } }
 
 /* ---------- adicionar amigo (diálogo e tela vazia) ---------- */
-.code { display: flex; gap: 16px; align-items: center; padding: 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); width: 100%; }
+.code { box-sizing: border-box; display: flex; gap: 16px; align-items: center; padding: 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); width: 100%; }
 .code .qr { width: 96px; height: 96px; padding: 6px; background: #fff; border-radius: 3px; flex: none; }
 .code .qr svg { width: 100%; height: 100%; display: block; }
 .code .bx { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
@@ -407,6 +407,10 @@ svg.si {
 .dialog.soc-dlg.dialog-wide { width: min(720px, calc(100vw - 32px)); }
 .soc-dlg .dialog-head h2 { font: 600 18px var(--font-sans); }
 .soc-dlg .dialog-body > p { margin: 4px 0 0; color: var(--text-2); max-width: 62ch; }
+/* O corpo do diálogo rola e cortaria o anel de foco encostado na borda: folga de 4px, sem mover o conteúdo. */
+.dialog.soc-dlg .dialog-body { padding: 4px; margin: -4px; }
+/* No diálogo o anel do campo fica dentro dele, sem passar da largura do conteúdo. */
+.soc-dlg .sfield:focus-within { outline-offset: -2px; }
 /* O corpo do diálogo rola, então a linha do rodapé fica na largura do conteúdo. */
 .soc-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .req-l { list-style: none; margin: 8px 0 0; padding: 0; }
@@ -541,7 +545,9 @@ html.notice-window, html.notice-window body { background: transparent; }
 .ta .lbl { font-size: 15px; }
 .ta .err-line { padding: 0; font-size: 18px; }
 .tvf-empty { margin: auto; max-width: 560px; text-align: center; font-size: 22px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
-.tvf-add { padding: 40px 0; overflow: auto; }
+.tvf-add { padding: 40px 4px; margin: 0 -4px; overflow: auto; }
+/* Na TV, uma coluna: o código em 56px não cabe em meia largura. */
+.tvf-add .add-grid { grid-template-columns: minmax(0, 1fr); }
 .tvf-add .code .big { font-size: 56px; letter-spacing: 0.08em; }
 .tvf-add .code .qr { width: 260px; height: 260px; }
 .tvf-prof { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; margin: 0 -40px; padding: 0 40px; }
