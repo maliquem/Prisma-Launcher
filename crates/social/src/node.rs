@@ -232,8 +232,9 @@ impl Node {
 
     /// Troca as minhas redes bloqueadas; vale já nas conexões abertas.
     pub fn set_nets_off(&self, v: &[String]) {
+        let before = self.deny_now(None);
         self.inner.picker.set_mine(route::clean_deny(v));
-        self.drop_off_net(None);
+        self.drop_off_net(before);
     }
 
     pub fn nets_off(&self) -> Vec<String> {
@@ -242,16 +243,25 @@ impl Node {
 
     /// As redes que o amigo bloqueou (da presença dele): o caminho com ele também as evita.
     pub fn set_peer_nets_off(&self, peer: EndpointId, v: &[String]) {
+        let before = self.deny_now(Some(&peer));
         self.inner.picker.set_peer(peer, route::clean_deny(v));
-        self.drop_off_net(Some(&peer));
+        self.drop_off_net(before);
     }
 
-    /// Fecha as conexões que estão numa rede agora bloqueada: o iroh só reescolhe o caminho quando um
-    /// abre ou cai, então trocar a lista não mexe nelas. O próximo envio abre outra pelo caminho certo.
-    fn drop_off_net(&self, only: Option<&EndpointId>) {
-        let live: Vec<_> = self.inner.live.lock().unwrap().iter().map(|(p, c)| (*p, c.clone())).collect();
-        for (peer, conn) in live.into_iter().filter(|(p, _)| only.is_none_or(|o| o == p)) {
-            if route::off_net(&conn, &self.inner.picker.deny_for(Some(&peer))) {
+    /// As conexões vivas (todas ou só a do amigo), com as redes que valiam nelas até agora.
+    fn deny_now(&self, only: Option<&EndpointId>) -> Vec<(EndpointId, Connection, Vec<String>)> {
+        let live = self.inner.live.lock().unwrap();
+        let mine = live.iter().filter(|(p, _)| only.is_none_or(|o| o == *p));
+        mine.map(|(p, c)| (*p, c.clone(), self.inner.picker.deny_for(Some(p)))).collect()
+    }
+
+    /// Depois de trocar uma lista: o iroh só reescolhe o caminho quando um abre ou cai, então fecha a
+    /// conexão que ficou numa rede bloqueada, ou que está no relé quando uma rede foi liberada. O
+    /// próximo envio abre outra pelo caminho certo.
+    fn drop_off_net(&self, before: Vec<(EndpointId, Connection, Vec<String>)>) {
+        for (peer, conn, old) in before {
+            let now = self.inner.picker.deny_for(Some(&peer));
+            if route::off_net(&conn, &now) || (route::freed(&old, &now) && route::on_relay(&conn)) {
                 conn.close(route::CLOSE_NET.into(), b"rede fora");
             }
         }
@@ -388,8 +398,8 @@ impl Inner {
                 }
                 continue;
             }
-            // Quadro que chegou por uma rede que eu bloqueei (amigo de versão antiga, ou que ainda
-            // não sabe das minhas): só entra se o caminho sair dela.
+            // O meu caminho com o amigo está numa rede que eu bloqueei: o quadro só entra se ele sair
+            // dela. Por onde o amigo manda (versão antiga, ou que ainda não sabe) a vigia confere.
             if !route::gate(conn, &self.picker.mine(), GATE_WAIT).await {
                 conn.close(route::CLOSE_NET.into(), b"rede fora");
                 return;

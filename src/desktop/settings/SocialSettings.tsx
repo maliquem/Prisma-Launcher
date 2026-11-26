@@ -135,8 +135,26 @@ export function toggleNet(off: string[], key: string, on: boolean): string[] {
   return on ? off.filter((k) => k !== key) : [...off.filter((k) => k !== key), key];
 }
 
+/** Liga ou desliga uma rede a partir do cache, já trocado na hora: dois cliques seguidos não se desfazem. */
+export function useNetToggle(fail: (e: unknown) => void) {
+  const qc = useQueryClient();
+  const save = useSocialSave();
+  return (key: string, on: boolean) => {
+    const cur = qc.getQueryData<Settings>(keys.social.settings);
+    const netsOff = toggleNet(cur?.netsOff ?? [], key, on);
+    qc.setQueryData<Settings>(keys.social.settings, { ...cur, netsOff });
+    save({ netsOff }).catch((e) => {
+      void qc.invalidateQueries({ queryKey: keys.social.settings });
+      fail(e);
+    });
+  };
+}
+
+/** Com todas as redes bloqueadas, nada passa. */
+export const allNetsOff = (s: Settings) => netList(s).every(({ key }) => (s.netsOff ?? []).includes(key));
+
 /** Redes da conexão: direto e VPN primeiro, relé por último; desmarcada fica fora com todos. */
-function NetworkSettings({ s, put }: { s: Settings; put(x: Settings): void }) {
+function NetworkSettings({ s, toggle }: { s: Settings; toggle(key: string, on: boolean): void }) {
   const t = useT();
   const off = s.netsOff ?? [];
   const list = netList(s);
@@ -152,7 +170,7 @@ function NetworkSettings({ s, put }: { s: Settings; put(x: Settings): void }) {
             label={name}
             hint={hint}
             checked={on}
-            onChange={(v) => put({ netsOff: toggleNet(off, key, v) })}
+            onChange={(v) => toggle(key, v)}
             extra={
               <span className="set-net-ord mono" data-state={!on ? "off" : key === RELAY ? "last" : "first"}>
                 {t(!on ? "social.set.net.off" : key === RELAY ? "social.set.net.last" : "social.set.net.first")}
@@ -162,7 +180,7 @@ function NetworkSettings({ s, put }: { s: Settings; put(x: Settings): void }) {
         );
       })}
       {list.length === 2 && <p className="set-hint set-intro">{t("social.set.netsNoVpn")}</p>}
-      {list.every(({ key }) => off.includes(key)) && (
+      {allNetsOff(s) && (
         <p className="set-net-warn" role="status">
           <AlertIcon />
           {t("social.set.netsNone")}
@@ -187,6 +205,7 @@ export default function SocialSettings() {
     setErr("");
     save(x).catch(fail);
   };
+  const toggle = useNetToggle(fail);
   const on = status?.enabled ?? false;
   const notify = s?.notify ?? {};
 
@@ -206,7 +225,13 @@ export default function SocialSettings() {
             <Check label={t("social.set.showGame")} checked={s.showGame ?? true} onChange={(v) => put({ showGame: v })} />
           </Group>
 
-          <NetworkSettings s={s} put={put} />
+          <NetworkSettings
+            s={s}
+            toggle={(k, v) => {
+              setErr("");
+              toggle(k, v);
+            }}
+          />
 
           <Group title={t("social.set.notify")}>
             {NOTICE_TYPES.map((k) => (

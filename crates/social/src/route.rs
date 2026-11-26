@@ -293,13 +293,21 @@ pub fn off_net(conn: &Connection, deny: &[String]) -> bool {
     selected(conn).is_some_and(|v| !allowed(deny, v.key()))
 }
 
-/// A rede do caminho escolhido agora.
-fn selected(conn: &Connection) -> Option<Via> {
-    let paths = conn.paths();
-    let p = paths.iter().find(|p| p.is_selected())?;
-    match p.remote_addr() {
+/// A conexão está agora no relé.
+pub fn on_relay(conn: &Connection) -> bool {
+    selected(conn) == Some(Via::Relay)
+}
+
+/// A lista nova liberou alguma rede da velha.
+pub fn freed(before: &[String], after: &[String]) -> bool {
+    before.iter().any(|k| allowed(after, k))
+}
+
+/// A rede de um caminho, pelos endereços dele.
+fn via_at(remote: &TransportAddr, local: &iroh::endpoint::LocalTransportAddr) -> Option<Via> {
+    match remote {
         TransportAddr::Ip(a) => {
-            let local = match p.local_addr() {
+            let local = match local {
                 iroh::endpoint::LocalTransportAddr::Ip(l) => *l,
                 _ => None,
             };
@@ -308,6 +316,13 @@ fn selected(conn: &Connection) -> Option<Via> {
         TransportAddr::Relay(_) => Some(Via::Relay),
         _ => None,
     }
+}
+
+/// A rede do caminho escolhido agora (o meu, de envio).
+fn selected(conn: &Connection) -> Option<Via> {
+    let paths = conn.paths();
+    let p = paths.iter().find(|p| p.is_selected())?;
+    via_at(p.remote_addr(), p.local_addr())
 }
 
 /// Espera até `wait` o caminho cair numa rede permitida. O relé leva o aperto de mão antes de o
@@ -331,13 +346,30 @@ pub async fn gate(conn: &Connection, deny: &[String], wait: Duration) -> bool {
 /// Código de fechamento quando a conexão fica numa rede bloqueada.
 pub const CLOSE_NET: u32 = 5;
 
-/// Vigia a conexão: mais de 4 s seguidos numa rede bloqueada, fecha (o caminho permitido caiu e o
-/// iroh voltou para o relé ou para outra rede). A voz anda em datagramas, sem portão: é por ela.
+/// Vigia a conexão: mais de 4 s seguidos enviando por uma rede bloqueada fecha (o caminho permitido
+/// caiu e o iroh voltou para o relé ou para outra rede). Também fecha quando o amigo manda dados por
+/// uma rede bloqueada depois de 4 s, tempo de a presença contar a ele (amigo de versão antiga nunca
+/// sabe). A voz anda em datagramas, sem portão: é por ela.
 pub async fn guard(conn: Connection, deny: impl Fn() -> Vec<String>) {
+    let start = Instant::now();
     let mut bad = 0;
+    // Quadros de dados (stream e datagrama) recebidos em cada caminho, para ver por onde o amigo manda.
+    let mut seen = HashMap::new();
     while conn.close_reason().is_none() {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let d = deny();
+        let mut came = false;
+        for p in conn.paths().iter() {
+            let rx = p.stats().frame_rx;
+            let n = rx.stream + rx.datagram;
+            let grew = seen.insert(p.id(), n).is_some_and(|o| n > o);
+            came |= grew && via_at(p.remote_addr(), p.local_addr()).is_some_and(|v| !allowed(&d, v.key()));
+        }
+        if came && start.elapsed() >= Duration::from_secs(4) {
+            tracing::info!("conexão fechada: o amigo manda por uma rede bloqueada");
+            conn.close(CLOSE_NET.into(), b"rede fora");
+            return;
+        }
         match selected(&conn) {
             Some(via) if !allowed(&d, via.key()) => {
                 bad += 1;
@@ -389,6 +421,8 @@ mod tests {
     fn deny_lists_are_cleaned_and_merged() {
         assert_eq!(parse_deny(" rele, ZeroTier ,,rele\n"), vec!["rele", "ZeroTier"]);
         assert!(allowed(&parse_deny("rele"), DIRECT) && !allowed(&parse_deny("RELE"), RELAY));
+        assert!(freed(&parse_deny("rele,ZeroTier"), &parse_deny("zerotier")));
+        assert!(!freed(&parse_deny("rele"), &parse_deny("RELE,direto")) && !freed(&[], &parse_deny("rele")));
         // A lista de um amigo é limitada: nada de chave gigante nem lista sem fim.
         let long: Vec<String> = (0..40).map(|i| format!("r{i}")).chain(["x".repeat(33)]).collect();
         assert_eq!(clean_deny(&long).len(), MAX_DENY);

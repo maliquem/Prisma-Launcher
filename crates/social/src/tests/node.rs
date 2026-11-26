@@ -144,3 +144,25 @@ async fn friends_block_counts_on_both_sides() {
     a.set_peer_nets_off(b.id(), &all_nets());
     assert!(a.send(&b.addr(), &typing()).await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn guard_closes_connection_on_blocked_network() {
+    let mk = || {
+        iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+            .relay_mode(iroh::RelayMode::Disabled)
+            .alpns(vec![b"t".to_vec()])
+            .bind()
+    };
+    let (a, b) = (mk().await.unwrap(), mk().await.unwrap());
+    let to = b.addr();
+    let acc = tokio::spawn(async move {
+        let c = b.accept().await.unwrap().await.unwrap();
+        (b, c)
+    });
+    let conn = a.connect(to, b"t").await.unwrap();
+    let _keep = acc.await.unwrap();
+    let t = tokio::time::Instant::now();
+    tokio::spawn(crate::route::guard(conn.clone(), all_nets));
+    tokio::time::timeout(Duration::from_secs(8), conn.closed()).await.expect("a vigia fecha");
+    assert!(t.elapsed() >= Duration::from_secs(3), "só depois de uns segundos na rede bloqueada");
+}

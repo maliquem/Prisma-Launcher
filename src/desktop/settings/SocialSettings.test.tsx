@@ -77,10 +77,11 @@ describe("configurações do social", () => {
     expect(toggleNet(["rele"], "ZeroTier", false)).toEqual(["rele", "ZeroTier"]);
     mount();
     expect(await screen.findByText(/Não está neste PC/)).toBeTruthy();
+    // Dois cliques seguidos, antes de a leitura voltar: o segundo não desfaz o primeiro.
     fireEvent.click(screen.getByRole("checkbox", { name: "Relé" }));
-    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ netsOff: ["Hamachi", "rele"] }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Hamachi" }));
-    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ netsOff: [] }));
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenLastCalledWith({ netsOff: ["rele"] }));
+    expect(api.socialSettingsSet).toHaveBeenCalledWith({ netsOff: ["Hamachi", "rele"] });
   });
 
   test("all_networks_blocked_warns", async () => {

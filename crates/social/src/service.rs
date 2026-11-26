@@ -839,8 +839,13 @@ impl Social {
 
     /// Troca as redes bloqueadas e conta aos amigos, para o caminho dos dois lados sair delas.
     pub async fn set_nets_off(&self, nets: &[String]) {
+        // A troca pode fechar a conexão com quem estava na rede bloqueada: ele também tem que saber.
+        let was: Vec<_> = self.friend_ids().into_iter().filter(|id| self.node.is_connected(id)).collect();
         self.node.set_nets_off(nets);
-        self.broadcast_presence().await;
+        let f = self.my_presence();
+        for id in was {
+            let _ = self.send_to(id, &f).await;
+        }
     }
 
     pub async fn set_voice(&self, conv: Option<String>) {

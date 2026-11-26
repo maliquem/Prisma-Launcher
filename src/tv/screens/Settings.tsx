@@ -37,7 +37,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "../../data/keys";
 import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
-import { netList, netText, NOTICE_TYPES, toggleNet, useSocialSave } from "../../desktop/settings/SocialSettings";
+import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave } from "../../desktop/settings/SocialSettings";
 import { ChevronRightIcon } from "../../ui/icons";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
@@ -124,6 +124,7 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
   const save = useSocialSave();
   const on = useSocialStatus().data?.enabled ?? false;
   const s = useSocialSettings().data;
+  const toggle = useNetToggle(onError);
   if (!s) return null;
   const set = (v: Parameters<typeof save>[0]) => void save(v).catch(onError);
   return (
@@ -140,18 +141,22 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
       </p>
       {netList(s).map(({ key, gone }) => {
         const { name, hint } = netText(t, key, gone);
-        const off = s.netsOff ?? [];
         return (
           <OptionRow
             key={key}
             kind="toggle"
             label={name}
             hint={hint}
-            value={!off.includes(key)}
-            onChange={(v) => set({ netsOff: toggleNet(off, key, v) })}
+            value={!(s.netsOff ?? []).includes(key)}
+            onChange={(v) => toggle(key, v)}
           />
         );
       })}
+      {allNetsOff(s) && (
+        <p className="tv-note" role="status">
+          {t("social.set.netsNone")}
+        </p>
+      )}
       <OptionRow kind="toggle" label={t("social.set.showGame")} value={s.showGame ?? true} onChange={(v) => set({ showGame: v })} />
       {NOTICE_TYPES.map((k) => (
         <OptionRow
