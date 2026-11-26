@@ -500,7 +500,7 @@ mock aprovado, vale o mock (divergências na seção 4).
   secundária = achado/automático, terciária = precisa de você.
 - Ordem: Idioma, Instalação, Pastas (mídias e capturas), Prisma | Lojas, Emuladores, Metadados (alcance e chaves),
   Serviços | Overlay, Social, Tela cheia e controle, Comportamento | Conquistas, Resumo. O botão de baixar do Prisma
-  e o de importar conquistas são outline: o solid da tela é o Continuar.
+  é outline: o solid da tela é o Continuar. Conquistas só avisa, sem botão: elas vêm sozinhas depois da procura.
 
 ### 2.15 Social: a Vitrine (aprovada e implementada, 2026-11-26)
 - Ela escolheu a direção A "Vitrine" do mock `docs/superpowers/specs/assets/2026-11-25-social-repaginada-mock.html`
