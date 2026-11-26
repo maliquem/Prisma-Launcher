@@ -55,7 +55,7 @@ export function Composer({ conv, placeholder, onSend }: Props) {
         submit();
       }}
     >
-      <div className="cbox">
+      <div className="sfield">
         <input
           autoFocus
           value={text}

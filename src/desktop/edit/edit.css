@@ -1,3 +1,48 @@
+/* Moldura dos diálogos (DialogFrame): vale em qualquer janela que abra um. */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.dialog {
+  box-sizing: border-box;
+  outline: none;
+  width: min(460px, calc(100vw - 32px));
+  padding: 16px 18px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 16px 48px color-mix(in srgb, #000 40%, transparent);
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.dialog-head h2 {
+  margin: 0;
+  font: 600 16px/1.2 var(--font-sans);
+}
+.dialog-close {
+  color: var(--text-dim);
+}
+.dialog-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.dialog-error {
+  color: var(--tertiary);
+  font-size: 13px;
+}
+.dialog-wide {
+  width: min(560px, calc(100vw - 32px));
+}
+
 /* Diálogos de edição, candidatos e jogo manual (usam .dialog* de game.css). */
 
 .edit-dialog {

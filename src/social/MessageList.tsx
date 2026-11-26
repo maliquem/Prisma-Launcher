@@ -1,28 +1,41 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatRelativeDay } from "../data/format";
 import { getLang, useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { usePrisma } from "../data/queries";
 import { socialMessages } from "../data/social/api";
+import { useUnread } from "../data/social/events";
 import type { Delivery, MessageRow } from "../data/social/types";
 import LoadError from "../ui/LoadError";
 import { Avatar } from "./Avatar";
+import { useGameArt } from "./GameArt";
 import { InviteCard } from "./InviteCard";
 import { CheckIcon, ChecksIcon, ClockIcon } from "./icons";
 
 export type ListItem =
   | { kind: "day"; at: number }
-  | { kind: "msg"; row: MessageRow; mine: boolean; cont: boolean };
+  | { kind: "new"; n: number }
+  | { kind: "msg"; row: MessageRow; mine: boolean; cont: boolean; last: boolean };
 
 const dayOf = (at: number) => new Date(at * 1000).toDateString();
 
-/** Divisor a cada dia novo; seguidas do mesmo autor no mesmo dia viram grupo (convite quebra o grupo). */
-export function buildRows(rows: MessageRow[], me: string): ListItem[] {
+/**
+ * Divisor a cada dia novo; seguidas do mesmo autor no mesmo dia viram grupo (convite quebra o grupo).
+ * `unread` põe o "N novas" antes das últimas N mensagens (ou antes de `from`, a primeira não lida guardada ao abrir). `last` marca a última de cada grupo.
+ */
+export function buildRows(rows: MessageRow[], me: string, unread = 0, from?: string | null): ListItem[] {
   const out: ListItem[] = [];
+  const newAt = !unread
+    ? -1
+    : from
+      ? rows.findIndex(([m]) => m.id === from)
+      : unread < rows.length
+        ? rows.length - unread
+        : -1;
   let lastDay = "";
   let lastAuthor: string | null = null;
-  for (const row of rows) {
+  rows.forEach((row, i) => {
     const [m] = row;
     const day = dayOf(m.at);
     if (day !== lastDay) {
@@ -30,10 +43,18 @@ export function buildRows(rows: MessageRow[], me: string): ListItem[] {
       lastDay = day;
       lastAuthor = null;
     }
+    if (i === newAt) {
+      out.push({ kind: "new", n: unread });
+      lastAuthor = null;
+    }
     const invite = m.kind.type === "invite";
-    out.push({ kind: "msg", row, mine: m.author === me, cont: !invite && lastAuthor === m.author });
+    out.push({ kind: "msg", row, mine: m.author === me, cont: !invite && lastAuthor === m.author, last: true });
     lastAuthor = invite ? null : m.author;
-  }
+  });
+  out.forEach((it, i) => {
+    const next = out[i + 1];
+    if (it.kind === "msg") it.last = !(next?.kind === "msg" && next.cont);
+  });
   return out;
 }
 
@@ -56,13 +77,12 @@ function Status({ rcpt, names }: { rcpt: [string, Delivery][]; names: Record<str
         : t("social.state.queued")
       : t(o.state === "delivered" ? "social.state.delivered" : "social.state.sent");
   const icon = o.state === "queued" ? <ClockIcon /> : o.state === "delivered" ? <ChecksIcon /> : <CheckIcon />;
+  const cls = o.state === "queued" ? "stt q" : o.state === "delivered" ? "stt ok" : "stt";
   return (
-    <div className="st" data-s={o.state}>
-      <span className="sw" key={o.state}>
-        {icon}
-        {label}
-      </span>
-    </div>
+    <span className={cls} data-s={o.state} key={o.state}>
+      {icon}
+      {label}
+    </span>
   );
 }
 
@@ -77,16 +97,24 @@ type ViewProps = {
   prismaInstalled: boolean;
   /** Ids que chegaram agora e entram com animação. */
   fresh?: Set<string>;
+  /** Conversa em grupo: o nome de quem fala aparece no começo de cada grupo. */
+  group?: boolean;
+  /** Quantas mensagens novas havia ao abrir (divisor "N novas"). */
+  unread?: number;
+  /** A primeira não lida de quando abriu: o divisor fica nela mesmo com mensagens novas embaixo. */
+  unreadFrom?: string | null;
+  /** Arte do jogo do convite. */
+  art?: (game: string | null | undefined) => string | null;
 };
 
-/** A lista desenhada, sem buscar nada. */
-export function MessageView({ rows, me, names, size = "desk", prismaInstalled, fresh }: ViewProps) {
+/** A lista desenhada, sem buscar nada: bolhas, fotinha na última de cada grupo e hora + estado embaixo. */
+export function MessageView({ rows, me, names, size = "desk", prismaInstalled, fresh, group, unread, unreadFrom, art }: ViewProps) {
   const t = useT();
   const now = Date.now() / 1000;
-  const avSize = size === "tv" ? 52 : 34;
+  const avSize = size === "tv" ? 48 : 32;
   return (
     <>
-      {buildRows(rows, me).map((it) => {
+      {buildRows(rows, me, unread, unreadFrom).map((it) => {
         if (it.kind === "day") {
           return (
             <div className="day" key={`d${it.at}`}>
@@ -94,38 +122,43 @@ export function MessageView({ rows, me, names, size = "desk", prismaInstalled, f
             </div>
           );
         }
+        if (it.kind === "new") {
+          return (
+            <div className="unr" key="new">
+              {t("social.unreadNew", { count: it.n })}
+            </div>
+          );
+        }
         const [m, rcpt] = it.row;
         const name = names[m.author] ?? t("social.unknown");
-        const cls = ["row", it.mine && "mine", it.cont && "cont", fresh?.has(m.id) && "enter"];
+        const cls = ["m", it.mine && "me", !it.cont && "first", fresh?.has(m.id) && "fresh"];
         const body =
           m.kind.type === "invite" ? (
-            <InviteCard msg={m} from={name} prismaInstalled={prismaInstalled} />
+            <InviteCard
+              msg={m}
+              from={name}
+              mine={it.mine}
+              prismaInstalled={prismaInstalled}
+              artUrl={art?.(m.kind.game) ?? null}
+            />
           ) : (
             <div className="bub">{m.text}</div>
           );
         return (
           <div className={cls.filter(Boolean).join(" ")} key={m.id}>
-            <div className="rin">
-              {it.mine ? (
-                <div className="m">
-                  <div className="mb">
-                    {body}
-                    <Status rcpt={rcpt} names={names} />
-                  </div>
-                </div>
-              ) : (
-                <div className="m">
-                  {it.cont ? <span className="gap" /> : <Avatar decorative id={m.author} name={name} size={avSize} />}
-                  <div className="mb">
-                    {!it.cont && (
-                      <div className="who">
-                        {name}
-                        <time>{hhmm(m.at)}</time>
-                      </div>
-                    )}
-                    {body}
-                  </div>
-                </div>
+            {!it.mine && (
+              <span className="avslot">
+                {it.last && <Avatar decorative id={m.author} name={name} size={avSize} />}
+              </span>
+            )}
+            <div className="mc">
+              {!it.mine && group && !it.cont && <span className="who">{name}</span>}
+              {body}
+              {it.last && (
+                <span className="meta">
+                  <time>{hhmm(m.at)}</time>
+                  {it.mine && <Status rcpt={rcpt} names={names} />}
+                </span>
               )}
             </div>
           </div>
@@ -140,6 +173,7 @@ type Props = {
   me: string;
   names: Record<string, string>;
   size?: "desk" | "tv";
+  group?: boolean;
 };
 
 /**
@@ -147,16 +181,22 @@ type Props = {
  * perto do fim ou se a mensagem é minha: quem rolou para ler as antigas não é puxado.
  * shortcut: sem "carregar mais antigas" depois das 200; criar paginação se pedirem o histórico inteiro.
  */
-export function MessageList({ conv, me, names, size = "desk" }: Props) {
+export function MessageList({ conv, me, names, size = "desk", group }: Props) {
   const t = useT();
   const q = useQuery({
     queryKey: keys.social.messages(conv),
     queryFn: () => socialMessages(conv, null, 200),
   });
   const prisma = usePrisma();
+  const art = useGameArt();
+  // As não lidas de quando a conversa abriu: abrir zera a contagem, o divisor fica.
+  const unreadNow = useUnread()[conv] ?? 0;
+  const [unread] = useState(unreadNow);
+  const from = useRef<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const seen = useRef<Set<string> | null>(null);
   const rows = q.data ?? [];
+  if (from.current === null && unread > 0 && unread < rows.length) from.current = rows[rows.length - unread][0].id;
 
   // Só anima o que chegou depois da primeira leitura.
   const fresh = new Set<string>();
@@ -186,7 +226,7 @@ export function MessageList({ conv, me, names, size = "desk" }: Props) {
       {q.isError ? (
         <LoadError error={q.error} onRetry={() => void q.refetch()} />
       ) : rows.length === 0 && !q.isPending ? (
-        <div className="empty">{t("social.empty")}</div>
+        <p className="m-empty">{t("social.empty")}</p>
       ) : (
         <MessageView
           rows={rows}
@@ -195,6 +235,10 @@ export function MessageList({ conv, me, names, size = "desk" }: Props) {
           size={size}
           prismaInstalled={prisma.data?.installed ?? false}
           fresh={fresh}
+          group={group}
+          unread={unread}
+          unreadFrom={from.current}
+          art={art}
         />
       )}
     </div>

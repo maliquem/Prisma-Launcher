@@ -213,9 +213,9 @@ test("LB do Início abre a aba Amigos e B volta ao Início", async () => {
   mountApp();
   await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
   key("q");
-  await waitFor(() => expect(document.querySelector(".tvf")).toBeTruthy());
+  await waitFor(() => expect(document.querySelector(".social-tv")).toBeTruthy());
   key("Backspace");
-  await waitFor(() => expect(document.querySelector(".tvf")).toBeNull());
+  await waitFor(() => expect(document.querySelector(".social-tv")).toBeNull());
   expect(screen.getByRole("tab", { name: "Início" })).toHaveAttribute("aria-selected", "true");
   await waitFor(() => expect(focused()?.dataset.g).toBeTruthy());
 });

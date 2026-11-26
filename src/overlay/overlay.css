@@ -667,21 +667,30 @@
 .ov-fr {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 18px;
-  padding: 4px 0;
+  gap: 16px;
+  min-height: 72px;
+  padding: 0 12px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--radius-sm, 4px);
+  --under: transparent;
+}
+.ov-fr b {
+  display: block;
+  font: 500 22px var(--font-sans);
 }
 .ov-fr small {
-  color: var(--text-dim);
-  font-size: 15px;
-  margin-left: auto;
+  display: block;
+  color: var(--text-2);
+  font-size: 18px;
 }
-.ov-fr i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--secondary);
-  flex: none;
+.ov-fr .bgart {
+  inset: 0 0 0 45%;
+  opacity: 0.6;
+  -webkit-mask: linear-gradient(90deg, transparent, #000);
+  mask: linear-gradient(90deg, transparent, #000);
+  animation: soc-artIn var(--duration-very-slow) var(--ease-smooth-out) both;
 }
 
 .ov-noprisma {

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { t as T } from "../data/i18n";
 import type { Friend, PresenceView, Status } from "../data/social/types";
 import type { PresenceDot } from "./Avatar";
@@ -26,3 +27,27 @@ export function statusText(p: PresenceView, online: string, t: typeof T): string
 /** A foto do amigo como data URL (ou nenhuma). */
 export const photoOf = (avatar: Friend["avatar"] | undefined): string | null =>
   avatar ? `data:image/png;base64,${avatar}` : null;
+
+/** Há quanto tempo o jogo está aberto: "38 min" ou "1 h 12" (vazio sem a hora de início). */
+export function playedFor(since: number | null | undefined, nowSec: number): string {
+  if (!since) return "";
+  const m = Math.max(0, Math.floor((nowSec - since) / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Hora atual em ms, renovada a cada `everyMs` (contagens e cronômetros na tela). */
+export function useNow(everyMs: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(id);
+  }, [everyMs]);
+  return now;
+}
+
+/** Tempo de chamada "01:02:03" desde `sinceMs`. */
+export function callTime(sinceMs: number, nowMs: number): string {
+  const s = Math.max(0, Math.floor((nowMs - sinceMs) / 1000));
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+}

@@ -502,33 +502,29 @@ mock aprovado, vale o mock (divergências na seção 4).
   Serviços | Overlay, Social, Tela cheia e controle, Comportamento | Conquistas, Resumo. O botão de baixar do Prisma
   e o de importar conquistas são outline: o solid da tela é o Continuar.
 
-### 2.15 Social repaginado (em escolha, 2026-11-25)
-- Mock com três direções: `docs/superpowers/specs/assets/2026-11-25-social-repaginada-mock.html`, cada uma no
-  launcher (1280), na janela de Amigos (900), na tela cheia, no overlay e no jogo (HUD de voz e avisos), com os
-  estados normal, não lidas, em chamada, carregando, sem amigos e sem conexão. Quando ela escolher, esta seção fica
-  só com a direção aprovada e passa a valer junto com a 2.7.
-- Comum às três: tudo o que o Social faz hoje continua (texto, voz até 8, grupos até 8, presença, convites do
-  Prisma, pedidos, perfil, novo grupo, sair/remover/bloquear com confirmação, avisos, HUD). Bolhas, cartões e
-  convites com raio 4 (fecha a pendência dos raios 6/8/14/26 da seção 4); no código, a lista em `<ul>/<li>` e a
-  janela com um h1 (pendências da seção 4 que o mock não resolve sozinho); sem sombra fora de diálogo, menu e aviso. Arte do jogo só como fundo com máscara (regra 1.2.6). Propostas novas,
-  todas marcadas no mock: "Sem amigos" já mostra o código, o QR e o campo de colar; faixa "Sem conexão" (terciária)
-  com "Tentar agora" e mensagens Na fila; o divisor "N novas" na primária.
-- A "Vitrine": mestre-detalhe como hoje (coluna de 300 px). Seção nova "Jogando agora" no topo da lista, com a arte
-  do jogo atrás da linha; pedidos numa faixa terciária acima da lista. Cabeçalho da conversa com a arte do jogo de
-  quem está do outro lado (no grupo, o jogo da maioria), título Sora 300 30 px e "Entrar na voz" como o solid. Voz
-  em ladrilhos com a arte do jogo de cada um e anel de volume.
-- B "Diário": mestre-detalhe (coluna de 280 px) com título "Amigos" Sora 200 40 px e seções numeradas em mono (00
-  Pedidos com aceitar/recusar na linha, 01 Em voz, 02 Jogando, 03 Grupos, 04 Online, 05 Offline); conversa aberta
-  com a barra de 2 px na primária. Conversa sem bolhas: nome Sora 200 44 px, membros com o que cada um joga,
-  mensagens com nome e hora até 70 caracteres por linha e linhas de atividade em mono ("Léo começou a jogar…"). Voz
-  como lista com medidor em `scaleX` e o tempo grande em Sora.
-- C "Sala": painel sem lista fixa (foge da regra 1.2.3): 01 Agora com o grupo e "Entrar na voz" (vira o palco da
-  chamada) e cartões de 176×228 de quem está online com ações rápidas no hover/foco; 02 Conversas com a última
-  mensagem; 03 Offline compacto. A conversa abre numa gaveta à direita de até 460 px sobre um véu (Esc fecha e o
-  foco volta ao cartão). Na TV, fileiras como o Início e a gaveta da direita.
-- Movimento nas três: entradas com `--stagger` 40 ms, 8 px e desfoque de 3 px; mensagem nova sobe 10 px (B: desliza
-  da esquerda); lista se reorganiza deslizando (FLIP) quando alguém começa a jogar; reflexo de 700 ms no convite uma
-  vez; anel ou barra de volume a cada 140 ms; tudo parado com movimento reduzido.
+### 2.15 Social: a Vitrine (aprovada e implementada, 2026-11-26)
+- Ela escolheu a direção A "Vitrine" do mock `docs/superpowers/specs/assets/2026-11-25-social-repaginada-mock.html`
+  (as direções B "Diário" e C "Sala" ficam só no mock). Vale junto com a 2.7 em todas as superfícies: Amigos no
+  launcher, na janela de Amigos (900) e na aba Social do overlay; Amigos na tela cheia; bloco de amigos no Início do
+  overlay; HUD de voz e avisos no jogo. Classes em `src/social/social.css` (`.social-page.a`, `.a-*`; TV `.ta-*`).
+- Tudo o que o Social fazia continua (texto, voz até 8, grupos até 8, presença, convites do Prisma, pedidos, perfil,
+  novo grupo, sair/remover/bloquear com confirmação, avisos, HUD). Bolhas, cartões e convites com raio 4; sem sombra
+  fora de diálogo, menu e aviso. Arte do jogo só como fundo com máscara (regra 1.2.6), vinda da capa do jogo na
+  biblioteca (`useGameArt`); sem capa, cai no degradê.
+- Lista (coluna de 300 px, 240–480 arrastável): "Jogando agora" no topo com a arte atrás da linha, depois Grupos,
+  Online e Offline; pedidos numa faixa terciária acima da lista, que abre em diálogo. Adicionar, novo grupo, perfil
+  e pedidos abrem em diálogo (`.soc-dlg`, 560 px, rodapé com Salvar/Cancelar); o perfil salva no botão, não ao
+  sair do campo.
+- Conversa: cabeçalho com a arte do jogo de quem está do outro lado (no grupo, o jogo da maioria), título Sora 300
+  30 px e "Entrar na voz" como o solid; divisor "N novas" na primária; convite do Prisma em cartão de 132 px com a
+  arte. Voz em ladrilhos 4:3 com a arte do jogo de cada um e o anel de volume; barrinha "Em voz" no pé da lista.
+- Sem amigos: os dois círculos ligados, o texto, o código, o QR e o campo de colar já na tela; carregando: linhas e
+  bolhas em esqueleto.
+- Movimento: entrada da página escalonada (`--social-stagger` 40 ms, 8 px, desfoque de 3 px); mensagem nova sobe
+  10 px; a lista se reorganiza deslizando quando alguém começa a jogar; reflexo de 700 ms no convite uma vez;
+  ladrilhos de voz entram escalonados; aviso entra deslizando 16 px; tudo parado com movimento reduzido.
+- Fora por enquanto: a faixa "Sem conexão" com "Tentar agora" (o backend ainda não dá esse sinal) e a arte do meu
+  próprio jogo no meu ladrilho de voz (a presença não me inclui).
 
 ## 3. Checklist antes de entregar uma tela
 

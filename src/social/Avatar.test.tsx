@@ -36,10 +36,10 @@ describe("CSP", () => {
   });
 });
 
-// A regra "li > span" da TV pegava o próprio avatar (que é um span) e o esticava numa elipse.
+// A coluna de texto da linha da TV é por classe (.tx): uma regra "li > span" pegava o avatar e o esticava numa elipse.
 describe("TV friends list CSS", () => {
   it("keeps the avatar out of the text-column rule", () => {
     const css = readFileSync("src/social/social.css", "utf8");
-    expect(css).toMatch(/\.tvf-side li > span:not\(\.tvf-plus\):not\(\.av\)\s*\{/);
+    expect(css).toMatch(/\.ta-row \.tx\s*\{/);
   });
 });

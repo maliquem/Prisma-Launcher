@@ -11,7 +11,7 @@ export const MAX_VISIBLE = 3;
 /** Cada aviso fica 5 s depois de aparecer. */
 export const NOTICE_MS = 5000;
 
-function Timed({ n, paused, onOpen }: { n: Notice; paused: boolean; onOpen: (t: NoticeTarget | null) => void }) {
+function Timed({ n, paused, onOpen, art }: { n: Notice; paused: boolean; onOpen: (t: NoticeTarget | null) => void; art?: Art }) {
   // Saindo: some para o leitor de tela antes de a animação acabar.
   const present = useIsPresent();
   // Com o ponteiro ou o foco na pilha o tempo para; ao sair, conta de novo os 5 s.
@@ -24,12 +24,13 @@ function Timed({ n, paused, onOpen }: { n: Notice; paused: boolean; onOpen: (t: 
     <motion.div
       layout
       aria-hidden={!present || undefined}
-      initial={{ opacity: 0, y: -10, scale: 0.97 }}
+      initial={false}
       animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: DUR.medium, ease: EASE_SMOOTH } }}
       exit={{ opacity: 0, y: -6, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
     >
       <NotificationCard
         notice={n}
+        art={art}
         onClick={() => {
           dismissNotice(n.id);
           onOpen(n.target);
@@ -39,7 +40,11 @@ function Timed({ n, paused, onOpen }: { n: Notice; paused: boolean; onOpen: (t: 
   );
 }
 
+type Art = (game: string) => string | null;
+
 type Props = {
+  /** Arte do jogo pelo nome (a janela de avisos não tem consultas e fica sem). */
+  art?: Art;
   placement: "desk" | "tv" | "window";
   onOpen: (t: NoticeTarget | null) => void;
   /** A fila esvaziou (a janela própria se esconde). */
@@ -47,7 +52,7 @@ type Props = {
 };
 
 /** Pilha de avisos no canto: dentro do launcher, na tela cheia ou na janela própria. */
-export function NotificationCenter({ placement, onOpen, onEmpty }: Props) {
+export function NotificationCenter({ placement, onOpen, onEmpty, art }: Props) {
   const all = useNotices();
   const [paused, setPaused] = useState(false);
   const empty = all.length === 0;
@@ -65,7 +70,7 @@ export function NotificationCenter({ placement, onOpen, onEmpty }: Props) {
     >
       <AnimatePresence initial={false}>
         {all.slice(0, MAX_VISIBLE).map((n) => (
-          <Timed key={n.id} n={n} paused={paused} onOpen={onOpen} />
+          <Timed key={n.id} n={n} paused={paused} onOpen={onOpen} art={art} />
         ))}
       </AnimatePresence>
     </div>

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
@@ -16,6 +16,8 @@ import {
 import type { Status } from "../../data/social/types";
 import { AddFriend } from "../../social/AddFriend";
 import { Avatar, type PresenceDot } from "../../social/Avatar";
+import { GameArt, useGameArt } from "../../social/GameArt";
+import { Eq, UserPlusIcon } from "../../social/icons";
 import { directWith, groupFriends } from "../../social/FriendList";
 import { MessageList } from "../../social/MessageList";
 import { dotOf, myDot, photoOf, statusText } from "../../social/presence";
@@ -27,6 +29,7 @@ import "../../social/social.css";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
+import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { Keyboard, KeyboardHints } from "../ui/Keyboard";
 
@@ -104,7 +107,19 @@ function KbLayer({
   );
 }
 
-type Item = { id: string; name: string; av: string; photo: string | null; dot?: PresenceDot; sub: string; off: boolean };
+type Sec = "playing" | "groups" | "online" | "offline";
+type Item = {
+  id: string;
+  name: string;
+  av: string;
+  photo: string | null;
+  dot?: PresenceDot;
+  sub: string;
+  off: boolean;
+  game: string | null;
+  sec: Sec;
+};
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ") || undefined;
 
 /** Amigos na tela cheia (a aba Amigos): lista à esquerda, conversa ou perfil à direita, Y escreve, LB/RB troca de aba. */
 export function Friends({
@@ -141,12 +156,13 @@ export function Friends({
   const save = useSocialSave();
   const [err, setErr] = useState("");
   const call = useVoiceCall();
+  const art = useGameArt();
 
   const names: Record<string, string> = { [me]: status.data?.name ?? "" };
   for (const f of friends) names[f.nodeId] = f.name;
 
   const items = useMemo<Item[]>(() => {
-    const { online, offline } = groupFriends(friends, pres);
+    const { playing, online, offline } = groupFriends(friends, pres);
     const groups = convs
       .filter((c) => c.kind === "group")
       .map((c) => ({
@@ -156,18 +172,24 @@ export function Friends({
         photo: null,
         sub: t("social.conv.groupSub", {
           n: c.members.length,
-          on: c.members.filter((m) => m !== me && pres[m]?.online).length,
+          on: c.members.filter((m) => m !== me && pres[m]?.online).length + 1, // eu também estou online
         }),
         off: false,
+        game: null,
+        sec: "groups" as Sec,
       }));
-    const people = [...online, ...offline].flatMap((f) => {
+    const people = [...playing, ...online, ...offline].flatMap((f) => {
       const c = directWith(convs, f.nodeId);
       if (!c) return [];
       const p = pres[f.nodeId];
       const sub = p?.online ? statusText(p, t("social.list.online"), t) : t("social.list.offline");
-      return [{ id: c.id, name: f.name, av: f.nodeId, photo: photoOf(f.avatar), dot: dotOf(p), sub, off: !p?.online }];
+      const sec: Sec = !p?.online ? "offline" : p.game ? "playing" : "online";
+      return [
+        { id: c.id, name: f.name, av: f.nodeId, photo: photoOf(f.avatar), dot: dotOf(p), sub, off: !p?.online, game: p?.game ?? null, sec },
+      ];
     });
-    return [...groups, ...people];
+    const all: Item[] = [...groups, ...people];
+    return (["playing", "groups", "online", "offline"] as Sec[]).flatMap((k) => all.filter((i) => i.sec === k));
   }, [friends, pres, convs, me, t]);
 
   const cur = mode !== "conv" ? null : (items.find((i) => i.id === sel) ?? items[0] ?? null);
@@ -227,6 +249,19 @@ export function Friends({
       .catch((e) => setErr(errorText(e)));
   };
   const fail = (e: unknown) => setErr(errorText(e));
+  // Aceitar/recusar na linha, com o botão do controle em uso.
+  const answerHint = (
+    <span className="rh">
+      <span>
+        <Glyph action="confirm" />
+        {t("social.req.accept")}
+      </span>
+      <span>
+        <Glyph action="details" />
+        {t("social.req.decline")}
+      </span>
+    </span>
+  );
   const setStatus = (s: Status) => {
     setErr("");
     save({ status: s }).catch(fail);
@@ -266,27 +301,24 @@ export function Friends({
   if (on && profile) {
     right = (
       <div className="tvf-prof">
-        <header className="tvf-head">
-          <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={56} presence={myDot(myStatus)} />
-          <div>
-            <h1>{t("social.profile.title")}</h1>
-            <small>{t("social.tv.photoDesktop")}</small>
-          </div>
+        <header className="ta-head">
+          <h2>{t("social.profile.title")}</h2>
+          <span className="sub">{t("social.tv.photoDesktop")}</span>
         </header>
-        <div className="tv-lbl">{t("social.profile.name")}</div>
+        <div className="lbl">{t("social.profile.name")}</div>
         <Pressable className="tvf-field" onPress={() => setKb("name")}>
           {myName}
         </Pressable>
-        <div className="tv-lbl">{t("social.profile.status")}</div>
-        <div className="tvf-quick">
+        <div className="lbl">{t("social.profile.status")}</div>
+        <div className="quick">
           {STATUSES.map((s) => (
-            <Pressable key={s} className="pill" data-on={s === myStatus ? "" : undefined} onPress={() => setStatus(s)}>
+            <Pressable key={s} className={cx("chip", s === myStatus && "solid")} onPress={() => setStatus(s)}>
               {t(`social.status.${s}`)}
             </Pressable>
           ))}
         </div>
         {(myStatus === "busy" || myStatus === "invisible") && <small>{t(`social.status.${myStatus}Hint`)}</small>}
-        <div className="tv-lbl">{t("social.profile.note")}</div>
+        <div className="lbl">{t("social.profile.note")}</div>
         <Pressable
           className="tvf-field"
           data-note=""
@@ -305,7 +337,7 @@ export function Friends({
       <div className="tvf-empty">
         <h2>{t("social.first.title")}</h2>
         <p>{t("social.first.lead")}</p>
-        <Pressable className="pill" onPress={() => setKb("text")}>
+        <Pressable className="chip solid" onPress={() => setKb("text")}>
           {t("social.first.enable")}
         </Pressable>
       </div>
@@ -317,17 +349,22 @@ export function Friends({
       </div>
     );
   } else if (cur) {
+    const inCall = call?.conv === cur.id;
     right = (
       <>
-        <header className="tvf-head">
-          <Avatar id={cur.av} name={cur.name} photo={cur.photo} size={56} presence={cur.dot} />
-          <div>
-            <h1>{cur.name}</h1>
-            <small>{cur.sub}</small>
-          </div>
+        <header className="ta-head" key={`h-${cur.id}`}>
+          {cur.game && <GameArt game={cur.game} url={art(cur.game)} className="bgart" />}
+          {inCall && (
+            <span className="lbl live">
+              <Eq />
+              {t("social.voice.inVoice")}
+            </span>
+          )}
+          <h2>{cur.name}</h2>
+          <span className="sub">{cur.sub}</span>
         </header>
-        {call?.conv === cur.id && (
-          <div className="tvf-voice">
+        {inCall && (
+          <div className="tv-voice">
             {call.members.map((m, i) => (
               <VoiceTile
                 key={m.nodeId}
@@ -335,15 +372,17 @@ export function Friends({
                 me={i === 0}
                 name={names[m.nodeId] ?? t("social.unknown")}
                 size={88}
+                game={pres[m.nodeId]?.game ?? undefined}
+                artUrl={art(pres[m.nodeId]?.game)}
               />
             ))}
           </div>
         )}
-        <MessageList conv={cur.id} me={me} names={names} size="tv" />
+        <MessageList key={`m-${cur.id}`} conv={cur.id} me={me} names={names} size="tv" />
         <Typing typers={typers} size="tv" />
-        <div className="tvf-quick">
+        <div className="quick">
           {QUICK.map((k) => (
-            <Pressable key={k} className="pill" onPress={() => send(t(`social.quick.${k}`))}>
+            <Pressable key={k} className="chip" onPress={() => send(t(`social.quick.${k}`))}>
               {t(`social.quick.${k}`)}
             </Pressable>
           ))}
@@ -360,48 +399,55 @@ export function Friends({
 
   const onReq = !!root.current?.contains(focus.focused) && !!focus.focused?.classList.contains("req");
 
+  const lblOf: Record<Sec, string> = {
+    playing: t("social.list.playingSec"),
+    groups: t("social.list.groups"),
+    online: t("social.list.onlineSec"),
+    offline: t("social.list.offlineSec"),
+  };
+
   return (
-    <div ref={root} className="tv-screen tvf social-tv">
-      <aside className="tvf-side">
-        <h1 className="tv-lbl">{t("nav.friends")}</h1>
+    <div ref={root} className="tv-screen ta social-tv entering">
+      <aside className="ta-side">
         {on && (
-          <ul data-sy data-pad="40">
-            <Pressable as="li" className={profile ? "sel me" : "me"} label={t("social.profile.edit")} onPress={() => setMode("profile")}>
-              <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={44} presence={myDot(myStatus)} />
-              <span>
-                {myName}
+          <ul className="ta-list" data-sy data-pad="40">
+            <Pressable as="li" className={cx("ta-row", profile && "sel")} label={t("social.profile.edit")} onPress={() => setMode("profile")}>
+              <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={64} presence={myDot(myStatus)} />
+              <span className="tx">
+                <b>{myName}</b>
                 <small>
                   {t(`social.status.${myStatus}`)}
                   {mine?.note ? ` · ${mine.note}` : ""}
                 </small>
               </span>
             </Pressable>
-            <Pressable as="li" className={adding ? "sel add" : "add"} onPress={() => setMode("add")}>
-              <span className="tvf-plus" aria-hidden>
-                +
+            <Pressable as="li" className={cx("ta-row sm", adding && "sel")} onPress={() => setMode("add")}>
+              <UserPlusIcon />
+              <span className="tx">
+                <b>{t("social.add.title")}</b>
               </span>
-              <span>{t("social.add.title")}</span>
             </Pressable>
             {asks.map((f) => (
               <Pressable
                 as="li"
                 key={`r-${f.nodeId}`}
-                className="req"
+                className="ta-row req"
                 onPress={() => void socialAnswer(f.nodeId, true).then(refresh, fail)}
                 onAlt={() => void socialAnswer(f.nodeId, false).then(refresh, fail)}
               >
-                <Avatar id={f.nodeId} name={f.name} size={44} />
-                <span>
-                  {f.name}
+                <Avatar id={f.nodeId} name={f.name} size={56} />
+                <span className="tx">
+                  <b>{f.name}</b>
                   <small>{t("social.notice.request")}</small>
                 </span>
+                {answerHint}
               </Pressable>
             ))}
             {invites.map((g) => (
               <Pressable
                 as="li"
                 key={`g-${g.conv}`}
-                className="req"
+                className="ta-row req"
                 onPress={() =>
                   void socialAnswerGroup(g.conv, true).then(() => {
                     dropGroupInvite(g.conv);
@@ -410,36 +456,40 @@ export function Friends({
                 }
                 onAlt={() => void socialAnswerGroup(g.conv, false).then(() => dropGroupInvite(g.conv), fail)}
               >
-                <Avatar id={g.conv} name={g.name} size={44} />
-                <span>
-                  {g.name}
+                <Avatar id={g.conv} name={g.name} size={56} />
+                <span className="tx">
+                  <b>{g.name}</b>
                   <small>{t("social.req.group", { name: names[g.from] ?? t("social.unknown") })}</small>
                 </span>
+                {answerHint}
               </Pressable>
             ))}
-            {items.map((i) => (
-              <Pressable
-                as="li"
-                key={i.id}
-                data-conv={i.id}
-                className={[i.id === curId && "sel", i.off && "off"].filter(Boolean).join(" ") || undefined}
-                onPress={() => {
-                  setMode("conv");
-                  setSel(i.id);
-                }}
-              >
-                <Avatar id={i.av} name={i.name} photo={i.photo} size={44} presence={i.dot} />
-                <span>
-                  {i.name}
-                  <small>{i.sub}</small>
-                </span>
-                {unread[i.id] ? <b className="ct">{unread[i.id]}</b> : null}
-              </Pressable>
+            {items.map((i, n) => (
+              <Fragment key={i.id}>
+                {items[n - 1]?.sec !== i.sec && <li className="lbl ta-lbl">{lblOf[i.sec]}</li>}
+                <Pressable
+                  as="li"
+                  data-conv={i.id}
+                  className={cx("ta-row", i.id === curId && "sel", i.off && "off")}
+                  onPress={() => {
+                    setMode("conv");
+                    setSel(i.id);
+                  }}
+                >
+                  {i.game && <GameArt game={i.game} url={art(i.game)} className="bgart" />}
+                  <Avatar id={i.av} name={i.name} photo={i.photo} size={56} presence={i.dot} />
+                  <span className="tx">
+                    <b>{i.name}</b>
+                    <small>{i.sub}</small>
+                  </span>
+                  {unread[i.id] ? <b className="badge">{unread[i.id]}</b> : null}
+                </Pressable>
+              </Fragment>
             ))}
           </ul>
         )}
       </aside>
-      <section className="tvf-main">
+      <section className="ta-chat">
         {right}
         {err && <p className="err-line">{err}</p>}
       </section>

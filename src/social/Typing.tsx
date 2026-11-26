@@ -23,28 +23,24 @@ type Props = {
   size?: "desk" | "tv";
 };
 
-/** Linha "fulano está escrevendo": abre e fecha, com as fotinhas saltando e os pontinhos em onda. */
+/** Pílula "fulano está escrevendo" sobre a caixa de texto: as fotinhas saltam e os pontinhos fazem onda. */
 export function Typing({ typers, size = "desk" }: Props) {
   const t = useT();
   const text = typingText(typers.map((p) => p.name), t);
-  const sz = size === "tv" ? 40 : 26;
+  const sz = size === "tv" ? 32 : 20;
   return (
     <div className={`typing${typers.length ? " on" : ""}`} aria-live="polite">
-      <div className="tin">
-        <div className="tr">
-          <span className="tstack">
-            {typers.slice(0, 3).map((p) => (
-              <Avatar key={p.nodeId} id={p.nodeId} name={p.name} size={sz} />
-            ))}
-          </span>
-          <span className="tdots" aria-hidden>
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="ttext">{text && <span key={text}>{text}</span>}</span>
-        </div>
-      </div>
+      <span className="tstack">
+        {typers.slice(0, 3).map((p) => (
+          <Avatar decorative key={p.nodeId} id={p.nodeId} name={p.name} size={sz} />
+        ))}
+      </span>
+      <span className="tdots" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </span>
+      <span>{text}</span>
     </div>
   );
 }

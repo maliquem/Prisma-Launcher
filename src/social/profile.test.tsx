@@ -69,25 +69,25 @@ describe("editor de perfil", () => {
     await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ status: "busy" }));
   });
 
-  it("name_and_note_save_on_blur", async () => {
-    wrap(<ProfileEditor />);
+  it("name_and_note_save_on_submit", async () => {
+    const done = vi.fn();
+    wrap(<ProfileEditor onDone={done} />);
     const name = await screen.findByLabelText("Apelido");
     await waitFor(() => expect((name as HTMLInputElement).value).toBe("Jael"));
     fireEvent.change(name, { target: { value: "  Jael B " } });
-    fireEvent.blur(name);
-    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ name: "Jael B" }));
-
-    const note = screen.getByLabelText("Recado");
-    fireEvent.change(note, { target: { value: "já volto" } });
-    fireEvent.blur(note);
-    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ note: "já volto" }));
+    fireEvent.change(screen.getByLabelText("Recado"), { target: { value: "já volto" } });
+    expect(api.socialSettingsSet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ name: "Jael B", note: "já volto" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
   });
 
   it("empty_name_is_not_saved", async () => {
     wrap(<ProfileEditor />);
     const name = await screen.findByLabelText("Apelido");
+    await waitFor(() => expect((name as HTMLInputElement).value).toBe("Jael"));
     fireEvent.change(name, { target: { value: "   " } });
-    fireEvent.blur(name);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect((name as HTMLInputElement).value).toBe("Jael"));
     expect(api.socialSettingsSet).not.toHaveBeenCalled();
   });

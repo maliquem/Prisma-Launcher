@@ -1,3 +1,4 @@
+import { AnimatePresence } from "motion/react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useT } from "../../data/i18n";
 import { setOpenConversation } from "../../data/social/events";
@@ -9,7 +10,7 @@ import {
   useSocialSettings,
   useSocialStatus,
 } from "../../data/social/queries";
-import { AddFriend } from "../../social/AddFriend";
+import { AddFriend, CodeCard, PasteBox } from "../../social/AddFriend";
 import { Conversation, convTitle } from "../../social/Conversation";
 import { FirstRun } from "../../social/FirstRun";
 import { FriendList } from "../../social/FriendList";
@@ -20,18 +21,49 @@ import { VoiceDock } from "../../social/voice/VoiceDock";
 import { VoicePane } from "../../social/voice/VoicePane";
 import LoadError from "../../ui/LoadError";
 import ResizeHandle, { useResizableWidth } from "../../ui/ResizeHandle";
+import Skeleton from "../../ui/Skeleton";
 import ViewSwap from "../../ui/ViewSwap";
+import DialogFrame from "../edit/DialogFrame";
 import "../../social/social.css";
 
-type Right =
-  | { kind: "conv"; id: string }
-  | { kind: "voice"; id: string }
-  | { kind: "add"; link?: string }
-  | { kind: "group" }
-  | { kind: "profile" }
-  | { kind: "none" };
+type Right = { kind: "conv"; id: string } | { kind: "voice"; id: string } | { kind: "none" };
+type Dialog = { kind: "add"; link?: string } | { kind: "group" } | { kind: "profile" } | { kind: "req" } | null;
 
-/** Amigos: a lista à esquerda e a conversa (ou adicionar amigo, ou novo grupo) à direita. */
+/** Quanto dura a entrada escalonada da página (as linhas e o cabeçalho sobem uma a uma). */
+const ENTER_MS = 1400;
+
+/** Bolhas de carregamento da conversa, alternando os lados. */
+function SkeletonMain() {
+  const w = ["42%", "55%", "30%", "35%", "24%"];
+  return (
+    <div className="sk-main" aria-hidden>
+      <Skeleton height={56} width="50%" />
+      {w.map((x, i) => (
+        <Skeleton key={i} className={i % 2 ? "b r" : "b"} width={x} />
+      ))}
+    </div>
+  );
+}
+
+/** Sem ninguém na lista: o par de círculos, o texto e o meu código já na tela. */
+function EmptyHero() {
+  const t = useT();
+  return (
+    <div className="hero-empty" data-in>
+      <svg className="pair" viewBox="0 0 200 72" aria-hidden>
+        <circle cx="36" cy="36" r="22" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="164" cy="36" r="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 5" />
+        <line className="ln" x1="62" y1="36" x2="138" y2="36" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+      <h2>{t("social.page.emptyHero")}</h2>
+      <p>{t("social.add.lead")}</p>
+      <CodeCard />
+      <PasteBox solid />
+    </div>
+  );
+}
+
+/** Amigos (Vitrine): a lista à esquerda, a conversa ou a voz à direita; o resto abre em diálogo. */
 export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string | null) => void } = {}) {
   const t = useT();
   const status = useSocialStatus();
@@ -41,13 +73,23 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
   const convs = useConversations(on);
   const mine = useSocialSettings(on).data;
   const [right, setRight] = useState<Right>({ kind: "none" });
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [entering, setEntering] = useState(true);
   const side = useResizableWidth({ key: "ui.friends_side_width", def: 300, min: 240, max: 480 });
+
+  // Conta a entrada só quando a lista chega, para a escada aparecer nas linhas de verdade, não no esqueleto.
+  const ready = !!status.data && !friends.isPending;
+  useEffect(() => {
+    if (!ready) return;
+    const id = setTimeout(() => setEntering(false), ENTER_MS);
+    return () => clearTimeout(id);
+  }, [ready]);
 
   const openReq = useOpenRequest();
   useEffect(() => {
     if (!openReq) return;
     if (openReq.target?.kind === "conv") setRight({ kind: "conv", id: openReq.target.conv });
-    if (openReq.target?.kind === "add") setRight({ kind: "add", link: openReq.target.link });
+    if (openReq.target?.kind === "add") setDialog({ kind: "add", link: openReq.target.link });
     clearOpenRequest();
   }, [openReq]);
 
@@ -88,19 +130,19 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
     [me.nodeId]: me.name,
   };
   const conv = openId ? cs.find((c) => c.id === openId) : undefined;
+  const loading = friends.isPending;
+  const nobody = !list.some((f) => f.state === "friend") && !cs.some((c) => c.kind === "group");
+  const close = () => setDialog(null);
 
   let body;
   let view: string = right.kind;
-  if (right.kind === "add") body = <AddFriend key={right.link} initial={right.link} />;
-  else if (right.kind === "profile") body = <ProfileEditor />;
-  else if (right.kind === "group")
-    body = <NewGroup friends={list} onCreated={(id) => setRight({ kind: "conv", id })} />;
-  else if (conv && right.kind === "voice") {
+  if (conv && right.kind === "voice") {
     body = (
       <VoicePane
         conv={conv.id}
         title={convTitle(conv, me.nodeId, names, t("social.unknown"))}
         names={names}
+        presence={pres}
         onChat={() => setRight({ kind: "conv", id: conv.id })}
       />
     );
@@ -120,29 +162,34 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
     view = conv.id;
   } else if (friends.isError) {
     body = <LoadError error={friends.error} onRetry={() => void friends.refetch()} />;
+  } else if (loading) {
+    body = <SkeletonMain />;
+    view = "loading";
+  } else if (nobody) {
+    body = <EmptyHero />;
+    view = "empty";
   } else {
-    body = (
-      <div className="empty">
-        <b>{t("social.page.emptyTitle")}</b>
-        <span>{t(list.some((f) => f.state === "friend") ? "social.page.pick" : "social.page.noFriends")}</span>
-      </div>
-    );
+    body = <p className="a-pick">{t("social.page.pick")}</p>;
   }
 
   return (
-    <div className="social-page" style={{ "--side-w": `${side.width}px` } as CSSProperties}>
-      <div className="side-col">
-        <Requests friends={list} />
+    <div
+      className={`social-page a${entering ? " entering" : ""}`}
+      style={{ "--side-w": `${side.width}px` } as CSSProperties}
+    >
+      <div className="a-side side-col">
         <FriendList
           me={me}
           friends={list}
           presence={pres}
           convs={cs}
           selected={openId}
+          loading={loading}
           onOpen={(id) => setRight({ kind: "conv", id })}
-          onAdd={() => setRight({ kind: "add" })}
-          onNewGroup={() => setRight({ kind: "group" })}
-          onProfile={() => setRight({ kind: "profile" })}
+          onAdd={() => setDialog({ kind: "add" })}
+          onNewGroup={() => setDialog({ kind: "group" })}
+          onProfile={() => setDialog({ kind: "profile" })}
+          onRequests={() => setDialog({ kind: "req" })}
         />
         <VoiceDock
           title={(id) => {
@@ -153,9 +200,39 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
         />
       </div>
       <ResizeHandle size={side} label={t("list.resize")} />
-      <section className="panes">
+      <section className="a-main panes">
         <ViewSwap view={view}>{body}</ViewSwap>
       </section>
+      <AnimatePresence>
+        {dialog?.kind === "add" && (
+          <DialogFrame key="add" title={t("social.add.title")} onClose={close} wide className="soc-dlg">
+            <AddFriend key={dialog.link} initial={dialog.link} />
+          </DialogFrame>
+        )}
+        {dialog?.kind === "group" && (
+          <DialogFrame key="group" title={t("social.group.new")} onClose={close} className="soc-dlg">
+            <NewGroup
+              friends={list}
+              presence={pres}
+              onCancel={close}
+              onCreated={(id) => {
+                close();
+                setRight({ kind: "conv", id });
+              }}
+            />
+          </DialogFrame>
+        )}
+        {dialog?.kind === "profile" && (
+          <DialogFrame key="profile" title={t("social.profile.title")} onClose={close} className="soc-dlg">
+            <ProfileEditor onDone={close} />
+          </DialogFrame>
+        )}
+        {dialog?.kind === "req" && (
+          <DialogFrame key="req" title={t("social.req.title")} onClose={close} className="soc-dlg">
+            <Requests friends={list} />
+          </DialogFrame>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

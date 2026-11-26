@@ -19,6 +19,7 @@ import { onFriendLink, socialOpenFriends, socialShowMain } from "./data/social/a
 import { setRemoteConversation, shareSocialState } from "./data/social/events";
 import type { NoticeTarget } from "./data/social/types";
 import { NotificationCenter } from "./social/notify/NotificationCenter";
+import { useGameArt } from "./social/GameArt";
 import { notifyFor, seedPresence } from "./social/notify/feed";
 
 const queryClient = new QueryClient({
@@ -35,6 +36,7 @@ function Appearance({ children }: { children: React.ReactNode }) {
 function SocialEvents() {
   const qc = useQueryClient();
   const tv = useScreenMode().mode === "tv";
+  const art = useGameArt();
   useSocial((e) => void notifyFor(qc, e));
   const tvRef = useRef(tv);
   tvRef.current = tv;
@@ -67,7 +69,7 @@ function SocialEvents() {
       }),
     [],
   );
-  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={open} />;
+  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={open} art={art} />;
 }
 
 function Screen() {

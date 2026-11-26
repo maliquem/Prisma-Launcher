@@ -39,6 +39,7 @@ vi.mock("../../data/queries", () => ({
   usePrisma: () => ({ data: { installed: false } }),
   useSetting: (_k: string, def: string) => ({ value: def }),
   useSetSetting: () => ({ mutate: () => {} }),
+  useGames: () => ({ data: [] }),
 }));
 
 import FriendsPage from "./FriendsPage";
@@ -93,11 +94,14 @@ beforeEach(() => {
 describe("página Amigos", () => {
   it("friends_grouped_by_presence", async () => {
     wrap(<FriendsPage />);
-    const online = await screen.findByRole("group", { name: /online/i });
+    // Quem está jogando ganha a seção de cima (Vitrine); online e offline seguem abaixo.
+    const playing = await screen.findByRole("group", { name: /playing now/i });
+    const online = screen.getByRole("group", { name: /^online$/i });
     const offline = screen.getByRole("group", { name: /offline/i });
-    await waitFor(() => expect(within(online).getByText("Ana")).toBeTruthy());
+    expect(within(playing).getByText("Ana")).toBeTruthy();
+    expect(within(playing).getByText(/Hades/)).toBeTruthy();
     expect(within(online).getByText("Leo")).toBeTruthy();
-    expect(within(online).getByText(/Hades/)).toBeTruthy();
+    expect(within(online).queryByText("Ana")).toBeNull();
     expect(within(offline).getByText("Bia")).toBeTruthy();
     expect(within(offline).queryByText("Ana")).toBeNull();
   });
