@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { useSocialSave, useSocialSettings, useSocialStatus } from "../data/social/queries";
 import type { Status } from "../data/social/types";
+import Button from "../ui/Button";
 import Segmented from "../ui/Segmented";
 import { Avatar } from "./Avatar";
+import { PencilIcon } from "./icons";
 import { toAvatarPng } from "./photo";
 import { myDot, photoOf } from "./presence";
 
@@ -12,13 +14,18 @@ export const STATUSES: Status[] = ["online", "away", "busy", "invisible"];
 export const NAME_MAX = 32;
 export const NOTE_MAX = 60;
 
-/** Meu perfil: foto, apelido, status e recado. Cada campo grava sozinho (o status ao clicar, o texto ao sair). */
-export function ProfileEditor() {
+/**
+ * Meu perfil: foto, apelido, status e recado. Status e foto gravam na hora; apelido e recado,
+ * no Salvar (Cancelar ou Esc descartam o texto).
+ */
+export function ProfileEditor({ onDone }: { onDone?: () => void }) {
   const t = useT();
   const save = useSocialSave();
   const me = useSocialStatus().data;
   const s = useSocialSettings().data;
   const file = useRef<HTMLInputElement>(null);
+  const nameId = useId();
+  const noteId = useId();
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
@@ -31,10 +38,15 @@ export function ProfileEditor() {
 
   if (!me?.nodeId || !s) return null;
   const status: Status = s.status ?? "online";
-  const fail = (e: unknown) => setErr(errorText(e));
   const run = (p: Promise<unknown>) => {
     setErr("");
-    p.catch(fail);
+    return p.then(
+      () => true,
+      (e) => {
+        setErr(errorText(e));
+        return false;
+      },
+    );
   };
 
   const pick = async (f: File | undefined) => {
@@ -51,24 +63,35 @@ export function ProfileEditor() {
     }
   };
 
-  const enterBlurs = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") e.currentTarget.blur();
+  const submit = async () => {
+    const n = name.trim();
+    const patch: { name?: string; note?: string } = {};
+    if (n && n !== savedName) patch.name = n;
+    else if (!n) setName(savedName);
+    if (note.trim() !== savedNote) patch.note = note.trim();
+    if (Object.keys(patch).length && !(await run(save(patch)))) return;
+    onDone?.();
   };
 
   return (
-    <div className="addf prof">
-      <h2>{t("social.profile.title")}</h2>
-
-      <div className="prof-photo">
-        <Avatar id={me.nodeId} name={name || me.name} photo={photoOf(s.avatar)} size={88} presence={myDot(status)} />
-        <div className="prof-photo-act">
-          <button type="button" className="pill" disabled={busy} onClick={() => file.current?.click()}>
+    <form
+      className="prof"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="prof-ph">
+        <Avatar id={me.nodeId} name={name || me.name} photo={photoOf(s.avatar)} size={96} presence={myDot(status)} />
+        <div>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => file.current?.click()}>
+            <PencilIcon />
             {t("social.profile.pickPhoto")}
-          </button>
+          </Button>
           {s.avatar && (
-            <button type="button" className="pill" disabled={busy} onClick={() => run(save({ avatar: "" }))}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(save({ avatar: "" }))}>
               {t("social.profile.removePhoto")}
-            </button>
+            </Button>
           )}
           <input
             ref={file}
@@ -81,52 +104,58 @@ export function ProfileEditor() {
         </div>
       </div>
 
-      <label className="prof-field">
-        <span>{t("social.profile.name")}</span>
-        <input
-          autoFocus
-          value={name}
-          maxLength={NAME_MAX}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={enterBlurs}
-          onBlur={() => {
-            const v = name.trim();
-            if (!v) setName(savedName);
-            else if (v !== savedName) run(save({ name: v }));
-          }}
-        />
+      <label className="flabel" htmlFor={nameId}>
+        {t("social.profile.name")}
       </label>
-
-      <div className="prof-field">
-        <span>{t("social.profile.status")}</span>
-        <Segmented
-          label={t("social.profile.status")}
-          value={status}
-          options={STATUSES.map((v) => ({ value: v, label: t(`social.status.${v}`) }))}
-          onChange={(v) => run(save({ status: v }))}
-        />
-        {(status === "busy" || status === "invisible") && (
-          <small className="prof-hint">{t(`social.status.${status}Hint`)}</small>
-        )}
+      <div className="sfield">
+        <input id={nameId} data-autofocus value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} />
       </div>
 
-      <label className="prof-field">
-        <span>{t("social.profile.note")}</span>
+      <span className="flabel">
+        {t("social.profile.status")}
+      </span>
+      <Segmented
+        label={t("social.profile.status")}
+        value={status}
+        options={STATUSES.map((v) => ({
+          value: v,
+          label: (
+            <>
+              <i className="dot" data-k={v === "invisible" ? "off" : v === "online" ? "on" : v} aria-hidden />
+              {t(`social.status.${v}`)}
+            </>
+          ),
+        }))}
+        onChange={(v) => void run(save({ status: v }))}
+      />
+      <p className="hint">
+        {status === "busy" || status === "invisible" ? t(`social.status.${status}Hint`) : " "}
+      </p>
+
+      <label className="flabel" htmlFor={noteId}>
+        {t("social.profile.note")}
+      </label>
+      <div className="sfield">
         <input
+          id={noteId}
           value={note}
           maxLength={NOTE_MAX}
           placeholder={t("social.profile.notePh")}
           onChange={(e) => setNote(e.target.value)}
-          onKeyDown={enterBlurs}
-          onBlur={() => note.trim() !== savedNote && run(save({ note: note.trim() }))}
         />
-      </label>
+      </div>
 
       {err && (
-        <p className="prof-err" role="alert">
+        <p className="err-line" role="alert">
           {err}
         </p>
       )}
-    </div>
+      <footer className="soc-foot">
+        <Button variant="ghost" onClick={onDone}>
+          {t("common.cancel")}
+        </Button>
+        <Button type="submit">{t("common.save")}</Button>
+      </footer>
+    </form>
   );
 }

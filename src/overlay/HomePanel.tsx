@@ -6,6 +6,10 @@ import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { useAchievements, usePrisma, usePrismaOptions } from "../data/queries";
 import { useFriends, usePresence, useSocialStatus } from "../data/social/queries";
+import { Avatar } from "../social/Avatar";
+import { GameArt, useGameArt } from "../social/GameArt";
+import { dotOf, photoOf, statusText } from "../social/presence";
+import "../social/social.css";
 import { fpsParse, fpsValue } from "../data/format";
 import type { GameOption, PrismaSet } from "../data/types";
 import InvitePanel from "../desktop/game/InvitePanel";
@@ -254,6 +258,7 @@ function Side({ gameId, sessionStart, now }: { gameId: number; sessionStart: num
   const on = !!me?.enabled;
   const friends = useFriends(on).data ?? [];
   const presence = usePresence(on).data ?? {};
+  const art = useGameArt();
   const online = friends.filter((f) => presence[f.nodeId]?.online);
   const pct = ach && ach.total ? Math.round((ach.unlocked / ach.total) * 100) : 0;
   return (
@@ -276,13 +281,19 @@ function Side({ gameId, sessionStart, now }: { gameId: number; sessionStart: num
       {on && (
         <section className="ov-card">
           <h3 className="ov-lbl">{t("overlay.friendsOnline", { n: online.length })}</h3>
-          {online.slice(0, 5).map((f) => (
-            <div className="ov-fr" key={f.nodeId}>
-              <i aria-hidden />
-              {f.name}
-              {presence[f.nodeId]?.game && <small>{presence[f.nodeId]?.game}</small>}
-            </div>
-          ))}
+          {online.slice(0, 5).map((f) => {
+            const p = presence[f.nodeId];
+            return (
+              <div className="ov-fr" key={f.nodeId}>
+                {p?.game && <GameArt game={p.game} url={art(p.game)} className="bgart" />}
+                <Avatar decorative id={f.nodeId} name={f.name} photo={photoOf(f.avatar)} size={48} presence={dotOf(p)} />
+                <span>
+                  <b>{f.name}</b>
+                  <small>{statusText(p, t("social.list.online"), t)}</small>
+                </span>
+              </div>
+            );
+          })}
         </section>
       )}
     </div>

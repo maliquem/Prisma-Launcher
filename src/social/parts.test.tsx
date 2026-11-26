@@ -39,7 +39,7 @@ describe("mensagens", () => {
       [msg("5", "ana", day + 86_400 * 2), []],
     ];
     const items = buildRows(rows, "eu");
-    const shape = items.map((i) => (i.kind === "day" ? "day" : `${i.row[0].id}${i.cont ? "+" : ""}${i.mine ? "m" : ""}`));
+    const shape = items.map((i) => (i.kind !== "msg" ? i.kind : `${i.row[0].id}${i.cont ? "+" : ""}${i.mine ? "m" : ""}`));
     // Dia novo quebra o grupo mesmo com o mesmo autor.
     expect(shape).toEqual(["day", "1", "2+", "3m", "4", "day", "5"]);
   });

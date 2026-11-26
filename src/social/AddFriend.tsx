@@ -1,11 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useId, useState } from "react";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { socialAdd } from "../data/social/api";
 import { useMyCode } from "../data/social/queries";
 import Button from "../ui/Button";
+import { CheckIcon, CopyIcon } from "./icons";
+import { useNow } from "./presence";
+
+/** Igual a CODE_TTL no crate social (30 min): base do anel que esvazia. */
+const CODE_TTL_S = 30 * 60;
 
 /** "29:59" até o código vencer. */
 export function countdown(expiresAt: number, nowMs: number): string {
@@ -13,36 +18,15 @@ export function countdown(expiresAt: number, nowMs: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function useNow(everyMs: number): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(id);
-  }, [everyMs]);
-  return now;
-}
-
-/** Meu código curto com QR e link, e o campo para colar o código ou link de outra pessoa. */
-export function AddFriend({ initial = "" }: { initial?: string }) {
+/** Meu código: QR, o código grande, quanto falta para vencer (com o anel) e Copiar link. */
+export function CodeCard() {
   const t = useT();
-  const qc = useQueryClient();
   const code = useMyCode();
   const now = useNow(1000);
-  // Link vindo do QR: fica no campo e só vai quando a pessoa confirmar.
-  const [text, setText] = useState(initial);
   const [copied, setCopied] = useState(false);
-  const add = useMutation({
-    mutationFn: (s: string) => socialAdd(s),
-    onSuccess: () => {
-      setText("");
-      void qc.invalidateQueries({ queryKey: keys.social.friends });
-    },
-  });
-
-  const submit = () => {
-    const s = text.trim();
-    if (s) add.mutate(s);
-  };
+  const left = code.data ? Math.max(0, code.data.expiresAt - now / 1000) : 0;
+  // Circunferência do anel de raio 5: 31,4.
+  const ring = 31.4 * (1 - Math.min(1, left / CODE_TTL_S));
 
   const copy = async () => {
     if (!code.data) return;
@@ -51,55 +35,86 @@ export function AddFriend({ initial = "" }: { initial?: string }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      /* sem área de transferência: o link continua visível para copiar à mão */
+      /* sem área de transferência: o link continua no title do botão para copiar à mão */
     }
   };
 
   return (
-    <div className="addf">
-      <h2>{t("social.add.title")}</h2>
-      <p className="lead">{t("social.add.lead")}</p>
-      <div className="addf-mine">
-        {/* O SVG do QR vem do nosso backend (crate qrcode), não de fora. */}
-        <div className="qr" aria-hidden dangerouslySetInnerHTML={{ __html: code.data?.qrSvg ?? "" }} />
-        <div className="addf-code">
-          <span className="ey">{t("social.add.yourCode")}</span>
-          <b className="code">{code.data?.code ?? "····-····"}</b>
-          {code.data && (
-            <small>{t("social.add.expires", { time: countdown(code.data.expiresAt, now) })}</small>
-          )}
-          <div className="addf-link">
-            <code>{code.data?.link}</code>
-            <Button size="sm" variant="outline" onClick={() => void copy()} disabled={!code.data}>
-              {copied ? t("social.add.copied") : t("social.add.copy")}
-            </Button>
-          </div>
-        </div>
+    <div className="code">
+      {/* O SVG do QR vem do nosso backend (crate qrcode), não de fora. */}
+      <span className="qr" aria-hidden dangerouslySetInnerHTML={{ __html: code.data?.qrSvg ?? "" }} />
+      <div className="bx">
+        <span className="lbl">{t("social.add.yourCode")}</span>
+        <b className="big">{code.data?.code ?? "····-····"}</b>
+        {code.data && (
+          <small>
+            <svg className="tmr" viewBox="0 0 12 12" aria-hidden>
+              <circle className="bgc" cx="6" cy="6" r="5" />
+              <circle className="fg" cx="6" cy="6" r="5" style={{ strokeDashoffset: ring }} />
+            </svg>
+            {t("social.add.expires", { time: countdown(code.data.expiresAt, now) })}
+          </small>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void copy()}
+          disabled={!code.data}
+          title={code.data?.link}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+          {copied ? t("social.add.copied") : t("social.add.copy")}
+        </Button>
       </div>
-      <form
-        className="addf-in"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <label>
-          <span className="ey">{t("social.add.theirs")}</span>
+    </div>
+  );
+}
+
+/** Campo para colar o código ou o link de outra pessoa. Link vindo do QR fica no campo até a pessoa confirmar. */
+export function PasteBox({ initial = "", solid = false }: { initial?: string; solid?: boolean }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const id = useId();
+  const [text, setText] = useState(initial);
+  const add = useMutation({
+    mutationFn: (s: string) => socialAdd(s),
+    onSuccess: () => {
+      setText("");
+      void qc.invalidateQueries({ queryKey: keys.social.friends });
+    },
+  });
+
+  return (
+    <form
+      className="paste"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const s = text.trim();
+        if (s) add.mutate(s);
+      }}
+    >
+      <label className="flabel" htmlFor={id}>
+        {t("social.add.inputLabel")}
+      </label>
+      <div className="row">
+        <div className="sfield">
           <input
-            autoFocus
+            id={id}
+            data-autofocus
             value={text}
             spellCheck={false}
-            placeholder="ABCD-1234"
-            aria-label={t("social.add.inputLabel")}
+            autoComplete="off"
+            placeholder={t("social.add.placeholder")}
             onChange={(e) => setText(e.target.value)}
           />
-        </label>
-        <Button type="submit" disabled={!text.trim() || add.isPending}>
+        </div>
+        <Button type="submit" variant={solid ? "solid" : "outline"} disabled={!text.trim() || add.isPending}>
           {t("social.add.submit")}
         </Button>
-      </form>
+      </div>
       {add.isSuccess && (
         <p className="ok-line" role="status">
+          <CheckIcon />
           {t("social.add.sent")}
         </p>
       )}
@@ -108,7 +123,25 @@ export function AddFriend({ initial = "" }: { initial?: string }) {
           {errorText(add.error, t)}
         </p>
       )}
-      <p className="hint">{t("social.add.relayHint")}</p>
+    </form>
+  );
+}
+
+/** Corpo do diálogo Adicionar amigo: o texto, meu código à esquerda e o campo à direita. */
+export function AddFriend({ initial = "" }: { initial?: string }) {
+  const t = useT();
+  return (
+    <div className="addf">
+      <p>{t("social.add.lead")}</p>
+      <div className="add-grid">
+        <div>
+          <CodeCard />
+        </div>
+        <div>
+          <PasteBox initial={initial} solid />
+          <p className="hint">{t("social.add.relayHint")}</p>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,8 @@
+import type { CSSProperties } from "react";
 import { useT } from "../../data/i18n";
 import { socialInvitePrisma } from "../../data/social/api";
 import { useAudioDevices } from "../../data/social/queries";
+import type { PresenceView } from "../../data/social/types";
 import {
   MAX_CALL,
   leaveVoice,
@@ -10,81 +12,118 @@ import {
   useVoiceDeaf,
   useVoiceError,
 } from "../../data/social/voice";
-import { HeadIcon, LeaveIcon, MicIcon, MicOffIcon, PadIcon } from "../icons";
-import { VoiceTile } from "./VoiceTile";
+import Button from "../../ui/Button";
 import { useErrorToast } from "../../ui/Toast";
+import { useGameArt } from "../GameArt";
+import { AlertIcon, Eq, HeadIcon, HeadOffIcon, LeaveIcon, MicIcon, MicOffIcon, MsgIcon, PadIcon } from "../icons";
+import { callTime, useNow } from "../presence";
+import { VoiceTile } from "./VoiceTile";
 
-type Props = { conv: string; title: string; names: Record<string, string>; onChat(): void };
+type Props = {
+  conv: string;
+  title: string;
+  names: Record<string, string>;
+  onChat(): void;
+  /** Presença dos amigos: quem está jogando ganha a arte do jogo no quadro. */
+  presence?: Record<string, PresenceView>;
+};
 
-/** A chamada aberta: grade de quem está nela e os botões de mudo, ensurdecer, convidar e sair. */
-export function VoicePane({ conv, title, names, onChat }: Props) {
+/** A chamada aberta: "Em voz" com o cronômetro, quadros de quem está nela e os botões embaixo. */
+export function VoicePane({ conv, title, names, onChat, presence = {} }: Props) {
   const t = useT();
   const call = useVoiceCall();
   const deaf = useVoiceDeaf();
   const err = useVoiceError();
   const aec = useAudioDevices().data?.echoCancel ?? true;
-  const members = call?.conv === conv ? call.members : [];
+  const art = useGameArt();
+  const now = useNow(1000);
+  const here = call?.conv === conv ? call : null;
+  const members = here?.members ?? [];
   const muted = members[0]?.muted ?? false;
   const fail = useErrorToast();
 
   return (
     <div className="pane">
-      <header className="chead vhead">
+      <header className="a-head" data-in>
         <div className="tt">
+          <span className="lbl live">
+            <Eq />
+            {t("social.voice.inVoice")}
+          </span>
           <h2>{t("social.voice.title", { name: title })}</h2>
-          <small>
-            <span className="live">
-              <span className="eq" aria-hidden>
-                <i />
-                <i />
-                <i />
-              </span>
-              {t("social.voice.count", { n: members.length, max: MAX_CALL })}
-            </span>
-          </small>
+          <span className="sub">
+            <span>{t("social.voice.count", { n: members.length, max: MAX_CALL })}</span>
+            {here && (
+              <>
+                {" · "}
+                <span className="mono">{callTime(here.since, now)}</span>
+              </>
+            )}
+          </span>
         </div>
-        <button type="button" className="pill" onClick={onChat}>
-          {t("social.voice.openChat")}
-        </button>
+        <div className="acts">
+          <Button size="sm" variant="outline" onClick={onChat}>
+            <MsgIcon />
+            {t("social.voice.openChat")}
+          </Button>
+        </div>
       </header>
-      <div className="vgrid">
-        {members.map((m, i) => (
-          <VoiceTile key={m.nodeId} member={m} me={i === 0} name={names[m.nodeId] ?? t("social.unknown")} />
-        ))}
-      </div>
-      {!aec && <p className="vhint">{t("social.voice.headphones")}</p>}
-      {err && (
-        <p className="vhint bad" role="alert">
-          {t(`social.voice.err.${err}`)}
-        </p>
+      {!aec && (
+        <div className="vwarn">
+          <AlertIcon />
+          <span>{t("social.voice.headphones")}</span>
+        </div>
       )}
+      {err && (
+        <div className="vwarn bad" role="alert">
+          <AlertIcon />
+          <span>{t(`social.voice.err.${err}`)}</span>
+        </div>
+      )}
+      <div className="a-voice">
+        {members.map((m, i) => {
+          const p = presence[m.nodeId];
+          const game = p?.online ? p.game : null;
+          return (
+            <div key={m.nodeId} className="vt-in" data-in style={{ "--i": i } as CSSProperties}>
+              <VoiceTile
+                member={m}
+                me={i === 0}
+                name={names[m.nodeId] ?? t("social.unknown")}
+                game={game}
+                artUrl={art(game)}
+              />
+            </div>
+          );
+        })}
+      </div>
       <div className="vdock">
-        <button
-          type="button"
-          className={muted ? "pill ic muted" : "pill ic"}
+        <Button
+          variant="icon"
+          className={muted ? "on" : undefined}
           aria-pressed={muted}
           aria-label={t(muted ? "social.voice.unmute" : "social.voice.mute")}
           onClick={() => void setVoiceMuted(!muted).catch(fail)}
         >
           {muted ? <MicOffIcon /> : <MicIcon />}
-        </button>
-        <button
-          type="button"
-          className={deaf ? "pill ic muted" : "pill ic"}
+        </Button>
+        <Button
+          variant="icon"
+          className={deaf ? "on" : undefined}
           aria-pressed={deaf}
           aria-label={t(deaf ? "social.voice.undeafen" : "social.voice.deafen")}
           onClick={() => void setVoiceDeaf(!deaf).catch(fail)}
         >
-          <HeadIcon />
-        </button>
-        <button type="button" className="pill" onClick={() => void socialInvitePrisma(conv).catch(fail)}>
+          {deaf ? <HeadOffIcon /> : <HeadIcon />}
+        </Button>
+        <Button variant="outline" onClick={() => void socialInvitePrisma(conv).catch(fail)}>
           <PadIcon />
           {t("social.conv.invite")}
-        </button>
-        <button type="button" className="pill bad" onClick={() => void leaveVoice().catch(fail)}>
+        </Button>
+        <Button variant="outline" className="danger" onClick={() => void leaveVoice().catch(fail)}>
           <LeaveIcon />
           {t("social.voice.leave")}
-        </button>
+        </Button>
       </div>
     </div>
   );

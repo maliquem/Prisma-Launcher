@@ -502,6 +502,30 @@ mock aprovado, vale o mock (divergências na seção 4).
   Serviços | Overlay, Social, Tela cheia e controle, Comportamento | Conquistas, Resumo. O botão de baixar do Prisma
   e o de importar conquistas são outline: o solid da tela é o Continuar.
 
+### 2.15 Social: a Vitrine (aprovada e implementada, 2026-11-26)
+- Ela escolheu a direção A "Vitrine" do mock `docs/superpowers/specs/assets/2026-11-25-social-repaginada-mock.html`
+  (as direções B "Diário" e C "Sala" ficam só no mock). Vale junto com a 2.7 em todas as superfícies: Amigos no
+  launcher, na janela de Amigos (900) e na aba Social do overlay; Amigos na tela cheia; bloco de amigos no Início do
+  overlay; HUD de voz e avisos no jogo. Classes em `src/social/social.css` (`.social-page.a`, `.a-*`; TV `.ta-*`).
+- Tudo o que o Social fazia continua (texto, voz até 8, grupos até 8, presença, convites do Prisma, pedidos, perfil,
+  novo grupo, sair/remover/bloquear com confirmação, avisos, HUD). Bolhas, cartões e convites com raio 4; sem sombra
+  fora de diálogo, menu e aviso. Arte do jogo só como fundo com máscara (regra 1.2.6), vinda da capa do jogo na
+  biblioteca (`useGameArt`); sem capa, cai no degradê.
+- Lista (coluna de 300 px, 240–480 arrastável): "Jogando agora" no topo com a arte atrás da linha, depois Grupos,
+  Online e Offline; pedidos numa faixa terciária acima da lista, que abre em diálogo. Adicionar, novo grupo, perfil
+  e pedidos abrem em diálogo (`.soc-dlg`, 560 px, rodapé com Salvar/Cancelar); o perfil salva no botão, não ao
+  sair do campo.
+- Conversa: cabeçalho com a arte do jogo de quem está do outro lado (no grupo, o jogo da maioria), título Sora 300
+  30 px e "Entrar na voz" como o solid; divisor "N novas" na primária; convite do Prisma em cartão de 132 px com a
+  arte. Voz em ladrilhos 4:3 com a arte do jogo de cada um e o anel de volume; barrinha "Em voz" no pé da lista.
+- Sem amigos: os dois círculos ligados, o texto, o código, o QR e o campo de colar já na tela; carregando: linhas e
+  bolhas em esqueleto.
+- Movimento: entrada da página escalonada (`--social-stagger` 40 ms, 8 px, desfoque de 3 px); mensagem nova sobe
+  10 px; a lista se reorganiza deslizando quando alguém começa a jogar; reflexo de 700 ms no convite uma vez;
+  ladrilhos de voz entram escalonados; aviso entra deslizando 16 px; tudo parado com movimento reduzido.
+- Fora por enquanto: a faixa "Sem conexão" com "Tentar agora" (o backend ainda não dá esse sinal) e a arte do meu
+  próprio jogo no meu ladrilho de voz (a presença não me inclui).
+
 ## 3. Checklist antes de entregar uma tela
 
 - [ ] Nenhum hex/rgb, duração, curva, raio fora dos tokens no CSS novo (`npm test` passa o `transitions.test.ts`).

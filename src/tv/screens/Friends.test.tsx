@@ -44,7 +44,7 @@ function mount(initialConv: string | null = null) {
   );
 }
 
-const title = () => document.querySelector(".tvf-head h1")?.textContent;
+const title = () => document.querySelector(".ta-chat .ta-head h2")?.textContent;
 
 beforeEach(() => {
   vi.clearAllMocks();

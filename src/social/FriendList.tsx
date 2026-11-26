@@ -1,25 +1,34 @@
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { formatRelativeDay } from "../data/format";
 import { useT } from "../data/i18n";
 import { useUnread } from "../data/social/events";
 import type { Conversation, Friend, PresenceView, Status } from "../data/social/types";
+import Button from "../ui/Button";
+import Skeleton from "../ui/Skeleton";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
 import { Avatar } from "./Avatar";
-import { PlusIcon } from "./icons";
-import { dotOf, myDot, photoOf, statusText } from "./presence";
+import { GameArt, useGameArt } from "./GameArt";
+import { PencilIcon, UserPlusIcon, UsersIcon } from "./icons";
+import { dotOf, myDot, photoOf, playedFor, statusText } from "./presence";
+import { RequestsButton } from "./Requests";
 
 type Presence = Record<string, PresenceView>;
 
-/** Só amigos de verdade; online primeiro por nome, offline pelo visto mais recente. */
+/**
+ * Só amigos de verdade: jogando e online por nome, offline pelo visto mais recente.
+ * `online` não repete quem está jogando.
+ */
 export function groupFriends(friends: Friend[], presence: Presence) {
   const list = friends.filter((f) => f.state === "friend");
   const byName = (a: Friend, b: Friend) => a.name.localeCompare(b.name);
-  const online = list.filter((f) => presence[f.nodeId]?.online).sort(byName);
+  const on = list.filter((f) => presence[f.nodeId]?.online).sort(byName);
+  const playing = on.filter((f) => presence[f.nodeId]?.game);
+  const online = on.filter((f) => !presence[f.nodeId]?.game);
   const offline = list
     .filter((f) => !presence[f.nodeId]?.online)
     .sort((a, b) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0) || byName(a, b));
-  return { online, offline };
+  return { playing, online, offline };
 }
 
 /** A conversa direta com esse amigo. */
@@ -58,25 +67,46 @@ type Props = {
   onNewGroup: () => void;
   /** Abre o editor do meu perfil. */
   onProfile?: () => void;
+  /** Abre o diálogo dos pedidos. */
+  onRequests?: () => void;
+  /** A lista ainda está chegando: linhas de carregamento no lugar. */
+  loading?: boolean;
 };
 
 const layout = { duration: DUR.medium, ease: EASE_SMOOTH };
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-/** Coluna da esquerda: eu, grupos, online e offline. A lista desliza quando alguém muda de seção. */
-export function FriendList({ me, friends, presence, convs, selected, onOpen, onAdd, onNewGroup, onProfile }: Props) {
+/** Coluna da esquerda (Vitrine): eu, atalhos, pedidos e as seções. A lista desliza quando alguém muda de seção. */
+export function FriendList({
+  me,
+  friends,
+  presence,
+  convs,
+  selected,
+  onOpen,
+  onAdd,
+  onNewGroup,
+  onProfile,
+  onRequests,
+  loading = false,
+}: Props) {
   const t = useT();
   const unread = useUnread();
-  const { online, offline } = groupFriends(friends, presence);
-  const pulse = usePulse(online.map((f) => f.nodeId));
+  const art = useGameArt();
+  const { playing, online, offline } = groupFriends(friends, presence);
+  const pulse = usePulse([...playing, ...online].map((f) => f.nodeId));
   const groups = convs.filter((c) => c.kind === "group");
   const names: Record<string, string> = Object.fromEntries(friends.map((f) => [f.nodeId, f.name]));
   const avatars = Object.fromEntries(friends.map((f) => [f.nodeId, f.avatar]));
   const now = Date.now() / 1000;
+  // Ordem de entrada das linhas (escalonada no CSS).
+  let order = 0;
+  const enter = () => ({ "data-in": "", style: { "--i": order++ } as CSSProperties });
 
-  const count = (conv?: string) => {
+  const badge = (conv?: string) => {
     const n = conv ? unread[conv] : 0;
     return n ? (
-      <span className="ct" role="img" aria-label={t("social.unreadCount", { n })}>
+      <span key={n} className="badge pop" role="img" aria-label={t("social.unreadCount", { n })}>
         {n > 99 ? "99+" : n}
       </span>
     ) : null;
@@ -84,119 +114,137 @@ export function FriendList({ me, friends, presence, convs, selected, onOpen, onA
 
   const sub = (f: Friend) => {
     const p = presence[f.nodeId];
-    if (p?.online) {
-      return <small className={p.game ? "g" : undefined}>{statusText(p, t("social.list.inLauncher"), t)}</small>;
+    if (p?.online && p.game) {
+      const time = playedFor(p.since, now);
+      return `${t("social.list.playing", { game: p.game })}${time ? ` · ${time}` : ""}`;
     }
-    return (
-      <small>
-        {f.lastSeen ? t("social.list.seen", { when: formatRelativeDay(f.lastSeen, now) }) : t("social.list.offline")}
-      </small>
-    );
+    if (p?.online) return statusText(p, t("social.list.inLauncher"), t);
+    return f.lastSeen ? t("social.list.seen", { when: formatRelativeDay(f.lastSeen, now) }) : t("social.list.offline");
   };
 
-  const row = (f: Friend, off: boolean) => {
+  const row = (f: Friend) => {
+    const p = presence[f.nodeId];
+    const game = p?.online ? p.game : null;
     const conv = directWith(convs, f.nodeId)?.id;
+    const cur = !!conv && conv === selected;
     return (
       <motion.button
         layout="position"
         transition={layout}
         type="button"
         key={f.nodeId}
-        className={["fr", off && "off", conv && conv === selected && "sel"].filter(Boolean).join(" ")}
-        aria-current={conv && conv === selected ? "true" : undefined}
+        className={cx("a-row", game && "play", !p?.online && "off")}
+        aria-current={cur ? "true" : undefined}
         aria-disabled={!conv || undefined}
         onClick={() => conv && onOpen(conv)}
+        {...enter()}
       >
+        {game && <GameArt game={game} url={art(game)} className="bgart" />}
         <Avatar
           decorative
           id={f.nodeId}
           name={f.name}
           photo={photoOf(f.avatar)}
-          size={36}
-          presence={dotOf(presence[f.nodeId])}
+          size={40}
+          presence={dotOf(p)}
           className={pulse.has(f.nodeId) ? "pulse" : undefined}
         />
-        <span className="nm">
+        <span className="tx">
           <b>{f.name}</b>
-          {sub(f)}
+          <small>{sub(f)}</small>
         </span>
-        {count(conv)}
+        {badge(conv)}
       </motion.button>
     );
   };
 
-  return (
-    <aside className="side">
-      <div className="mecard">
-        <button
-          type="button"
-          className="me-btn"
-          onClick={onProfile}
-          aria-label={t("social.profile.edit")}
-          title={t("social.profile.edit")}
-        >
-          <Avatar decorative id={me.nodeId} name={me.name} photo={photoOf(me.avatar)} size={40} presence={myDot(me.status)} />
-          <span className="nm">
-            <b>{me.name}</b>
-            <small>
-              {t(`social.status.${me.status ?? "online"}`)}
-              {me.note ? ` · ${me.note}` : ""}
-            </small>
-          </span>
-        </button>
-        <button type="button" className="pill" onClick={onAdd}>
-          <PlusIcon />
-          {t("social.add.short")}
-        </button>
-      </div>
-      <div className="flist">
-        <div role="group" aria-label={t("social.list.groups")}>
-          <div className="sec">
-            <span>{t("social.list.groups")}</span>
-            <button type="button" className="sec-add" aria-label={t("social.group.new")} onClick={onNewGroup}>
-              <PlusIcon />
-            </button>
-          </div>
-          {groups.map((g) => (
-            <motion.button
-              layout="position"
-              transition={layout}
-              type="button"
-              key={g.id}
-              className={`fr${g.id === selected ? " sel" : ""}`}
-              aria-current={g.id === selected ? "true" : undefined}
-              onClick={() => onOpen(g.id)}
-            >
-              <span className="stack">
-                {g.members
-                  .filter((m) => m !== me.nodeId)
-                  .slice(0, 3)
-                  .map((m) => (
-                    <Avatar key={m} id={m} name={names[m] ?? "?"} photo={photoOf(avatars[m])} size={26} />
-                  ))}
-              </span>
-              <span className="nm">
-                <b>{g.name}</b>
-                <small>{t("social.list.members", { n: g.members.length })}</small>
-              </span>
-              {count(g.id)}
-            </motion.button>
+  const groupRow = (g: Conversation) => {
+    const others = g.members.filter((m) => m !== me.nodeId);
+    const on = others.filter((m) => presence[m]?.online).length + 1;
+    const play = others.filter((m) => presence[m]?.online && presence[m]?.game).length;
+    const base = t("social.conv.groupSub", { n: g.members.length, on });
+    return (
+      <motion.button
+        layout="position"
+        transition={layout}
+        type="button"
+        key={g.id}
+        className="a-row"
+        aria-current={g.id === selected ? "true" : undefined}
+        onClick={() => onOpen(g.id)}
+        {...enter()}
+      >
+        <span className="stack">
+          {others.slice(0, 3).map((m) => (
+            <Avatar key={m} id={m} name={names[m] ?? "?"} photo={photoOf(avatars[m])} size={30} />
           ))}
+        </span>
+        <span className="tx">
+          <b>{g.name}</b>
+          <small>{play ? `${base} · ${t("social.list.groupPlaying", { n: play })}` : base}</small>
+        </span>
+        {badge(g.id)}
+      </motion.button>
+    );
+  };
+
+  const sec = (label: string, rows: ReactNode[]) =>
+    rows.length ? (
+      <div role="group" aria-label={label}>
+        <div className="a-sec lbl">
+          <span>{label}</span>
+          <span>{rows.length}</span>
         </div>
-        <div role="group" aria-label={t("social.list.onlineSec")}>
-          <div className="sec">
-            <span>{t("social.list.onlineSec")}</span>
-            <span>{online.length}</span>
-          </div>
-          {online.map((f) => row(f, false))}
-        </div>
-        <div role="group" aria-label={t("social.list.offlineSec")}>
-          <div className="sec">
-            <span>{t("social.list.offlineSec")}</span>
-            <span>{offline.length}</span>
-          </div>
-          {offline.map((f) => row(f, true))}
-        </div>
+        {rows}
+      </div>
+    ) : null;
+
+  const any = playing.length + online.length + offline.length + groups.length > 0;
+  return (
+    <aside className="a-side-in">
+      <button type="button" className="a-me" onClick={onProfile} aria-label={t("social.profile.edit")}>
+        <Avatar decorative id={me.nodeId} name={me.name} photo={photoOf(me.avatar)} size={40} presence={myDot(me.status)} />
+        <span className="nm">
+          <b>{me.name}</b>
+          <small>
+            {t(`social.status.${me.status ?? "online"}`)}
+            {me.note ? ` · ${me.note}` : ""}
+          </small>
+        </span>
+        <PencilIcon />
+      </button>
+      <div className="a-tools">
+        <Button size="sm" variant="outline" onClick={onAdd}>
+          <UserPlusIcon />
+          {t("social.add.short")}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onNewGroup}>
+          <UsersIcon />
+          {t("social.group.new")}
+        </Button>
+      </div>
+      {onRequests && !loading && <RequestsButton friends={friends} onOpen={onRequests} />}
+      <div className="a-list">
+        {loading ? (
+          Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="sk-row" aria-hidden>
+              <Skeleton className="av0" />
+              <span className="tx">
+                <Skeleton width={`${55 + ((i * 17) % 35)}%`} />
+                <Skeleton width={`${30 + ((i * 13) % 30)}%`} />
+              </span>
+            </div>
+          ))
+        ) : any ? (
+          <>
+            {sec(t("social.list.playingSec"), playing.map(row))}
+            {sec(t("social.list.groups"), groups.map(groupRow))}
+            {sec(t("social.list.onlineSec"), online.map(row))}
+            {sec(t("social.list.offlineSec"), offline.map(row))}
+          </>
+        ) : (
+          <p className="a-none">{t("social.list.empty")}</p>
+        )}
       </div>
     </aside>
   );

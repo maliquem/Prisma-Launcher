@@ -23,9 +23,9 @@ it("hud_lights_speaker", () => {
       ],
     }),
   );
-  const dots = container.querySelectorAll<HTMLElement>(".vhud .hd");
+  const dots = container.querySelectorAll<HTMLElement>(".vhud .hp");
   expect(dots.length).toBe(2);
-  expect(dots[1].querySelector(".vmute")).not.toBeNull();
+  expect(dots[1].querySelector(".mut")).not.toBeNull();
   act(() => handleSocialEvent(qc, { type: "voiceLevels", levels: [{ nodeId: "me", level: 0.8 }] }));
   expect(dots[0].hasAttribute("data-speaking")).toBe(true);
   expect(dots[1].hasAttribute("data-speaking")).toBe(false);
