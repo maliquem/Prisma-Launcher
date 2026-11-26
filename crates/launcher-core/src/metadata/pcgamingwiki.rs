@@ -230,7 +230,11 @@ fn links_of(p: &std::collections::HashMap<String, String>) -> Vec<Link> {
         link("StrategyWiki", wiki("https://strategywiki.org/wiki/", "strategywiki")),
         link("HowLongToBeat", digits("hltb").map(|id| format!("https://howlongtobeat.com/game/{id}"))),
         link("IGDB", wiki("https://www.igdb.com/games/", "igdb")),
-        link("MobyGames", digits("mobygames").map(|id| format!("https://www.mobygames.com/game/{id}"))),
+        // O wiki dá o número do produto na GOG, não o endereço da loja; o GOG Database (como no wiki) abre por ele.
+        link("GOG Database", digits("gogcom id").map(|id| format!("https://www.gogdb.org/product/{id}"))),
+        link("Lutris", wiki("https://lutris.net/games/", "lutris")),
+        // Número (o formato novo) ou o nome antigo do jogo, que o site redireciona.
+        link("MobyGames", wiki("https://www.mobygames.com/game/", "mobygames")),
         link("WineHQ", digits("winehq").map(|id| format!("https://appdb.winehq.org/objectManager.php?sClass=application&iId={id}"))),
     ]
     .into_iter()
@@ -529,8 +533,9 @@ mod tests {
     fn links_from_infobox() {
         let text = "{{Infobox game\n|steam appid  = 377840\n|steam appid side = \n|gogcom id    = 1207658\n\
                     |official site= https://www.jp.square-enix.com/ff9/\n|hltb         = 3398\n\
-                    |igdb         = final-fantasy-ix\n|mobygames    = final-fantasy-ix\n\
-                    |strategywiki = Final Fantasy IX\n|wikipedia    = Final Fantasy IX\n|winehq       = \n}}";
+                    |igdb         = final-fantasy-ix\n|lutris       = final-fantasy-ix\n\
+                    |mobygames    = final-fantasy-ix\n|strategywiki = Final Fantasy IX\n\
+                    |wikipedia    = Final Fantasy IX\n|winehq       = \n}}";
         let urls: Vec<_> = data_of(text).links.into_iter().map(|l| (l.name, l.url)).collect();
         let l = |n: &str, u: &str| (n.to_string(), u.to_string());
         assert_eq!(
@@ -542,8 +547,11 @@ mod tests {
                 l("StrategyWiki", "https://strategywiki.org/wiki/Final_Fantasy_IX"),
                 l("HowLongToBeat", "https://howlongtobeat.com/game/3398"),
                 l("IGDB", "https://www.igdb.com/games/final-fantasy-ix"),
+                l("GOG Database", "https://www.gogdb.org/product/1207658"),
+                l("Lutris", "https://lutris.net/games/final-fantasy-ix"),
+                l("MobyGames", "https://www.mobygames.com/game/final-fantasy-ix"),
             ],
-            "MobyGames só com número; WineHQ vazio fica de fora"
+            "WineHQ vazio fica de fora"
         );
         let odd = data_of("|official site = javascript:alert(1)\n|wikipedia = Tom Clancy's Rainbow Six: Siege?\n");
         assert_eq!(odd.links.len(), 1, "só http(s) no site oficial");
