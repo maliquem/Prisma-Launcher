@@ -372,29 +372,37 @@ pub async fn hide_to_tray(
     Ok(())
 }
 
+/// Mudança nos jogos que o núcleo não avisa por evento: o menu da bandeja relê os recentes (aberto
+/// pelo teclado, o mouse não passa pelo ícone).
+fn tray_after(app: &AppHandle, done: Result<(), CoreError>) -> CmdResult<()> {
+    done?;
+    tray::refresh(app);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn set_favorite(state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
     Ok(state.core.set_favorite(id, on)?)
 }
 
 #[tauri::command]
-pub async fn set_hidden(state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
-    Ok(state.core.set_hidden(id, on)?)
+pub async fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
+    tray_after(&app, state.core.set_hidden(id, on))
 }
 
 #[tauri::command]
-pub async fn join_games(state: State<'_, AppState>, into: i64, other: i64) -> CmdResult<()> {
-    Ok(state.core.join_games(into, other)?)
+pub async fn join_games(app: AppHandle, state: State<'_, AppState>, into: i64, other: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.join_games(into, other))
 }
 
 #[tauri::command]
-pub async fn separate_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    Ok(state.core.separate_game(id)?)
+pub async fn separate_game(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.separate_game(id))
 }
 
 #[tauri::command]
-pub async fn set_store_off(state: State<'_, AppState>, id: i64, off: bool) -> CmdResult<()> {
-    Ok(state.core.set_store_off(id, off)?)
+pub async fn set_store_off(app: AppHandle, state: State<'_, AppState>, id: i64, off: bool) -> CmdResult<()> {
+    tray_after(&app, state.core.set_store_off(id, off))
 }
 
 #[tauri::command]
@@ -422,11 +430,12 @@ pub async fn get_game_edit(
 
 #[tauri::command]
 pub async fn save_game_edit(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
     patch: launcher_core::edit::GameEditPatch,
 ) -> CmdResult<()> {
-    Ok(state.core.save_game_edit(id, patch)?)
+    tray_after(&app, state.core.save_game_edit(id, patch))
 }
 
 #[tauri::command]
@@ -539,13 +548,13 @@ pub async fn uninstall_game(state: State<'_, AppState>, id: i64) -> CmdResult<()
 }
 
 #[tauri::command]
-pub async fn remove_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    Ok(state.core.remove_game(id)?)
+pub async fn remove_game(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.remove_game(id))
 }
 
 #[tauri::command]
-pub async fn ignore_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    Ok(state.core.ignore_game(id)?)
+pub async fn ignore_game(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.ignore_game(id))
 }
 
 #[tauri::command]
