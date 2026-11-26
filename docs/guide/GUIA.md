@@ -705,6 +705,13 @@ As chaves são guardadas no Gerenciador de Credenciais do Windows, o cofre de se
 
 - **Mostrar o que estou jogando**: liga ou desliga para os amigos verem o jogo que você está jogando.
 
+**Redes da conexão**
+
+- O launcher fala com os amigos primeiro pela ligação **Direto** (rede local e internet) e pelas VPNs instaladas no PC (ZeroTier, Tailscale, Radmin VPN, Hamachi, WireGuard, NetBird, OpenVPN e SoftEther, que aparecem sozinhas na lista). O **Relé** fica por último: só entra quando não há outro caminho. A etiqueta à direita mostra a ordem: **1º**, **Último recurso** ou **Fora**.
+- Desmarque uma rede para nunca falar com amigos por ela. Seus amigos ficam sabendo e também deixam de usá-la com você. Uma VPN desmarcada que foi desinstalada continua na lista ("Não está neste PC") para você poder liberar de novo.
+- Com todas as redes desmarcadas, nada chega aos amigos nem vem deles; um aviso lembra disso.
+- Na tela cheia, cada rede é uma opção de ligar e desligar em **Configurações › Social**.
+
 **Avisos**
 
 - **Avisos**: escolha quais avisos aparecem: **Mensagens**, **Pedidos de amizade**, **Convites para jogar**, **Convites de grupo** e **Amigos que entram ou começam a jogar**.

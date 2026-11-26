@@ -6,7 +6,7 @@ import { AlertIcon } from "../../ui/icons";
 import { keys } from "../../data/keys";
 import { socialDisable } from "../../data/social/api";
 import { useSocialSave, useSocialSettings, useSocialStatus } from "../../data/social/queries";
-import type { NoticeType } from "../../data/social/types";
+import type { NoticeType, SocialSettings as Settings } from "../../data/social/types";
 import Button from "../../ui/Button";
 import Choice from "./Choice";
 import { Category, Check, Group, Row } from "./layout";
@@ -102,6 +102,76 @@ export function RelaySettings() {
   );
 }
 
+const DIRECT = "direto";
+const RELAY = "rele";
+
+/** As redes da tela: as deste PC e as bloqueadas que sumiram (para liberar de novo), o relé por último. */
+export function netList(s: Settings): { key: string; gone: boolean }[] {
+  const here = s.networks ?? [DIRECT, RELAY];
+  const gone = (s.netsOff ?? []).filter((k) => !here.includes(k));
+  const mid = here.filter((k) => k !== DIRECT && k !== RELAY);
+  return [
+    { key: DIRECT, gone: false },
+    ...mid.map((key) => ({ key, gone: false })),
+    ...gone.filter((k) => k !== DIRECT && k !== RELAY).map((key) => ({ key, gone: true })),
+    { key: RELAY, gone: false },
+  ];
+}
+
+/** Nome, dica e posição de uma rede, iguais na janela e na tela cheia. */
+export function netText(t: ReturnType<typeof useT>, key: string, gone: boolean) {
+  const name = key === DIRECT ? t("social.set.net.direct") : key === RELAY ? t("social.set.net.relay") : key;
+  const hint =
+    key === DIRECT
+      ? t("social.set.net.directHint")
+      : key === RELAY
+        ? t("social.set.net.relayHint")
+        : t(gone ? "social.set.net.goneHint" : "social.set.net.vpnHint");
+  return { name, hint };
+}
+
+/** Liga ou desliga uma rede na lista de bloqueadas. */
+export function toggleNet(off: string[], key: string, on: boolean): string[] {
+  return on ? off.filter((k) => k !== key) : [...off.filter((k) => k !== key), key];
+}
+
+/** Redes da conexão: direto e VPN primeiro, relé por último; desmarcada fica fora com todos. */
+function NetworkSettings({ s, put }: { s: Settings; put(x: Settings): void }) {
+  const t = useT();
+  const off = s.netsOff ?? [];
+  const list = netList(s);
+  return (
+    <Group title={t("social.set.nets")}>
+      <p className="set-hint set-intro">{t("social.set.netsLead")}</p>
+      {list.map(({ key, gone }) => {
+        const on = !off.includes(key);
+        const { name, hint } = netText(t, key, gone);
+        return (
+          <Check
+            key={key}
+            label={name}
+            hint={hint}
+            checked={on}
+            onChange={(v) => put({ netsOff: toggleNet(off, key, v) })}
+            extra={
+              <span className="set-net-ord mono" data-state={!on ? "off" : key === RELAY ? "last" : "first"}>
+                {t(!on ? "social.set.net.off" : key === RELAY ? "social.set.net.last" : "social.set.net.first")}
+              </span>
+            }
+          />
+        );
+      })}
+      {list.length === 2 && <p className="set-hint set-intro">{t("social.set.netsNoVpn")}</p>}
+      {list.every(({ key }) => off.includes(key)) && (
+        <p className="set-net-warn" role="status">
+          <AlertIcon />
+          {t("social.set.netsNone")}
+        </p>
+      )}
+    </Group>
+  );
+}
+
 /** Categoria Social: o que mostro, avisos, voz e desligar (o relay fica em Avançado). */
 export default function SocialSettings() {
   const t = useT();
@@ -135,6 +205,8 @@ export default function SocialSettings() {
           <Group title={t("settings.grp.presence")}>
             <Check label={t("social.set.showGame")} checked={s.showGame ?? true} onChange={(v) => put({ showGame: v })} />
           </Group>
+
+          <NetworkSettings s={s} put={put} />
 
           <Group title={t("social.set.notify")}>
             {NOTICE_TYPES.map((k) => (

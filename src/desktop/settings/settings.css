@@ -484,3 +484,38 @@
   width: 220px;
   accent-color: var(--primary);
 }
+
+/* Redes da conexão (Social): a posição em texto mono à direita, não só cor; fora vem riscada. */
+.set-net-ord {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+.set-net-ord[data-state="first"] {
+  color: var(--text-2);
+}
+.set-chk > .set-row:has(.set-net-ord) {
+  align-self: stretch;
+}
+.set-net-ord[data-state="off"] {
+  text-decoration: line-through;
+}
+/* Tudo bloqueado: o ícone na terciária (pede atenção), o texto na cor normal para ler no tema claro. */
+.set-net-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.set-net-warn svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--tertiary);
+}

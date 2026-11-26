@@ -705,6 +705,13 @@ Keys are stored in the Windows Credential Manager, Windows' own password vault. 
 
 - **Show what I'm playing**: turns on or off whether your friends can see the game you are playing.
 
+**Connection networks**
+
+- The launcher talks to friends first through **Direct** (local network and internet) and through the VPNs installed on the PC (ZeroTier, Tailscale, Radmin VPN, Hamachi, WireGuard, NetBird, OpenVPN and SoftEther, which show up in the list on their own). The **Relay** comes last: it is only used when there is no other path. The tag on the right shows the order: **1st**, **Last resort** or **Off**.
+- Uncheck a network to never talk to friends through it. Your friends are told and stop using it with you too. An unchecked VPN that was uninstalled stays in the list ("Not on this PC") so you can allow it again.
+- With every network unchecked, nothing reaches your friends or comes from them; a warning reminds you.
+- In full screen, each network is an on/off option in **Settings › Social**.
+
 **Notifications**
 
 - **Notifications**: choose which ones show up: **Messages**, **Friend requests**, **Game invites**, **Group invites**, and **Friends who come online or start playing**.

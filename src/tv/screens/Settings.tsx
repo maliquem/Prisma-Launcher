@@ -37,7 +37,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "../../data/keys";
 import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
-import { NOTICE_TYPES, useSocialSave } from "../../desktop/settings/SocialSettings";
+import { netList, netText, NOTICE_TYPES, toggleNet, useSocialSave } from "../../desktop/settings/SocialSettings";
 import { ChevronRightIcon } from "../../ui/icons";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
@@ -135,6 +135,23 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
         {t("social.set.relayWarn")}
       </p>
       <DesktopOnly what={t("social.set.relay")} />
+      <p className="tv-note">
+        {t("social.set.nets")}: {t("social.set.netsTvLead")}
+      </p>
+      {netList(s).map(({ key, gone }) => {
+        const { name, hint } = netText(t, key, gone);
+        const off = s.netsOff ?? [];
+        return (
+          <OptionRow
+            key={key}
+            kind="toggle"
+            label={name}
+            hint={hint}
+            value={!off.includes(key)}
+            onChange={(v) => set({ netsOff: toggleNet(off, key, v) })}
+          />
+        );
+      })}
       <OptionRow kind="toggle" label={t("social.set.showGame")} value={s.showGame ?? true} onChange={(v) => set({ showGame: v })} />
       {NOTICE_TYPES.map((k) => (
         <OptionRow

@@ -4,7 +4,15 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("../../data/social/api", () => ({
   socialStatus: vi.fn(async () => ({ enabled: true, nodeId: "me", name: "Eu" })),
-  socialSettingsGet: vi.fn(async () => ({ relay: "", showGame: true, name: "Eu", notify: {}, dnd: false })),
+  socialSettingsGet: vi.fn(async () => ({
+    relay: "",
+    showGame: true,
+    name: "Eu",
+    notify: {},
+    dnd: false,
+    networks: ["direto", "ZeroTier", "rele"],
+    netsOff: ["Hamachi"],
+  })),
   socialSettingsSet: vi.fn(async () => {}),
   socialDisable: vi.fn(async () => {}),
   socialFriends: vi.fn(async () => []),
@@ -13,7 +21,7 @@ vi.mock("../../data/social/api", () => ({
 
 import * as api from "../../data/social/api";
 import { setLang } from "../../data/i18n";
-import SocialSettings, { isRelayUrl, RelaySettings } from "./SocialSettings";
+import SocialSettings, { isRelayUrl, netList, RelaySettings, toggleNet } from "./SocialSettings";
 
 function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -56,5 +64,36 @@ describe("configurações do social", () => {
     expect(await screen.findByText(WARN)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Próprio" }));
     expect(screen.getByText(WARN)).toBeTruthy();
+  });
+
+  test("networks_in_order_and_toggle_saves_list", async () => {
+    expect(netList({ networks: ["direto", "ZeroTier", "rele"], netsOff: ["Hamachi", "rele"] })).toEqual([
+      { key: "direto", gone: false },
+      { key: "ZeroTier", gone: false },
+      { key: "Hamachi", gone: true },
+      { key: "rele", gone: false },
+    ]);
+    expect(toggleNet(["rele"], "rele", true)).toEqual([]);
+    expect(toggleNet(["rele"], "ZeroTier", false)).toEqual(["rele", "ZeroTier"]);
+    mount();
+    expect(await screen.findByText(/Não está neste PC/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Relé" }));
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ netsOff: ["Hamachi", "rele"] }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hamachi" }));
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ netsOff: [] }));
+  });
+
+  test("all_networks_blocked_warns", async () => {
+    // As duas partes da tela leem as configurações: vale para todas as leituras deste teste.
+    const get = vi.mocked(api.socialSettingsGet);
+    const prev = get.getMockImplementation()!;
+    get.mockResolvedValue({ networks: ["direto", "rele"], netsOff: ["direto", "rele"] });
+    try {
+      mount();
+      expect(await screen.findByText(/nada chega aos seus amigos/)).toBeTruthy();
+      expect(screen.getByText(/Nenhuma VPN neste PC/)).toBeTruthy();
+    } finally {
+      get.mockImplementation(prev);
+    }
   });
 });

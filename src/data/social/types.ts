@@ -108,6 +108,10 @@ export type NoticeType = "message" | "friendRequest" | "invite" | "group" | "onl
 
 export interface SocialSettings {
   relay?: string | null;
+  /** Redes bloqueadas: `direto`, `rele` ou o nome da VPN. */
+  netsOff?: string[] | null;
+  /** Só leitura: direto, as VPNs deste PC e o relé, na ordem em que são tentadas. */
+  networks?: string[] | null;
   showGame?: boolean | null;
   name?: string | null;
   status?: Status | null;
