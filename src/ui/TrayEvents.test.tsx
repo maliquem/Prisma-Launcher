@@ -1,0 +1,58 @@
+import { act, render } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+const social = vi.hoisted(() => ({ socialShowMain: vi.fn(async () => {}) }));
+vi.mock("../data/social/api", () => social);
+const launch = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../desktop/grid/useLaunch", () => ({ useLaunch: () => launch }));
+const games = vi.hoisted(() => [
+  { id: 1, name: "Um", source: "manual", installed: true },
+  {
+    id: 2,
+    name: "Dois discos",
+    source: "emulator",
+    installed: true,
+    launch: { kind: "emulator", discs: ["a.chd", "b.chd"] },
+  },
+]);
+vi.mock("../desktop/LibraryContext", () => ({ useLibrary: () => ({ games }) }));
+const handlers = vi.hoisted(() => new Map<string, (payload: unknown) => void>());
+vi.mock("../data/social/noticeBus", () => ({
+  on: (name: string, cb: (payload: unknown) => void) => {
+    handlers.set(name, cb);
+    return () => handlers.delete(name);
+  },
+}));
+
+import TrayEvents from "./TrayEvents";
+
+const emit = (name: string, payload?: unknown) => act(async () => handlers.get(name)?.(payload));
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("pedidos do menu da bandeja", () => {
+  test("jogo sem pergunta abre sem trazer a janela; com disco a escolher, a janela volta antes", async () => {
+    render(<TrayEvents onSettings={() => {}} />);
+    await emit("tray-play", 1);
+    expect(launch).toHaveBeenLastCalledWith(games[0]);
+    expect(social.socialShowMain).not.toHaveBeenCalled();
+    await emit("tray-play", 2);
+    expect(social.socialShowMain).toHaveBeenCalled();
+    expect(launch).toHaveBeenLastCalledWith(games[1]);
+    await emit("tray-play", 99);
+    expect(launch).toHaveBeenCalledTimes(2);
+  });
+
+  test("Configurações abrem, menos com um diálogo aberto", async () => {
+    const onSettings = vi.fn();
+    render(<TrayEvents onSettings={onSettings} />);
+    await emit("tray-settings");
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    await emit("tray-settings");
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    dialog.remove();
+  });
+});

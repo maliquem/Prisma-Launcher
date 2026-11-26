@@ -388,14 +388,16 @@ pub async fn social_enable(app: AppHandle, state: State<'_, AppState>, name: Str
     }
     state.core.set_setting("social.name", &name)?;
     state.core.set_setting("social.enabled", "1")?;
+    crate::tray::refresh(&app);
     let s = start(&app).await?;
     s.set_name(&name).await;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn social_disable(state: State<'_, AppState>) -> CmdResult<()> {
+pub async fn social_disable(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     state.core.set_setting("social.enabled", "0")?;
+    crate::tray::refresh(&app);
     stop(&state.social).await;
     Ok(())
 }
@@ -831,6 +833,19 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
     })
 }
 
+/// Status escolhido no menu da bandeja: o mesmo caminho das Configurações.
+pub fn set_status_from_tray(app: &AppHandle, status: &str) {
+    let app = app.clone();
+    let settings = SocialSettings { status: Some(status.into()), ..Default::default() };
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = social_settings_set(app.clone(), app.state(), settings).await {
+            tracing::warn!("status pela bandeja: {}", e.code);
+        }
+        // As telas abertas releem o status.
+        let _ = app.emit("social-settings-changed", ());
+    });
+}
+
 #[tauri::command]
 pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, settings: SocialSettings) -> CmdResult<()> {
     let core = &state.core;
@@ -856,6 +871,7 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     if settings.status.is_some() || settings.note.is_some() {
         if let Some(v) = &settings.status {
             core.set_setting("social.status", parse_status(Some(v)).as_str())?;
+            crate::tray::refresh(&app);
         }
         if let Some(v) = &settings.note {
             let v: String = v.trim().chars().take(social::service::MAX_NOTE).collect();

@@ -268,7 +268,11 @@ pub async fn launch_game(
     let core = state.core.clone();
     let done = tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action, disc)).await;
     LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-    done.map_err(join_error)??;
+    if let Err(e) = done.map_err(join_error).and_then(|r| r) {
+        // Pedido de fora da janela (bandeja, atalho): ela volta para o erro aparecer.
+        tray::show_main(&app);
+        return Err(e.into());
+    }
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
     let on_launch = state.core.get_setting("tray.on_launch").ok().flatten();
     if on_launch.as_deref().unwrap_or("true") == "true" {
@@ -368,29 +372,37 @@ pub async fn hide_to_tray(
     Ok(())
 }
 
+/// Mudança nos jogos que o núcleo não avisa por evento: o menu da bandeja relê os recentes (aberto
+/// pelo teclado, o mouse não passa pelo ícone).
+fn tray_after(app: &AppHandle, done: Result<(), CoreError>) -> CmdResult<()> {
+    done?;
+    tray::refresh(app);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn set_favorite(state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
     Ok(state.core.set_favorite(id, on)?)
 }
 
 #[tauri::command]
-pub async fn set_hidden(state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
-    Ok(state.core.set_hidden(id, on)?)
+pub async fn set_hidden(app: AppHandle, state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
+    tray_after(&app, state.core.set_hidden(id, on))
 }
 
 #[tauri::command]
-pub async fn join_games(state: State<'_, AppState>, into: i64, other: i64) -> CmdResult<()> {
-    Ok(state.core.join_games(into, other)?)
+pub async fn join_games(app: AppHandle, state: State<'_, AppState>, into: i64, other: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.join_games(into, other))
 }
 
 #[tauri::command]
-pub async fn separate_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    Ok(state.core.separate_game(id)?)
+pub async fn separate_game(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.separate_game(id))
 }
 
 #[tauri::command]
-pub async fn set_store_off(state: State<'_, AppState>, id: i64, off: bool) -> CmdResult<()> {
-    Ok(state.core.set_store_off(id, off)?)
+pub async fn set_store_off(app: AppHandle, state: State<'_, AppState>, id: i64, off: bool) -> CmdResult<()> {
+    tray_after(&app, state.core.set_store_off(id, off))
 }
 
 #[tauri::command]
@@ -418,11 +430,12 @@ pub async fn get_game_edit(
 
 #[tauri::command]
 pub async fn save_game_edit(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
     patch: launcher_core::edit::GameEditPatch,
 ) -> CmdResult<()> {
-    Ok(state.core.save_game_edit(id, patch)?)
+    tray_after(&app, state.core.save_game_edit(id, patch))
 }
 
 #[tauri::command]
@@ -535,13 +548,13 @@ pub async fn uninstall_game(state: State<'_, AppState>, id: i64) -> CmdResult<()
 }
 
 #[tauri::command]
-pub async fn remove_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    Ok(state.core.remove_game(id)?)
+pub async fn remove_game(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.remove_game(id))
 }
 
 #[tauri::command]
-pub async fn ignore_game(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    Ok(state.core.ignore_game(id)?)
+pub async fn ignore_game(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    tray_after(&app, state.core.ignore_game(id))
 }
 
 #[tauri::command]
@@ -687,8 +700,11 @@ pub async fn get_setting(state: State<'_, AppState>, key: String) -> CmdResult<O
 }
 
 #[tauri::command]
-pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> CmdResult<()> {
+pub async fn set_setting(app: AppHandle, state: State<'_, AppState>, key: String, value: String) -> CmdResult<()> {
     state.core.set_setting(&key, &value)?;
+    if key == "lang" {
+        tray::refresh(&app);
+    }
     // Alcance de volta a "todos": a fila busca já os jogos que tinham ficado de fora.
     if key == launcher_core::metadata::SCOPE_KEY && value != "installed" {
         spawn_metadata_run(state.core.clone());
