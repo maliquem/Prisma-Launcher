@@ -154,7 +154,7 @@ export function useNetToggle(fail: (e: unknown) => void) {
 export const allNetsOff = (s: Settings) => netList(s).every(({ key }) => (s.netsOff ?? []).includes(key));
 
 /** Redes da conexão: direto e VPN primeiro, relé por último; desmarcada fica fora com todos. */
-function NetworkSettings({ s, toggle }: { s: Settings; toggle(key: string, on: boolean): void }) {
+export function NetworkSettings({ s, toggle }: { s: Settings; toggle(key: string, on: boolean): void }) {
   const t = useT();
   const off = s.netsOff ?? [];
   const list = netList(s);

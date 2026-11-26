@@ -126,12 +126,17 @@ pub fn spawn_tracker_loop(core: Arc<Core>) {
     }
 }
 
+/// A boas-vindas já terminou? Antes disso nada pesado roda (varredura, lojas, metadados).
+pub fn welcome_done(core: &Core) -> bool {
+    core.get_setting("welcome.done").ok().flatten().as_deref() == Some("true")
+}
+
 /// De hora em hora: se alguma pasta de ROMs diária está na hora, varre só essas pastas e busca
 /// os metadados dos jogos novos (sem reimportar as lojas).
 pub fn spawn_rom_schedule(core: Arc<Core>) {
     let spawned = std::thread::Builder::new().name("roms".into()).spawn(move || loop {
         std::thread::sleep(Duration::from_secs(3600));
-        if !core.roms_due() {
+        if !welcome_done(&core) || !core.roms_due() {
             continue;
         }
         match core.scan_roms(None) {
@@ -330,6 +335,10 @@ pub fn spawn_refresh(
 /// ou a conta acabou de entrar (`after_login`), as conquistas, para aparecerem já agora e não só na
 /// próxima abertura do app.
 pub fn spawn_stores_refresh(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>, after_login: bool) {
+    // Login feito na boas-vindas: as lojas vêm junto da varredura, ao sair do resumo.
+    if !welcome_done(&core) {
+        return;
+    }
     let achievements_refreshing = achievements_refreshing.clone();
     tauri::async_runtime::spawn(async move {
         let added = core.refresh_stores().await;

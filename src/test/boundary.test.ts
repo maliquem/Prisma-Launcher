@@ -16,7 +16,8 @@ describe("fronteira do Tauri", () => {
     const offenders = walk(SRC)
       .filter((f) => /\.(ts|tsx)$/.test(f))
       .map((f) => relative(SRC, f))
-      .filter((f) => !f.startsWith(`data${sep}`) && f !== join("test", "boundary.test.ts"))
+      // Testes podem falsificar o IPC do Tauri; a regra vale para o código da interface.
+      .filter((f) => !f.startsWith(`data${sep}`) && !/\.test\.tsx?$/.test(f))
       .filter((f) => /@tauri-apps/.test(readFileSync(join(SRC, f), "utf8")));
     expect(offenders).toEqual([]);
   });

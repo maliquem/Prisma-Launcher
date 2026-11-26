@@ -37,70 +37,41 @@ Em Configurações > Geral > **Instalação e dados**, **Modo** escolhe onde o l
 
 ## Boas-vindas
 
-A tela de boas-vindas abre na primeira vez, no lugar da biblioteca. Ela tem nove passos, nesta ordem: Idioma, Prisma, Lojas, Chaves de API, Serviços, Capturas, Comportamento, Conquistas e Resumo. Todos os passos podem ser pulados.
+A tela de boas-vindas abre na primeira vez, no lugar da biblioteca. Ela abre só na janela, não na tela cheia. À esquerda fica um trilho com os 14 passos, em quatro grupos, e a contagem **Passo N de 14**. Clique em qualquer passo do trilho para ir até ele. Os passos que você já viu ganham um visto.
 
 - **Voltar** volta um passo. **Continuar** avança. **Pular** deixa o passo como está e segue em frente.
-- **Pular tudo** fecha a tela e leva à biblioteca. A tela não volta sozinha depois.
-- Cada escolha é gravada na hora. Se você fechar o launcher no meio, não perde o que já fez.
+- **Pular tudo** vai direto ao resumo.
+- **Guia** abre este guia.
+- Cada escolha vale na hora e é a mesma opção de Configurações.
+- Nada pesado roda antes do fim. A procura dos jogos das lojas e das ROMs, os metadados e as conquistas só começam quando você clica em **Ir para a biblioteca**, e rodam em segundo plano.
+- Se você fechar no meio, a tela volta no mesmo passo na próxima abertura.
 - Para abrir a tela de boas-vindas de novo, use o modo janela: Configurações > Geral > **Abrir a tela de boas-vindas**.
 
-### Idioma
+### Começo
 
-Mostra o idioma que o launcher escolheu pelo Windows. Português do Brasil é o padrão para qualquer variação de português; qualquer outro idioma abre em inglês. Trocar o idioma muda a tela na hora.
+- **1 Idioma**: escolha o idioma do launcher.
+- **2 Instalação**: escolha entre instalar o launcher no Windows ou usar o modo portátil. A troca copia os dados, reabre o launcher e volta a este passo.
+- **3 Pastas**: escolha onde ficam as mídias dos jogos (AppData do Windows, a pasta do launcher ou outra pasta) e a pasta de capturas.
+- **4 Prisma**: mostra se o Prisma está instalado e o que ele faz. Se não estiver, dá para baixar e abrir por aqui: o launcher baixa o instalador oficial mais recente da linha 1.x, confere a assinatura digital e só então abre o arquivo. Se a assinatura falhar, nada é aberto. Se a versão nova for de outra linha principal, o passo mostra a página de versões do Prisma.
 
-### Prisma
+### Biblioteca
 
-- Se o Prisma já está instalado, a tela mostra a versão e se o launcher já está conectado a ele.
-- Se não está, a tela explica o que o Prisma traz: medidor, HDR automático por jogo, ajustes de som e de controle, tela cheia sem bordas, otimização do PC, replay, convite para jogar com amigos. Depois oferece o botão **Baixar e abrir o Prisma**.
-- O launcher baixa o instalador oficial mais recente do Prisma da linha 1.x, confere a assinatura digital e só então abre o arquivo. Quem instala o Prisma é a própria tela de instalação dele. O launcher não copia nada para a pasta de programas.
-- Se a conferência da assinatura falhar, o arquivo é descartado antes de ir para o disco, nada é aberto e a tela avisa.
-- Se a versão mais nova do Prisma for de outra linha principal, o launcher não baixa nada. Ele mostra o botão **Abrir a página de versões do Prisma**.
-- Se o download falhar, por exemplo sem internet, a tela mostra o motivo. Você pode tentar de novo depois.
+- **5 Lojas**: procura a Steam, a Epic, a GOG e o app Xbox achados no PC. Para entrar na conta da Epic e da GOG, digite a senha na janela da própria loja, como em Configurações. Cada loja pergunta **Todos os jogos da conta** ou **Só os instalados**; escolha antes de entrar, se quiser só os instalados. Do app Xbox entram os jogos instalados para a sua conta do Windows, sem login. Também dá para adicionar jogos avulsos.
+- **6 Emuladores**: mostra os emuladores achados no PC; **Adicionar** põe um deles na lista. Você escolhe as pastas das ROMs, o emulador padrão de cada plataforma e pode adicionar outro emulador pelo arquivo .exe.
+- **7 Metadados**: baixa os dados de todos os jogos ou só dos instalados. As chaves de API são opcionais.
+- **8 Serviços**: HowLongToBeat e Backloggd são opcionais. O PCGamingWiki não precisa de chave.
 
-### Lojas
+### Recursos
 
-- O launcher procura a Steam, a Epic Games, a GOG Galaxy e o app Xbox e mostra o que achou. Se houver mais de uma conta da Steam no PC, a tela mostra qual conta a importação vai usar.
-- A busca começa sozinha ao entrar no passo. Os jogos encontrados entram na biblioteca.
-- Do app Xbox entram os jogos instalados para a sua conta do Windows: Microsoft Store e Game Pass para PC, inclusive os que estão na pasta `XboxGames` de outro disco. Não precisa entrar na conta Microsoft. Eles abrem como no menu Iniciar, e o tempo de jogo é contado como nas outras lojas. O ícone e o fundo vêm do próprio jogo instalado, quando ele traz.
-- Os jogos que você comprou e ainda não instalou (Steam, Epic e GOG) entram depois que você entra em cada loja. O botão **Entrar** de cada loja fica neste passo, igual ao de **Configurações > Integrações > Lojas**. Eles aparecem na biblioteca marcados como não instalados.
-- Cada loja pergunta **Todos os jogos da conta** ou **Só os instalados**. O padrão é **Todos os jogos da conta**. Escolha antes de entrar na loja, se quiser que ela só traga o que está instalado. Dá para mudar depois em **Configurações > Integrações > Lojas**.
-- **Adicionar jogos avulsos** serve para jogos que não vêm de nenhuma loja. Você escolhe um executável ou uma pasta, e o launcher procura os executáveis dentro dela.
+- **9 Overlay**: deixa o overlay do launcher como padrão. Ele desliga os overlays das lojas onde der: a Steam sozinha, e as outras com o passo a passo. Também dá para desligar a Barra de Jogo do Windows, e o passo mostra o atalho de teclado.
+- **10 Social**: ligado ou desligado. Ligar pede um nome. A tela mostra como funciona: conversa direta de PC para PC, criptografada; conexão direta e VPN primeiro, relé por último. Ligado, mostra também as redes da conexão e o relé.
+- **11 Tela cheia e controle**: começar em tela cheia, abrir a tela cheia ao ligar um controle, sons da interface e o estilo dos botões.
+- **12 Comportamento**: abrir com o Windows, procurar atualizações, bloquear anúncios no navegador do overlay e o que fazer ao fechar a janela.
 
-### Chaves de API
+### Fim
 
-Esta tela tem as chaves de IGDB (Client ID e Client Secret, da Twitch), SteamGridDB, da Web API da Steam e do RetroAchievements (usuário e chave). Cada chave tem o passo a passo para obtê-la e um link para a página certa. Cole a chave no campo e clique em **Salvar**. Sem as chaves do IGDB, o IGDB só funciona por um proxy informado em **Configurações > Avançado > Proxy do IGDB**; se você salvar as suas, elas valem no lugar do proxy.
-
-Ao gravar ou remover uma chave, os jogos que ficaram sem metadados voltam para a fila e são buscados na próxima atualização da biblioteca. Mais detalhes em [Configurações e chaves de API](#configurações-e-chaves-de-api).
-
-### Serviços
-
-- **How Long to Beat** e **Backloggd** começam desligados. Ligue aqui só o que quiser; as opções e a conta são as mesmas de **Configurações > Integrações**. O Backloggd mostra o aviso de risco antes de ligar.
-- O **PCGamingWiki** não tem chave nem conta e funciona sozinho: o launcher consulta a página de cada jogo de PC, por um navegador embutido e escondido, para mostrar **MELHORIAS E PROBLEMAS** e ajudar a achar o mesmo jogo em várias lojas.
-
-### Capturas
-
-O launcher já lê as capturas da Steam, da Barra de Jogo do Windows e do Prisma. Se você guarda capturas em outra pasta, como a da NVIDIA ou a do OBS, escolha essa pasta aqui.
-
-- Fotos e vídeos da pasta extra aparecem na página do jogo que estava aberto na hora em que foram gravados.
-- Escolher uma pasta é opcional. **Limpar** remove a pasta extra.
-
-### Comportamento
-
-- **Abrir com o Windows**: o launcher abre junto com o Windows. Com **Abrir escondido na bandeja**, ele entra direto na bandeja, sem janela.
-- **Ao fechar a janela**: **Perguntar** (o launcher pergunta o que fazer), **Ir para a bandeja** ou **Fechar o launcher**. Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando.
-- **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
-- **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: o hexágono do Prisma se desenha ao abrir o launcher e ao trocar de tela. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
-- **Procurar atualizações automaticamente**: liga ou desliga a busca diária.
-
-### Conquistas
-
-Esta tela tem o botão **Importar as conquistas agora**. A busca das conquistas roda em segundo plano e pode levar alguns minutos. O rodapé mostra o andamento. Se as lojas ainda estiverem sendo lidas, o botão mostra **Conquistas na fila** e a busca começa quando a leitura terminar.
-
-### Resumo
-
-Mostra quantos jogos vieram de cada loja, quantos são avulsos, quantas chaves de API foram gravadas (de seis), se o Prisma está instalado e o que ainda está rodando, como a biblioteca ou as conquistas.
-
-**Ir para a biblioteca** fecha a tela de boas-vindas. Se algo ainda estiver rodando, a biblioteca continua carregando.
+- **13 Conquistas**: só avisa. As conquistas vêm sozinhas depois da procura dos jogos.
+- **14 Resumo**: "Tudo pronto" mostra cada escolha numa linha, com **Mudar**, que volta ao passo dela. O botão **Ir para a biblioteca** fecha a tela e começa as buscas.
 
 ## Biblioteca
 
@@ -352,7 +323,7 @@ A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
 - **JOGOS**: a lista de jogos com capa, barra de progresso e a conta de conquistas. Os filtros são **Todos**, **100%**, **Em andamento** e **Nenhuma**. Arraste a borda da coluna para deixá-la mais larga.
 - Clicar num jogo abre a lista completa das conquistas dele, com **Voltar** e **Abrir a página do jogo**.
 
-As conquistas são buscadas em **Configurações > Biblioteca > Atualizar conquistas**, ou na tela de boas-vindas. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.
+As conquistas são buscadas em **Configurações > Biblioteca > Atualizar conquistas**. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.
 
 Conquistas ocultas aparecem como **Conquista oculta**.
 
@@ -528,8 +499,8 @@ O overlay abre por cima do jogo, no monitor dele: o jogo fica borrado ao fundo e
 
 | Ação | Controle | Teclado |
 | --- | --- | --- |
-| Abrir | Segurar o Guia (Xbox) ou o PS por 1 segundo | Shift+Tab (o mesmo da Steam) |
-| Fechar pelo Guia | Apertar o Guia ou o PS de novo | Shift+Tab |
+| Abrir | Segurar o Guia (Xbox) ou o PS por 1 segundo | Shift+Tab (padrão; dá para trocar) |
+| Fechar pelo Guia | Apertar o Guia ou o PS de novo | O mesmo atalho de abrir |
 | Fechar | Botão leste (no Nintendo, o sul) | Esc |
 | Aba anterior ou próxima | LB e RB | Q e E |
 | Salvar replay | Botão norte | R |
@@ -573,6 +544,7 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 - **Bloquear anúncios no navegador** (grupo **Navegador**, ligado por padrão): o navegador do próprio Prisma (links de **Dados** na tela cheia e aba **Navegador** do overlay) usa o uBlock Origin Lite para esconder anúncios. Na primeira vez que o navegador abre com o bloqueador ligado, o launcher baixa a extensão (cerca de 9 MB, uma versão fixa conferida por hash); nessa primeira vez a página demora alguns segundos a mais. Se o download falhar, o navegador abre sem bloqueador (e sem os logins, que ficam no perfil com bloqueador) e tenta de novo em alguns minutos. Mudar a opção vale na próxima vez que o navegador abrir, e com ela desligada o navegador usa um perfil separado (logins feitos num não aparecem no outro). Quem já tinha entrado em sites no navegador do Prisma precisa entrar de novo uma vez. Na tela cheia a opção fica em **Configurações > Geral**.
 - **Overlay do Prisma em todos os jogos** (grupo **Overlay**, desligado por padrão): liga o overlay do Prisma em todos os jogos e desliga de vez o das lojas. O overlay geral da Steam é desligado sozinho em todas as contas do PC, assim que a Steam estiver fechada; com ela aberta, a linha **Steam** mostra **Reiniciar a Steam**, que pede confirmação (fecha a Steam e para os downloads) e desliga na hora. Epic Games, GOG Galaxy, Discord e NVIDIA App não deixam o launcher mexer: cada um mostra **Precisa de você** com o caminho para desligar lá. Loja que não está no PC mostra **Nada a fazer**. **Restaurar os overlays das lojas** (ou desmarcar a opção) devolve o overlay da Steam como era e deixa o do Prisma ligado só nos jogos que você ligou um a um.
 - **Desligar a Barra de Jogo do Windows** (grupo **Overlay**): desliga a gravação em segundo plano, a abertura pelo botão do controle e o atalho Win+G, só na sua conta do Windows. O Win+G para depois de sair e entrar no Windows. Desmarcar põe tudo como era.
+- **Atalho do overlay** (grupo **Overlay**): o padrão é Shift+Tab. Clique em **Trocar** e aperte a combinação nova (precisa de Ctrl, Alt ou Shift junto com outra tecla). **Esc** desiste. Se outro programa já usa a combinação, o launcher avisa e o atalho antigo continua.
 
 **Tela cheia e controle**
 

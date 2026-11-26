@@ -203,7 +203,10 @@ pub fn run() {
             });
             // Spec §4: a importação roda quando o app abre.
             state::spawn_rom_schedule(core.clone());
-            state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
+            // Primeira execução: a varredura espera o resumo da boas-vindas (ela chama `refresh_library`).
+            if state::welcome_done(&core) {
+                state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
+            }
             social::start_if_enabled(app.handle());
             social::spawn_idle_watch(app.handle());
             {
@@ -281,6 +284,8 @@ pub fn run() {
             overlay::steam_restart_overlay_global,
             overlay::overlay_everywhere,
             overlay::set_overlay_everywhere,
+            overlay::overlay_shortcut,
+            overlay::set_overlay_shortcut,
             overlay::store_overlays,
             overlay::gamebar_off,
             overlay::set_gamebar_off,

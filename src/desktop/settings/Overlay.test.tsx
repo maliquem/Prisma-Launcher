@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../data/i18n";
 
-const state = { everywhere: false, gamebar: false, steam: false as boolean | null };
+const state = { everywhere: false, gamebar: false, steam: false as boolean | null, shortcut: "shift+Tab" };
 vi.mock("../../data/overlay", async (orig) => ({
   ...(await orig<typeof import("../../data/overlay")>()),
   overlayEverywhere: vi.fn(async () => state.everywhere),
@@ -11,6 +11,11 @@ vi.mock("../../data/overlay", async (orig) => ({
   storeOverlays: vi.fn(async () => ({ steam: state.steam, epic: true, gog: false, discord: true, nvidia: false })),
   gameBarOff: vi.fn(async () => state.gamebar),
   setGameBarOff: vi.fn(async (off: boolean) => void (state.gamebar = off)),
+  overlayShortcut: vi.fn(async () => state.shortcut),
+  setOverlayShortcut: vi.fn(async (keys: string) => {
+    if (keys === "alt+F4") throw { code: "overlay_shortcut_taken", params: {} };
+    return (state.shortcut = keys);
+  }),
   steamRestartOverlayGlobal: vi.fn(async () => {
     state.steam = true;
     return null;
@@ -35,7 +40,7 @@ function renderIt() {
 beforeEach(() => {
   setLang("pt-BR");
   vi.clearAllMocks();
-  Object.assign(state, { everywhere: false, gamebar: false, steam: false });
+  Object.assign(state, { everywhere: false, gamebar: false, steam: false, shortcut: "shift+Tab" });
 });
 
 describe("Configurações › Overlay", () => {
@@ -72,5 +77,34 @@ describe("Configurações › Overlay", () => {
     fireEvent.click(box);
     await waitFor(() => expect(ov.setGameBarOff).toHaveBeenCalledWith(false));
     await waitFor(() => expect(box).not.toBeChecked());
+  });
+
+  it("atalho: Trocar espera o aperto, ignora tecla sem modificador e mostra a recusa", async () => {
+    renderIt();
+    const value = await screen.findByTestId("overlay-shortcut");
+    await waitFor(() => expect(value).toHaveTextContent("Shift + Tab"));
+    const change = screen.getByRole("button", { name: "Trocar" });
+    fireEvent.click(change);
+    expect(change).toHaveAttribute("aria-pressed", "true");
+    expect(value).toHaveTextContent("Aperte o atalho");
+    fireEvent.keyDown(change, { key: "a", code: "KeyA" });
+    expect(ov.setOverlayShortcut).not.toHaveBeenCalled();
+    fireEvent.keyDown(change, { key: "o", code: "KeyO", ctrlKey: true, altKey: true });
+    await waitFor(() => expect(ov.setOverlayShortcut).toHaveBeenCalledWith("control+alt+KeyO"));
+    await waitFor(() => expect(value).toHaveTextContent("Ctrl + Alt + O"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Trocar" }));
+    fireEvent.keyDown(change, { key: "F4", code: "F4", altKey: true });
+    expect(await screen.findByRole("alert")).toHaveTextContent("já é de outro programa");
+    expect(value).toHaveTextContent("Ctrl + Alt + O");
+  });
+
+  it("atalho: Esc desiste sem gravar", async () => {
+    renderIt();
+    const change = await screen.findByRole("button", { name: "Trocar" });
+    fireEvent.click(change);
+    fireEvent.keyDown(change, { key: "Escape", code: "Escape" });
+    expect(change).toHaveAttribute("aria-pressed", "false");
+    expect(ov.setOverlayShortcut).not.toHaveBeenCalled();
   });
 });

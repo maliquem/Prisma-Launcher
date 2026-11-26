@@ -37,70 +37,41 @@ In Settings > General > **Installation and data**, **Mode** chooses where the la
 
 ## Welcome screen
 
-The welcome screen opens the first time you start the launcher, in place of the library. It has nine steps, in this order: Language, Prisma, Stores, API keys, Services, Captures, Behavior, Achievements, and Summary. Every step can be skipped.
+The welcome screen opens the first time you start the launcher, in place of the library. It only opens in window mode, not in full screen. On the left is a rail with the 14 steps, in four groups, and the count **Step N of 14**. Click any step on the rail to go to it. Steps you have already seen get a check mark.
 
 - **Back** goes back one step. **Continue** goes forward. **Skip** leaves the step as it is and moves on.
-- **Skip all** closes the screen and takes you to the library. The screen does not come back on its own later.
-- Each choice is saved right away. If you close the launcher in the middle, you do not lose what you already did.
+- **Skip all** goes straight to the summary.
+- **Guide** opens this guide.
+- Each choice takes effect right away and is the same option as in Settings.
+- Nothing heavy runs before the end. The search for games in the stores and ROMs, the metadata, and the achievements only start when you click **Go to library**, and they run in the background.
+- If you close the screen in the middle, it comes back on the same step the next time you open it.
 - To open the welcome screen again, use window mode: Settings > General > **Open the welcome screen**.
 
-### Language
+### Start
 
-Shows the language the launcher picked from Windows. Portuguese (Brazil) is the default for any variant of Portuguese. Any other language opens in English. Changing the language changes the screen right away.
+- **1 Language**: choose the launcher's language.
+- **2 Installation**: choose between installing the launcher on Windows or using portable mode. Switching copies the data, reopens the launcher, and comes back to this step.
+- **3 Folders**: choose where the game media goes (Windows AppData, the launcher folder, or another folder) and the captures folder.
+- **4 Prisma**: shows whether Prisma is installed and what it does. If it is not, you can download and open it here: the launcher downloads the latest official installer from the 1.x line, checks its digital signature and only then opens the file. If the signature check fails, nothing is opened. If the newest version is from another major line, the step shows the Prisma releases page.
 
-### Prisma
+### Library
 
-- If Prisma is already installed, the screen shows its version and whether the launcher is connected to it.
-- If Prisma is not installed, the screen explains what Prisma offers: a meter, automatic HDR per game, sound and controller settings, borderless full screen, PC optimization, replay, and invites to play with friends. Then it shows the **Download and open Prisma** button.
-- The launcher downloads the latest official Prisma installer from the 1.x line and checks its digital signature. Only then does it open the file. Prisma's own installation screen does the install. The launcher does not copy anything to the programs folder.
-- If the signature check fails, the file is discarded before it reaches the disk, nothing is opened, and the screen shows a warning.
-- If the newest Prisma version is from another main line, the launcher does not download anything. It shows the **Open the Prisma releases page** button.
-- If the download fails, for example because there is no internet, the screen shows the reason. You can try again later.
+- **5 Stores**: looks for Steam, Epic, GOG, and the Xbox app found on this PC. To sign in to Epic and GOG, type your password in the store's own window, as in Settings. Each store asks **All games on the account** or **Installed only**; pick before signing in if you only want installed games. From the Xbox app come the games installed for your Windows account, with no sign-in. You can also add standalone games.
+- **6 Emulators**: shows the emulators found on this PC; **Add** puts one of them in the list. Choose the ROM folders and the default emulator for each platform, or add another emulator from its .exe file.
+- **7 Metadata**: downloads data for all games or only for installed games. API keys are optional.
+- **8 Services**: How Long to Beat and Backloggd are optional. PCGamingWiki needs no key.
 
-### Stores
+### Features
 
-- The launcher looks for Steam, Epic Games, GOG Galaxy, and the Xbox app, and shows what it found. If there is more than one Steam account on the PC, the screen shows which account the import will use.
-- The search starts by itself when you enter this step. The games it finds go into the library.
-- From the Xbox app come the games installed for your Windows account: Microsoft Store and PC Game Pass, including those in an `XboxGames` folder on another drive. You do not need to sign in to a Microsoft account. They open the way they do from the Start menu, and play time is counted like in the other stores. The icon and background come from the installed game itself, when it has them.
-- Games you bought and have not installed yet (Steam, Epic, and GOG) come in after you sign in to each store. Each store's **Sign in** button is on this step, the same as in **Settings > Integrations > Stores**. They show in the library marked as not installed.
-- Each store asks **All games on the account** or **Installed only**. The default is **All games on the account**. Choose before you sign in if you want the store to bring only what is installed. You can change it later in **Settings > Integrations > Stores**.
-- **Add standalone games** is for games that do not come from any store. You choose an executable or a folder, and the launcher looks for executables inside it.
+- **9 Overlay**: makes the launcher overlay the default. It turns off the store overlays where it can: Steam on its own, and the others with step-by-step instructions. You can also turn off the Windows Game Bar here, and this step shows the keyboard shortcut.
+- **10 Social**: on or off. Turning it on asks for a name. The step explains how it works: a direct, encrypted chat from PC to PC; direct connection and VPN first, relay last. When it is on, it also shows the connection networks and the relay.
+- **11 Fullscreen and controller**: start in full screen, open full screen when a controller connects, interface sounds, and the button style.
+- **12 Behavior**: start with Windows, check for updates, block ads in the overlay browser, and what to do when you close the window.
 
-### API keys
+### Finish
 
-This screen has the keys for IGDB (Client ID and Client Secret, from Twitch), SteamGridDB, the Steam Web API, and RetroAchievements (user and key). Each key has step-by-step instructions and a link to the right page. Paste the key into the field and click **Save**. Without the IGDB keys, IGDB only works through a proxy entered in **Settings > Advanced > IGDB proxy**; if you save your own, they are used instead of the proxy.
-
-When you save or remove a key, games left without metadata go back into the queue and are fetched on the next library update. More details in [Settings and API keys](#settings-and-api-keys).
-
-### Services
-
-- **How Long to Beat** and **Backloggd** start off. Turn on only what you want here; the options and the account are the same as in **Settings > Integrations**. Backloggd shows the risk warning before it turns on.
-- **PCGamingWiki** has no key and no account and works on its own: the launcher looks up each PC game's page, through a hidden built-in browser, to show **IMPROVEMENTS AND ISSUES** and to help find the same game across stores.
-
-### Captures
-
-The launcher already reads captures from Steam, the Windows Game Bar, and Prisma. If you keep captures in another folder, such as the NVIDIA or OBS folder, choose that folder here.
-
-- Photos and videos from the extra folder appear on the game page that was open when they were recorded.
-- Choosing a folder is optional. **Clear** removes the extra folder.
-
-### Behavior
-
-- **Start with Windows**: the launcher opens together with Windows. With **Start hidden in the tray**, it goes straight to the tray, with no window.
-- **When closing the window**: **Ask** (the launcher asks what to do), **Go to the tray**, or **Close the launcher**. During a game, the window always goes to the tray, so the play time keeps counting.
-- **When the launcher opens**: **Open in a window** or **Open in full screen**.
-- **Opening animation** and **Animations when entering and leaving full screen**: the Prisma hexagon draws itself when the launcher opens and when the screen switches. When off, the screen switches instantly. They never play while Windows animation effects are off.
-- **Check for updates automatically**: turns the daily check on or off.
-
-### Achievements
-
-This screen has the **Import achievements now** button. The achievement search runs in the background and can take a few minutes. The footer shows its progress. If the stores are still being read, the button shows **Achievements queued**. The search starts when the reading ends.
-
-### Summary
-
-Shows how many games came from each store, how many are standalone, how many of the six API keys were saved, whether Prisma is installed, and what is still running, such as the library or the achievements.
-
-**Go to the library** closes the welcome screen. If something is still running, the library keeps loading.
+- **13 Achievements**: just a notice. Achievements arrive on their own after the games search.
+- **14 All set**: shows each choice in one line, with **Change**, which goes back to that step. The **Go to library** button closes the screen and starts the searches.
 
 ## Library
 
@@ -352,7 +323,7 @@ The **Achievements** tab, in the top bar, gathers the achievements of all games:
 - **GAMES**: the list of games, with cover, progress bar, and achievement count. The filters are **All**, **100%**, **In progress**, and **None**. Drag the edge of the column to make it wider.
 - Clicking a game opens its full list of achievements, with **Back** and **Open game page**.
 
-Achievements are fetched in **Settings > Library > Refresh achievements**, or on the welcome screen. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
+Achievements are fetched in **Settings > Library > Refresh achievements**. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
 
 Hidden achievements appear as **Hidden achievement**.
 
@@ -528,8 +499,8 @@ The overlay opens on top of the game, on its monitor: the game blurs in the back
 
 | Action | Controller | Keyboard |
 | --- | --- | --- |
-| Open | Hold Guide (Xbox) or PS for 1 second | Shift+Tab (same as Steam) |
-| Close with Guide | Press Guide or PS again | Shift+Tab |
+| Open | Hold Guide (Xbox) or PS for 1 second | Shift+Tab (default; can be changed) |
+| Close with Guide | Press Guide or PS again | The same shortcut as Open |
 | Close | East button (south on Nintendo) | Esc |
 | Previous or next tab | LB and RB | Q and E |
 | Save replay | North button | R |
@@ -573,6 +544,7 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 - **Block ads in the browser** (**Browser** group, on by default): Prisma's own browser (the **Data** links in fullscreen and the overlay's **Browser** tab) uses uBlock Origin Lite to hide ads. The first time the browser opens with the blocker on, the launcher downloads the extension (about 9 MB, one pinned version checked by hash); that first time the page takes a few seconds longer. If the download fails, the browser opens without a blocker (and without your logins, which live in the profile used with the blocker) and tries again in a few minutes. Changing the option applies the next time the browser opens, and with it off the browser uses a separate profile (logins made in one do not show in the other). If you had signed in to sites in Prisma's browser before, you need to sign in once more. In fullscreen the option is in **Settings > General**.
 - **Prisma overlay in every game** (**Overlay** group, off by default): turns the Prisma overlay on in every game and turns the store overlays off for good. Steam's general overlay is turned off on its own for every account on the PC as soon as Steam is closed; while Steam is open, the **Steam** row shows **Restart Steam**, which asks for confirmation (it closes Steam and stops downloads) and turns it off right away. Epic Games, GOG Galaxy, Discord and the NVIDIA App don't let the launcher change them: each shows **Needs you** with the path to turn it off there. A store that isn't on the PC shows **Nothing to do**. **Restore the store overlays** (or unchecking the option) puts the Steam overlay back the way it was and keeps the Prisma overlay on only in the games you turned it on for one by one.
 - **Turn off the Windows Game Bar** (**Overlay** group): turns off background recording, opening it with the controller button and the Win+G shortcut, for your Windows account only. Win+G stops after you sign out and back in. Unchecking puts everything back.
+- **Overlay shortcut** (**Overlay** group): the default is Shift+Tab. Click **Change** and press the new combination (it needs Ctrl, Alt, or Shift together with another key). **Esc** gives up. If another program already uses the combination, the launcher shows a warning and the old shortcut keeps working.
 
 **Full screen and controller**
 

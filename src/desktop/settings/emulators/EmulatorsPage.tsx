@@ -560,7 +560,7 @@ function EmulatorsTab({ canLeave, dirtyRef }: { canLeave(): Promise<boolean>; di
 
 /* ---------- Plataformas ---------- */
 
-function PlatformsTab() {
+export function PlatformsTab() {
   const t = useT();
   const fail = useFail();
   const emuQ = useEmulators();

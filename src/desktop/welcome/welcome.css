@@ -1,95 +1,402 @@
-/* Boas-vindas: coluna central, barra de passos no alto, navegação no rodapé. */
-.welcome {
-  min-height: 100vh;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 40px 24px 0;
-  display: flex;
-  flex-direction: column;
+/* Boas-vindas (guia 2.14): faixa da janela, trilho de passos à esquerda e o passo com o rodapé fixo. */
+.wel {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
 }
-.welcome-head h1 {
-  margin: 0 0 20px;
-  font-family: var(--font-display);
-  font-size: 32px;
-  font-weight: 300;
+.wel-shell {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 0;
 }
-.welcome-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.welcome-steps button {
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-dim);
-  font-size: 12px;
-  cursor: pointer;
-  transition: var(--tx-color);
-}
-.welcome-steps li[data-done="true"] button {
-  color: var(--text-2);
-  border-color: var(--secondary);
-}
-.welcome-steps button svg {
-  margin-right: 4px;
-  vertical-align: -2px;
-  color: var(--secondary);
-}
-.welcome-steps button[aria-current="step"] {
-  color: var(--on-primary);
-  background: var(--primary);
-  border-color: var(--primary);
-}
-.welcome-body {
+.wel-grow {
   flex: 1;
+}
+
+/* Trilho */
+.wel-rail {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 32px 0;
-  animation: welcome-enter var(--duration-enter) var(--ease-smooth-out) both;
+  padding: 32px 0 28px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  scrollbar-width: thin;
 }
-.welcome-text {
+/* O trilho rola; nada nele encolhe (a barra de 2 px sumia na janela baixa). */
+.wel-rail > * {
+  flex-shrink: 0;
+}
+.wel-rail h1 {
   margin: 0;
-  color: var(--text-2);
-  line-height: 1.5;
+  padding: 0 28px;
+  font: 300 28px/1.15 var(--font-display);
+  letter-spacing: -0.025em;
 }
-.welcome-list {
-  margin: 0;
-  padding-left: 20px;
-  color: var(--text-2);
-  line-height: 1.6;
+.wel-count,
+.wel-grp b,
+.wel-kicker,
+.wel-sec,
+.wel-state {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
 }
-.welcome-nav {
-  position: sticky;
-  bottom: 0;
+.wel-count {
+  margin: -12px 0 0;
+  padding: 0 28px;
+}
+.wel-bar-track {
+  height: 2px;
+  margin: 0 28px;
+  background: var(--line);
+  overflow: hidden;
+}
+.wel-bar-track i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transform-origin: 0 0;
+  transition:
+    var(--tx-color),
+    transform var(--duration-slow) var(--ease-smooth-out);
+}
+.wel-grp {
+  display: flex;
+  flex-direction: column;
+}
+.wel-grp b {
+  padding: 0 28px 6px;
+}
+.wel-grp button {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 16px 0 24px;
-  border-top: 1px solid var(--line);
-  background: var(--bg);
+  gap: 12px;
+  min-height: 34px;
+  padding: 0 28px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: 400 14px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--tx-color);
 }
-.welcome-spacer {
-  flex: 1;
+.wel-grp button:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
-.welcome-progress {
-  width: 100%;
-  accent-color: var(--primary);
+.wel-grp button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
-@keyframes welcome-enter {
+.wel-n {
+  width: 20px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.wel-grp button[data-done] {
+  color: var(--text-2);
+}
+.wel-grp button[aria-current="step"] {
+  color: var(--text);
+  background: var(--surface);
+}
+.wel-grp button[aria-current="step"] .wel-n {
+  color: var(--primary);
+}
+.wel-grp button[aria-current="step"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--primary);
+}
+.wel-ok {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--secondary);
+}
+
+/* Passo */
+.wel-main {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 72px;
+  min-height: 0;
+}
+.wel-scroll {
+  overflow: auto;
+  padding: 40px 56px 32px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-field) transparent;
+}
+.settings.wel-step {
+  max-width: 680px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: wel-enter var(--duration-enter) var(--ease-smooth-out) both;
+}
+@keyframes wel-enter {
   from {
     opacity: 0;
     transform: translateY(8px);
   }
-  to {
-    opacity: 1;
-    transform: none;
+}
+.wel-kicker {
+  margin: 0;
+}
+.wel-kicker em {
+  margin-right: 8px;
+  font-style: normal;
+  color: var(--primary);
+}
+.wel-step h2 {
+  margin: -8px 0 0;
+  font: 300 44px/1.1 var(--font-display);
+  letter-spacing: -0.025em;
+  outline: none;
+}
+.wel-lead {
+  margin: 0;
+  max-width: 64ch;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+.wel-dim {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.wel-sec {
+  margin: 8px 0 0;
+}
+.wel-link {
+  width: max-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.wel-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.wel-progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+/* Estado em mono com bolinha: secundária = achado ou automático. */
+.wel-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.wel-state[data-state="ok"] {
+  color: var(--secondary);
+}
+.wel-state[data-state="ok"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Listas: lojas achadas, emuladores, ROMs */
+.wel-list,
+.wel-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wel-li,
+.wel-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.wel-li:first-child,
+.wel-row:first-child {
+  border-top: 1px solid var(--line);
+}
+.wel-li-sub {
+  grid-template-columns: 1fr;
+  padding-top: 0;
+  margin-top: -1px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.wel-row-hint,
+.wel-path {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wel-row-hint {
+  grid-column: 1;
+}
+.wel-row > :nth-child(2) {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+
+/* Prisma */
+.wel-feat {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wel-feat li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.wel-feat li::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transform: translateY(-2px);
+}
+
+/* Social: explicação e o nome */
+.wel-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.wel-box .wel-sec {
+  margin: 0;
+}
+.wel-box ol {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.wel-box li + li {
+  margin-top: 4px;
+}
+.wel-frow {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.wel-frow label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* Resumo */
+.wel-kv {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.wel-kv > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.wel-kv dt {
+  color: var(--text-dim);
+}
+.wel-kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wel-kv dd.mono {
+  font-size: 12px;
+}
+.wel-kv .wel-link {
+  font-size: 12px;
+}
+
+/* Rodapé */
+.wel-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 56px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* Janela mínima (1024 x 640): trilho e margens mais estreitos. */
+@media (max-width: 1180px) {
+  .wel-shell {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .wel-rail h1,
+  .wel-count,
+  .wel-grp b,
+  .wel-grp button {
+    padding-left: 24px;
+    padding-right: 20px;
+  }
+  .wel-bar-track {
+    margin: 0 20px 0 24px;
+  }
+  .wel-scroll {
+    padding: 32px 40px 24px;
+  }
+  .wel-foot {
+    padding: 0 40px;
+  }
+}
+@media (max-height: 700px) {
+  .wel-rail {
+    gap: 14px;
+    padding-top: 20px;
+  }
+  .wel-grp button {
+    min-height: 28px;
+  }
+  .wel-scroll {
+    padding-top: 28px;
   }
 }
