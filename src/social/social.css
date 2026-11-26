@@ -409,8 +409,8 @@ svg.si {
 .soc-dlg .dialog-body > p { margin: 4px 0 0; color: var(--text-2); max-width: 62ch; }
 /* O corpo do diálogo rola e cortaria o anel de foco encostado na borda: folga de 4px, sem mover o conteúdo. */
 .dialog.soc-dlg .dialog-body { padding: 4px; margin: -4px; }
-/* No diálogo o anel do campo fica dentro dele, sem passar da largura do conteúdo. */
-.soc-dlg .sfield:focus-within { outline-offset: -2px; }
+/* No diálogo e na TV o anel do campo fica dentro dele, sem passar da largura do conteúdo. */
+.soc-dlg .sfield:focus-within, .tvf-add .sfield:focus-within { outline-offset: -2px; }
 /* O corpo do diálogo rola, então a linha do rodapé fica na largura do conteúdo. */
 .soc-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .req-l { list-style: none; margin: 8px 0 0; padding: 0; }
