@@ -268,7 +268,11 @@ pub async fn launch_game(
     let core = state.core.clone();
     let done = tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action, disc)).await;
     LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-    done.map_err(join_error)??;
+    if let Err(e) = done.map_err(join_error).and_then(|r| r) {
+        // Pedido de fora da janela (bandeja, atalho): ela volta para o erro aparecer.
+        tray::show_main(&app);
+        return Err(e.into());
+    }
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
     let on_launch = state.core.get_setting("tray.on_launch").ok().flatten();
     if on_launch.as_deref().unwrap_or("true") == "true" {
@@ -687,8 +691,11 @@ pub async fn get_setting(state: State<'_, AppState>, key: String) -> CmdResult<O
 }
 
 #[tauri::command]
-pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> CmdResult<()> {
+pub async fn set_setting(app: AppHandle, state: State<'_, AppState>, key: String, value: String) -> CmdResult<()> {
     state.core.set_setting(&key, &value)?;
+    if key == "lang" {
+        tray::refresh(&app);
+    }
     // Alcance de volta a "todos": a fila busca já os jogos que tinham ficado de fora.
     if key == launcher_core::metadata::SCOPE_KEY && value != "installed" {
         spawn_metadata_run(state.core.clone());

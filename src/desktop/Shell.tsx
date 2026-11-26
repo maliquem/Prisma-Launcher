@@ -3,6 +3,7 @@ import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
+import TrayEvents from "../ui/TrayEvents";
 import { modalOpen } from "../ui/focusTrap";
 import FindBar from "../ui/FindBar";
 import { ToastProvider, useToast } from "../ui/Toast";
@@ -244,6 +245,7 @@ function ShellInner({
         </ViewSwap>
       </div>
       <StatusBar />
+      <TrayEvents onSettings={openSettings} />
       <AnimatePresence>{finding && <FindBar onClose={() => setFinding(false)} />}</AnimatePresence>
     </div>
   );

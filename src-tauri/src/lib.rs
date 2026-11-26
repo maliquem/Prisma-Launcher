@@ -153,6 +153,12 @@ pub fn run() {
                     }
                     _ => {}
                 }
+                if matches!(
+                    event,
+                    CoreEvent::SessionStarted { .. } | CoreEvent::SessionEnded { .. } | CoreEvent::LibraryChanged
+                ) {
+                    tray::refresh(&handle);
+                }
                 state::emit_core_event(&handle, event);
             });
             let core = match Core::new(paths, sink) {
@@ -201,6 +207,7 @@ pub fn run() {
                 logs,
                 _log_guard: log_guard,
             });
+            tray::refresh(app.handle());
             // Spec §4: a importação roda quando o app abre.
             state::spawn_rom_schedule(core.clone());
             state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);

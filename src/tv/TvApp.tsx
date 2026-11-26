@@ -4,6 +4,7 @@ import { useT } from "../data/i18n";
 import { useSetting } from "../data/queries";
 import { useScreenMode } from "../data/screenMode";
 import { LibraryProvider } from "../desktop/LibraryContext";
+import TrayEvents from "../ui/TrayEvents";
 import { FocusProvider, useFocus } from "./focus/Focus";
 import { GLYPHS_KEY } from "./glyphs";
 import type { Action } from "./input/pad";
@@ -161,6 +162,12 @@ function Tv() {
     <InputProvider onAction={onAction} onExitHold={() => void exit()} glyphs={glyphs}>
       <Stage>
         <TvStoreChoice>
+        <TrayEvents
+          onSettings={() => {
+            clearTop();
+            setSettings(true);
+          }}
+        />
         <main
           aria-label={t("tv.home")}
           inert={gameId !== null || settings || friends || !!ach}

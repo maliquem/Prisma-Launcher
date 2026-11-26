@@ -1273,12 +1273,7 @@ impl Core {
             return 0;
         };
         let folder = folders::safe_name(&main.name);
-        let portuguese = match Settings::get(&self.db, "lang").ok().flatten().as_deref() {
-            Some("pt-BR") => true,
-            Some("en") => false,
-            // Sem escolha, como a interface: o idioma do Windows.
-            _ => sys::locale::is_portuguese(),
-        };
+        let portuguese = self.is_portuguese();
         let mut moved = 0;
         for dir in self.prisma_capture_dirs() {
             for file in scan::within_sessions(scan::list_dir(&dir), &[last]) {
@@ -3269,6 +3264,16 @@ impl Core {
     /// O que a parte social usa do núcleo: o banco, o relógio e o cofre de credenciais.
     pub fn social_parts(&self) -> (Arc<Db>, Arc<dyn Clock>, Arc<dyn Credentials>) {
         (self.db.clone(), self.clock.clone(), self.credentials.clone())
+    }
+
+    /// Se o launcher fala português: a escolha em `lang`; sem escolha, como a interface, o
+    /// idioma do Windows.
+    pub fn is_portuguese(&self) -> bool {
+        match Settings::get(&self.db, "lang").ok().flatten().as_deref() {
+            Some("pt-BR") => true,
+            Some("en") => false,
+            _ => sys::locale::is_portuguese(),
+        }
     }
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, CoreError> {

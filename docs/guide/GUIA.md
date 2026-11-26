@@ -88,6 +88,7 @@ O launcher já lê as capturas da Steam, da Barra de Jogo do Windows e do Prisma
 
 - **Abrir com o Windows**: o launcher abre junto com o Windows. Com **Abrir escondido na bandeja**, ele entra direto na bandeja, sem janela.
 - **Ao fechar a janela**: **Perguntar** (o launcher pergunta o que fazer), **Ir para a bandeja** ou **Fechar o launcher**. Durante um jogo, a janela sempre vai para a bandeja, para o tempo de jogo continuar contando.
+- **Menu da bandeja**: clique com o botão direito no ícone da bandeja para **Abrir**, **Tela cheia**, **Jogos recentes** (os últimos 5 jogados; um clique abre o jogo), **Status no Social** (**Online**, **Ausente** ou **Invisível**; só com o Social ligado), **Configurações** e **Sair**. O clique esquerdo abre a janela.
 - **Ao abrir o launcher**: **Abrir na janela** ou **Abrir em tela cheia**.
 - **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: o hexágono do Prisma se desenha ao abrir o launcher e ao trocar de tela. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
 - **Procurar atualizações automaticamente**: liga ou desliga a busca diária.
