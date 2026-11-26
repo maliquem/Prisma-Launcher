@@ -137,7 +137,7 @@ describe("Boas-vindas", () => {
     }
     expect(heavy()).toEqual([]);
     click("Ir para a biblioteca");
-    await waitFor(() => expect(heavy()).toEqual(["refresh_library", "scan_roms"]));
+    await waitFor(() => expect(heavy()).toEqual(["refresh_library"]));
     const done = calls.findIndex(([c, a]) => c === "set_setting" && (a as { key: string }).key === "welcome.done");
     const scan = calls.findIndex(([c]) => c === "refresh_library");
     expect(done).toBeGreaterThanOrEqual(0);

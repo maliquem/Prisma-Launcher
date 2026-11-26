@@ -614,7 +614,7 @@ fn shortcut(core: &launcher_core::Core) -> tauri_plugin_global_shortcut::Shortcu
     core.get_setting(SHORTCUT_KEY)
         .ok()
         .flatten()
-        .and_then(|s| s.parse().ok())
+        .and_then(|s| parse_shortcut(&s))
         .unwrap_or(Shortcut::new(Some(Modifiers::SHIFT), Code::Tab))
 }
 

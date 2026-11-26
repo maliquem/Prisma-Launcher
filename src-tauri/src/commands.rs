@@ -690,7 +690,8 @@ pub async fn get_setting(state: State<'_, AppState>, key: String) -> CmdResult<O
 pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> CmdResult<()> {
     state.core.set_setting(&key, &value)?;
     // Alcance de volta a "todos": a fila busca já os jogos que tinham ficado de fora.
-    if key == launcher_core::metadata::SCOPE_KEY && value != "installed" {
+    // Na boas-vindas nada pesado roda antes do resumo; o fim dela já busca os metadados.
+    if key == launcher_core::metadata::SCOPE_KEY && value != "installed" && crate::state::welcome_done(&state.core) {
         spawn_metadata_run(state.core.clone());
     }
     Ok(())

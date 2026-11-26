@@ -7,6 +7,7 @@ import { keys } from "../../data/keys";
 import { useSetting } from "../../data/queries";
 import Button from "../../ui/Button";
 import { CheckIcon, PrismaMark } from "../../ui/icons";
+import { useErrorToast } from "../../ui/Toast";
 import WindowControls from "../../ui/WindowControls";
 import { WELCOME_DONE_KEY } from "../settings/General";
 import { useSave } from "../settings/useSave";
@@ -28,9 +29,12 @@ export default function Welcome() {
   const t = useT();
   const save = useSave();
   const qc = useQueryClient();
+  const showError = useErrorToast();
   const stored = useSetting(STEP_KEY, "0");
   const i = Math.min(LAST, Math.max(0, Number(stored.value) || 0));
   const [seen, setSeen] = useState(i);
+  // O passo gravado chega depois do primeiro render: o que veio antes dele conta como visto.
+  useEffect(() => setSeen((s) => Math.max(s, i)), [i]);
   const [leaving, setLeaving] = useState(false);
   const step = STEPS[i];
   const Body = step.Body;
@@ -48,12 +52,12 @@ export default function Welcome() {
       await api.setSetting(STEP_KEY, "0");
       // Grava antes de procurar: a varredura de ROMs e as lojas no núcleo esperam esta chave.
       await api.setSetting(WELCOME_DONE_KEY, "true");
+      // A importação já varre as pastas de ROMs novas e, depois, as lojas e as conquistas.
       void api.refreshLibrary().catch(() => {});
-      void api.scanRoms(null).catch(() => {}); // pastas de ROMs que entraram no passo Emuladores
       qc.setQueryData(keys.setting(WELCOME_DONE_KEY), "true");
-    } catch {
+    } catch (e) {
       setLeaving(false);
-      save(WELCOME_DONE_KEY, "true", "false"); // mostra o erro e tenta de novo pelo caminho de sempre
+      showError(e);
     }
   }
 

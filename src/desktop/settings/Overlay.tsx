@@ -179,7 +179,8 @@ export function OverlayShortcut() {
   const errId = useId();
 
   async function onKey(e: ReactKeyboardEvent) {
-    if (!listening || e.key === "Tab") return;
+    // Só o Tab puro sai da escuta pelo teclado; Shift+Tab e afins são atalhos válidos (o padrão é Shift+Tab).
+    if (!listening || (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey)) return;
     e.preventDefault();
     if (e.key === "Escape") return setListening(false);
     const next = shortcutOf(e);

@@ -335,8 +335,9 @@ pub fn spawn_refresh(
 /// ou a conta acabou de entrar (`after_login`), as conquistas, para aparecerem já agora e não só na
 /// próxima abertura do app.
 pub fn spawn_stores_refresh(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>, after_login: bool) {
-    // Login feito na boas-vindas: as lojas vêm junto da varredura, ao sair do resumo.
+    // Login feito na boas-vindas: as lojas vêm junto da varredura, ao sair do resumo (mesmo dentro das 6 h).
     if !welcome_done(&core) {
+        core.stores_due_now();
         return;
     }
     let achievements_refreshing = achievements_refreshing.clone();

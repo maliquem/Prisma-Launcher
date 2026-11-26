@@ -107,4 +107,15 @@ describe("Configurações › Overlay", () => {
     expect(change).toHaveAttribute("aria-pressed", "false");
     expect(ov.setOverlayShortcut).not.toHaveBeenCalled();
   });
+
+  it("atalho: Tab puro passa adiante, Shift+Tab volta a ser o atalho", async () => {
+    state.shortcut = "control+alt+KeyO";
+    renderIt();
+    const change = await screen.findByRole("button", { name: "Trocar" });
+    fireEvent.click(change);
+    fireEvent.keyDown(change, { key: "Tab", code: "Tab" });
+    expect(ov.setOverlayShortcut).not.toHaveBeenCalled();
+    fireEvent.keyDown(change, { key: "Tab", code: "Tab", shiftKey: true });
+    await waitFor(() => expect(ov.setOverlayShortcut).toHaveBeenCalledWith("shift+Tab"));
+  });
 });
