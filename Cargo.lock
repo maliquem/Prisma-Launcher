@@ -6450,6 +6450,7 @@ dependencies = [
  "iroh",
  "iroh-dns",
  "launcher-core",
+ "netdev 0.46.3",
  "opus",
  "qrcode",
  "rusqlite",

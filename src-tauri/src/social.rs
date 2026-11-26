@@ -111,6 +111,7 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
     let identity = Identity::load_or_create(&*creds)?;
     let cfg = SocialConfig {
         relay: relay_choice(&core),
+        nets_off: social::route::parse_deny(&setting(&core, "social.nets_off").unwrap_or_default()),
         me_name: setting(&core, "social.name").unwrap_or_default(),
         show_game: setting(&core, "social.show_game").as_deref() != Some("0"),
         status: parse_status(setting(&core, "social.status").as_deref()),
@@ -562,6 +563,10 @@ pub async fn social_notice_open(app: AppHandle, target: serde_json::Value) -> Cm
 pub struct SocialSettings {
     /// Vazio: os relays públicos do n0.
     relay: Option<String>,
+    /// Redes bloqueadas (`direto`, `rele` ou o nome da VPN).
+    nets_off: Option<Vec<String>>,
+    /// Só na leitura: as redes deste PC (direto, as VPNs instaladas e o relé).
+    networks: Option<Vec<String>>,
     show_game: Option<bool>,
     name: Option<String>,
     /// `online`, `away`, `busy` ou `invisible`.
@@ -798,6 +803,8 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
     let flag = |k: &str, default: bool| setting(core, k).map_or(default, |v| v == "1");
     Ok(SocialSettings {
         relay: Some(setting(core, "social.relay").unwrap_or_default()),
+        nets_off: Some(social::route::parse_deny(&setting(core, "social.nets_off").unwrap_or_default())),
+        networks: Some(social::route::networks().into_iter().map(String::from).collect()),
         show_game: Some(flag("social.show_game", true)),
         name: Some(setting(core, "social.name").unwrap_or_default()),
         status: Some(parse_status(setting(core, "social.status").as_deref()).as_str().into()),
@@ -904,6 +911,13 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
         core.set_setting(&vol_key(&node), &v.to_string())?;
         if let Some(s) = &live {
             s.voice_set_volume(&node, v);
+        }
+    }
+    if let Some(v) = settings.nets_off {
+        let v = social::route::clean_deny(&v);
+        core.set_setting("social.nets_off", &v.join(","))?;
+        if let Some(s) = &live {
+            s.set_nets_off(&v).await;
         }
     }
     if let Some(relay) = settings.relay {

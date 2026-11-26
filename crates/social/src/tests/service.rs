@@ -191,6 +191,19 @@ async fn presence_reaches_friend() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn blocked_networks_reach_friend() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    until("online", || presence_of(&b, &a).is_some_and(|p| p.online)).await;
+    let a_id = a.id().parse().unwrap();
+    a.social.set_nets_off(&["rele".into(), "ZeroTier".into()]).await;
+    until("B sabe das redes de A", || b.social.node().deny_with(&a_id) == ["rele", "ZeroTier"]).await;
+    a.social.set_nets_off(&[]).await;
+    until("B libera", || b.social.node().deny_with(&a_id).is_empty()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn show_game_off_hides_game() {
     let w = World::new();
     let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
@@ -377,7 +390,7 @@ async fn non_friend_gets_no_presence() {
     let m = b.social.send_text(&g, "conectando").await.unwrap();
     until("C recebe", || has_msg(&c, &g, &m.id)).await;
     b.social.set_activity(Some("Hades II".into())).await;
-    let f = crate::proto::Frame::Presence { status: crate::proto::Status::Online, game: None, since: None, voice: None, note: None, name: None };
+    let f = crate::proto::Frame::Presence { status: crate::proto::Status::Online, game: None, since: None, voice: None, note: None, name: None, nets_off: vec![] };
     let _ = b.social.node().send(&c.social.node().addr(), &f).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(presence_of(&c, &b).is_none());

@@ -20,7 +20,7 @@ impl Gate for ListGate {
 
 pub async fn node(gate: Arc<dyn Gate>) -> (Node, mpsc::Receiver<(EndpointId, Frame)>) {
     let (tx, rx) = mpsc::channel(64);
-    let cfg = NodeConfig { secret: SecretKey::generate(), relay: RelayChoice::Disabled };
+    let cfg = NodeConfig { secret: SecretKey::generate(), relay: RelayChoice::Disabled, nets_off: Vec::new() };
     (Node::start(cfg, gate, tx).await.unwrap(), rx)
 }
 
@@ -108,4 +108,39 @@ async fn reply_uses_incoming_connection() {
     b.send(&a.addr(), &typing()).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), ra.recv()).await.unwrap().unwrap();
     assert_eq!(b.opened(), 0, "B responde pela conexão que A abriu");
+}
+
+/// Todas as redes deste PC: bloqueadas, nada sai nem entra (sem depender de ter VPN aqui).
+fn all_nets() -> Vec<String> {
+    crate::route::networks().into_iter().map(String::from).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn blocked_network_stops_sending() {
+    let gb = Arc::new(ListGate::default());
+    let (a, _ra) = node(Arc::new(ListGate::default())).await;
+    let (b, mut rb) = node(gb.clone()).await;
+    gb.0.lock().unwrap().insert(a.id());
+    a.set_nets_off(&all_nets());
+    assert!(a.send(&b.addr(), &typing()).await.is_err());
+    assert!(tokio::time::timeout(Duration::from_millis(500), rb.recv()).await.is_err());
+    // Só o relé bloqueado: o direto passa.
+    a.set_nets_off(&["rele".into()]);
+    a.send(&b.addr(), &typing()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), rb.recv()).await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn friends_block_counts_on_both_sides() {
+    let gb = Arc::new(ListGate::default());
+    let (a, _ra) = node(Arc::new(ListGate::default())).await;
+    let (b, mut rb) = node(gb.clone()).await;
+    gb.0.lock().unwrap().insert(a.id());
+    // B bloqueou e A ainda não sabe: B não aceita o quadro.
+    b.set_nets_off(&all_nets());
+    let _ = a.send(&b.addr(), &typing()).await;
+    assert!(tokio::time::timeout(Duration::from_secs(4), rb.recv()).await.is_err());
+    // A sabe (veio na presença de B): A nem manda.
+    a.set_peer_nets_off(b.id(), &all_nets());
+    assert!(a.send(&b.addr(), &typing()).await.is_err());
 }

@@ -119,6 +119,8 @@ pub type Emit = Arc<dyn Fn(SocialEvent) + Send + Sync>;
 #[derive(Default)]
 pub struct SocialConfig {
     pub relay: RelayChoice,
+    /// Redes bloqueadas (chaves de [`crate::route`]).
+    pub nets_off: Vec<String>,
     pub me_name: String,
     pub show_game: bool,
     /// O status que escolhi (ausente por ficar parado é à parte).
@@ -260,7 +262,7 @@ impl Social {
     ) -> Result<Arc<Social>, SocialError> {
         let (tx, rx) = mpsc::channel(256);
         let gate = Arc::new(SocialGate { store: store.clone(), clock: clock.clone() });
-        let node = Node::start(NodeConfig { secret: identity.secret, relay: cfg.relay.clone() }, gate, tx).await?;
+        let node = Node::start(NodeConfig { secret: identity.secret, relay: cfg.relay.clone(), nets_off: cfg.nets_off }, gate, tx).await?;
         let social = Arc::new(Social {
             node,
             store,
@@ -633,10 +635,11 @@ impl Social {
                     self.become_friend(peer, name).await?;
                 }
             }
-            Frame::Presence { status, game, since, voice, note, name } => {
+            Frame::Presence { status, game, since, voice, note, name, nets_off } => {
                 let Some(mut f) = self.store.friend(&id)?.filter(|f| f.state == FriendState::Friend) else {
                     return Ok(());
                 };
+                self.node.set_peer_nets_off(peer, &nets_off);
                 let name = name.map(|n| clean_name(&n)).unwrap_or_default();
                 if !name.is_empty() && name != f.name {
                     f.name = name;
@@ -794,11 +797,12 @@ impl Social {
             _ => (None, None),
         };
         let status = if st.status == Status::Online && st.idle { Status::Away } else { st.status };
+        let nets_off = self.node.nets_off();
         // Invisível não conta nada além de "estou aqui" (quem recebe mostra offline).
         if status == Status::Invisible {
-            return Frame::Presence { status, game: None, since: None, voice: None, note: None, name: Some(st.name.clone()) };
+            return Frame::Presence { status, game: None, since: None, voice: None, note: None, name: Some(st.name.clone()), nets_off };
         }
-        Frame::Presence { status, game, since, voice: st.voice.clone(), note: st.note.clone(), name: Some(st.name.clone()) }
+        Frame::Presence { status, game, since, voice: st.voice.clone(), note: st.note.clone(), name: Some(st.name.clone()), nets_off }
     }
 
     fn friend_ids(&self) -> Vec<EndpointId> {
@@ -830,6 +834,12 @@ impl Social {
 
     pub async fn set_show_game(&self, show: bool) {
         self.state.lock().unwrap().show_game = show;
+        self.broadcast_presence().await;
+    }
+
+    /// Troca as redes bloqueadas e conta aos amigos, para o caminho dos dois lados sair delas.
+    pub async fn set_nets_off(&self, nets: &[String]) {
+        self.node.set_nets_off(nets);
         self.broadcast_presence().await;
     }
 

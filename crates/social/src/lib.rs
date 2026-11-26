@@ -5,6 +5,7 @@ pub mod identity;
 pub mod link;
 pub mod node;
 pub mod proto;
+pub mod route;
 pub mod service;
 pub mod store;
 #[cfg(feature = "voz")]

@@ -46,6 +46,9 @@ pub enum Frame {
         /// O nome de agora: quem recebe atualiza o que guardou no pedido de amizade.
         #[serde(default)]
         name: Option<String>,
+        /// As redes que quem manda bloqueou: quem recebe também não usa essas com ele.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        nets_off: Vec<String>,
     },
     Typing { conv: String },
     Msg { id: String, conv: String, at: i64, text: String, invite: Option<InviteBody> },
@@ -110,6 +113,7 @@ mod tests {
                 voice: None,
                 note: Some("já volto".into()),
                 name: Some("Ana".into()),
+                nets_off: vec!["rele".into()],
             },
             Frame::Typing { conv: "c".into() },
             Frame::Msg {
@@ -140,6 +144,16 @@ mod tests {
         }
         drop(a);
         assert_eq!(read_frame(&mut b).await.unwrap(), None);
+    }
+
+    /// O launcher de antes não manda nem espera `nets_off`: os dois lados se entendem.
+    #[test]
+    fn presence_without_nets_is_compatible() {
+        let old = r#"{"t":"Presence","status":"online","game":null,"since":null,"voice":null}"#;
+        let Frame::Presence { nets_off, .. } = serde_json::from_str(old).unwrap() else { panic!() };
+        assert!(nets_off.is_empty());
+        let f = Frame::Presence { status: Status::Online, game: None, since: None, voice: None, note: None, name: None, nets_off: vec![] };
+        assert!(!serde_json::to_string(&f).unwrap().contains("nets_off"));
     }
 
     #[tokio::test]

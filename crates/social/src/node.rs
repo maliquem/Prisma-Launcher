@@ -13,6 +13,7 @@ use url::Url;
 
 use crate::SocialError;
 use crate::proto::{ALPN, Frame, read_frame, write_frame};
+use crate::route::{self, Picker};
 
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const READ_WAIT: Duration = Duration::from_secs(10);
@@ -20,6 +21,8 @@ const READ_WAIT: Duration = Duration::from_secs(10);
 const FIRST_WAIT: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(10) };
 /// Teto de conexões que chegam abertas ao mesmo tempo (amigos + desconhecidos esperando o primeiro quadro).
 const MAX_INBOUND: usize = 256;
+/// Quanto um quadro espera o caminho sair de uma rede bloqueada (o direto leva uns segundos).
+const GATE_WAIT: Duration = if cfg!(test) { Duration::from_secs(3) } else { Duration::from_secs(10) };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RelayChoice {
@@ -35,6 +38,8 @@ pub enum RelayChoice {
 pub struct NodeConfig {
     pub secret: SecretKey,
     pub relay: RelayChoice,
+    /// Redes bloqueadas (chaves de [`route`]): nenhum quadro nem voz passa por elas.
+    pub nets_off: Vec<String>,
 }
 
 /// Decide se um quadro de `peer` entra. Quadro barrado é descartado; se for o primeiro da
@@ -57,6 +62,7 @@ pub type DatagramSink = Arc<dyn Fn(EndpointId, &[u8]) + Send + Sync>;
 struct Inner {
     ep: Endpoint,
     gate: Arc<dyn Gate>,
+    picker: Arc<Picker>,
     inbox: mpsc::Sender<(EndpointId, Frame)>,
     conns: Mutex<HashMap<EndpointId, Slot>>,
     /// A última conexão aberta com cada amigo, para ler sem esperar um envio em andamento.
@@ -87,7 +93,9 @@ impl Node {
             )),
             RelayChoice::Disabled => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
         };
+        let picker = Picker::new(route::clean_deny(&cfg.nets_off));
         let ep = b
+            .path_selector(picker.clone())
             .secret_key(cfg.secret)
             .alpns(vec![ALPN.to_vec()])
             .transport_config(transport)
@@ -97,6 +105,7 @@ impl Node {
         let inner = Arc::new(Inner {
             ep,
             gate,
+            picker,
             inbox,
             conns: Mutex::default(),
             live: Mutex::default(),
@@ -126,7 +135,6 @@ impl Node {
                     let peer = conn.remote_id();
                     *me.slot(peer).lock().await = Some(conn.clone());
                     me.adopt(peer, &conn);
-                    me.clone().spawn_datagrams(peer, conn.clone());
                     me.clone().read_loop(peer, conn, Some(FIRST_WAIT)).await;
                     me.inbound.fetch_sub(1, Ordering::Relaxed);
                 });
@@ -165,11 +173,16 @@ impl Node {
                     self.inner.adopt(to.id, &c);
                     let me = self.inner.clone();
                     let (peer, rc) = (to.id, c.clone());
-                    me.clone().spawn_datagrams(peer, rc.clone());
                     tokio::spawn(async move { me.read_loop(peer, rc, None).await });
                     c
                 }
             };
+            // Rede bloqueada (minha ou dele) e nenhuma outra apareceu: o quadro não sai por ela.
+            if !route::gate(&conn, &self.inner.picker.deny_for(Some(&to.id)), GATE_WAIT).await {
+                conn.close(route::CLOSE_NET.into(), b"rede fora");
+                *guard = None;
+                return Err(SocialError::Net("sem caminho por uma rede liberada".into()));
+            }
             // Par que segura a conexão e não aceita streams não prende o slot (e quem envia) para sempre.
             let Ok(sent) = tokio::time::timeout(READ_WAIT, send_on(&conn, f)).await else {
                 conn.close(1u32.into(), b"lento");
@@ -215,6 +228,39 @@ impl Node {
             c.close(0u32.into(), b"tchau");
         }
         self.inner.live.lock().unwrap().remove(peer);
+    }
+
+    /// Troca as minhas redes bloqueadas; vale já nas conexões abertas.
+    pub fn set_nets_off(&self, v: &[String]) {
+        self.inner.picker.set_mine(route::clean_deny(v));
+        self.drop_off_net(None);
+    }
+
+    pub fn nets_off(&self) -> Vec<String> {
+        self.inner.picker.mine()
+    }
+
+    /// As redes que o amigo bloqueou (da presença dele): o caminho com ele também as evita.
+    pub fn set_peer_nets_off(&self, peer: EndpointId, v: &[String]) {
+        self.inner.picker.set_peer(peer, route::clean_deny(v));
+        self.drop_off_net(Some(&peer));
+    }
+
+    /// Fecha as conexões que estão numa rede agora bloqueada: o iroh só reescolhe o caminho quando um
+    /// abre ou cai, então trocar a lista não mexe nelas. O próximo envio abre outra pelo caminho certo.
+    fn drop_off_net(&self, only: Option<&EndpointId>) {
+        let live: Vec<_> = self.inner.live.lock().unwrap().iter().map(|(p, c)| (*p, c.clone())).collect();
+        for (peer, conn) in live.into_iter().filter(|(p, _)| only.is_none_or(|o| o == p)) {
+            if route::off_net(&conn, &self.inner.picker.deny_for(Some(&peer))) {
+                conn.close(route::CLOSE_NET.into(), b"rede fora");
+            }
+        }
+    }
+
+    /// As redes que valem com o amigo: as minhas e as dele (para os testes).
+    #[cfg(test)]
+    pub(crate) fn deny_with(&self, peer: &EndpointId) -> Vec<String> {
+        self.inner.picker.deny_for(Some(peer))
     }
 
     /// Quantas entradas os mapas por par têm (para os testes).
@@ -264,13 +310,16 @@ impl Inner {
         self.conns.lock().unwrap().entry(peer).or_default().clone()
     }
 
-    /// Guarda a conexão nova como a viva. A velha do mesmo lado (o par religou, ou a gente) fecha; a do outro
+    /// Guarda a conexão nova como a viva e liga a voz e a vigia das redes nela. A velha do mesmo lado (o par religou, ou a gente) fecha; a do outro
     /// lado fica, porque na ligação simultânea os dois lados fechariam uma conexão diferente cada.
-    fn adopt(&self, peer: EndpointId, conn: &Connection) {
+    fn adopt(self: &Arc<Self>, peer: EndpointId, conn: &Connection) {
         let old = self.live.lock().unwrap().insert(peer, conn.clone());
         if let Some(old) = old.filter(|o| o.stable_id() != conn.stable_id() && o.side() == conn.side()) {
             old.close(0u32.into(), b"trocada");
         }
+        self.clone().spawn_datagrams(peer, conn.clone());
+        let picker = self.picker.clone();
+        tokio::spawn(route::guard(conn.clone(), move || picker.deny_for(Some(&peer))));
     }
 
     /// A conexão acabou: tira dos mapas o que ainda aponta para ela (desconhecidos não acumulam).
@@ -338,6 +387,12 @@ impl Inner {
                     return;
                 }
                 continue;
+            }
+            // Quadro que chegou por uma rede que eu bloqueei (amigo de versão antiga, ou que ainda
+            // não sabe das minhas): só entra se o caminho sair dela.
+            if !route::gate(conn, &self.picker.mine(), GATE_WAIT).await {
+                conn.close(route::CLOSE_NET.into(), b"rede fora");
+                return;
             }
             first = false;
             if self.inbox.send((peer, frame)).await.is_err() {
