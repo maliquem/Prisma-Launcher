@@ -36,6 +36,7 @@ function data(p: Partial<PcgwData> = {}): PcgwData {
     },
     config: [],
     saves: [],
+    links: [],
     ...p,
   };
 }

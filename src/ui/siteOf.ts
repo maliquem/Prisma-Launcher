@@ -65,8 +65,17 @@ export function linkName(l: Link) {
   return name && name.toLowerCase() !== site.host ? name : site.name;
 }
 
-/** Os links de Dados: os do jogo mais a busca no GameFAQs, calculada na hora (não é gravada). Jogo sem nome ou que já tem link do GameFAQs fica como está. */
-export function gameLinks(game: string, links: Link[]): Link[] {
+/** Mesmo site: o mesmo ícone conhecido ou, sem ícone, o mesmo domínio. */
+const siteKey = (url: string) => {
+  const s = siteOf(url);
+  return s.id === "initial" ? s.host || url.trim() : s.id;
+};
+
+/** Os links de Dados: os do jogo, os do PCGamingWiki de sites que ainda não estão lá e a busca no GameFAQs,
+ *  calculada na hora (não é gravada). Jogo sem nome ou que já tem link do GameFAQs fica sem a busca. */
+export function gameLinks(game: string, own: Link[], wiki: Link[] = []): Link[] {
+  const seen = new Set(own.map((l) => siteKey(l.url)));
+  const links = [...own, ...wiki.filter((l) => !seen.has(siteKey(l.url)) && seen.add(siteKey(l.url)))];
   // ™ ® © vêm no nome de algumas lojas e a busca do site não os conhece.
   const q = game.replace(/[™®©]/g, "").trim();
   if (!q || links.some((l) => siteOf(l.url).id === "gamefaqs")) return links;

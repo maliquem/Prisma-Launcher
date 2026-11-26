@@ -33,6 +33,7 @@ const pcgwData = (p: Partial<NonNullable<PcgwView["data"]>>): NonNullable<PcgwVi
   groups: { improvements: [], fixed: [], issues: [], tweaks: [] },
   config: [],
   saves: [],
+  links: [],
   ...p,
 });
 let launchImpl: () => Promise<void>;

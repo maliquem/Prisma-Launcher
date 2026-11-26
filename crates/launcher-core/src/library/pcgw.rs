@@ -62,6 +62,9 @@ pub struct PcgwData {
     /// lê e a próxima abertura busca de novo.
     pub config: Vec<GamePath>,
     pub saves: Vec<GamePath>,
+    /// Os links do quadro do wiki (site oficial, Steam, Wikipedia…). Sem `serde(default)` pelo mesmo motivo: o
+    /// gravado antes deles busca de novo e ganha os links.
+    pub links: Vec<super::Link>,
 }
 
 /// Um caminho do wiki, com as variáveis escritas como no site (`%APPDATA%`, `<path-to-game>`, `<user-id>`).

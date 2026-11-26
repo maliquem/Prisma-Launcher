@@ -65,7 +65,22 @@ describe("gameLinks", () => {
 
   it("não duplica um link do GameFAQs que o jogo já tem", () => {
     const own = [store, { name: "Guia", url: "https://gamefaqs.gamespot.com/ps2/1-x/faqs" }];
-    expect(gameLinks("Deadly Premonition", own)).toBe(own);
+    expect(gameLinks("Deadly Premonition", own)).toEqual(own);
+  });
+
+  it("acrescenta os do PCGamingWiki de sites que o jogo ainda não tem, antes da busca", () => {
+    const wiki = [
+      { name: "", url: "https://store.steampowered.com/app/1/" },
+      { name: "", url: "https://en.wikipedia.org/wiki/X" },
+      { name: "IGDB", url: "https://www.igdb.com/games/x" },
+      { name: "", url: "https://en.wikipedia.org/wiki/Y" },
+    ];
+    expect(gameLinks("X", [store], wiki).map((l) => l.url)).toEqual([
+      store.url,
+      "https://en.wikipedia.org/wiki/X",
+      "https://www.igdb.com/games/x",
+      "https://gamefaqs.gamespot.com/search?game=X",
+    ]);
   });
 
   it("jogo sem nome fica sem a busca", () => {

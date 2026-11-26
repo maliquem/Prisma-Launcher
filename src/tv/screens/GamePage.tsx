@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import * as api from "../../data/api";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
 import { campaignPercent, formatPlaytime } from "../../data/format";
@@ -11,6 +12,7 @@ import {
   useGame,
   useGameEdit,
   useHltbGame,
+  usePcgw,
   useSetFavorite,
 } from "../../data/queries";
 import type { MetadataState } from "../../data/types";
@@ -112,6 +114,12 @@ export function GamePage({
   const ach = useAchievements(id).data;
   const story = useHltbGame(id).data;
   const edit = useGameEdit(id).data;
+  const pcgw = usePcgw(id).data;
+  // Abrir o jogo pede o PCGamingWiki se a última consulta passou do prazo (uma semana), como na janela.
+  const wikiEligible = pcgw?.eligible;
+  useEffect(() => {
+    if (wikiEligible) Promise.resolve(api.refreshGamePcgw(id, false)).catch(() => {});
+  }, [id, wikiEligible]);
   const caps = useCaptures(id).data ?? [];
   const root = useRef<HTMLDivElement>(null);
   const col = useRef<HTMLDivElement>(null);
@@ -156,7 +164,7 @@ export function GamePage({
   if (!g) return <div ref={root} className="tv-screen tv-game" />;
 
   const art = assetUrl(g.art.background?.path ?? g.art.cover?.path);
-  const linkCount = gameLinks(g.name, edit?.links ?? []).length;
+  const linkCount = gameLinks(g.name, edit?.links ?? [], pcgw?.data?.links).length;
   const genre = g.text.genres?.split(",")[0]?.trim();
   const year = g.text.release_date?.slice(0, 4);
   const exe = g.launch.kind === "exe" ? g.launch.path.split(/[\\/]/).pop() : t("tv.game.byStore");

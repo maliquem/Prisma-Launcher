@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use super::{Http, ProviderError, normalize};
-use crate::library::{GamePath, Game, Groups, Item, PcgwData, Tri};
+use crate::library::{GamePath, Game, Groups, Item, Link, PcgwData, Tri};
 use crate::sources::SourceId;
 
 pub const DEFAULT_BASE_URL: &str = "https://www.pcgamingwiki.com";
@@ -206,8 +206,36 @@ fn data_of(wikitext: &str) -> PcgwData {
         },
         config: game_paths(wikitext, "config"),
         saves: game_paths(wikitext, "saves"),
+        links: links_of(&p),
         ..Default::default()
     }
+}
+
+/// Os links do `{{Infobox game}}`, montados como o próprio wiki monta. Nome vazio: a interface usa o do site.
+fn links_of(p: &std::collections::HashMap<String, String>) -> Vec<Link> {
+    let get = |k: &str| p.get(k).map(|v| v.trim()).filter(|v| !v.is_empty());
+    let digits = |k: &str| get(k).filter(|v| v.chars().all(|c| c.is_ascii_digit()));
+    // Título de wiki no caminho: espaço vira `_` e o resto é codificado pelo `Url`.
+    let wiki = |base: &str, k: &str| {
+        let title = get(k)?;
+        let mut url = reqwest::Url::parse(base).ok()?;
+        url.path_segments_mut().ok()?.pop_if_empty().push(&title.replace(' ', "_"));
+        Some(url.to_string())
+    };
+    let link = |name: &str, url: Option<String>| url.map(|url| Link { name: name.into(), url });
+    [
+        link("", get("official site").filter(|u| u.starts_with("http://") || u.starts_with("https://")).map(str::to_string)),
+        link("", digits("steam appid").map(|id| format!("https://store.steampowered.com/app/{id}"))),
+        link("", wiki("https://en.wikipedia.org/wiki/", "wikipedia")),
+        link("StrategyWiki", wiki("https://strategywiki.org/wiki/", "strategywiki")),
+        link("HowLongToBeat", digits("hltb").map(|id| format!("https://howlongtobeat.com/game/{id}"))),
+        link("IGDB", wiki("https://www.igdb.com/games/", "igdb")),
+        link("MobyGames", digits("mobygames").map(|id| format!("https://www.mobygames.com/game/{id}"))),
+        link("WineHQ", digits("winehq").map(|id| format!("https://appdb.winehq.org/objectManager.php?sClass=application&iId={id}"))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Máximo de caminhos por tipo.
@@ -495,6 +523,31 @@ mod tests {
             (d.windowed, d.borderless, d.ultrawide, d.hdr, d.fps, d.controller),
             (Tri::True, Tri::Hackable, Tri::Limited, Tri::False, Tri::Unknown, Tri::Limited)
         );
+    }
+
+    #[test]
+    fn links_from_infobox() {
+        let text = "{{Infobox game\n|steam appid  = 377840\n|steam appid side = \n|gogcom id    = 1207658\n\
+                    |official site= https://www.jp.square-enix.com/ff9/\n|hltb         = 3398\n\
+                    |igdb         = final-fantasy-ix\n|mobygames    = final-fantasy-ix\n\
+                    |strategywiki = Final Fantasy IX\n|wikipedia    = Final Fantasy IX\n|winehq       = \n}}";
+        let urls: Vec<_> = data_of(text).links.into_iter().map(|l| (l.name, l.url)).collect();
+        let l = |n: &str, u: &str| (n.to_string(), u.to_string());
+        assert_eq!(
+            urls,
+            [
+                l("", "https://www.jp.square-enix.com/ff9/"),
+                l("", "https://store.steampowered.com/app/377840"),
+                l("", "https://en.wikipedia.org/wiki/Final_Fantasy_IX"),
+                l("StrategyWiki", "https://strategywiki.org/wiki/Final_Fantasy_IX"),
+                l("HowLongToBeat", "https://howlongtobeat.com/game/3398"),
+                l("IGDB", "https://www.igdb.com/games/final-fantasy-ix"),
+            ],
+            "MobyGames só com número; WineHQ vazio fica de fora"
+        );
+        let odd = data_of("|official site = javascript:alert(1)\n|wikipedia = Tom Clancy's Rainbow Six: Siege?\n");
+        assert_eq!(odd.links.len(), 1, "só http(s) no site oficial");
+        assert_eq!(odd.links[0].url, "https://en.wikipedia.org/wiki/Tom_Clancy's_Rainbow_Six:_Siege%3F");
     }
 
     #[test]

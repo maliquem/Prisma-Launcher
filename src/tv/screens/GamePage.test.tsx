@@ -41,6 +41,8 @@ vi.mock("../../data/api", () => ({
   prismaSet: vi.fn(async () => ({ on: null, level: null })),
   prismaExeCandidates: vi.fn(async () => ["C:/Jogos/X/Jogo.exe", "C:/Jogos/X/Launcher.exe"]),
   prismaSetExe: vi.fn(async () => {}),
+  getGamePcgw: vi.fn(async () => ({ eligible: true, state: null, url: "", fetchedAt: null, data: null })),
+  refreshGamePcgw: vi.fn(async () => false),
 }));
 // Navegador da TV: comandos do launcher falsos; `closed` é o aviso de B apertado na página.
 const browserEvents = vi.hoisted(() => ({ closed: null as null | (() => void) }));
@@ -209,6 +211,11 @@ describe("GamePage", () => {
     expect(within(sec).getByText(String.raw`C:\Jogos\BoF4`)).toBeInTheDocument();
     expect(within(sec).queryByTitle(/C:/)).toBeNull();
     expect(api.openGameFolder).not.toHaveBeenCalled();
+  });
+
+  test("abrir o jogo pede o PCGamingWiki (o núcleo só consulta se passou do prazo)", async () => {
+    mount();
+    await waitFor(() => expect(api.refreshGamePcgw).toHaveBeenCalledWith(7, false));
   });
 
   test("Dados sem links: fica só a placa do GameFAQs, que abre a busca no navegador do Prisma", async () => {

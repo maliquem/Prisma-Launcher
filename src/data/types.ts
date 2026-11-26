@@ -251,6 +251,8 @@ export interface PcgwData {
   /** Arquivos de configuração e saves, como o wiki escreve (`%APPDATA%`, `<path-to-game>`). */
   config: PcgwPath[];
   saves: PcgwPath[];
+  /** Os links do quadro do wiki; nome vazio usa o do site. */
+  links: Link[];
 }
 export interface PcgwPath {
   /** `Windows`, `Steam`, `GOG.com`… */

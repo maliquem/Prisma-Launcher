@@ -187,7 +187,7 @@ function SiteLinks({ links }: { links: Link[] }) {
 export default function DataBlock({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
   const t = useT();
   const rows = useDataRows(game, edit);
-  const links = gameLinks(game.name, edit?.links ?? []);
+  const links = gameLinks(game.name, edit?.links ?? [], usePcgw(game.id).data?.data?.links);
   return (
     <section>
       <SectionTitle n="04">{t("section.data")}</SectionTitle>
