@@ -422,9 +422,9 @@ svg.si {
 .grp-l { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 16px; max-height: 320px; overflow: auto; }
 .grp-l label { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 4px; cursor: pointer; transition: var(--tx-color), background-color var(--duration-fast); }
 .grp-l label:hover { background: var(--surface-2); --under: var(--surface-2); }
-.grp-l input { width: 16px; height: 16px; accent-color: var(--primary); }
-/* Só o nome corta com reticências: a fotinha é um span e perderia a bolinha de presença. */
-.grp-l label > span:not(.av) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grp-l input { flex: none; width: 16px; height: 16px; accent-color: var(--primary); }
+/* Nome comprido quebra (guia: reticências só em nome de jogo ou arquivo). A fotinha também é um span e fica fora. */
+.grp-l label > span:not(.av) { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- entrada da página: tudo sobe em escada ---------- */
 .entering [data-in] { animation: soc-up var(--duration-slow) var(--ease-smooth-out) both; animation-delay: calc(min(var(--i, 0), 10) * var(--duration-stagger)); }
