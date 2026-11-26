@@ -407,23 +407,24 @@ svg.si {
 .dialog.soc-dlg.dialog-wide { width: min(720px, calc(100vw - 32px)); }
 .soc-dlg .dialog-head h2 { font: 600 18px var(--font-sans); }
 .soc-dlg .dialog-body > p { margin: 4px 0 0; color: var(--text-2); max-width: 62ch; }
-/* O corpo do diálogo rola e cortaria o anel de foco encostado na borda: folga de 4px, sem mover o conteúdo. */
-.dialog.soc-dlg .dialog-body { padding: 4px; margin: -4px; }
+/* O corpo do diálogo rola e cortaria o anel de foco encostado na borda (no Button passa 5px): folga de 8px, sem mover o conteúdo. */
+.dialog.soc-dlg .dialog-body { padding: 8px; margin: -8px; }
 /* No diálogo e na TV o anel do campo fica dentro dele, sem passar da largura do conteúdo. */
 .soc-dlg .sfield:focus-within, .tvf-add .sfield:focus-within { outline-offset: -2px; }
 /* O corpo do diálogo rola, então a linha do rodapé fica na largura do conteúdo. */
 .soc-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .req-l { list-style: none; margin: 8px 0 0; padding: 0; }
 .req-l li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.req-l .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.req-l .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; }
 .req-l small { font-size: 12px; color: var(--text-2); }
 .prof-ph { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
 .prof-ph div { display: flex; gap: 8px; flex-wrap: wrap; }
-.grp-l { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; max-height: 320px; overflow: auto; }
+.grp-l { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 16px; max-height: 320px; overflow: auto; }
 .grp-l label { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 4px; cursor: pointer; transition: var(--tx-color), background-color var(--duration-fast); }
 .grp-l label:hover { background: var(--surface-2); --under: var(--surface-2); }
 .grp-l input { width: 16px; height: 16px; accent-color: var(--primary); }
-.grp-l span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Só o nome corta com reticências: a fotinha é um span e perderia a bolinha de presença. */
+.grp-l label > span:not(.av) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- entrada da página: tudo sobe em escada ---------- */
 .entering [data-in] { animation: soc-up var(--duration-slow) var(--ease-smooth-out) both; animation-delay: calc(min(var(--i, 0), 10) * var(--duration-stagger)); }
@@ -545,7 +546,7 @@ html.notice-window, html.notice-window body { background: transparent; }
 .ta .lbl { font-size: 15px; }
 .ta .err-line { padding: 0; font-size: 18px; }
 .tvf-empty { margin: auto; max-width: 560px; text-align: center; font-size: 22px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
-.tvf-add { padding: 40px 4px; margin: 0 -4px; overflow: auto; }
+.tvf-add { padding: 40px 8px; margin: 0 -8px; overflow: auto; }
 /* Na TV, uma coluna: o código em 56px não cabe em meia largura. */
 .tvf-add .add-grid { grid-template-columns: minmax(0, 1fr); }
 .tvf-add .code .big { font-size: 56px; letter-spacing: 0.08em; }
