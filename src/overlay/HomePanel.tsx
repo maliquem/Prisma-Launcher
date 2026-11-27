@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as api from "../data/api";
 import { errorText } from "../data/errors";
-import { useT } from "../data/i18n";
+import { getLang, useT } from "../data/i18n";
 import { keys } from "../data/keys";
-import { useAchievements, usePrisma, usePrismaOptions } from "../data/queries";
+import { useAchievements, useAfkMode, usePrisma, usePrismaOptions, useSessions, useSetting } from "../data/queries";
+import { afkSecs, played, SESSION_KEYS } from "../data/sessions";
 import { useFriends, usePresence, useSocialStatus } from "../data/social/queries";
 import { Avatar } from "../social/Avatar";
 import { GameArt, useGameArt } from "../social/GameArt";
@@ -251,6 +252,43 @@ export function HomePanel({
   );
 }
 
+/** Sessão aberta: contador pelo modo AFK, quando começou e se está ausente agora. */
+export function SessionCard({ gameId, sessionStart, now }: { gameId: number; sessionStart: number | null; now: number }) {
+  const t = useT();
+  const row = useSessions(gameId).data?.find((s) => s.endedAt === null);
+  const afkOn = useSetting(SESSION_KEYS.afk, "on").value !== "off";
+  const mode = useAfkMode();
+  const secs = now / 1000;
+  const start = row?.startedAt ?? sessionStart;
+  const since = afkOn ? (row?.afk.find(([, end]) => end === null)?.[0] ?? null) : null;
+  const away = afkOn && row ? Math.floor(afkSecs(row, secs) / 60) : 0;
+  const at = start === null ? null : new Date(start * 1000);
+  const lang = getLang();
+  return (
+    <section className="ov-card ov-sess" data-st={since === null ? "play" : "afk"} data-mode={mode}>
+      <h3 className="ov-lbl">
+        {t("overlay.session")}
+        {at && afkOn && (
+          <span className="ov-sst" role="status">
+            <i aria-hidden />
+            {since === null ? t("overlay.sessionPlaying") : t("overlay.sessionAfk", { n: Math.floor((secs - since) / 60) })}
+          </span>
+        )}
+      </h3>
+      <div className="ov-big">{row ? clock(played(row, mode, secs)) : start !== null ? clock(secs - start) : "—"}</div>
+      {at && (
+        <p className="ov-since">
+          {t("overlay.sessionSince", {
+            day: at.toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" }),
+            time: at.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }),
+          })}
+        </p>
+      )}
+      {away > 0 && <p className="ov-afkt">{t(mode === "discount" ? "overlay.sessionAfkOut" : "overlay.sessionAfkIn", { n: away })}</p>}
+    </section>
+  );
+}
+
 function Side({ gameId, sessionStart, now }: { gameId: number; sessionStart: number | null; now: number }) {
   const t = useT();
   const ach = useAchievements(gameId).data;
@@ -263,10 +301,7 @@ function Side({ gameId, sessionStart, now }: { gameId: number; sessionStart: num
   const pct = ach && ach.total ? Math.round((ach.unlocked / ach.total) * 100) : 0;
   return (
     <div className="ov-side">
-      <section className="ov-card">
-        <h3 className="ov-lbl">{t("overlay.session")}</h3>
-        <div className="ov-big">{sessionStart ? clock(now / 1000 - sessionStart) : "—"}</div>
-      </section>
+      <SessionCard gameId={gameId} sessionStart={sessionStart} now={now} />
       {ach && ach.total > 0 && (
         <section className="ov-card">
           <h3 className="ov-lbl">{t("overlay.tab.achievements")}</h3>

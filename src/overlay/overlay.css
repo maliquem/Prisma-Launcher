@@ -641,6 +641,72 @@
 .ov-big {
   font: 300 56px/1 var(--font-display, var(--font-sans));
 }
+/* Cartão Sessão: selo Jogando/AFK, contador e início (mock 2026-11-27). */
+.ov-sess .ov-lbl {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.ov-sst {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font: 500 15px/1 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  transition: var(--tx-color);
+}
+.ov-sst i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--secondary);
+  flex: none;
+}
+.ov-sess[data-st="play"] .ov-sst i {
+  animation: ov-breath var(--ov-1200) var(--ease-in-out) infinite alternate;
+}
+@keyframes ov-breath {
+  to {
+    opacity: 0.35;
+  }
+}
+/* Mesma hachura do ausente na linha do tempo das sessões. */
+.ov-sess[data-st="afk"] .ov-sst {
+  color: var(--on-tertiary);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--tertiary) 0 8px,
+    color-mix(in oklab, var(--tertiary) 82%, #000) 8px 16px
+  );
+}
+.ov-sess[data-st="afk"] .ov-sst i {
+  background: var(--on-tertiary);
+}
+.ov-sess .ov-big {
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--ov-300) var(--eso), var(--tx-color);
+}
+/* Descontar: o contador para enquanto está ausente. */
+.ov-sess[data-st="afk"][data-mode="discount"] .ov-big {
+  opacity: 0.45;
+}
+.ov-since {
+  margin: 14px 0 0;
+  font-size: 18px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.ov-afkt {
+  margin: 6px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
 .ov-ach {
   display: flex;
   align-items: center;
@@ -1083,6 +1149,7 @@
   }
   .ov-recp,
   .ov-recp i,
+  .ov-sess[data-st] .ov-sst i,
   .ov-tile .tm,
   .ovp-val.pop,
   .ovp-menu,

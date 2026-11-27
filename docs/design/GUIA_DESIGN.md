@@ -568,6 +568,12 @@ mock aprovado, vale o mock (divergências na seção 4).
   - Itens da coluna de jogos sobem 6 px em `--duration-medium` (escalonados, máx. 10).
   - Retrospectiva entra com opacidade, 3 px de desfoque e 8 px em `--duration-slow` (escalonados, máx. 10).
   - Linhas da tabela só trocam a cor, em `--tx-color`.
+- Overlay, aba Principal: o cartão **Sessão** (`SessionCard`, `.ov-sess` em `src/overlay/overlay.css`) tem o rótulo
+  com um selo à direita (`.ov-sst`, pílula de 32 px, Geist 500 15 px): **Jogando** com ponto `--secondary` que respira
+  (opacidade até 0,35 em `--ov-1200`, em loop) ou **AFK há N min** na mesma faixa listrada terciária da linha do tempo,
+  com texto `--on-tertiary`. Contador em `.ov-big` com números tabulares; no modo Descontar ele para e cai para opacidade
+  0,45 enquanto está ausente (`--ov-300`). Embaixo, **Começou** com dia e hora (18 px, `--text-2`) e, se houve AFK, os
+  minutos ausentes (16 px, `--text-dim`). Sem detecção de AFK, selo e linha somem. Reduced motion para o ponto.
   - Reduzir movimento: as durações dos tokens viram 0; o pulso da sessão aberta tem regra própria
     (`prefers-reduced-motion: reduce`, `animation: none`).
 - Textos: todo texto vem de `pt-BR.json`/`en.json` (chaves `sessions.*`, `nav.sessions`, `section.sessions`,

@@ -583,7 +583,7 @@ Tabs wrap around: after the last comes the first. Only LB and RB switch tabs; th
 
 ### Tabs
 
-- **Home**: start a recording, save a replay, create a screen-share invite, turn the meter on or off, the FPS limit, game volume and output device. On the side: session time, achievements and friends online. Recording, replay, invite, meter, FPS and sound need Prisma.
+- **Home**: start a recording, save a replay, create a screen-share invite, turn the meter on or off, the FPS limit, game volume and output device. On the side: the session, achievements and friends online. The **Session** card shows the time played, the day and time the session started, and a badge: **Playing** or **AFK for N min**. In **Deduct** mode the counter stops while you are away, and a line says how many minutes were left out; in **Show separately** mode it keeps running, and the line says how much of it was away time. With AFK detection off, the badge and the line go away. Recording, replay, invite, meter, FPS and sound need Prisma.
 - **Social**: friends and chats.
 - **Prisma**: Prisma's options for the game in five cards: **Performance** (meter, FPS limit, max FPS and power), **Sound**, **HDR & shaders** (HDR when the game opens, Auto HDR, Mode, Game's own HDR, shaders and **Adjust in Prisma**, which opens the game's profile in Prisma without closing the game), **Display and controller** (Fullscreenizer, Optimize and controller profile) and **Replay**. The **NOW** tag marks what applies while the game is running; **ON LAUNCH**, what applies the next time the game starts. Max FPS changes with D-pad left and right and is only on when the limit is **Manual**. Hidden when Prisma is closed.
 - **Achievements** and **Captures**: the game's.

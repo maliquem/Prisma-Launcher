@@ -29,6 +29,12 @@ export function handleSessionChanged(qc: QueryClient): void {
   for (const queryKey of [keys.sessionsAll, keys.games, keys.gameAll]) void qc.invalidateQueries({ queryKey });
 }
 
+/** O overlay não roda `startCoreEvents`: só escuta as sessões, para o cartão Sessão reler o AFK. */
+export function listenSessionChanged(qc: QueryClient): () => void {
+  const off = listen("session-changed", () => handleSessionChanged(qc));
+  return () => void off.then((f) => f());
+}
+
 /** Aplica um evento do núcleo: invalida as consultas afetadas e atualiza a atividade. */
 export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
   const inv = (queryKey: readonly unknown[]) => {
