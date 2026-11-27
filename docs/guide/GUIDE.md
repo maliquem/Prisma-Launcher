@@ -435,7 +435,7 @@ The CSV uses semicolons (;) and has the columns game, platform, date, start, end
 
 **Sessions** is a section at the top, between **Achievements** and **Captures**.
 
-- **Games** (left column): **All games** and the games with a session in the period, each with its time. **A** picks one. At the bottom is the year in review (**{year} in review**).
+- **Games** (left column): **All games** and the games with a session in the period, each with its time. **A** picks one. At the bottom is the **<year> in review** row.
 - **Period**: **Y** goes through **Week**, **Month**, **3 months**, **6 months**, **1 year**, and **All**; the pills can also be picked with **A**. **Custom** opens a drawer with **From** and **To**: left and right move the date one day at a time, and **B** closes it.
 - **Numbers and chart**: **Played**, **Sessions**, **Average session**, and the away time, with the chart for the period.
 - **Sessions**: each row has the date, start and end, a small timeline (away stretches are striped), and the time played. **A** opens the session with the large timeline; **B** goes back. **Show more** loads the rest.
