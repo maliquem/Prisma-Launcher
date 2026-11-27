@@ -47,7 +47,7 @@ use events::{CoreEvent, EventSink};
 use game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
 use launch::Tracker;
 use library::{
-    Collection, Db, DbError, Entries, Flag, Game, Games, MetadataState, Organize, SessionInfo, Sessions, Settings, Stage,
+    Collection, Db, DbError, Entries, Flag, Game, Games, Organize, SessionInfo, Sessions, Settings, Stage,
     SmartList, SmartLists,
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
@@ -422,16 +422,16 @@ const IGDB_PROXY_URL: &str = "";
 /// Configuração com o endereço do proxy do IGDB (vazia = `IGDB_PROXY_URL`).
 const IGDB_PROXY_SETTING: &str = "igdb.proxy_url";
 
-/// Provedores na ordem de consulta. O IGDB tem o seu próprio `Http` (4 requisições/s);
-/// os demais dividem um sem intervalo mínimo.
+/// Provedores na ordem de consulta, cada um com o seu `Http`: IGDB e SteamGridDB a 4 requisições/s,
+/// as lojas da Steam e da GOG a uma a cada 1,5 s (a da Steam corta perto de 200 em 5 min).
 fn build_providers(
     db: &Arc<Db>,
     steam_root: Option<PathBuf>,
     registry: &Arc<dyn RegistryReader>,
     credentials: &Arc<dyn Credentials>,
     clock: &Arc<dyn Clock>,
-    http: &Arc<Http>,
 ) -> Vec<Arc<dyn MetadataProvider>> {
+    let store_http = || Arc::new(Http::new(Duration::from_millis(1_500)));
     let igdb_http = Arc::new(Http::new(Duration::from_millis(250)));
     vec![
         Arc::new(SteamLocalArt::new(steam_root)),
@@ -455,8 +455,8 @@ fn build_providers(
                 own.or_else(|| Some(IGDB_PROXY_URL.to_string()))
             })
         })),
-        Arc::new(SteamStore::new(http.clone(), STEAM_STORE_BASE_URL)),
-        Arc::new(GogStore::new(http.clone(), GOG_BASE_URL)),
+        Arc::new(SteamStore::new(store_http(), STEAM_STORE_BASE_URL)),
+        Arc::new(GogStore::new(store_http(), GOG_BASE_URL)),
     ]
 }
 
@@ -754,7 +754,7 @@ impl Core {
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
-        let providers = build_providers(&db, steam_dir.clone(), &registry, &credentials, &clock, &http);
+        let providers = build_providers(&db, steam_dir.clone(), &registry, &credentials, &clock);
         let paced = || Arc::new(Http::new(Duration::from_millis(250)));
         let epic_store = Arc::new(stores::epic::EpicLibrary::new(
             paced(),
@@ -787,7 +787,10 @@ impl Core {
             Some(paths.data.join("ra_cache")),
         ));
         let achievement_sources: Vec<Arc<dyn AchievementSource>> = vec![
-            Arc::new(SteamAchievements::new(steam_dir, paced(), credentials.clone(), STEAM_API_BASE_URL)),
+            Arc::new(
+                SteamAchievements::new(steam_dir, paced(), credentials.clone(), STEAM_API_BASE_URL)
+                    .with_rarity_cache(db.clone(), clock.clone()),
+            ),
             ra.clone(),
             Arc::new(stores::epic::EpicAchievements::new(epic_store, db.clone())),
             Arc::new(stores::gog::GogAchievements::new(gog_store)),
@@ -1292,25 +1295,28 @@ impl Core {
         moved
     }
 
-    /// Arquivos do jogador ligados ao jogo: a pasta da Steam do jogo inteira (só jogos da Steam)
-    /// e, filtrados pelas sessões, os do Game Bar, do Prisma (soltos ou nas pastas por jogo) e da
-    /// pasta extra. Pasta ou arquivo repetido entra uma vez só.
+    /// Arquivos do jogador ligados à entrada do jogo (todas as lojas do grupo): a pasta da Steam
+    /// do jogo inteira (só lojas Steam) e, filtrados pelas sessões de qualquer loja, os do Game
+    /// Bar, do Prisma (soltos ou nas pastas por jogo) e da pasta extra. Pasta ou arquivo repetido
+    /// entra uma vez só.
     fn player_captures(&self, game: &Game) -> Result<Vec<(CaptureOrigin, FileEntry)>, CoreError> {
+        let rows = self.entry_rows(game.id)?;
         let mut out = Vec::new();
         let mut seen = HashSet::new();
-        if game.source == SourceId::Steam
-            && let Some(root) = steam_root(self.registry.as_ref())
+        if let Some(root) = steam_root(self.registry.as_ref())
             && let Some(account) = active_account(&root)
         {
-            let dir = scan::steam_dir(&root, account, &game.source_id);
-            seen.insert(path_key(&dir));
-            out.extend(
-                scan::list_dir(&dir)
-                    .into_iter()
-                    .map(|f| (CaptureOrigin::Steam, f)),
-            );
+            for g in rows.iter().filter(|g| g.source == SourceId::Steam) {
+                let dir = scan::steam_dir(&root, account, &g.source_id);
+                if seen.insert(path_key(&dir)) {
+                    out.extend(scan::list_dir(&dir).into_iter().map(|f| (CaptureOrigin::Steam, f)));
+                }
+            }
         }
-        let windows = Sessions::windows(&self.db, game.id, self.clock.now())?;
+        let mut windows = Vec::new();
+        for g in &rows {
+            windows.extend(Sessions::windows(&self.db, g.id, self.clock.now())?);
+        }
         if windows.is_empty() {
             return Ok(out);
         }
@@ -1336,7 +1342,7 @@ impl Core {
             let files = scan::within_sessions(files, &windows);
             // Uma pasta pode estar dentro da outra (a extra apontando para a de um jogo).
             let new = files.into_iter().filter(|f| {
-                !self.filed_under_another(game, &dir, f) && seen.insert(path_key(&f.path))
+                !self.filed_under_another(&rows[0], &dir, f) && seen.insert(path_key(&f.path))
             });
             out.extend(new.map(|f| (origin, f)));
         }
@@ -2133,13 +2139,7 @@ impl Core {
 
     /// Volta os jogos `ids` para a fila de metadados (menu de vários jogos); id que não existe é pulado.
     pub fn requeue_games_metadata(&self, ids: &[i64]) -> Result<usize, CoreError> {
-        let mut n = 0;
-        for &id in ids {
-            if Games::get_base(&self.db, id)?.is_some() {
-                Games::set_metadata_state(&self.db, id, MetadataState::Pending)?;
-                n += 1;
-            }
-        }
+        let n = Games::requeue_metadata(&self.db, ids)?;
         if n > 0 {
             (self.sink)(CoreEvent::LibraryChanged);
         }
@@ -2184,19 +2184,18 @@ impl Core {
         match kind {
             GameFolder::Install => install,
             GameFolder::Saves => install.map(|d| d.join("saves")).filter(|d| d.is_dir()),
-            GameFolder::Captures => rows.iter().find_map(|g| {
-                let mut files = self.player_captures(g).ok()?;
+            GameFolder::Captures => {
+                let mut files = self.player_captures(rows.first()?).ok()?;
                 files.sort_by_key(|(_, f)| std::cmp::Reverse(f.modified));
                 match files.first() {
                     Some((_, f)) => f.path.parent().map(Path::to_path_buf),
-                    None if g.source == SourceId::Steam => {
+                    None => rows.iter().filter(|g| g.source == SourceId::Steam).find_map(|g| {
                         let root = steam_root(self.registry.as_ref())?;
                         let dir = scan::steam_dir(&root, active_account(&root)?, &g.source_id);
                         dir.is_dir().then_some(dir)
-                    }
-                    None => None,
+                    }),
                 }
-            }),
+            }
         }
     }
 
@@ -3320,15 +3319,13 @@ impl Core {
     }
 
     pub fn list_collections(&self) -> Result<Vec<Collection>, CoreError> {
-        let mut all = Organize::collections(&self.db)?;
         // Com alguma loja em "só instalados" a contagem é a do que a biblioteca mostra.
-        if stores::SCOPED.into_iter().any(|s| stores::installed_only(&self.db, s)) {
-            let shown = self.list_games()?;
-            for c in &mut all {
-                c.game_count = shown.iter().filter(|s| s.game.collections.contains(&c.id)).count() as i64;
-            }
-        }
-        Ok(all)
+        let only: Vec<&str> = stores::SCOPED
+            .into_iter()
+            .filter(|s| stores::installed_only(&self.db, *s))
+            .map(SourceId::as_str)
+            .collect();
+        Ok(Organize::collections_shown(&self.db, &only)?)
     }
 
     /// Todas as coleções, se `id` existir entre elas.

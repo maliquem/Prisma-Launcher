@@ -27,17 +27,20 @@ impl SteamStore {
         }
     }
 
-    /// Nota da comunidade pelo `appreviews`. Falha aqui não derruba o resto do texto.
-    async fn community(&self, appid: &str) -> Option<i64> {
+    /// Nota da comunidade pelo `appreviews`. Falha que passa (limite, rede, 5xx) volta como erro, para
+    /// a fila tentar de novo em vez de gravar o jogo sem nota para sempre; as outras só deixam a nota vazia.
+    async fn community(&self, appid: &str) -> Result<Option<i64>, ProviderError> {
         let url = format!(
             "{}/appreviews/{appid}?json=1&language=all&purchase_type=all&num_per_page=0",
             self.base_url
         );
         match self.http.get_json::<Reviews>(&url, &[]).await {
-            Ok(r) => r.query_summary.and_then(|s| community_score(s.total_positive, s.total_reviews)),
+            Ok(r) => Ok(r.query_summary.and_then(|s| community_score(s.total_positive, s.total_reviews))),
+            Err(e @ (ProviderError::RateLimited { .. } | ProviderError::Network(_))) => Err(e),
+            Err(ProviderError::Http(s)) if s >= 500 => Err(ProviderError::Http(s)),
             Err(e) => {
                 tracing::debug!(appid, error = %e, "sem avaliações da Steam");
-                None
+                Ok(None)
             }
         }
     }
@@ -210,7 +213,7 @@ impl MetadataProvider for SteamStore {
         if let Some(age) = age_of(&d.required_age) {
             text.push((Field::AgeRating, format!("{age}+")));
         }
-        if let Some(s) = self.community(&c.provider_id).await {
+        if let Some(s) = self.community(&c.provider_id).await? {
             text.push((Field::CommunityScore, s.to_string()));
         }
         let screenshots = d

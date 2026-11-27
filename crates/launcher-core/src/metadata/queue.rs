@@ -21,6 +21,8 @@ use crate::media::{ArtAttempts, MediaCache, MediaStore, ScreenshotStore};
 use crate::sources::SourceId;
 
 const MAX_ATTEMPTS: u32 = 3;
+/// Falhas passageiras seguidas (rede, 5xx, limite) que tiram um provedor do resto da rodada.
+const MAX_STRIKES: u32 = 3;
 /// `Retry-After` maior que isto não é esperado: o erro volta e o jogo fica para depois.
 const MAX_RETRY_AFTER_SECS: u64 = 30;
 const DEFAULT_EXT: &str = "jpg";
@@ -209,6 +211,8 @@ pub struct MetadataQueue {
     epoch: AtomicU64,
     /// Jogos buscados agora por pedido (página aberta), para não buscar o mesmo duas vezes juntos.
     on_demand: Mutex<std::collections::HashSet<i64>>,
+    /// Falhas passageiras seguidas por provedor nesta rodada: sem rede, não insiste jogo por jogo.
+    strikes: Mutex<std::collections::HashMap<&'static str, u32>>,
 }
 
 /// Executa uma chamada de provedor com até 3 tentativas. Espera `retry_after` em
@@ -289,6 +293,7 @@ impl MetadataQueue {
             art_run: SingleFlight::default(),
             epoch: AtomicU64::new(0),
             on_demand: Mutex::default(),
+            strikes: Mutex::default(),
         }
     }
 
@@ -413,6 +418,7 @@ impl MetadataQueue {
             }
         };
         self.progress.lock().unwrap_or_else(|e| e.into_inner()).todo = todo;
+        self.strikes.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let mut updated = 0;
         loop {
             let Some(game) = self.next() else { break };
@@ -435,6 +441,7 @@ impl MetadataQueue {
                 Err(e) => tracing::warn!("metadata queue: game {} failed: {e}", game.id),
             }
         }
+        self.strikes.lock().unwrap_or_else(|e| e.into_inner()).clear();
         updated
     }
 
@@ -480,6 +487,12 @@ impl MetadataQueue {
             if orders.skips(provider.name()) {
                 continue;
             }
+            // Já falhou de novo e de novo nesta rodada: o jogo fica para a próxima sem gastar a espera.
+            if self.strikes_of(provider.name()) >= MAX_STRIKES {
+                retry_later = true;
+                offline = true;
+                continue;
+            }
             let picked = pick.as_ref().is_some_and(|p| p.0 == provider.name());
             let crossing = cross && !picked && provider.name() == STEAMGRIDDB;
             // IGDB em dúvida: a arte espera a resposta da pessoa, não busca pelo nome do arquivo.
@@ -493,7 +506,7 @@ impl MetadataQueue {
                 Ok(d) => d,
                 Err(e) => {
                     retry_later |= is_transient(&e);
-                    offline |= is_transient(&e) && !matches!(e, ProviderError::NoCredentials);
+                    offline |= self.strike(provider.name(), &e);
                     if !matches!(e, ProviderError::NoCredentials) {
                         tracing::warn!(
                             "metadata: {} find failed for game {}: {e}",
@@ -520,10 +533,11 @@ impl MetadataQueue {
                     Ok((saved, text)) => {
                         applied |= saved;
                         text_saved |= text;
+                        self.clear_strikes(provider.name());
                     }
                     Err(QueueError::Provider(e)) => {
                         retry_later |= is_transient(&e);
-                        offline |= is_transient(&e) && !matches!(e, ProviderError::NoCredentials);
+                        offline |= self.strike(provider.name(), &e);
                         tracing::warn!(
                             "metadata: {} apply failed for game {}: {e}",
                             provider.name(),
@@ -538,7 +552,10 @@ impl MetadataQueue {
                         )
                     }
                 },
-                Decision::Confirm(_) => needs_confirm = true,
+                Decision::Confirm(_) => {
+                    needs_confirm = true;
+                    self.clear_strikes(provider.name());
+                }
                 Decision::Nothing => {}
             }
         }
@@ -574,6 +591,24 @@ impl MetadataQueue {
             _ => {}
         }
         Ok(applied)
+    }
+
+    fn strikes_of(&self, provider: &str) -> u32 {
+        self.strikes.lock().unwrap_or_else(|e| e.into_inner()).get(provider).copied().unwrap_or(0)
+    }
+
+    /// Conta a falha passageira que não é chave ausente e diz se foi uma (o jogo fica `Pending`).
+    /// `Ok` vazio não zera: as lojas respondem vazio sem rede para jogo de outra fonte.
+    fn strike(&self, provider: &'static str, e: &ProviderError) -> bool {
+        let offline = is_transient(e) && !matches!(e, ProviderError::NoCredentials);
+        if offline {
+            *self.strikes.lock().unwrap_or_else(|e| e.into_inner()).entry(provider).or_default() += 1;
+        }
+        offline
+    }
+
+    fn clear_strikes(&self, provider: &str) {
+        self.strikes.lock().unwrap_or_else(|e| e.into_inner()).remove(provider);
     }
 
     /// O que fazer com `provider` neste jogo: a escolha à mão (`pick`) é aplicada sem buscar; com
@@ -1793,6 +1828,29 @@ mod tests {
         assert_eq!(e.queue.process_pending().await, 0);
         assert_eq!(*p.find_calls.lock().unwrap(), 3);
         assert_eq!(state(&e), MetadataState::Pending);
+    }
+
+    /// Sem rede, o provedor sai da rodada depois de 3 jogos seguidos falhando, e todos ficam `Pending`.
+    #[tokio::test(start_paused = true)]
+    async fn a_provider_that_keeps_failing_is_skipped_for_the_rest_of_the_round() {
+        let net = || Err(ProviderError::Network("sem rede".into()));
+        let p = Fake::new("fake", (0..15).map(|_| net()).collect(), vec![]);
+        let e = env(vec![p.clone()]);
+        let games: Vec<ImportedGame> = (1..=5)
+            .map(|i| ImportedGame {
+                source: SourceId::Steam,
+                source_id: i.to_string(),
+                name: format!("Jogo {i}"),
+                install_dir: "C:/J".into(),
+                launch: LaunchSpec::Uri { uri: format!("steam://run/{i}") },
+            })
+            .collect();
+        Games::reconcile(&e.db, &FakeClock::new(1), SourceId::Steam, &games).unwrap();
+        assert_eq!(e.queue.process_pending().await, 0);
+        assert_eq!(*p.find_calls.lock().unwrap(), 9, "3 jogos x 3 tentativas, depois pula");
+        let all = Games::list(&e.db).unwrap();
+        assert_eq!(all.len(), 5);
+        assert!(all.iter().all(|g| g.metadata_state == MetadataState::Pending));
     }
 
     #[tokio::test(start_paused = true)]

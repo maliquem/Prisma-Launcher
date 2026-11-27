@@ -29,11 +29,15 @@ impl Db {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
+        // Medido antes de qualquer consulta: `-wal` com conteúdo é fechamento sujo (ao sair, o
+        // `checkpoint` o zera).
+        let dirty = wal_path(path).metadata().is_ok_and(|m| m.len() > 0);
         let mut conn = Connection::open(path)?;
         // Espera a trava de outro programa antes de julgar o arquivo: travado não é corrompido.
         conn.busy_timeout(BUSY_TIMEOUT)?;
         let mut kept = None;
-        if !quick_check_ok(&conn)? {
+        let check = dirty || check_due(&conn);
+        if check && !quick_check_ok(&conn)? {
             drop(conn);
             let to = set_aside(path)?;
             tracing::error!(
@@ -64,6 +68,12 @@ impl Db {
             conn.execute(
                 "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
                 [RECOVERED_KEY, &kept.display().to_string()],
+            )?;
+        }
+        if check {
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                [CHECKED_KEY, &unix_now().to_string()],
             )?;
         }
         Ok(Db {
@@ -100,6 +110,33 @@ impl Db {
 /// Configuração com o caminho do banco corrompido guardado de lado na última abertura.
 pub const RECOVERED_KEY: &str = "library.recovered_from";
 
+/// Hora (unix) do último `quick_check`: ele cresce com a biblioteca, então roda depois de fechamento
+/// sujo ou uma vez por semana, não a cada abertura.
+const CHECKED_KEY: &str = "library.checked_at";
+const CHECK_EVERY_SECS: u64 = 7 * 24 * 3600;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn wal_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push("-wal");
+    PathBuf::from(name)
+}
+
+/// Falta checar? Sem a data (banco novo), data ilegível ou erro ao ler (talvez corrupção): sim.
+fn check_due(conn: &Connection) -> bool {
+    let at = conn
+        .query_row("SELECT value FROM settings WHERE key = ?1", [CHECKED_KEY], |r| r.get::<_, String>(0))
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok());
+    at.is_none_or(|at| unix_now().saturating_sub(at) >= CHECK_EVERY_SECS)
+}
+
 /// Quanto uma escrita espera se outra conexão (outra instância) estiver com o banco travado.
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -131,11 +168,7 @@ fn is_corruption(e: &rusqlite::Error) -> bool {
 /// o `-wal` e o `-shm`: deixá-los para trás faz o SQLite aplicar páginas velhas no banco
 /// novo, que foi justamente o que corrompeu o anterior.
 fn set_aside(path: &Path) -> Result<PathBuf, DbError> {
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let suffix = format!(".corrompido-{stamp}");
+    let suffix = format!(".corrompido-{}", unix_now());
     let with = |p: &Path, extra: &str| -> PathBuf {
         let mut name = p.as_os_str().to_owned();
         name.push(extra);
@@ -217,6 +250,17 @@ mod set_aside_tests {
             .unwrap();
         assert!(noted.contains(".corrompido-"), "{noted}");
         assert!(std::path::Path::new(&noted).is_file());
+    }
+
+    #[test]
+    fn quick_check_is_due_weekly() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        drop(Db::open(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        assert!(!check_due(&conn), "acabou de checar");
+        conn.execute("UPDATE settings SET value = '0' WHERE key = ?1", [CHECKED_KEY]).unwrap();
+        assert!(check_due(&conn), "passou de 7 dias");
     }
 
     #[test]

@@ -446,6 +446,33 @@ async fn igdb_manual_game_skips_store_lookup_and_escapes_quotes() {
     assert!(body.contains(r#"search "Say \"Hi\"""#), "{body}");
 }
 
+/// Par recusado pelo Twitch (secret errado): vira `NoCredentials` e não pede token de novo até mudar.
+#[tokio::test]
+async fn igdb_rejected_secret_is_no_credentials_until_it_changes() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(query_param("client_secret", "errado"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    mount_token(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/external_games"))
+        .respond_with(json(fixture("igdb_external_620.json")))
+        .mount(&server)
+        .await;
+    let c = creds(&[("igdb.client_id", "cid"), ("igdb.client_secret", "errado")]);
+    let p = igdb(&server, c.clone(), Arc::new(FakeClock::new(1000)));
+    let g = game(SourceId::Steam, "620", "Portal 2");
+    for _ in 0..2 {
+        assert!(matches!(p.find(&g).await.unwrap_err(), ProviderError::NoCredentials));
+    }
+    assert_eq!(token_calls(&server).await, 1, "o par recusado não sai mais pela rede");
+    c.set("igdb.client_secret", "sec").unwrap();
+    assert_eq!(p.find(&g).await.unwrap()[0].provider_id, "72");
+}
+
 #[tokio::test]
 async fn igdb_401_clears_token_and_retries_once() {
     let server = MockServer::start().await;

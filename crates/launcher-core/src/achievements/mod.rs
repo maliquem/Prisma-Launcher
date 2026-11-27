@@ -275,6 +275,17 @@ impl AchievementStore {
             .collect())
     }
 
+    /// Raridade gravada de cada conquista do jogo naquela fonte (`api_name -> rarity`).
+    pub fn rarities(db: &Db, game_id: i64, source: &str) -> Result<HashMap<String, Option<f32>>, DbError> {
+        db.with(|c| {
+            c.prepare("SELECT api_name, rarity FROM achievements WHERE game_id = ?1 AND source = ?2")?
+                .query_map(params![game_id, source], |r| {
+                    Ok((r.get(0)?, r.get::<_, Option<f64>>(1)?.map(|v| v as f32)))
+                })?
+                .collect()
+        })
+    }
+
     /// Desbloqueadas primeiro (a mais recente no topo), depois as bloqueadas na ordem do esquema.
     pub fn view(db: &Db, game_id: i64) -> Result<AchievementsView, DbError> {
         let softcore = Self::softcore_of(db, game_id)?;

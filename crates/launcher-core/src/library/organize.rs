@@ -102,14 +102,33 @@ impl Organize {
     }
 
     pub fn collections(db: &Db) -> Result<Vec<Collection>, DbError> {
+        Self::collections_shown(db, &[])
+    }
+
+    /// Como `collections`, contando só as entradas que a biblioteca mostra com as lojas de `only` em
+    /// "só instalados": a principal aparece, ou alguma outra loja dela (a mesma regra de `shown_rule`).
+    pub fn collections_shown(db: &Db, only: &[&str]) -> Result<Vec<Collection>, DbError> {
+        // Linha `x` aparece: instalada (com a edição de "instalado", se houver) ou de loja fora de `only`.
+        let shown = |x: &str| {
+            format!(
+                "(COALESCE((SELECT o.value = '1' FROM game_overrides o WHERE o.game_id = {x}.id
+                   AND o.key = 'installed'), {x}.installed)
+                  OR {x}.source NOT IN (SELECT value FROM json_each(?1)))"
+            )
+        };
+        let sql = format!(
+            "SELECT c.id, c.name, COUNT(g.id) FROM collections c
+             LEFT JOIN collection_games cg ON cg.collection_id = c.id
+             LEFT JOIN games g ON g.id = cg.game_id AND g.group_id IS NULL
+               AND ({} OR EXISTS (SELECT 1 FROM games m WHERE m.group_id = g.id AND {}))
+             GROUP BY c.id ORDER BY c.name",
+            shown("g"),
+            shown("m"),
+        );
+        let only = serde_json::to_string(only).unwrap_or_else(|_| "[]".into());
         db.with(|c| {
-            c.prepare(
-                "SELECT c.id, c.name, COUNT(cg.game_id) FROM collections c
-                 LEFT JOIN collection_games cg ON cg.collection_id = c.id
-                   AND cg.game_id NOT IN (SELECT id FROM games WHERE group_id IS NOT NULL)
-                 GROUP BY c.id ORDER BY c.name",
-            )?
-            .query_map([], |r| {
+            c.prepare(&sql)?
+            .query_map([only], |r| {
                 Ok(Collection {
                     id: r.get(0)?,
                     name: r.get(1)?,

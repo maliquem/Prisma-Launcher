@@ -153,7 +153,7 @@ impl EpicLibrary {
         token: &str,
         namespace: &str,
         ids: &[&Record],
-    ) -> Result<HashMap<String, CatalogItem>, StoreError> {
+    ) -> Result<HashMap<String, CatalogItem>, ProviderError> {
         let mut query: Vec<(&str, &str)> = ids.iter().map(|r| ("id", r.catalog_item_id.as_str())).collect();
         query.extend([
             ("includeDLCDetails", "true"),
@@ -167,7 +167,7 @@ impl EpicLibrary {
             form_encode(&query)
         );
         let bearer = format!("bearer {token}");
-        Ok(self.http.get_json(&url, &[("authorization", bearer.as_str())]).await?)
+        self.http.get_json(&url, &[("authorization", bearer.as_str())]).await
     }
 }
 
@@ -288,9 +288,19 @@ impl Store for EpicLibrary {
             let items = match self.catalog_games(&token, ns, &recs).await {
                 Ok(i) => i,
                 // Falha de um namespace não derruba o resto: ele volta na próxima atualização.
-                Err(StoreError::RateLimited) => {
+                Err(ProviderError::RateLimited { .. }) => {
                     out.incomplete = Some(StoreError::RateLimited);
                     break;
+                }
+                // Sem rede, os outros namespaces também falhariam, cada um esperando o tempo limite.
+                Err(ProviderError::Network(m)) => {
+                    out.incomplete = Some(StoreError::Network(m));
+                    break;
+                }
+                // Namespace retirado da loja: os itens ficam ligados para não serem pedidos de novo.
+                Err(ProviderError::Http(404)) => {
+                    out.links.extend(recs.iter().map(|r| (r.app_name.clone(), r.namespace.clone())));
+                    continue;
                 }
                 Err(e) => {
                     tracing::warn!(error = %e, "catálogo da Epic indisponível para um namespace");

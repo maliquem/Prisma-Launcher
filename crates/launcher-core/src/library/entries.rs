@@ -24,11 +24,7 @@ pub struct Entries;
 pub const REMOVED_KEY: &str = "library.removed";
 
 fn removed_list(c: &Connection) -> rusqlite::Result<Vec<String>> {
-    Ok(c
-        .query_row("SELECT value FROM settings WHERE key = ?1", [REMOVED_KEY], |r| r.get::<_, String>(0))
-        .optional()?
-        .and_then(|v| serde_json::from_str(&v).ok())
-        .unwrap_or_default())
+    ignored::read_list(c, REMOVED_KEY)
 }
 
 fn save_removed(c: &Connection, removed: &[String]) -> rusqlite::Result<()> {
@@ -284,7 +280,7 @@ impl Entries {
 
     /// Os jogos ignorados, na ordem em que foram ignorados.
     pub fn ignored(db: &Db) -> Result<Vec<Ignored>, DbError> {
-        db.with(ignored::load)
+        db.with(ignored::load_or_empty)
     }
 
     /// "Voltar a mostrar": tira o jogo das listas de ignorados e de removidos; a próxima importação o traz.
@@ -316,7 +312,8 @@ impl Entries {
                 .collect::<rusqlite::Result<_>>()?;
             let tables = game_tables(&tx)?;
             let mut removed = removed_list(&tx)?;
-            let mut ignored_list = ignored::load(&tx)?;
+            // Só remover não regrava os ignorados: lista ilegível ali não impede a remoção.
+            let mut ignored_list = if ignore { ignored::load(&tx)? } else { Vec::new() };
             for (row, source, sid, name, launch, dir) in &rows {
                 for t in &tables {
                     tx.execute(&format!("DELETE FROM \"{t}\" WHERE game_id = ?1"), [row])?;

@@ -335,7 +335,7 @@ A página do jogo mostra as capturas do jogo. O botão **VER TODAS** abre a list
 
 As origens são estas:
 
-- **Steam**, **Barra de Jogo do Windows** e **Prisma**: são as suas capturas. Só aparecem as capturas gravadas durante as sessões do jogo, com uma pequena folga antes e depois de cada sessão.
+- **Steam**, **Barra de Jogo do Windows** e **Prisma**: são as suas capturas. Só aparecem as capturas gravadas durante as sessões do jogo, com uma pequena folga antes e depois de cada sessão. Num jogo que você tem em mais de uma loja, valem as sessões de todas elas.
 - **PASTA**: capturas da pasta extra que você escolheu.
 - **OFICIAL**: imagens que o launcher baixa das informações do jogo, quando o banco de dados de jogos tem essas imagens.
 
