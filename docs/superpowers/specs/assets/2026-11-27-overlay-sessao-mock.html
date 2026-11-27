@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prisma: medidor da sessão no overlay (mock 2026-11-27)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- CSS de verdade do app: o mock só acrescenta o cartão novo. -->
+<link rel="stylesheet" href="../../../../src/ui/tokens.css">
+<link rel="stylesheet" href="../../../../src/ui/button.css">
+<link rel="stylesheet" href="../../../../src/overlay/overlay.css">
+<style>
+/* No app o tema claro vem do settings.ts em variáveis; aqui, os mesmos valores do tokens.css. */
+:root[data-theme="light"]{--bg:#f1f3f6;--surface:#fff;--surface-2:#e6eaf0;--line:#d5dbe3;--text:#0f1720;--text-2:#3d4856;--text-dim:#606a77;--line-field:#898d92}
+html,body{margin:0;height:100%;background:#000;font-family:var(--font-sans)}
+.mk-bar{position:fixed;left:0;right:0;top:0;height:56px;z-index:10;display:flex;align-items:center;gap:18px;padding:0 20px;
+  background:var(--bg);border-bottom:1px solid var(--line);color:var(--text-2);font-size:13px}
+.mk-bar b{font:600 14px var(--font-sans);color:var(--text);margin-right:8px}
+.mk-seg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--radius-pill);background:var(--surface-2)}
+.mk-seg button{height:28px;padding:0 13px;border:0;border-radius:var(--radius-pill);background:none;color:var(--text-2);font:500 13px var(--font-sans);cursor:pointer}
+.mk-seg button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary)}
+.mk-bar label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.mk-wrap{position:fixed;left:0;right:0;top:56px;bottom:0;overflow:hidden}
+.mk-wrap .ov{position:absolute}
+.mk-shot{position:absolute;inset:0;background:
+  radial-gradient(60% 70% at 30% 35%,#3c5a7a,transparent 70%),
+  radial-gradient(50% 60% at 75% 70%,#7a4a2a,transparent 70%),
+  linear-gradient(160deg,#1d2a38,#0d141c);filter:blur(18px) brightness(.55) saturate(1.15);transform:scale(1.03)}
+.mk-note{position:absolute;right:96px;bottom:24px;max-width:760px;font-size:15px;line-height:1.5;color:var(--text-2);pointer-events:none}
+.mk-note b{color:var(--text)}
+
+/* ===== cartão novo: Sessão ===== */
+.ov-sess .ov-lbl{justify-content:space-between;margin-bottom:14px}
+.ov-sst{display:inline-flex;align-items:center;gap:9px;height:32px;padding:0 14px;border-radius:var(--radius-pill);
+  font:500 15px/1 var(--font-sans);letter-spacing:0;text-transform:none;color:var(--text-2);
+  background:color-mix(in srgb,var(--text) 6%,transparent);
+  transition:background var(--ov-240) var(--eso),color var(--ov-240) var(--eso)}
+.ov-sst i{width:9px;height:9px;border-radius:50%;background:var(--secondary);flex:none}
+.ov-sess[data-st="play"] .ov-sst i{animation:ov-breath var(--ov-1200) ease-in-out infinite alternate}
+@keyframes ov-breath{from{opacity:1}to{opacity:.35}}
+.ov-sess[data-st="afk"] .ov-sst{color:var(--on-tertiary);
+  background:repeating-linear-gradient(135deg,var(--tertiary) 0 8px,color-mix(in oklab,var(--tertiary) 82%,#000) 8px 16px)}
+.ov-sess[data-st="afk"] .ov-sst i{background:var(--on-tertiary)}
+.ov-sess[data-afk="off"] .ov-sst{display:none}
+.ov-sess .ov-big{font-variant-numeric:tabular-nums;transition:opacity var(--ov-300) var(--eso)}
+/* Descontar: o contador para enquanto está ausente */
+.ov-sess[data-st="afk"][data-mode="discount"] .ov-big{opacity:.45}
+.ov-since{margin:14px 0 0;font-size:18px;line-height:1.4;color:var(--text-2)}
+.ov-since b{font-weight:500;color:var(--text)}
+.ov-afkt{margin:6px 0 0;font-size:16px;line-height:1.4;color:var(--text-dim)}
+.ov-afkt[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.ov-sess .ov-sst i{animation:none}}
+</style>
+</head>
+<body>
+<div class="mk-bar">
+  <b>Overlay · Principal</b>
+  Estado
+  <span class="mk-seg" id="st">
+    <button data-v="play" aria-pressed="true">Jogando</button>
+    <button data-v="afk" aria-pressed="false">AFK</button>
+  </span>
+  Modo AFK
+  <span class="mk-seg" id="mode">
+    <button data-v="discount" aria-pressed="true">Descontar</button>
+    <button data-v="apart" aria-pressed="false">À parte</button>
+  </span>
+  <label><input type="checkbox" id="afkon" checked> Detectar AFK</label>
+  <label><input type="checkbox" id="light"> Tema claro</label>
+</div>
+
+<div class="mk-wrap" id="wrap">
+<div class="ov open" data-in="kb">
+  <div class="mk-shot"></div>
+  <div class="ov-scrim"></div>
+  <div class="ov-stage" id="stage">
+    <header class="ov-top ov-in" style="--i:0">
+      <div class="ov-logo">Lumen Drift<small>PRISMA LAUNCHER · OVERLAY</small></div>
+      <div class="ov-sp" style="flex:1"></div>
+      <button class="btn btn-solid ov-pill"><span class="only-kb"><kbd>Esc</kbd></span> Fechar</button>
+    </header>
+    <nav class="ov-tabs ov-in" style="--i:1">
+      <span class="only-kb"><kbd>Q</kbd></span>
+      <div class="ov-tabrow" role="tablist">
+        <span class="ov-tabpill" id="pill" aria-hidden="true"></span>
+        <button class="btn btn-solid ov-tab" role="tab" aria-selected="true">Principal</button>
+        <button class="btn btn-solid ov-tab" role="tab" aria-selected="false">Social</button>
+        <button class="btn btn-solid ov-tab" role="tab" aria-selected="false">Prisma</button>
+        <button class="btn btn-solid ov-tab" role="tab" aria-selected="false">Conquistas</button>
+        <button class="btn btn-solid ov-tab" role="tab" aria-selected="false">Navegador</button>
+      </div>
+      <span class="only-kb"><kbd>E</kbd></span>
+    </nav>
+    <main class="ov-panels ov-in" style="--i:2">
+      <section class="ov-panel" role="tabpanel">
+        <div class="ov-home">
+          <button class="btn btn-solid ov-tile rec">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/></svg></span>
+            <span><h3>Gravar a tela</h3><p>Grava o jogo e o som até você parar</p></span>
+          </button>
+          <button class="btn btn-solid ov-tile rep">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span>
+            <span><h3>Salvar replay</h3><p>Últimos 30 s</p></span>
+          </button>
+          <button class="btn btn-solid ov-tile inv">
+            <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></span>
+            <span><h3>Convidar</h3><p>Manda um convite para um amigo entrar</p></span>
+          </button>
+          <div class="ov-ctl">
+            <section class="ov-card"><h3 class="ov-lbl">Jogo</h3><div class="ov-row"><span class="ov-rl">Medidor</span></div><div class="ov-row"><span class="ov-rl">Limite de FPS · 60</span></div></section>
+            <section class="ov-card"><h3 class="ov-lbl">Som</h3><div class="ov-row"><span class="ov-rl">Volume 80%</span></div><div class="ov-row"><span class="ov-rl">Fones · Alto-falantes</span></div></section>
+          </div>
+
+          <div class="ov-side">
+            <!-- NOVO: cartão Sessão com início, contador e estado AFK -->
+            <section class="ov-card ov-sess" id="sess" data-st="play" data-mode="discount" data-afk="on" aria-label="Sessão">
+              <h3 class="ov-lbl">Sessão
+                <span class="ov-sst" role="status"><i aria-hidden="true"></i><span id="sst">Jogando</span></span>
+              </h3>
+              <div class="ov-big" id="clock">1:42:18</div>
+              <p class="ov-since">Começou <b>qui, 27 nov</b> às <b>20:14</b></p>
+              <p class="ov-afkt" id="afkt">18 min ausente, fora do contador</p>
+            </section>
+            <section class="ov-card">
+              <h3 class="ov-lbl">Conquistas</h3>
+              <div class="ov-ach"><span class="ov-ring" style="--p:42"><b>42%</b></span><p>21 de 50</p></div>
+            </section>
+            <section class="ov-card">
+              <h3 class="ov-lbl">Amigos online</h3>
+              <p style="margin:0;font-size:18px;color:var(--text-2)">3 online</p>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+    <p class="mk-note"><b>Só o cartão Sessão muda.</b> O contador segue o modo AFK das Configurações: em <b>Descontar</b> ele
+      para e fica apagado enquanto você está ausente, e a linha de baixo diz quanto ficou de fora; em <b>À parte</b> ele
+      corre sempre. Com a detecção desligada, o selo some.</p>
+  </div>
+</div>
+</div>
+
+<script>
+const sess=document.getElementById('sess'),clockEl=document.getElementById('clock'),sst=document.getElementById('sst'),afkt=document.getElementById('afkt');
+let played=1*3600+42*60+18,afkSecs=18*60,afkFor=0;
+const fmt=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')};
+function seg(id,cb){const g=document.getElementById(id);g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));cb(b.dataset.v)})}
+seg('st',v=>{sess.dataset.st=v;afkFor=v==='afk'?12*60:0;render()});
+seg('mode',v=>{sess.dataset.mode=v;render()});
+document.getElementById('afkon').onchange=e=>{sess.dataset.afk=e.target.checked?'on':'off';if(!e.target.checked){sess.dataset.st='play';
+  document.querySelectorAll('#st button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==='play'))}render()};
+document.getElementById('light').onchange=e=>{e.target.checked?document.documentElement.dataset.theme='light':delete document.documentElement.dataset.theme};
+function render(){
+  const afk=sess.dataset.st==='afk',disc=sess.dataset.mode==='discount',on=sess.dataset.afk==='on';
+  const shown=disc&&on?played:played+afkSecs+afkFor;
+  clockEl.textContent=fmt(shown);
+  sst.textContent=afk?'AFK há '+Math.floor(afkFor/60)+' min':'Jogando';
+  afkt.hidden=!(on&&(afkSecs+afkFor)>0);
+  afkt.textContent=Math.floor((afkSecs+afkFor)/60)+' min ausente, '+(disc?'fora do contador':'dentro do contador');
+}
+setInterval(()=>{if(sess.dataset.st==='afk')afkFor++;else played++;render()},1000);
+function fit(){const w=document.getElementById('wrap');document.getElementById('stage').style.setProperty('--k',Math.min(w.clientWidth/1920,w.clientHeight/1080))}
+addEventListener('resize',fit);fit();
+{const a=document.querySelector('.ov-tab[aria-selected="true"]'),p=document.getElementById('pill');p.style.left=a.offsetLeft+'px';p.style.width=a.offsetWidth+'px'}
+// atalhos para fotos: #afk, #apart, #off, #light (podem juntar: #afk-apart-light)
+const h=location.hash.slice(1).split('-'),click=(g,v)=>document.querySelector(`#${g} button[data-v="${v}"]`).click();
+if(h.includes('afk'))click('st','afk');
+if(h.includes('apart'))click('mode','apart');
+if(h.includes('off')){const c=document.getElementById('afkon');c.checked=false;c.onchange({target:c})}
+if(h.includes('light')){const c=document.getElementById('light');c.checked=true;c.onchange({target:c})}
+render();
+</script>
+</body>
+</html>
