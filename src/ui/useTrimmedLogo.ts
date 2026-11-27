@@ -33,9 +33,23 @@ export function fitScale(w: number, h: number, max = MAX_SIDE): number {
   return Math.min(1, max / Math.max(w, h, 1));
 }
 
+/** Recortes guardados; passando disto sai o usado há mais tempo e o PNG dele é liberado. */
+export const MAX_LOGOS = 100;
+
 const cache = new Map<string, Promise<string>>();
-/** Recortes prontos, lidos na hora: rever um jogo não passa de novo pelo original. */
+/** Recortes prontos, lidos na hora: rever um jogo não passa de novo pelo original. Em ordem de uso. */
 const ready = new Map<string, string>();
+
+function keep(src: string, out: string) {
+  ready.set(src, out);
+  for (const [old, url] of ready) {
+    if (ready.size <= MAX_LOGOS) break;
+    ready.delete(old);
+    cache.delete(old);
+    // Igual ao endereço de origem: não houve recorte, não há `blob:` nosso a liberar.
+    if (url !== old) URL.revokeObjectURL(url);
+  }
+}
 
 function trim(src: string): Promise<string> {
   return new Promise((resolve) => {
@@ -75,26 +89,33 @@ function trim(src: string): Promise<string> {
 /**
  * Logo sem a margem transparente, para ocupar o espaço todo. `null` enquanto o recorte não fica pronto (quem usa
  * guarda o espaço e não mostra nada, para o logo não aparecer e trocar logo em seguida); `undefined` sem logo.
- * O resultado fica guardado por endereço durante a sessão.
+ * Os `MAX_LOGOS` usados por último ficam guardados por endereço; um que saiu é recortado de novo.
  */
 export function useTrimmedLogo(src: string | undefined): string | null | undefined {
-  const [done, setDone] = useState<{ src: string; out: string } | null>(null);
+  const [, redraw] = useState(0);
+  const out = src ? ready.get(src) : undefined;
+  if (src && out !== undefined) {
+    // Em uso: vai para o fim da fila de saída.
+    ready.delete(src);
+    ready.set(src, out);
+  }
+  const missing = !!src && out === undefined;
   useEffect(() => {
-    if (!src || ready.has(src)) return;
+    if (!src || !missing) return;
     let alive = true;
     let p = cache.get(src);
     if (!p) {
-      p = trim(src).then((out) => {
-        ready.set(src, out);
-        return out;
+      p = trim(src).then((done) => {
+        keep(src, done);
+        return done;
       });
       cache.set(src, p);
     }
-    p.then((out) => alive && setDone({ src, out }));
+    void p.then(() => alive && redraw((n) => n + 1));
     return () => {
       alive = false;
     };
-  }, [src]);
+  }, [src, missing]);
   if (!src) return undefined;
-  return ready.get(src) ?? (done?.src === src ? done.out : null);
+  return out ?? null;
 }

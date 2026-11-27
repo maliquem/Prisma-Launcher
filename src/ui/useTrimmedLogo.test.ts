@@ -1,6 +1,6 @@
-import { renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { alphaBounds, fitScale, useTrimmedLogo } from "./useTrimmedLogo";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { alphaBounds, fitScale, MAX_LOGOS, useTrimmedLogo } from "./useTrimmedLogo";
 
 function rgba(w: number, h: number, on: [number, number][], alpha = 255) {
   const d = new Uint8ClampedArray(w * h * 4);
@@ -50,5 +50,57 @@ describe("useTrimmedLogo", () => {
     expect(renderHook(() => useTrimmedLogo(undefined)).result.current).toBeUndefined();
     // O jsdom não carrega imagens: o recorte fica pendente.
     expect(renderHook(() => useTrimmedLogo("asset://pendente.png")).result.current).toBeNull();
+  });
+});
+
+describe("limite dos recortes guardados", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("passando de MAX_LOGOS sai o usado há mais tempo, com o blob liberado, e ele é recortado de novo", async () => {
+    // Imagem que carrega na hora e um canvas com um pixel visível: há margem a recortar.
+    vi.stubGlobal(
+      "Image",
+      class {
+        naturalWidth = 4;
+        naturalHeight = 4;
+        onload?: () => void;
+        set src(_: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: () => {},
+      getImageData: () => ({ data: rgba(4, 4, [[1, 1]]) }),
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob()));
+    let n = 0;
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+      createObjectURL: () => `blob:${n++}`,
+      revokeObjectURL: revoke,
+    }));
+
+    const load = async (src: string) => {
+      const hook = renderHook(() => useTrimmedLogo(src));
+      // Uma volta do laço basta para os microtasks do recorte (o `waitFor` esperaria 50 ms por logo).
+      await act(() => new Promise<void>((done) => setTimeout(done)));
+      expect(hook.result.current).not.toBeNull();
+      const out = hook.result.current;
+      hook.unmount();
+      return out;
+    };
+    const first = await load("asset://0.png");
+    const second = await load("asset://1.png");
+    for (let i = 2; i < MAX_LOGOS; i++) await load(`asset://${i}.png`);
+    expect(revoke).not.toHaveBeenCalled();
+    // Rever o primeiro o põe no fim da fila: quem sai é o segundo.
+    expect(await load("asset://0.png")).toBe(first);
+    await load("asset://novo.png");
+    expect(revoke.mock.calls).toEqual([[second]]);
+    expect(await load("asset://1.png")).not.toBe(second);
   });
 });
