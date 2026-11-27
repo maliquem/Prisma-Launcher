@@ -28,7 +28,7 @@ pub const NOTICE_WINDOW: &str = "avisos";
 pub const HUD_WINDOW: &str = "hud-voz";
 pub const FRIENDS_WINDOW: &str = "amigos";
 /// Até quando esperar o link do convite de jogo armado no Prisma.
-const INVITE_WAIT: Duration = Duration::from_secs(10 * 60);
+const INVITE_WAIT: Duration = Duration::from_secs(social::service::INVITE_WAIT as u64);
 
 /// O serviço social, quando ligado, e o jogo aberto agora (para presença e convite).
 #[derive(Default)]

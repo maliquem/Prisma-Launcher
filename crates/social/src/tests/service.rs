@@ -492,6 +492,34 @@ async fn invite_with_game_waits_for_link() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn stale_game_invite_never_leaves() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    a.social.set_prisma(fake(false));
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "hades.exe".into()))).await.unwrap();
+    w.clock.advance(crate::service::INVITE_WAIT + 1);
+    a.social.invite_link_arrived("hades.exe", "https://prismashare.github.io/c/#VELHO".into()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(invite_in(&a, &conv), Some((String::new(), Some("Hades II".into()))), "o cartão vencido fica sem link");
+    assert!(invite_in(&b, &conv).is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn request_received_closes_on_barred_frame() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    a.social.learn_addr(b.social.node().addr());
+    a.social.add_by_link(&b.social.my_link()).await.unwrap();
+    until("o pedido chega", || b.state_of(&a) == Some(FriendState::RequestReceived)).await;
+    let f = crate::proto::Frame::Typing { conv: "x".into() };
+    a.social.node().send(&b.social.node().addr(), &f).await.unwrap();
+    let bid = b.social.node().addr().id;
+    until("B fecha a conexão", || !a.social.node().is_connected(&bid)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn prisma_failure_emits_error() {
     let w = World::new();
     let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);

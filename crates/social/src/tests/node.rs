@@ -77,7 +77,7 @@ async fn stranger_closes_on_any_barred_frame() {
         tokio::time::timeout(Duration::from_secs(5), rb.recv()).await.unwrap().unwrap();
         a.send(&b.addr(), &typing()).await.unwrap();
         tokio::time::sleep(Duration::from_millis(500)).await;
-        assert_eq!(a.is_connected(&b.id()), known, "estranho cai no segundo quadro barrado; pedido em andamento fica");
+        assert_eq!(a.is_connected(&b.id()), known, "estranho cai no segundo quadro barrado; pedido meu esperando fica");
     }
 }
 

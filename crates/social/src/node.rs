@@ -51,7 +51,7 @@ const CONN_RATE: f64 = 20.0;
 /// conexão, ou se `peer` é um estranho, ela fecha.
 pub trait Gate: Send + Sync {
     fn allow(&self, peer: &EndpointId, frame: &Frame) -> bool;
-    /// Sem vínculo nenhum (nem pedido em andamento): qualquer quadro barrado fecha a conexão.
+    /// Sem amizade nem pedido meu esperando resposta: qualquer quadro barrado fecha a conexão.
     fn stranger(&self, _peer: &EndpointId) -> bool {
         true
     }
@@ -444,7 +444,7 @@ impl Inner {
             };
             if !self.gate.allow(&peer, &frame) {
                 tracing::warn!("quadro barrado de {}", peer.fmt_short());
-                // Pedido em andamento fica: o quadro dele pode chegar antes do aceite que muda o estado.
+                // Pedido meu esperando resposta fica: um quadro dele pode chegar antes do aceite que muda o estado.
                 if first || self.gate.stranger(&peer) {
                     conn.close(1u32.into(), b"recusado");
                     return;

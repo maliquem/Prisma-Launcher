@@ -23,6 +23,8 @@ use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Messag
 pub const MAX_PENDING_REQUESTS: usize = 20;
 /// Pedido sem resposta por esse tempo para de ocupar vaga (o recebido) e de ser repetido (o enviado).
 pub const REQUEST_TTL: i64 = 7 * 24 * 3600;
+/// Até quando um convite de jogo espera o link do Prisma (segundos).
+pub const INVITE_WAIT: i64 = 10 * 60;
 /// O sinal de "escrevendo" sai no máximo a cada tanto (segundos).
 const TYPING_EVERY: i64 = 3;
 /// Tamanho máximo de uma mensagem de texto, em caracteres.
@@ -152,8 +154,8 @@ struct State {
     last_typing: HashMap<String, i64>,
     /// Convites de grupo recebidos, esperando a resposta (só em memória: quem convidou pode mandar de novo).
     group_invites: HashMap<String, GroupInviteIn>,
-    /// Convites de jogo esperando o link do Prisma: (jogo, conversa, mensagem local).
-    pending_invites: Vec<(String, String, String)>,
+    /// Convites de jogo esperando o link do Prisma: (jogo, conversa, mensagem local, quando).
+    pending_invites: Vec<(String, String, String, i64)>,
     /// Convites de grupo que mandei: a resposta do convidado ainda não está na lista.
     sent_invites: HashSet<(String, EndpointId)>,
 }
@@ -195,9 +197,10 @@ struct SocialGate {
 }
 
 impl Gate for SocialGate {
+    /// Só o pedido que eu mandei espera quadro fora de ordem; quem me pediu grava "amigo" antes de mandar o aceite.
     fn stranger(&self, peer: &EndpointId) -> bool {
         let state = self.store.friend(&peer.to_string()).ok().flatten().map(|f| f.state);
-        matches!(state, None | Some(FriendState::Blocked))
+        !matches!(state, Some(FriendState::RequestSent | FriendState::Friend))
     }
 
     fn allow(&self, peer: &EndpointId, frame: &Frame) -> bool {
@@ -1222,7 +1225,7 @@ impl Social {
                     kind: MsgKind::Invite { link: String::new(), game: Some(name) },
                 };
                 self.store.insert_message(&m, &[])?;
-                self.state.lock().unwrap().pending_invites.push((exe, m.conv.clone(), m.id.clone()));
+                self.state.lock().unwrap().pending_invites.push((exe, m.conv.clone(), m.id.clone(), m.at));
                 self.fire(SocialEvent::Message { conv: m.conv, id: m.id, author: m.author });
             }
         }
@@ -1231,13 +1234,16 @@ impl Social {
 
     /// O link do convite do jogo `game` chegou: os cartões locais desse jogo ganham o link e saem para a conversa.
     pub async fn invite_link_arrived(self: &Arc<Self>, game: &str, link: String) {
+        let now = self.clock.now();
         let ready: Vec<_> = {
             let mut st = self.state.lock().unwrap();
+            // Passado o prazo, o Tauri desistiu de esperar o link: o cartão não sai mais.
+            st.pending_invites.retain(|(.., at)| now - at <= INVITE_WAIT);
             let (ready, rest) = std::mem::take(&mut st.pending_invites).into_iter().partition(|(g, ..)| g == game);
             st.pending_invites = rest;
             ready
         };
-        for (_, conv, msg_id) in ready {
+        for (_, conv, msg_id, _) in ready {
             let others = self.others_in(&conv);
             let peers: Vec<String> = others.iter().map(|p| p.to_string()).collect();
             if self.store.attach_invite(&msg_id, &link, &peers).is_err() {
