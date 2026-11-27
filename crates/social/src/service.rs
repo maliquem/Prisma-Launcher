@@ -756,6 +756,8 @@ impl Social {
                     self.on_voice(peer, frame).await;
                 }
             }
+            #[cfg(not(feature = "voz"))]
+            _ => {}
         }
         Ok(())
     }

@@ -344,7 +344,7 @@ impl Node {
     }
 
     /// Datagramas (enviados, recebidos), para os testes.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "voz"))]
     pub(crate) fn datagrams(&self) -> (usize, usize) {
         (self.inner.dgram_sent.load(Ordering::Relaxed), self.inner.dgram_recv.load(Ordering::Relaxed))
     }
