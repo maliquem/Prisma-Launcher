@@ -107,19 +107,32 @@ fn check(
 }
 
 /// O jogo (a linha) da sessão fechada `id`.
-fn owner(c: &Connection, id: i64) -> rusqlite::Result<Result<i64, SessionError>> {
-    let row: Option<(i64, bool)> = c
+/// O jogo e o fim de uma sessão fechada.
+fn owner(c: &Connection, id: i64) -> rusqlite::Result<Result<(i64, i64), SessionError>> {
+    let row: Option<(i64, i64, bool)> = c
         .query_row(
-            "SELECT game_id, ended_at IS NULL FROM play_sessions WHERE id = ?1",
+            "SELECT game_id, last_seen_at, ended_at IS NULL FROM play_sessions WHERE id = ?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
     Ok(match row {
         None => Err(SessionError::NotFound),
-        Some((_, true)) => Err(SessionError::Open),
-        Some((game, false)) => Ok(game),
+        Some((_, _, true)) => Err(SessionError::Open),
+        Some((game, end, false)) => Ok((game, end)),
     })
+}
+
+/// "Jogado por último" acompanha a sessão editada ou apagada (que terminava em `old_end`): se a data vinha dela,
+/// ou se a sessão passou dela, vira o fim da sessão mais recente do jogo. Data de loja anterior fica.
+fn sync_last_played(c: &Connection, game: i64, old_end: i64) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE games SET last_played = (SELECT MAX(last_seen_at) FROM play_sessions WHERE game_id = ?1)
+         WHERE id = ?1 AND (last_played = ?2
+           OR COALESCE(last_played, 0) < (SELECT MAX(last_seen_at) FROM play_sessions WHERE game_id = ?1))",
+        params![game, old_end],
+    )
+    .map(|_| ())
 }
 
 pub struct Sessions;
@@ -364,7 +377,7 @@ impl Sessions {
     ) -> Result<Result<i64, SessionError>, DbError> {
         db.with(|c| {
             let tx = c.unchecked_transaction()?;
-            let game = match owner(&tx, id)? {
+            let (game, old_end) = match owner(&tx, id)? {
                 Ok(g) => g,
                 Err(e) => return Ok(Err(e)),
             };
@@ -385,6 +398,7 @@ impl Sessions {
                 params![id, start, end],
             )?;
             tx.execute(SUM_AFK, [id])?;
+            sync_last_played(&tx, game, old_end)?;
             tx.commit()?;
             Ok(Ok(game))
         })
@@ -393,11 +407,14 @@ impl Sessions {
     /// Apaga uma sessão fechada (os trechos vão junto). Devolve o jogo (a linha) da sessão.
     pub fn delete(db: &Db, id: i64) -> Result<Result<i64, SessionError>, DbError> {
         db.with(|c| {
-            let game = match owner(c, id)? {
+            let tx = c.unchecked_transaction()?;
+            let (game, old_end) = match owner(&tx, id)? {
                 Ok(g) => g,
                 Err(e) => return Ok(Err(e)),
             };
-            c.execute("DELETE FROM play_sessions WHERE id = ?1", [id])?;
+            tx.execute("DELETE FROM play_sessions WHERE id = ?1", [id])?;
+            sync_last_played(&tx, game, old_end)?;
+            tx.commit()?;
             Ok(Ok(game))
         })
     }

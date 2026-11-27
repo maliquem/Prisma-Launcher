@@ -883,6 +883,23 @@ fn manual_sessions_are_validated() {
 }
 
 #[test]
+fn last_played_follows_edit_and_delete() {
+    let db = db_for_sessions();
+    let last = || Games::get(&db, 2).unwrap().unwrap().last_played;
+    db.with(|c| c.execute("UPDATE games SET last_played = 500 WHERE id = 2", [])).unwrap();
+    let a = Sessions::add_manual(&db, 2, 1000, 2000, None, 9000).unwrap().unwrap();
+    let b = Sessions::add_manual(&db, 2, 3000, 4000, None, 9000).unwrap().unwrap();
+    assert_eq!(Sessions::edit(&db, b, 3000, 3500, None, 9000).unwrap(), Ok(2));
+    assert_eq!(last(), Some(3500), "encurtar a última sessão recua a data");
+    assert_eq!(Sessions::edit(&db, a, 5000, 6000, None, 9000).unwrap(), Ok(2));
+    assert_eq!(last(), Some(6000), "e passar dela avança");
+    assert_eq!(Sessions::delete(&db, a).unwrap(), Ok(2));
+    assert_eq!(last(), Some(3500));
+    assert_eq!(Sessions::delete(&db, b).unwrap(), Ok(2));
+    assert_eq!(last(), None, "a data de loja (500) já tinha sido trocada pela das sessões");
+}
+
+#[test]
 fn edit_clips_afk_and_delete_removes_it() {
     let db = db_for_sessions();
     let s = Sessions::open(&db, 1, 0).unwrap();
@@ -896,6 +913,7 @@ fn edit_clips_afk_and_delete_removes_it() {
     assert_eq!((row.afk.clone(), row.afk_secs, row.note.as_deref()), (vec![(400, Some(500)), (800, Some(900))], 200, Some("nota")));
     assert_eq!(Sessions::edit(&db, s, 0, 1000, None, 5000).unwrap(), Ok(1), "a própria sessão não conta como sobreposta");
     assert_eq!(Sessions::delete(&db, s).unwrap(), Ok(1));
+    assert_eq!(Games::get(&db, 1).unwrap().unwrap().last_played, None, "a data vinha da sessão apagada");
     let left: i64 = db.with(|c| c.query_row("SELECT COUNT(*) FROM play_afk", [], |r| r.get(0))).unwrap();
     assert_eq!(left, 0);
 }

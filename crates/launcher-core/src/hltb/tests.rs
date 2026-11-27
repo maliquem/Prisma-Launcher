@@ -545,6 +545,8 @@ fn fim_de_sessao_so_entra_na_fila_ligado_e_com_conta() {
     let db = db();
     let g = game(&db, "Hades");
     let s = Sessions::open(&db, g.id, 100).unwrap();
+    Sessions::afk_open(&db, s, 200).unwrap();
+    Sessions::afk_close(&db, s, 250).unwrap();
     Sessions::close(&db, s, 400).unwrap();
 
     assert!(!glue::enqueue_last(&db, &creds(), g.id).unwrap(), "desligado");
@@ -552,7 +554,7 @@ fn fim_de_sessao_so_entra_na_fila_ligado_e_com_conta() {
     Settings::set(&db, "hltb.enabled", "1").unwrap();
     assert!(!glue::enqueue_last(&db, &MemoryCredentials::default(), g.id).unwrap(), "sem conta");
     assert!(glue::enqueue_last(&db, &creds(), g.id).unwrap());
-    assert_eq!(Hltb::due(&db, NOW).unwrap()[0].sessions[0].seconds, 300);
+    assert_eq!(Hltb::due(&db, NOW).unwrap()[0].sessions[0].seconds, 250, "sem o ausente");
 }
 
 #[test]
