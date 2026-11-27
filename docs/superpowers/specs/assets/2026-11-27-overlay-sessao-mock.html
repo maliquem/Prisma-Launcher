@@ -5,10 +5,1378 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prisma: medidor da sessão no overlay (mock 2026-11-27)</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;600&family=JetBrains+Mono:wght@400;500&display=swap">
-<!-- CSS de verdade do app: o mock só acrescenta o cartão novo. -->
-<link rel="stylesheet" href="../../../../src/ui/tokens.css">
-<link rel="stylesheet" href="../../../../src/ui/button.css">
-<link rel="stylesheet" href="../../../../src/overlay/overlay.css">
+<!-- CSS do app copiado (tokens, button, overlay) em 2026-11-27, para o mock abrir sozinho. -->
+<style>
+/* ===== cópia de src/ui/tokens.css ===== */
+/* Tokens da direção "Telemetria". As cores vêm de resolveTheme (src/data/theme.ts) como
+   variáveis no :root; os valores abaixo valem só até o JS rodar (escuro por padrão). */
+
+:root {
+  --bg: #0c131b;
+  --surface: #121b25;
+  --surface-2: #16202b;
+  --line: #1c2733;
+  --text: #e6eaf0;
+  --text-2: #aeb8c5;
+  --text-dim: #7a8799;
+  --line-field: #5a626b;
+  --primary: #ff5a1f;
+  --on-primary: #000000;
+  --secondary: #2fb8a6;
+  --on-secondary: #000000;
+  --tertiary: #f2c14e;
+  --on-tertiary: #000000;
+  /* Erro, gravando, sair: o mesmo vermelho no overlay e no social. */
+  --danger: #e5484d;
+
+  --radius-pill: 999px;
+  --radius-sm: 4px;
+  --radius-xs: 3px;
+
+  /* Movimento (Plano 5, spec 7). Toda duração e curva em CSS vem daqui. */
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
+  --duration-very-slow: 500ms;
+  /* Reflexo diagonal que atravessa a capa no hover. */
+  --duration-sheen: 700ms;
+  /* Troca de página e morfose da lista ao filtrar (Plano 6, Parte A). */
+  --duration-exit: 160ms;
+  --duration-enter: 280ms;
+  --duration-glide: 300ms;
+  --stagger-step: 14ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: ease-in-out;
+  --ease-out: ease-out;
+  --ease-linear: linear;
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  /* Período do brilho do esqueleto: um ciclo contínuo, não uma transição. */
+  --skeleton-period: 1.4s;
+
+  --transition-color: var(--duration-fast);
+  /* Lista de transição de cor. Regra de componente que declare `transition` (por exemplo de
+     transform) inclui esta lista, senão o atalho apaga a troca de cor do elemento. */
+  --tx-color:
+    color var(--transition-color) ease,
+    background-color var(--transition-color) ease,
+    border-color var(--transition-color) ease,
+    fill var(--transition-color) ease,
+    stroke var(--transition-color) ease;
+
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Sora", var(--font-sans);
+
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --bg: #f1f3f6;
+    --surface: #ffffff;
+    --surface-2: #e6eaf0;
+    --line: #d5dbe3;
+    --text: #0f1720;
+    --text-2: #3d4856;
+    --text-dim: #606a77;
+    --line-field: #898d92;
+    color-scheme: light;
+  }
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+/* Troca de cor (seleção, cor do jogo, tema): --duration-fast em toda a interface (spec visual §6):
+   superfícies, botões, marcadores, números de seção, cantoneiras e ícones. `:where` deixa a
+   especificidade em zero, para qualquer regra de componente poder somar outra transição. */
+html,
+body,
+:where(body *),
+:where(body *)::before,
+:where(body *)::after,
+.tx-color {
+  transition: var(--tx-color);
+}
+
+/* Barras de rolagem discretas: sem setas nem trilho, polegar fino que some no fundo e acende no
+   hover. Não usar `scrollbar-color`/`scrollbar-width`: com eles o Chromium ignora estas regras. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 14%, transparent) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text) 30%, transparent);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+/* O escopo da cor do jogo só carrega variáveis; não cria caixa. */
+.game-color-scope {
+  display: contents;
+}
+
+/* Leituras: contagens, fontes, tempos, status, rótulos e atalhos. */
+.mono {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+/* O que a pessoa digita ou confere (argumentos, caminhos, variáveis, scripts) fica como foi escrito. */
+.field.mono,
+textarea.mono,
+.emu-preview,
+.emu-path,
+.emu-path-cell,
+.emu-row-text small,
+.emu-vars .edit-btn {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-stagger: 0ms;
+    --duration-micro: 0ms;
+    --duration-quick: 0ms;
+    --duration-fast: 0ms;
+    --duration-medium: 0ms;
+    --duration-slow: 0ms;
+    --duration-very-slow: 0ms;
+    --duration-sheen: 0ms;
+    --duration-exit: 0ms;
+    --duration-enter: 0ms;
+    --duration-glide: 0ms;
+    --stagger-step: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Foco do teclado em todo lugar (guia 1.3.8): quem tem foco próprio sobrescreve, nunca só apaga. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ===== cópia de src/ui/button.css ===== */
+/* Botão em pílula (Plano 5, spec 4): cheio, contornado, fantasma e ícone redondo. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: 500 14px/1 var(--font-sans);
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+  /* Hover sai em --duration-medium; o :hover abaixo entra em --duration-fast. */
+  transition:
+    var(--tx-color),
+    transform var(--duration-quick) var(--ease-out),
+    filter var(--duration-medium) var(--ease-out);
+}
+.btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  transition:
+    var(--tx-color),
+    transform var(--duration-quick) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
+}
+.btn:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.btn-sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.btn-solid {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.btn-solid:hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(1.08);
+}
+
+.btn-outline {
+  border-color: var(--line);
+}
+.btn-outline:hover:not(:disabled):not([aria-disabled="true"]),
+.btn-ghost:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--surface-2);
+}
+
+.btn-ghost {
+  padding: 0 12px;
+  color: var(--text-2);
+}
+
+.btn-icon {
+  width: 40px;
+  padding: 0;
+  border-color: var(--line);
+}
+.btn-icon.btn-sm {
+  width: 32px;
+}
+.btn-icon:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--surface-2);
+}
+
+/* ===== cópia de src/overlay/overlay.css ===== */
+/* Overlay dentro do jogo (Plano 11). Palco de 1920×1080 escalado, como a tela cheia; medidas em px
+   do palco. A janela é transparente: o fundo é a foto do jogo, borrada. */
+.ov {
+  /* Vidro sobre o jogo (exceção aprovada, guia §2.6), tirado dos tokens para seguir a paleta e o tema. */
+  --glass: color-mix(in srgb, var(--bg) 66%, transparent);
+  --glass2: color-mix(in srgb, var(--surface) 72%, transparent);
+  --edge: color-mix(in srgb, var(--text) 7%, transparent);
+  /* Dois raios só: cartão e pílula (--radius-pill). */
+  --ov-radius: 16px;
+  /* Tempos do mock aprovado; o reduced motion do fim do arquivo os desliga. */
+  --ov-60: 60ms;
+  --ov-140: 140ms;
+  --ov-150: 150ms;
+  --ov-160: 160ms;
+  --ov-180: 180ms;
+  --ov-200: 200ms;
+  --ov-240: 240ms;
+  --ov-250: 250ms;
+  --ov-260: 260ms;
+  --ov-300: 300ms;
+  --ov-360: 360ms;
+  --ov-380: 380ms;
+  --ov-400: 400ms;
+  --ov-420: 420ms;
+  --ov-520: 520ms;
+  --ov-900: 900ms;
+  --ov-1200: 1200ms;
+  --eso: cubic-bezier(0.22, 1, 0.36, 1);
+  --esi: cubic-bezier(0.55, 0, 0.85, 0.4);
+  --ov-glow: 0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent),
+    0 0 36px color-mix(in oklab, var(--primary) 45%, transparent);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+.ov *,
+.ov *::before,
+.ov *::after {
+  box-sizing: border-box;
+}
+
+/* fundo: o jogo borrado, escurecido e um pouco maior */
+.ov-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 50%;
+  transition: filter var(--ov-180) var(--esi), transform var(--ov-180) var(--esi), var(--tx-color);
+}
+.ov.open .ov-shot {
+  filter: blur(18px) brightness(0.55) saturate(1.15);
+  transform: scale(1.03);
+  transition-duration: var(--ov-260);
+  transition-timing-function: var(--eso);
+}
+.ov-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--bg) 25%, transparent), color-mix(in srgb, var(--bg) 75%, transparent));
+  opacity: 0;
+  transition: opacity var(--ov-160) var(--esi), var(--tx-color);
+}
+.ov.open .ov-scrim {
+  opacity: 1;
+  transition: opacity var(--ov-260) var(--eso), var(--tx-color);
+}
+
+.ov-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--k, 1));
+  pointer-events: none;
+}
+.ov.open .ov-stage {
+  pointer-events: auto;
+}
+.ov-in {
+  opacity: 0;
+  transform: translateY(18px) scale(0.985);
+  transition: opacity var(--ov-140) var(--esi), transform var(--ov-160) var(--esi), var(--tx-color);
+}
+.ov.open .ov-in {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--ov-240) var(--eso), transform var(--ov-380) var(--eso), var(--tx-color);
+  transition-delay: calc(var(--i, 0) * 30ms);
+}
+.ov-top.ov-in {
+  transform: translateY(-22px);
+}
+
+/* barra de cima */
+.ov-top {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  top: 44px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.ov-logo {
+  font: 600 30px/1 var(--font-display, var(--font-sans));
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  max-width: 640px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-logo small {
+  display: block;
+  font: 500 15px var(--font-mono);
+  letter-spacing: 0.18em;
+  color: var(--text-dim);
+  margin-top: 8px;
+}
+.ov-logo img {
+  display: block;
+  max-height: 64px;
+  max-width: 360px;
+  object-fit: contain;
+}
+.ov-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 28px;
+  border-left: 1px solid var(--edge);
+}
+.ov-stat b {
+  font: 500 26px/1 var(--font-mono);
+}
+.ov-stat span {
+  font: 500 15px var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.ov-sp {
+  flex: 1;
+}
+.ov-recp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--danger) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--danger) 40%, transparent);
+  font: 500 15px var(--font-mono);
+  color: color-mix(in oklab, var(--danger) 25%, var(--text));
+  animation: ov-pop var(--ov-360) var(--eso);
+}
+.ov-recp i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: ov-pulse var(--ov-1200) var(--ease-in-out) infinite;
+}
+@keyframes ov-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+@keyframes ov-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+/* Os botões do overlay são o Button da casa (foco, pressão e desabilitado vêm dele); tamanho, vidro e cor
+   são do palco. As regras abaixo têm `.ov` na frente para ganhar do .btn sem depender da ordem dos CSS. */
+.ov :is(.ov-pill, .ov-tab, .ov-tile, .ov-sw, .ov-mute, .ov-dev, .ov-nb, .ovp-row) {
+  height: auto;
+  white-space: normal;
+}
+.ov .btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: none;
+}
+.ov .ov-pill {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  cursor: pointer;
+  font: inherit;
+  font-size: 18px;
+  color: var(--text-2);
+}
+.ov-pill:hover {
+  background: var(--glass2);
+  color: var(--text);
+}
+.ov kbd {
+  font: 500 15px var(--font-mono);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--bg) 25%, transparent);
+}
+
+/* abas: a pílula clara corre até a aba escolhida */
+.ov-tabs {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  top: 150px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ov-tabrow {
+  position: relative;
+  display: flex;
+  gap: 6px;
+}
+.ov .ov-tab {
+  position: relative;
+  height: 56px;
+  padding: 0 26px;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  font: 600 19px var(--font-sans);
+  color: var(--text-dim);
+  transition: color var(--ov-200), transform var(--ov-260) var(--eso), var(--tx-color);
+  z-index: 1;
+}
+.ov-tab:hover {
+  color: var(--text);
+}
+.ov-tab[aria-selected="true"] {
+  color: var(--bg);
+}
+.ov-tabpill {
+  position: absolute;
+  top: 0;
+  height: 56px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  transition: left var(--ov-420) var(--eso), width var(--ov-420) var(--eso), var(--tx-color);
+  z-index: 0;
+}
+.ov-tabs .tv-glyphs,
+.ov-tabs kbd {
+  margin: 0 10px;
+}
+
+.ov-panels {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  top: 236px;
+  bottom: 100px;
+}
+.ov-panel {
+  position: absolute;
+  /* folga para o item em foco crescer sem a rolagem cortar a borda dele */
+  inset: -24px;
+  padding: 24px;
+  overflow: auto;
+  animation: ov-panelIn var(--ov-520) var(--eso) var(--ov-60) backwards;
+}
+@keyframes ov-panelIn {
+  from {
+    opacity: 0;
+    transform: translateX(var(--dx, 40px));
+  }
+}
+
+.ov-foot {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  bottom: 40px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  font-size: 18px;
+  color: var(--text-2);
+}
+.ov-foot .h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* mouse e teclado veem teclas; controle vê os botões dele */
+.ov[data-in="mouse"] .only-pad,
+.ov[data-in="pad"] .only-kb {
+  display: none !important;
+}
+
+/* Foco. Mouse e teclado: contorno de 2px na primária (guia 1.3.8). Controle: o anel de 2px da tela
+   cheia, mais o brilho e a escala do mock; o foco nativo some para não ficarem dois. */
+.ov[data-in="mouse"] :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.ov[data-in="pad"] *:focus-visible {
+  outline: none;
+}
+.ov[data-in="pad"] .ov-foc {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  transform: scale(1.04);
+  background-color: var(--surface-2);
+  box-shadow: var(--ov-glow);
+  position: relative;
+  z-index: 2;
+  transition: transform var(--ov-260) var(--eso), background var(--ov-150), box-shadow var(--ov-150), var(--tx-color);
+}
+/* Botão sólido das telas do desktop (Amigos): o fundo do foco apagaria o rótulo escuro. */
+.ov[data-in="pad"] .ov-host .btn-solid.ov-foc {
+  background-color: var(--primary);
+}
+.ov[data-in="pad"] .ov-tab.ov-foc {
+  transform: scale(1.08);
+  background-color: transparent;
+  box-shadow: none;
+}
+.ov[data-in="pad"] .ov-tab[aria-selected="true"].ov-foc ~ .ov-tabpill,
+.ov[data-in="pad"] .ov-tab.ov-foc {
+  color: var(--text);
+}
+.ov[data-in="pad"] .ov-tab[aria-selected="true"].ov-foc {
+  color: var(--bg);
+}
+.ov[data-in="pad"] input[type="range"].ov-foc {
+  background-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.ov[data-in="pad"] input[type="range"].ov-foc::-webkit-slider-thumb {
+  transform: scale(1.35);
+  box-shadow: var(--ov-glow);
+}
+
+/* superfícies */
+.ov-card {
+  position: relative;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--ov-radius);
+  padding: 22px 26px;
+}
+.ov-lbl {
+  font: 500 15px/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin: 0 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Principal */
+.ov-home {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 470px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 20px;
+  height: 100%;
+}
+.ov .ov-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  min-height: 206px;
+  border-radius: var(--ov-radius);
+  padding: 24px 26px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  transition: transform var(--ov-260) var(--eso), background var(--ov-150), border-color var(--ov-150), var(--tx-color);
+}
+.ov-tile:hover:not(:disabled) {
+  background: var(--glass2);
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.ov-tile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.ov-tile:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ov-tile .ic {
+  width: 58px;
+  height: 58px;
+  border-radius: var(--ov-radius);
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.ov-tile .ic svg {
+  width: 28px;
+  height: 28px;
+}
+.ov-tile h3 {
+  margin: 20px 0 6px;
+  font: 600 24px var(--font-sans);
+}
+.ov-tile p {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.ov-tile.rec.on {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--danger) 28%, transparent), var(--glass) 70%);
+  border-color: color-mix(in oklab, var(--danger) 45%, transparent);
+}
+.ov-tile.rec.on .ic {
+  background: var(--danger);
+  color: var(--text);
+}
+.ov-tile .tm {
+  font: 500 34px var(--font-mono);
+  animation: ov-pop var(--ov-400) var(--eso);
+}
+.ov-tile.rep .ic {
+  color: var(--secondary);
+}
+.ov-tile.rep .fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, color-mix(in oklab, var(--secondary) 35%, transparent), color-mix(in oklab, var(--secondary) 8%, transparent));
+  transform-origin: 0 50%;
+  pointer-events: none;
+  animation: ov-fillx var(--ov-900) var(--eso) forwards;
+}
+@keyframes ov-fillx {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+.ov-tile.inv .ic {
+  color: var(--tertiary);
+}
+.ov-inv {
+  cursor: default;
+}
+.ov-inv .invite-panel {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.ov-ctl {
+  grid-column: span 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-content: start;
+}
+.ov-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+}
+.ov-row + .ov-row {
+  margin-top: 14px;
+}
+.ov-row > label,
+.ov-row > .ov-rl {
+  flex: 1;
+  font-size: 18px;
+}
+.ov .ov-sw {
+  position: relative;
+  width: 62px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  cursor: pointer;
+  flex: none;
+  transition: background var(--ov-250), var(--tx-color);
+}
+.ov-sw::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform var(--ov-380) var(--eso), var(--tx-color);
+}
+.ov-sw[aria-checked="true"] {
+  background: var(--secondary);
+}
+.ov-sw[aria-checked="true"]::after {
+  transform: translateX(28px);
+}
+.ov[data-in="pad"] .ov-sw.ov-foc {
+  transform: scale(1.12);
+}
+.ov-vol {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.ov .ov-mute {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--ov-radius);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--bg) 30%, transparent);
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ov-mute svg {
+  width: 24px;
+  height: 24px;
+}
+.ov-mute[aria-pressed="true"] {
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 45%, transparent);
+}
+.ov-range {
+  flex: 1;
+  accent-color: var(--secondary);
+  height: 48px;
+  cursor: pointer;
+}
+.ov-vnum {
+  font: 500 20px var(--font-mono);
+  min-width: 58px;
+  text-align: right;
+}
+.ov-devs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ov .ov-dev {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: var(--ov-radius);
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--bg) 20%, transparent);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: 18px;
+}
+.ov-dev:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.ov-dev .rd {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--text-dim);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ov-dev .rd::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--secondary);
+  transform: scale(0);
+  transition: transform var(--ov-300) var(--eso), var(--tx-color);
+}
+.ov-dev[aria-checked="true"] {
+  border-color: color-mix(in oklab, var(--secondary) 40%, transparent);
+  background: color-mix(in oklab, var(--secondary) 10%, transparent);
+}
+.ov-dev[aria-checked="true"] .rd {
+  border-color: var(--secondary);
+}
+.ov-dev[aria-checked="true"] .rd::after {
+  transform: scale(1);
+}
+.ov-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 18px;
+}
+
+.ov-side {
+  grid-column: 4;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+.ov-big {
+  font: 300 56px/1 var(--font-display, var(--font-sans));
+}
+.ov-ach {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.ov-ring {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: conic-gradient(var(--tertiary) calc(var(--p) * 1%), color-mix(in srgb, var(--text) 8%, transparent) 0);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ov-ring b {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  font: 500 18px var(--font-mono);
+}
+.ov-fr {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 0 12px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--radius-sm, 4px);
+  --under: transparent;
+}
+.ov-fr b {
+  display: block;
+  font: 500 22px var(--font-sans);
+}
+.ov-fr small {
+  display: block;
+  color: var(--text-2);
+  font-size: 18px;
+}
+.ov-fr .bgart {
+  inset: 0 0 0 45%;
+  opacity: 0.6;
+  -webkit-mask: linear-gradient(90deg, transparent, #000);
+  mask: linear-gradient(90deg, transparent, #000);
+  animation: soc-artIn var(--duration-very-slow) var(--ease-smooth-out) both;
+}
+
+.ov-noprisma {
+  grid-column: span 3;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.ov-noprisma h3 {
+  margin: 0 0 6px;
+  font: 600 22px var(--font-sans);
+}
+.ov-noprisma p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 18px;
+}
+
+/* abas que reaproveitam telas do launcher: cartão de vidro, rolagem própria */
+.ov-host {
+  height: 100%;
+  overflow: auto;
+  padding: 22px 26px;
+}
+/* As telas do desktop usam 10–14px; no palco de 1920 elas crescem 1,5× para os rótulos chegarem a 15px
+   (guia 1.7.9). */
+.ov-host > * {
+  zoom: 1.5;
+}
+
+/* Aba Prisma: cartões com uma opção por linha (rótulo à esquerda, controle à direita) */
+.ovp {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-content: start;
+  gap: 22px;
+}
+.ovp-wide {
+  grid-column: 1 / -1;
+}
+.ovp-card.wide {
+  grid-column: span 2;
+}
+.ovp-card {
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--ov-radius);
+  padding: 20px 14px 14px;
+}
+.ovp-lbl {
+  display: flex;
+  gap: 12px;
+  margin: 0 12px 10px;
+  font: 600 15px var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.ovp-lbl b {
+  color: var(--secondary);
+  font-weight: 500;
+}
+.ovp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ovp-card.wide .ovp-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  column-gap: 22px;
+}
+.ovp-why {
+  padding: 6px 16px 0;
+}
+.ovp-cell {
+  position: relative;
+}
+.ovp-cell[data-open] {
+  z-index: 20;
+}
+.ov .ovp-row {
+  position: relative;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 62px;
+  padding: 0 14px 0 16px;
+  border: 0;
+  border-radius: var(--ov-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ov-150), transform var(--ov-260) var(--eso), box-shadow var(--ov-150), var(--tx-color);
+}
+.ovp-row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.ov .ovp-info {
+  cursor: default;
+}
+.ovp-info:hover {
+  background: transparent;
+}
+.ovp-info-v {
+  max-width: 55%;
+  text-align: right;
+  font: 500 18px var(--font-sans);
+  color: var(--text-2);
+}
+.ovp-row:disabled,
+.ovp-row[data-dim] {
+  opacity: 0.4;
+  cursor: default;
+}
+.ov[data-in="pad"] .ovp-row.ov-foc {
+  transform: scale(1.025);
+  background-color: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.ovp-t {
+  flex: 1;
+  min-width: 0;
+  font: 500 18px var(--font-sans);
+}
+.ovp-tag {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border: 1px solid color-mix(in oklab, var(--tertiary) 35%, transparent);
+  border-radius: var(--radius-pill);
+  font: 500 15px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  color: var(--tertiary);
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+.ovp-tag.live {
+  color: var(--secondary);
+  border-color: color-mix(in oklab, var(--secondary) 40%, transparent);
+}
+.ovp-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px 0 16px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font: 500 18px var(--font-sans);
+  white-space: nowrap;
+  transition: background var(--ov-150), var(--tx-color);
+}
+.ovp-val svg {
+  width: 16px;
+  height: 16px;
+  transition: transform var(--ov-260) var(--eso), var(--tx-color);
+}
+.ovp-row[aria-expanded="true"] .ovp-val {
+  background: color-mix(in oklab, var(--secondary) 22%, transparent);
+}
+.ovp-row[aria-expanded="true"] .ovp-val svg {
+  transform: rotate(180deg);
+}
+.ovp-val.pop {
+  animation: ov-pop var(--ov-380) var(--eso);
+}
+.ovp-sw {
+  position: relative;
+  flex: none;
+  width: 58px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  transition: background var(--ov-250), var(--tx-color);
+}
+.ovp-sw::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform var(--ov-380) var(--eso), var(--tx-color);
+}
+.ovp-row[aria-checked="true"] .ovp-sw {
+  background: var(--secondary);
+}
+.ovp-row[aria-checked="true"] .ovp-sw::after {
+  transform: translateX(26px);
+}
+.ovp-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font: 500 18px var(--font-mono);
+}
+.ovp-step i {
+  display: grid;
+  padding: 0 4px;
+  color: var(--text-dim);
+}
+.ovp-step svg {
+  width: 20px;
+  height: 20px;
+}
+.ov-noprisma > svg {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  color: var(--primary);
+}
+.ovp-range {
+  width: 170px;
+  accent-color: var(--secondary);
+}
+.ovp-num {
+  width: 40px;
+  text-align: right;
+  font: 500 18px var(--font-mono);
+  color: var(--text-2);
+}
+.ovp-legend {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text-dim);
+}
+
+/* lista aberta: vidro preso embaixo do valor (ou em cima, perto do fim do painel) */
+.ovp-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 280px;
+  padding: 8px;
+  border-radius: var(--ov-radius);
+  background: var(--glass2);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  backdrop-filter: blur(18px);
+  transform-origin: top right;
+  animation: ovp-menuIn var(--ov-200) var(--eso);
+}
+.ovp-menu.up {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom right;
+}
+@keyframes ovp-menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+.ovp-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 16px 0 13px;
+  border-left: 3px solid transparent;
+  border-radius: var(--ov-radius);
+  font: 500 18px var(--font-sans);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--ov-150), transform var(--ov-240) var(--eso), var(--tx-color);
+}
+.ovp-opt.cur,
+.ovp-opt.hi {
+  color: var(--text);
+}
+.ovp-opt.hi {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+/* no controle, a opção em foco ganha a barra vertical (guia 1.7.2) */
+.ov[data-in="pad"] .ovp-opt.hi {
+  transform: scale(1.02);
+  border-left-color: var(--primary);
+}
+.ovp-ck {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: var(--secondary);
+  stroke-width: 2.6;
+  opacity: 0;
+}
+.ovp-opt.cur .ovp-ck {
+  opacity: 1;
+}
+
+/* Navegador */
+.ov-brow {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 16px;
+}
+.ov-addr {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ov .ov-nb {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: var(--ov-radius);
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.ov-nb svg {
+  width: 24px;
+  height: 24px;
+}
+.ov-addr input {
+  flex: 1;
+  height: 52px;
+  border-radius: var(--ov-radius);
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  color: var(--text);
+  font: 500 18px var(--font-mono);
+  padding: 0 18px;
+}
+.ov-page {
+  flex: 1;
+  border-radius: var(--ov-radius);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--bg) 25%, transparent);
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+.ov-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ov-banner {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  bottom: 100px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: var(--ov-radius);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--edge);
+  font-size: 18px;
+  z-index: 6;
+  animation: ov-pop var(--ov-360) var(--eso);
+}
+.ov-banner p {
+  margin: 0;
+  flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov {
+    --ov-60: 0ms;
+    --ov-140: 0ms;
+    --ov-150: 0ms;
+    --ov-160: 0ms;
+    --ov-180: 0ms;
+    --ov-200: 0ms;
+    --ov-240: 0ms;
+    --ov-250: 0ms;
+    --ov-260: 0ms;
+    --ov-300: 0ms;
+    --ov-360: 0ms;
+    --ov-380: 0ms;
+    --ov-400: 0ms;
+    --ov-420: 0ms;
+    --ov-520: 0ms;
+    --ov-900: 0ms;
+    --ov-1200: 0ms;
+  }
+  .ov-recp,
+  .ov-recp i,
+  .ov-tile .tm,
+  .ovp-val.pop,
+  .ovp-menu,
+  .ov-banner {
+    animation: none;
+  }
+  .ov-tile.rep .fill {
+    display: none;
+  }
+  .ov.open .ov-shot {
+    filter: brightness(0.55);
+    transform: none;
+  }
+  .ov-in,
+  .ov.open .ov-in,
+  .ov-panel {
+    transform: none !important;
+    animation: none;
+  }
+}
+
+</style>
 <style>
 /* No app o tema claro vem do settings.ts em variáveis; aqui, os mesmos valores do tokens.css. */
 :root[data-theme="light"]{--bg:#f1f3f6;--surface:#fff;--surface-2:#e6eaf0;--line:#d5dbe3;--text:#0f1720;--text-2:#3d4856;--text-dim:#606a77;--line-field:#898d92}
