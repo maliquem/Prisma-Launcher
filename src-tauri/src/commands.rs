@@ -9,7 +9,8 @@ use launcher_core::library::{Collection, SmartList};
 use launcher_core::metadata::{ArtCandidate, ArtKind, Candidate};
 use launcher_core::prisma::{PrismaOptions, PrismaSet, PrismaSetReply, PrismaStatus};
 use launcher_core::game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
-use launcher_core::{CoreError, GameDetail, Page};
+use launcher_core::library::SessionRow;
+use launcher_core::{CoreError, GameDetail, Page, SessionEvents};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -936,9 +937,107 @@ pub fn start_fullscreen(state: State<'_, AppState>) -> bool {
         .swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Sessões que começam em `from..=to` (de um jogo, ou de todos), da mais nova para a mais antiga.
+#[tauri::command]
+pub async fn sessions_list(
+    state: State<'_, AppState>,
+    from: i64,
+    to: i64,
+    game_id: Option<i64>,
+) -> CmdResult<Vec<SessionRow>> {
+    Ok(state.core.sessions_list(from, to, game_id)?)
+}
+
+/// Sessão posta à mão. Devolve o id dela.
+#[tauri::command]
+pub async fn session_add(
+    state: State<'_, AppState>,
+    game_id: i64,
+    started_at: i64,
+    ended_at: i64,
+    note: Option<String>,
+) -> CmdResult<i64> {
+    Ok(state.core.session_add(game_id, started_at, ended_at, note.as_deref())?)
+}
+
+#[tauri::command]
+pub async fn session_edit(
+    state: State<'_, AppState>,
+    id: i64,
+    started_at: i64,
+    ended_at: i64,
+    note: Option<String>,
+) -> CmdResult<()> {
+    Ok(state.core.session_edit(id, started_at, ended_at, note.as_deref())?)
+}
+
+#[tauri::command]
+pub async fn session_delete(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    Ok(state.core.session_delete(id)?)
+}
+
+/// Capturas e conquistas do jogo em `from..=to`, para a linha do tempo.
+#[tauri::command]
+pub async fn session_events(
+    state: State<'_, AppState>,
+    game_id: i64,
+    from: i64,
+    to: i64,
+) -> CmdResult<SessionEvents> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.session_events(game_id, from, to))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
+/// Grava o CSV exportado no `path` do diálogo de salvar ou, sem ele (TV), em
+/// `Documentos\Prisma Launcher\<name>`. Devolve o caminho gravado.
+#[tauri::command]
+pub async fn save_csv(path: Option<String>, name: String, contents: String) -> CmdResult<String> {
+    let target = csv_target(path, &name, launcher_core::sys::thumbs::documents_folder())?;
+    std::fs::write(&target, contents).map_err(CoreError::Io)?;
+    Ok(target.display().to_string())
+}
+
+/// Onde o CSV vai: o caminho escolhido (só `.csv`) ou `<docs>\Prisma Launcher\<name>`, com `name` um nome
+/// de arquivo `.csv` sem pasta (vem do front, não pode escapar da pasta).
+fn csv_target(path: Option<String>, name: &str, docs: Option<PathBuf>) -> Result<PathBuf, CoreError> {
+    let is_csv = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    let bad = |what: &str| CoreError::InvalidArgument(format!("{what} is not a .csv file"));
+    if let Some(p) = path.map(PathBuf::from) {
+        return if is_csv(&p) { Ok(p) } else { Err(bad("path")) };
+    }
+    if Path::new(name).file_name().is_none_or(|f| f != name) || !is_csv(Path::new(name)) {
+        return Err(bad("name"));
+    }
+    let dir = docs
+        .ok_or_else(|| CoreError::Io(std::io::Error::other("no Documents folder")))?
+        .join("Prisma Launcher");
+    std::fs::create_dir_all(&dir).map_err(CoreError::Io)?;
+    Ok(dir.join(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_goes_only_to_csv_files() {
+        let base = std::env::temp_dir().join(format!("prisma-csv-{}", std::process::id()));
+        let docs = || Some(base.clone());
+        let chosen = base.join("x.CSV").display().to_string();
+        assert_eq!(csv_target(Some(chosen.clone()), "y.csv", None).unwrap(), PathBuf::from(chosen));
+        assert!(matches!(csv_target(Some("C:/a.exe".into()), "y.csv", docs()), Err(CoreError::InvalidArgument(_))));
+        let tv = csv_target(None, "sessoes.csv", docs()).unwrap();
+        assert_eq!(tv, base.join("Prisma Launcher").join("sessoes.csv"));
+        assert!(tv.parent().unwrap().is_dir());
+        for name in ["../x.csv", "a/b.csv", "C:x.csv", "x.txt", ""] {
+            assert!(csv_target(None, name, docs()).is_err(), "{name}");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn page_name_parses() {

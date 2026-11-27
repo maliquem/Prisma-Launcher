@@ -43,6 +43,10 @@ pub enum CoreEvent {
         game_id: i64,
         seconds: i64,
     },
+    /// Uma sessão ganhou ou fechou um trecho ausente, ou foi posta, editada ou apagada à mão.
+    SessionChanged {
+        game_id: i64,
+    },
     LaunchTimedOut {
         game_id: i64,
     },

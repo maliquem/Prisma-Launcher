@@ -131,11 +131,20 @@ impl StoreLinks {
     }
 }
 
-const SELECT: &str = "SELECT g.id, g.source, g.source_id, g.name, g.install_dir, g.launch,
+/// Tempo jogado de cada sessão `s`: sem o ausente, salvo com `sessions.afk_mode = apart` (lido aqui para o
+/// modo valer para todo o passado sem mudar assinaturas).
+macro_rules! played {
+    () => {
+        "(s.last_seen_at - s.started_at - CASE WHEN EXISTS (SELECT 1 FROM settings
+            WHERE key = 'sessions.afk_mode' AND value = 'apart') THEN 0 ELSE s.afk_secs END)"
+    };
+}
+
+const SELECT: &str = concat!("SELECT g.id, g.source, g.source_id, g.name, g.install_dir, g.launch,
     g.installed, g.hidden, g.favorite, g.added_at, g.last_played, g.metadata_state,
     MAX(g.steam_playtime_secs,
-        COALESCE((SELECT SUM(s.last_seen_at - s.started_at) FROM play_sessions s WHERE s.game_id = g.id), 0)),
-    (SELECT json_extract(o.value, '$.secs') + COALESCE((SELECT SUM(s.last_seen_at - s.started_at)
+        COALESCE((SELECT SUM(", played!(), ") FROM play_sessions s WHERE s.game_id = g.id), 0)),
+    (SELECT json_extract(o.value, '$.secs') + COALESCE((SELECT SUM(", played!(), ")
         FROM play_sessions s WHERE s.game_id = g.id AND s.started_at > json_extract(o.value, '$.since')), 0)
      FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'stats.playtime'),
     (SELECT CASE WHEN EXISTS (SELECT 1 FROM play_sessions s WHERE s.game_id = g.id
@@ -143,7 +152,7 @@ const SELECT: &str = "SELECT g.id, g.source, g.source_id, g.name, g.install_dir,
             THEN NULL ELSE json_extract(o.value, '$.at') END
      FROM game_overrides o WHERE o.game_id = g.id AND o.key = 'stats.last_played'),
     g.group_id, g.store_off, g.store_default
-    FROM games g";
+    FROM games g");
 
 fn bad(col: usize, msg: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(col, Type::Text, msg.into())

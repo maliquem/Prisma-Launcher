@@ -2,6 +2,7 @@ pub mod autostart;
 pub mod credentials;
 pub mod game_window;
 pub mod guide;
+pub mod input;
 pub mod install;
 pub mod locale;
 pub mod pad_mouse;

@@ -88,7 +88,15 @@ pub fn watch(on_change: impl Fn(u32, Option<PadState>) + Send + Sync + 'static, 
                 let (id, on_change, open) = (next_id, on_change.clone(), open.clone());
                 next_id += 1;
                 std::thread::spawn(move || {
-                    win::read_loop(&path, ds, |s| on_change(id, Some(s)));
+                    let mut activity = super::input::PadActivity::default();
+                    win::read_loop(&path, ds, |s| {
+                        let buttons = s.buttons.iter().enumerate().fold(0u32, |m, (i, b)| m | (u32::from(*b) << i));
+                        let [a, b, c, d] = s.axes;
+                        if activity.changed(buttons, [a, b, c, d, 0.0, 0.0]) {
+                            super::input::note_input();
+                        }
+                        on_change(id, Some(s))
+                    });
                     on_change(id, None);
                     open.lock().unwrap().remove(&path);
                 });
