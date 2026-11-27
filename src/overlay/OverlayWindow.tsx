@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../data/api";
 import { assetUrl } from "../data/assets";
 import { errorText } from "../data/errors";
+import { listenSessionChanged } from "../data/events";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import {
@@ -136,6 +137,9 @@ function Shell() {
     stick.current = on;
     if (on) setFoc(null);
   });
+
+  // O AFK abre e fecha com o overlay aberto: o cartão Sessão relê.
+  useEffect(() => listenSessionChanged(qc), [qc]);
 
   // Faixa do overlay da Steam: uma vez por jogo da Steam. Com "em todos os jogos" ele já está
   // desligado de vez e a faixa (que fala do desligar por jogo) não vale.

@@ -194,7 +194,7 @@ Clique em um jogo na biblioteca para abrir a página dele. **VOLTAR** volta para
 - **Botões**: **JOGAR** (ou **INSTALAR**), **Editar** e **Favorito** ficam à vista. O botão **⋯ Mais ações** abre um menu com o resto: **MANUAL**, quando o jogo tem manual (nos recomps, no idioma do launcher, ou em inglês), **INSTALAR** (à vista, no lugar de **JOGAR**), nos jogos comprados e não instalados da Steam, da Epic ou da GOG (no lugar de **JOGAR**: abre a instalação no app da loja e mostra o aviso **Abrindo a Epic…**, por exemplo), **ABRIR LAUNCHER**, nos recomps, para abrir o launcher do recomp sem iniciar o jogo (é lá que ficam o Update e as opções dele), e **ESCOLHER METADADOS**, para trocar as informações do jogo. Com o Backloggd ligado e a conta ligada, o menu também traz os estados do **Backloggd**, para marcar o jogo como **Jogado**, **Zerado**, **Aposentado**, **Na estante** ou **Abandonado** na sua conta, e **Abrir no Backloggd** quando o jogo já foi achado no site.
 - **Estatísticas**: tempo total, sessões, média por sessão, conquistas e a data em que o jogo foi adicionado.
 - **Campanha · How Long to Beat**: seção da página, depois das sessões, com a duração da **História**, da **História + extras** e do **Completista** em barras e a parte que você já jogou marcada em cima. Embaixo ficam quanto você jogou da história, o link **Abrir no How Long to Beat** e a data da cópia guardada. Com o How Long to Beat desligado, a seção avisa e leva às Configurações; sem correspondência segura no site, diz que não há a duração do jogo. Na tela cheia a duração aparece como **História**, na linha do jogo.
-- **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo.
+- **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo. O botão **Ver sessões** abre o diálogo com todas as sessões do jogo, e clicar em **Tempo total** também. Veja [Sessões de jogo](#sessões-de-jogo).
 - **SOBRE e DADOS**: estúdio, lançamento, fonte, plataforma, gênero, nota, tags e pasta de instalação. Os **Links** do jogo são a primeira linha de **DADOS**, cada um só com o ícone do site (Steam, PlayStation Store, Xbox, Nintendo, GOG, Epic, itch.io, Twitch, YouTube, X, Reddit, Discord, Wikipedia, Fandom e GameFAQs; os outros sites mostram a inicial): passe o mouse ou chegue com Tab para o ícone crescer, pegar a cor do site e mostrar o nome em cima; clique para abrir no navegador. O nome é o que você deu ao link na edição; sem nome, o launcher usa o do site. Nos jogos de PC, entram também os links do quadro do PCGamingWiki (site oficial, Steam, Wikipedia, StrategyWiki, HowLongToBeat, IGDB, GOG Database, Lutris, MobyGames e WineHQ, só os que a página tem), de sites que o jogo ainda não tem; eles aparecem sozinhos e não entram na lista da edição. Todo jogo ganha também, no fim da fileira, a placa do **GameFAQs**, que abre a busca do site pelo nome do jogo; ela aparece sozinha, não entra na lista da edição e não se repete se o jogo já tiver um link do GameFAQs (fica o seu). Na tela cheia, o bloco **Dados** vem depois de **Sobre o jogo**: os links viram uma fileira de placas, o direcional passa de uma em uma, o nome e o endereço aparecem embaixo e **B** volta. **A** abre o site no navegador do próprio Prisma, que ocupa a tela e se usa pelo controle: o analógico esquerdo move o cursor, **A** clica, o analógico direito rola a página, **LB** e **RB** voltam e avançam a página e **B** fecha o navegador e volta à placa. A barra de cima mostra o endereço e tem voltar, avançar, recarregar e fechar; o cursor chega nela, e para baixo dela o controle volta à página. Pelo controle ainda não dá para digitar na página. A página não tem acesso ao launcher, e na janela normal os links continuam abrindo no navegador do Windows; o resto de **Dados** fica só para ler (as pastas aparecem, mas não abrem o Explorer). Nos jogos de PC, **DADOS** também traz o que o PCGamingWiki informa: a versão do **DirectX** (ou Vulkan e OpenGL), se o jogo aceita **Janela**, **Sem bordas**, **Ultrawide**, **HDR**, **FPS livre** e **Controle**, e onde ficam os arquivos de configuração (**Config**) e os saves (**Saves**) no Windows. O caminho vem como o wiki escreve (`%APPDATA%`, `<user-id>`); `<path-to-game>` já aparece como a pasta do jogo. Quando o caminho é de uma loja, o nome dela vem antes. Clique na pasta de instalação, em **Config** ou em **Saves** para abrir a pasta no Explorer; `<user-id>` é o ID da sua conta da Steam, e se a pasta não existir no seu PC o launcher avisa. O que o wiki não informa não aparece.
 - **Metadados**: mostra se as informações do jogo estão **confirmados**, **buscando**, **precisa confirmar** ou **sem metadados**.
 - **Barra do Prisma**: aparece quando o Prisma está instalado e conectado. Veja [O Prisma no launcher](#o-prisma-no-launcher).
@@ -360,6 +360,77 @@ Com um Prisma mais antigo, quem guarda é o launcher, quando o jogo fecha, com a
 
 No visualizador, **Anterior** e **Próxima** passam pelas capturas. **ABRIR NO WINDOWS** abre o arquivo no programa padrão do Windows. Vídeos mostram a duração.
 
+## Sessões de jogo
+
+O launcher anota cada vez que você joga um jogo aberto por ele: a data, a hora em que começou, a hora em que terminou e quanto tempo durou. Tudo fica no seu PC.
+
+### Registro automático
+
+- Ao abrir o jogo pelo launcher, começa uma sessão. Ela termina pouco depois de o jogo fechar.
+- Se o launcher fechar com o jogo ainda aberto, a sessão é encerrada na última vez em que o launcher a viu.
+- O tempo jogado é o tempo em que o jogo ficou aberto, menos o tempo ausente (AFK) quando ele é descontado. Veja [Detectar AFK](#detectar-afk).
+
+### Na página do jogo
+
+- **SESSÕES · 30 DIAS**: um gráfico com o tempo jogado em cada dia dos últimos 30. Passe o mouse sobre uma barra para ver o dia e o tempo. Se não houve sessão no mês, a seção diz **Nenhuma sessão nos últimos 30 dias.** A seção só aparece em jogos que já têm alguma sessão.
+- **Ver sessões** abre o diálogo de sessões do jogo. Clicar em **Tempo total** na faixa do jogo abre o mesmo diálogo.
+
+### Diálogo de sessões do jogo
+
+O título é **Sessões · nome do jogo**. O diálogo mostra o que a aba Sessões mostra, só para aquele jogo: período, números, gráfico, lista e linha do tempo da sessão escolhida. No rodapé:
+
+- **Abrir na aba Sessões** leva para a aba com o jogo já escolhido.
+- **Fechar** fecha o diálogo.
+- **Exportar CSV…** salva as sessões do período que está na tela.
+
+### Aba Sessões
+
+**Sessões** é o item da barra de cima, depois de **Conquistas**.
+
+- **Jogos** (coluna da esquerda): o campo **Buscar jogo**, **Todos os jogos** no topo, depois **No período** com o tempo de cada jogo e uma barra na cor dele, e **Fora do período** com os outros jogos que têm sessões. Ao buscar, aparecem também os jogos da biblioteca sem sessão. Se nenhum jogo bater com a busca, a lista diz **Nenhum jogo encontrado.**
+- **Período**: **Semana**, **Mês**, **3 meses**, **6 meses**, **1 ano**, **Tudo** e **Personalizado**. No personalizado aparecem os campos **De** e **Até**.
+- **Números**: **Jogado**, **Sessões**, **Média por sessão**, **Dias jogados** e o tempo ausente (**Ausente (AFK)**, ou **AFK descontado** quando ele sai do tempo jogado).
+- **Principal (HLTB)**: com um jogo que tem a duração do How Long to Beat, aparece junto dos números. Mostra a porcentagem da história que você já jogou, quantas horas faltam e, quando você já passou da duração, **passou das … h**. Usa o tempo jogado no modo de AFK que você escolheu.
+- **Gráfico**: o tempo jogado em cada intervalo do período. Passe o mouse para ver o intervalo e o tempo. Em **Todos os jogos**, cada barra mostra os jogos empilhados, cada um na sua cor, e aparece a lista **Por jogo**.
+- **Lista**: as sessões do período, com data, início, fim, jogado e AFK. **Mostrar mais** carrega o resto. Sessão feita à mão tem a marca **MANUAL**. Clicar numa linha escolhe a sessão e mostra a linha do tempo dela.
+- **Linha do tempo**: os trechos jogados e os trechos ausentes da sessão escolhida, com a hora de cada um. As capturas e as conquistas feitas nessa sessão aparecem como marcas acima da barra. Clique numa marca para abrir a captura ou a conquista. Sessão em andamento termina em **agora**.
+- **Exportar CSV…** exporta o que está filtrado na tela (jogo e período).
+
+Na aba Sessões (em **Todos os jogos** ou com um jogo escolhido) e no diálogo do jogo também aparecem as sugestões, abaixo da lista:
+
+- **Sequência**: quantos dias seguidos você jogou, com o recorde.
+- **Recordes**: **Sessão mais longa**, **Dia com mais horas** e **Mês mais jogado**.
+- **Meta da semana**: se você define quantas horas quer jogar por semana, mostra o quanto já jogou e quanto falta até domingo. Clique em **Definir meta** ou **Alterar meta** para mudar. Deixe o campo vazio para tirar a meta.
+- **Quando você joga**: um mapa de calor com o dia da semana e a hora. Passe o mouse sobre um quadrinho para ver o tempo dele.
+
+**Retrospectiva**: o botão **Retrospectiva** (com o ano) fica no título de **Todos os jogos**. Ela abre uma página com o total do ano, a frase com sessões, jogos, dias, o mês e a hora em que você mais jogou, os 5 jogos mais jogados, e os recordes do ano: sessão mais longa, maior sequência, conquistas, jogos novos e tempo ausente. Se você jogou em anos anteriores, escolha o ano nos botões no alto. **← Sessões** volta à aba.
+
+### Adicionar, editar e apagar sessão
+
+- **Adicionar sessão**: botão na lista de sessões de um jogo. Informe **Data**, **Início** e **Fim**. Marque **Termina no dia seguinte** se a sessão passou da meia-noite. **Nota (opcional)** é um texto curto que aparece embaixo da linha do tempo.
+- **Editar sessão**: botão na sessão escolhida. Abre o mesmo diálogo, já preenchido.
+- **Apagar**: botão na sessão escolhida. Antes, o launcher pergunta **Apagar sessão?**. O tempo da sessão sai do total jogado.
+- O launcher não aceita sessão com fim antes do início, que passe por cima de outra sessão do mesmo jogo, ou que termine no futuro. Ele mostra o motivo embaixo do campo.
+
+### Detectar AFK
+
+O AFK é o tempo em que você não está mexendo no PC com o jogo aberto (está fora do teclado, do mouse e do controle). Ajuste em **Configurações > Biblioteca**, no grupo **Sessões de jogo**:
+
+- **Detectar quando você fica ausente (AFK)**: ligado por padrão.
+- **Considerar ausente depois de**: 5, 10 (padrão), 15 ou 30 minutos. O trecho ausente começa na última vez em que você mexeu.
+- **Tempo ausente**: **Descontar** (padrão) tira o AFK do tempo jogado e dos gráficos. **Mostrar à parte** mantém o tempo de relógio e mostra o AFK separado. Nada se perde: a troca vale também para o que já foi registrado.
+- **Contar como ausente com o jogo fora da frente**: desligado por padrão. Ligado, se você trocar para outra janela (navegador, Discord), o tempo ali também conta como ausente.
+
+Limitação: controles que só funcionam pelo DirectInput não são percebidos pelo launcher. Se você joga com eles, desligue o AFK. Sessões antigas, feitas antes dessa função, não têm AFK.
+
+### Exportar CSV
+
+- **Um jogo**: **Exportar CSV…** no diálogo de sessões do jogo ou na aba Sessões, com o jogo escolhido. O arquivo se chama `nome-do-jogo-sessoes.csv`.
+- **Um período**: na aba Sessões, em **Todos os jogos**, o arquivo leva o período no nome (`sessoes-<período>.csv`); com **Tudo**, sai como `sessoes-prisma-AAAA-MM-DD.csv`. Com um jogo escolhido, leva o nome do jogo.
+- **Tudo**: em **Configurações > Biblioteca**, no grupo **Sessões de jogo**, o botão **Exportar CSV…** da linha **Exportar sessões de todos os jogos**. O arquivo se chama `sessoes-prisma-AAAA-MM-DD.csv`.
+
+O CSV usa ponto e vírgula (;) e tem as colunas jogo, plataforma, data, início, fim, duração, ausente, jogado, manual e nota. Ele abre direto no Excel e no Planilhas Google. Depois de salvar, uma mensagem mostra o caminho do arquivo, com o botão **Abrir pasta**.
+
 ## Emuladores e ROMs
 
 Os emuladores ficam em **Configurações > Emuladores**, no botão **Gerenciar emuladores**. **Esc** ou **Voltar** retorna às configurações. A tela tem três abas: **Emuladores**, **Plataformas** e **Pastas de ROMs**.
@@ -512,7 +583,7 @@ As abas dão a volta: depois da última vem a primeira. Só LB e RB trocam de ab
 
 ### Abas
 
-- **Principal**: iniciar uma gravação, salvar um replay, criar um convite para compartilhar a tela, ligar ou desligar o medidor, o limite de FPS, o volume do jogo e o dispositivo de saída. Ao lado ficam o tempo da sessão, as conquistas e os amigos online. Gravar, replay, convite, medidor, FPS e som precisam do Prisma.
+- **Principal**: iniciar uma gravação, salvar um replay, criar um convite para compartilhar a tela, ligar ou desligar o medidor, o limite de FPS, o volume do jogo e o dispositivo de saída. Ao lado ficam a sessão, as conquistas e os amigos online. O cartão **Sessão** mostra o tempo jogado, o dia e a hora em que a sessão começou e um selo: **Jogando** ou **AFK há N min**. No modo **Descontar**, o contador para enquanto você está ausente, e uma linha diz quantos minutos ficaram de fora; no modo **Mostrar à parte**, ele continua correndo, e a linha diz quanto do tempo foi ausente. Com a detecção de AFK desligada, o selo e a linha somem. Gravar, replay, convite, medidor, FPS e som precisam do Prisma.
 - **Social**: os amigos e as conversas.
 - **Prisma**: as opções do Prisma para o jogo em cinco cartões: **Desempenho** (medidor, limite de FPS, FPS máximo e energia), **Som**, **HDR e shaders** (HDR ao abrir o jogo, Auto HDR, Modo, HDR próprio do jogo, shaders e **Ajustar no Prisma**, que abre o perfil do jogo no Prisma sem fechar o jogo), **Imagem e controle** (Fullscreenizer, Otimizar e perfil do controle) e **Replay**. A etiqueta **AGORA** marca o que vale com o jogo aberto; **AO ABRIR**, o que vale na próxima vez que o jogo abrir. O FPS máximo muda com o direcional para os lados e só fica ligado com o limite em **Manual**. Some quando o Prisma está fechado.
 - **Conquistas** e **Capturas**: as do jogo.
@@ -591,6 +662,11 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 **Capturas**
 
 - **Pasta extra de capturas**: escolha ou limpe a pasta extra. Veja [Capturas](#capturas).
+
+**Sessões de jogo**
+
+- **Detectar quando você fica ausente (AFK)**, o limite (5, 10, 15 ou 30 minutos), o **Tempo ausente** (**Descontar** ou **Mostrar à parte**) e **Contar como ausente com o jogo fora da frente**. Veja [Detectar AFK](#detectar-afk).
+- **Exportar sessões de todos os jogos**: o botão **Exportar CSV…** grava um arquivo com todas as sessões. Veja [Exportar CSV](#exportar-csv).
 
 **Ignorados**
 

@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-pub const SCHEMA_VERSION: i64 = 17;
+pub const SCHEMA_VERSION: i64 = 18;
 
 /// `MIGRATIONS[i]` leva o banco da versão `i` para `i + 1`.
-const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17];
+const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18];
 
 pub(super) const V1: &str = "
 CREATE TABLE games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -185,6 +185,18 @@ ALTER TABLE games ADD COLUMN group_lock INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS games_group ON games(group_id);
 ";
 
+/// Sessões de jogo: o tempo ausente (AFK) somado de cada sessão, nota e marca de sessão posta à mão, e os
+/// trechos ausentes (`ended_at` nulo = trecho aberto).
+const V18: &str = "
+ALTER TABLE play_sessions ADD COLUMN afk_secs INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE play_sessions ADD COLUMN note TEXT;
+ALTER TABLE play_sessions ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS play_afk (id INTEGER PRIMARY KEY,
+  session_id INTEGER NOT NULL REFERENCES play_sessions(id) ON DELETE CASCADE,
+  started_at INTEGER NOT NULL, ended_at INTEGER);
+CREATE INDEX IF NOT EXISTS play_afk_session ON play_afk(session_id);
+";
+
 pub(super) fn current_version(conn: &Connection) -> rusqlite::Result<i64> {
     conn.pragma_query_value(None, "user_version", |r| r.get(0))
 }
@@ -197,8 +209,8 @@ pub(super) fn has_user_tables(conn: &Connection) -> rusqlite::Result<bool> {
     )
 }
 
-fn has_group_columns(conn: &Connection) -> rusqlite::Result<bool> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('games') WHERE name = 'group_id')", [], |r| r.get(0))
+fn has_column(conn: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)", [table, column], |r| r.get(0))
 }
 
 /// Aplica as migrações pendentes numa única transação.
@@ -210,8 +222,8 @@ pub(super) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     }
     let tx = conn.transaction()?;
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(from as usize) {
-        // A V17 só acrescenta colunas: um banco que voltou de versão já as tem e o ALTER falharia.
-        if i == 16 && has_group_columns(&tx)? {
+        // A V17 e a V18 acrescentam colunas: um banco que voltou de versão já as tem e o ALTER falharia.
+        if (i == 16 && has_column(&tx, "games", "group_id")?) || (i == 17 && has_column(&tx, "play_sessions", "afk_secs")?) {
             continue;
         }
         tx.execute_batch(sql)?;

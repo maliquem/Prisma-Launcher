@@ -34,8 +34,8 @@ function TvIcon() {
   );
 }
 
-/** Tela do miolo: biblioteca (com as abas de filtro), Configurações ou a aba Conquistas. */
-export type ShellPage = "library" | "settings" | "achievements";
+/** Tela do miolo: biblioteca (com as abas de filtro), Configurações, Conquistas ou Sessões. */
+export type ShellPage = "library" | "settings" | "achievements" | "sessions";
 
 export default function TopBar({
   page = "library",
@@ -101,27 +101,30 @@ export default function TopBar({
               )}
             </button>
           ))}
-          <button
-            type="button"
-            className="topnav-item"
-            aria-current={page === "achievements" ? "page" : undefined}
-            title={t("nav.achievements")}
-            onClick={() => {
-              leave();
-              onPage?.("achievements");
-            }}
-          >
-            <NavIcon name="achievements" />
-            <span className="topnav-label">{t("nav.achievements")}</span>
-            {page === "achievements" && (
-              <motion.span
-                layoutId="topnav-underline"
-                className="topnav-underline"
-                aria-hidden
-                transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
-              />
-            )}
-          </button>
+          {(["achievements", "sessions"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              className="topnav-item"
+              aria-current={page === tab ? "page" : undefined}
+              title={t(`nav.${tab}`)}
+              onClick={() => {
+                leave();
+                onPage?.(tab);
+              }}
+            >
+              <NavIcon name={tab} />
+              <span className="topnav-label">{t(`nav.${tab}`)}</span>
+              {page === tab && (
+                <motion.span
+                  layoutId="topnav-underline"
+                  className="topnav-underline"
+                  aria-hidden
+                  transition={{ duration: DUR.fast, ease: EASE_SMOOTH }}
+                />
+              )}
+            </button>
+          ))}
           {onOpenFriends && (
             <FriendsNavButton onClick={onOpenFriends} />
           )}

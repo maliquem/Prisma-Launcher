@@ -45,15 +45,15 @@ describe("handleCoreEvent: invalidações", () => {
   beforeEach(resetActivity);
 
   it.each<[CoreEvent, unknown[][]]>([
-    [{ type: "libraryChanged" }, [["games"], ["game"]]],
-    [{ type: "refreshFinished" }, [["games"], ["game"]]],
+    [{ type: "libraryChanged" }, [["games"], ["game"], ["sessions"]]],
+    [{ type: "refreshFinished" }, [["games"], ["game"], ["sessions"]]],
     [{ type: "metadataUpdated", gameId: 4 }, [["game", 4], ["candidates", 4]]],
     [{ type: "needsConfirmation", gameId: 4 }, [["game", 4], ["candidates", 4]]],
     [{ type: "metadataQueueChanged" }, [["metadataQueue"]]],
     [{ type: "storesFinished", added: 2 }, [["storeStatus"], ["setting", "stores.last_run"]]],
     [{ type: "storeFailed", store: "epic", code: "session_expired" }, [["storeStatus"]]],
-    [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game"]]],
-    [{ type: "sessionEnded", gameId: 4, seconds: 60 }, [["games"], ["game"]]],
+    [{ type: "sessionStarted", gameId: 4 }, [["games"], ["game"], ["sessions"]]],
+    [{ type: "sessionEnded", gameId: 4, seconds: 60 }, [["games"], ["game"], ["sessions"]]],
     [
       { type: "achievementsUpdated", gameId: 4 },
       [["achievements", 4], ["achievementHighlights"]],

@@ -153,6 +153,12 @@ pub fn run() {
                     }
                     _ => {}
                 }
+                if let CoreEvent::SessionStarted { game_id }
+                | CoreEvent::SessionEnded { game_id, .. }
+                | CoreEvent::SessionChanged { game_id } = &event
+                {
+                    let _ = handle.emit("session-changed", serde_json::json!({ "gameId": game_id }));
+                }
                 if matches!(
                     event,
                     CoreEvent::SessionStarted { .. } | CoreEvent::SessionEnded { .. } | CoreEvent::LibraryChanged
@@ -273,6 +279,12 @@ pub fn run() {
             commands::list_games,
             commands::get_game,
             commands::get_game_pcgw,
+            commands::sessions_list,
+            commands::session_add,
+            commands::session_edit,
+            commands::session_delete,
+            commands::session_events,
+            commands::save_csv,
             commands::refresh_game_pcgw,
             pcgw::pcgw_verify,
             commands::refresh_library,

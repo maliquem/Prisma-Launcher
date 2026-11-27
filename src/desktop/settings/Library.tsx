@@ -10,6 +10,7 @@ import { MODE_KEY } from "../LibraryContext";
 import CapturesFolder from "./CapturesFolder";
 import Choice from "./Choice";
 import IgnoredGames from "./IgnoredGames";
+import SessionsSettings from "./SessionsSettings";
 import { Category, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
@@ -98,6 +99,8 @@ export default function Library() {
       <Group title={t("settings.grp.captures")}>
         <CapturesFolder />
       </Group>
+
+      <SessionsSettings />
 
       <IgnoredGames />
     </Category>

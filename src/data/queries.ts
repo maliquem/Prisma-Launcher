@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import * as api from "./api";
 import type { ArtKind, Candidate, GameEditPatch, MetadataSource, MetadataState, SourceId, TermField } from "./types";
 import { keys } from "./keys";
+import { asAfkMode, SESSION_KEYS } from "./sessions";
 
 // ---- Consultas ----
 
@@ -176,6 +177,9 @@ export function useSetting(key: string, fallback: string) {
   return { ...q, value: q.data ?? fallback };
 }
 
+/** Como o tempo ausente (AFK) conta: descontado do jogado, ou mostrado à parte. */
+export const useAfkMode = () => asAfkMode(useSetting(SESSION_KEYS.mode, "discount").value);
+
 /** Lojas com jogos comprados e a conta de cada uma. */
 export const useStoreStatus = () =>
   useQuery({ queryKey: keys.storeStatus, queryFn: api.storeStatus, staleTime: Infinity });
@@ -235,6 +239,26 @@ export function useBackloggdGame(id: number) {
   });
 }
 
+/** Teto de `sessions_list`: o ano 2100. */
+export const SESSIONS_UNTIL = 4_102_444_800;
+
+/**
+ * Todas as sessões (de um jogo, ou de todos com `null`); o período se filtra na tela, porque
+ * sequência, recordes e mapa de calor olham a história inteira.
+ */
+export const useSessions = (gameId: number | null, enabled = true) =>
+  useQuery({
+    queryKey: keys.sessions(gameId),
+    queryFn: () => api.sessionsList(0, SESSIONS_UNTIL, gameId),
+    enabled,
+  });
+
+export const useSessionEvents = (gameId: number, from: number, to: number) =>
+  useQuery({
+    queryKey: keys.sessionEvents(gameId, from, to),
+    queryFn: () => api.sessionEvents(gameId, from, to),
+  });
+
 // ---- Mutações (cada uma invalida o que muda) ----
 
 type Invalidate = (qc: QueryClient) => void;
@@ -279,6 +303,25 @@ export const useSetStoreOff = () =>
   useCoreMutation((v: { id: number; off: boolean }) => api.setStoreOff(v.id, v.off), entries);
 export const useSetDefaultStore = () =>
   useCoreMutation((v: { entry: number; store: number | null }) => api.setDefaultStore(v.entry, v.store), entries);
+
+const sessions = (qc: QueryClient) => {
+  games(qc);
+  void qc.invalidateQueries({ queryKey: keys.gameAll });
+  void qc.invalidateQueries({ queryKey: keys.sessionsAll });
+};
+export const useSessionAdd = () =>
+  useCoreMutation(
+    (v: { gameId: number; startedAt: number; endedAt: number; note: string | null }) =>
+      api.sessionAdd(v.gameId, v.startedAt, v.endedAt, v.note),
+    sessions,
+  );
+export const useSessionEdit = () =>
+  useCoreMutation(
+    (v: { id: number; startedAt: number; endedAt: number; note: string | null }) =>
+      api.sessionEdit(v.id, v.startedAt, v.endedAt, v.note),
+    sessions,
+  );
+export const useSessionDelete = () => useCoreMutation((id: number) => api.sessionDelete(id), sessions);
 
 export function useSetHidden() {
   const qc = useQueryClient();

@@ -526,6 +526,60 @@ mock aprovado, vale o mock (divergências na seção 4).
 - Fora por enquanto: a faixa "Sem conexão" com "Tentar agora" (o backend ainda não dá esse sinal) e a arte do meu
   próprio jogo no meu ladrilho de voz (a presença não me inclui).
 
+### 2.16 Sessões de jogo
+
+- Vale a aba Sessões e o diálogo de sessões do jogo (980 px). Os
+  dois usam a mesma peça, `SessionsView`, com o jogo fixo ou com todos. Classes em `src/desktop/sessions/sessions.css`
+  (`.sess-*`, `.tl-*`, `.chart-*`). Dados e contas em `src/data/sessions.ts`; o hook de período e o CSV em
+  `src/desktop/sessions/hooks.ts`.
+- Aba: grade de 280 px (coluna de jogos) + miolo flexível, padding 26 px 32 px 32 px no miolo e 26 px 18 px 20 px 28 px
+  na coluna; o miolo rola, e na coluna só a lista (`.sess-games-scroll`) rola, com título e busca fixos. Abaixo de
+  760 px do contêiner (`@container`), `.sess-cols` (lista e lado) vira uma coluna e `.sess-side` (Por jogo / sessão
+  escolhida) sobe.
+- Títulos: a aba usa Sora 200 40 px (miolo) e 34 px (coluna); rótulos de bloco são `.sess-label` (11 px, caixa alta,
+  espaçamento 0,12em, `--text-dim`, mono). Números grandes em Sora 300 32 px; a sequência (`.sess-big`),
+  30 px; os recordes, 13 px com o valor em peso 500.
+- Coluna de jogos: linha `.sess-row` (ícone 32 px, padding 8 px, nome, tempo mono 12 px e barra da cor do jogo).
+  Selecionado por `aria-pressed` (fundo `--surface-2` e filete de 2 px `--primary` à esquerda); foco com `:focus-visible`.
+- Gráfico (`SessionsChart`): colunas de largura igual, barras com `--secondary`; a de hoje em `--primary`; dia sem
+  sessão, uma linha de 2 px em `--line`. Eixo em mono 11 px. Em Todos os jogos, as barras empilham as cores dos jogos.
+- Linha do tempo: trilha de 28 px com raio `--radius-xs`, em `--secondary`; ausente em faixa listrada terciária no
+  modo Descontar e neutra (`--line-field` / `--surface-2`) em Mostrar à parte; marcas de captura e conquista em 20 px
+  acima; com a sessão aberta, só a ponta de 6 px em `--primary` pulsa (`tl-pulse`, opacidade até 0,2; 4× a
+  `--duration-very-slow`, em loop).
+- Mapa de calor: grade 32 px + 24 colunas, espaço de 2 px, máximo 720 px, mono 11 px.
+- Retrospectiva: total do ano em Sora 200 96 px; cartões de 150 px com a arte do jogo; recordes em grade
+  `minmax(170px, 1fr)`, rótulo mono em caixa alta.
+- Diálogo (`DialogFrame`): `min(980px, 100vw - 32px)`. O rodapé é fixo (`sticky`, fundo `--surface`, filete de
+  `--line` em cima). Edição de sessão usa o mesmo `DialogFrame`; campo com erro em `aria-invalid`, com a mensagem
+  embaixo; apagar passa por `useConfirm`.
+- Botões: período em `Segmented`; **Ver sessões**, **Adicionar sessão** e **Editar sessão** em `outline sm`;
+  **Apagar** em `ghost sm` (no diálogo de edição, `outline`); **Retrospectiva** e **Abrir na aba Sessões** em `ghost`;
+  **Exportar CSV…** em solid na aba e no diálogo e `outline` nas Configurações.
+- Estados:
+  - Carregando: `Skeleton` no lugar do conteúdo (420 px na aba, 320 px no diálogo), sem spinner.
+  - Erro: `LoadError` no lugar do conteúdo, com **Tentar de novo** (refaz a consulta).
+  - Vazio: na página do jogo, **Nenhuma sessão nos últimos 30 dias.** no lugar do gráfico (a seção só aparece com
+    alguma sessão); **Nenhuma sessão neste período.** no lugar da lista, com o botão **Ver tudo** (o gráfico fica);
+    **Nenhuma sessão registrada ainda.** no lugar do miolo todo.
+  - Busca sem resultado: texto `sess-dim` com **Nenhum jogo encontrado.**
+- Movimento (tokens, sem valor fixo na tela):
+  - Barras crescem de baixo com `scaleY` em `--duration-fast`, escalonadas por `--duration-stagger` (`--i`, máx. 10).
+  - Itens da coluna de jogos sobem 6 px em `--duration-medium` (escalonados, máx. 10).
+  - Retrospectiva entra com opacidade, 3 px de desfoque e 8 px em `--duration-slow` (escalonados, máx. 10).
+  - Linhas da tabela só trocam a cor, em `--tx-color`.
+- Overlay, aba Principal: o cartão **Sessão** (`SessionCard`, `.ov-sess` em `src/overlay/overlay.css`) tem o rótulo
+  com um selo à direita (`.ov-sst`, pílula de 32 px, Geist 500 15 px): **Jogando** com ponto `--secondary` que respira
+  (opacidade até 0,35 em `--ov-1200`, em loop) ou **AFK há N min** na mesma faixa listrada terciária da linha do tempo,
+  com texto `--on-tertiary`. Contador em `.ov-big` com números tabulares; no modo Descontar ele para e cai para opacidade
+  0,45 enquanto está ausente (`--ov-300`). Embaixo, **Começou** com dia e hora (18 px, `--text-2`) e, se houve AFK, os
+  minutos ausentes (16 px, `--text-dim`). Sem detecção de AFK, selo e linha somem. Reduced motion para o ponto.
+  - Reduzir movimento: as durações dos tokens viram 0; o pulso da sessão aberta tem regra própria
+    (`prefers-reduced-motion: reduce`, `animation: none`).
+- Textos: todo texto vem de `pt-BR.json`/`en.json` (chaves `sessions.*`, `nav.sessions`, `section.sessions`,
+  `settings.grp.sessions`, `settings.afk*`, `settings.minutes`, `settings.row.exportSessions`,
+  `settings.exportSessions*`, `error.session_*`).
+
 ## 3. Checklist antes de entregar uma tela
 
 - [ ] Nenhum hex/rgb, duração, curva, raio fora dos tokens no CSS novo (`npm test` passa o `transitions.test.ts`).

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use crate::clock::Clock;
 use crate::events::{CoreEvent, EventSink};
 use crate::library::{Db, Game, Sessions, Settings};
+use crate::sys::input::InputProbe;
 use crate::sys::processes::ProcessLister;
 
 pub const POLL_SECS: u64 = 2;
@@ -39,6 +40,35 @@ fn remember_exe(db: &Db, game_id: i64, exe: &Path) {
     }
 }
 
+/// O que fazer com o trecho ausente da sessão neste tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfkAction {
+    Keep,
+    /// Abre um trecho começando neste instante (a última entrada).
+    Open(i64),
+    /// Fecha o trecho aberto neste instante (a hora em que a pessoa mexeu).
+    Close(i64),
+}
+
+/// A regra do ausente: parada há `limit` segundos ou mais abre o trecho na última entrada; trecho aberto e
+/// entrada recente fecha na hora da entrada.
+pub fn afk_step(open: bool, idle: i64, limit: i64, now: i64) -> AfkAction {
+    match (open, idle >= limit) {
+        (false, true) => AfkAction::Open(now - idle),
+        (true, false) => AfkAction::Close(now - idle),
+        _ => AfkAction::Keep,
+    }
+}
+
+/// As configurações `sessions.*` do ausente: o limite em segundos (`None` = desligado) e se o jogo fora da
+/// frente conta como sem entrada.
+fn afk_settings(db: &Db) -> (Option<i64>, bool) {
+    let get = |k: &str| Settings::get(db, k).ok().flatten();
+    let on = get("sessions.afk").as_deref() != Some("off");
+    let minutes = get("sessions.afk_minutes").and_then(|v| v.parse::<i64>().ok()).filter(|m| *m > 0).unwrap_or(10);
+    (on.then_some(minutes * 60), get("sessions.afk_background").as_deref() == Some("on"))
+}
+
 enum State {
     Waiting {
         since: i64,
@@ -49,6 +79,10 @@ enum State {
         last_seen: i64,
         last_touch: i64,
         pid: u32,
+        /// Há trecho ausente aberto.
+        afk_open: bool,
+        /// Último tick com o jogo na frente (só conta com `sessions.afk_background`).
+        last_front: i64,
     },
 }
 
@@ -104,6 +138,7 @@ pub struct Tracker {
     clock: Arc<dyn Clock>,
     sink: EventSink,
     signals: GameSignalSink,
+    input: Arc<dyn InputProbe>,
     watched: Vec<Watched>,
     /// Jogos que saíram do acompanhamento desde o último `take_ended`: `(id, houve sessão)`.
     ended: Vec<(i64, bool)>,
@@ -140,6 +175,7 @@ impl Tracker {
         clock: Arc<dyn Clock>,
         sink: EventSink,
         signals: GameSignalSink,
+        input: Arc<dyn InputProbe>,
     ) -> Self {
         Self {
             db,
@@ -147,6 +183,7 @@ impl Tracker {
             clock,
             sink,
             signals,
+            input,
             watched: Vec::new(),
             ended: Vec::new(),
         }
@@ -230,6 +267,14 @@ impl Tracker {
         let sink = self.sink.clone();
         let signals = self.signals.clone();
         let mut ended = Vec::new();
+        // Configurações e entrada só com sessão aberta: sem jogo rodando o tick não lê nada disso.
+        let (afk_limit, background, idle, front) = if self.is_active() {
+            let (limit, background) = afk_settings(&db);
+            let front = if background { self.input.foreground_pid() } else { None };
+            (limit, background, self.input.idle_secs(), front)
+        } else {
+            (None, false, 0, None)
+        };
         self.watched.retain_mut(|w| {
             let matched = running
                 .iter()
@@ -246,6 +291,8 @@ impl Tracker {
                                     last_seen: now,
                                     last_touch: now,
                                     pid: *pid,
+                                    afk_open: false,
+                                    last_front: now,
                                 };
                                 sink(CoreEvent::SessionStarted { game_id: w.game_id });
                                 remember_exe(&db, w.game_id, exe);
@@ -272,6 +319,8 @@ impl Tracker {
                     last_seen,
                     last_touch,
                     pid,
+                    afk_open,
+                    last_front,
                 } => {
                     if present {
                         // O processo avisado saiu mas outro da mesma pasta segue (o lançador
@@ -290,6 +339,30 @@ impl Tracker {
                             });
                         }
                         *last_seen = now;
+                        // Fora da frente conta como parado desde a última vez em que o jogo esteve nela.
+                        let in_front = front
+                            .is_some_and(|f| running.iter().any(|(p, exe)| *p == f && w.track.matches(exe)));
+                        if !background || in_front {
+                            *last_front = now;
+                        }
+                        let step = match afk_limit {
+                            Some(limit) => afk_step(*afk_open, idle.max(now - *last_front), limit, now),
+                            // Desligado no meio de um trecho: ele fecha agora.
+                            None => afk_step(*afk_open, 0, 1, now),
+                        };
+                        let applied = match step {
+                            AfkAction::Keep => None,
+                            AfkAction::Open(at) => Some(Sessions::afk_open(&db, *session_id, at.max(*started_at))),
+                            AfkAction::Close(at) => Some(Sessions::afk_close(&db, *session_id, at)),
+                        };
+                        match applied {
+                            Some(Ok(())) => {
+                                *afk_open = matches!(step, AfkAction::Open(_));
+                                sink(CoreEvent::SessionChanged { game_id: w.game_id });
+                            }
+                            Some(Err(e)) => tracing::warn!("afk in session {session_id}: {e}"),
+                            None => {}
+                        }
                         if now - *last_touch >= HEARTBEAT_SECS {
                             match Sessions::touch(&db, *session_id, now) {
                                 Ok(()) => *last_touch = now,
@@ -331,6 +404,7 @@ mod tests {
     use crate::clock::FakeClock;
     use crate::library::Games;
     use crate::sources::{ImportedGame, LaunchSpec, SourceId};
+    use crate::sys::input::FakeInput;
     use crate::sys::processes::FakeProcesses;
 
     struct Fixture {
@@ -341,6 +415,7 @@ mod tests {
         signals: Arc<Mutex<Vec<GameSignal>>>,
         tracker: Tracker,
         game: Game,
+        input: Arc<FakeInput>,
     }
 
     const HADES_EXE: &str = r"C:\Games\Hades\x64\Hades.exe";
@@ -366,7 +441,8 @@ mod tests {
             .unwrap()
             .added[0];
         let game = Games::get(&db, id).unwrap().unwrap();
-        let mut tracker = Tracker::new(db.clone(), procs.clone(), clock.clone(), sink, signal_sink);
+        let input = Arc::new(FakeInput::default());
+        let mut tracker = Tracker::new(db.clone(), procs.clone(), clock.clone(), sink, signal_sink, input.clone());
         tracker.watch(&game, Track::Folder(game.install_dir.clone()));
         Fixture {
             db,
@@ -376,6 +452,7 @@ mod tests {
             signals,
             tracker,
             game,
+            input,
         }
     }
 
@@ -431,6 +508,7 @@ mod tests {
                 f.clock.clone(),
                 Arc::new(|_| {}),
                 Arc::new(|_| {}),
+                f.input.clone(),
             );
             assert!(
                 !tracker.watch(&f.game, Track::Folder(PathBuf::from(dir))),
@@ -447,7 +525,7 @@ mod tests {
     #[test]
     fn exe_name_finds_the_process_in_any_folder() {
         let f = fixture(8);
-        let mut t = Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}), Arc::new(|_| {}));
+        let mut t = Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}), Arc::new(|_| {}), f.input.clone());
         assert!(t.watch(&f.game, Track::ExeName("hades.EXE".into())));
         f.procs.set(vec![(7, PathBuf::from(r"D:\Outro\Lugar\Hades.exe"))]);
         f.clock.advance(2);
@@ -480,7 +558,7 @@ mod tests {
     #[test]
     fn track_none_opens_no_session() {
         let f = fixture(8);
-        let mut t = Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}), Arc::new(|_| {}));
+        let mut t = Tracker::new(f.db.clone(), f.procs.clone(), f.clock.clone(), Arc::new(|_| {}), Arc::new(|_| {}), f.input.clone());
         assert!(!t.watch(&f.game, Track::None));
         assert!(!t.watch(&f.game, Track::ExeName(" ".into())));
         assert!(!t.is_watching());
@@ -705,5 +783,92 @@ mod tests {
         let mut f = fixture(0);
         f.run_to(181);
         assert!(f.signals.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn afk_step_rule() {
+        assert_eq!(afk_step(false, 599, 600, 1000), AfkAction::Keep, "abaixo do limite não abre");
+        assert_eq!(afk_step(false, 600, 600, 1000), AfkAction::Open(400), "abre na última entrada");
+        assert_eq!(afk_step(true, 900, 600, 1000), AfkAction::Keep);
+        assert_eq!(afk_step(true, 3, 600, 1000), AfkAction::Close(997), "fecha na hora em que mexeu");
+        assert_eq!(afk_step(false, 3, 600, 1000), AfkAction::Keep);
+    }
+
+    impl Fixture {
+        fn afk(&self) -> (i64, Vec<(i64, Option<i64>)>) {
+            let row = &Sessions::list(&self.db, 0, i64::MAX, None).unwrap()[0];
+            (row.afk_secs, row.afk.clone())
+        }
+        fn idle(&self, secs: i64) {
+            self.input.idle.store(secs, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn afk_opens_closes_and_ends_with_the_session() {
+        let mut f = fixture(0);
+        f.game_running(true);
+        f.run_to(2); // sessão começa em 2
+        f.run_to(1000);
+        f.idle(700);
+        f.run_to(1002);
+        assert_eq!(f.afk(), (0, vec![(302, None)]), "abre em agora - parado");
+        f.idle(10);
+        f.run_to(1500);
+        assert_eq!(f.afk(), (692, vec![(302, Some(994))]), "fecha em agora - parado");
+        f.idle(0);
+        f.run_to(1800);
+        f.idle(600);
+        f.run_to(1802);
+        f.game_running(false);
+        f.run_to(1810);
+        let (secs, afk) = f.afk();
+        assert_eq!(afk[1], (1202, Some(1802)), "fecha no fim da sessão");
+        assert_eq!(secs, 692 + 600);
+        assert!(f.events.lock().unwrap().contains(&CoreEvent::SessionChanged { game_id: f.game.id }));
+    }
+
+    #[test]
+    fn afk_off_closes_the_open_stretch() {
+        let mut f = fixture(0);
+        f.game_running(true);
+        f.idle(700);
+        f.run_to(1000);
+        assert_eq!(f.afk().1.len(), 1);
+        Settings::set(&f.db, "sessions.afk", "off").unwrap();
+        f.run_to(1002);
+        assert_eq!(f.afk().1, vec![(2, Some(1002))]);
+        f.run_to(2000);
+        assert_eq!(f.afk().1.len(), 1, "desligado não abre");
+    }
+
+    #[test]
+    fn afk_limit_comes_from_settings() {
+        let mut f = fixture(0);
+        Settings::set(&f.db, "sessions.afk_minutes", "15").unwrap();
+        f.game_running(true);
+        f.idle(700);
+        f.run_to(1000);
+        assert!(f.afk().1.is_empty(), "700 s não passa de 15 min");
+        f.idle(900);
+        f.run_to(1002);
+        assert_eq!(f.afk().1, vec![(102, None)]);
+    }
+
+    #[test]
+    fn game_out_of_front_counts_as_idle_with_background_on() {
+        let mut f = fixture(0);
+        f.game_running(true);
+        f.run_to(100);
+        assert!(f.afk().1.is_empty(), "sem a opção, a frente não importa");
+        Settings::set(&f.db, "sessions.afk_background", "on").unwrap();
+        *f.input.front.lock().unwrap() = Some(1);
+        f.run_to(200);
+        *f.input.front.lock().unwrap() = Some(99);
+        f.run_to(800);
+        assert_eq!(f.afk().1, vec![(200, None)], "fora da frente desde 200");
+        *f.input.front.lock().unwrap() = Some(1);
+        f.run_to(802);
+        assert_eq!(f.afk(), (602, vec![(200, Some(802))]));
     }
 }

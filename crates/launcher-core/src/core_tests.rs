@@ -50,6 +50,7 @@ fn deps_with(
         thumbnailer: Arc::new(FakeThumbnailer::new()),
         videos_dir: None,
         user_registry: Arc::new(crate::overlay::gamebar::MemoryRegistry::default()),
+        input: Arc::new(crate::sys::input::FakeInput::default()),
     }
 }
 

@@ -92,6 +92,32 @@ export interface SessionInfo {
   /** `null` enquanto a sessão está aberta. */
   endedAt: number | null;
   seconds: number;
+  /** Segundos ausente (AFK) dentro da sessão; ausente só em dados de teste. */
+  afkSecs?: number;
+}
+
+/** Uma sessão da lista (`sessions_list`): tempos em segundos UTC. */
+export interface SessionRow {
+  id: number;
+  /** O id da entrada na biblioteca (junta as lojas). */
+  gameId: number;
+  startedAt: number;
+  /** `null` enquanto a sessão está aberta. */
+  endedAt: number | null;
+  /** Duração de relógio, sem descontar o AFK. */
+  seconds: number;
+  afkSecs: number;
+  note: string | null;
+  /** Escrita à mão. */
+  manual: boolean;
+  /** Trechos ausentes `[início, fim]`; fim `null` no trecho aberto. */
+  afk: [number, number | null][];
+}
+
+/** Capturas e conquistas de um jogo num intervalo (`session_events`). */
+export interface SessionEvents {
+  captures: Capture[];
+  achievements: AchievementView[];
 }
 
 /** 1 a 3 cores `#rrggbb`; as que faltam vêm da paleta da usuária. */

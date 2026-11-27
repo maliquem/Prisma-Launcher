@@ -86,8 +86,10 @@ export interface LibraryApi {
   searchRef: RefObject<HTMLInputElement | null>;
   /** Pontos de entrada das Tasks 9 e 10. Sem tela por enquanto. */
   openSettings: () => void;
-  /** Abre a aba Conquistas já no jogo `id`. */
-  openAchievements: (id: number) => void;
+  /** Abre a aba Conquistas já no jogo `id`; com `apiName`, rola até aquela conquista. */
+  openAchievements: (id: number, apiName?: string) => void;
+  /** Abre a aba Sessões já no jogo `id`. */
+  openSessions: (id: number) => void;
   addGame: () => void;
   /** Ponto de entrada da Task 9 (diálogo de edição do jogo). */
   editGame: (id: number, open?: EditOpen) => void;
@@ -128,6 +130,7 @@ export function LibraryProvider({
   children,
   onOpenSettings = noop,
   onOpenAchievements = noop,
+  onOpenSessions = noop,
   onAddGame = noop,
   onEditGame = noop,
   onChooseMetadata = noop,
@@ -135,7 +138,8 @@ export function LibraryProvider({
 }: {
   children: ReactNode;
   onOpenSettings?: () => void;
-  onOpenAchievements?: (id: number) => void;
+  onOpenAchievements?: (id: number, apiName?: string) => void;
+  onOpenSessions?: (id: number) => void;
   onAddGame?: () => void;
   onEditGame?: (id: number, open?: EditOpen) => void;
   onChooseMetadata?: (id: number) => void;
@@ -259,6 +263,7 @@ export function LibraryProvider({
       searchRef,
       openSettings: onOpenSettings,
       openAchievements: onOpenAchievements,
+      openSessions: onOpenSessions,
       addGame: onAddGame,
       editGame: onEditGame,
       chooseMetadata: onChooseMetadata,
@@ -286,6 +291,7 @@ export function LibraryProvider({
       closeAdvanced,
       onOpenSettings,
       onOpenAchievements,
+      onOpenSessions,
       onAddGame,
       onEditGame,
       onChooseMetadata,

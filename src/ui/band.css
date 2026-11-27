@@ -112,3 +112,22 @@
   width: 0.62em;
   height: 0.62em;
 }
+/* O "Tempo total" que abre as sessões: com cara de número, comportamento de botão. */
+button.band-stat {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: var(--tx-color);
+}
+button.band-stat:hover .band-stat-lbl {
+  color: var(--primary);
+}
+button.band-stat:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}

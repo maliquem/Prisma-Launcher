@@ -770,3 +770,150 @@ fn v17_joins_store_duplicates_of_a_v16_db_without_losing_anything() {
         .unwrap();
     assert_eq!(counts, (3, 2, 1));
 }
+
+/// Dois jogos (1 e 2) e a loja 3, juntada na entrada do 1.
+fn db_for_sessions() -> Db {
+    let db = Db::open_in_memory().unwrap();
+    db.with(|c| {
+        c.execute_batch(
+            "INSERT INTO games (id, source, source_id, name, install_dir, launch, added_at, group_id) VALUES
+               (1, 'steam', '1', 'Hades', 'C:/a', '{\"kind\":\"uri\",\"uri\":\"x:\"}', 1, NULL),
+               (2, 'gog', '2', 'Doom', 'C:/b', '{\"kind\":\"uri\",\"uri\":\"x:\"}', 1, NULL),
+               (3, 'epic', '3', 'Hades', 'C:/c', '{\"kind\":\"uri\",\"uri\":\"x:\"}', 1, 1);",
+        )
+    })
+    .unwrap();
+    db
+}
+
+#[test]
+fn v17_db_gets_afk_columns_and_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    drop(Db::open(&path).unwrap());
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "DROP TABLE play_afk;
+             ALTER TABLE play_sessions DROP COLUMN afk_secs; ALTER TABLE play_sessions DROP COLUMN note;
+             ALTER TABLE play_sessions DROP COLUMN manual;
+             PRAGMA user_version = 17;
+             INSERT INTO games (id, source, source_id, name, install_dir, launch, added_at) VALUES
+               (1, 'steam', '1', 'Hades', 'C:/a', '{\"kind\":\"uri\",\"uri\":\"x:\"}', 1);
+             INSERT INTO play_sessions (game_id, started_at, last_seen_at, ended_at) VALUES (1, 10, 70, 70);",
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(version(&path), SCHEMA_VERSION);
+    assert!(dir.path().join("library.db.bak").exists());
+    let rows = Sessions::list(&db, 0, i64::MAX, None).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].seconds, rows[0].afk_secs, rows[0].manual, rows[0].note.clone()), (60, 0, false, None));
+    assert_eq!(Games::get(&db, 1).unwrap().unwrap().playtime_secs, 60, "nada muda de valor");
+    let indexed: bool = db
+        .with(|c| c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'play_afk_session')", [], |r| r.get(0)))
+        .unwrap();
+    assert!(indexed);
+}
+
+#[test]
+fn afk_is_discounted_unless_apart() {
+    let db = db_for_sessions();
+    let s = Sessions::open(&db, 1, 0).unwrap();
+    Sessions::afk_open(&db, s, 100).unwrap();
+    Sessions::afk_close(&db, s, 400).unwrap();
+    Sessions::close(&db, s, 1000).unwrap();
+    db.with(|c| c.execute("INSERT INTO game_overrides (game_id, key, value) VALUES (2, 'stats.playtime', '{\"secs\":50,\"since\":5}')", []))
+        .unwrap();
+    let s2 = Sessions::open(&db, 2, 10).unwrap();
+    Sessions::afk_open(&db, s2, 20).unwrap();
+    Sessions::close(&db, s2, 110).unwrap();
+    let time = |id| Games::get(&db, id).unwrap().unwrap().playtime_secs;
+    assert_eq!((time(1), time(2)), (700, 50 + 10), "descontar é o padrão; o trecho aberto fecha no fim");
+    Settings::set(&db, "sessions.afk_mode", "apart").unwrap();
+    assert_eq!((time(1), time(2)), (1000, 50 + 100));
+    Settings::set(&db, "sessions.afk_mode", "discount").unwrap();
+    assert_eq!(time(1), 700);
+}
+
+#[test]
+fn recover_closes_open_afk_at_last_seen() {
+    let db = db_for_sessions();
+    let s = Sessions::open(&db, 1, 0).unwrap();
+    Sessions::afk_open(&db, s, 100).unwrap();
+    Sessions::touch(&db, s, 500).unwrap();
+    assert_eq!(Sessions::recover(&db).unwrap(), 1);
+    let row = &Sessions::list(&db, 0, i64::MAX, None).unwrap()[0];
+    assert_eq!((row.ended_at, row.afk_secs, row.afk.clone()), (Some(500), 400, vec![(100, Some(500))]));
+}
+
+#[test]
+fn list_filters_by_start_and_entry() {
+    let db = db_for_sessions();
+    for (game, start) in [(1, 100), (3, 300), (2, 200), (1, 900)] {
+        let s = Sessions::open(&db, game, start).unwrap();
+        Sessions::close(&db, s, start + 50).unwrap();
+    }
+    let ids = |rows: Vec<SessionRow>| rows.iter().map(|r| (r.game_id, r.started_at)).collect::<Vec<_>>();
+    assert_eq!(ids(Sessions::list(&db, 0, i64::MAX, Some(3)).unwrap()), [(1, 900), (1, 300), (1, 100)], "a entrada toda, com o id dela");
+    assert_eq!(ids(Sessions::list(&db, 200, 300, None).unwrap()), [(1, 300), (2, 200)]);
+    assert!(Sessions::list(&db, 0, i64::MAX, Some(99)).unwrap().is_empty());
+}
+
+#[test]
+fn manual_sessions_are_validated() {
+    let db = db_for_sessions();
+    let s = Sessions::open(&db, 1, 1000).unwrap();
+    Sessions::close(&db, s, 2000).unwrap();
+    let add = |game, a, b| Sessions::add_manual(&db, game, a, b, Some("x"), 5000).unwrap();
+    assert_eq!(add(1, 300, 300), Err(SessionError::EndBeforeStart));
+    assert_eq!(add(1, 4000, 6000), Err(SessionError::InFuture));
+    assert_eq!(add(3, 1500, 2500), Err(SessionError::Overlap), "outra loja da mesma entrada");
+    assert!(add(2, 1500, 2500).is_ok(), "outro jogo pode");
+    let id = add(1, 2000, 3000).unwrap();
+    let open = Sessions::open(&db, 1, 4000).unwrap();
+    assert_eq!(add(1, 3500, 4500), Err(SessionError::Overlap), "a aberta vai até agora");
+    let row = Sessions::list(&db, 2000, 2000, Some(1)).unwrap().remove(0);
+    assert_eq!((row.id, row.manual, row.note.as_deref(), row.seconds), (id, true, Some("x"), 1000));
+    assert_eq!(Games::get(&db, 1).unwrap().unwrap().last_played, Some(3000));
+    assert_eq!(Sessions::edit(&db, open, 3000, 3100, None, 5000).unwrap(), Err(SessionError::Open));
+    assert_eq!(Sessions::delete(&db, open).unwrap(), Err(SessionError::Open));
+    assert_eq!(Sessions::delete(&db, 999).unwrap(), Err(SessionError::NotFound));
+}
+
+#[test]
+fn last_played_follows_edit_and_delete() {
+    let db = db_for_sessions();
+    let last = || Games::get(&db, 2).unwrap().unwrap().last_played;
+    db.with(|c| c.execute("UPDATE games SET last_played = 500 WHERE id = 2", [])).unwrap();
+    let a = Sessions::add_manual(&db, 2, 1000, 2000, None, 9000).unwrap().unwrap();
+    let b = Sessions::add_manual(&db, 2, 3000, 4000, None, 9000).unwrap().unwrap();
+    assert_eq!(Sessions::edit(&db, b, 3000, 3500, None, 9000).unwrap(), Ok(2));
+    assert_eq!(last(), Some(3500), "encurtar a última sessão recua a data");
+    assert_eq!(Sessions::edit(&db, a, 5000, 6000, None, 9000).unwrap(), Ok(2));
+    assert_eq!(last(), Some(6000), "e passar dela avança");
+    assert_eq!(Sessions::delete(&db, a).unwrap(), Ok(2));
+    assert_eq!(last(), Some(3500));
+    assert_eq!(Sessions::delete(&db, b).unwrap(), Ok(2));
+    assert_eq!(last(), None, "a data de loja (500) já tinha sido trocada pela das sessões");
+}
+
+#[test]
+fn edit_clips_afk_and_delete_removes_it() {
+    let db = db_for_sessions();
+    let s = Sessions::open(&db, 1, 0).unwrap();
+    for (a, b) in [(100, 200), (300, 500), (800, 900)] {
+        Sessions::afk_open(&db, s, a).unwrap();
+        Sessions::afk_close(&db, s, b).unwrap();
+    }
+    Sessions::close(&db, s, 1000).unwrap();
+    assert_eq!(Sessions::edit(&db, s, 400, 1000, Some("nota"), 5000).unwrap(), Ok(1));
+    let row = Sessions::list(&db, 0, i64::MAX, None).unwrap().remove(0);
+    assert_eq!((row.afk.clone(), row.afk_secs, row.note.as_deref()), (vec![(400, Some(500)), (800, Some(900))], 200, Some("nota")));
+    assert_eq!(Sessions::edit(&db, s, 0, 1000, None, 5000).unwrap(), Ok(1), "a própria sessão não conta como sobreposta");
+    assert_eq!(Sessions::delete(&db, s).unwrap(), Ok(1));
+    assert_eq!(Games::get(&db, 1).unwrap().unwrap().last_played, None, "a data vinha da sessão apagada");
+    let left: i64 = db.with(|c| c.query_row("SELECT COUNT(*) FROM play_afk", [], |r| r.get(0))).unwrap();
+    assert_eq!(left, 0);
+}

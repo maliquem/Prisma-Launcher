@@ -16,10 +16,13 @@ import "./achievements.css";
 export default function AchievementsPage({
   onOpenPage,
   initialId = null,
+  initialItem = null,
 }: {
   onOpenPage: (id: number) => void;
   /** Jogo já escolhido ao abrir (o "Ir para › Conquistas" do menu). */
   initialId?: number | null;
+  /** Conquista de `initialId` a mostrar ao abrir. */
+  initialItem?: string | null;
 }) {
   const t = useT();
   const lib = useLibrary();
@@ -101,6 +104,7 @@ export default function AchievementsPage({
           key={sel.game.id}
           game={sel.game}
           known={sel}
+          target={sel.game.id === initialId ? initialItem : null}
           onOpenPage={() => onOpenPage(sel.game.id)}
         />
       )}
