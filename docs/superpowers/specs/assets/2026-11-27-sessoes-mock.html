@@ -274,6 +274,22 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .tv-toast{position:absolute;right:96px;bottom:120px;width:560px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:20px 24px;font-size:20px;display:none;z-index:9}
 .tv-toast.on{display:block;animation:toastIn var(--duration-slow) var(--eso)}
 .tv-toast small{display:block;font:400 15px var(--font-mono);color:var(--text-dim);margin-top:6px}
+/* retrospectiva e diálogo de sessão manual */
+.retro{padding:20px 40px;overflow:auto;display:flex;flex-direction:column;gap:24px;min-height:0}
+.r-hero p{margin:8px 0 0;font-size:18px;color:var(--text-2);max-width:60ch}.r-hero p b{color:var(--text);font-weight:500}
+.r-big{font:200 96px/1 var(--font-display);letter-spacing:-.04em;margin-top:8px;animation:riseIn var(--duration-slow) var(--eso) backwards}
+.r-big small{font-size:.3em;color:var(--text-2);letter-spacing:0}
+.r-top{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
+.r-top div{position:relative;height:150px;border-radius:var(--radius-sm);overflow:hidden;padding:14px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;animation:riseIn var(--duration-slow) var(--eso) backwards;animation-delay:calc(var(--n) * var(--duration-stagger))}
+.r-top div::before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--bg) 8%,transparent 75%);z-index:0}
+.r-top div>*{position:relative}
+.r-top b{font:300 26px/1 var(--font-display)}.r-top span{font-size:13px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-top em{font:400 12px var(--font-mono);color:var(--text-dim);font-style:normal;position:absolute;top:12px;left:14px}
+.r-recs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;border-top:1px solid var(--line);padding-top:16px}
+.r-recs div{display:flex;flex-direction:column;gap:4px}.r-recs b{font:300 30px/1 var(--font-display);letter-spacing:-.025em}.r-recs span:last-child{font-size:12px;color:var(--text-dim)}
+@keyframes riseIn{from{opacity:0;transform:translateY(8px);filter:blur(3px)}}
+.fl{display:flex;flex-direction:column;gap:6px}.fl .label{font-size:12px;color:var(--text-2)}
+.fld{height:40px;border:1px solid var(--line-field);border-radius:var(--radius-pill);display:flex;align-items:center;padding:0 16px;font-size:14px}
 .notes{font-size:13px;color:var(--pg-mu);line-height:1.55;columns:2;column-gap:32px}
 .notes p{margin:0 0 10px;break-inside:avoid}
 .notes b{color:var(--pg-tx);font-weight:500}
@@ -296,6 +312,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stro
     <button role="tab" aria-selected="false" data-v="v3"><b>3</b>Aba Sessões</button>
     <button role="tab" aria-selected="false" data-v="v4"><b>4</b>Configurações</button>
     <button role="tab" aria-selected="false" data-v="v5"><b>5</b>Linha do tempo com AFK</button>
+    <button role="tab" aria-selected="false" data-v="v6"><b>6</b>Retrospectiva, sessão à mão, HLTB</button>
   </div>
 
   <!-- 1 -->
@@ -474,6 +491,55 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stro
       <div><span class="lbl" style="display:block;margin-bottom:8px">Como a linha aparece na lista</span><table class="slist" id="l5"></table></div>
       <div data-sug style="display:flex;gap:12px;align-items:center;font-size:13px;color:var(--text-2)"><span class="sug">sugestão 7</span><span class="sug">sugestão 8</span> Nota da sessão: <span style="border:1px solid var(--line-field);border-radius:4px;padding:6px 10px;flex:1;color:var(--text)">Chapter 3: a cidade de Synesta. Grind antes do chefe.</span><button class="btn outline sm">Editar sessão</button><button class="btn ghost sm" style="color:var(--danger)">Apagar</button></div>
       <div class="lbl" style="text-transform:none;letter-spacing:0;font-family:var(--font-mono)">CSV: jogo;plataforma;data;inicio;fim;duracao_min;ausente_min;jogado_min · Breath of Fire IV;PlayStation;2026-11-27;19:04;23:16;252;46;206</div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section class="view" id="v6">
+    <div class="about">
+      <div><h2>Retrospectiva, sessão à mão e HLTB (sugestões 5, 6 e 10)</h2>
+      <p><b>Retrospectiva</b>: botão "Retrospectiva 2026" no título de Todos os jogos (e nos anos anteriores, pelo Personalizado). Abre uma página que rola, no tom editorial: o total do ano, os cinco jogos mais jogados com a arte de cada um, e os recordes. <b>Sessão à mão</b>: "Adicionar sessão" na lista do jogo abre um diálogo curto; a linha ganha a marca MANUAL. <b>HLTB</b>: na visão de um jogo, um número a mais ao lado dos outros.</p></div>
+      <div><ul>
+        <li>Retrospectiva na TV: a mesma página, rolando com o direcional; B volta.</li>
+        <li>Sessão à mão: fim antes do início ou por cima de outra sessão do mesmo jogo dá erro embaixo do campo. Ela não tem AFK.</li>
+        <li>Editar sessão usa o mesmo diálogo, com "Apagar sessão" (confirma) à esquerda do rodapé.</li>
+        <li>HLTB só aparece quando o jogo tem os tempos do HowLongToBeat.</li>
+      </ul></div>
+    </div>
+    <div class="frame w"><div class="app">
+      <div class="topnav"><span class="brand"><i></i>Prisma</span><a>Biblioteca</a><a>Recentes</a><a>Favoritos</a><a>Conquistas</a><a class="on">Sessões</a><span class="grow"></span></div>
+      <div class="retro" style="position:relative">
+        <div style="display:flex;align-items:center;gap:12px"><button class="btn ghost sm"><svg class="i" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg>Sessões</button><span class="lbl">Retrospectiva</span></div>
+        <div class="r-hero"><span class="lbl">2026 · de 1º de janeiro até hoje</span><div class="r-big">214<small> horas</small></div><p>em 163 sessões, 19 jogos e 141 dias. Seu mês foi <b>outubro</b>; sua hora, <b>21h</b>.</p></div>
+        <div class="lbl" style="padding-bottom:8px;border-bottom:1px solid var(--line)">Os mais jogados</div>
+        <div class="r-top" id="rtop"></div>
+        <div class="r-recs">
+          <div><span class="lbl">Sessão mais longa</span><b>5 h 12</b><span>Hades · 14 set</span></div>
+          <div><span class="lbl">Maior sequência</span><b>19 dias</b><span>2 a 20 ago</span></div>
+          <div><span class="lbl">Conquistas</span><b>212</b><span>3 platinas</span></div>
+          <div><span class="lbl">Jogos novos</span><b>11</b><span>primeira sessão em 2026</span></div>
+          <div><span class="lbl">Ausente</span><b>9,4 h</b><span>descontadas</span></div>
+        </div>
+      </div>
+    </div></div>
+    <div class="frame" style="background:var(--bg);color:var(--text);padding:28px 40px;font:14px/1.4 var(--font-sans);display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:32px;align-items:start"><div>
+      <span class="lbl" style="display:block;margin-bottom:14px">Visão de um jogo, com o HLTB e a sessão manual na lista</span>
+      <div class="nums"><div><span class="lbl">Tempo jogado</span><b>23,6<small> h</small></b></div><div><span class="lbl">Sessões</span><b>14</b></div><div><span class="lbl">Média</span><b>1 h 41</b></div><div class="newmark"><span class="lbl">Principal (HLTB)</span><b>62<small>%</small></b><span style="font-size:12px;color:var(--text-dim)">de 38 h · faltam ~14 h</span></div></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:24px"><span class="lbl" style="flex:1">Sessões do período</span><button class="btn outline sm newmark"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>Adicionar sessão</button></div>
+      <table class="slist" style="margin-top:8px"><thead><tr><th>Data</th><th>Início</th><th>Fim</th><th>Jogado</th><th>AFK</th><th></th></tr></thead><tbody>
+        <tr><td>sex, 27 nov</td><td class="n">19:04</td><td class="n">23:16</td><td class="n">3 h 26</td><td class="n afk">(−46 min)</td><td></td></tr>
+        <tr><td>dom, 22 nov</td><td class="n">14:00</td><td class="n">16:30</td><td class="n">2 h 30</td><td class="n">—</td><td><span class="lbl" style="color:var(--text-2)">Manual</span></td></tr>
+        <tr><td>qui, 19 nov</td><td class="n">20:41</td><td class="n">22:02</td><td class="n">1 h 21</td><td class="n">—</td><td></td></tr></tbody></table>
+      </div>
+      <div class="dlg" style="width:460px;animation:none;grid-template-rows:auto auto auto" role="dialog" aria-labelledby="mt"><header><h2 id="mt">Adicionar sessão <span>· Breath of Fire IV</span></h2></header>
+          <div class="body" style="gap:14px">
+            <label class="fl"><span class="label">Data</span><span class="fld">22/11/2026</span></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><label class="fl"><span class="label">Início</span><span class="fld">14:00</span></label><label class="fl"><span class="label">Fim</span><span class="fld" style="border-color:var(--danger)">13:30</span></label></div>
+            <span style="color:var(--danger);font-size:12px;display:flex;gap:6px;align-items:center" role="alert"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11h0"/></svg>O fim vem antes do início. Confira as horas.</span>
+            <label class="fl"><span class="label">Nota (opcional)</span><span class="fld" style="border-radius:4px;height:64px;align-items:flex-start;padding-top:8px">Joguei no notebook, sem o Prisma.</span></label>
+          </div>
+          <footer><span style="flex:1"></span><button class="btn outline sm">Cancelar</button><button class="btn solid sm">Adicionar sessão</button></footer></div>
+      
     </div>
   </section>
 
@@ -656,7 +722,9 @@ $('#afkOff').onchange=e=>{DESC=e.target.checked;drawAll()};
 $('#showSug').onchange=e=>$$('[data-sug]').forEach(x=>x.style.display=e.target.checked?'':'none');
 $('#afkOn').onchange=e=>$$('[data-dep]').forEach(x=>x.toggleAttribute('data-disabled',!e.target.checked));
 $$('#v4 .seg').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('button',g).forEach(x=>x.setAttribute('aria-checked',x===b))});
-function drawAll(){draw1();draw3();draw5();drawTv()}
+function draw6(){const y=S.filter(s=>new Date(s.st*1000).getUTCFullYear()===2026),per={};y.forEach(s=>per[s.g.id]=(per[s.g.id]||0)+played(s));
+ $('#rtop').innerHTML=GAMES.filter(g=>per[g.id]).sort((a,b)=>per[b.id]-per[a.id]).slice(0,5).map((g,i)=>`<div style="--n:${i};background:linear-gradient(150deg,${g.c},color-mix(in srgb,${g.c} 25%,var(--bg)))"><em>${i+1}</em><b>${fmtH(per[g.id])} h</b><span>${g.name}</span></div>`).join('')}
+function drawAll(){draw1();draw3();draw5();draw6();drawTv()}
 drawAll();fit();
 // #v3, #v1d (diálogo aberto), #v2s (TV na tela Sessões): atalhos para conferir cada tela
 {const h=location.hash.slice(1);if(h){openTab(h.slice(0,2));if(h==='v1d')$('#scrim1').classList.add('on');if(h==='v2s')tvGo('tvSess','.it.sel')}}
