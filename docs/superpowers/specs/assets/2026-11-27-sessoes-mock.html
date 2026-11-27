@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prisma: sessões de jogo (mock 2026-11-27)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;600&family=JetBrains+Mono:wght@400;500&family=Cinzel:wght@500;700&display=swap">
+<style>
+:root{
+  --pg:#070b10;--pg-tx:#e6eaf0;--pg-mu:#9aa6b5;--pg-ln:#1c2733;--pg-pn:#0e151d;
+  --bg:#0c131b;--surface:#121b25;--surface-2:#16202b;--line:#1c2733;--line-field:#5a626b;
+  --text:#e6eaf0;--text-2:#aeb8c5;--text-dim:#7a8799;
+  --primary:#ff5a1f;--on-primary:#000;--secondary:#2fb8a6;--tertiary:#e8b44a;--danger:#ff5c6c;
+  --radius-pill:999px;--radius-sm:4px;--radius-xs:3px;
+  --duration-quick:150ms;--duration-fast:250ms;--duration-medium:350ms;--duration-slow:400ms;--duration-stagger:40ms;
+  --eso:cubic-bezier(.22,1,.36,1);
+  --font-sans:"Geist",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;--font-display:"Sora",var(--font-sans);
+}
+.light{--bg:#f1f3f6;--surface:#fff;--surface-2:#e6eaf0;--line:#d5dbe3;--line-field:#898d92;--text:#0f1720;--text-2:#3d4856;--text-dim:#606a77;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pg);color:var(--pg-tx);font-family:var(--font-sans)}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:20px}
+.intro h1{font:600 26px/1.1 var(--font-display);margin:0}
+.intro p{margin:6px 0 0;color:var(--pg-mu);max-width:90ch;line-height:1.5}
+.ctrls{display:flex;gap:16px;align-items:center;flex-wrap:wrap;color:var(--pg-mu);font-size:13px}
+.ctrls label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.tabs{display:flex;gap:4px;padding:4px;background:var(--pg-pn);border:1px solid var(--pg-ln);border-radius:12px;width:max-content;max-width:100%;overflow-x:auto}
+.tabs button{border:0;background:none;color:var(--pg-mu);font:500 14px var(--font-sans);padding:9px 16px;border-radius:9px;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--pg-tx);background:#222a3a}
+.tabs button b{font-family:var(--font-mono);font-weight:500;color:#ff5a1f;margin-right:6px}
+.about{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
+.about h2{font:600 18px/1.2 var(--font-display);margin:0 0 6px}
+.about p,.about li{color:var(--pg-mu);line-height:1.55;font-size:13.5px}
+.about ul{margin:0;padding-left:18px}
+.about b{color:var(--pg-tx);font-weight:500}
+.sug{display:inline-block;font:500 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:#000;background:#e8b44a;border-radius:3px;padding:2px 6px;vertical-align:2px}
+.frame{position:relative;width:100%;border-radius:14px;overflow:hidden;border:1px solid var(--pg-ln)}
+.frame.w{aspect-ratio:1280/800}.frame.tv{aspect-ratio:16/9}
+.view{display:none}.view.on{display:flex;flex-direction:column;gap:20px}
+
+/* ===== janela 1280×800 escalada ===== */
+.app{position:absolute;top:0;left:0;width:1280px;height:800px;transform-origin:0 0;transform:scale(var(--s,1));display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.4 var(--font-sans);overflow:hidden}
+.app :focus-visible,.tvs :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.topnav{display:flex;align-items:center;gap:28px;padding:18px 40px;border-bottom:1px solid var(--line);color:var(--text-dim)}
+.topnav .brand{display:flex;gap:10px;align-items:center;color:var(--text);font:600 15px var(--font-display);margin-right:12px}
+.topnav .brand i{width:18px;height:18px;border:2px solid var(--primary);border-radius:3px;transform:rotate(45deg)}
+.topnav a{position:relative;padding:4px 0;color:inherit;text-decoration:none;display:flex;gap:8px;align-items:center}
+.topnav a.on{color:var(--text)}
+.topnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-19px;height:2px;background:var(--primary)}
+.topnav a .new{font:500 11px var(--font-mono);color:var(--tertiary);letter-spacing:.1em}
+.topnav .grow{flex:1}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 20px;border-radius:var(--radius-pill);font:500 14px var(--font-sans);cursor:pointer;white-space:nowrap;border:1px solid transparent;background:none;color:var(--text);transition:transform var(--duration-quick) var(--eso),filter var(--duration-fast),background var(--duration-fast)}
+.btn.sm{height:32px;padding:0 16px;font-size:13px}
+.btn:active{transform:scale(.97)}
+.btn.outline{border-color:var(--line-field)}.btn.outline:hover{background:var(--surface-2)}
+.btn.ghost{color:var(--text-2)}.btn.ghost:hover{background:var(--surface-2);color:var(--text)}
+.btn.solid{background:var(--primary);color:var(--on-primary)}.btn.solid:hover{filter:brightness(1.08)}
+.btn.icon{width:32px;padding:0;justify-content:center}
+.lbl{font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.mono{font-family:var(--font-mono)}
+.seg{position:relative;display:inline-flex;padding:3px;border:1px solid var(--line-field);border-radius:var(--radius-pill)}
+.seg button{position:relative;z-index:1;height:28px;padding:0 13px;border:0;border-radius:var(--radius-pill);background:none;color:var(--text-2);font:500 13px/1 var(--font-sans);cursor:pointer;white-space:nowrap;transition:color var(--duration-fast)}
+.seg button[aria-checked="true"]{color:var(--on-primary);background:var(--primary)}
+.check{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.check input{appearance:none;width:18px;height:18px;margin:1px 0 0;border:1px solid var(--line-field);border-radius:3px;display:grid;place-items:center;flex:none;cursor:pointer}
+.check input:checked{background:var(--primary);border-color:var(--primary)}
+.check input:checked::after{content:"";width:9px;height:5px;border:2px solid var(--on-primary);border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+
+/* faixa compacta (2.11) */
+.band{position:relative;height:250px;overflow:hidden;border-bottom:1px solid var(--line)}
+.band .art{position:absolute;inset:0 0 0 auto;width:64%;background:radial-gradient(60% 80% at 70% 30%,#3a4f63,transparent 70%),linear-gradient(160deg,#1f2d3b,#0f1822)}
+.light .band .art{background:radial-gradient(60% 80% at 70% 30%,#9fb6cc,transparent 70%),linear-gradient(160deg,#c9d5e1,#e3e9ef)}
+.band .art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 70%,transparent) 22%,transparent 55%)}
+.band .txt{position:relative;padding:28px 40px;display:flex;flex-direction:column;gap:14px;width:64%}
+.logo{font:700 46px/1 "Cinzel",serif;letter-spacing:.04em;color:#e9dcc0}
+.light .logo{color:#5a4a2a}
+.meta{font:400 12px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);white-space:nowrap}
+.meta i{display:inline-block;width:.55em;height:.55em;border-radius:50%;background:var(--secondary);margin:0 .5em 0 .9em}
+.row{display:flex;align-items:center;gap:12px}
+.stats{display:flex;gap:32px;margin-left:16px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat b{font:300 30px/1 var(--font-display);letter-spacing:-.025em}
+.stat b small{font-size:.55em;color:var(--text-2)}
+.page{padding:20px 40px;overflow:hidden}
+.cols{display:grid;grid-template-columns:1.4fr 1fr;gap:40px}
+.sec{display:flex;align-items:center;gap:12px;font:500 11px var(--font-mono);letter-spacing:.12em;color:var(--text-dim);text-transform:uppercase;padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.sec b{color:var(--primary);font-weight:500}
+.sec .grow{flex:1}
+.ph{display:grid;gap:8px}.ph i{height:12px;border-radius:2px;background:var(--surface-2)}
+.newmark{outline:1px dashed var(--tertiary);outline-offset:4px;border-radius:2px}
+
+/* gráfico de barras (o mesmo desenho do SessionsChart atual) */
+.chart{display:flex;align-items:flex-end;gap:3px;height:120px;position:relative}
+.chart .col{flex:1;height:100%;display:flex;flex-direction:column-reverse;align-items:stretch;cursor:default;position:relative}
+.chart .col i{display:block;border-radius:1px;background:var(--secondary);transform-origin:bottom;animation:grow var(--duration-slow) var(--eso) backwards;animation-delay:calc(min(var(--n),10) * var(--duration-stagger))}
+.chart .col i+i{margin-bottom:1px}
+.chart .col.empty::after{content:"";height:2px;background:var(--line)}
+.chart .col.today i{background:var(--primary)}
+.chart .col:hover i{filter:brightness(1.15)}
+.chart .col:hover::before{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:pre;font:400 12px/1.4 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px 8px;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.axis{display:flex;justify-content:space-between;margin-top:6px;font:400 11px var(--font-mono);color:var(--text-dim);letter-spacing:.06em}
+@keyframes grow{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* números do período */
+.nums{display:flex;gap:36px;flex-wrap:wrap}
+.nums div{display:flex;flex-direction:column;gap:4px}
+.nums b{font:300 32px/1 var(--font-display);letter-spacing:-.025em}
+.nums b small{font-size:.5em;color:var(--text-2)}
+
+/* lista de sessões */
+.slist{width:100%;border-collapse:collapse;font-size:13px}
+.slist th{text-align:left;font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);padding:0 12px 8px 0;border-bottom:1px solid var(--line)}
+.slist td{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);color:var(--text-2);white-space:nowrap}
+.slist td.g{color:var(--text);max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.slist td.n{font-family:var(--font-mono);font-size:12px}
+.slist tr{cursor:pointer;transition:background var(--duration-fast)}
+.slist tbody tr:hover{background:var(--surface-2)}
+.slist tr[aria-selected="true"] td{color:var(--text)}
+.slist tr[aria-selected="true"] td:first-child{box-shadow:inset 2px 0 0 var(--primary);padding-left:10px}
+.slist td:first-child{padding-left:12px}.slist th:first-child{padding-left:12px}
+.afk{color:var(--tertiary)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:0}
+
+/* linha do tempo da sessão */
+.tl{position:relative;padding-top:4px}
+.tl .bar{position:relative;height:28px;border-radius:3px;background:var(--secondary);overflow:hidden}
+.tl .bar .gap{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--tertiary) 55%,var(--bg)) 0 4px,color-mix(in srgb,var(--tertiary) 20%,var(--bg)) 4px 8px);border-left:1px solid var(--bg);border-right:1px solid var(--bg)}
+.tl .bar.off .gap{background:repeating-linear-gradient(135deg,var(--line-field) 0 4px,var(--surface-2) 4px 8px)}
+.tl .ticks{position:relative;height:18px;margin-top:6px;font:400 11px var(--font-mono);color:var(--text-dim)}
+.tl .ticks span{position:absolute;transform:translateX(-50%)}
+.tl .ticks span:first-child{transform:none}.tl .ticks span:last-child{transform:translateX(-100%)}
+.tl .tags{position:relative;height:40px}
+.tl .tag{position:absolute;top:0;transform:translateX(-50%);font:400 12px/1.3 var(--font-sans);color:var(--tertiary);white-space:nowrap;text-align:center}
+.tl .tag::before{content:"";display:block;width:1px;height:8px;background:var(--tertiary);margin:0 auto 2px}
+.tl .ev{position:absolute;top:-22px;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line-field);color:var(--text-2)}
+.tl .ev svg{width:11px;height:11px}
+.legend{display:flex;gap:20px;font-size:12px;color:var(--text-2);flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:8px}
+.legend i{width:14px;height:10px;border-radius:2px;background:var(--secondary)}
+.legend i.a{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--tertiary) 55%,var(--bg)) 0 3px,color-mix(in srgb,var(--tertiary) 20%,var(--bg)) 3px 6px)}
+
+/* diálogo */
+.scrim{position:absolute;inset:0;background:color-mix(in srgb,#000 55%,transparent);display:none;place-items:center;z-index:20}
+.scrim.on{display:grid;animation:fade var(--duration-fast) var(--eso)}
+.dlg{width:980px;max-height:720px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:0 18px 48px rgba(0,0,0,.45);display:grid;grid-template-rows:auto minmax(0,1fr) auto;animation:dlgIn var(--duration-fast) var(--eso)}
+.dlg header{display:flex;align-items:center;gap:16px;padding:18px 24px;border-bottom:1px solid var(--line)}
+.dlg header h2{margin:0;font:600 18px var(--font-sans)}
+.dlg header h2 span{color:var(--text-dim);font-weight:400}
+.dlg .body{padding:20px 24px;overflow:auto;display:flex;flex-direction:column;gap:20px}
+.dlg footer{display:flex;gap:8px;align-items:center;padding:14px 24px;border-top:1px solid var(--line)}
+@keyframes fade{from{opacity:0}}
+@keyframes dlgIn{from{opacity:0;transform:translateY(8px) scale(.98)}}
+
+/* aba Sessões */
+.spage{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:0}
+.gl{border-right:1px solid var(--line);padding:20px 0;overflow:auto;min-height:0}
+.gl h1{font:200 34px/1 var(--font-display);letter-spacing:-.025em;margin:0 24px 16px}
+.gl .field{margin:0 24px 14px;height:32px;border:1px solid var(--line-field);border-radius:var(--radius-pill);display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--text-dim);font-size:13px}
+.gl button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:left;border:0;background:none;color:var(--text-2);font:400 13px var(--font-sans);padding:9px 24px;cursor:pointer;position:relative;transition:background var(--duration-fast)}
+.gl button:hover{background:var(--surface-2)}
+.gl button[aria-current="true"]{color:var(--text);background:var(--surface)}
+.gl button[aria-current="true"]::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--primary)}
+.gl button .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl button .t{font:400 12px var(--font-mono);color:var(--text-dim)}
+.gl button .m{grid-column:1/-1;height:3px;border-radius:2px;background:var(--surface-2);position:relative}
+.gl button .m::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p);background:var(--c,var(--secondary));border-radius:2px}
+.gl .all{font-weight:500}
+.gl .grp{margin:14px 24px 6px}
+.sd{padding:24px 40px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:22px}
+.sd .head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.sd .head h2{font:200 40px/1.05 var(--font-display);letter-spacing:-.025em;margin:0;flex:1;min-width:280px}
+.sd .head .sub{display:block;margin-top:6px}
+.custom{display:none;align-items:center;gap:10px;font-size:13px;color:var(--text-2)}
+.custom.on{display:flex;animation:fade var(--duration-fast)}
+.custom .f{height:32px;border:1px solid var(--line-field);border-radius:var(--radius-pill);padding:0 14px;display:flex;align-items:center;gap:8px;font:400 13px var(--font-mono);color:var(--text)}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px}
+.rank{display:grid;gap:10px}
+.rank .r{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:4px 12px;font-size:13px;color:var(--text-2)}
+.rank .r .t{text-align:right;font:400 12px var(--font-mono)}
+.rank .r .m{grid-column:1/-1;height:6px;border-radius:3px;background:var(--surface-2);position:relative}
+.rank .r .m::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p);background:var(--c);border-radius:3px;transform-origin:left;animation:grow2 var(--duration-very-slow,500ms) var(--eso) backwards}
+@keyframes grow2{from{transform:scaleX(0)}}
+
+/* sugestões no mock */
+.sugbox{border:1px dashed var(--tertiary);border-radius:var(--radius-sm);padding:16px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 28px}
+.sugbox .t{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.heat{display:grid;grid-template-columns:28px repeat(24,1fr);gap:2px;font:400 11px var(--font-mono);color:var(--text-dim)}
+.heat i{aspect-ratio:1;border-radius:1px;background:color-mix(in srgb,var(--secondary) var(--h),var(--surface-2))}
+.big{font:300 30px/1 var(--font-display);letter-spacing:-.025em}
+.rec{display:grid;gap:6px;font-size:13px;color:var(--text-2)}
+.rec b{color:var(--text);font-weight:500}
+.ring{width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--secondary) 0 68%,var(--surface-2) 0);display:grid;place-items:center}
+.ring::after{content:"";width:52px;height:52px;border-radius:50%;background:var(--bg)}
+
+/* Configurações (2.9) */
+.set{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:0}
+.set-aside{border-right:1px solid var(--line);padding:24px 0}
+.set-aside h1{font:200 28px/1 var(--font-display);letter-spacing:-.025em;margin:16px 24px 16px}
+.set-aside .field{margin:0 24px 16px;height:32px;border:1px solid var(--line-field);border-radius:var(--radius-pill);display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--text-dim);font-size:13px}
+.set-aside nav a{display:flex;gap:12px;padding:8px 24px;color:var(--text-2);text-decoration:none;font-size:14px;border-left:2px solid transparent}
+.set-aside nav a b{font:400 12px var(--font-mono);color:var(--text-dim)}
+.set-aside nav a[aria-current]{color:var(--text);border-left-color:var(--primary)}
+.set-aside nav a[aria-current] b{color:var(--primary)}
+.set-main{padding:28px 40px;overflow:auto;min-height:0;max-width:900px}
+.cat{font:200 32px/1 var(--font-display);letter-spacing:-.025em;margin:0 0 20px;display:flex;gap:14px;align-items:baseline}
+.cat b{font:400 14px var(--font-mono);color:var(--primary)}
+.grp{margin-bottom:28px}
+.grp>.lbl{display:block;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.opt{display:flex;align-items:center;gap:24px;padding:14px 0;border-bottom:1px solid var(--line)}
+.opt .tx{flex:1;min-width:0}
+.opt .nm{font-size:14px}
+.opt .hn{font-size:12px;color:var(--text-dim);margin-top:3px;max-width:64ch;line-height:1.45}
+.opt.sub{padding-left:28px}
+.opt[data-disabled] .tx,.opt[data-disabled] .seg,.opt[data-disabled] .check{opacity:.5;pointer-events:none}
+.ph-opt{height:48px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+.ph-opt i{height:10px;width:40%;background:var(--surface-2);border-radius:2px}
+.toast{position:absolute;right:24px;bottom:24px;width:360px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:0 10px 28px rgba(0,0,0,.4);padding:12px 14px;font-size:13px;display:none;gap:12px;align-items:center;z-index:30}
+.toast.on{display:flex;animation:toastIn var(--duration-slow) var(--eso)}
+.toast .grow{flex:1;line-height:1.4}
+.toast .grow small{display:block;color:var(--text-dim);font:400 11px var(--font-mono)}
+@keyframes toastIn{from{opacity:0;transform:translateX(16px)}}
+
+/* ===== TV 1920×1080 escalada ===== */
+.tvs{position:absolute;top:0;left:0;width:1920px;height:1080px;transform-origin:0 0;transform:scale(var(--s,1));background:var(--bg);color:var(--text);font:20px/1.4 var(--font-sans);overflow:hidden}
+.tv-scr{position:absolute;inset:0 0 84px;display:none}
+.tv-scr.on{display:block;animation:tvIn var(--duration-fast) var(--eso)}
+@keyframes tvIn{from{opacity:0;transform:translateX(48px)}}
+.tv-hints{position:absolute;left:0;right:0;bottom:0;height:84px;padding:0 96px;display:flex;align-items:center;gap:40px;border-top:1px solid var(--line);background:var(--bg);font:500 20px var(--font-sans);color:var(--text-2)}
+.tv-hints .who{font:500 15px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.tv-hints .hl{margin-left:auto;display:flex;gap:40px}
+.hint{display:flex;align-items:center;gap:12px}
+.gly{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 8px;border-radius:17px;background:var(--surface-2);border:1px solid var(--line-field);font:600 16px var(--font-sans);color:var(--text)}
+[data-f]{position:relative;transition:transform var(--duration-fast) var(--eso)}
+[data-f].foc{outline:3px solid var(--primary);outline-offset:6px}
+.tv-sections{display:flex;gap:44px;padding:44px 96px 0;font:500 24px var(--font-sans);color:var(--text-dim);align-items:center}
+.tv-sections span.on{color:var(--text);position:relative}
+.tv-sections span.on::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:3px;background:var(--primary)}
+.tv-sections .g{margin-right:12px}
+.tv-art{position:absolute;inset:0 0 0 auto;width:60%;background:radial-gradient(60% 80% at 70% 30%,#3a4f63,transparent 70%),linear-gradient(160deg,#1f2d3b,#0f1822)}
+.tv-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg),color-mix(in srgb,var(--bg) 60%,transparent) 30%,transparent 60%),linear-gradient(0deg,var(--bg),transparent 40%)}
+.light .tv-art{background:linear-gradient(160deg,#c9d5e1,#e3e9ef)}
+.tv-game{position:absolute;left:96px;top:120px;width:1120px;display:flex;flex-direction:column;gap:28px}
+.tv-game .logo{font-size:96px}
+.tv-game .meta{font-size:17px}
+.tv-play{height:72px;padding:0 40px;border-radius:36px;background:var(--primary);color:var(--on-primary);font:600 24px var(--font-sans);display:inline-flex;align-items:center;gap:14px;border:0}
+.tv-blocks{position:absolute;left:96px;right:96px;bottom:40px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.tv-block{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:24px 28px;height:220px;display:flex;flex-direction:column;gap:10px}
+.tv-block .lbl{font-size:15px}
+.tv-block b{font:300 44px/1 var(--font-display);letter-spacing:-.025em}
+.tv-block .mini{margin-top:auto;display:flex;align-items:flex-end;gap:3px;height:56px}
+.tv-block .mini i{flex:1;background:var(--secondary);border-radius:1px}
+.tv-block .go{font-size:17px;color:var(--text-2);display:flex;align-items:center;gap:10px}
+.tv-s{position:absolute;inset:0;display:grid;grid-template-columns:400px minmax(0,1fr);gap:56px;padding:40px 96px 24px}
+.tv-s .gls{display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.tv-s .gls .it{height:78px;display:flex;align-items:center;gap:16px;padding:0 20px;border-radius:var(--radius-sm);font-size:22px;color:var(--text-2)}
+.tv-s .gls .it .t{margin-left:auto;font:400 17px var(--font-mono);color:var(--text-dim)}
+.tv-s .gls .it.sel{background:var(--surface);color:var(--text)}
+.tv-s h2{font:200 72px/1 var(--font-display);letter-spacing:-.025em;margin:0}
+.tv-s .right{display:flex;flex-direction:column;gap:28px;min-width:0}
+.tv-chips{display:flex;gap:12px}
+.tv-chip{height:52px;padding:0 24px;border-radius:26px;border:1px solid var(--line-field);display:flex;align-items:center;font:500 19px var(--font-sans);color:var(--text-2)}
+.tv-chip.sel{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.tv-s .nums b{font-size:52px}
+.tv-s .nums .lbl{font-size:15px}
+.tv-s .chart{height:200px;gap:5px}
+.tv-s .axis{font-size:15px}
+.tv-rows{display:flex;flex-direction:column}
+.tv-row{height:78px;display:grid;grid-template-columns:220px 260px 1fr 160px;align-items:center;gap:24px;padding:0 20px;border-bottom:1px solid var(--line);font-size:20px;color:var(--text-2)}
+.tv-row .n{font:400 18px var(--font-mono)}
+.tv-row .mtl{height:14px;border-radius:2px;background:var(--secondary);position:relative;overflow:hidden}
+.tv-row .mtl i{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--tertiary) 55%,var(--bg)) 0 4px,color-mix(in srgb,var(--tertiary) 20%,var(--bg)) 4px 8px)}
+.tv-toast{position:absolute;right:96px;bottom:120px;width:560px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:20px 24px;font-size:20px;display:none;z-index:9}
+.tv-toast.on{display:block;animation:toastIn var(--duration-slow) var(--eso)}
+.tv-toast small{display:block;font:400 15px var(--font-mono);color:var(--text-dim);margin-top:6px}
+.notes{font-size:13px;color:var(--pg-mu);line-height:1.55;columns:2;column-gap:32px}
+.notes p{margin:0 0 10px;break-inside:avoid}
+.notes b{color:var(--pg-tx);font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>Sessões de jogo · mock</h1>
+    <p>Cinco telas, no visual "Noite editorial". O que é novo tem contorno tracejado amarelo; o que é sugestão (ainda não escolhida) leva a etiqueta <span class="sug">sugestão N</span>, com o número da lista que mandei. Dados de mentira, gerados aqui. Tudo clicável: períodos, linhas da lista, botões. Na TV, use as setas, Enter (A), Esc (B), X e Q/E (LB/RB).</p>
+  </div>
+  <div class="ctrls">
+    <label><input type="checkbox" id="lightT"> Tema claro</label>
+    <label><input type="checkbox" id="afkOff"> AFK descontado do tempo (desligado: mostrado à parte)</label>
+    <label><input type="checkbox" id="showSug" checked> Mostrar as sugestões</label>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-v="v1"><b>1</b>Página do jogo · janela</button>
+    <button role="tab" aria-selected="false" data-v="v2"><b>2</b>Tela cheia / TV</button>
+    <button role="tab" aria-selected="false" data-v="v3"><b>3</b>Aba Sessões</button>
+    <button role="tab" aria-selected="false" data-v="v4"><b>4</b>Configurações</button>
+    <button role="tab" aria-selected="false" data-v="v5"><b>5</b>Linha do tempo com AFK</button>
+  </div>
+
+  <!-- 1 -->
+  <section class="view on" id="v1">
+    <div class="about">
+      <div><h2>Página do jogo na janela</h2>
+      <p>A seção <b>01 Sessões</b> já existe (barras dos últimos 30 dias). Ganha o botão <b>Ver sessões</b> no título; o número "Tempo total" da faixa também abre. O diálogo é a mesma peça da aba Sessões, já filtrada no jogo: período, números, gráfico, lista e a linha do tempo da sessão escolhida. <b>Exportar CSV</b> é o solid; "Abrir na aba Sessões" leva para a aba com o jogo marcado.</p></div>
+      <div><ul>
+        <li>A seção agora aparece mesmo sem jogo nos últimos 30 dias (antes sumia): vazio diz "Nenhuma sessão nos últimos 30 dias" e o botão continua.</li>
+        <li>Clique numa linha mostra a linha do tempo dela embaixo; ↑↓ andam na lista.</li>
+        <li>Esc fecha; o foco volta ao botão Ver sessões.</li>
+      </ul></div>
+    </div>
+    <div class="frame w"><div class="app" id="app1">
+      <div class="topnav"><span class="brand"><i></i>Prisma</span><a class="on">Biblioteca</a><a>Recentes</a><a>Favoritos</a><a>Conquistas</a><a class="newmark">Sessões</a><span class="grow"></span></div>
+      <div style="position:relative;overflow:hidden">
+        <div class="band"><div class="art"></div><div class="txt">
+          <div class="logo">BREATH OF FIRE IV</div>
+          <div class="meta">2000 · Capcom · RPG · PlayStation<i></i>Última sessão · ontem · 2 h 10 min</div>
+          <div class="row"><button class="btn solid"><svg class="i" viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z" fill="currentColor"/></svg>Jogar</button><button class="btn outline icon" aria-label="Mais"><svg class="i" viewBox="0 0 16 16"><circle cx="4" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12" cy="8" r=".8"/></svg></button>
+            <div class="stats"><div class="stat"><span class="lbl">Conquistas</span><b>34<small>/52</small></b></div><button class="stat newmark" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px" data-open title="Ver sessões"><span class="lbl">Tempo total</span><b id="tot1">0</b></button></div></div>
+        </div></div>
+        <div class="page"><div class="cols">
+          <div>
+            <div class="sec"><b>01</b>Sessões<span class="grow"></span><button class="btn outline sm newmark" data-open><svg class="i" viewBox="0 0 16 16"><path d="M2 14h12M4 11V7M8 11V3M12 11V8"/></svg>Ver sessões</button></div>
+            <div class="chart" id="c1" style="height:110px"></div>
+            <div class="axis"><span>28 out</span><span>hoje</span></div>
+            <div class="sec" style="margin-top:22px"><b>02</b>Campanha</div>
+            <div class="ph"><i style="width:80%"></i><i style="width:64%"></i></div>
+          </div>
+          <div><div class="sec">Dados</div><div class="ph"><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:60%"></i></div></div>
+        </div></div>
+        <div class="scrim" id="scrim1"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+          <header><h2 id="dlgT">Sessões <span>· Breath of Fire IV</span></h2><span style="flex:1"></span><div class="seg" role="radiogroup" data-period="d"></div><button class="btn ghost icon" aria-label="Fechar" data-close><svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></header>
+          <div class="body">
+            <div class="custom" data-custom="d">De <span class="f">01/09/2026</span> até <span class="f">27/11/2026</span></div>
+            <div class="nums" data-nums="d"></div>
+            <div><div class="chart" data-chart="d"></div><div class="axis" data-axis="d"></div></div>
+            <div class="two">
+              <div><span class="lbl" style="display:block;margin-bottom:8px">Sessões do período</span><table class="slist" data-list="d"></table></div>
+              <div><span class="lbl" style="display:block;margin-bottom:8px">Sessão escolhida</span><div data-tl="d"></div></div>
+            </div>
+          </div>
+          <footer><button class="btn ghost sm" data-go3>Abrir na aba Sessões</button><span style="flex:1"></span><button class="btn outline sm" data-close>Fechar</button><button class="btn solid sm" data-csv>Exportar CSV</button></footer>
+        </div></div>
+        <div class="toast" id="toast1"><svg class="i" viewBox="0 0 16 16" style="color:var(--secondary)"><path d="M3 8.5l3 3 7-7"/></svg><div class="grow">Sessões exportadas<small>Documentos\Prisma Launcher\breath-of-fire-iv-sessoes.csv</small></div><button class="btn ghost sm">Abrir pasta</button></div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 2 -->
+  <section class="view" id="v2">
+    <div class="about">
+      <div><h2>Tela cheia / TV</h2>
+      <p>Na página do jogo, a fileira de blocos ganha <b>Sessões</b> (tempo total, nº de sessões e minibarras de 30 dias). A abre a tela <b>Sessões</b> já no jogo. A mesma tela é uma seção nova do topo (LB/RB: Início, Biblioteca, Coleções, Conquistas, <b>Sessões</b>, Capturas, Amigos), com "Todos os jogos" na coluna da esquerda.</p></div>
+      <div><ul>
+        <li>Períodos em pílulas focáveis; <b>Y</b> também troca de período sem tirar o foco do lugar.</li>
+        <li><b>X</b> exporta o CSV do que está na tela para Documentos\Prisma Launcher e mostra o aviso com o caminho (na TV não há janela de salvar).</li>
+        <li>Personalizado abre a gaveta da direita com duas datas em ciclo ‹ 01 set 2026 ›.</li>
+        <li>Cada linha mostra a minilinha do tempo com o AFK; A abre a sessão.</li>
+      </ul></div>
+    </div>
+    <div class="frame tv"><div class="tvs" id="tv">
+      <div class="tv-scr on" id="tvGame">
+        <div class="tv-art"></div>
+        <div class="tv-game"><div class="logo">BREATH OF FIRE IV</div><div class="meta">2000 · Capcom · RPG · PlayStation<i></i>Última sessão · ontem · 2 h 10 min</div><div><button class="tv-play" data-f>Jogar</button></div></div>
+        <div class="tv-blocks">
+          <div class="tv-block" data-f><span class="lbl">Conquistas</span><b>34 / 52</b><span class="go" style="margin-top:auto">65%</span></div>
+          <div class="tv-block newmark" data-f data-tvgo="tvSess"><span class="lbl">Sessões</span><b id="tvTot">0</b><span class="go" id="tvCnt"></span><div class="mini" id="tvMini"></div></div>
+          <div class="tv-block" data-f><span class="lbl">Campanha</span><b>62%</b><span class="go" style="margin-top:auto">do Principal (HLTB)</span></div>
+          <div class="tv-block" data-f><span class="lbl">Sobre</span><span class="go">Ryu e Nina procuram Elina…</span></div>
+        </div>
+      </div>
+      <div class="tv-scr" id="tvSess">
+        <div class="tv-sections"><span class="gly g">LB</span><span>Início</span><span>Biblioteca</span><span>Coleções</span><span>Conquistas</span><span class="on newmark">Sessões</span><span>Capturas</span><span>Amigos</span><span class="gly" style="margin-left:12px">RB</span></div>
+        <div class="tv-s" style="top:100px">
+          <div class="gls" id="tvGl"></div>
+          <div class="right">
+            <h2 id="tvH">Breath of Fire IV</h2>
+            <div class="tv-chips" id="tvChips"></div>
+            <div class="nums" id="tvNums"></div>
+            <div><div class="chart" id="tvChart"></div><div class="axis" id="tvAxis"></div></div>
+            <div class="tv-rows" id="tvRows"></div>
+          </div>
+        </div>
+      </div>
+      <div class="tv-toast" id="tvToast">Sessões exportadas<small>Documentos\Prisma Launcher\breath-of-fire-iv-sessoes.csv</small></div>
+      <div class="tv-hints"><span class="who">Controle PlayStation</span><span class="hl" id="tvHints"></span></div>
+    </div></div>
+  </section>
+
+  <!-- 3 -->
+  <section class="view" id="v3">
+    <div class="about">
+      <div><h2>Aba Sessões</h2>
+      <p>Item novo no menu de cima, depois de Conquistas. Mestre-detalhe como a Estante: à esquerda <b>Todos os jogos</b> e a lista de jogos com tempo no período (busca em cima, barra fina com a cor do jogo); à direita o título, os períodos <b>Semana, Mês, 3 meses, 6 meses, 1 ano, Tudo, Personalizado</b>, os números, o gráfico, o ranking por jogo (só em Todos) e a lista de sessões. <b>Exportar CSV</b> (solid) exporta o que está filtrado; o de todos os jogos, sem filtro, fica em Configurações.</p></div>
+      <div><ul>
+        <li>O gráfico se ajusta: Semana e Mês em dias, 3 e 6 meses em semanas, 1 ano em meses, Tudo em meses ou anos; Personalizado escolhe pelo tamanho.</li>
+        <li>Em Todos os jogos, cada barra empilha os jogos com a cor de cada um (a mesma da "cor do jogo"); passe o mouse para ver a soma.</li>
+        <li>Vazio: "Nenhuma sessão neste período" + "Ver tudo". Carregando: esqueleto das barras e linhas.</li>
+      </ul></div>
+    </div>
+    <div class="frame w"><div class="app" id="app3">
+      <div class="topnav"><span class="brand"><i></i>Prisma</span><a>Biblioteca</a><a>Recentes</a><a>Favoritos</a><a>Conquistas</a><a class="on newmark"><svg class="i" viewBox="0 0 16 16"><path d="M2 14h12M4 11V7M8 11V3M12 11V8"/></svg>Sessões</a><span class="grow"></span></div>
+      <div class="spage">
+        <div class="gl"><h1>Sessões</h1><div class="field"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>Buscar jogo</div><div id="gl3"></div></div>
+        <div class="sd">
+          <div class="head"><h2 id="h3">Todos os jogos<span class="lbl sub" id="h3s"></span></h2><button class="btn solid sm" data-csv3>Exportar CSV</button></div>
+          <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="seg" role="radiogroup" data-period="t"></div><div class="custom" data-custom="t">De <span class="f">01/09/2026</span> até <span class="f">27/11/2026</span></div></div>
+          <div class="nums" data-nums="t"></div>
+          <div><div class="chart" data-chart="t" style="height:150px"></div><div class="axis" data-axis="t"></div></div>
+          <div class="two">
+            <div><span class="lbl" style="display:block;margin-bottom:8px">Sessões do período</span><table class="slist" data-list="t"></table></div>
+            <div style="display:flex;flex-direction:column;gap:20px"><div id="rankWrap"><span class="lbl" style="display:block;margin-bottom:10px">Por jogo</span><div class="rank" id="rank3"></div></div><div><span class="lbl" style="display:block;margin-bottom:8px">Sessão escolhida</span><div data-tl="t"></div></div></div>
+          </div>
+          <div class="sugbox" data-sug>
+            <div><div class="t"><span class="sug">sugestão 1</span><span class="lbl">Sequência</span></div><div class="big">6 dias</div><div style="font-size:12px;color:var(--text-dim);margin-top:4px">seguidos agora · recorde 19</div></div>
+            <div><div class="t"><span class="sug">sugestão 3</span><span class="lbl">Recordes</span></div><div class="rec"><span>Sessão mais longa <b>5 h 12 min</b> · Hades</span><span>Dia com mais horas <b>7 h 40 min</b> · 14 set</span><span>Mês mais jogado <b>outubro</b> · 61 h</span></div></div>
+            <div><div class="t"><span class="sug">sugestão 4</span><span class="lbl">Meta da semana</span></div><div style="display:flex;gap:14px;align-items:center"><div class="ring"></div><div style="font-size:13px;color:var(--text-2)"><b style="color:var(--text);font-weight:500">6 h 50 de 10 h</b><br>faltam 3 h 10 até domingo</div></div></div>
+            <div style="grid-column:1/-1"><div class="t"><span class="sug">sugestão 2</span><span class="lbl">Quando você joga · dia da semana × hora</span></div><div class="heat" id="heat"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="toast" id="toast3"><svg class="i" viewBox="0 0 16 16" style="color:var(--secondary)"><path d="M3 8.5l3 3 7-7"/></svg><div class="grow">Sessões exportadas<small>Documentos\Prisma Launcher\sessoes-3-meses.csv</small></div><button class="btn ghost sm">Abrir pasta</button></div>
+    </div></div>
+  </section>
+
+  <!-- 4 -->
+  <section class="view" id="v4">
+    <div class="about">
+      <div><h2>Configurações</h2>
+      <p>Grupo novo <b>Sessões de jogo</b> na categoria <b>03 Biblioteca</b>, com as peças de sempre (<code>Check</code>, <code>Row</code>, <code>Segmented</code>, <code>sub</code>). Grava ao mudar. Na TV, as mesmas linhas como <code>OptionRow</code> na seção Biblioteca (liga/desliga e ciclo ‹ 10 min ›); o exportar de todos vai para Documentos, com o aviso.</p></div>
+      <div><ul>
+        <li>"Considerar ausente depois de" e "Tempo ausente" apagam quando o AFK está desligado.</li>
+        <li>Exportar de todos abre a janela de salvar do Windows já em <span class="mono">sessoes-prisma-2026-11-27.csv</span>.</li>
+        <li>A busca acha por "AFK", "ausente", "CSV", "exportar", "sessões".</li>
+      </ul></div>
+    </div>
+    <div class="frame w"><div class="app">
+      <div class="topnav"><span class="brand"><i></i>Prisma</span><a>Biblioteca</a><a>Recentes</a><a>Favoritos</a><a>Conquistas</a><a>Sessões</a><span class="grow"></span></div>
+      <div class="set">
+        <div class="set-aside"><button class="btn ghost sm" style="margin-left:16px"><svg class="i" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg>Voltar</button><h1>Configurações</h1><div class="field"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>Buscar</div>
+          <nav><a><b>01</b>Geral</a><a><b>02</b>Aparência</a><a aria-current="true"><b>03</b>Biblioteca</a><a><b>04</b>Emuladores</a><a><b>05</b>Integrações</a><a><b>06</b>Social</a><a><b>07</b>Avançado</a></nav></div>
+        <div class="set-main">
+          <div class="cat"><b>03</b>Biblioteca</div>
+          <div class="grp"><span class="lbl">Pastas e varredura</span><div class="ph-opt"><i></i></div><div class="ph-opt"><i style="width:30%"></i></div></div>
+          <div class="grp newmark"><span class="lbl">Sessões de jogo</span>
+            <div class="opt"><label class="check" style="flex:1"><input type="checkbox" id="afkOn" checked><span class="tx"><div class="nm">Detectar quando você fica ausente (AFK)</div><div class="hn">Sem teclado, mouse ou controle por um tempo com o jogo aberto, a sessão marca o trecho como ausente. Quando você mexe de novo, ela volta a contar.</div></span></label></div>
+            <div class="opt sub" data-dep><div class="tx"><div class="nm">Considerar ausente depois de</div><div class="hn">O trecho ausente começa na última vez que você mexeu.</div></div><div class="seg" role="radiogroup"><button role="radio" aria-checked="false">5 min</button><button role="radio" aria-checked="true">10 min</button><button role="radio" aria-checked="false">15 min</button><button role="radio" aria-checked="false">30 min</button></div></div>
+            <div class="opt sub" data-dep><div class="tx"><div class="nm">Tempo ausente</div><div class="hn">Descontar tira o AFK do tempo jogado e dos gráficos. Nada se perde: dá para trocar depois.</div></div><div class="seg" role="radiogroup"><button role="radio" aria-checked="true">Descontar</button><button role="radio" aria-checked="false">Mostrar à parte</button></div></div>
+            <div class="opt sub" data-dep><label class="check" style="flex:1"><input type="checkbox"><span class="tx"><div class="nm">Contar como ausente com o jogo fora da frente</div><div class="hn">Se você trocar para outra janela (navegador, Discord), o tempo ali também conta como ausente.</div></span></label></div>
+            <div class="opt"><div class="tx"><div class="nm">Exportar sessões de todos os jogos</div><div class="hn">Um arquivo CSV com todas as sessões registradas: jogo, plataforma, data, início, fim, duração e tempo ausente. Abre no Excel e no Planilhas.</div></div><button class="btn outline sm">Exportar CSV…</button></div>
+          </div>
+          <div class="grp"><span class="lbl">Ocultos</span><div class="ph-opt"><i style="width:25%"></i></div></div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 5 -->
+  <section class="view" id="v5">
+    <div class="about">
+      <div><h2>Linha do tempo com AFK</h2>
+      <p>Uma barra do início ao fim da sessão: jogado em cheio na secundária, ausente listrado na terciária com a hora e a duração embaixo. Usada no diálogo, na aba e (mini, sem texto) nas linhas da TV. Com "Descontar", a duração da linha já vem sem o AFK e o ausente aparece entre parênteses; com "Mostrar à parte", a duração é a do relógio e o AFK fica na coluna própria.</p></div>
+      <div><ul>
+        <li>Acima da barra, <span class="sug">sugestão 9</span> capturas e conquistas feitas na sessão, na hora em que aconteceram.</li>
+        <li>Sessão aberta agora: a barra termina em "agora", pulsando devagar (para com movimento reduzido).</li>
+        <li>Leitor de tela: a barra é uma lista "Jogando 19:04–20:12, ausente 20:12–20:31…".</li>
+      </ul></div>
+    </div>
+    <div class="frame" style="background:var(--bg);color:var(--text);padding:40px 48px;font:14px/1.4 var(--font-sans);display:flex;flex-direction:column;gap:28px" id="v5f">
+      <div style="display:flex;align-items:baseline;gap:16px"><h3 style="margin:0;font:300 30px var(--font-display);letter-spacing:-.025em">Sexta, 27 nov · Breath of Fire IV</h3><span class="lbl">19:04 – 23:16</span></div>
+      <div class="nums" id="n5"></div>
+      <div id="tl5" style="margin-top:20px"></div>
+      <div class="legend"><span><i></i>Jogando</span><span><i class="a"></i>Ausente (AFK)</span><span data-sug><span class="sug">sugestão 9</span> captura · conquista</span></div>
+      <div><span class="lbl" style="display:block;margin-bottom:8px">Como a linha aparece na lista</span><table class="slist" id="l5"></table></div>
+      <div data-sug style="display:flex;gap:12px;align-items:center;font-size:13px;color:var(--text-2)"><span class="sug">sugestão 7</span><span class="sug">sugestão 8</span> Nota da sessão: <span style="border:1px solid var(--line-field);border-radius:4px;padding:6px 10px;flex:1;color:var(--text)">Chapter 3: a cidade de Synesta. Grind antes do chefe.</span><button class="btn outline sm">Editar sessão</button><button class="btn ghost sm" style="color:var(--danger)">Apagar</button></div>
+      <div class="lbl" style="text-transform:none;letter-spacing:0;font-family:var(--font-mono)">CSV: jogo;plataforma;data;inicio;fim;duracao_min;ausente_min;jogado_min · Breath of Fire IV;PlayStation;2026-11-27;19:04;23:16;252;46;206</div>
+    </div>
+  </section>
+
+  <div class="notes" id="notesBox"></div>
+</div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+/* ---------- dados de mentira ---------- */
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const GAMES=[
+ {id:'bof4',name:'Breath of Fire IV',plat:'PlayStation',c:'#d8a657'},
+ {id:'hades',name:'Hades',plat:'PC · Steam',c:'#e0604a'},
+ {id:'hk',name:'Hollow Knight',plat:'PC · Steam',c:'#7fa7d6'},
+ {id:'cel',name:'Celeste',plat:'PC · Epic',c:'#c77dbb'},
+ {id:'ff9',name:'Final Fantasy IX',plat:'PlayStation',c:'#79b27a'},
+ {id:'ori',name:'Ori and the Will of the Wisps',plat:'PC · Steam',c:'#5fc3c9'}];
+const DAY=86400,NOW=Date.UTC(2026,10,27,23,16)/1000,TODAY=Math.floor(NOW/DAY)*DAY;
+const S=[];
+for(let d=420;d>=0;d--){
+  if(rnd()<.42)continue;
+  const n=rnd()<.25?2:1;
+  for(let k=0;k<n;k++){
+    const phase=d<60?[0,0,0,1,2]:d<160?[1,1,2,3,0]:d<280?[2,4,4,3]:[4,5,5,1];
+    const g=GAMES[phase[Math.floor(rnd()*phase.length)]];
+    const st=TODAY-d*DAY+(k?20:9+Math.floor(rnd()*10))*3600+Math.floor(rnd()*50)*60;
+    const len=(20+Math.floor(rnd()*220))*60;
+    const afk=[];if(rnd()<.32&&len>3600){const a=st+Math.floor(len*(.3+rnd()*.4));afk.push([a,a+(10+Math.floor(rnd()*30))*60]);if(rnd()<.3){const b=st+Math.floor(len*.15);afk.push([b,b+600+Math.floor(rnd()*600)])}}
+    afk.sort((x,y)=>x[0]-y[0]);S.push({g,st,en:st+len,afk});
+  }
+}
+// sessão de hoje fixa (tela 5)
+const HOJE={g:GAMES[0],st:TODAY+19*3600+4*60,en:TODAY+23*3600+16*60,afk:[[TODAY+20*3600+12*60,TODAY+20*3600+31*60],[TODAY+21*3600+40*60,TODAY+22*3600+7*60]],ev:[[TODAY+19*3600+48*60,'cap'],[TODAY+21*3600+5*60,'ach'],[TODAY+22*3600+50*60,'cap']]};
+S.push(HOJE);
+const afkSecs=s=>s.afk.reduce((a,[x,y])=>a+(y-x),0);
+let DESC=true;
+const played=s=>(s.en-s.st)-(DESC?afkSecs(s):0);
+const fmt=sec=>{const m=Math.round(sec/60),h=Math.floor(m/60);return h?`${h} h${m%60?` ${String(m%60).padStart(2,'0')}`:''}`:`${m} min`};
+const fmtH=sec=>{const h=sec/3600;return h>=10?`${Math.round(h)}`:h.toFixed(1).replace('.',',')};
+const hm=t=>{const d=new Date(t*1000);return `${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`};
+const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const dm=t=>{const d=new Date(t*1000);return `${d.getUTCDate()} ${MES[d.getUTCMonth()]}`};
+const DOW=['dom','seg','ter','qua','qui','sex','sáb'];
+const PERIODS=[['w','Semana'],['m','Mês'],['3m','3 meses'],['6m','6 meses'],['y','1 ano'],['all','Tudo'],['c','Personalizado']];
+const span={w:7,m:30,'3m':91,'6m':182,y:365,all:430,c:88};
+function buckets(p){
+  const days=span[p],from=TODAY-(days-1)*DAY;
+  if(p==='w'||p==='m'||p==='c'&&false)return Array.from({length:days},(_,i)=>({a:from+i*DAY,b:from+(i+1)*DAY,l:dm(from+i*DAY)}));
+  if(p==='3m'||p==='6m'||p==='c'){const n=Math.ceil(days/7);return Array.from({length:n},(_,i)=>{const b=TODAY+DAY-(n-1-i)*7*DAY;return{a:b-7*DAY,b,l:'sem. de '+dm(b-7*DAY)}})}
+  const n=p==='y'?12:15;return Array.from({length:n},(_,i)=>{const d=new Date(TODAY*1000);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-(n-1-i));const a=d.getTime()/1000;d.setUTCMonth(d.getUTCMonth()+1);return{a,b:d.getTime()/1000,l:MES[new Date(a*1000).getUTCMonth()]+' '+new Date(a*1000).getUTCFullYear()}});
+}
+const inPeriod=(p,gid)=>{const from=TODAY-(span[p]-1)*DAY;return S.filter(s=>s.st>=from&&(!gid||s.g.id===gid))};
+
+/* ---------- peças ---------- */
+function seg(el,cur,on){el.innerHTML=PERIODS.map(([k,l])=>`<button role="radio" aria-checked="${k===cur}" data-k="${k}">${l}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(b)on(b.dataset.k)}}
+function chart(el,axis,p,gid,stack){
+  const bs=buckets(p),ss=inPeriod(p,gid);
+  const vals=bs.map(b=>{const by={};ss.filter(s=>s.st>=b.a&&s.st<b.b).forEach(s=>by[s.g.id]=(by[s.g.id]||0)+played(s));return by});
+  const tot=vals.map(v=>Object.values(v).reduce((a,x)=>a+x,0)),max=Math.max(...tot,1);
+  el.innerHTML=bs.map((b,i)=>{const v=vals[i],t=tot[i];
+    const tip=`${b.l} · ${t?fmt(t):'sem jogo'}`+(stack&&t?'\n'+Object.entries(v).sort((x,y)=>y[1]-x[1]).map(([id,s])=>`${GAMES.find(g=>g.id===id).name}: ${fmt(s)}`).join('\n'):'');
+    const segs=stack?Object.entries(v).sort((x,y)=>y[1]-x[1]).map(([id,s])=>`<i style="height:${Math.max(2,100*s/max)}%;background:${GAMES.find(g=>g.id===id).c};--n:${i}"></i>`).join(''):(t?`<i style="height:${Math.max(4,100*t/max)}%;--n:${i}"></i>`:'');
+    return `<div class="col${t?'':' empty'}${i===bs.length-1&&!stack&&(p==='w'||p==='m')?' today':''}" data-tip="${tip}">${segs}</div>`}).join('');
+  if(axis)axis.innerHTML=`<span>${bs[0].l}</span><span>${bs[Math.floor(bs.length/2)].l}</span><span>${p==='w'||p==='m'?'hoje':bs.at(-1).l}</span>`;
+  return ss;
+}
+function nums(el,ss){const t=ss.reduce((a,s)=>a+played(s),0),a=ss.reduce((x,s)=>x+afkSecs(s),0),days=new Set(ss.map(s=>Math.floor(s.st/DAY))).size;
+  el.innerHTML=`<div><span class="lbl">Tempo jogado</span><b>${fmtH(t)}<small> h</small></b></div><div><span class="lbl">Sessões</span><b>${ss.length}</b></div><div><span class="lbl">Média</span><b>${ss.length?fmt(t/ss.length).replace(/ (h|min)/,'<small> $1</small>'):'—'}</b></div><div><span class="lbl">Dias jogados</span><b>${days}</b></div><div class="newmark"><span class="lbl">${DESC?'Ausente (descontado)':'Ausente'}</span><b style="color:var(--tertiary)">${fmtH(a)}<small> h</small></b></div>`}
+function list(el,ss,showGame,onPick,sel){
+  const rows=ss.slice().sort((a,b)=>b.st-a.st).slice(0,showGame?7:6);
+  el.innerHTML=`<thead><tr>${showGame?'<th>Jogo</th>':''}<th>Data</th><th>Início</th><th>Fim</th><th>Jogado</th><th class="newmark">AFK</th></tr></thead><tbody>${rows.map((s,i)=>`<tr data-i="${i}" aria-selected="${s===sel}">${showGame?`<td class="g"><span class="dot" style="background:${s.g.c}"></span>${s.g.name}</td>`:''}<td>${DOW[new Date(s.st*1000).getUTCDay()]}, ${dm(s.st)}</td><td class="n">${hm(s.st)}</td><td class="n">${hm(s.en)}</td><td class="n">${fmt(played(s))}</td><td class="n afk">${afkSecs(s)?(DESC?'(−'+fmt(afkSecs(s))+')':fmt(afkSecs(s))):'—'}</td></tr>`).join('')}</tbody>`;
+  el.onclick=e=>{const r=e.target.closest('tbody tr');if(r)onPick(rows[+r.dataset.i])};
+  return rows;
+}
+function timeline(el,s,big){
+  const L=s.en-s.st,P=t=>(100*(t-s.st)/L).toFixed(2)+'%';
+  const h0=Math.ceil(s.st/3600)*3600,ticks=[];for(let t=h0;t<s.en;t+=3600)if(t-s.st>1800&&s.en-t>1800)ticks.push(t);
+  el.innerHTML=`<div class="tl">${big&&s.ev?s.ev.map(([t,k])=>`<span class="ev" data-sug style="left:${P(t)}" title="${k==='cap'?'Captura':'Conquista'} · ${hm(t)}"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4">${k==='cap'?'<rect x="1.5" y="3" width="9" height="7" rx="1"/><circle cx="6" cy="6.5" r="1.8"/>':'<path d="M6 1.5l1.3 2.8 3 .3-2.3 2 .7 3L6 8 3.3 9.6l.7-3-2.3-2 3-.3z"/>'}</svg></span>`).join(''):''}
+   <div class="bar${DESC?'':' off'}" role="img" aria-label="Linha do tempo da sessão">${s.afk.map(([a,b])=>`<span class="gap" style="left:${P(a)};width:${(100*(b-a)/L).toFixed(2)}%"></span>`).join('')}</div>
+   <div class="ticks"><span style="left:0">${hm(s.st)}</span>${big?ticks.map(t=>`<span style="left:${P(t)}">${hm(t)}</span>`).join(''):''}<span style="left:100%">${hm(s.en)}</span></div>
+   <div class="tags">${s.afk.map(([a,b])=>`<span class="tag" style="left:${P((a+b)/2)}">AFK ${hm(a)}–${hm(b)}<br>${fmt(b-a)}</span>`).join('')}</div></div>
+   ${big?'':`<div style="font-size:13px;color:var(--text-2);margin-top:4px">${s.g.name} · ${dm(s.st)} · jogado ${fmt(played(s))}${afkSecs(s)?` · <span class="afk">ausente ${fmt(afkSecs(s))}</span>`:' · sem AFK'}</div>`}`;
+}
+
+/* ---------- 1: página do jogo ---------- */
+const st={d:{p:'3m',sel:null},t:{p:'3m',g:null,sel:null},tv:{p:'m'}};
+const bofAll=S.filter(s=>s.g.id==='bof4');
+function draw1(){
+  $('#tot1').innerHTML=fmtH(bofAll.reduce((a,s)=>a+played(s),0))+'<small> h</small>';
+  chart($('#c1'),null,'m','bof4');
+  const D=st.d;seg($('[data-period="d"]'),D.p,k=>{D.p=k;D.sel=null;draw1()});
+  $('[data-custom="d"]').classList.toggle('on',D.p==='c');
+  const ss=chart($('[data-chart="d"]'),$('[data-axis="d"]'),D.p,'bof4');nums($('[data-nums="d"]'),ss);
+  const rows=list($('[data-list="d"]'),ss,false,s=>{D.sel=s;draw1()},D.sel);
+  D.sel=D.sel||rows.find(r=>r.afk.length)||rows[0];
+  if(D.sel){list($('[data-list="d"]'),ss,false,s=>{D.sel=s;draw1()},D.sel);timeline($('[data-tl="d"]'),D.sel)}else $('[data-tl="d"]').innerHTML='<p style="color:var(--text-dim)">Nenhuma sessão neste período.</p>';
+}
+$$('[data-open]').forEach(b=>b.onclick=()=>{$('#scrim1').classList.add('on');$('#scrim1 [role=radio][aria-checked=true]')?.focus()});
+$$('#scrim1 [data-close]').forEach(b=>b.onclick=()=>{$('#scrim1').classList.remove('on');$('#app1 .sec [data-open]').focus()});
+$('#scrim1').onclick=e=>{if(e.target.id==='scrim1')$('#scrim1').classList.remove('on')};
+$('#scrim1 [data-csv]').onclick=()=>{const t=$('#toast1');t.classList.remove('on');void t.offsetWidth;t.classList.add('on')};
+$('#scrim1 [data-go3]').onclick=()=>{$('#scrim1').classList.remove('on');st.t.g='bof4';draw3();openTab('v3')};
+
+/* ---------- 3: aba ---------- */
+function draw3(){
+  const T=st.t;
+  const all=inPeriod(T.p),per={};all.forEach(s=>per[s.g.id]=(per[s.g.id]||0)+played(s));
+  const tot=Object.values(per).reduce((a,x)=>a+x,0),mx=Math.max(...Object.values(per),1);
+  const order=GAMES.slice().sort((a,b)=>(per[b.id]||0)-(per[a.id]||0));
+  $('#gl3').innerHTML=`<button class="all" aria-current="${!T.g}" data-g=""><span class="nm">Todos os jogos</span><span class="t">${fmtH(tot)} h</span></button><div class="lbl grp">Jogados no período</div>`+
+   order.filter(g=>per[g.id]).map(g=>`<button aria-current="${T.g===g.id}" data-g="${g.id}"><span class="nm">${g.name}</span><span class="t">${fmt(per[g.id])}</span><span class="m" style="--p:${100*per[g.id]/mx}%;--c:${g.c}"></span></button>`).join('')+
+   `<div class="lbl grp">Sem sessões no período</div>`+order.filter(g=>!per[g.id]).map(g=>`<button data-g="${g.id}" aria-current="${T.g===g.id}"><span class="nm">${g.name}</span><span class="t">—</span></button>`).join('');
+  $('#gl3').onclick=e=>{const b=e.target.closest('button');if(b){T.g=b.dataset.g||null;T.sel=null;draw3()}};
+  const G=GAMES.find(g=>g.id===T.g);
+  $('#h3').firstChild.textContent=G?G.name:'Todos os jogos';
+  $('#h3s').textContent=G?G.plat:`${Object.keys(per).length} jogos no período`;
+  seg($('[data-period="t"]'),T.p,k=>{T.p=k;T.sel=null;draw3()});
+  $('[data-custom="t"]').classList.toggle('on',T.p==='c');
+  const ss=chart($('[data-chart="t"]'),$('[data-axis="t"]'),T.p,T.g,!T.g);nums($('[data-nums="t"]'),ss);
+  $('#rankWrap').style.display=T.g?'none':'';
+  $('#rank3').innerHTML=order.filter(g=>per[g.id]).slice(0,5).map(g=>`<div class="r"><span>${g.name}</span><span class="t">${fmt(per[g.id])}</span><span class="m" style="--p:${100*per[g.id]/mx}%;--c:${g.c}"></span></div>`).join('');
+  const pick=s=>{T.sel=s;draw3()};
+  const rows=list($('[data-list="t"]'),ss,!T.g,pick,T.sel);
+  if(!T.sel){T.sel=rows.find(r=>r.afk.length)||rows[0];if(T.sel)list($('[data-list="t"]'),ss,!T.g,pick,T.sel)}
+  T.sel?timeline($('[data-tl="t"]'),T.sel):$('[data-tl="t"]').innerHTML='<p style="color:var(--text-dim)">Nenhuma sessão neste período. <button class="btn ghost sm">Ver tudo</button></p>';
+}
+$('[data-csv3]').onclick=()=>{const t=$('#toast3');t.classList.remove('on');void t.offsetWidth;t.classList.add('on')};
+// mapa de calor
+(()=>{const m=Array.from({length:7},()=>Array(24).fill(0));S.forEach(s=>{for(let t=s.st;t<s.en;t+=1800){const d=new Date(t*1000);m[d.getUTCDay()][d.getUTCHours()]++}});const mx=Math.max(...m.flat());
+ $('#heat').innerHTML='<span></span>'+Array.from({length:24},(_,h)=>`<span style="text-align:center">${h%3?'':h}</span>`).join('')+[1,2,3,4,5,6,0].map(d=>`<span>${DOW[d]}</span>`+m[d].map(v=>`<i style="--h:${Math.round(100*v/mx)}%" title="${DOW[d]} ${v}"></i>`).join('')).join('')})();
+
+/* ---------- 5 ---------- */
+function draw5(){timeline($('#tl5'),HOJE,true);nums($('#n5'),[HOJE]);
+ const two=[HOJE,S.filter(s=>s.g.id==='bof4'&&!s.afk.length).at(-1)];list($('#l5'),two,false,()=>{},HOJE)}
+
+/* ---------- 2: TV ---------- */
+const tvHints={tvGame:[['A','Escolher'],['X','Opções'],['B','Voltar']],tvSess:[['Y','Período'],['A','Ver sessão'],['X','Exportar CSV'],['B','Voltar']]};
+let tvScr='tvGame',tvG='bof4';
+function drawTv(){
+  const all=bofAll,mini=buckets('m').map(b=>all.filter(s=>s.st>=b.a&&s.st<b.b).reduce((a,s)=>a+played(s),0)),mm=Math.max(...mini,1);
+  $('#tvTot').innerHTML=fmtH(all.reduce((a,s)=>a+played(s),0))+'<small style="font-size:.5em;color:var(--text-2)"> h</small>';
+  $('#tvCnt').textContent=`${all.length} sessões · A para ver`;
+  $('#tvMini').innerHTML=mini.map(v=>`<i style="height:${v?Math.max(6,100*v/mm):3}%;${v?'':'background:var(--line)'}"></i>`).join('');
+  const per={};inPeriod(st.tv.p).forEach(s=>per[s.g.id]=(per[s.g.id]||0)+played(s));
+  $('#tvGl').innerHTML=[{id:'',name:'Todos os jogos'},...GAMES.filter(g=>per[g.id])].map(g=>`<div class="it${(g.id||null)===(tvG||null)?' sel':''}" data-f data-g="${g.id}"><span>${g.name}</span><span class="t">${g.id?fmt(per[g.id]):''}</span></div>`).join('');
+  $('#tvChips').innerHTML=PERIODS.map(([k,l])=>`<span class="tv-chip${k===st.tv.p?' sel':''}" data-f data-p="${k}">${l}</span>`).join('');
+  const G=GAMES.find(g=>g.id===tvG);$('#tvH').textContent=G?G.name:'Todos os jogos';
+  const ss=chart($('#tvChart'),$('#tvAxis'),st.tv.p,tvG||null,!tvG);nums($('#tvNums'),ss);
+  $('#tvNums>div:nth-child(4)').remove();
+  $('#tvRows').innerHTML=ss.slice().sort((a,b)=>b.st-a.st).slice(0,3).map(s=>{const L=s.en-s.st;return `<div class="tv-row" data-f><span>${DOW[new Date(s.st*1000).getUTCDay()]}, ${dm(s.st)}</span><span class="n">${hm(s.st)} – ${hm(s.en)}</span><span class="mtl">${s.afk.map(([a,b])=>`<i style="left:${100*(a-s.st)/L}%;width:${100*(b-a)/L}%"></i>`).join('')}</span><span class="n" style="text-align:right">${fmt(played(s))}</span></div>`}).join('');
+  $('#tvHints').innerHTML=tvHints[tvScr].map(([b,t])=>`<span class="hint"><span class="gly">${b}</span>${t}</span>`).join('');
+}
+let foc=null;
+function setFoc(el){$$('#tv .foc').forEach(x=>x.classList.remove('foc'));foc=el;if(el)el.classList.add('foc')}
+function tvGo(id,focusSel){$$('#tv .tv-scr').forEach(s=>s.classList.toggle('on',s.id===id));tvScr=id;drawTv();setFoc($(focusSel,$('#'+id))||$('[data-f]',$('#'+id)))}
+function move(dx,dy){const scr=$('#'+tvScr),c=foc.getBoundingClientRect(),cx=c.x+c.width/2,cy=c.y+c.height/2;let best=null,bd=1e9;
+  $$('[data-f]',scr).forEach(el=>{if(el===foc)return;const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,ddx=x-cx,ddy=y-cy;
+   if(dx&&Math.sign(ddx)!==dx||dy&&Math.sign(ddy)!==dy)return;if(dx&&Math.abs(ddx)<4||dy&&Math.abs(ddy)<4)return;const d=dx?Math.abs(ddx)+Math.abs(ddy)*3:Math.abs(ddy)+Math.abs(ddx)*3;if(d<bd){bd=d;best=el}});
+  if(best)setFoc(best)}
+function tvToast(){const t=$('#tvToast');t.classList.remove('on');void t.offsetWidth;t.classList.add('on')}
+document.addEventListener('keydown',e=>{if(!$('#v2').classList.contains('on'))return;
+  const k=e.key;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Escape','x','y','q','e'].includes(k))e.preventDefault();else return;
+  if(k==='ArrowLeft')move(-1,0);if(k==='ArrowRight')move(1,0);if(k==='ArrowUp')move(0,-1);if(k==='ArrowDown')move(0,1);
+  if(k==='Enter'){if(foc?.dataset.tvgo)tvGo(foc.dataset.tvgo,'.it.sel');else if(foc?.dataset.p){st.tv.p=foc.dataset.p;const p=foc.dataset.p;drawTv();setFoc($(`[data-p="${p}"]`))}else if(foc?.dataset.g!==undefined){tvG=foc.dataset.g||null;const g=foc.dataset.g;drawTv();setFoc($(`#tvGl [data-g="${g}"]`))}}
+  if(k==='Escape'&&tvScr==='tvSess')tvGo('tvGame','[data-tvgo]');
+  if(k==='x'&&tvScr==='tvSess')tvToast();
+  if(k==='y'&&tvScr==='tvSess'){const i=PERIODS.findIndex(p=>p[0]===st.tv.p);st.tv.p=PERIODS[(i+1)%6][0];const keep=foc?.dataset.g;drawTv();setFoc(keep!==undefined?$(`#tvGl [data-g="${keep}"]`):$('.tv-chip.sel'))}
+});
+$('#tv').addEventListener('click',e=>{const f=e.target.closest('[data-f]');if(f){setFoc(f);document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))}});
+
+/* ---------- geral ---------- */
+function openTab(id){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===id));$$('.view').forEach(v=>v.classList.toggle('on',v.id===id));fit();if(id==='v2'&&!foc)tvGo('tvGame','[data-tvgo]')}
+$$('.tabs button').forEach(b=>b.onclick=()=>openTab(b.dataset.v));
+function fit(){$$('.frame').forEach(f=>{const a=f.querySelector('.app,.tvs');if(a)a.style.setProperty('--s',f.clientWidth/(a.classList.contains('tvs')?1920:1280))})}
+addEventListener('resize',fit);
+$('#lightT').onchange=e=>document.body.classList.toggle('light',e.target.checked);
+$('#afkOff').checked=true;
+$('#afkOff').onchange=e=>{DESC=e.target.checked;drawAll()};
+$('#showSug').onchange=e=>$$('[data-sug]').forEach(x=>x.style.display=e.target.checked?'':'none');
+$('#afkOn').onchange=e=>$$('[data-dep]').forEach(x=>x.toggleAttribute('data-disabled',!e.target.checked));
+$$('#v4 .seg').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('button',g).forEach(x=>x.setAttribute('aria-checked',x===b))});
+function drawAll(){draw1();draw3();draw5();drawTv()}
+drawAll();fit();
+// #v3, #v1d (diálogo aberto), #v2s (TV na tela Sessões): atalhos para conferir cada tela
+{const h=location.hash.slice(1);if(h){openTab(h.slice(0,2));if(h==='v1d')$('#scrim1').classList.add('on');if(h==='v2s')tvGo('tvSess','.it.sel')}}
+$('#notesBox').innerHTML=`<p><b>Gravação.</b> Cada sessão já é uma linha no banco (início e fim). Entra uma tabela de trechos ausentes por sessão. Nada do que já existe muda: o "Tempo total" continua vindo das sessões (ou da Steam, se for maior).</p>
+<p><b>Como o AFK percebe você.</b> Teclado e mouse pelo contador do Windows (o mesmo do "Ausente" do Social); controles Xbox pelo XInput e os da Sony pela leitura que o Prisma já faz. Controle em modo DirectInput puro (volantes, alguns 8BitDo) não aparece: com ele, deixar o AFK desligado.</p>
+<p><b>CSV.</b> Separador ponto e vírgula, UTF-8 com BOM (abre certo no Excel em português), datas ISO, minutos inteiros. Uma linha por sessão.</p>
+<p><b>Movimento.</b> Barras sobem uma depois da outra (40 ms), troca de período refaz o gráfico em 250 ms, diálogo entra com 8 px e sai mais rápido; tudo parado com movimento reduzido.</p>`;
+</script>
+</body>
+</html>
