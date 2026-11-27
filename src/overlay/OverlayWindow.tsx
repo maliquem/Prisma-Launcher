@@ -5,6 +5,7 @@ import * as api from "../data/api";
 import { assetUrl } from "../data/assets";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
+import { keys } from "../data/keys";
 import {
   markOnce,
   OVERLAY_STEAM_BANNER_KEY,
@@ -41,6 +42,23 @@ import "./overlay.css";
 export const CLOSE_MS = 180;
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+
+/**
+ * Relê ao abrir o que pode ter mudado: a janela não ouve o `core-event`. A lista de jogos fica de fora (é a
+ * biblioteca inteira, no meio do jogo); as abas que montam depois releem sozinhas.
+ */
+export function refreshOnOpen(qc: QueryClient, gameId: number) {
+  for (const queryKey of [
+    keys.game(gameId),
+    keys.achievements(gameId),
+    keys.prisma,
+    keys.prismaOptions,
+    keys.social.all,
+    // Idioma, tema e glifos mudados no launcher: as configurações ficam guardadas sem vencer.
+    ["setting"],
+  ])
+    void qc.invalidateQueries({ queryKey });
+}
 
 /** Raiz da janela "overlay": por cima do jogo, aberta pelo toque no Guia ou `Shift+Tab`. */
 export function OverlayWindow() {
@@ -103,7 +121,7 @@ function Shell() {
       setStamp(Date.now());
       setTab("home");
       setFoc(null);
-      void qc.invalidateQueries();
+      refreshOnOpen(qc, o.gameId);
       // Dois quadros: o estado fechado pinta antes, e a transição corre.
       requestAnimationFrame(() => requestAnimationFrame(() => setOpen(true)));
     },
