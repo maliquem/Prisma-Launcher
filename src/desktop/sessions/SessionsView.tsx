@@ -2,7 +2,6 @@ import { useState } from "react";
 import { getLang, useT } from "../../data/i18n";
 import { useHltbGame } from "../../data/queries";
 import {
-  afkSecs,
   buckets,
   chartColumns,
   formatDuration,
@@ -58,7 +57,7 @@ export default function SessionsView({
   const [picked, setPicked] = useState<number | null>(null);
   // `null`: fechado; sem `session`: sessão nova.
   const [editing, setEditing] = useState<{ session?: SessionRow } | null>(null);
-  const selected = list.find((s) => s.id === picked) ?? list.find((s) => afkSecs(s, now) > 0) ?? list[0];
+  const selected = list.find((s) => s.id === picked) ?? list[0];
   const editGame = editing?.session?.gameId ?? gameId;
   const [askDelete, deleteDialog] = useDeleteSession(selected ? name(selected.gameId) : "");
 

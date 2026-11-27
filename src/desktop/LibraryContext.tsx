@@ -86,8 +86,8 @@ export interface LibraryApi {
   searchRef: RefObject<HTMLInputElement | null>;
   /** Pontos de entrada das Tasks 9 e 10. Sem tela por enquanto. */
   openSettings: () => void;
-  /** Abre a aba Conquistas já no jogo `id`. */
-  openAchievements: (id: number) => void;
+  /** Abre a aba Conquistas já no jogo `id`; com `apiName`, rola até aquela conquista. */
+  openAchievements: (id: number, apiName?: string) => void;
   /** Abre a aba Sessões já no jogo `id`. */
   openSessions: (id: number) => void;
   addGame: () => void;
@@ -138,7 +138,7 @@ export function LibraryProvider({
 }: {
   children: ReactNode;
   onOpenSettings?: () => void;
-  onOpenAchievements?: (id: number) => void;
+  onOpenAchievements?: (id: number, apiName?: string) => void;
   onOpenSessions?: (id: number) => void;
   onAddGame?: () => void;
   onEditGame?: (id: number, open?: EditOpen) => void;

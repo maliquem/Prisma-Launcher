@@ -152,11 +152,13 @@ function ShellInner({
   page,
   onPage,
   achGame,
+  achItem,
   sesGame,
 }: {
   page: ShellPage;
   onPage: (p: ShellPage) => void;
   achGame: number | null;
+  achItem: string | null;
   sesGame: number | null;
 }) {
   const t = useT();
@@ -236,6 +238,7 @@ function ShellInner({
               <AchievementsPage
                 key={achGame ?? "none"}
                 initialId={achGame}
+                initialItem={achItem}
                 onOpenPage={(id) => {
                   onPage("library");
                   lib.openPage(id);
@@ -276,15 +279,18 @@ export default function Shell({
   const [page, setPage] = useState<ShellPage>("library");
   /** Jogo que a aba Conquistas abre escolhido (vindo do menu do jogo); trocar de aba pela barra o limpa. */
   const [achGame, setAchGame] = useState<number | null>(null);
+  const [achItem, setAchItem] = useState<string | null>(null);
   /** O mesmo para a aba Sessões. */
   const [sesGame, setSesGame] = useState<number | null>(null);
   const goPage = useCallback((p: ShellPage) => {
     setAchGame(null);
+    setAchItem(null);
     setSesGame(null);
     setPage(p);
   }, []);
-  const openAchievements = useCallback((id: number) => {
+  const openAchievements = useCallback((id: number, apiName?: string) => {
     setAchGame(id);
+    setAchItem(apiName ?? null);
     setPage("achievements");
   }, []);
   const openSessions = useCallback((id: number) => {
@@ -333,7 +339,7 @@ export default function Shell({
         >
           <DesktopStoreChoice>
             <GameMenuProvider>
-              <ShellInner page={page} onPage={goPage} achGame={achGame} sesGame={sesGame} />
+              <ShellInner page={page} onPage={goPage} achGame={achGame} achItem={achItem} sesGame={sesGame} />
             </GameMenuProvider>
           </DesktopStoreChoice>
           <PushToTalk />

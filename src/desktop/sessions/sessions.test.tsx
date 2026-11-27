@@ -156,6 +156,15 @@ describe("SessionsPage", () => {
   });
 });
 
+describe("a sessão escolhida", () => {
+  it("sem clique é a mais recente, mesmo com AFK numa antiga", async () => {
+    rows = [row(), row({ id: 4, startedAt: start - 7200, endedAt: start - 3600, afkSecs: 600 })];
+    show(<SessionsPage />);
+    const table = await screen.findByRole("grid", { name: "Sessões" });
+    expect(within(table).getAllByRole("row")[1]).toHaveAttribute("aria-selected", "true");
+  });
+});
+
 describe("SessionsSettings", () => {
   it("com o AFK desligado, as três opções dele apagam", async () => {
     store.set("sessions.afk", "off");

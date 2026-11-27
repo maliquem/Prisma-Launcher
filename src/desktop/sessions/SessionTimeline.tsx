@@ -1,6 +1,6 @@
 import { openCapture, openExternal } from "../../data/api";
 import { getLang, useT } from "../../data/i18n";
-import { useSessionEvents } from "../../data/queries";
+import { SESSIONS_UNTIL, useSessionEvents } from "../../data/queries";
 import {
   afkSecs,
   dayMonth,
@@ -54,7 +54,7 @@ export default function SessionTimeline({
   const length = Math.max(1, end - s.startedAt);
   const pct = (at: number) => (100 * (at - s.startedAt)) / length;
   // Aberta: o fim não entra na consulta, senão ela mudaria a cada meio minuto.
-  const events = useSessionEvents(s.gameId, s.startedAt, s.endedAt ?? 4_102_444_800).data;
+  const events = useSessionEvents(s.gameId, s.startedAt, s.endedAt ?? SESSIONS_UNTIL).data;
   const parts = segments(s, now);
   const gaps = parts.filter((p) => p.afk);
 
@@ -80,7 +80,7 @@ export default function SessionTimeline({
       key: a.apiName,
       title: t("sessions.tl.achievement", { name: a.name, time: isoTime(a.unlockedAt ?? 0) }),
       icon: <StarIcon filled />,
-      onClick: () => lib.openAchievements(s.gameId),
+      onClick: () => lib.openAchievements(s.gameId, a.apiName),
     })),
   ]
     .filter((m) => m.at >= s.startedAt && m.at <= end)
