@@ -84,13 +84,14 @@ risco.
 
 ## 5. Texto
 
-- Conversas em dupla e em grupo. Um grupo tem um id aleatório, um nome e os membros. Qualquer membro pode convidar um
-  amigo seu, e quem recebe aceita ou recusa. A mensagem vai direto para cada membro online, em malha.
+- Conversas em dupla e em grupo. Um grupo tem um id aleatório, um nome e os membros. Só quem criou o grupo (o dono)
+  convida, sempre um amigo dele, e quem recebe aceita ou recusa (decisão da autora, 2026-11-27). A mensagem vai
+  direto para cada membro online, em malha.
 - **Amigo de amigo no grupo (decisão da autora).** Um membro do grupo pode não ser amigo de todos os outros. Ele conversa
   e fala só dentro daquele grupo: não vê a presença de quem não é amigo dele e não pode mandar mensagem direta. Na
   conexão, o launcher aceita um NodeId que não é amigo só se ele estiver na lista de membros de um grupo em comum, e
-  só para quadros daquele grupo. A lista de membros que vale é a de quem convidou. Quem criou o grupo pode remover
-  membros. *Chamada minha:* essa regra de quem remove.
+  só para quadros daquele grupo. A lista de membros que vale é a do dono; um outro membro
+  só anuncia a si mesmo. Quem criou o grupo pode remover membros. *Chamada minha:* essa regra de quem remove.
 - **Fila:** a mensagem para quem está offline fica guardada no banco, com o estado "Na fila". Ela sai quando os dois
   estiverem online e vira "Entregue" quando o outro lado confirmar. Em grupo, ela fica na fila só para os membros
   ausentes.
