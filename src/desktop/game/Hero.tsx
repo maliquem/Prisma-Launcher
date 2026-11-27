@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { useT } from "../../data/i18n";
-import { useAchievements } from "../../data/queries";
+import { useAchievements, useAfkMode } from "../../data/queries";
 import { storeNames } from "../grid/storeChoice";
 import { useGameMenuTarget } from "../menu/GameMenu";
 import type { ArtFile, GameDetail } from "../../data/types";
@@ -33,11 +33,14 @@ export default function Hero({
   game,
   coverThumb,
   onBack,
+  onOpenSessions,
   children,
 }: {
   game: GameDetail;
   coverThumb: string | null;
   onBack?: () => void;
+  /** O "Tempo total" abre as sessões do jogo. */
+  onOpenSessions?: () => void;
   /** Os botões (ActionRow). */
   children?: ReactNode;
 }) {
@@ -62,7 +65,8 @@ export default function Hero({
 
   const ach = useAchievements(game.id).data;
   const menu = useGameMenuTarget(game.id);
-  const lastText = lastSessionText(t, game.lastPlayed, game.sessions);
+  const afkMode = useAfkMode();
+  const lastText = lastSessionText(t, game.lastPlayed, game.sessions, afkMode);
 
   const frame = { duration: DUR.fast, ease: EASE_SMOOTH };
   return (
@@ -109,7 +113,7 @@ export default function Hero({
           <BandMeta facts={facts} last={lastText} installed={game.installed} />
           <div className="hero-row">
             {children}
-            <BandStats playtimeSecs={game.playtimeSecs} achievements={ach} />
+            <BandStats playtimeSecs={game.playtimeSecs} achievements={ach} onOpenTotal={onOpenSessions} />
           </div>
         </div>
       </div>

@@ -4,6 +4,15 @@
  */
 import type { SessionRow } from "./types";
 
+/** Chaves das configurações (spec §2). */
+export const SESSION_KEYS = {
+  afk: "sessions.afk",
+  minutes: "sessions.afk_minutes",
+  mode: "sessions.afk_mode",
+  background: "sessions.afk_background",
+  goal: "sessions.goal_week_secs",
+} as const;
+
 export type AfkMode = "discount" | "apart";
 export const asAfkMode = (v: string): AfkMode => (v === "apart" ? "apart" : "discount");
 
@@ -372,6 +381,25 @@ export function yearReview(sessions: readonly SessionRow[], year: number, mode: 
     streak: streak(list, now),
     newGames: [...first.values()].filter((t) => t >= range.from && t < range.to).length,
   };
+}
+
+const date = (t: number, lang: string, o: Intl.DateTimeFormatOptions) => new Date(t * 1000).toLocaleDateString(lang, o);
+/** "27 nov". */
+export const dayMonth = (t: number, lang: string) => date(t, lang, { day: "numeric", month: "short" });
+/** "sex., 27 nov". */
+export const weekDayMonth = (t: number, lang: string) =>
+  date(t, lang, { weekday: "short", day: "numeric", month: "short" });
+
+/** O nome de uma coluna do gráfico. `t` é o tradutor. */
+export function bucketLabel(
+  b: Bucket,
+  lang: string,
+  t: (key: string, params?: Record<string, string>) => string,
+): string {
+  if (b.unit === "day") return dayMonth(b.from, lang);
+  if (b.unit === "week") return t("sessions.weekOf", { date: dayMonth(b.from, lang) });
+  if (b.unit === "month") return date(b.from, lang, { month: "short", year: "numeric" });
+  return date(b.from, lang, { year: "numeric" });
 }
 
 /** "45 min", "2 h", "2 h 05". */

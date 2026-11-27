@@ -61,6 +61,10 @@ vi.mock("../../data/api", () => ({
   listGames: vi.fn(async () => [summary(detail)]),
   getGame: vi.fn(async () => detail),
   getGameEdit: vi.fn(async () => editData),
+  sessionsList: vi.fn(async () =>
+    detail.sessions.map((s) => ({ ...s, gameId: 1, afkSecs: 0, note: null, manual: false, afk: [] })),
+  ),
+  sessionEvents: vi.fn(async () => ({ captures: [], achievements: [] })),
   openExternal: vi.fn(async () => {}),
   openGameFolder: vi.fn(async () => {}),
   openPcgwPath: vi.fn(async () => {}),
@@ -787,8 +791,20 @@ describe("GamePage: favorito e dados", () => {
     });
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
-    expect(screen.getByTestId("sessions-chart").children).toHaveLength(30);
+    expect((await screen.findByTestId("sessions-chart")).children).toHaveLength(30);
     expect(screen.getAllByTestId("stat-block")[2].textContent).toContain("2H 30M");
+  });
+
+  it("\"Ver sessões\" e o tempo total abrem o diálogo das sessões", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    detail = makeDetail({ sessions: [{ id: 1, startedAt: now - 7200, endedAt: now - 3600, seconds: 3600 }] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ver sessões" }));
+    expect(await screen.findByRole("dialog", { name: "Sessões · Hollow Tide" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /Tempo total/i }));
+    expect(await screen.findByRole("dialog", { name: "Sessões · Hollow Tide" })).toBeInTheDocument();
   });
 
   it("seções sem itens somem: sobre, sessões e linhas sem valor de dados", async () => {

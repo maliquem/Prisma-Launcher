@@ -30,6 +30,7 @@ import AdvancedSearch from "./AdvancedSearch";
 import TopBar, { type ShellPage } from "./TopBar";
 import UpdateWatcher from "./UpdateDialog";
 import AchievementsPage from "./achievements/AchievementsPage";
+import SessionsPage from "./sessions/SessionsPage";
 import { PushToTalk } from "../social/voice/usePushToTalk";
 import "./shell.css";
 import { OverlayBlocked } from "../overlay/OverlayBlocked";
@@ -151,10 +152,12 @@ function ShellInner({
   page,
   onPage,
   achGame,
+  sesGame,
 }: {
   page: ShellPage;
   onPage: (p: ShellPage) => void;
   achGame: number | null;
+  sesGame: number | null;
 }) {
   const t = useT();
   const lib = useLibrary();
@@ -239,6 +242,10 @@ function ShellInner({
                 }}
               />
             </main>
+          ) : page === "sessions" ? (
+            <main className="library-area" aria-label={t("nav.sessions")}>
+              <SessionsPage key={sesGame ?? "none"} initialId={sesGame} />
+            </main>
           ) : (
             <LibraryArea />
           )}
@@ -269,13 +276,20 @@ export default function Shell({
   const [page, setPage] = useState<ShellPage>("library");
   /** Jogo que a aba Conquistas abre escolhido (vindo do menu do jogo); trocar de aba pela barra o limpa. */
   const [achGame, setAchGame] = useState<number | null>(null);
+  /** O mesmo para a aba Sessões. */
+  const [sesGame, setSesGame] = useState<number | null>(null);
   const goPage = useCallback((p: ShellPage) => {
     setAchGame(null);
+    setSesGame(null);
     setPage(p);
   }, []);
   const openAchievements = useCallback((id: number) => {
     setAchGame(id);
     setPage("achievements");
+  }, []);
+  const openSessions = useCallback((id: number) => {
+    setSesGame(id);
+    setPage("sessions");
   }, []);
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
@@ -310,6 +324,7 @@ export default function Shell({
         <LibraryProvider
           onOpenSettings={openSettings}
           onOpenAchievements={openAchievements}
+          onOpenSessions={openSessions}
           onAddGame={addGame}
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
@@ -318,7 +333,7 @@ export default function Shell({
         >
           <DesktopStoreChoice>
             <GameMenuProvider>
-              <ShellInner page={page} onPage={goPage} achGame={achGame} />
+              <ShellInner page={page} onPage={goPage} achGame={achGame} sesGame={sesGame} />
             </GameMenuProvider>
           </DesktopStoreChoice>
           <PushToTalk />

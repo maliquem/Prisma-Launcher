@@ -177,6 +177,9 @@
 .settings .set-opt[data-sub] {
   padding-left: 28px;
 }
+.set-opt[data-off] {
+  opacity: 0.5;
+}
 /* Fora da página (Boas-vindas): nome, controle e dica empilhados, como antes. */
 .set-opt-text {
   display: contents;

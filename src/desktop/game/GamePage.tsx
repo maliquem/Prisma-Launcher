@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { isGamePalette } from "../../data/color";
 import { errorText } from "../../data/errors";
-import { useT } from "../../data/i18n";
 import { useFetchMetadataOnOpen, useGame, useGameEdit, useSetting } from "../../data/queries";
 import type { ActionRef } from "../../data/types";
 import { COLOR_MODE_KEY, GameColorScope } from "../../data/theme";
@@ -21,9 +20,8 @@ import Hero from "./Hero";
 import PcgwSection from "./PcgwSection";
 import PrismaBar from "./PrismaBar";
 import OverlayToggle from "./OverlayToggle";
-import SectionTitle from "./SectionTitle";
-import SessionsChart from "./SessionsChart";
-import { last30Days } from "./sessions";
+import GameSessions from "../sessions/GameSessions";
+import SessionDialog from "../sessions/SessionDialog";
 import StatBlocks from "./StatBlocks";
 import "./game.css";
 
@@ -42,7 +40,6 @@ function isTyping(el: EventTarget | null): boolean {
  * Enter joga; Esc ou Backspace voltam quando há `onBack`.
  */
 export default function GamePage({ id, onBack }: { id: number; onBack?: () => void }) {
-  const t = useT();
   const lib = useLibrary();
   const game = useGame(id);
   useFetchMetadataOnOpen(id, game.data?.metadataState);
@@ -52,6 +49,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
   const launch = useLaunch();
   const reduce = useReducedMotion();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
 
   const detail = game.data;
   const installed = detail?.installed ?? false;
@@ -103,11 +101,10 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
   } else if (!detail) {
     body = <p className="page-error mono">{errorText(game.error)}</p>;
   } else {
-    const hasChart = last30Days(detail.sessions, Math.floor(Date.now() / 1000)).some((x) => x > 0);
     const noPalette = colorMode === "game" && !isGamePalette(detail.palette);
     body = (
       <>
-        <Hero game={detail} coverThumb={coverThumb} onBack={onBack}>
+        <Hero game={detail} coverThumb={coverThumb} onBack={onBack} onOpenSessions={() => setSessionsOpen(true)}>
           <ActionRow game={detail} noPalette={noPalette} busy={busy} onPlay={play} />
         </Hero>
         <div className="page-body">
@@ -116,12 +113,7 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
           <StatBlocks game={detail} />
           <div className="page-columns">
             <div className="page-col">
-              {hasChart && (
-                <section data-section="sessions">
-                  <SectionTitle n="01">{t("section.sessions")}</SectionTitle>
-                  <SessionsChart sessions={detail.sessions} />
-                </section>
-              )}
+              <GameSessions gameId={id} onOpen={() => setSessionsOpen(true)} />
               <CampaignSection game={detail} onOpenSettings={lib.openSettings} />
               <About game={detail} edit={edit} />
             </div>
@@ -151,6 +143,11 @@ export default function GamePage({ id, onBack }: { id: number; onBack?: () => vo
       >
         {body}
       </motion.div>
+      <AnimatePresence>
+        {sessionsOpen && detail && (
+          <SessionDialog gameId={id} gameName={detail.name} onClose={() => setSessionsOpen(false)} />
+        )}
+      </AnimatePresence>
     </GameColorScope>
   );
 }

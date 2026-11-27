@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import * as api from "./api";
 import type { ArtKind, Candidate, GameEditPatch, MetadataSource, MetadataState, SourceId, TermField } from "./types";
 import { keys } from "./keys";
+import { asAfkMode, SESSION_KEYS } from "./sessions";
 
 // ---- Consultas ----
 
@@ -176,6 +177,9 @@ export function useSetting(key: string, fallback: string) {
   return { ...q, value: q.data ?? fallback };
 }
 
+/** Como o tempo ausente (AFK) conta: descontado do jogado, ou mostrado à parte. */
+export const useAfkMode = () => asAfkMode(useSetting(SESSION_KEYS.mode, "discount").value);
+
 /** Lojas com jogos comprados e a conta de cada uma. */
 export const useStoreStatus = () =>
   useQuery({ queryKey: keys.storeStatus, queryFn: api.storeStatus, staleTime: Infinity });
@@ -236,7 +240,7 @@ export function useBackloggdGame(id: number) {
 }
 
 /** Teto de `sessions_list`: o ano 2100. */
-const SESSIONS_UNTIL = 4_102_444_800;
+export const SESSIONS_UNTIL = 4_102_444_800;
 
 /**
  * Todas as sessões (de um jogo, ou de todos com `null`); o período se filtra na tela, porque
