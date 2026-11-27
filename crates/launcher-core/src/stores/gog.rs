@@ -201,6 +201,16 @@ impl Store for GogLibrary {
                     out.incomplete = Some(StoreError::RateLimited);
                     break;
                 }
+                // Sem rede, os outros ids também falhariam, cada um esperando o tempo limite.
+                Err(ProviderError::Network(m)) => {
+                    out.incomplete = Some(StoreError::Network(m));
+                    break;
+                }
+                // Produto retirado da loja: fica marcado para não ser pedido de novo.
+                Err(ProviderError::Http(404)) => {
+                    out.links.push((id, SKIP.into()));
+                    continue;
+                }
                 Err(e) => {
                     // Um produto que falha volta na próxima atualização.
                     tracing::warn!(error = %e, "produto da GOG indisponível");

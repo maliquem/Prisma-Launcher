@@ -342,13 +342,8 @@ fn merge_discs(c: &Connection, found: &[ImportedGame]) -> rusqlite::Result<()> {
 
 /// Os `source_id` da fonte que a pessoa tirou da biblioteca (`Entries::remove`).
 fn removed_ids(c: &Connection, source: SourceId) -> rusqlite::Result<HashSet<String>> {
-    let raw: Option<String> = c
-        .query_row("SELECT value FROM settings WHERE key = ?1", [super::entries::REMOVED_KEY], |r| r.get(0))
-        .optional()?;
     let prefix = format!("{}:", source.as_str());
-    Ok(raw
-        .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
-        .unwrap_or_default()
+    Ok(super::ignored::read_list_or_empty::<String>(c, super::entries::REMOVED_KEY)?
         .into_iter()
         .filter_map(|k| k.strip_prefix(&prefix).map(str::to_string))
         .collect())
@@ -385,7 +380,7 @@ impl Games {
             let mut seen: HashSet<&str> = HashSet::with_capacity(found.len());
             let removed = removed_ids(&tx, source)?;
             // Jogo adicionado à mão passa: a pessoa escolheu aquele exe.
-            let ignored = if source == SourceId::Manual { Vec::new() } else { super::ignored::load(&tx)? };
+            let ignored = if source == SourceId::Manual { Vec::new() } else { super::ignored::load_or_empty(&tx)? };
             let state = new_state(&tx)?;
             if source == SourceId::Emulator {
                 merge_discs(&tx, found)?;
@@ -473,7 +468,7 @@ impl Games {
             let tx = c.unchecked_transaction()?;
             let mut added = Vec::new();
             let removed = removed_ids(&tx, source)?;
-            let ignored = super::ignored::load(&tx)?;
+            let ignored = super::ignored::load_or_empty(&tx)?;
             let state = new_state(&tx)?;
             let keep = |g: &&OwnedGame| {
                 !removed.contains(&g.source_id) && !ignored.iter().any(|i| i.blocks(source.as_str(), &g.source_id, None))
@@ -677,6 +672,22 @@ impl Games {
                 params![id, state.as_str()],
             )
             .map(|n| n > 0)
+        })
+    }
+
+    /// Volta os jogos de `ids` que existem para `Pending` numa transação só; devolve quantos.
+    pub fn requeue_metadata(db: &Db, ids: &[i64]) -> Result<usize, DbError> {
+        db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let mut n = 0;
+            {
+                let mut stmt = tx.prepare("UPDATE games SET metadata_state = ?2 WHERE id = ?1")?;
+                for &id in ids {
+                    n += stmt.execute(params![id, MetadataState::Pending.as_str()])?;
+                }
+            }
+            tx.commit()?;
+            Ok(n)
         })
     }
 

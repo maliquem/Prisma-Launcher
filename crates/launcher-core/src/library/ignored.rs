@@ -38,12 +38,35 @@ pub(crate) fn path_of(launch: &LaunchSpec, install_dir: &Path) -> Option<String>
     (!p.as_os_str().is_empty()).then(|| crate::path_key(p))
 }
 
-pub(crate) fn load(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
-    Ok(c
-        .query_row("SELECT value FROM settings WHERE key = ?1", [IGNORED_KEY], |r| r.get::<_, String>(0))
+/// Lista em JSON guardada em `settings[key]`; sem valor, vazia. Ilegível (formato de outra versão,
+/// valor estragado) é erro: quem vai regravar a lista não pode gravar por cima do que não leu.
+pub(crate) fn read_list<T: serde::de::DeserializeOwned>(c: &Connection, key: &str) -> rusqlite::Result<Vec<T>> {
+    let Some(v) = c
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get::<_, String>(0))
         .optional()?
-        .and_then(|v| serde_json::from_str(&v).ok())
-        .unwrap_or_default())
+    else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_str(&v).map_err(|e| {
+        tracing::warn!(key, error = %e, "lista ilegível em settings; não será regravada");
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
+    })
+}
+
+pub(crate) fn load(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
+    read_list(c, IGNORED_KEY)
+}
+
+/// Como `read_list`, mas lista ilegível vale vazia: para só ler (importação, tela), sem regravar.
+pub(crate) fn read_list_or_empty<T: serde::de::DeserializeOwned>(c: &Connection, key: &str) -> rusqlite::Result<Vec<T>> {
+    match read_list(c, key) {
+        Err(rusqlite::Error::FromSqlConversionFailure(..)) => Ok(Vec::new()),
+        other => other,
+    }
+}
+
+pub(crate) fn load_or_empty(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
+    read_list_or_empty(c, IGNORED_KEY)
 }
 
 pub(crate) fn save(c: &Connection, list: &[Ignored]) -> rusqlite::Result<()> {
@@ -70,6 +93,30 @@ mod tests {
             install_dir: dir.into(),
             launch: LaunchSpec::Uri { uri: "x://".into() },
         }
+    }
+
+    /// Lista ilegível (outra versão, valor estragado): remover e ignorar falham sem gravar por cima,
+    /// e a importação e a tela seguem lendo como vazia.
+    #[test]
+    fn unreadable_lists_are_not_overwritten() {
+        let db = Db::open_in_memory().unwrap();
+        let clock = FakeClock::new(1);
+        Games::reconcile(&db, &clock, SourceId::Steam, &[uri(SourceId::Steam, "1", "C:/a")]).unwrap();
+        let id = Games::list(&db).unwrap()[0].id;
+        let raw = |key: &str| {
+            db.with(|c| c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get::<_, String>(0)))
+                .unwrap()
+        };
+        for key in [super::IGNORED_KEY, crate::library::entries::REMOVED_KEY] {
+            db.with(|c| c.execute("INSERT INTO settings (key, value) VALUES (?1, '{v2')", [key])).unwrap();
+        }
+        assert!(Entries::ignore(&db, id).is_err());
+        assert!(Entries::remove(&db, id).is_err());
+        assert_eq!(raw(super::IGNORED_KEY), "{v2");
+        assert_eq!(raw(crate::library::entries::REMOVED_KEY), "{v2");
+        assert_eq!(Games::list(&db).unwrap().len(), 1, "nada foi apagado");
+        assert!(Entries::ignored(&db).unwrap().is_empty());
+        Games::reconcile(&db, &clock, SourceId::Steam, &[uri(SourceId::Steam, "1", "C:/a")]).unwrap();
     }
 
     fn exe(source: SourceId, sid: &str, path: &str) -> ImportedGame {

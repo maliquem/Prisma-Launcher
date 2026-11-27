@@ -497,9 +497,8 @@ fn import_library_emits_events_and_keeps_manual_games() {
 fn providers_are_built_in_the_documented_order() {
     let creds: Arc<dyn Credentials> = Arc::new(MemoryCredentials::default());
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(0));
-    let http = Arc::new(Http::new(Duration::ZERO));
     let db = Arc::new(Db::open_in_memory().unwrap());
-    let names: Vec<&str> = build_providers(&db, None, &(Arc::new(FakeRegistry::default()) as Arc<dyn RegistryReader>), &creds, &clock, &http)
+    let names: Vec<&str> = build_providers(&db, None, &(Arc::new(FakeRegistry::default()) as Arc<dyn RegistryReader>), &creds, &clock)
         .iter()
         .map(|p| p.name())
         .collect();
@@ -1410,6 +1409,21 @@ fn captures_link_gamebar_file_inside_session() {
     assert_eq!(caps[2].duration_secs, None);
     assert_eq!(caps[2].taken_at, Some(10_100));
     assert!(caps.iter().all(|c| c.thumb_path.is_none()));
+}
+
+/// Jogo agrupado jogado por outra loja: as capturas da sessão dela aparecem na entrada principal.
+#[test]
+fn captures_of_a_grouped_game_follow_the_sessions_of_every_store() {
+    let c = cap_fixture();
+    let main = add_game(&c.f, "1", "C:/G/one");
+    let member = add_game(&c.f, "2", "C:/G/two");
+    c.f.core
+        .db
+        .with(|db| db.execute("UPDATE games SET group_id = ?1 WHERE id = ?2", [main, member]))
+        .unwrap();
+    session(&c.f, member, 10_000, 10_500);
+    put(&c.gamebar, "loja2.png", 10_100, b"x");
+    assert_eq!(names(&c.f.core.captures(main).unwrap()), ["loja2.png"]);
 }
 
 #[test]
@@ -3271,16 +3285,21 @@ mod stores_core {
     #[test]
     fn a_joined_entry_stays_while_any_of_its_stores_shows() {
         let f = fixture();
-        row(&f, "steam", "1", "Hades", false);
+        let steam = row(&f, "steam", "1", "Hades", false);
         let gog = row(&f, "gog", "2", "Hades", false);
         Entries::auto_group(&f.core.db).unwrap();
+        let col = Organize::create_collection(&f.core.db, "C").unwrap();
+        Organize::add_to_collection(&f.core.db, col, steam).unwrap();
+        let count = || f.core.list_collections().unwrap()[0].game_count;
         for s in ["steam", "gog"] {
             f.core.set_setting(&format!("stores.scope.{s}"), "installed").unwrap();
         }
         assert!(names(&f).is_empty(), "nenhuma loja instalada: a entrada some");
+        assert_eq!(count(), 0);
         // A GOG instalada mantém a entrada, mesmo com a principal (Steam) escondida.
         f.core.db.with(|c| c.execute("UPDATE games SET installed = 1 WHERE id = ?1", [gog])).unwrap();
         assert_eq!(names(&f), ["Hades"]);
+        assert_eq!(count(), 1, "a coleção conta a entrada que aparece");
         f.core.db.with(|c| c.execute("UPDATE games SET installed = 0 WHERE id = ?1", [gog])).unwrap();
         // Uma loja em "todos" também mantém.
         f.core.set_setting("stores.scope.gog", "all").unwrap();

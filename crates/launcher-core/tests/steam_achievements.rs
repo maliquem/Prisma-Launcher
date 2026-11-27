@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use launcher_core::achievements::steam::{STEAM_API_BASE_URL, SteamAchievements};
-use launcher_core::achievements::{AchievementSet, AchievementSource};
+use launcher_core::achievements::{AchievementSet, AchievementSource, AchievementStore};
 use launcher_core::clock::FakeClock;
 use launcher_core::library::{Db, Game, Games};
 use launcher_core::metadata::Http;
@@ -570,6 +570,46 @@ async fn rarity_from_public_api() {
     let set = fetch(&s, "en").await.unwrap();
     let rarity: Vec<Option<f32>> = set.defs.iter().map(|d| d.rarity).collect();
     assert_eq!(rarity, [Some(42.25), None, Some(3.5)]);
+}
+
+/// Raridade gravada há menos de 7 dias vale sem pedir de novo; mais velha, pede.
+#[tokio::test]
+async fn rarity_is_reused_for_seven_days() {
+    let steam = Steam::new();
+    steam.schema(&three_bits());
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(RARITY_PATH))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "achievementpercentages": { "achievements": [{ "name": "ACH_A", "percent": 42.0 }] }
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let db = Arc::new(Db::open_in_memory().unwrap());
+    let g = ImportedGame {
+        source: SourceId::Steam,
+        source_id: APPID.into(),
+        name: "Jogo".into(),
+        install_dir: "C:/Jogo".into(),
+        launch: LaunchSpec::Uri { uri: "x://run".into() },
+    };
+    Games::reconcile(&db, &FakeClock::new(1), SourceId::Steam, &[g]).unwrap();
+    let game = Games::list(&db).unwrap().remove(0);
+    let clock = Arc::new(FakeClock::new(1_000_000));
+    let s = source(Some(&steam.root), &server.uri(), creds(&[])).with_rarity_cache(db.clone(), clock.clone());
+    let first = s.fetch(&game, "en").await.unwrap().unwrap();
+    assert_eq!(first.defs[0].rarity, Some(42.0));
+    AchievementStore::save(&db, game.id, "steam", &first).unwrap();
+
+    clock.advance(6 * 24 * 3600);
+    let again = s.fetch(&game, "en").await.unwrap().unwrap();
+    assert_eq!(again.defs[0].rarity, Some(42.0), "veio do banco");
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+
+    clock.advance(2 * 24 * 3600);
+    s.fetch(&game, "en").await.unwrap();
+    assert_eq!(server.received_requests().await.unwrap().len(), 2, "passou de 7 dias: pede de novo");
 }
 
 #[tokio::test]

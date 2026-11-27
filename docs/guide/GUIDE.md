@@ -335,7 +335,7 @@ The game page shows the game's captures. The **VIEW ALL** button opens the full 
 
 The sources are these:
 
-- **Steam**, **Windows Game Bar**, and **Prisma**: these are your captures. Only captures recorded during the game's sessions appear, with a small margin before and after each session.
+- **Steam**, **Windows Game Bar**, and **Prisma**: these are your captures. Only captures recorded during the game's sessions appear, with a small margin before and after each session. For a game you own in more than one store, sessions from every store count.
 - **FOLDER**: captures from the extra folder you chose.
 - **OFFICIAL**: images the launcher downloads from the game's information, when the game database has them.
 

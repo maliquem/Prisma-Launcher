@@ -241,6 +241,37 @@ async fn epic_catalog_failure_in_one_namespace_keeps_the_rest() {
     assert_eq!(names(&out.games), vec!["B"]);
 }
 
+/// Namespace que dá 404 (retirado da loja) fica ligado e não é pedido de novo.
+#[tokio::test]
+async fn epic_withdrawn_namespace_is_linked_so_it_is_not_asked_again() {
+    let server = MockServer::start().await;
+    let (lib, ..) = epic(&server);
+    epic_login(&server, &lib).await;
+    Mock::given(method("GET"))
+        .and(path("/library/api/public/items"))
+        .respond_with(ok(json!({"records": [
+            record("A", "cA", "nsA", "PUBLIC"), record("B", "cB", "nsB", "PUBLIC")
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/catalog/api/shared/namespace/nsA/bulk/items"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/catalog/api/shared/namespace/nsB/bulk/items"))
+        .respond_with(ok(json!({"cB": catalog_item("Bravo", &["games"], None)})))
+        .mount(&server)
+        .await;
+    let out = lib.owned(&HashSet::new()).await.unwrap();
+    assert_eq!(names(&out.games), vec!["B"]);
+    let mut links = out.links;
+    links.sort();
+    assert_eq!(links, vec![("A".to_string(), "nsA".to_string()), ("B".to_string(), "nsB".to_string())]);
+    assert_eq!(out.incomplete, None);
+}
+
 fn epic_ach_setup() -> (Arc<Db>, Game) {
     let db = Arc::new(Db::open_in_memory().unwrap());
     let game = game_row(&db, SourceId::Epic, "Sugar");
@@ -414,6 +445,39 @@ async fn gog_owned_asks_products_only_for_new_ids_and_marks_non_games() {
     let mut links = out.links;
     links.sort();
     assert_eq!(links, vec![("1".to_string(), "game".to_string()), ("2".to_string(), "skip".to_string())]);
+}
+
+/// Produto retirado (404) fica marcado "skip"; sem rede, para no primeiro e avisa.
+#[tokio::test]
+async fn gog_withdrawn_product_is_skipped_and_no_network_stops_the_loop() {
+    let server = MockServer::start().await;
+    let (lib, creds, clock) = gog(&server);
+    gog_login(&server, &lib).await;
+    Mock::given(method("GET"))
+        .and(path("/user/data/games"))
+        .respond_with(ok(json!({"owned": [1, 2]})))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/products/1"))
+        .respond_with(ok(json!({"title": "Gwent", "game_type": "game"})))
+        .mount(&server)
+        .await;
+    // /products/2 sem mock: 404.
+    let out = lib.owned(&ids(&[])).await.unwrap();
+    let mut links = out.links;
+    links.sort();
+    assert_eq!(links, vec![("1".to_string(), "game".to_string()), ("2".to_string(), "skip".to_string())]);
+    assert_eq!(out.incomplete, None);
+
+    // Produtos numa porta local fechada: conexão recusada = sem rede.
+    let base = server.uri();
+    let urls = GogUrls { auth: base.clone(), embed: base.clone(), api: "http://127.0.0.1:9".into(), gameplay: base };
+    let offline = Arc::new(GogLibrary::new(http(), creds, clock, urls));
+    gog_login(&server, &offline).await;
+    let out = offline.owned(&ids(&[])).await.unwrap();
+    assert!(matches!(out.incomplete, Some(StoreError::Network(_))), "{:?}", out.incomplete);
+    assert!(out.links.is_empty());
 }
 
 #[tokio::test]

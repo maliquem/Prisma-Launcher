@@ -39,6 +39,8 @@ pub struct Igdb {
     token_url: String,
     api_url: String,
     token: Mutex<Option<CachedToken>>,
+    /// Par recusado pelo Twitch: não sai mais pela rede até ser trocado.
+    rejected: std::sync::Mutex<Option<(String, String)>>,
     proxy: Option<ProxyUrl>,
 }
 
@@ -70,6 +72,7 @@ impl Igdb {
             token_url: token_url.into(),
             api_url: api_url.into().trim_end_matches('/').to_string(),
             token: Mutex::new(None),
+            rejected: std::sync::Mutex::new(None),
             proxy: None,
         }
     }
@@ -107,6 +110,10 @@ impl Igdb {
     /// Devolve o token válido para este par de credenciais, pedindo outro se o atual
     /// venceu (ou vence em menos de 60 s) ou foi emitido para outras credenciais.
     async fn token(&self, client_id: &str, client_secret: &str) -> Result<String, ProviderError> {
+        let pair = (client_id.to_string(), client_secret.to_string());
+        if self.rejected.lock().unwrap().as_ref() == Some(&pair) {
+            return Err(ProviderError::NoCredentials);
+        }
         let mut guard = self.token.lock().await;
         if let Some(t) = guard.as_ref()
             && t.client_id == client_id
@@ -124,10 +131,15 @@ impl Igdb {
             ],
         )
         .map_err(|e| ProviderError::Parse(e.to_string()))?;
-        let t: TokenResponse = self
-            .http
-            .post_text(url.as_str(), &[], String::new())
-            .await?;
+        let t: TokenResponse = match self.http.post_text(url.as_str(), &[], String::new()).await {
+            Ok(t) => t,
+            Err(ProviderError::Http(400 | 401 | 403)) => {
+                tracing::warn!("igdb: client id/secret recusados; só volta com um par novo");
+                *self.rejected.lock().unwrap() = Some(pair);
+                return Err(ProviderError::NoCredentials);
+            }
+            Err(e) => return Err(e),
+        };
         *guard = Some(CachedToken {
             client_id: client_id.to_string(),
             client_secret: client_secret.to_string(),

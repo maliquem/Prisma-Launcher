@@ -10,8 +10,9 @@ use async_trait::async_trait;
 use serde::Deserialize;
 
 use super::kv_bin::{self, Kv};
-use super::{AchievementDef, AchievementSet, AchievementSource};
-use crate::library::Game;
+use super::{AchievementDef, AchievementSet, AchievementSource, AchievementStore};
+use crate::clock::Clock;
+use crate::library::{Db, Game, Games};
 use crate::metadata::{Http, ProviderError};
 use crate::sources::SourceId;
 use crate::sources::steam::{STEAMID64_BASE, active_account};
@@ -23,6 +24,11 @@ pub const STEAM_API_BASE_URL: &str = "https://api.steampowered.com";
 const ICON_CDN: &str = "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps";
 
 const FALLBACK_LANGUAGE: &str = "english";
+
+/// Edição do jogo com a hora (unix) da última raridade buscada.
+const RARITY_AT_KEY: &str = "ach.rarity_at.steam";
+/// A raridade global muda devagar: mais nova que isto, vale a gravada.
+const RARITY_MAX_AGE_SECS: i64 = 7 * 24 * 3600;
 
 /// Idioma da configuração `lang` → nome do idioma na Steam; desconhecido vira inglês.
 fn steam_language(lang: &str) -> &'static str {
@@ -40,6 +46,8 @@ pub struct SteamAchievements {
     http: Arc<Http>,
     credentials: Arc<dyn Credentials>,
     api_base: String,
+    /// Onde a raridade gravada e a hora dela são lidas; sem isto, busca sempre.
+    rarity_cache: Option<(Arc<Db>, Arc<dyn Clock>)>,
 }
 
 impl SteamAchievements {
@@ -54,7 +62,38 @@ impl SteamAchievements {
             http,
             credentials,
             api_base: api_base.into(),
+            rarity_cache: None,
         }
+    }
+
+    /// Reaproveita a raridade gravada há menos de 7 dias em vez de pedir de novo a cada atualização.
+    pub fn with_rarity_cache(mut self, db: Arc<Db>, clock: Arc<dyn Clock>) -> Self {
+        self.rarity_cache = Some((db, clock));
+        self
+    }
+
+    /// Copia a raridade gravada se ela tem menos de 7 dias e cobre todas as conquistas de `set`.
+    fn reuse_rarity(&self, game_id: i64, set: &mut AchievementSet) -> bool {
+        let Some((db, clock)) = &self.rarity_cache else {
+            return false;
+        };
+        let fresh = Games::overrides(db, game_id)
+            .ok()
+            .and_then(|o| o.get(RARITY_AT_KEY)?.parse::<i64>().ok())
+            .is_some_and(|at| (0..RARITY_MAX_AGE_SECS).contains(&(clock.now() - at)));
+        if !fresh {
+            return false;
+        }
+        let Ok(stored) = AchievementStore::rarities(db, game_id, "steam") else {
+            return false;
+        };
+        if !set.defs.iter().all(|d| stored.contains_key(&d.api_name)) {
+            return false;
+        }
+        for def in &mut set.defs {
+            def.rarity = stored[&def.api_name];
+        }
+        true
     }
 
     fn stats_dir(&self) -> Option<PathBuf> {
@@ -167,8 +206,8 @@ impl SteamAchievements {
         Ok(Some(AchievementSet { defs, unlocked, ..Default::default() }))
     }
 
-    /// Preenche `rarity` pela API pública. Qualquer falha só deixa a raridade vazia.
-    async fn add_rarity(&self, appid: u32, set: &mut AchievementSet) {
+    /// Preenche `rarity` pela API pública. Qualquer falha só deixa a raridade vazia (e devolve `false`).
+    async fn add_rarity(&self, appid: u32, set: &mut AchievementSet) -> bool {
         let url = format!(
             "{}/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid={appid}",
             self.api_base
@@ -177,7 +216,7 @@ impl SteamAchievements {
             Ok(r) => r,
             Err(e) => {
                 tracing::warn!(appid, error = %e, "raridade das conquistas indisponível");
-                return;
+                return false;
             }
         };
         let list = resp
@@ -190,6 +229,7 @@ impl SteamAchievements {
                 .find(|p| p.name == def.api_name)
                 .and_then(|p| percent(&p.percent));
         }
+        true
     }
 }
 
@@ -225,7 +265,13 @@ impl AchievementSource for SteamAchievements {
         let Some(mut set) = set else {
             return Ok(None);
         };
-        self.add_rarity(appid, &mut set).await;
+        if !self.reuse_rarity(game.id, &mut set)
+            && self.add_rarity(appid, &mut set).await
+            && let Some((db, clock)) = &self.rarity_cache
+            && let Err(e) = Games::set_override(db, game.id, RARITY_AT_KEY, Some(&clock.now().to_string()))
+        {
+            tracing::warn!(game = game.id, error = %e, "falha ao gravar a hora da raridade");
+        }
         Ok(Some(set))
     }
 }

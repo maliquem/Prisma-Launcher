@@ -136,6 +136,38 @@ async fn steam_store_parses_appdetails() {
     assert!(f.art.is_empty());
 }
 
+/// Avaliações em 429: o texto todo volta como erro (a fila tenta de novo); 404 só deixa a nota vazia.
+#[tokio::test]
+async fn steam_store_reviews_rate_limit_is_an_error_and_404_is_no_score() {
+    for (status, keeps_text) in [(429, false), (404, true)] {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/appdetails"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(fixture("steam_appdetails_620.json")))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/appreviews/620"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&server)
+            .await;
+        let store = SteamStore::new(Arc::new(Http::new(Duration::ZERO)), server.uri());
+        let (_db, g) = game(SourceId::Steam, "620", "Portal 2");
+        let c = store.find(&g).await.unwrap().remove(0);
+        match store.fetch(&c).await {
+            Ok(f) => {
+                assert!(keeps_text, "{status}");
+                assert!(f.text.iter().all(|(k, _)| *k != Field::CommunityScore));
+                assert!(f.text.iter().any(|(k, _)| *k == Field::Developer));
+            }
+            Err(e) => {
+                assert!(!keeps_text, "{status}");
+                assert!(matches!(e, ProviderError::RateLimited { .. }), "{e}");
+            }
+        }
+    }
+}
+
 #[tokio::test]
 async fn steam_store_unsuccessful_is_empty_and_other_sources_skipped() {
     let server = MockServer::start().await;
