@@ -347,6 +347,12 @@ export const yearRange = (year: number): Range => ({ from: yearStart(year), to: 
 export const sessionYears = (sessions: readonly SessionRow[]): number[] =>
   [...new Set(sessions.map((s) => new Date(s.startedAt * 1000).getFullYear()))].sort((a, b) => b - a);
 
+/** O ano que a retrospectiva abre: o atual se tem sessão, senão o mais novo (`years` de `sessionYears`). */
+export function reviewYear(years: readonly number[], now: number): number | undefined {
+  const current = new Date(now * 1000).getFullYear();
+  return years.includes(current) ? current : years[0];
+}
+
 export interface YearReview extends Totals {
   year: number;
   /** Jogos com sessão no ano, por tempo. */
@@ -488,3 +494,10 @@ export function periodFileName(period: Period, range: Range, lang: Lang): string
 }
 /** Nome sugerido ao exportar tudo. */
 export const allFileName = (now: number, lang: Lang) => `${word(lang)}-prisma-${isoDate(now)}.csv`;
+/** Nome sugerido para o que está na tela: o jogo escolhido ou, em todos, o período. */
+export const exportName = (game: string | undefined, period: Period, range: Range, now: number, lang: Lang) =>
+  game !== undefined
+    ? gameFileName(game, lang)
+    : period === "all"
+      ? allFileName(now, lang)
+      : periodFileName(period, range, lang);

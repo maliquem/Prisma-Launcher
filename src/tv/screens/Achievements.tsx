@@ -45,7 +45,7 @@ function useAchList(): AchGame[] {
 }
 
 /** Algo focável que reage ao A. */
-function Press({
+export function Press({
   className,
   onPress,
   children,
@@ -54,6 +54,8 @@ function Press({
   className: string;
   onPress(): void;
   children: ReactNode;
+  /** Estado escolhido. Não vai na classe: o React a reescreveria e apagaria o `is-f` do foco. */
+  "aria-pressed"?: boolean;
   [k: `data-${string}`]: string | undefined;
 }) {
   const ref = useRef<HTMLButtonElement>(null);

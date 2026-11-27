@@ -3,7 +3,7 @@ import { useActivity } from "../../data/activity";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { getLang, setLang, useT } from "../../data/i18n";
-import { usePrisma, useRefreshLibrary, useSetting } from "../../data/queries";
+import { useAfkMode, useGames, usePrisma, useRefreshLibrary, useSetting } from "../../data/queries";
 import {
   ANIM_OPEN_KEY,
   ANIM_TRANSITIONS_KEY,
@@ -11,6 +11,7 @@ import {
   START_FULLSCREEN_KEY,
   useScreenMode,
 } from "../../data/screenMode";
+import { SESSION_KEYS } from "../../data/sessions";
 import { THEME_KEY, parseTheme } from "../../data/settings";
 import {
   COLOR_CHROME_KEY,
@@ -33,6 +34,7 @@ import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
 import { DEFAULT_VOLUME, parseVolume, playSound, SOUNDS_KEY, VOLUME_KEY } from "../sounds";
 import { OptionRow } from "../ui/OptionRow";
+import { exportAllSessions } from "./Sessions";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "../../data/keys";
 import { socialDisable } from "../../data/social/api";
@@ -241,6 +243,66 @@ function FullscreenSection() {
 }
 
 /** Configurações na tela cheia: as abas do desktop como seções de linhas, com as mesmas chaves e valores. */
+/** A detecção de ausência e o CSV de tudo: mesmas chaves e padrões da janela. */
+function SessionRows({ onError }: { onError(e: unknown): void }) {
+  const t = useT();
+  const save = useSave();
+  const toast = useToast();
+  const afk = useSetting(SESSION_KEYS.afk, "on").value !== "off";
+  const minutes = useSetting(SESSION_KEYS.minutes, "10").value ?? "10";
+  const mode = useAfkMode();
+  const background = useSetting(SESSION_KEYS.background, "off").value === "on";
+  const games = useGames().data;
+  const onOff = (v: boolean) => (v ? "on" : "off");
+  return (
+    <>
+      <OptionRow
+        kind="toggle"
+        label={t("settings.afk")}
+        hint={t("settings.afkHint")}
+        value={afk}
+        onChange={(v) => save(SESSION_KEYS.afk, onOff(v), onOff(afk))}
+      />
+      <OptionRow
+        kind="cycle"
+        disabled={!afk}
+        label={t("settings.afkMinutes")}
+        hint={t("settings.afkMinutesHint")}
+        value={minutes}
+        options={["5", "10", "15", "30"].map((v) => ({ value: v, label: t("settings.minutes", { n: v }) }))}
+        onChange={(v) => save(SESSION_KEYS.minutes, v, minutes)}
+      />
+      <OptionRow
+        kind="cycle"
+        disabled={!afk}
+        label={t("settings.afkMode")}
+        hint={t("settings.afkModeHint")}
+        value={mode}
+        options={(["discount", "apart"] as const).map((v) => ({ value: v, label: t(`settings.afkMode.${v}`) }))}
+        onChange={(v) => save(SESSION_KEYS.mode, v, mode)}
+      />
+      <OptionRow
+        kind="toggle"
+        disabled={!afk}
+        label={t("settings.afkBackground")}
+        hint={t("settings.afkBackgroundHint")}
+        value={background}
+        onChange={(v) => save(SESSION_KEYS.background, onOff(v), onOff(background))}
+      />
+      <ActionRow
+        label={t("settings.row.exportSessions")}
+        hint={t("tv.sessions.exportHint")}
+        disabled={!games}
+        onPress={() =>
+          void exportAllSessions(new Map((games ?? []).map((g) => [g.id, g])), mode)
+            .then((path) => toast.show(t("sessions.exported", { path }), { duration: 8000 }))
+            .catch(onError)
+        }
+      />
+    </>
+  );
+}
+
 export function Settings({ onBack }: { onBack(): void }) {
   const t = useT();
   const save = useSave();
@@ -414,6 +476,7 @@ export function Settings({ onBack }: { onBack(): void }) {
             options={LIBRARY_OPTIONS.mode.map((v) => ({ value: v, label: t(`topbar.mode.${v}`) }))}
             onChange={(v) => save(MODE_KEY, v, mode)}
           />
+          <SessionRows onError={onError} />
         </Section>
 
         <Section n={5} title={t("settings.prisma")}>

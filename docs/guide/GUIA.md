@@ -431,6 +431,23 @@ Limitação: controles que só funcionam pelo DirectInput não são percebidos p
 
 O CSV usa ponto e vírgula (;) e tem as colunas jogo, plataforma, data, início, fim, duração, ausente, jogado, manual e nota. Ele abre direto no Excel e no Planilhas Google. Depois de salvar, uma mensagem mostra o caminho do arquivo, com o botão **Abrir pasta**.
 
+### Na tela cheia
+
+**Sessões** é uma seção do topo, entre **Conquistas** e **Capturas**.
+
+- **Jogos** (coluna da esquerda): **Todos os jogos** e os jogos com sessão no período, com o tempo de cada um. **A** escolhe. Embaixo fica **Retrospectiva** (com o ano).
+- **Período**: **Y** passa por **Semana**, **Mês**, **3 meses**, **6 meses**, **1 ano** e **Tudo**; as pílulas também podem ser escolhidas com **A**. **Personalizado** abre uma gaveta com **De** e **Até**: esquerda e direita mudam a data de dia em dia, e **B** fecha.
+- **Números e gráfico**: **Jogado**, **Sessões**, **Média por sessão** e o tempo ausente, com o gráfico do período.
+- **Sessões**: cada linha traz a data, o início e o fim, uma linha do tempo pequena (os trechos ausentes aparecem riscados) e o tempo jogado. **A** abre a sessão com a linha do tempo grande; **B** volta. **Mostrar mais** carrega o resto.
+- **X** exporta o que está na tela (jogo e período) para a pasta **Documentos\Prisma Launcher** e mostra um aviso com o caminho do arquivo.
+- **Retrospectiva**: o direcional rola a página. Com sessões em mais de um ano, escolha o ano nas pílulas do alto. **B** volta.
+
+Na página do jogo, o bloco **Sessões** mostra o tempo total, quantas sessões há e os últimos 30 dias. **A** abre a tela de Sessões já nesse jogo, e **B** volta ao bloco.
+
+Em **Configurações**, na seção **Biblioteca** da tela cheia, ficam as quatro opções de [Detectar AFK](#detectar-afk) e **Exportar sessões de todos os jogos**, que grava o CSV em **Documentos\Prisma Launcher**.
+
+Adicionar, editar e apagar sessões, as sugestões, a lista **Por jogo** e abrir capturas e conquistas pela linha do tempo ficam só na janela.
+
 ## Emuladores e ROMs
 
 Os emuladores ficam em **Configurações > Emuladores**, no botão **Gerenciar emuladores**. **Esc** ou **Voltar** retorna às configurações. A tela tem três abas: **Emuladores**, **Plataformas** e **Pastas de ROMs**.
@@ -513,9 +530,10 @@ O launcher tem um modo de tela cheia, pensado para usar com controle, na sala ou
 - **Início**: mostra a faixa de destaque, com o banner horizontal de cada jogo (o do SteamGridDB, baixado em segundo plano). Sem banner, o cartão usa a capa. Sob o banner ficam o logo, os dados, a última sessão e os números **Conquistas** e **Tempo total**.
 - **Biblioteca**: todos os jogos, com busca, filtros e listas.
 - **Coleções**: as suas coleções.
+- **Sessões**: o tempo jogado por período e cada sessão. Veja [Na tela cheia](#na-tela-cheia).
 - **Capturas**: as capturas do jogo.
 
-Ao abrir um jogo, o topo traz o logo, os dados, a última sessão e os números **Conquistas** e **Tempo total** (o cartão **Seu jogo** deixou de repetir o tempo e as conquistas). Você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto. No fim delas ficam as seções **HDR** e **Shaders**, as mesmas da barra do Prisma na janela, com **Ajustar no Prisma**.
+Ao abrir um jogo, o topo traz o logo, os dados, a última sessão e os números **Conquistas** e **Tempo total** (o cartão **Seu jogo** deixou de repetir o tempo e as conquistas). Você vê **Jogar**, **Detalhes**, as **Opções do jogo** (com o Prisma aberto), as **Conquistas**, as **Sessões**, as **Capturas**, **Sobre o jogo** e **Editar jogo**. As opções do jogo valem só para ele e precisam do Prisma aberto. No fim delas ficam as seções **HDR** e **Shaders**, as mesmas da barra do Prisma na janela, com **Ajustar no Prisma**.
 
 Num jogo que está em mais de uma loja, **Jogar** abre uma gaveta com as lojas: **A** escolhe e **B** volta sem abrir. A tela **Editar jogo** tem a seção **Lojas**, para desligar uma loja e escolher a padrão; separar e juntar ficam no **Editar jogo** da janela.
 

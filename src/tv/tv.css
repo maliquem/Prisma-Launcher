@@ -1757,3 +1757,388 @@
   border: 0;
   padding: 0;
 }
+
+/* Sessões: os jogos à esquerda; período, números, gráfico e sessões à direita. */
+.tv-seswrap {
+  display: contents;
+}
+.tv-rows[hidden] {
+  display: none;
+}
+.tv-ses,
+.tv-sessub {
+  position: absolute;
+  top: 112px;
+  bottom: 84px;
+  left: 0;
+  right: 0;
+  animation: tv-fade var(--duration-slow) var(--ease-smooth-out) both;
+}
+.tv-ses {
+  display: grid;
+  grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 56px;
+  padding: 40px 96px 24px;
+}
+.tv-sescol,
+.tv-sesmain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+/* A folga negativa deixa o brilho do foco passar da borda da rolagem. */
+.tv-sesgames,
+.tv-sesrows {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 -24px;
+  padding: 8px 24px;
+}
+.tv-sesgame,
+.tv-sesrow,
+.tv-seschip,
+.tv-sestile {
+  font-family: var(--font-sans);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-smooth-out),
+    box-shadow var(--duration-fast) var(--ease-smooth-out);
+}
+.tv-sesgame {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  height: 78px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 22px;
+}
+.tv-sesgame b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tv-sesgame em {
+  flex: none;
+  font: normal 17px var(--font-mono);
+  color: var(--text-dim);
+}
+.tv-sesgame[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+}
+.tv-sesgame.is-f,
+.tv-sesrow.is-f {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: var(--tv-glow);
+  transform: scale(1.015);
+}
+.tv-sesreview {
+  margin-top: 12px;
+}
+.tv-sesmain h2,
+.tv-sesdetail h2 {
+  flex: none;
+  margin: 0 0 20px;
+  overflow: hidden;
+  font: 200 72px/1.15 var(--font-display);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tv-sesmain .tv-empty {
+  padding: 0;
+}
+.tv-sesretry {
+  align-self: flex-start;
+  flex: none;
+  margin-top: 12px;
+  padding: 0 34px;
+}
+.tv-seschips {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.tv-seschip {
+  height: 52px;
+  padding: 0 24px;
+  border: 1.5px solid var(--line-field);
+  border-radius: var(--radius-pill);
+  background: none;
+  font-size: 19px;
+  font-weight: 500;
+}
+.tv-seschip.is-f {
+  border-color: var(--primary);
+  color: var(--text);
+  box-shadow: var(--tv-glow);
+  transform: scale(1.06);
+}
+.tv-seschip[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.tv-sesnums {
+  display: flex;
+  flex: none;
+  gap: 72px;
+  margin: 0 0 20px;
+}
+.tv-sesnums dt {
+  font: 500 15px var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.tv-sesnums dd {
+  margin: 6px 0 0;
+  font: 200 52px/1.1 var(--font-display);
+}
+.tv-seschart {
+  flex: none;
+  margin-bottom: 12px;
+}
+.tv-seschart .sessions-chart {
+  height: 200px;
+  gap: 5px;
+}
+.tv-seschart .chart-axis {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.tv-sesrow {
+  display: grid;
+  grid-template-columns: 220px 260px minmax(0, 1fr) 160px;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  height: 78px;
+  padding: 0 20px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  font-size: 20px;
+}
+.tv-sesrow > span {
+  min-width: 0;
+}
+.tv-sesrow small {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tv-sestime {
+  font: 400 18px var(--font-mono);
+}
+.tv-sesline {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--secondary);
+}
+.tv-sesline i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tertiary) 55%, var(--bg)) 0 4px,
+    color-mix(in srgb, var(--tertiary) 20%, var(--bg)) 4px 8px
+  );
+}
+.tv-sesrows[data-apart] .tv-sesline i {
+  background: repeating-linear-gradient(135deg, var(--line-field) 0 4px, var(--surface-2) 4px 8px);
+}
+.tv-sesplayed {
+  text-align: right;
+  color: var(--text);
+}
+
+/* Bloco Sessões da página do jogo */
+.tv-sestile {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  width: 960px;
+  font-size: 21px;
+}
+.tv-sestile b {
+  font: 200 52px/1.1 var(--font-display);
+  color: var(--text);
+}
+.tv-sesmini {
+  flex: none;
+  width: 360px;
+  margin-left: auto;
+}
+.tv-sesmini .sessions-chart {
+  height: 56px;
+}
+.tv-sestile.is-f {
+  border-color: var(--primary);
+  color: var(--text);
+  box-shadow: var(--tv-glow);
+  transform: scale(1.015);
+}
+
+/* Camadas de dentro: a sessão aberta e a retrospectiva */
+.tv-sessub {
+  z-index: 2;
+  /* A barra de dicas é filha da camada: vai até o pé da tela e o conteúdo para acima dela. */
+  bottom: 0;
+  padding-bottom: 84px;
+  background: var(--bg);
+}
+.tv-sesdetail {
+  padding: 40px 96px 0;
+}
+.tv-sesdetail > p {
+  margin: -8px 0 32px;
+  font-size: 22px;
+  color: var(--text-2);
+}
+/* A linha do tempo é a da janela, ampliada; as marcas aqui só mostram. */
+.tv-sesbig {
+  margin: 16px -8px 0;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  zoom: 1.8;
+}
+.tv-sesbig .tl-event {
+  pointer-events: none;
+}
+.tv-sesretro {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+  padding: 40px 96px;
+}
+.tv-seshead,
+.tv-sestop li,
+.tv-sesrecords > div {
+  border-radius: 8px;
+  transition:
+    var(--tx-color),
+    box-shadow var(--duration-fast) var(--ease-smooth-out);
+  animation: tv-txIn var(--duration-slow) var(--ease-smooth-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--duration-stagger));
+}
+.tv-sesretro [data-inert].is-f,
+.tv-sesbig.is-f {
+  background: var(--surface-2);
+  box-shadow: var(--tv-glow);
+}
+.tv-seshead {
+  margin: 0 -24px 24px;
+  padding: 24px;
+}
+.tv-seshead h2 {
+  margin: 12px 0;
+  font: 200 120px/1.05 var(--font-display);
+  letter-spacing: -0.03em;
+}
+.tv-seshead h2 small {
+  font-size: 36px;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+.tv-seshead p {
+  margin: 0;
+  font-size: 22px;
+  color: var(--text-2);
+}
+.tv-sestop {
+  display: flex;
+  gap: 24px;
+  margin: 16px -16px 40px;
+  padding: 0;
+  list-style: none;
+}
+.tv-sestop li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 232px;
+  padding: 16px;
+}
+.tv-sestop li > div {
+  position: relative;
+  width: 200px;
+  height: 267px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.tv-sestop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tv-sestop b {
+  margin-top: 8px;
+  font: 300 30px var(--font-display);
+}
+.tv-sestop span {
+  overflow: hidden;
+  font-size: 20px;
+  color: var(--text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tv-sesrecords {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+}
+.tv-sesrecords > div {
+  padding: 24px;
+  border: 1px solid var(--line);
+}
+.tv-sesrecords dt {
+  font: 500 15px var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.tv-sesrecords dd {
+  margin: 10px 0 0;
+  font: 200 48px/1.15 var(--font-display);
+}
+.tv-sesrecords small {
+  display: block;
+  margin-top: 6px;
+  font: 400 19px var(--font-sans);
+  color: var(--text-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-ses,
+  .tv-sessub,
+  .tv-seshead,
+  .tv-sestop li,
+  .tv-sesrecords > div {
+    animation: none;
+  }
+}

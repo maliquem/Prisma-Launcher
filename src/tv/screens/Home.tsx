@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
-import { useCaptures, useCollections, useGame } from "../../data/queries";
+import { useAfkMode, useCaptures, useCollections, useGame } from "../../data/queries";
 import type { GameSummary, SmartList } from "../../data/types";
 import { storeNames } from "../../desktop/grid/storeChoice";
 import { useLaunch } from "../../desktop/grid/useLaunch";
@@ -18,8 +18,9 @@ import { PrismaMark } from "../../ui/icons";
 import { SwapText } from "../ui/SwapText";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { Overview as AchOverview } from "./Achievements";
+import { Sessions } from "./Sessions";
 
-export const SECTIONS = ["home", "library", "collections", "achievements", "captures", "friends"] as const;
+export const SECTIONS = ["home", "library", "collections", "achievements", "sessions", "captures", "friends"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** A seção ao lado (LB = -1, RB = +1), dando a volta. */
@@ -203,6 +204,7 @@ function Hero({ id, onOpen }: { id: number | null; onOpen(id: number): void }) {
   // O detalhe guarda o jogo anterior enquanto carrega: logo e sessões só valem se forem deste jogo.
   const detail = loaded?.id === g?.id ? loaded : undefined;
   const art = assetUrl(loaded?.art?.background?.path ?? loaded?.art?.cover?.path ?? g?.coverThumb);
+  const afkMode = useAfkMode();
   const logo = detail?.art?.logo;
   if (!g) return <section className="tv-hero" />;
   const facts = [g.year, g.developer, g.genres.join(" · "), storeNames(g, t)].filter(Boolean).join(" · ");
@@ -219,7 +221,7 @@ function Hero({ id, onOpen }: { id: number | null; onOpen(id: number): void }) {
             <SwapText text={g.name} />
           </h1>
         )}
-        <BandMeta facts={facts} last={lastSessionText(t, g.lastPlayed, detail?.sessions)} installed={g.installed} />
+        <BandMeta facts={facts} last={lastSessionText(t, g.lastPlayed, detail?.sessions, afkMode)} installed={g.installed} />
         <div className="tv-brow">
           <div className="tv-acts">
             <HeroButton full glyph="confirm" label={t("tv.play")} onPress={() => void launch(g)} onDetails={() => onOpen(g.id)} />
@@ -332,7 +334,9 @@ export function Home({
   });
 
   const ach = section === "achievements";
-  const empty = ach ? false : section === "captures" ? lib.continueGames.length === 0 : rows.length === 0;
+  // Conquistas e Sessões ocupam o lugar do herói e das fileiras.
+  const full = ach || section === "sessions";
+  const empty = full ? false : section === "captures" ? lib.continueGames.length === 0 : rows.length === 0;
   return (
     <div ref={root} className={`tv-screen tv-home${deep ? " deep" : ""}`}>
       <header className="tv-bar">
@@ -363,9 +367,11 @@ export function Home({
           <Glyph action="rb" pressable />
         </div>
       </header>
-      {!empty && !ach && <Hero id={heroId} onOpen={onOpenGame} />}
+      {!empty && !full && <Hero id={heroId} onOpen={onOpenGame} />}
       {ach && <AchOverview onOpen={onOpenAchievements} />}
-      <div className="tv-rows" data-sy="start" data-pad="0">
+      {section === "sessions" && <Sessions />}
+      {/* Escondidas nas Sessões: a caixa das fileiras ficaria por cima delas para o mouse. */}
+      <div className="tv-rows" data-sy="start" data-pad="0" hidden={section === "sessions"}>
         {empty && (
           // Focável: sem nada na tela, LB/RB e Y ainda precisam de um ponto de partida.
           <p className="tv-empty" data-f>
@@ -386,6 +392,8 @@ export function Home({
               ),
             )}
       </div>
+      {/* A aba Sessões traz a própria barra (muda com o estado). */}
+      {section !== "sessions" && (
       <HintBar
         items={
           ach
@@ -412,6 +420,7 @@ export function Home({
               ]
         }
       />
+      )}
     </div>
   );
 }
