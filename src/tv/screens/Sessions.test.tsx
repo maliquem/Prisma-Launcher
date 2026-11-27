@@ -101,6 +101,18 @@ describe("Sessões (TV)", () => {
     expect(await screen.findByText(/Sessões exportadas: C:/)).toBeInTheDocument();
   });
 
+  test("Y leva o foco à pílula quando o jogo em foco sai da coluna", async () => {
+    mount(<Sessions />);
+    await loaded();
+    // Beta jogou há 40 dias: continua em 6 meses e some em Semana.
+    on(find('[data-game="2"]'));
+    press("filters");
+    expect(focus.focused?.dataset.game).toBe("2");
+    for (let i = 0; i < 3; i++) press("filters");
+    expect(pressed()).toBe("Semana");
+    expect(focus.focused?.dataset.p).toBe("week");
+  });
+
   test("A escolhe o jogo; período vazio oferece Ver tudo e tira o X", async () => {
     mount(<Sessions />);
     await loaded();
@@ -149,6 +161,7 @@ describe("Sessões (TV)", () => {
     press("confirm");
     const to = () => document.querySelectorAll<HTMLElement>(".tv-drawer .tv-dbody [data-f]")[1];
     const before = to().textContent;
+    expect(before).toMatch(/\d{2} \p{L}{3} \d{4}/u);
     on(to());
     press("left");
     expect(to().textContent).not.toBe(before);

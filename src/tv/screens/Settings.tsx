@@ -242,7 +242,6 @@ function FullscreenSection() {
   );
 }
 
-/** Configurações na tela cheia: as abas do desktop como seções de linhas, com as mesmas chaves e valores. */
 /** A detecção de ausência e o CSV de tudo: mesmas chaves e padrões da janela. */
 function SessionRows({ onError }: { onError(e: unknown): void }) {
   const t = useT();
@@ -303,6 +302,7 @@ function SessionRows({ onError }: { onError(e: unknown): void }) {
   );
 }
 
+/** Configurações na tela cheia: as abas do desktop como seções de linhas, com as mesmas chaves e valores. */
 export function Settings({ onBack }: { onBack(): void }) {
   const t = useT();
   const save = useSave();

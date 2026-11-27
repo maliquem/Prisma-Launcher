@@ -6,6 +6,7 @@ import { getLang, useT } from "../../data/i18n";
 import { SESSIONS_UNTIL, useAfkMode, useSessions } from "../../data/queries";
 import {
   afkSecs,
+  allFileName,
   buckets,
   chartColumns,
   dayStart,
@@ -141,9 +142,15 @@ export function Sessions({ startGame = null, onBack }: { startGame?: number | nu
   }, [setFocus, lib.isLoading]);
 
   const choose = (p: Period) => {
+    // O foco fica no jogo em que está; fora da coluna, ou se a linha dele vai sumir, vai à pílula.
+    const on = focus.focused?.dataset.game;
+    const stays =
+      on !== undefined &&
+      (on === "" ||
+        Number(on) === game?.id ||
+        inPeriod({ ...period, period: p }, all, now).list.some((s) => s.gameId === Number(on)));
     period.setPeriod(p);
-    // O foco fica no jogo em que está; fora da coluna, vai à pílula do período.
-    if (focus.focused?.dataset.game === undefined) setFocus(q$(`[data-p="${p}"]`));
+    if (!stays) setFocus(q$(`[data-p="${p}"]`));
   };
 
   const exportCsv = async () => {
@@ -318,7 +325,8 @@ function Numbers({ sessions, mode, now }: { sessions: readonly SessionRow[]; mod
       ).map(([k, v]) => (
         <div key={k}>
           <dt>{t(`sessions.num.${k}`)}</dt>
-          <dd>{v}</dd>
+          {/* Unidades menores, como no mock. */}
+          <dd>{v.split(/(h|min)/).map((part, i) => (i % 2 ? <small key={i}>{part}</small> : part))}</dd>
         </div>
       ))}
     </dl>
@@ -519,6 +527,14 @@ function Review({
   );
 }
 
+/** "01 set 2026", como no mock: sem o "de" e o ponto do formato pt-BR. */
+const drawerDate = (at: number) =>
+  new Intl.DateTimeFormat(getLang(), { day: "2-digit", month: "short", year: "numeric" })
+    .formatToParts(at * 1000)
+    .filter((p) => p.type !== "literal")
+    .map((p) => p.value.replace(".", ""))
+    .join(" ");
+
 /** Gaveta do Personalizado: as duas datas andam um dia por passo e dão a volta nos limites. */
 function CustomDrawer({
   period,
@@ -548,7 +564,7 @@ function CustomDrawer({
         // Só o dia e os vizinhos: o ciclo não precisa da lista inteira.
         options={[wrap(dayStart(at, -1)), at, wrap(dayStart(at, 1))].map((d) => ({
           value: isoDate(d),
-          label: new Date(d * 1000).toLocaleDateString(getLang(), { day: "2-digit", month: "short", year: "numeric" }),
+          label: drawerDate(d),
         }))}
         onChange={(v) => period.setCustom({ ...period.custom, [key]: v })}
       />
@@ -582,5 +598,5 @@ export async function exportAllSessions(
   const now = Math.floor(Date.now() / 1000);
   const lang = getLang();
   const sessions = await api.sessionsList(0, SESSIONS_UNTIL, null);
-  return api.saveCsv(exportName(undefined, "all", { from: 0, to: 0 }, now, lang), toCsv(sessions, games, lang, mode, now));
+  return api.saveCsv(allFileName(now, lang), toCsv(sessions, games, lang, mode, now));
 }

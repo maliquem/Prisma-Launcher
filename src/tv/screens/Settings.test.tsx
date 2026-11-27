@@ -8,6 +8,8 @@ vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1.2", caps: [] })),
   listGames: vi.fn(async () => []),
   refreshAchievements: vi.fn(async () => {}),
+  sessionsList: vi.fn(async () => []),
+  saveCsv: vi.fn(async () => "C:\\Documentos\\Prisma Launcher\\sessoes.csv"),
 }));
 
 import * as api from "../../data/api";
@@ -55,6 +57,19 @@ describe("Settings (tela cheia)", () => {
     mount();
     fireEvent.click(row("Bloquear anúncios no navegador"));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("browser.adblock", "false"));
+  });
+
+  test("exportar sessões de todos grava em Documentos e avisa o caminho", async () => {
+    mount();
+    // A linha só age quando a biblioteca chega.
+    const label = "Exportar sessões de todos os jogos";
+    await waitFor(() => expect(row(label)).not.toHaveAttribute("aria-disabled"));
+    fireEvent.click(row(label));
+    expect(await screen.findByText(/Sessões exportadas: C:/)).toBeInTheDocument();
+    expect(vi.mocked(api.saveCsv).mock.calls[0]).toEqual([
+      expect.stringMatching(/^sessoes-prisma-.*\.csv$/),
+      expect.any(String),
+    ]);
   });
 
   test("chaves de API mandam para o desktop", () => {

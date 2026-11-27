@@ -1911,6 +1911,14 @@
   margin: 6px 0 0;
   font: 200 52px/1.1 var(--font-display);
 }
+.tv-sesnums small {
+  font-size: 0.5em;
+  color: var(--text-2);
+}
+/* O ausente (o quarto número) na cor das falhas da linha do tempo. */
+.tv-sesnums > div:last-child dd {
+  color: var(--tertiary);
+}
 .tv-seschart {
   flex: none;
   margin-bottom: 12px;
