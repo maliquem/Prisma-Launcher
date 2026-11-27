@@ -431,6 +431,23 @@ Limitation: controllers that only work through DirectInput are not detected by t
 
 The CSV uses semicolons (;) and has the columns game, platform, date, start, end, duration, away, played, manual and note. It opens straight in Excel and Google Sheets. After saving, a message shows the file's path, with an **Open folder** button.
 
+### In full screen
+
+**Sessions** is a section at the top, between **Achievements** and **Captures**.
+
+- **Games** (left column): **All games** and the games with a session in the period, each with its time. **A** picks one. At the bottom is the **<year> in review** row.
+- **Period**: **Y** goes through **Week**, **Month**, **3 months**, **6 months**, **1 year**, and **All**; the pills can also be picked with **A**. **Custom** opens a drawer with **From** and **To**: left and right move the date one day at a time, and **B** closes it.
+- **Numbers and chart**: **Played**, **Sessions**, **Average session**, and the away time, with the chart for the period.
+- **Sessions**: each row has the date, start and end, a small timeline (away stretches are striped), and the time played. **A** opens the session with the large timeline; **B** goes back. **Show more** loads the rest.
+- **X** exports what is on screen (game and period) to the **Documents\Prisma Launcher** folder and shows a notice with the file path.
+- **Year in review**: the D-pad scrolls the page. With sessions in more than one year, pick the year with the pills at the top. **B** goes back.
+
+On the game page, the **Sessions** block shows the total time, how many sessions there are, and the last 30 days. **A** opens the Sessions screen on that game, and **B** goes back to the block.
+
+In **Settings**, under **Library** in full screen, are the four [Detect AFK](#detect-afk) options and **Export sessions of all games**, which writes the CSV to **Documents\Prisma Launcher**.
+
+Adding, editing, and deleting sessions, the suggestions, the **By game** list, and opening captures and achievements from the timeline are only in the window.
+
 ## Emulators and ROMs
 
 Emulators are in **Settings > Emulators**, under the **Manage emulators** button. **Esc** or **Back** returns to Settings. The screen has three tabs: **Emulators**, **Platforms**, and **ROM folders**.
@@ -513,9 +530,10 @@ The launcher has a full-screen mode, made for use with a controller in the livin
 - **Home**: shows the highlight band, with each game's horizontal banner (from SteamGridDB, downloaded in the background). Without a banner, the card uses the cover. Under the banner are the logo, the data, the last session and the **Achievements** and **Total time** numbers.
 - **Library**: all games, with search, filters, and lists.
 - **Collections**: your collections.
+- **Sessions**: time played by period and each session. See [In full screen](#in-full-screen).
 - **Captures**: the games' captures.
 
-When you open a game, the top shows the logo, the data, the last session and the **Achievements** and **Total time** numbers (the **Your game** card no longer repeats time and achievements). You see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open. At the end are the **HDR** and **Shaders** sections, the same as in the Prisma bar in the window, with **Adjust in Prisma**.
+When you open a game, the top shows the logo, the data, the last session and the **Achievements** and **Total time** numbers (the **Your game** card no longer repeats time and achievements). You see **Play**, **Details**, the **Game options** (with Prisma open), **Achievements**, **Sessions**, **Captures**, **About the game**, and **Edit game**. The game options only apply to that game, and they need Prisma to be open. At the end are the **HDR** and **Shaders** sections, the same as in the Prisma bar in the window, with **Adjust in Prisma**.
 
 For a game that is in more than one store, **Play** opens a drawer with the stores: **A** picks and **B** goes back without opening. The **Edit game** screen has a **Stores** section to turn a store off and pick the default; separating and joining are in the window's **Edit game**.
 

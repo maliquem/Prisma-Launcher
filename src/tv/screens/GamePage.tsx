@@ -11,6 +11,7 @@ import {
   useFetchMetadataOnOpen,
   useGame,
   useGameEdit,
+  useAfkMode,
   useHltbGame,
   usePcgw,
   useSetFavorite,
@@ -24,6 +25,7 @@ import { HintBar } from "../ui/HintBar";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { GameData } from "./GameData";
 import { GameOptions } from "./GameOptions";
+import { SessionsTile } from "./Sessions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { ChevronRightIcon } from "../../ui/icons";
@@ -98,11 +100,13 @@ export function GamePage({
   onBack,
   onEdit,
   onAchievements,
+  onSessions,
 }: {
   id: number;
   onBack(): void;
   onEdit(id: number): void;
   onAchievements?(id: number): void;
+  onSessions?(id: number): void;
 }) {
   const t = useT();
   const focus = useFocus();
@@ -115,6 +119,7 @@ export function GamePage({
   const story = useHltbGame(id).data;
   const edit = useGameEdit(id).data;
   const pcgw = usePcgw(id).data;
+  const afkMode = useAfkMode();
   // Abrir o jogo pede o PCGamingWiki se a última consulta passou do prazo (uma semana), como na janela.
   const wikiEligible = pcgw?.eligible;
   useEffect(() => {
@@ -190,7 +195,7 @@ export function GamePage({
         <h1 className={g.art.logo ? "has-logo" : undefined}>
           <GameTitle logo={g.art.logo} name={g.name} />
         </h1>
-        <BandMeta facts={facts} last={lastSessionText(t, g.lastPlayed, g.sessions)} installed={g.installed} />
+        <BandMeta facts={facts} last={lastSessionText(t, g.lastPlayed, g.sessions, afkMode)} installed={g.installed} />
         <div className="tv-brow">
           <div ref={play} className="tv-acts">
             <Btn className="tv-pill big full" onPress={() => void launch(g)}>
@@ -297,6 +302,9 @@ export function GamePage({
           ) : (
             <p className="tv-empty">{t("tv.game.noAchievements")}</p>
           )}
+        </Block>
+        <Block title={t("tv.game.sessions")}>
+          <SessionsTile gameId={g.id} playtimeSecs={g.playtimeSecs} onPress={() => onSessions?.(g.id)} />
         </Block>
         <Block title={t("tv.game.captures")} note={caps.length ? String(caps.length) : undefined}>
           {caps.length > 0 ? (

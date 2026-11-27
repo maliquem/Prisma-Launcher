@@ -141,7 +141,8 @@ describe("GamePage", () => {
     await waitFor(() => expect(band).toHaveTextContent("CONQUISTAS"));
     expect(document.querySelector(".tv-tags")).toBeNull();
     expect(document.querySelector(".tv-prog")).toBeNull();
-    expect(screen.getByText("Sessões")).toBeInTheDocument();
+    // "Sessões" também é o título do bloco; aqui vale a linha do cartão.
+    expect(screen.getByText("Sessões", { selector: ".tv-kv" })).toBeInTheDocument();
   });
 
   test("X foca as opções", async () => {

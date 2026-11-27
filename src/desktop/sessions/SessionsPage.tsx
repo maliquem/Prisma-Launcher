@@ -2,15 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { assetUrl } from "../../data/assets";
 import { getLang, useT } from "../../data/i18n";
 import { useAfkMode, useSessions } from "../../data/queries";
-import {
-  allFileName,
-  formatDuration,
-  gameFileName,
-  periodFileName,
-  ranking,
-  sessionYears,
-  toCsv,
-} from "../../data/sessions";
+import { exportName, formatDuration, ranking, reviewYear, sessionYears, toCsv } from "../../data/sessions";
 import type { GameSummary } from "../../data/types";
 import Button from "../../ui/Button";
 import LoadError from "../../ui/LoadError";
@@ -86,8 +78,7 @@ export default function SessionsPage({ initialId = null }: { initialId?: number 
   const idle = lib.games
     .filter((g) => !inRankedIds.has(g.id) && (wanted ? matches(g) : withSessions.has(g.id)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const thisYear = new Date(now * 1000).getFullYear();
-  const reviewYear = years.includes(thisYear) ? thisYear : years[0];
+  const review = reviewYear(years, now);
 
   const row = (g: GameSummary, i: number, secs?: number) => {
     const icon = assetUrl(g.iconThumb ?? g.coverThumb);
@@ -155,7 +146,7 @@ export default function SessionsPage({ initialId = null }: { initialId?: number 
                 : t("sessions.gamesInPeriod", { count: ranked.length })}
             </p>
           </div>
-          {gameId === null && reviewYear !== undefined && (
+          {gameId === null && review !== undefined && (
             <Button
               variant="ghost"
               ref={(el) => {
@@ -164,20 +155,16 @@ export default function SessionsPage({ initialId = null }: { initialId?: number 
                   el.focus();
                 }
               }}
-              onClick={() => setYear(reviewYear)}
+              onClick={() => setYear(review)}
             >
-              {t("sessions.review", { year: reviewYear })}
+              {t("sessions.review", { year: review })}
             </Button>
           )}
           <Button
             disabled={list.length === 0}
             onClick={() =>
               void exportCsv(
-                game
-                  ? gameFileName(game.name, getLang())
-                  : period.period === "all"
-                    ? allFileName(now, getLang())
-                    : periodFileName(period.period, range, getLang()),
+                exportName(game?.name, period.period, range, now, getLang()),
                 () => toCsv(list, games, getLang(), mode, now),
               )
             }
