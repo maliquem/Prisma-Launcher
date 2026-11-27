@@ -80,7 +80,7 @@ impl SteamAchievements {
         let fresh = Games::overrides(db, game_id)
             .ok()
             .and_then(|o| o.get(RARITY_AT_KEY)?.parse::<i64>().ok())
-            .is_some_and(|at| clock.now() - at < RARITY_MAX_AGE_SECS);
+            .is_some_and(|at| (0..RARITY_MAX_AGE_SECS).contains(&(clock.now() - at)));
         if !fresh {
             return false;
         }

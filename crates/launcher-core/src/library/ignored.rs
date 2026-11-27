@@ -57,12 +57,16 @@ pub(crate) fn load(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
     read_list(c, IGNORED_KEY)
 }
 
-/// Como `load`, mas lista ilegível vale vazia: para só ler (importação, tela), sem regravar.
-pub(crate) fn load_or_empty(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
-    match load(c) {
+/// Como `read_list`, mas lista ilegível vale vazia: para só ler (importação, tela), sem regravar.
+pub(crate) fn read_list_or_empty<T: serde::de::DeserializeOwned>(c: &Connection, key: &str) -> rusqlite::Result<Vec<T>> {
+    match read_list(c, key) {
         Err(rusqlite::Error::FromSqlConversionFailure(..)) => Ok(Vec::new()),
         other => other,
     }
+}
+
+pub(crate) fn load_or_empty(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
+    read_list_or_empty(c, IGNORED_KEY)
 }
 
 pub(crate) fn save(c: &Connection, list: &[Ignored]) -> rusqlite::Result<()> {

@@ -404,6 +404,10 @@ impl MetadataQueue {
                 return Ok(false);
             }
         }
+        // Fora de uma volta ninguém zera as faltas: a página aberta sempre tenta de novo.
+        if !self.pending_run.is_running() {
+            self.strikes.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        }
         let r = self.process_game(&game).await;
         self.on_demand.lock().unwrap_or_else(|e| e.into_inner()).remove(&game_id);
         r
@@ -445,9 +449,9 @@ impl MetadataQueue {
         updated
     }
 
-    /// Estado final: continua `Pending` se nenhum texto entrou e algum provedor falhou de um
-    /// jeito que passa sozinho (rede, HTTP 5xx, limite de uso), mesmo que alguma arte tenha
-    /// entrado; senão `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
+    /// Estado final: continua `Pending` se algum provedor falhou de um jeito que passa sozinho
+    /// (rede, HTTP 5xx, limite de uso), mesmo que texto ou arte de outro tenha entrado: o que
+    /// faltou (a nota da loja, por exemplo) vem na próxima volta; senão `Done` se algum provedor gravou texto ou arte; senão `NeedsConfirm` se
     /// algum pediu confirmação; senão `Pending` se faltou chave; senão `None`.
     ///
     /// Jogo de emulador (cruzamento): o IGDB roda primeiro e diz qual é o jogo; o SteamGridDB busca
@@ -476,7 +480,6 @@ impl MetadataQueue {
             providers.sort_by_key(|p| p.name() != IGDB);
         }
         let mut applied = false;
-        let mut text_saved = false;
         let mut needs_confirm = false;
         let mut unsure = false;
         let mut retry_later = false;
@@ -530,9 +533,8 @@ impl MetadataQueue {
             }
             match decision {
                 Decision::Apply(c) => match self.apply(game.id, provider.as_ref(), &c, Some(&orders)).await {
-                    Ok((saved, text)) => {
+                    Ok(saved) => {
                         applied |= saved;
-                        text_saved |= text;
                         self.clear_strikes(provider.name());
                     }
                     Err(QueueError::Provider(e)) => {
@@ -559,8 +561,8 @@ impl MetadataQueue {
                 Decision::Nothing => {}
             }
         }
-        if offline && !text_saved {
-            // Só arte (ou nada) entrou: o texto volta na próxima atualização. Regravar é
+        if offline {
+            // Faltou a parte de um provedor: ela vem na próxima atualização. Regravar o resto é
             // idempotente (arquivo com nome de hash, gravação por upsert).
             if applied {
                 (self.sink)(CoreEvent::MetadataUpdated { game_id: game.id });
@@ -677,7 +679,7 @@ impl MetadataQueue {
     }
 
     /// Busca o conteúdo do candidato e grava texto e arte. Falha de arte não é fatal.
-    /// Devolve se gravou alguma coisa (texto, arte ou capturas) e se gravou texto. Com `orders`,
+    /// Devolve se gravou alguma coisa (texto, arte ou capturas). Com `orders`,
     /// o que a fonte desligada traria (texto, ou arte e capturas) é descartado; sem ele (escolha
     /// manual da usuária) grava tudo.
     async fn apply(
@@ -686,7 +688,7 @@ impl MetadataQueue {
         provider: &dyn MetadataProvider,
         cand: &Candidate,
         orders: Option<&SourceOrders>,
-    ) -> Result<(bool, bool), QueueError> {
+    ) -> Result<bool, QueueError> {
         let fetched: Fetched = with_retry(|| provider.fetch(cand)).await?;
         let text_on = orders.is_none_or(|o| o.text.enabled(provider.name()));
         let art_on = orders.is_none_or(|o| o.art.enabled(provider.name()));
@@ -701,7 +703,6 @@ impl MetadataQueue {
             )?;
             saved = true;
         }
-        let text_saved = saved;
         for (kind, src) in fetched.art.iter().filter(|_| art_on) {
             saved |= self.store_art(game_id, provider, *kind, src).await? == ArtOutcome::Stored;
         }
@@ -709,7 +710,7 @@ impl MetadataQueue {
             ScreenshotStore::replace(&self.db, game_id, provider.name(), &fetched.screenshots)?;
             saved = true;
         }
-        Ok((saved, text_saved))
+        Ok(saved)
     }
 
     /// Baixa (ou lê do disco) uma arte e a guarda. Falha de download ou de gravação não é
@@ -1590,6 +1591,27 @@ mod tests {
             MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description],
             "oi"
         );
+    }
+
+    /// O IGDB gravou o texto, mas a loja respondeu 429: sem a nota dela o jogo não fecha.
+    #[tokio::test(start_paused = true)]
+    async fn text_saved_but_a_store_rate_limited_keeps_pending() {
+        let igdb = Fake::new(
+            "igdb",
+            vec![Ok(vec![cand("igdb", "1", 1.0)]), Ok(vec![cand("igdb", "1", 1.0)])],
+            vec![Ok(text("oi")), Ok(text("oi"))],
+        );
+        let limited = || Err(ProviderError::RateLimited { retry_after: None });
+        let store = Fake::new(
+            "steam_store",
+            vec![limited(), limited(), limited(), Ok(vec![cand("steam_store", "1", 1.0)])],
+            vec![Ok(text("nota"))],
+        );
+        let e = env(vec![igdb, store]);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Pending);
+        e.queue.process_pending().await;
+        assert_eq!(state(&e), MetadataState::Done);
     }
 
     #[tokio::test]

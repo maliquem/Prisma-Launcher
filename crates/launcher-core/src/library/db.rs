@@ -134,7 +134,9 @@ fn check_due(conn: &Connection) -> bool {
         .query_row("SELECT value FROM settings WHERE key = ?1", [CHECKED_KEY], |r| r.get::<_, String>(0))
         .ok()
         .and_then(|v| v.parse::<u64>().ok());
-    at.is_none_or(|at| unix_now().saturating_sub(at) >= CHECK_EVERY_SECS)
+    let now = unix_now();
+    // Data no futuro (relógio voltou): conferir já, senão a conferência some até o relógio alcançá-la.
+    at.is_none_or(|at| now < at || now - at >= CHECK_EVERY_SECS)
 }
 
 /// Quanto uma escrita espera se outra conexão (outra instância) estiver com o banco travado.
@@ -261,6 +263,8 @@ mod set_aside_tests {
         assert!(!check_due(&conn), "acabou de checar");
         conn.execute("UPDATE settings SET value = '0' WHERE key = ?1", [CHECKED_KEY]).unwrap();
         assert!(check_due(&conn), "passou de 7 dias");
+        conn.execute("UPDATE settings SET value = ?2 WHERE key = ?1", rusqlite::params![CHECKED_KEY, (unix_now() + 3600).to_string()]).unwrap();
+        assert!(check_due(&conn), "data no futuro: o relógio voltou");
     }
 
     #[test]

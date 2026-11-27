@@ -342,13 +342,8 @@ fn merge_discs(c: &Connection, found: &[ImportedGame]) -> rusqlite::Result<()> {
 
 /// Os `source_id` da fonte que a pessoa tirou da biblioteca (`Entries::remove`).
 fn removed_ids(c: &Connection, source: SourceId) -> rusqlite::Result<HashSet<String>> {
-    let raw: Option<String> = c
-        .query_row("SELECT value FROM settings WHERE key = ?1", [super::entries::REMOVED_KEY], |r| r.get(0))
-        .optional()?;
     let prefix = format!("{}:", source.as_str());
-    Ok(raw
-        .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
-        .unwrap_or_default()
+    Ok(super::ignored::read_list_or_empty::<String>(c, super::entries::REMOVED_KEY)?
         .into_iter()
         .filter_map(|k| k.strip_prefix(&prefix).map(str::to_string))
         .collect())
