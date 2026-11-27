@@ -16,6 +16,10 @@ export const keys = {
   backloggdAll: ["backloggd"] as const,
   backloggdStatus: ["backloggd", "status"] as const,
   backloggdGame: (id: number) => ["backloggd", "game", id] as const,
+  /** Prefixo de tudo das sessões de jogo. */
+  sessionsAll: ["sessions"] as const,
+  sessions: (gameId: number | null) => ["sessions", "list", gameId ?? "all"] as const,
+  sessionEvents: (gameId: number, from: number, to: number) => ["sessions", "events", gameId, from, to] as const,
   autostart: ["autostart"] as const,
   installMode: ["installMode"] as const,
   mediaSpace: (dir: string) => ["mediaSpace", dir] as const,

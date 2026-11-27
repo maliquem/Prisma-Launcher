@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import type {
   AchievementHighlights,
   SourceId,
@@ -43,6 +43,8 @@ import type {
   Emulator,
   RomFolder,
   RomPreview,
+  SessionEvents,
+  SessionRow,
   Stage,
   TermField,
 } from "./types";
@@ -383,3 +385,24 @@ export const backloggdFlush = (force: boolean) => invoke<BackloggdStatus>("backl
 export const backloggdMark = (id: number, status: number) => invoke<void>("backloggd_mark", { id, status });
 export const openBackloggdPage = (slug: string) =>
   openUrl(`https://www.backloggd.com/games/${encodeURIComponent(slug)}/`);
+
+// ---- Sessões de jogo ----
+
+/** Sessões que começam em `from..=to` (segundos UTC), da mais recente para a mais antiga. */
+export const sessionsList = (from: number, to: number, gameId: number | null = null) =>
+  invoke<SessionRow[]>("sessions_list", { from, to, gameId });
+export const sessionAdd = (gameId: number, startedAt: number, endedAt: number, note: string | null) =>
+  invoke<number>("session_add", { gameId, startedAt, endedAt, note });
+export const sessionEdit = (id: number, startedAt: number, endedAt: number, note: string | null) =>
+  invoke<void>("session_edit", { id, startedAt, endedAt, note });
+export const sessionDelete = (id: number) => invoke<void>("session_delete", { id });
+export const sessionEvents = (gameId: number, from: number, to: number) =>
+  invoke<SessionEvents>("session_events", { gameId, from, to });
+/** Grava o CSV; sem `path` vai para Documentos\Prisma Launcher. Devolve o caminho gravado. */
+export const saveCsv = (name: string, contents: string, path: string | null = null) =>
+  invoke<string>("save_csv", { path, name, contents });
+/** Diálogo de salvar, com o nome sugerido. `null` se a usuária cancelar. */
+export const pickCsvPath = (name: string): Promise<string | null> =>
+  save({ defaultPath: name, filters: [{ name: "CSV", extensions: ["csv"] }] });
+/** Abre o Explorer com o arquivo marcado. */
+export const revealFile = (path: string) => revealItemInDir(path);
