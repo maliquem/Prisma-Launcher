@@ -30,7 +30,6 @@ pub struct InviteBody {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "t")]
 pub enum Frame {
-    Hello { name: String, avatar_hash: Option<String> },
     Avatar { png_b64: String },
     FriendRequest { name: String, relay: Option<String> },
     FriendAccept { name: String },
@@ -101,7 +100,6 @@ mod tests {
 
     fn all() -> Vec<Frame> {
         vec![
-            Frame::Hello { name: "Ana".into(), avatar_hash: Some("ab".into()) },
             Frame::Avatar { png_b64: "iVBOR".into() },
             Frame::FriendRequest { name: "Ana".into(), relay: None },
             Frame::FriendAccept { name: "Bia".into() },

@@ -409,10 +409,22 @@ async fn owner_removes_member() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_owner_removes() {
+async fn only_owner_removes_or_invites() {
     let (_w, a, b, c, g) = group3().await;
     assert!(b.social.remove_from_group(&g, &c.id()).await.is_err());
+    assert!(matches!(b.social.invite_to_group(&g, &a.id()).await, Err(crate::SocialError::NotOwner)));
     assert_eq!(a.social.store().conversation(&g).unwrap().unwrap().members.len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn member_cannot_add_others() {
+    let (_w, _a, b, c, g) = group3().await;
+    let mut more = members_of(&b, &g);
+    more.push(fake_id(9));
+    let f = crate::proto::Frame::GroupMembers { conv: g.clone(), members: more };
+    c.social.node().send(&b.social.node().addr(), &f).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!members_of(&b, &g).contains(&fake_id(9)), "só o dono põe alguém no grupo");
 }
 
 struct FakePrisma {
@@ -470,7 +482,10 @@ async fn invite_with_game_waits_for_link() {
     assert_eq!(invite_in(&a, &conv), Some((String::new(), Some("Hades II".into()))));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(invite_in(&b, &conv).is_none());
-    a.social.invite_link_arrived("https://prismashare.github.io/c/#K7Q-2PX".into()).await;
+    a.social.invite_link_arrived("outro.exe", "https://prismashare.github.io/c/#OUTRO".into()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(invite_in(&a, &conv), Some((String::new(), Some("Hades II".into()))), "link de outro jogo não entra");
+    a.social.invite_link_arrived("hades.exe", "https://prismashare.github.io/c/#K7Q-2PX".into()).await;
     until("cartão chega", || invite_in(&b, &conv).is_some()).await;
     assert_eq!(invite_in(&b, &conv), Some(("https://prismashare.github.io/c/#K7Q-2PX".into(), Some("Hades II".into()))));
     assert!(a.saw(|e| matches!(e, SocialEvent::InviteReady { .. })));

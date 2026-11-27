@@ -37,7 +37,7 @@ pub enum SocialError {
     InvalidAvatar,
     #[error("conversa não encontrada")]
     NotFound,
-    #[error("só quem criou o grupo pode remover")]
+    #[error("só quem criou o grupo pode convidar ou remover")]
     NotOwner,
     #[error("voz: {0}")]
     Voice(String),

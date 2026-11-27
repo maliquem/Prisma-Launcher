@@ -205,7 +205,7 @@ impl PrismaInvites for TauriPrisma {
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
-        let (core, hub) = (self.core.clone(), self.hub.clone());
+        let (core, hub, game) = (self.core.clone(), self.hub.clone(), game_key.to_string());
         tauri::async_runtime::spawn(async move {
             let t = tokio::time::Instant::now();
             while t.elapsed() < INVITE_WAIT {
@@ -221,7 +221,7 @@ impl PrismaInvites for TauriPrisma {
                     .filter(|l| !l.is_empty());
                 if let Some(link) = link {
                     if let Ok(s) = hub.get() {
-                        s.invite_link_arrived(link).await;
+                        s.invite_link_arrived(&game, link).await;
                     }
                     return;
                 }
@@ -938,8 +938,8 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     }
     if let Some(relay) = settings.relay {
         let relay = relay.trim().to_string();
-        // O iroh só fala com relay por TLS.
-        if !relay.is_empty() && !relay.starts_with("https://") {
+        // O iroh só fala com relay por TLS; o mesmo parse da subida, senão ela cairia calada nos relays públicos.
+        if !relay.is_empty() && (!relay.starts_with("https://") || relay.parse::<tauri::Url>().is_err()) {
             return Err(err("invalid_argument", "relay"));
         }
         if setting(core, "social.relay").unwrap_or_default() != relay {

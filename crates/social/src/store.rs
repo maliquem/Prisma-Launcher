@@ -162,23 +162,45 @@ impl Store {
     /// Apaga o amigo e o que ainda seria (re)enviado a ele ('sent' sem recibo também).
     pub fn remove_friend(&self, node_id: &str) -> Result<(), DbError> {
         self.db.with(|c| {
-            c.execute("DELETE FROM social_delivery WHERE peer = ?1 AND state IN ('queued', 'sent')", [node_id])?;
-            c.execute("DELETE FROM social_friends WHERE node_id = ?1", [node_id]).map(|_| ())
+            let tx = c.unchecked_transaction()?;
+            tx.execute("DELETE FROM social_delivery WHERE peer = ?1 AND state IN ('queued', 'sent')", [node_id])?;
+            tx.execute("DELETE FROM social_friends WHERE node_id = ?1", [node_id])?;
+            tx.commit()
         })
     }
 
+    /// Pedidos recebidos há menos de `ttl` s (sem hora: de antes do prazo existir), sem carregar as fotos.
+    pub fn pending_requests(&self, now: i64, ttl: i64) -> Result<usize, DbError> {
+        self.db.with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM social_friends WHERE state = 'requestReceived' AND (last_seen IS NULL OR ?1 - last_seen < ?2)",
+                params![now, ttl],
+                |r| r.get::<_, i64>(0),
+            )
+            .map(|n| n as usize)
+        })
+    }
+
+    /// Grava a conversa com os membros de agora; quem saiu da lista deixa de ter mensagem dela esperando.
     pub fn upsert_conversation(&self, conv: &Conversation) -> Result<(), DbError> {
         self.db.with(|c| {
-            c.execute(
+            let tx = c.unchecked_transaction()?;
+            tx.execute(
                 "INSERT INTO social_conversations (id, kind, name, owner) VALUES (?1,?2,?3,?4)
                  ON CONFLICT(id) DO UPDATE SET kind=?2, name=?3, owner=?4",
                 params![conv.id, enum_str(&conv.kind), conv.name, conv.owner],
             )?;
-            c.execute("DELETE FROM social_members WHERE conv = ?1", [&conv.id])?;
+            tx.execute("DELETE FROM social_members WHERE conv = ?1", [&conv.id])?;
             for m in &conv.members {
-                c.execute("INSERT OR IGNORE INTO social_members (conv, node_id) VALUES (?1, ?2)", [&conv.id, m])?;
+                tx.execute("INSERT OR IGNORE INTO social_members (conv, node_id) VALUES (?1, ?2)", [&conv.id, m])?;
             }
-            Ok(())
+            tx.execute(
+                "DELETE FROM social_delivery WHERE state IN ('queued', 'sent')
+                   AND msg_id IN (SELECT id FROM social_messages WHERE conv = ?1)
+                   AND peer NOT IN (SELECT node_id FROM social_members WHERE conv = ?1)",
+                [&conv.id],
+            )?;
+            tx.commit()
         })
     }
 
@@ -215,10 +237,12 @@ impl Store {
     /// Apaga a conversa, as mensagens e as entregas (que não voltam a ser reenviadas).
     pub fn delete_conversation(&self, id: &str) -> Result<(), DbError> {
         self.db.with(|c| {
-            c.execute("DELETE FROM social_delivery WHERE msg_id IN (SELECT id FROM social_messages WHERE conv = ?1)", [id])?;
-            c.execute("DELETE FROM social_messages WHERE conv = ?1", [id])?;
-            c.execute("DELETE FROM social_members WHERE conv = ?1", [id])?;
-            c.execute("DELETE FROM social_conversations WHERE id = ?1", [id]).map(|_| ())
+            let tx = c.unchecked_transaction()?;
+            tx.execute("DELETE FROM social_delivery WHERE msg_id IN (SELECT id FROM social_messages WHERE conv = ?1)", [id])?;
+            tx.execute("DELETE FROM social_messages WHERE conv = ?1", [id])?;
+            tx.execute("DELETE FROM social_members WHERE conv = ?1", [id])?;
+            tx.execute("DELETE FROM social_conversations WHERE id = ?1", [id])?;
+            tx.commit()
         })
     }
 
@@ -229,7 +253,8 @@ impl Store {
             MsgKind::Invite { link, game } => ("invite", Some(link.as_str()), game.as_deref()),
         };
         self.db.with(|c| {
-            let n = c.execute(
+            let tx = c.unchecked_transaction()?;
+            let n = tx.execute(
                 "INSERT OR IGNORE INTO social_messages (id, conv, author, text, at, kind, link, game)
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
                 params![m.id, m.conv, m.author, m.text, m.at, kind, link, game],
@@ -238,11 +263,12 @@ impl Store {
                 return Ok(false);
             }
             for (peer, d) in recipients {
-                c.execute(
+                tx.execute(
                     "INSERT OR REPLACE INTO social_delivery (msg_id, peer, state) VALUES (?1,?2,?3)",
                     params![m.id, peer, enum_str(d)],
                 )?;
             }
+            tx.commit()?;
             Ok(true)
         })
     }
@@ -299,14 +325,15 @@ impl Store {
     /// Dá o link ao cartão de convite local e põe os destinatários na fila.
     pub fn attach_invite(&self, msg_id: &str, link: &str, recipients: &[String]) -> Result<(), DbError> {
         self.db.with(|c| {
-            c.execute("UPDATE social_messages SET link = ?2 WHERE id = ?1", params![msg_id, link])?;
+            let tx = c.unchecked_transaction()?;
+            tx.execute("UPDATE social_messages SET link = ?2 WHERE id = ?1", params![msg_id, link])?;
             for peer in recipients {
-                c.execute(
+                tx.execute(
                     "INSERT OR IGNORE INTO social_delivery (msg_id, peer, state) VALUES (?1, ?2, 'queued')",
                     params![msg_id, peer],
                 )?;
             }
-            Ok(())
+            tx.commit()
         })
     }
 
@@ -475,6 +502,28 @@ mod tests {
         }
         assert_eq!(s.conversation("g2").unwrap().unwrap().name, "g2");
         assert!(s.conversation("g3").unwrap().is_none());
+    }
+
+    #[test]
+    fn member_who_left_has_nothing_waiting() {
+        let (_d, s) = store();
+        let mut g = Conversation { id: "c".into(), kind: ConvKind::Group, name: "g".into(), owner: None, members: vec!["A".into(), "B".into(), "C".into()] };
+        s.upsert_conversation(&g).unwrap();
+        s.insert_message(&msg("m1", 1), &[("B".into(), Delivery::Queued), ("C".into(), Delivery::Queued)]).unwrap();
+        g.members.retain(|m| m != "B");
+        s.upsert_conversation(&g).unwrap();
+        assert!(s.queued_for("B").unwrap().is_empty(), "B saiu: a mensagem não espera mais por ele");
+        assert_eq!(s.queued_for("C").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn pending_requests_counts_fresh_received_only() {
+        let (_d, s) = store();
+        let req = |id: &str, seen| Friend { state: FriendState::RequestReceived, last_seen: seen, ..friend(id) };
+        for f in [req("A", Some(100)), req("B", Some(10)), req("C", None), friend("D")] {
+            s.upsert_friend(&f).unwrap();
+        }
+        assert_eq!(s.pending_requests(110, 50).unwrap(), 2, "A (novo) e C (sem hora); B venceu, D é amigo");
     }
 
     #[test]

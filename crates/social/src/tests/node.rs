@@ -54,6 +54,46 @@ async fn stranger_is_refused() {
     assert!(rb.try_recv().is_err(), "nada chega ao inbox");
 }
 
+/// Deixa entrar só o pedido de amizade; `known` diz se quem manda tem um pedido em andamento.
+struct AskGate {
+    known: bool,
+}
+
+impl Gate for AskGate {
+    fn allow(&self, _: &EndpointId, f: &Frame) -> bool {
+        matches!(f, Frame::FriendRequest { .. })
+    }
+    fn stranger(&self, _: &EndpointId) -> bool {
+        !self.known
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stranger_closes_on_any_barred_frame() {
+    for known in [false, true] {
+        let (a, _ra) = node(Arc::new(ListGate::default())).await;
+        let (b, mut rb) = node(Arc::new(AskGate { known })).await;
+        a.send(&b.addr(), &Frame::FriendRequest { name: "Ana".into(), relay: None }).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), rb.recv()).await.unwrap().unwrap();
+        a.send(&b.addr(), &typing()).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(a.is_connected(&b.id()), known, "estranho cai no segundo quadro barrado; pedido em andamento fica");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn flood_closes_connection() {
+    let gb = Arc::new(ListGate::default());
+    let (a, _ra) = node(Arc::new(ListGate::default())).await;
+    let (b, mut rb) = node(gb.clone()).await;
+    gb.0.lock().unwrap().insert(a.id());
+    tokio::spawn(async move { while rb.recv().await.is_some() {} });
+    for _ in 0..crate::node::CONN_BURST as usize + 150 {
+        let _ = a.send(&b.addr(), &typing()).await;
+    }
+    assert!(a.opened() >= 2, "B fechou a conexão da enxurrada e A teve que abrir outra");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn refused_stranger_leaves_no_entries() {
     let (a, _ra) = node(Arc::new(ListGate::default())).await;

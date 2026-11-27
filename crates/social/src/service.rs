@@ -15,7 +15,7 @@ use crate::SocialError;
 use crate::code::{CODE_TTL, CodeDirectory, FriendCode};
 use crate::identity::Identity;
 use crate::link::FriendLink;
-use crate::node::{Gate, Node, NodeConfig, PathKind, RelayChoice};
+use crate::node::{Bucket, Gate, Node, NodeConfig, PathKind, RelayChoice};
 use crate::proto::{Frame, InviteBody, Status};
 use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Message, MessageRow, MsgKind, Store, direct_conv_id};
 
@@ -152,8 +152,8 @@ struct State {
     last_typing: HashMap<String, i64>,
     /// Convites de grupo recebidos, esperando a resposta (só em memória: quem convidou pode mandar de novo).
     group_invites: HashMap<String, GroupInviteIn>,
-    /// Convite de jogo esperando o link do Prisma: (conversa, mensagem local).
-    pending_invite: Option<(String, String)>,
+    /// Convites de jogo esperando o link do Prisma: (jogo, conversa, mensagem local).
+    pending_invites: Vec<(String, String, String)>,
     /// Convites de grupo que mandei: a resposta do convidado ainda não está na lista.
     sent_invites: HashSet<(String, EndpointId)>,
 }
@@ -195,6 +195,11 @@ struct SocialGate {
 }
 
 impl Gate for SocialGate {
+    fn stranger(&self, peer: &EndpointId) -> bool {
+        let state = self.store.friend(&peer.to_string()).ok().flatten().map(|f| f.state);
+        matches!(state, None | Some(FriendState::Blocked))
+    }
+
     fn allow(&self, peer: &EndpointId, frame: &Frame) -> bool {
         let state = self.store.friend(&peer.to_string()).ok().flatten().map(|f| f.state);
         match (state, frame) {
@@ -241,10 +246,7 @@ impl SocialGate {
 
 /// Pedidos recebidos dentro do prazo. `last_seen` de um pedido é quando ele chegou (sem hora: de antes do prazo existir).
 fn pending_requests(store: &Store, now: i64) -> usize {
-    store
-        .friends()
-        .map(|v| v.iter().filter(|f| f.state == FriendState::RequestReceived && fresh_request(f, now)).count())
-        .unwrap_or(0)
+    store.pending_requests(now, REQUEST_TTL).unwrap_or(0)
 }
 
 fn fresh_request(f: &Friend, now: i64) -> bool {
@@ -285,7 +287,7 @@ impl Social {
                 presence: HashMap::new(),
                 last_typing: HashMap::new(),
                 group_invites: HashMap::new(),
-                pending_invite: None,
+                pending_invites: Vec::new(),
                 sent_invites: HashSet::new(),
             }),
             tasks: Mutex::default(),
@@ -751,7 +753,6 @@ impl Social {
                     self.on_voice(peer, frame).await;
                 }
             }
-            _ => {}
         }
         Ok(())
     }
@@ -817,12 +818,20 @@ impl Social {
 
     /// Manda a minha presença a todos os amigos conectados agora.
     async fn broadcast_presence(&self) {
-        let f = self.my_presence();
-        for id in self.friend_ids() {
-            if self.node.is_connected(&id) {
-                let _ = self.send_to(id, &f).await;
-            }
+        let to = self.friend_ids().into_iter().filter(|id| self.node.is_connected(id)).collect();
+        self.send_all(to, &self.my_presence()).await;
+    }
+
+    /// Manda o quadro a todos ao mesmo tempo: um amigo travado não segura os outros.
+    pub(crate) async fn send_all(&self, to: Vec<EndpointId>, f: &Frame) {
+        let mut jobs = tokio::task::JoinSet::new();
+        for id in to {
+            let (node, addr, f) = (self.node.clone(), self.addr_of(id), f.clone());
+            jobs.spawn(async move {
+                let _ = node.send(&addr, &f).await;
+            });
         }
+        jobs.join_all().await;
     }
 
     /// O Tauri chama ao abrir e ao fechar um jogo.
@@ -842,10 +851,7 @@ impl Social {
         // A troca pode fechar a conexão com quem estava na rede bloqueada: ele também tem que saber.
         let was: Vec<_> = self.friend_ids().into_iter().filter(|id| self.node.is_connected(id)).collect();
         self.node.set_nets_off(nets);
-        let f = self.my_presence();
-        for id in was {
-            let _ = self.send_to(id, &f).await;
-        }
+        self.send_all(was, &self.my_presence()).await;
     }
 
     pub async fn set_voice(&self, conv: Option<String>) {
@@ -855,10 +861,6 @@ impl Social {
 
     pub fn presence(&self) -> Vec<(String, PresenceView)> {
         self.state.lock().unwrap().presence.iter().map(|(k, v)| (k.to_string(), v.public())).collect()
-    }
-
-    pub fn is_online(&self, peer: &EndpointId) -> bool {
-        self.state.lock().unwrap().presence.get(peer).is_some_and(|p| p.online)
     }
 
     /// Tenta achar os amigos offline mandando a presença; quem responder entra online.
@@ -1026,9 +1028,12 @@ impl Social {
         Ok(c)
     }
 
-    /// Qualquer membro convida um amigo seu.
+    /// Só o dono convida (a lista de outro membro não põe ninguém no grupo); o convidado é amigo dele.
     pub async fn invite_to_group(&self, conv: &str, friend: &str) -> Result<(), SocialError> {
         let c = self.group(conv)?;
+        if c.owner.as_deref() != Some(self.node_id().as_str()) {
+            return Err(SocialError::NotOwner);
+        }
         if !self.store.friend(friend)?.is_some_and(|f| f.state == FriendState::Friend) {
             return Err(SocialError::NotFriend);
         }
@@ -1101,7 +1106,8 @@ impl Social {
             .ok_or(SocialError::NotFound)
     }
 
-    /// Lista nova vinda de um membro: a do dono vale inteira (remoção); a dos outros só soma.
+    /// Lista nova vinda de um membro: a do dono vale inteira; um outro só anuncia a si mesmo (um par alterado não
+    /// põe um id estranho no grupo).
     async fn on_group_members(&self, peer: EndpointId, conv: String, mut members: Vec<String>) -> Result<(), SocialError> {
         let Some(mut c) = self.store.conversation(&conv)?.filter(|c| c.kind == ConvKind::Group) else {
             return Ok(());
@@ -1115,11 +1121,8 @@ impl Social {
         members.dedup();
         let mut new = if c.owner.as_deref() == Some(from.as_str()) {
             members.clone()
-        } else if !c.members.contains(&from) {
-            // Quem acabou de aceitar só anuncia a si mesmo.
-            c.members.iter().cloned().chain([from.clone()]).collect()
         } else {
-            c.members.iter().chain(&members).cloned().collect()
+            c.members.iter().cloned().chain([from.clone()]).collect()
         };
         new.sort();
         new.dedup();
@@ -1219,23 +1222,30 @@ impl Social {
                     kind: MsgKind::Invite { link: String::new(), game: Some(name) },
                 };
                 self.store.insert_message(&m, &[])?;
-                self.state.lock().unwrap().pending_invite = Some((m.conv.clone(), m.id.clone()));
+                self.state.lock().unwrap().pending_invites.push((exe, m.conv.clone(), m.id.clone()));
                 self.fire(SocialEvent::Message { conv: m.conv, id: m.id, author: m.author });
             }
         }
         Ok(())
     }
 
-    /// O link do convite de jogo chegou: o cartão local ganha o link e sai para a conversa.
-    pub async fn invite_link_arrived(self: &Arc<Self>, link: String) {
-        let Some((conv, msg_id)) = self.state.lock().unwrap().pending_invite.take() else { return };
-        let others = self.others_in(&conv);
-        let peers: Vec<String> = others.iter().map(|p| p.to_string()).collect();
-        if self.store.attach_invite(&msg_id, &link, &peers).is_err() {
-            return;
+    /// O link do convite do jogo `game` chegou: os cartões locais desse jogo ganham o link e saem para a conversa.
+    pub async fn invite_link_arrived(self: &Arc<Self>, game: &str, link: String) {
+        let ready: Vec<_> = {
+            let mut st = self.state.lock().unwrap();
+            let (ready, rest) = std::mem::take(&mut st.pending_invites).into_iter().partition(|(g, ..)| g == game);
+            st.pending_invites = rest;
+            ready
+        };
+        for (_, conv, msg_id) in ready {
+            let others = self.others_in(&conv);
+            let peers: Vec<String> = others.iter().map(|p| p.to_string()).collect();
+            if self.store.attach_invite(&msg_id, &link, &peers).is_err() {
+                continue;
+            }
+            self.fire(SocialEvent::InviteReady { conv, msg_id });
+            self.deliver(others).await;
         }
-        self.fire(SocialEvent::InviteReady { conv, msg_id });
-        self.deliver(others).await;
     }
 
     pub fn messages(
@@ -1270,16 +1280,12 @@ where
             let (tx, mut rx) = mpsc::channel(PEER_QUEUE);
             let handle = handle.clone();
             tokio::spawn(async move {
-                let (mut tokens, mut last) = (PEER_BURST, tokio::time::Instant::now());
+                let mut bucket = Bucket::new(PEER_BURST, PEER_RATE);
                 // shortcut: um quadro que chega no instante em que o ocioso acaba se perde; reenvio cobre.
                 while let Ok(Some(f)) = tokio::time::timeout(PEER_IDLE, rx.recv()).await {
-                    let now = tokio::time::Instant::now();
-                    tokens = (tokens + now.duration_since(last).as_secs_f64() * PEER_RATE).min(PEER_BURST);
-                    last = now;
-                    if tokens < 1.0 {
+                    if !bucket.take() {
                         continue;
                     }
-                    tokens -= 1.0;
                     if !handle(peer, f).await {
                         break;
                     }

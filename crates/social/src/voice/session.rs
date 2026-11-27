@@ -163,9 +163,7 @@ impl Social {
         };
         drop(session);
         let f = Frame::VoiceLeave { conv: conv.clone() };
-        for id in peers {
-            let _ = tokio::time::timeout(Duration::from_secs(2), self.send_to(id, &f)).await;
-        }
+        let _ = tokio::time::timeout(Duration::from_secs(2), self.send_all(peers, &f)).await;
         self.fire(SocialEvent::VoiceRoster { conv, members: vec![] });
         self.set_voice(None).await;
     }

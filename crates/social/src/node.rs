@@ -42,10 +42,45 @@ pub struct NodeConfig {
     pub nets_off: Vec<String>,
 }
 
+/// Ritmo de quadros por conexão, antes do filtro (que consulta o banco): rajada de `CONN_BURST`, depois
+/// `CONN_RATE` por segundo; estourou, a conexão fecha. Acima do ritmo por pessoa do serviço, que é quem descarta.
+pub(crate) const CONN_BURST: f64 = 240.0;
+const CONN_RATE: f64 = 20.0;
+
 /// Decide se um quadro de `peer` entra. Quadro barrado é descartado; se for o primeiro da
-/// conexão, ela fecha.
+/// conexão, ou se `peer` é um estranho, ela fecha.
 pub trait Gate: Send + Sync {
     fn allow(&self, peer: &EndpointId, frame: &Frame) -> bool;
+    /// Sem vínculo nenhum (nem pedido em andamento): qualquer quadro barrado fecha a conexão.
+    fn stranger(&self, _peer: &EndpointId) -> bool {
+        true
+    }
+}
+
+/// Balde de fichas: `cap` de rajada, `rate` fichas por segundo.
+pub(crate) struct Bucket {
+    tokens: f64,
+    cap: f64,
+    rate: f64,
+    last: tokio::time::Instant,
+}
+
+impl Bucket {
+    pub(crate) fn new(cap: f64, rate: f64) -> Bucket {
+        Bucket { tokens: cap, cap, rate, last: tokio::time::Instant::now() }
+    }
+
+    /// Gasta uma ficha; `false` se acabaram.
+    pub(crate) fn take(&mut self) -> bool {
+        let now = tokio::time::Instant::now();
+        self.tokens = (self.tokens + now.duration_since(self.last).as_secs_f64() * self.rate).min(self.cap);
+        self.last = now;
+        if self.tokens < 1.0 {
+            return false;
+        }
+        self.tokens -= 1.0;
+        true
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -67,10 +102,13 @@ struct Inner {
     conns: Mutex<HashMap<EndpointId, Slot>>,
     /// A última conexão aberta com cada amigo, para ler sem esperar um envio em andamento.
     live: Mutex<HashMap<EndpointId, Connection>>,
+    #[cfg(test)]
     opened: AtomicUsize,
     inbound: AtomicUsize,
     dgram_sink: Mutex<Option<DatagramSink>>,
+    #[cfg(test)]
     dgram_sent: AtomicUsize,
+    #[cfg(test)]
     dgram_recv: AtomicUsize,
 }
 
@@ -109,10 +147,13 @@ impl Node {
             inbox,
             conns: Mutex::default(),
             live: Mutex::default(),
+            #[cfg(test)]
             opened: AtomicUsize::new(0),
             inbound: AtomicUsize::new(0),
             dgram_sink: Mutex::default(),
+            #[cfg(test)]
             dgram_sent: AtomicUsize::new(0),
+            #[cfg(test)]
             dgram_recv: AtomicUsize::new(0),
         });
         let accept = inner.clone();
@@ -168,6 +209,7 @@ impl Node {
                         .await
                         .map_err(|_| SocialError::Net("sem resposta".into()))?
                         .map_err(|e| SocialError::Net(e.to_string()))?;
+                    #[cfg(test)]
                     self.inner.opened.fetch_add(1, Ordering::Relaxed);
                     *guard = Some(c.clone());
                     self.inner.adopt(to.id, &c);
@@ -280,7 +322,8 @@ impl Node {
     }
 
     /// Quantas conexões este nó abriu (para os testes conferirem o reuso).
-    pub fn opened(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) fn opened(&self) -> usize {
         self.inner.opened.load(Ordering::Relaxed)
     }
 
@@ -293,6 +336,7 @@ impl Node {
     pub fn send_datagram(&self, peer: &EndpointId, data: Vec<u8>) -> bool {
         let Some(c) = self.conn(peer) else { return false };
         let ok = c.send_datagram(data.into()).is_ok();
+        #[cfg(test)]
         if ok {
             self.inner.dgram_sent.fetch_add(1, Ordering::Relaxed);
         }
@@ -300,7 +344,8 @@ impl Node {
     }
 
     /// Datagramas (enviados, recebidos), para os testes.
-    pub fn datagrams(&self) -> (usize, usize) {
+    #[cfg(test)]
+    pub(crate) fn datagrams(&self) -> (usize, usize) {
         (self.inner.dgram_sent.load(Ordering::Relaxed), self.inner.dgram_recv.load(Ordering::Relaxed))
     }
 
@@ -351,6 +396,7 @@ impl Inner {
     fn spawn_datagrams(self: Arc<Self>, peer: EndpointId, conn: Connection) {
         tokio::spawn(async move {
             while let Ok(d) = conn.read_datagram().await {
+                #[cfg(test)]
                 self.dgram_recv.fetch_add(1, Ordering::Relaxed);
                 let sink = self.dgram_sink.lock().unwrap().clone();
                 if let Some(f) = sink {
@@ -368,6 +414,7 @@ impl Inner {
 
     async fn read_frames(&self, peer: EndpointId, conn: &Connection, first_wait: Option<Duration>) {
         let mut first = true;
+        let mut bucket = Bucket::new(CONN_BURST, CONN_RATE);
         let deadline = first_wait.map(|w| tokio::time::Instant::now() + w);
         loop {
             let next = match deadline.filter(|_| first) {
@@ -381,6 +428,11 @@ impl Inner {
                 None => conn.accept_uni().await,
             };
             let Ok(mut r) = next else { break };
+            if !bucket.take() {
+                tracing::warn!("quadros demais de {}", peer.fmt_short());
+                conn.close(1u32.into(), b"rapido");
+                return;
+            }
             let frame = match tokio::time::timeout(READ_WAIT, read_frame(&mut r)).await {
                 Ok(Ok(Some(f))) => f,
                 Ok(Ok(None)) => continue,
@@ -392,7 +444,8 @@ impl Inner {
             };
             if !self.gate.allow(&peer, &frame) {
                 tracing::warn!("quadro barrado de {}", peer.fmt_short());
-                if first {
+                // Pedido em andamento fica: o quadro dele pode chegar antes do aceite que muda o estado.
+                if first || self.gate.stranger(&peer) {
                     conn.close(1u32.into(), b"recusado");
                     return;
                 }

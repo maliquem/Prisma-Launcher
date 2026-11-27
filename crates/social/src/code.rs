@@ -5,16 +5,13 @@
 //! registro pela mesma chave. Só o domínio de derivação muda, para um código do Prisma nunca
 //! achar um launcher e vice-versa.
 
-use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use iroh::address_lookup::pkarr::PkarrRelayClient;
 use iroh::{EndpointAddr, EndpointId, RelayUrl, SecretKey};
 use iroh_dns::pkarr::SignedPacket;
-use launcher_core::clock::Clock;
 
 /// Base32 de Crockford: sem I, L, O e U, que se confundem ao ditar.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -81,33 +78,48 @@ pub trait CodeDirectory: Send + Sync {
 }
 
 /// Diretório em memória para os testes.
-pub struct MemoryDirectory {
-    clock: Arc<dyn Clock>,
-    map: Mutex<HashMap<FriendCode, (EndpointAddr, i64)>>,
-}
+#[cfg(test)]
+pub(crate) mod memory {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
-impl MemoryDirectory {
-    pub fn new(clock: Arc<dyn Clock>) -> MemoryDirectory {
-        MemoryDirectory { clock, map: Mutex::default() }
-    }
-}
+    use async_trait::async_trait;
+    use iroh::EndpointAddr;
+    use launcher_core::clock::Clock;
 
-#[async_trait]
-impl CodeDirectory for MemoryDirectory {
-    async fn publish(&self, code: &FriendCode, addr: &EndpointAddr, valid_for: Duration) -> Result<(), CodeError> {
-        let until = self.clock.now() + valid_for.as_secs() as i64;
-        self.map.lock().unwrap().insert(code.clone(), (addr.clone(), until));
-        Ok(())
+    use super::{CodeDirectory, CodeError, FriendCode};
+
+    pub struct MemoryDirectory {
+        clock: Arc<dyn Clock>,
+        map: Mutex<HashMap<FriendCode, (EndpointAddr, i64)>>,
     }
 
-    async fn resolve(&self, code: &FriendCode) -> Result<EndpointAddr, CodeError> {
-        let (addr, until) = self.map.lock().unwrap().get(code).cloned().ok_or(CodeError::NotFound)?;
-        if until < self.clock.now() {
-            return Err(CodeError::Expired);
+    impl MemoryDirectory {
+        pub fn new(clock: Arc<dyn Clock>) -> MemoryDirectory {
+            MemoryDirectory { clock, map: Mutex::default() }
         }
-        Ok(addr)
+    }
+
+    #[async_trait]
+    impl CodeDirectory for MemoryDirectory {
+        async fn publish(&self, code: &FriendCode, addr: &EndpointAddr, valid_for: Duration) -> Result<(), CodeError> {
+            let until = self.clock.now() + valid_for.as_secs() as i64;
+            self.map.lock().unwrap().insert(code.clone(), (addr.clone(), until));
+            Ok(())
+        }
+
+        async fn resolve(&self, code: &FriendCode) -> Result<EndpointAddr, CodeError> {
+            let (addr, until) = self.map.lock().unwrap().get(code).cloned().ok_or(CodeError::NotFound)?;
+            if until < self.clock.now() {
+                return Err(CodeError::Expired);
+            }
+            Ok(addr)
+        }
     }
 }
+#[cfg(test)]
+pub(crate) use memory::MemoryDirectory;
 
 fn stretch_n(raw: &str, rounds: u32) -> [u8; 32] {
     let mut h = blake3::derive_key(DOMAIN_ROOT, raw.as_bytes());
@@ -235,6 +247,8 @@ fn read(values: &[String], now: i64) -> Result<EndpointAddr, CodeError> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use launcher_core::clock::FakeClock;
 
