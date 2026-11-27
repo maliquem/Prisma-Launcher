@@ -1518,7 +1518,7 @@ seg('st',v=>{sess.dataset.st=v;afkFor=v==='afk'?12*60:0;render()});
 seg('mode',v=>{sess.dataset.mode=v;render()});
 document.getElementById('afkon').onchange=e=>{sess.dataset.afk=e.target.checked?'on':'off';if(!e.target.checked){sess.dataset.st='play';
   document.querySelectorAll('#st button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==='play'))}render()};
-document.getElementById('light').onchange=e=>{e.target.checked?document.documentElement.dataset.theme='light':delete document.documentElement.dataset.theme};
+document.getElementById('light').onchange=e=>{document.documentElement.dataset.theme=e.target.checked?'light':'dark'};
 function render(){
   const afk=sess.dataset.st==='afk',disc=sess.dataset.mode==='discount',on=sess.dataset.afk==='on';
   const shown=disc&&on?played:played+afkSecs+afkFor;
@@ -1530,6 +1530,7 @@ function render(){
 setInterval(()=>{if(sess.dataset.st==='afk')afkFor++;else played++;render()},1000);
 function fit(){const w=document.getElementById('wrap');document.getElementById('stage').style.setProperty('--k',Math.min(w.clientWidth/1920,w.clientHeight/1080))}
 addEventListener('resize',fit);fit();
+document.documentElement.dataset.theme='dark';
 {const a=document.querySelector('.ov-tab[aria-selected="true"]'),p=document.getElementById('pill');p.style.left=a.offsetLeft+'px';p.style.width=a.offsetWidth+'px'}
 // atalhos para fotos: #afk, #apart, #off, #light (podem juntar: #afk-apart-light)
 const h=location.hash.slice(1).split('-'),click=(g,v)=>document.querySelector(`#${g} button[data-v="${v}"]`).click();
