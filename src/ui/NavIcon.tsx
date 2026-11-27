@@ -7,6 +7,7 @@ const PATHS = {
   library: "M4 5h4v14H4zM10 5h4v14h-4zM16.2 5.6l3.8-.9 3 13.6-3.8.9z",
   collections: "M4 8h16v11H4zM6 5h12M8 2.5h8",
   achievements: "M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z",
+  sessions: "M4 20h16M7 20v-6M12 20V5M17 20v-9",
   captures: "M4 8h3l1.5-2.5h7L17 8h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
   friends: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 13.6a6.5 6.5 0 0 1 3.5 6.4",
   settings:

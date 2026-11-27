@@ -47,7 +47,8 @@ use events::{CoreEvent, EventSink};
 use game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
 use launch::Tracker;
 use library::{
-    Collection, Db, DbError, Entries, Flag, Game, Games, MetadataState, Organize, SessionInfo, Sessions, Settings, Stage,
+    Collection, Db, DbError, Entries, Flag, Game, Games, MetadataState, Organize, SessionError, SessionInfo, SessionRow,
+    Sessions, Settings, Stage,
     SmartList, SmartLists,
 };
 use media::{MediaCache, MediaStore, ScreenshotStore};
@@ -126,6 +127,8 @@ pub enum CoreError {
     /// ROM sem emulador que a abra: nenhum perfil ativo da plataforma, ou o pedido sumiu.
     #[error("no emulator for {platform}")]
     NoEmulator { platform: String },
+    #[error("{0}")]
+    Session(SessionError),
 }
 
 impl CoreError {
@@ -147,6 +150,11 @@ impl CoreError {
             // Ação Emulador num jogo que não é ROM: falta escolher o perfil, não a plataforma.
             CoreError::NoEmulator { platform } if platform.is_empty() => "no_emulator_profile",
             CoreError::NoEmulator { .. } => "no_emulator",
+            CoreError::Session(SessionError::EndBeforeStart) => "session_end_before_start",
+            CoreError::Session(SessionError::Overlap) => "session_overlap",
+            CoreError::Session(SessionError::InFuture) => "session_in_future",
+            CoreError::Session(SessionError::Open) => "session_open",
+            CoreError::Session(SessionError::NotFound) => "not_found",
         }
     }
 
@@ -229,6 +237,21 @@ impl std::ops::Deref for GameSummary {
     }
 }
 
+/// O que aconteceu durante uma sessão (`session_events`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SessionEvents {
+    pub captures: Vec<Capture>,
+    pub achievements: Vec<achievements::AchievementView>,
+}
+
+/// Sessão que não existe vira `NotFound` com o id, como nos outros comandos.
+fn session_error(e: SessionError, id: i64) -> CoreError {
+    match e {
+        SessionError::NotFound => CoreError::NotFound { id },
+        e => CoreError::Session(e),
+    }
+}
+
 /// O que `get_game` devolve: o jogo mais texto, arte, últimas sessões e edições.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -281,6 +304,8 @@ pub struct CoreDeps {
     pub app_data: PathBuf,
     /// `HKCU` para escrita: Barra de Jogo desligada pelo launcher.
     pub user_registry: Arc<dyn overlay::gamebar::UserRegistry>,
+    /// Última entrada do jogador e janela da frente (o ausente das sessões).
+    pub input: Arc<dyn sys::input::InputProbe>,
 }
 
 impl CoreDeps {
@@ -300,6 +325,7 @@ impl CoreDeps {
             videos_dir: sys::thumbs::videos_folder(),
             app_data: std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default(),
             user_registry: Arc::new(overlay::gamebar::WinUserRegistry),
+            input: Arc::new(sys::input::SysInput),
         }
     }
 }
@@ -751,6 +777,7 @@ impl Core {
             videos_dir,
             app_data,
             user_registry,
+            input,
         } = deps;
         let http = Arc::new(Http::new(Duration::ZERO));
         let steam_dir = steam_root(registry.as_ref());
@@ -846,7 +873,7 @@ impl Core {
             }
             None => Arc::new(|_| {}),
         };
-        let tracker = Tracker::new(db.clone(), processes.clone(), clock.clone(), sink.clone(), signals);
+        let tracker = Tracker::new(db.clone(), processes.clone(), clock.clone(), sink.clone(), signals, input);
         let core = Core {
             db,
             clock,
@@ -1644,6 +1671,44 @@ impl Core {
             Some(e) => (e.count + Sessions::count_since(&self.db, id, e.since)?, measured),
             None => (measured, measured),
         })
+    }
+
+    /// Sessões que começam em `from..=to`, de um jogo (todas as lojas da entrada) ou de todos.
+    pub fn sessions_list(&self, from: i64, to: i64, game_id: Option<i64>) -> Result<Vec<SessionRow>, CoreError> {
+        Ok(Sessions::list(&self.db, from, to, game_id)?)
+    }
+
+    /// Sessão posta à mão (não pode sobrepor outra do mesmo jogo nem acabar no futuro). Devolve o id.
+    pub fn session_add(&self, game_id: i64, start: i64, end: i64, note: Option<&str>) -> Result<i64, CoreError> {
+        self.game(game_id)?;
+        let id = Sessions::add_manual(&self.db, game_id, start, end, note, self.clock.now())?
+            .map_err(CoreError::Session)?;
+        (self.sink)(CoreEvent::SessionChanged { game_id });
+        Ok(id)
+    }
+
+    /// Muda início, fim e nota de uma sessão fechada.
+    pub fn session_edit(&self, id: i64, start: i64, end: i64, note: Option<&str>) -> Result<(), CoreError> {
+        let game_id = Sessions::edit(&self.db, id, start, end, note, self.clock.now())?.map_err(|e| session_error(e, id))?;
+        (self.sink)(CoreEvent::SessionChanged { game_id });
+        Ok(())
+    }
+
+    /// Apaga uma sessão fechada.
+    pub fn session_delete(&self, id: i64) -> Result<(), CoreError> {
+        let game_id = Sessions::delete(&self.db, id)?.map_err(|e| session_error(e, id))?;
+        (self.sink)(CoreEvent::SessionChanged { game_id });
+        Ok(())
+    }
+
+    /// Capturas do jogador e conquistas desbloqueadas em `from..=to`, para a linha do tempo da sessão.
+    pub fn session_events(&self, game_id: i64, from: i64, to: i64) -> Result<SessionEvents, CoreError> {
+        let within = |t: Option<i64>| t.is_some_and(|t| (from..=to).contains(&t));
+        let mut captures = self.captures(game_id)?;
+        captures.retain(|c| within(c.taken_at));
+        let mut achievements = self.achievements(game_id)?.items;
+        achievements.retain(|a| within(a.unlocked_at));
+        Ok(SessionEvents { captures, achievements })
     }
 
     /// Grava a edição numa transação só. Um campo inválido devolve `CoreError::Invalid` e
@@ -3286,7 +3351,8 @@ impl Core {
         let before = order.map(|kind| SourceOrder::load(&self.db, kind)).transpose()?;
         Settings::set(&self.db, key, value)?;
         // A escolha "só instalados" ou "todos" de uma loja muda o que a biblioteca mostra.
-        if key.starts_with(stores::SCOPE_PREFIX) {
+        // O modo do ausente muda o tempo jogado de todos os jogos.
+        if key.starts_with(stores::SCOPE_PREFIX) || key == "sessions.afk_mode" {
             (self.sink)(CoreEvent::LibraryChanged);
         }
         // Ligar uma fonte ou trocar o proxy pode destravar os jogos que ficaram sem metadados;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { useT } from "../../data/i18n";
-import { useGame } from "../../data/queries";
+import { useAfkMode, useGame } from "../../data/queries";
 import type { GameSummary } from "../../data/types";
 import Button from "../../ui/Button";
 import { DUR, EASE_LINEAR, EASE_SMOOTH } from "../../ui/motion";
@@ -57,7 +57,8 @@ export default function ContinueStrip({
   const facts = [game.year, game.developer, game.genres.join(" · "), storeNames(game, t)]
     .filter(Boolean)
     .join(" · ");
-  const lastText = lastSessionText(t, game.lastPlayed, detail?.id === game.id ? detail.sessions : undefined);
+  const afkMode = useAfkMode();
+  const lastText = lastSessionText(t, game.lastPlayed, detail?.id === game.id ? detail.sessions : undefined, afkMode);
   const fade = {
     initial: { opacity: 0 },
     animate: { opacity: 1, transition: { duration: DUR.slow, ease: EASE_SMOOTH } },

@@ -54,6 +54,7 @@ pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>, on_connect: impl Fn() + Se
     std::thread::spawn(move || {
         let mut arrivals = super::pad_mouse::Arrivals::default();
         let mut connected = [false; 4];
+        let mut activity: [super::input::PadActivity; 4] = Default::default();
         let mut last_scan = Instant::now() - Duration::from_secs(1);
         loop {
             let scan = last_scan.elapsed() >= Duration::from_secs(1);
@@ -69,6 +70,12 @@ pub fn watch_xinput(guide: std::sync::Arc<GuideHeld>, on_connect: impl Fn() + Se
                 *c = unsafe { get(i as u32, &mut st) } == 0;
                 if *c && st.buttons & xinput::GUIDE != 0 {
                     mask |= 1 << i;
+                }
+                let f = |v: i16| f32::from(v) / 32767.0;
+                let axes = [f(st.thumbs[0]), f(st.thumbs[1]), f(st.thumbs[2]), f(st.thumbs[3]),
+                    f32::from(st.triggers[0]) / 255.0, f32::from(st.triggers[1]) / 255.0];
+                if *c && activity[i].changed(u32::from(st.buttons), axes) {
+                    super::input::note_input();
                 }
                 // O resto do controle serve ao mouse do overlay (`pad_mouse`).
                 super::pad_mouse::publish(i as u32, (*c).then(|| super::pad_mouse::Snap::from_xinput(st.buttons, st.thumbs)));

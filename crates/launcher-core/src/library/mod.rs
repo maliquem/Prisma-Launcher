@@ -24,7 +24,7 @@ pub use games::{AUTO_METADATA_KEY, Flag, Game, Games, MetadataState, ReconcileRe
 pub use migrations::SCHEMA_VERSION;
 pub use organize::{Collection, Organize};
 pub use pcgw::{GamePath, Groups, Item, Pcgw, PcgwData, PcgwRow, PcgwState, Tri};
-pub use sessions::{SessionInfo, Sessions};
+pub use sessions::{SessionError, SessionInfo, SessionRow, Sessions};
 pub use settings::Settings;
 pub use smart_lists::{SmartList, SmartLists};
 

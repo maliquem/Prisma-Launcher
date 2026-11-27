@@ -136,7 +136,11 @@ pub(super) fn enqueue_last(db: &Db, creds: &dyn Credentials, game_id: i64) -> Re
         return Ok(false);
     }
     match Sessions::window(db, game_id, i64::MAX, 1)?.into_iter().next() {
-        Some(last) => Hltb::enqueue(db, last.id, game_id, last.seconds),
+        Some(last) => {
+            // O tempo ausente não vai ao perfil, como não conta nos totais (salvo no modo "à parte").
+            let afk = if Settings::get(db, "sessions.afk_mode")?.as_deref() == Some("apart") { 0 } else { last.afk_secs };
+            Hltb::enqueue(db, last.id, game_id, last.seconds - afk)
+        }
         None => Ok(false),
     }
 }

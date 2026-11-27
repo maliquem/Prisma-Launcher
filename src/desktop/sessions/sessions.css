@@ -1,0 +1,803 @@
+/* Sessões de jogo (mock 2026-11-27): o miolo (diálogo e aba), a linha do tempo e a retrospectiva. */
+
+.sess-view {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.sess-label {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.sess-dim {
+  color: var(--text-dim);
+}
+.sess-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.sess-controls .seg {
+  flex-wrap: wrap;
+}
+.sess-controls .seg-item {
+  white-space: nowrap;
+}
+.sess-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sess-custom .field {
+  width: auto;
+}
+.sess-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--text-dim);
+}
+.sess-empty p {
+  margin: 0;
+}
+
+/* Números do período */
+.sess-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  margin: 0;
+}
+.sess-nums dt {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.sess-nums dd {
+  margin: 4px 0 0;
+  font: 300 32px/1 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.sess-nums small {
+  display: block;
+  margin-top: 4px;
+  font: 400 12px/1.3 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--text-dim);
+}
+
+/* Gráfico (página do jogo, diálogo e aba) */
+.sessions-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 90px;
+}
+.sess-chart .sessions-chart {
+  height: 120px;
+}
+.sess-page .sess-chart .sessions-chart {
+  height: 150px;
+}
+.chart-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  height: 100%;
+}
+.chart-col:hover .chart-bar {
+  filter: brightness(1.15);
+}
+.chart-bar {
+  display: block;
+  width: 100%;
+  border-radius: 1px;
+  background: var(--secondary);
+  transform-origin: bottom;
+  animation: bar-grow var(--duration-fast) var(--ease-smooth-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--duration-stagger));
+}
+.chart-bar[data-today="true"] {
+  background: var(--primary);
+}
+.chart-bar[data-empty="true"] {
+  height: 2px;
+  background: var(--line);
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font: 400 11px var(--font-mono);
+  color: var(--text-dim);
+}
+
+/* Lista e sessão escolhida */
+.sess-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+@container (max-width: 760px) {
+  .sess-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sess-side {
+    order: -1;
+  }
+}
+.sess-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 8px;
+}
+.sess-head .sess-label {
+  margin: 0;
+}
+.sess-scroll {
+  max-height: 340px;
+  overflow: auto;
+}
+.sess-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sess-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.sess-dialog .sess-table th {
+  background: var(--surface);
+}
+.sess-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.sess-table tbody tr {
+  cursor: pointer;
+  transition: var(--tx-color);
+}
+.sess-table tbody tr:hover,
+.sess-table tbody tr[aria-selected="true"] {
+  background: var(--surface-2);
+}
+.sess-table tbody tr[aria-selected="true"] td:first-child {
+  box-shadow: inset 2px 0 var(--primary);
+}
+.sess-table tbody tr:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.sess-game {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sess-game i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.sess-manual {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.sess-more {
+  margin-top: 10px;
+}
+.sess-side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.sess-bygame {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sess-bygame li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.sess-bygame span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sess-bygame b {
+  font-weight: 500;
+}
+.sess-bygame i {
+  grid-column: 1 / -1;
+  height: 3px;
+  min-width: 2px;
+  border-radius: 2px;
+}
+.sess-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Linha do tempo de uma sessão */
+.tl-track {
+  position: relative;
+}
+.tl-events {
+  position: relative;
+  height: 24px;
+}
+.tl-event {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-field);
+  border-radius: 50%;
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: var(--tx-color);
+}
+.tl-event:hover,
+.tl-event:focus-visible {
+  z-index: 1;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.tl-event svg {
+  width: 11px;
+  height: 11px;
+}
+.tl-bar {
+  position: relative;
+  height: 28px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--secondary);
+}
+.tl-gap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tertiary) 55%, var(--bg)) 0 4px,
+    color-mix(in srgb, var(--tertiary) 20%, var(--bg)) 4px 8px
+  );
+  border-inline: 1px solid var(--bg);
+}
+.sess-tl[data-apart] .tl-gap {
+  background: repeating-linear-gradient(135deg, var(--line-field) 0 4px, var(--surface-2) 4px 8px);
+}
+/* Em andamento: a ponta pulsa devagar. */
+.tl-bar[data-open]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  background: var(--primary);
+  animation: tl-pulse calc(var(--duration-very-slow) * 4) var(--ease-in-out) infinite alternate;
+}
+@keyframes tl-pulse {
+  to {
+    opacity: 0.2;
+  }
+}
+.tl-ticks {
+  position: relative;
+  height: 18px;
+  margin-top: 6px;
+  font: 400 11px var(--font-mono);
+  color: var(--text-dim);
+}
+.tl-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.tl-ticks [data-edge="start"] {
+  left: 0;
+  transform: none;
+}
+.tl-ticks [data-edge="end"] {
+  right: 0;
+  transform: none;
+}
+.tl-tags {
+  position: relative;
+  height: 44px;
+}
+.tl-tags span {
+  position: absolute;
+  top: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--tertiary);
+  transform: translateX(-50%);
+}
+.tl-tags span::before {
+  content: "";
+  display: block;
+  width: 1px;
+  height: 8px;
+  margin: 0 auto 2px;
+  background: var(--tertiary);
+}
+.tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.tl-legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tl-legend i {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--secondary);
+}
+.tl-legend i[data-afk] {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tertiary) 55%, var(--bg)) 0 3px,
+    color-mix(in srgb, var(--tertiary) 20%, var(--bg)) 3px 6px
+  );
+}
+.sess-tl[data-apart] .tl-legend i[data-afk] {
+  background: repeating-linear-gradient(135deg, var(--line-field) 0 3px, var(--surface-2) 3px 6px);
+}
+.tl-caption {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tl-afk {
+  color: var(--tertiary);
+}
+.tl-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Sugestões: sequência, recordes, meta e mapa de calor */
+.sess-extra {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 24px 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.sess-extra p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.sess-big {
+  font: 300 30px/1 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.sess-records {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+.sess-records dt {
+  color: var(--text-2);
+}
+.sess-records dd {
+  margin: 0;
+  font-weight: 500;
+}
+.sess-goal {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.sess-goal p {
+  margin: 0 0 6px;
+}
+.sess-heat-box {
+  grid-column: 1 / -1;
+}
+.sess-heat {
+  display: grid;
+  grid-template-columns: 32px repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+  max-width: 720px;
+  font: 400 11px var(--font-mono);
+  color: var(--text-dim);
+}
+.sess-heat i {
+  aspect-ratio: 1;
+  border-radius: 1px;
+}
+.sess-hour {
+  white-space: nowrap;
+}
+
+/* Formulários (sessão à mão, editar, meta) e o rodapé do diálogo do jogo */
+.sess-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sess-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sess-field label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.sess-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.edit-actions .sess-left {
+  margin-right: auto;
+}
+.sess-dialog {
+  width: min(980px, calc(100vw - 32px));
+}
+.sess-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-top: 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+/* Aba Sessões */
+.sess-page {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  margin: -16px;
+}
+.sess-loading {
+  grid-column: 1 / -1;
+  margin: 32px;
+}
+.sess-games {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 26px 18px 20px 28px;
+  border-right: 1px solid var(--line);
+}
+.sess-games h1 {
+  margin: 0;
+  font: 200 34px/1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+.sess-games-scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -8px;
+  padding: 2px 8px;
+  overflow: auto;
+}
+.sess-games-scroll h2 {
+  margin: 18px 0 6px;
+}
+.sess-games-scroll ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sess-games-scroll li {
+  animation: sess-up var(--duration-medium) var(--ease-smooth-out) both;
+  animation-delay: calc(min(var(--i), 10) * var(--duration-stagger));
+}
+.sess-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  width: 100%;
+  padding: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: var(--tx-color);
+}
+.sess-row:hover {
+  background: var(--surface);
+}
+.sess-row[aria-pressed="true"] {
+  background: var(--surface-2);
+  box-shadow: inset 2px 0 var(--primary);
+}
+.sess-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.sess-row-all {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 40px;
+}
+.sess-row strong {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sess-row-icon {
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.sess-row-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sess-row-time {
+  font: 400 12px var(--font-mono);
+  color: var(--text-2);
+}
+.sess-row > i {
+  grid-column: 2 / -1;
+  height: 3px;
+  min-width: 2px;
+  border-radius: 2px;
+}
+.sess-main {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  min-height: 0;
+  padding: 26px 32px 32px;
+  overflow: auto;
+}
+/* A rolagem é da coluna: o miolo não encolhe. */
+.sess-main > * {
+  flex: none;
+}
+.sess-main-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.sess-main-head > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.sess-main-head h2 {
+  margin: 0;
+  font: 200 40px/1.1 var(--font-display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.sess-main-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+/* Retrospectiva */
+.sess-year {
+  flex: 1;
+  min-height: 0;
+  margin: -16px;
+  padding: 26px 32px 40px;
+  overflow: auto;
+}
+.sess-year-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.sess-year-body > * {
+  animation: sess-in var(--duration-slow) var(--ease-smooth-out) both;
+}
+.sess-year-top > :last-child:not(span) {
+  margin-left: auto;
+}
+.sess-year-big {
+  margin: 0;
+  font: 200 96px/1 var(--font-display);
+  letter-spacing: -0.035em;
+}
+.sess-year-big small {
+  font-size: 0.3em;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+.sess-year-sub {
+  max-width: 60ch;
+  margin: 12px 0 32px;
+  color: var(--text-2);
+}
+.sess-year-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 32px;
+  padding: 0;
+  list-style: none;
+}
+.sess-year-cards li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 150px;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  animation: sess-in var(--duration-slow) var(--ease-smooth-out) both;
+  animation-delay: calc(min(var(--i), 10) * var(--duration-stagger));
+}
+/* O véu do fundo da página sobre a arte: o texto de baixo lê em qualquer capa. */
+.sess-year-cards li::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(0deg, var(--bg) 25%, transparent 85%);
+}
+.sess-year-cover {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-2);
+}
+.sess-year-cover > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sess-year-cards em {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+  font-size: 12px;
+  font-style: normal;
+  color: var(--text);
+}
+.sess-year-cards strong,
+.sess-year-cards li > span {
+  position: relative;
+  z-index: 1;
+}
+.sess-year-cards strong {
+  font: 300 26px/1 var(--font-display);
+}
+.sess-year-cards li > span {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sess-year-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 24px;
+  margin: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.sess-year-records > div {
+  animation: sess-in var(--duration-slow) var(--ease-smooth-out) both;
+  animation-delay: calc(min(var(--i), 10) * var(--duration-stagger));
+}
+.sess-year-records dt {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.sess-year-records dd {
+  margin: 6px 0 0;
+  font: 300 28px/1.1 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.sess-year-records small {
+  display: block;
+  margin-top: 6px;
+  font: 400 12px/1.4 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--text-dim);
+}
+@keyframes sess-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes sess-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-bar[data-open]::after {
+    animation: none;
+  }
+}

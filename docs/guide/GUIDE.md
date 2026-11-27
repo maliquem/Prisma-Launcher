@@ -194,7 +194,7 @@ Click a game in the library to open its page. **BACK** returns to the library.
 - **Buttons**: **PLAY** (or **INSTALL**), **Edit**, and **Favorite** stay in view. The **⋯ More actions** button opens a menu with the rest: **MANUAL** appears when the game has a manual (for recomps, in the launcher's language, or in English). **INSTALL** (in view, in place of **PLAY**) appears for games bought and not installed on Steam, Epic, or GOG (in place of **PLAY**: it opens the install in the store app and shows **Opening Epic…**, for example). **OPEN LAUNCHER** appears on recomps and opens the recomp's launcher without starting the game; its Update and options live there. **CHOOSE METADATA** appears too, to change the game's information. With Backloggd on and the account linked, the menu also has the **Backloggd** statuses, to mark the game as **Played**, **Completed**, **Retired**, **Shelved** or **Abandoned** on your account, and **Open on Backloggd** once the game was found on the site.
 - **Statistics**: total time, sessions, average per session, achievements, and the date the game was added.
 - **Campaign · How Long to Beat**: a page section after the sessions, with the length of the **Story**, **Story + extras**, and **Completionist** as bars and the part you have already played marked on top. Below are how much of the story you have played, the **Open on How Long to Beat** link, and the date of the saved copy. With How Long to Beat off, the section says so and takes you to Settings; with no safe match on the site, it says the game has no length. In fullscreen the length shows as **Story**, on the game's line.
-- **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time.
+- **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time. The **View sessions** button opens the dialog with all of the game's sessions, and clicking **Total time** does too. See [Play sessions](#play-sessions).
 - **ABOUT** and **DATA**: studio, release, source, platform, genre, score, tags, and install folder. The game's **Links** are the first row of **DATA**, each one just the site's icon (Steam, PlayStation Store, Xbox, Nintendo, GOG, Epic, itch.io, Twitch, YouTube, X, Reddit, Discord, Wikipedia, Fandom and GameFAQs; other sites show their initial): hover, or Tab to the icon, and it grows, takes the site's color and shows the name above it; click to open it in the browser. The name is the one you gave the link when editing; without one, the launcher uses the site's. For PC games, the links from the PCGamingWiki infobox (official site, Steam, Wikipedia, StrategyWiki, HowLongToBeat, IGDB, GOG Database, Lutris, MobyGames and WineHQ, only the ones the page has) also come in, for sites the game doesn't have yet; they show up on their own and are not part of the list in the editor. Every game also gets a **GameFAQs** tile at the end of the row, which opens the site's search for the game's name; it shows up on its own, is not part of the list in the editor, and is not repeated when the game already has a GameFAQs link (yours stays). In fullscreen, the **Data** block comes after **About the game**: the links become a row of tiles, the d-pad moves one by one, the name and address show below and **B** goes back. **A** opens the site in Prisma's own browser, which fills the screen and works with the controller: the left stick moves the pointer, **A** clicks, the right stick scrolls the page, **LB** and **RB** go back and forward a page, and **B** closes the browser and returns to the tile. The top bar shows the address and has back, forward, reload and close; the pointer reaches it, and pressing down from it takes the controller back to the page. You cannot type on the page with the controller yet. The page has no access to the launcher, and in the normal window links still open in the Windows browser; the rest of **Data** is read-only (folders show, but don't open Explorer). For PC games, **DATA** also shows what PCGamingWiki reports: the **DirectX** version (or Vulkan and OpenGL), whether the game supports **Windowed**, **Borderless**, **Ultrawide**, **HDR**, **Free FPS**, and **Controller**, and where the configuration files (**Config**) and saves (**Saves**) live on Windows. Paths are written as the wiki writes them (`%APPDATA%`, `<user-id>`); `<path-to-game>` already shows as the game's folder. When a path belongs to a store, the store's name comes first. Click the install folder, **Config** or **Saves** to open that folder in Explorer; `<user-id>` is your Steam account ID, and if the folder does not exist on your PC the launcher tells you. Whatever the wiki does not say is left out.
 - **Metadata**: shows whether the game's information is **confirmed**, **searching**, **needs confirmation**, or **no metadata**.
 - **PRISMA** bar: appears when Prisma is installed and connected. See [Prisma in the launcher](#prisma-in-the-launcher).
@@ -359,6 +359,77 @@ With an older Prisma, the launcher files them when the game closes, with the sub
 - If you rename a game, new captures go to the folder with the new name. Older ones keep showing up.
 
 In the viewer, **Previous** and **Next** go through the captures. **OPEN IN WINDOWS** opens the file in the default Windows program. Videos show their length.
+
+## Play sessions
+
+The launcher notes every time you play a game it opened: the date, when you started, when you stopped, and how long it lasted. Everything stays on your PC.
+
+### Automatic recording
+
+- When you open the game through the launcher, a session starts. It ends shortly after the game closes.
+- If the launcher closes while the game is still open, the session is closed at the last time the launcher saw it.
+- Time played is the time the game stayed open, minus away time (AFK) when it is deducted. See [Detect AFK](#detect-afk).
+
+### On the game page
+
+- **SESSIONS · 30 DAYS**: a chart with the time played each day in the last 30 days. Hover over a bar to see the day and the time. If there was no session that month, the section says **No sessions in the last 30 days.** The section only appears for games that have at least one session.
+- **View sessions** opens the game's sessions dialog. Clicking **Total time** in the game band opens the same dialog.
+
+### Game sessions dialog
+
+The title is **Sessions · game name**. The dialog shows what the Sessions tab shows, just for that game: period, numbers, chart, list and the timeline of the chosen session. In the footer:
+
+- **Open in the Sessions tab** goes to the tab with that game already chosen.
+- **Close** closes the dialog.
+- **Export CSV…** saves the sessions of the period on screen.
+
+### Sessions tab
+
+**Sessions** is the item in the top bar, after **Achievements**.
+
+- **Games** (left column): the **Search games** field, **All games** at the top, then **In this period** with each game's time and a bar in the game's color, and **Outside this period** with other games that have sessions. When you search, games in the library without sessions also appear. If no game matches, the list says **No games found.**
+- **Period**: **Week**, **Month**, **3 months**, **6 months**, **1 year**, **All** and **Custom**. Custom shows the **From** and **To** fields.
+- **Numbers**: **Played**, **Sessions**, **Average session**, **Days played**, and away time (**Away (AFK)**, or **AFK deducted** when it is taken out of time played).
+- **Main story (HLTB)**: with a game that has How Long to Beat data, it shows up next to the numbers: the percentage of the main story you have played, how many hours are left and, once you are past the length, **past the … h**. It uses the time played in the away mode you chose.
+- **Chart**: the time played in each slice of the period. Hover to see the slice and the time. Under **All games**, each bar is stacked by game, each in its own color, and the **By game** list appears.
+- **List**: the sessions in the period, with date, start, end, played and AFK. **Show more** loads the rest. Sessions added by hand carry the **MANUAL** tag. Clicking a row picks that session and shows its timeline.
+- **Timeline**: the played and away stretches of the chosen session, with the time of each. Captures and achievements from that session appear as marks above the bar. Click a mark to open the capture or the achievement. A session still running ends at **now**.
+- **Export CSV…** exports what is filtered on screen (game and period).
+
+In the Sessions tab (under **All games** or with a game chosen) and in the game's dialog you also find the suggestions, below the list:
+
+- **Streak**: how many days in a row you played, with your record.
+- **Records**: **Longest session**, **Day with most hours** and **Most played month**.
+- **Weekly goal**: if you set how many hours you want to play each week, it shows how much you have played and how much is left until Sunday. Click **Set a goal** or **Change goal** to change it. Leave the field empty to remove the goal.
+- **When you play**: a heat map of weekday and hour. Hover over a cell to see its time.
+
+**Year in review**: the **<year> in review** button is in the title of **All games**. It opens a page with the year's total, the sentence with sessions, games, days, the month and the hour you played most, the 5 most played games, and the year's records: longest session, longest streak, achievements, new games and away time. If you played in earlier years, pick the year with the buttons at the top. **← Sessions** goes back to the tab.
+
+### Add, edit and delete a session
+
+- **Add session**: button in a game's session list. Enter **Date**, **Start** and **End**. Tick **Ends the next day** if the session went past midnight. **Note (optional)** is a short text that shows under the timeline.
+- **Edit session**: button on the chosen session. It opens the same dialog, already filled in.
+- **Delete**: button on the chosen session. First the launcher asks **Delete session?**. The session's time leaves the total played.
+- The launcher does not accept a session that ends before it starts, that overlaps another session of the same game, or that ends in the future. It shows the reason under the field.
+
+### Detect AFK
+
+AFK is the time you are not using the PC with the game open (no keyboard, mouse or controller input). Adjust it in **Settings > Library**, in the **Play sessions** group:
+
+- **Detect when you're away (AFK)**: on by default.
+- **Consider away after**: 5, 10 (default), 15 or 30 minutes. The away stretch starts the last time you moved.
+- **Away time**: **Deduct** (default) removes AFK from time played and from the charts. **Show separately** keeps the clock time and shows AFK apart. Nothing is lost: the change also applies to what was already recorded.
+- **Count as away while the game is in the background**: off by default. When on, switching to another window (browser, Discord) counts that time as away too.
+
+Limitation: controllers that only work through DirectInput are not detected by the launcher. If you play with them, turn AFK off. Old sessions, from before this feature, have no AFK.
+
+### Export CSV
+
+- **One game**: **Export CSV…** in the game's sessions dialog or in the Sessions tab, with that game chosen. The file is named `game-name-sessions.csv`.
+- **One period**: in the Sessions tab, under **All games**, the file name carries the period (`sessions-<period>.csv`); with **All**, it is `sessions-prisma-YYYY-MM-DD.csv`. With a game chosen, it carries the game's name.
+- **Everything**: in **Settings > Library**, in the **Play sessions** group, the **Export CSV…** button on the **Export sessions of all games** row. The file is named `sessions-prisma-YYYY-MM-DD.csv`.
+
+The CSV uses semicolons (;) and has the columns game, platform, date, start, end, duration, away, played, manual and note. It opens straight in Excel and Google Sheets. After saving, a message shows the file's path, with an **Open folder** button.
 
 ## Emulators and ROMs
 
@@ -591,6 +662,11 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 **Captures**
 
 - **Extra captures folder**: choose or clear the extra folder. See [Captures](#captures).
+
+**Play sessions**
+
+- **Detect when you're away (AFK)**, the limit (5, 10, 15 or 30 minutes), **Away time** (**Deduct** or **Show separately**) and **Count as away while the game is in the background**. See [Detect AFK](#detect-afk).
+- **Export sessions of all games**: the **Export CSV…** button writes one file with every session. See [Export CSV](#export-csv).
 
 **Ignored**
 

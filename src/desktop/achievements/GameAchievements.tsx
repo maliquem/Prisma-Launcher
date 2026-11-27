@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
@@ -35,11 +35,14 @@ const FILTER_KEY: Record<AchItemFilter, string> = {
 export default function GameAchievements({
   game,
   known,
+  target = null,
   onOpenPage,
 }: {
   game: GameSummary;
   /** Contagem do resumo da biblioteca, mostrada enquanto a lista completa carrega. */
   known?: { unlocked: number; total: number };
+  /** Conquista para rolar até ela e focar, uma vez. */
+  target?: string | null;
   onOpenPage: () => void;
 }) {
   const t = useT();
@@ -49,6 +52,13 @@ export default function GameAchievements({
   const [filter, setFilter] = useState<AchItemFilter>("all");
   const [sort, setSort] = useState<AchSort>("recent");
   const [shown, setShown] = useState<Set<string>>(new Set());
+  const pending = useRef(target);
+  const reach = (el: HTMLLIElement | null) => {
+    if (!el || el.dataset.api !== pending.current) return;
+    pending.current = null;
+    el.scrollIntoView?.({ block: "center" });
+    el.focus({ preventScroll: true });
+  };
   const items = data?.items ?? [];
   const total = data?.total ?? known?.total ?? 0;
   const unlocked = data?.unlocked ?? known?.unlocked ?? 0;
@@ -144,6 +154,7 @@ export default function GameAchievements({
             key={a.apiName}
             a={a}
             i={i}
+            liRef={reach}
             now={now}
             revealed={shown.has(a.apiName)}
             onReveal={() => setShown((s) => new Set(s).add(a.apiName))}
@@ -163,7 +174,9 @@ function Tile({
   now,
   revealed,
   onReveal,
+  liRef,
 }: {
+  liRef: Ref<HTMLLIElement>;
   a: AchievementView;
   i: number;
   now: number;
@@ -175,6 +188,9 @@ function Tile({
   const rare = isRare(a);
   return (
     <li
+      ref={liRef}
+      data-api={a.apiName}
+      tabIndex={-1}
       className={`achp-tile${a.unlockedAt === null ? " is-locked" : ""}${rare ? " is-rare" : ""}`}
       style={{ "--i": Math.min(i, STAGGER_MAX) } as React.CSSProperties}
     >
