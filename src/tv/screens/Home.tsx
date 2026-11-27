@@ -259,7 +259,7 @@ export function Home({
     // Os filtros (Y) valem em todas as seções: tudo sai de `visible`.
     const games = lib.visible;
     if (section === "home") {
-      const now = Date.now();
+      const now = Date.now() / 1000;
       const shown = new Set(games.map((g) => g.id));
       return [
         { key: "continue", label: t("tv.row.continue"), games: lib.continueGames.filter((g) => shown.has(g.id)), wide: true },
@@ -268,10 +268,19 @@ export function Home({
       ].filter((r) => r.games.length > 0);
     }
     if (section === "library") return libraryRows(lib.visible, lib.state.sort);
-    if (section === "collections")
+    if (section === "collections") {
+      // Um passe só pela biblioteca, em vez de refiltrar todos os jogos a cada coleção.
+      const byCol = new Map<number, GameSummary[]>();
+      for (const g of games)
+        for (const id of g.collections) {
+          const list = byCol.get(id);
+          if (list) list.push(g);
+          else byCol.set(id, [g]);
+        }
       return (collections ?? [])
-        .map((c) => ({ key: `col-${c.id}`, label: c.name, games: games.filter((g) => g.collections.includes(c.id)) }))
+        .map((c) => ({ key: `col-${c.id}`, label: c.name, games: byCol.get(c.id) ?? [] }))
         .filter((r) => r.games.length > 0);
+    }
     return [];
   }, [section, lib.games, lib.continueGames, lib.lists, lib.visible, lib.state.sort, collections, t]);
 

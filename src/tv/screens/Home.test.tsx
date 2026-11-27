@@ -92,6 +92,35 @@ describe("Início da tela cheia", () => {
     expect(document.querySelector(".tv-hero .tv-read")).toBeNull();
   });
 
+  test("lista \"jogado nos últimos N dias\" aparece no Início", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    games = [game(1, "Alpha", { lastPlayed: now - 3600 }), game(2, "Beta", { lastPlayed: now - 30 * 86400 })];
+    vi.mocked(api.listSmartLists).mockResolvedValueOnce([
+      { id: 5, name: "Na semana", rules: JSON.stringify({ v: 1, playedWithinDays: 7 }), sort: "name_asc", createdAt: 0 },
+    ]);
+    mount();
+    const row = await screen.findByRole("region", { name: "Na semana" });
+    expect([...row.querySelectorAll<HTMLElement>(".tv-card")].map((c) => c.dataset.g)).toEqual(["1"]);
+  });
+
+  test("Coleções: uma fileira por coleção com os jogos dela; a vazia some", async () => {
+    games = [game(1, "Alpha", { collections: [10, 11] }), game(2, "Beta", { collections: [10] }), game(3, "Gama")];
+    vi.mocked(api.listCollections).mockResolvedValueOnce(
+      [10, 11, 12].map((id) => ({ id, name: `Col ${id}`, gameCount: 0 })),
+    );
+    mount();
+    fireEvent.click(screen.getByRole("tab", { name: "Coleções" }));
+    await screen.findByRole("region", { name: "Col 10" });
+    const rows = [...document.querySelectorAll<HTMLElement>(".tv-row")].map((r) => [
+      r.getAttribute("aria-label"),
+      [...r.querySelectorAll<HTMLElement>(".tv-card")].map((c) => c.dataset.g),
+    ]);
+    expect(rows).toEqual([
+      ["Col 10", ["1", "2"]],
+      ["Col 11", ["1"]],
+    ]);
+  });
+
   test("A no cartão inicia o jogo", async () => {
     mount();
     await waitFor(() => expect(card(2)).toBeTruthy());
