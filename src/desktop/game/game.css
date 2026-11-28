@@ -930,9 +930,10 @@
   border-radius: 50%;
   background: var(--surface-2);
 }
+/* Em pixels, não em %: assim o ícone que chega durante a rolagem não recalcula a grade inteira. */
 .ach-icon img {
-  width: 100%;
-  height: 100%;
+  width: 34px;
+  height: 34px;
   object-fit: cover;
   display: block;
 }

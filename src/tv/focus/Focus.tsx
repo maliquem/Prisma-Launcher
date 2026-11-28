@@ -17,6 +17,8 @@ export interface FocusApi {
 }
 
 const Ctx = createContext<FocusApi | null>(null);
+// À parte e estável: quem só registra ação (cada item de uma grade) não re-renderiza a cada passo do foco.
+const Register = createContext<FocusApi["registerAction"] | null>(null);
 
 export function useFocus(): FocusApi {
   const api = useContext(Ctx);
@@ -99,7 +101,8 @@ const WHEEL_IDLE_MS = 300;
 
 /** `registerAction` com o handler mais recente, sem religar a cada render. */
 export function useFocusAction(ref: React.RefObject<HTMLElement | null>, fn: (a: Action) => boolean) {
-  const { registerAction } = useFocus();
+  const registerAction = useContext(Register);
+  if (!registerAction) throw new Error("useFocusAction fora do FocusProvider");
   const latest = useRef(fn);
   latest.current = fn;
   useEffect(() => {
@@ -149,8 +152,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       // rolado para fora; só sem vizinho ali vale o resto da tela, e só o que está à vista.
       const axis = d === "up" || d === "down" ? "[data-sy]" : "[data-sx]";
       const scroller = cur.current.parentElement?.closest(axis);
-      const pools = scroller ? [all.filter((e) => scroller.contains(e)), all.filter(inView)] : [all.filter(inView)];
-      for (const pool of pools) {
+      // O segundo conjunto só é montado se o primeiro não tiver vizinho: `inView` mede cada item.
+      const pools = [...(scroller ? [() => all.filter((e) => scroller.contains(e))] : []), () => all.filter(inView)];
+      for (const make of pools) {
+        const pool = make();
         const i = pickNext(from, pool.map(box), d);
         if (i === null) continue;
         setFocus(pool[i]);
@@ -267,10 +272,12 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     [focused, setFocus, move, pushLayer, registerAction, act],
   );
   return (
-    <Ctx.Provider value={api}>
-      <div ref={base} className="tv-focus-root" onMouseMove={onMouseMove} onClick={onClick} onWheel={onWheel}>
-        {children}
-      </div>
-    </Ctx.Provider>
+    <Register.Provider value={registerAction}>
+      <Ctx.Provider value={api}>
+        <div ref={base} className="tv-focus-root" onMouseMove={onMouseMove} onClick={onClick} onWheel={onWheel}>
+          {children}
+        </div>
+      </Ctx.Provider>
+    </Register.Provider>
   );
 }

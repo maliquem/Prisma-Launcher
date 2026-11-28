@@ -1,4 +1,4 @@
-import { useRef, useState, type Ref } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
@@ -53,24 +53,43 @@ export default function GameAchievements({
   const [sort, setSort] = useState<AchSort>("recent");
   const [shown, setShown] = useState<Set<string>>(new Set());
   const pending = useRef(target);
-  const reach = (el: HTMLLIElement | null) => {
+  const reach = useCallback((el: HTMLLIElement | null) => {
     if (!el || el.dataset.api !== pending.current) return;
     pending.current = null;
     el.scrollIntoView?.({ block: "center" });
     el.focus({ preventScroll: true });
-  };
-  const items = data?.items ?? [];
+  }, []);
+  const reveal = useCallback((api: string) => setShown((s) => new Set(s).add(api)), []);
+  const items = data?.items;
   const total = data?.total ?? known?.total ?? 0;
   const unlocked = data?.unlocked ?? known?.unlocked ?? 0;
   const done = total > 0 && unlocked === total;
-  const now = Math.floor(Date.now() / 1000);
-  const last = Math.max(0, ...items.map((a) => a.unlockedAt ?? 0));
-  const rarest = sortAchievements(
-    items.filter((a) => a.unlockedAt !== null && a.rarity !== null),
-    "rarity",
-  )[0];
+  // Preso aos dados: um valor novo a cada render faria todos os itens renderizarem de novo.
+  // Só muda com dados novos ou na virada do dia ("hoje", "ontem"): assim o memo dos blocos vale.
+  const day = new Date().toDateString();
+  const now = useMemo(() => Math.floor(Date.now() / 1000), [data, day]);
+  const { last, rarest, secrets, counts } = useMemo(() => {
+    const all = items ?? [];
+    return {
+      last: Math.max(0, ...all.map((a) => a.unlockedAt ?? 0)),
+      rarest: sortAchievements(all.filter((a) => a.unlockedAt !== null && a.rarity !== null), "rarity")[0],
+      secrets: all.filter((a) => a.hidden).length,
+      counts: ACH_ITEM_FILTERS.map((f) => all.filter((a) => matchesFilter(a, f)).length),
+    };
+  }, [items]);
   const bg = assetUrl(art?.background?.path ?? art?.background?.thumbPath ?? art?.cover?.thumbPath) ?? assetUrl(game.coverThumb);
-  const list = sortAchievements(items.filter((a) => matchesFilter(a, filter)), sort);
+  const list = useMemo(
+    () => sortAchievements((items ?? []).filter((a) => matchesFilter(a, filter)), sort),
+    [items, filter, sort],
+  );
+  const tiles = useRef<HTMLUListElement>(null);
+  // Filtro ou ordem novos: a entrada toca de novo sem remontar os itens.
+  useLayoutEffect(() => {
+    for (const a of tiles.current?.getAnimations?.({ subtree: true }) ?? []) {
+      a.currentTime = 0;
+      a.play();
+    }
+  }, [filter, sort]);
   const pct = total ? Math.round((unlocked / total) * 100) : 0;
 
   return (
@@ -117,7 +136,7 @@ export default function GameAchievements({
             <span>{t("achPage.noneYet")}</span>
           )}
           <span>
-            {t("achPage.secrets")}: <b>{items.filter((a) => a.hidden).length}</b>
+            {t("achPage.secrets")}: <b>{secrets}</b>
           </span>
           <span>
             {t("achPage.left")}: <b>{total - unlocked}</b>
@@ -129,12 +148,12 @@ export default function GameAchievements({
           value={filter}
           label={t("achievements.filter")}
           onChange={setFilter}
-          options={ACH_ITEM_FILTERS.map((f) => ({
+          options={ACH_ITEM_FILTERS.map((f, i) => ({
             value: f,
             label: (
               <>
                 {t(FILTER_KEY[f])}
-                <em className="achp-n">{items.filter((a) => matchesFilter(a, f)).length}</em>
+                <em className="achp-n">{counts[i]}</em>
               </>
             ),
           }))}
@@ -148,16 +167,16 @@ export default function GameAchievements({
       </div>
       {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       {data && list.length === 0 && <p className="achp-none">{t("achPage.emptyFilter")}</p>}
-      <ul key={`${filter}-${sort}`} className="achp-tiles">
+      <ul ref={tiles} className="achp-tiles">
         {list.map((a, i) => (
           <Tile
             key={a.apiName}
             a={a}
-            i={i}
+            i={Math.min(i, STAGGER_MAX)}
             liRef={reach}
             now={now}
             revealed={shown.has(a.apiName)}
-            onReveal={() => setShown((s) => new Set(s).add(a.apiName))}
+            onReveal={reveal}
           />
         ))}
       </ul>
@@ -168,7 +187,7 @@ export default function GameAchievements({
 const pct1 = (r: number) =>
   `${r.toLocaleString(getLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
-function Tile({
+const Tile = memo(function Tile({
   a,
   i,
   now,
@@ -181,7 +200,7 @@ function Tile({
   i: number;
   now: number;
   revealed: boolean;
-  onReveal: () => void;
+  onReveal: (api: string) => void;
 }) {
   const t = useT();
   const secret = isSecret(a) && !revealed;
@@ -192,14 +211,14 @@ function Tile({
       data-api={a.apiName}
       tabIndex={-1}
       className={`achp-tile${a.unlockedAt === null ? " is-locked" : ""}${rare ? " is-rare" : ""}`}
-      style={{ "--i": Math.min(i, STAGGER_MAX) } as React.CSSProperties}
+      style={{ "--i": i } as React.CSSProperties}
     >
       <AchievementIcon a={a} />
       <span className="achp-tile-text">
         <strong>{secret ? t("achievements.hidden") : a.name}</strong>
         <span className={secret ? "achp-secret" : undefined}>{secret ? t("achievements.secretDesc") : a.description}</span>
         {secret && (
-          <button type="button" className="achp-reveal" onClick={onReveal}>
+          <button type="button" className="achp-reveal" onClick={() => onReveal(a.apiName)}>
             {t("achievements.reveal")}
           </button>
         )}
@@ -218,4 +237,4 @@ function Tile({
       </span>
     </li>
   );
-}
+});
