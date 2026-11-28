@@ -24,7 +24,7 @@ import { useToast } from "../../ui/Toast";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
 import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
-import { cloudMeta, GameIcon, mb, saveErrorText, StateChip, stateText, when, whenText, type Translate } from "./parts";
+import { cloudMeta, GameIcon, mb, offDoneText, saveErrorText, StateChip, stateText, when, whenText, type Translate } from "./parts";
 import "../../ui/fields.css";
 import "../sessions/sessions.css";
 import "./saves.css";
@@ -317,7 +317,7 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
             <Button
               variant="ghost"
               onClick={() => {
-                void set.mutateAsync({ game: game.name, on: false }).then(() => toast.show(t("saves.cfg.offDone", { game: game.name })), fail);
+                void set.mutateAsync({ game: game.name, on: false }).then(() => toast.show(offDoneText(game, o, t)), fail);
               }}
             >
               {t("saves.nopath.off")}

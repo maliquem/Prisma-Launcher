@@ -137,7 +137,7 @@ export const steamModeOf = (g: Pick<SaveGame, "source" | "steamMode">, c: Pick<S
 /** Códigos do `Failed{code, reason}` (`prisma_link::fail`). */
 export type SaveFailCode = "no_login" | "drive" | "not_found" | "steam_open" | "invalid" | "failed" | "busy";
 
-/** Falha de um pedido de saves. */
+/** Falha de um pedido de saves. O `reason` do Prisma é detalhe em português, só para o log: a tela usa o `code`. */
 export class SaveError extends Error {
   constructor(
     readonly code: SaveFailCode,
@@ -159,7 +159,10 @@ export type SaveSyncAnswer =
  */
 export interface SavesProvider {
   overview(): Promise<SavesOverview>;
-  /** `SaveSlots{game}`: do mais novo para o mais velho. */
+  /**
+   * `SaveSlots{game}` (~4 s): do mais novo para o mais velho. Também lê o N do Drive, então vem antes das
+   * configurações do jogo (a resposta do `SaveConfig` traz o último N lido).
+   */
   slots(game: string): Promise<SaveSlot[]>;
   /** `SaveBackup`: o slot novo, ou `null` se o save é igual ao último. Passou do limite, o mais velho vai para a lixeira do Drive. */
   backup(game: string): Promise<SaveSlot | null>;
@@ -175,13 +178,16 @@ export interface SavesProvider {
   setSlot(game: string, slot: string, patch: { label?: string | null; pinned?: boolean }): Promise<void>;
   /** `SaveSync`: antes de abrir o jogo (só em `launcherOnly`). Escolha no `ask`: manter este PC = `backup`; usar o outro = `restore`. */
   sync(game: string): Promise<SaveSyncAnswer>;
-  /** `SaveConfig` sem alvo, mais o que fica só no Launcher. */
+  /** `SaveConfig` sem alvo, mais o que fica só no Launcher. O `keepDefault` fica no Drive (vale em todos os PCs). */
   setConfig(patch: Partial<SaveConfig>): Promise<void>;
   /** `SaveConfig{target, on: true}`: faz o 1º slot; em `launcherOnly`, desliga o Steam Cloud do jogo. */
   enable(game: { name: string; gameId: number | null; source: string; savePath: string | null }): Promise<void>;
   /**
    * `SaveConfig{target, on?, keep?}` (`keep: null` volta ao geral), a pasta e o modo do Steam Cloud
    * (`steamMode: null` volta ao geral; o Prisma liga ou desliga o Steam Cloud do jogo). Desligar não apaga os slots.
+   * Contrato 5.5.5: o N fica no Drive e vale em todos os PCs (sem login, só neste); `keep` vai num `SaveConfig`
+   * sozinho, senão o `job` é o do ligar e a falha do N some. `on: false` em jogo da Steam abre um `Align` que religa
+   * o Steam Cloud: o `steam_open` dele não é falha daqui (o Prisma refaz com a Steam fechada), a promessa resolve.
    */
   setGame(
     game: string,

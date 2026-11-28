@@ -3,7 +3,7 @@ import { useState } from "react";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
 import { getLang, useT, type t as tr } from "../../data/i18n";
-import { SaveError, SLOTS_MAX, SLOTS_MIN, steamModeOf, type SaveConfig, type SaveGame, type SaveState, type SaveStamp } from "../../data/saves";
+import { SaveError, SLOTS_MAX, SLOTS_MIN, steamModeOf, type SaveConfig, type SaveGame, type SavesOverview, type SaveState, type SaveStamp } from "../../data/saves";
 import { dayMonth, isoTime } from "../../data/sessions";
 import type { GameSummary } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
@@ -70,6 +70,15 @@ export function cloudMeta(g: SaveGame, c: Pick<SaveConfig, "steamMode">, t: Tran
   if (m === null) return null;
   if (m === "launcherOnly") return t("saves.meta.cloudOff");
   return t(g.steamCloudOffAt === null ? "saves.meta.cloudOn" : "saves.meta.cloudPending");
+}
+
+/**
+ * O aviso de backup desligado. Jogo da Steam com o Steam Cloud desligado: o Prisma religa (trabalho `Align`);
+ * com a Steam aberta, isso fica para quando ela fechar.
+ */
+export function offDoneText(g: SaveGame, o: Pick<SavesOverview, "config" | "steamRunning">, t: Translate): string {
+  const cloudOff = steamModeOf(g, o.config) === "launcherOnly" || g.steamCloudOffAt !== null;
+  return t(cloudOff && o.steamRunning ? "saves.cfg.offDoneSteam" : "saves.cfg.offDone", { game: g.name });
 }
 
 /** Campo de slots: guarda ao sair do campo ou no Enter, não a cada tecla. */

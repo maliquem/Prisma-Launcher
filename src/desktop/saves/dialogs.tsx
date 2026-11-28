@@ -28,7 +28,7 @@ import type { GameSummary, SourceId } from "../../data/types";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
 import { Check } from "../settings/layout";
-import { cloudText, GameIcon, saveErrorText, SlotsInput, when, whenText } from "./parts";
+import { cloudText, GameIcon, offDoneText, saveErrorText, SlotsInput, when, whenText } from "./parts";
 
 /**
  * Restaura um slot já confirmado: o aviso "Restaurando" e, depois, "restaurado" com Desfazer (que
@@ -213,7 +213,7 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
           hint={t("saves.cfg.onHint")}
           checked
           onChange={() => {
-            void set.mutateAsync({ game: game.name, on: false }).then(() => toast.show(t("saves.cfg.offDone", { game: game.name })), fail);
+            void set.mutateAsync({ game: game.name, on: false }).then(() => toast.show(offDoneText(game, overview, t)), fail);
             onClose();
           }}
         />

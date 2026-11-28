@@ -13,7 +13,7 @@ vi.mock("../LibraryContext", () => ({
 }));
 
 import { setLang } from "../../data/i18n";
-import type { SavesOverview } from "../../data/saves";
+import type { SaveGame, SavesOverview } from "../../data/saves";
 import { PickGameDialog } from "./dialogs";
 
 beforeEach(() => setLang("pt-BR"));
@@ -36,4 +36,14 @@ test("Continuar espera o PCGamingWiki responder", () => {
 test("com a resposta, Continuar libera (mesmo sem pasta)", () => {
   pcgw = { isLoading: false, data: { data: { saves: [] } } };
   expect(mount()).toBeEnabled();
+});
+
+test("desligar jogo da Steam com o Steam Cloud desligado e a Steam aberta avisa que a nuvem religa depois", async () => {
+  const { offDoneText } = await import("./parts");
+  const { t } = await import("../../data/i18n");
+  const g = { name: "Hades II", source: "Steam", steamMode: "launcherOnly", steamCloudOffAt: 1 } as unknown as SaveGame;
+  const config = { steamMode: "together" } as SavesOverview["config"];
+  expect(offDoneText(g, { config, steamRunning: true }, t)).toMatch(/Steam Cloud religa/);
+  expect(offDoneText(g, { config, steamRunning: false }, t)).not.toMatch(/Steam Cloud/);
+  expect(offDoneText({ ...g, source: "GOG", steamMode: null, steamCloudOffAt: null }, { config, steamRunning: true }, t)).not.toMatch(/Steam Cloud/);
 });
