@@ -32,18 +32,25 @@ impl Db {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
-        // Medido antes de qualquer consulta: `-wal` com conteúdo é fechamento sujo (ao sair, o
-        // `checkpoint` o zera).
-        let dirty = wal_path(path).metadata().is_ok_and(|m| m.len() > 0);
+        let mut recovered = None;
+        if !path.exists() && with_suffix(path, COPY_SUFFIX).is_file() {
+            // `.db` sumido (apagado à mão, antivírus, restauração que parou no meio): sem isto
+            // nasceria uma biblioteca vazia, e a cópia desta abertura apagaria a boa. Um `-wal`
+            // que ficou é do banco que sumiu e estragaria a cópia restaurada.
+            set_aside_wal(path, &with_suffix(path, &format!(".corrompido-{}", unix_now())));
+            if restore_copy(path)? {
+                recovered = Some(("missing", with_suffix(path, COPY_SUFFIX)));
+            }
+        }
         let mut conn = Connection::open(path)?;
         // Espera a trava de outro programa antes de julgar o arquivo: travado não é corrompido.
         conn.busy_timeout(BUSY_TIMEOUT)?;
         // Até a conferência passar, fechar não faz checkpoint: o fechamento gravaria um `-wal`
         // órfão dentro do `.db` bom, e aí os dois estariam perdidos.
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-        let mut recovered = None;
-        let check = dirty || check_due(&conn);
-        if check && !quick_check_ok(&conn)? {
+        // A cada abertura: com a biblioteca dela (3 MB) custa uns 25 ms, e um banco estragado
+        // usado por dias faria a volta à cópia perder esses dias.
+        if !quick_check_ok(&conn)? {
             drop(conn);
             let (kind, kept) = recover(path)?;
             tracing::error!(
@@ -67,7 +74,7 @@ impl Db {
             });
         }
         if version < SCHEMA_VERSION && migrations::has_user_tables(&conn)? {
-            backup(&conn, &backup_path(path))?;
+            backup(&conn, &with_suffix(path, ".bak"))?;
         }
         configure(&conn)?;
         migrations::migrate(&mut conn)?;
@@ -76,12 +83,6 @@ impl Db {
             conn.execute(
                 "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2), (?3, ?4)",
                 [RECOVERED_KEY, &kept.display().to_string(), RECOVERED_KIND_KEY, kind],
-            )?;
-        }
-        if check {
-            conn.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
-                [CHECKED_KEY, &unix_now().to_string()],
             )?;
         }
         let db = Db {
@@ -126,24 +127,10 @@ impl Db {
     /// estragado nunca apaga a última boa.
     pub fn save_copy(&self) -> Result<(), DbError> {
         let Some(path) = &self.path else { return Ok(()) };
-        let dest = with_suffix(path, COPY_SUFFIX);
-        let tmp = with_suffix(&dest, ".tmp");
-        // Um `-wal` que sobrou de uma gravação interrompida seria aplicado sobre a cópia nova.
-        for side in ["", "-wal", "-shm"] {
-            let _ = std::fs::remove_file(with_suffix(&tmp, side));
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        if !checked_backup(&conn, &with_suffix(path, COPY_SUFFIX))? {
+            return Err(io::Error::other("a cópia nova não passou no quick_check; a anterior ficou").into());
         }
-        {
-            let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-            backup(&conn, &tmp)?;
-        }
-        if !quick_check_ok(&Connection::open(&tmp)?)? {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(DbError::Sqlite(rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
-                Some("a cópia nova não passou no quick_check; a anterior ficou".into()),
-            )));
-        }
-        std::fs::rename(&tmp, &dest)?;
         Ok(())
     }
 }
@@ -151,15 +138,11 @@ impl Db {
 /// Configuração com o caminho do arquivo estragado guardado de lado na última abertura.
 pub const RECOVERED_KEY: &str = "library.recovered_from";
 /// O que a abertura fez com o banco estragado: `wal` (só o `-wal` saiu, o banco ficou), `copy`
-/// (voltou a `library.db.copia`) ou `new` (biblioteca nova).
+/// (voltou a `library.db.copia`), `new` (biblioteca nova) ou `missing` (o `.db` tinha sumido e
+/// voltou da cópia; o caminho guardado é o da cópia).
 pub const RECOVERED_KIND_KEY: &str = "library.recovered_kind";
-/// Cópia de segurança verificada, gravada a cada abertura e saída (`Db::save_copy`).
+/// Cópia de segurança verificada, gravada na abertura, de hora em hora e na saída (`Db::save_copy`).
 const COPY_SUFFIX: &str = ".copia";
-
-/// Hora (unix) do último `quick_check`: ele cresce com a biblioteca, então roda depois de fechamento
-/// sujo ou uma vez por semana, não a cada abertura.
-const CHECKED_KEY: &str = "library.checked_at";
-const CHECK_EVERY_SECS: u64 = 7 * 24 * 3600;
 
 fn unix_now() -> u64 {
     std::time::SystemTime::now()
@@ -176,17 +159,6 @@ fn with_suffix(path: &Path, extra: &str) -> PathBuf {
 
 fn wal_path(path: &Path) -> PathBuf {
     with_suffix(path, "-wal")
-}
-
-/// Falta checar? Sem a data (banco novo), data ilegível ou erro ao ler (talvez corrupção): sim.
-fn check_due(conn: &Connection) -> bool {
-    let at = conn
-        .query_row("SELECT value FROM settings WHERE key = ?1", [CHECKED_KEY], |r| r.get::<_, String>(0))
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok());
-    let now = unix_now();
-    // Data no futuro (relógio voltou): conferir já, senão a conferência some até o relógio alcançá-la.
-    at.is_none_or(|at| now < at || now - at >= CHECK_EVERY_SECS)
 }
 
 /// Quanto uma escrita espera se outra conexão (outra instância) estiver com o banco travado.
@@ -254,19 +226,28 @@ fn restore_copy(path: &Path) -> Result<bool, DbError> {
     if !copy.is_file() {
         return Ok(false);
     }
-    let src = Connection::open(&copy)?;
-    if !quick_check_ok(&src)? {
+    let ok = checked_backup(&Connection::open(&copy)?, path)?;
+    if !ok {
         tracing::error!(copia = %copy.display(), "a cópia de segurança também está estragada");
-        return Ok(false);
     }
-    backup(&src, path)?;
-    Ok(true)
+    Ok(ok)
 }
 
-fn backup_path(path: &Path) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".bak");
-    PathBuf::from(name)
+/// Backup de `src` para `dest` passando por `dest.tmp`: `dest` só é trocado se o resultado passar
+/// no `quick_check`. Uma gravação que para no meio nunca deixa `dest` vazio ou pela metade.
+fn checked_backup(src: &Connection, dest: &Path) -> Result<bool, DbError> {
+    let tmp = with_suffix(dest, ".tmp");
+    // Um `-wal` que sobrou de uma gravação interrompida seria aplicado sobre o arquivo novo.
+    for side in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(with_suffix(&tmp, side));
+    }
+    backup(src, &tmp)?;
+    if !quick_check_ok(&Connection::open(&tmp)?)? {
+        let _ = std::fs::remove_file(&tmp);
+        return Ok(false);
+    }
+    std::fs::rename(&tmp, dest)?;
+    Ok(true)
 }
 
 fn backup(src: &Connection, dest: &Path) -> Result<(), DbError> {
@@ -325,19 +306,6 @@ mod set_aside_tests {
             .unwrap();
         assert!(noted.contains(".corrompido-"), "{noted}");
         assert!(std::path::Path::new(&noted).is_file());
-    }
-
-    #[test]
-    fn quick_check_is_due_weekly() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("library.db");
-        drop(Db::open(&path).unwrap());
-        let conn = Connection::open(&path).unwrap();
-        assert!(!check_due(&conn), "acabou de checar");
-        conn.execute("UPDATE settings SET value = '0' WHERE key = ?1", [CHECKED_KEY]).unwrap();
-        assert!(check_due(&conn), "passou de 7 dias");
-        conn.execute("UPDATE settings SET value = ?2 WHERE key = ?1", rusqlite::params![CHECKED_KEY, (unix_now() + 3600).to_string()]).unwrap();
-        assert!(check_due(&conn), "data no futuro: o relógio voltou");
     }
 
     #[test]
@@ -438,6 +406,51 @@ mod set_aside_tests {
         assert_eq!(setting(&path, RECOVERED_KIND_KEY).as_deref(), Some("copy"));
         let kept = setting(&path, RECOVERED_KEY).unwrap();
         assert!(kept.contains(".corrompido-") && Path::new(&kept).is_file(), "{kept}");
+    }
+
+    /// `.db` sumido com a cópia boa ao lado: volta dela, e o `-wal` que ficou do banco sumido sai
+    /// do caminho em vez de ser aplicado sobre a cópia.
+    #[test]
+    fn missing_db_comes_back_from_the_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        let db = Db::open(&path).unwrap();
+        fill(&db, "a", 30, 100);
+        db.save_copy().unwrap();
+        drop(db);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(wal_path(&path), b"wal do banco que sumiu").unwrap();
+
+        let db = Db::open(&path).unwrap();
+        let n: i64 = db.with(|c| c.query_row("SELECT COUNT(*) FROM settings WHERE key LIKE 'a%'", [], |r| r.get(0))).unwrap();
+        assert_eq!(n, 30, "os dados voltaram da cópia");
+        drop(db);
+        assert_eq!(setting(&path, RECOVERED_KIND_KEY).as_deref(), Some("missing"));
+        let guardados = std::fs::read_dir(dir.path()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with("-wal") && e.file_name().to_string_lossy().contains(".corrompido-")).count();
+        assert_eq!(guardados, 1, "o -wal que ficou foi guardado de lado");
+    }
+
+    /// Backup de um banco estragado não troca o destino: a cópia boa fica.
+    #[test]
+    fn checked_backup_keeps_dest_when_the_source_is_broken() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_path = dir.path().join("src.db");
+        {
+            let c = Connection::open(&src_path).unwrap();
+            c.execute_batch("CREATE TABLE t (x); INSERT INTO t VALUES (zeroblob(20000));").unwrap();
+        }
+        let mut bytes = std::fs::read(&src_path).unwrap();
+        for b in bytes.iter_mut().skip(100) {
+            *b = 0;
+        }
+        std::fs::write(&src_path, &bytes).unwrap();
+        let dest = dir.path().join("dest.db");
+        std::fs::write(&dest, b"copia boa").unwrap();
+
+        let r = checked_backup(&Connection::open(&src_path).unwrap(), &dest);
+
+        assert!(!matches!(r, Ok(true)), "banco estragado não vira cópia");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"copia boa");
     }
 
     /// A cópia nova só troca a anterior se passar no `quick_check`; sem banco por trás (em memória)

@@ -197,6 +197,7 @@ pub fn run() {
                 tracing::warn!("abrir com o Windows: não regravou o caminho: {e}");
             }
             state::spawn_tracker_loop(core.clone());
+            state::spawn_hourly_db_copy(core.clone());
             hltb::spawn_hourly_flush(app.handle(), core.clone());
             backloggd::spawn_hourly_flush(app.handle(), core.clone());
             app.manage(AppState {

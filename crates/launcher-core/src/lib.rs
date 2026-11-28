@@ -3027,13 +3027,18 @@ impl Core {
     }
 
     /// Chame por último ao sair: deixa o `library.db` completo sem o `-wal` (ver `Db::checkpoint`) e
-    /// renova a cópia de segurança (`Db::save_copy`).
+    /// renova a cópia de segurança.
     pub fn flush_db(&self) {
         if let Err(e) = self.db.checkpoint() {
             tracing::warn!(erro = %e, "checkpoint do banco ao sair falhou");
         }
+        self.save_db_copy();
+    }
+
+    /// Renova `library.db.copia` (`Db::save_copy`); a falha só vai para o log.
+    pub fn save_db_copy(&self) {
         if let Err(e) = self.db.save_copy() {
-            tracing::warn!(erro = %e, "cópia de segurança do banco ao sair falhou");
+            tracing::warn!(erro = %e, "cópia de segurança do banco falhou");
         }
     }
 

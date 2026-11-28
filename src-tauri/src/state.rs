@@ -126,6 +126,20 @@ pub fn spawn_tracker_loop(core: Arc<Core>) {
     }
 }
 
+/// Renova a cópia de segurança do banco de hora em hora: o launcher vive dias na bandeja, e um
+/// desligamento do PC nunca chega à cópia da saída.
+pub fn spawn_hourly_db_copy(core: Arc<Core>) {
+    let spawned = std::thread::Builder::new().name("copia-banco".into()).spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(3600));
+            core.save_db_copy();
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::error!("could not start db copy thread: {e}");
+    }
+}
+
 /// A boas-vindas já terminou? Antes disso nada pesado roda (varredura, lojas, metadados).
 pub fn welcome_done(core: &Core) -> bool {
     core.get_setting("welcome.done").ok().flatten().as_deref() == Some("true")

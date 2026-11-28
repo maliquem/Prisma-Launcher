@@ -213,9 +213,12 @@ Hoje só a Steam traz conquistas; GOG, Epic e RetroAchievements entram depois pe
   guardado em 13/11 (`library.db.corrompido-1794581351-wal`) é esse caso.
 - Correção (`db.rs`): `SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE` até a conferência passar; banco reprovado tira primeiro
   o `-wal`/`-shm` e confere o `.db` sozinho (`recover`). Se ele passa, fica (`library.recovered_kind = wal`).
-- Rede de segurança: `library.db.copia` pela API de backup a cada abertura e saída (`Db::save_copy`), conferida
-  com `quick_check` antes de trocar a anterior. `.db` estragado de verdade volta dela (`copy`); sem cópia boa,
-  biblioteca nova (`new`). A interface mostra um aviso para cada caso.
+- Rede de segurança: `library.db.copia` pela API de backup na abertura, de hora em hora e na saída
+  (`Db::save_copy`), gravada em `.tmp` e conferida com `quick_check` antes de trocar a anterior (`checked_backup`).
+  `.db` estragado volta dela (`copy`), `.db` sumido também (`missing`); sem cópia boa, biblioteca nova (`new`).
+  A interface mostra um aviso para cada caso.
+- `quick_check` a cada abertura (antes: fechamento sujo ou semanal): 23 ms na biblioteca dela (2,9 MB); um banco
+  estragado usado por dias faria a volta à cópia perder esses dias.
 - Testes: `orphan_wal_of_another_db_is_set_aside_and_the_db_kept` reproduz a corrupção (o `-wal` de outro banco
   ao lado de um `.db` bom reprova no `quick_check`) e prova que o banco fica; `broken_db_is_restored_from_the_copy`;
   `save_copy_writes_a_checked_copy`.

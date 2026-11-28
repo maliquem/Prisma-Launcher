@@ -816,7 +816,7 @@ Os scripts globais rodam em todo jogo, antes do script do próprio jogo, quando 
 
 Os dados ficam em três lugares. Para apagar tudo, feche o launcher antes e apague as pastas abaixo, depois remova as entradas do launcher no Gerenciador de Credenciais do Windows.
 
-- **Biblioteca**: `%APPDATA%\Prisma Launcher\library.db`. Ela guarda os jogos, o tempo jogado, as listas e as coleções. Ao lado fica `library.db.copia`, a cópia de segurança que o launcher grava ao abrir e ao fechar.
+- **Biblioteca**: `%APPDATA%\Prisma Launcher\library.db`. Ela guarda os jogos, o tempo jogado, as listas e as coleções. Ao lado fica `library.db.copia`, a cópia de segurança que o launcher grava ao abrir, de hora em hora e ao fechar.
 - **Imagens e dados de mídia**: `%LOCALAPPDATA%\Prisma Launcher\media`. Ali ficam as capas, os fundos, os ícones, os logos e os banners baixados.
 - **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. São os registros do launcher. Se algo der errado e você precisar de ajuda, eles mostram o que aconteceu.
 - **Downloads do Prisma**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. Ali fica o instalador do Prisma baixado pela tela de boas-vindas.
@@ -857,7 +857,8 @@ Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de 
 Ao abrir, o launcher confere a biblioteca. Se ela estiver estragada, ele tenta não perder nada, nesta ordem:
 
 - **Arquivo temporário estragado**: o launcher tira do caminho só o arquivo temporário (`library.db-wal`) e a biblioteca abre inteira. O que mudou na última vez que o launcher fechou sem salvar pode faltar.
-- **Biblioteca estragada**: o launcher volta à cópia de segurança `library.db.copia`, que ele grava sozinho toda vez que abre e fecha. O que mudou desde então pode faltar.
+- **Biblioteca estragada**: o launcher volta à cópia de segurança `library.db.copia`, que ele grava sozinho ao abrir, de hora em hora e ao fechar. O que mudou desde então pode faltar.
+- **Biblioteca sumida**: se o `library.db` não estiver na pasta, o launcher também volta à cópia de segurança.
 - **Sem cópia boa**: o launcher cria uma biblioteca nova. Rode **Atualizar biblioteca** para trazer os jogos das lojas de novo. Jogos avulsos, listas e coleções podem precisar ser adicionados de novo.
 
 Em todos os casos, o aviso mostra onde o arquivo estragado ficou, com um nome como `library.db.corrompido-` seguido de números, na mesma pasta de dados, se você quiser conferi-lo.

@@ -5,9 +5,13 @@ import { useToast } from "./Toast";
 
 /** Igual a `RECOVERED_KEY` em `crates/launcher-core/src/library/db.rs`. */
 export const RECOVERED_KEY = "library.recovered_from";
-/** Igual a `RECOVERED_KIND_KEY`: `wal`, `copy` ou `new` (biblioteca nova). */
+/** Igual a `RECOVERED_KIND_KEY`: `wal`, `copy`, `missing` ou `new` (biblioteca nova). */
 const RECOVERED_KIND_KEY = "library.recovered_kind";
-const MESSAGE = { wal: "library.recovered_wal", copy: "library.recovered_copy" } as const;
+const MESSAGE = {
+  wal: "library.recovered_wal",
+  copy: "library.recovered_copy",
+  missing: "library.recovered_missing",
+} as const;
 
 /** Banco corrompido guardado de lado ao abrir: avisa o que foi feito e onde ele ficou, uma vez. */
 export function useRecoveredNotice(): void {
