@@ -213,7 +213,8 @@ test("LB do Início abre a aba Amigos e B volta ao Início", async () => {
   mountApp();
   await waitFor(() => expect(focused()?.dataset.g).toBe("1"));
   key("q");
-  await waitFor(() => expect(document.querySelector(".social-tv")).toBeTruthy());
+  // Amigos vem num pedaço à parte: a primeira importação no vitest ainda transforma o módulo.
+  await waitFor(() => expect(document.querySelector(".social-tv")).toBeTruthy(), { timeout: 5000 });
   key("Backspace");
   await waitFor(() => expect(document.querySelector(".social-tv")).toBeNull());
   expect(screen.getByRole("tab", { name: "Início" })).toHaveAttribute("aria-selected", "true");

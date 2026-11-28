@@ -3,7 +3,10 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement } from "react";
 import { handleSocialEvent, resetTypers, useTypers } from "./events";
-import { pickRoot, NoticeWindow, VoiceHudWindow } from "../../windows";
+import { pickRoot, rootLoader } from "../../windows";
+import { NoticeWindow } from "../../social/notify/NoticeWindow";
+import { VoiceHudWindow } from "../../social/voice/VoiceHudWindow";
+import { FriendsWindow } from "../../desktop/friends/FriendsWindow";
 import { OverlayWindow } from "../../overlay/OverlayWindow";
 import App from "../../App";
 import type { SocialEvent } from "./types";
@@ -83,16 +86,14 @@ describe("handleSocialEvent", () => {
 });
 
 describe("janelas", () => {
-  it("pickRoot_by_label", () => {
-    const root = (label: string) => {
-      const el = pickRoot(label);
-      expect(isValidElement(el)).toBe(true);
-      return el.type;
-    };
-    expect(root("main")).toBe(App);
-    expect(root("avisos")).toBe(NoticeWindow);
-    expect(root("hud-voz")).toBe(VoiceHudWindow);
-    expect(root("overlay")).toBe(OverlayWindow);
-    expect(root("qualquer")).toBe(App);
+  it("pickRoot_by_label", async () => {
+    expect(isValidElement(pickRoot("avisos"))).toBe(true);
+    const root = (label: string) => rootLoader(label)();
+    expect(await root("main")).toBe(App);
+    expect(await root("avisos")).toBe(NoticeWindow);
+    expect(await root("hud-voz")).toBe(VoiceHudWindow);
+    expect(await root("overlay")).toBe(OverlayWindow);
+    expect(await root("amigos")).toBe(FriendsWindow);
+    expect(await root("qualquer")).toBe(App);
   });
 });
