@@ -61,8 +61,12 @@ const HEX = [[32, 6], [54.5, 19], [54.5, 45], [32, 58], [9.5, 45], [9.5, 19]];
 const SLICES = HEX.map((p, i) => `M32,32 L${p} L${HEX[(i + 1) % 6]} Z`);
 // Hexágono de fundo um pouco menor que as fatias (0,94), para não fazer halo na borda.
 const BACK = `M${HEX.map(([x, y]) => [32 + (x - 32) * 0.94, 32 + (y - 32) * 0.94].join(",")).join(" L")} Z`;
-// O wordmark segue o texto do tema: PRISMA em --text (herdado) e LAUNCHER em --text-2.
-const WORDMARK = nome.replace('stroke="#e6eaf0"', 'stroke="currentColor"').replace('stroke="#aeb8c5"', 'class="lm-sub"');
+// O wordmark segue o texto do tema: PRISMA em --text (herdado) e LAUNCHER em --text-2. Sem o <title>, que viraria
+// dica do mouse em cima da abertura.
+const WORDMARK = nome
+  .replace(/<title>.*?<\/title>/, "")
+  .replace('stroke="#e6eaf0"', 'stroke="currentColor"')
+  .replace('stroke="#aeb8c5"', 'class="lm-sub"');
 
 /** Cor da última entrada na tela cheia: a saída parte dela. */
 let lastEnter: number | undefined;

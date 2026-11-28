@@ -58,5 +58,6 @@ describe("LogoMotion", () => {
     const wordmark = document.querySelector(".lm-wm")!.innerHTML;
     expect(wordmark).toContain('stroke="currentColor"');
     expect(wordmark).not.toContain('stroke="#');
+    expect(wordmark).not.toContain("<title>");
   });
 });
