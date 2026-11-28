@@ -7,8 +7,12 @@ import { usePcgw } from "../../data/queries";
 import {
   SLOTS_MAX,
   SLOTS_MIN,
+  cleanLabel,
+  LABEL_MAX,
   slotLimit,
+  steamModeOf,
   useSaveBackup,
+  useSaveSlotEdit,
   useSaveEnable,
   useSaveGame,
   useSaveRestore,
@@ -16,6 +20,7 @@ import {
   type SaveGame,
   type SavesOverview,
   type SaveSlot,
+  type SteamMode,
 } from "../../data/saves";
 import Button from "../../ui/Button";
 import Segmented from "../../ui/Segmented";
@@ -63,12 +68,15 @@ export function useRunRestore() {
 }
 
 /** Restaurar com confirmação: o diálogo, com o foco em Cancelar. */
-export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number) => void, ReactNode] {
+export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number, together?: boolean) => void, ReactNode] {
   const t = useT();
   const run = useRunRestore();
-  const [ask, setAsk] = useState<{ game: SaveGame; slot: SaveSlot; limit: number } | null>(null);
+  const [ask, setAsk] = useState<{ game: SaveGame; slot: SaveSlot; limit: number; together: boolean } | null>(null);
 
-  const open = useCallback((game: SaveGame, slot: SaveSlot, limit: number) => setAsk({ game, slot, limit }), []);
+  const open = useCallback(
+    (game: SaveGame, slot: SaveSlot, limit: number, together = false) => setAsk({ game, slot, limit, together }),
+    [],
+  );
   const w = ask && when(ask.slot.at, t);
   const dialog = (
     <AnimatePresence>
@@ -80,6 +88,11 @@ export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number) =
               <li>{t("saves.restore.before", { n: ask.limit })}</li>
               <li>{t("saves.restore.close")}</li>
             </ul>
+            {ask.together && (
+              <p className="sv-warn" role="note">
+                {t("saves.restore.steam")}
+              </p>
+            )}
             {ask.game.savePath && <code className="sv-path">{ask.game.savePath}</code>}
           </div>
           <div className="edit-actions">
@@ -101,6 +114,50 @@ export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number) =
     </AnimatePresence>
   );
   return [open, dialog];
+}
+
+/** Nome e fixo de um slot: sem nome mostra a data e a hora; fixo não conta nos N e a rotação nunca apaga. */
+export function SlotDialog({ game, slot, limit, onClose }: { game: SaveGame; slot: SaveSlot; limit: number; onClose(): void }) {
+  const t = useT();
+  const toast = useToast();
+  const edit = useSaveSlotEdit();
+  const [label, setLabel] = useState(slot.label ?? "");
+  const [pinned, setPinned] = useState(slot.pinned);
+  const w = whenText(slot.at, t);
+  const save = () => {
+    edit.mutate(
+      { game: game.name, slot: slot.name, label: cleanLabel(label), pinned },
+      { onSuccess: onClose, onError: (e) => toast.show(saveErrorText(e, t), { tone: "error" }) },
+    );
+  };
+  return (
+    <DialogFrame title={t("saves.slot.title", { when: w })} onClose={onClose} testId="slot-dialog">
+      <form
+        className="edit-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <div className="edit-field">
+          <label className="mono" htmlFor="sv-label">
+            {t("saves.slot.name")}
+          </label>
+          <input id="sv-label" type="text" value={label} maxLength={LABEL_MAX} placeholder={w} onChange={(e) => setLabel(e.target.value)} />
+          <p className="set-hint">{t("saves.slot.nameHint")}</p>
+        </div>
+        <Check label={t("saves.slot.pin")} hint={t("saves.slot.pinHint", { n: limit })} checked={pinned} onChange={setPinned} />
+        <div className="edit-actions">
+          <Button type="button" variant="outline" className="edit-btn" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" className="edit-btn" disabled={edit.isPending}>
+            {t("common.save")}
+          </Button>
+        </div>
+      </form>
+    </DialogFrame>
+  );
 }
 
 /** "Fazer backup agora": o aviso de subida e o de guardado. */
@@ -148,6 +205,7 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
   const pick = usePickFolder();
   const own = game.keep !== null;
   const n = slotLimit(game, overview.config);
+  const mode = steamModeOf(game, overview.config);
   const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
   return (
     <DialogFrame title={t("saves.cfg.title", { game: game.name })} onClose={onClose} testId="save-config-dialog">
@@ -206,22 +264,33 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
             </Button>
           </div>
         </div>
-        {game.source === "Steam" && (
+        {mode !== null && (
           <div className="edit-field">
             <span className="mono">{t("saves.cfg.cloud")}</span>
-            <p className="set-hint">{cloudText(game, t)}</p>
-            {game.steamCloudOffAt !== null && (
-              <div>
-                <Button variant="ghost" size="sm" onClick={() => set.mutate({ game: game.name, steamCloud: true }, { onError: fail })}>
-                  {t("saves.cfg.cloudBack")}
-                </Button>
-              </div>
-            )}
+            <Segmented
+              label={t("saves.cfg.cloud")}
+              value={game.steamMode ?? "general"}
+              options={[
+                { value: "general", label: t("saves.cfg.modeGeneral", { mode: t(`saves.mode.${overview.config.steamMode}`) }) },
+                { value: "together", label: t("saves.mode.together") },
+                { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
+              ]}
+              onChange={(v) =>
+                set.mutate({ game: game.name, steamMode: v === "general" ? null : (v as SteamMode) }, { onError: fail })
+              }
+            />
+            <p className="set-hint">
+              {t(`saves.mode.${mode}Hint`)} {cloudText(game, overview.config, t)}
+            </p>
           </div>
         )}
         <div className="edit-field">
           <span className="mono">{t("saves.cfg.sync")}</span>
-          <p className="set-hint">{t(overview.config.syncBeforeLaunch ? "saves.cfg.syncOn" : "saves.cfg.syncOff")}</p>
+          <p className="set-hint">
+            {mode === "together"
+              ? t("saves.cfg.syncSteam")
+              : t(overview.config.syncBeforeLaunch ? "saves.cfg.syncOn" : "saves.cfg.syncOff")}
+          </p>
         </div>
       </div>
       <div className="edit-actions">
@@ -242,12 +311,12 @@ export interface AddCandidate {
   savePath: string | null;
 }
 
-/** Ligar o backup de {jogo}? Diz que desliga o Steam Cloud e mostra a pasta. */
+/** Ligar o backup de {jogo}? Mostra a pasta e, no modo Só o Launcher, diz que desliga o Steam Cloud. */
 export function AddDialog({ game, overview, onClose }: { game: AddCandidate; overview: SavesOverview; onClose(): void }) {
   const t = useT();
   const toast = useToast();
   const enable = useSaveEnable();
-  const cloudOff = game.source === "Steam" && overview.config.disableSteamCloud;
+  const cloudOff = game.source === "Steam" && overview.config.steamMode === "launcherOnly";
   return (
     <DialogFrame title={t("saves.add.title", { game: game.name })} onClose={onClose} testId="save-add-dialog">
       <div className="sv-dlg">

@@ -32,6 +32,10 @@ export interface SaveSlot extends SaveStamp {
   beforeRestore: boolean;
   /** Igual ao save deste PC. */
   sameAsLocal: boolean;
+  /** Nome dado pela pessoa (`label`); `null` mostra só a data e a hora. Fica no Drive, vale em todo PC. */
+  label: string | null;
+  /** Fixo (`pinned`): a rotação nunca apaga e não conta nos N. */
+  pinned: boolean;
 }
 
 /** Um jogo de PC com backup ligado. */
@@ -48,7 +52,12 @@ export interface SaveGame {
   savePath: string | null;
   /** A pasta veio do PCGamingWiki (e não escolhida à mão). */
   fromPcgw: boolean;
-  /** Quando o Prisma desligou o Steam Cloud deste jogo (`steam_cloud_off`); `null` = ligado ou não é Steam. */
+  /** Modo próprio do Steam Cloud (só jogos da Steam); `null` usa o geral. */
+  steamMode: SteamMode | null;
+  /**
+   * Quando o Prisma desligou o Steam Cloud deste jogo; `null` = ligado ou não é Steam.
+   * shortcut: a ponte manda só `steam_cloud_off: bool`; sem a data, preencher com a hora em que o Launcher viu, até ela mandar.
+   */
   steamCloudOffAt: number | null;
   state: SaveState;
   last: SaveStamp | null;
@@ -87,13 +96,24 @@ export interface SaveEmulator {
   files: SaveFile[];
 }
 
+/**
+ * Steam Cloud nos jogos da Steam com backup:
+ * - `together`: o Steam Cloud fica ligado e sincroniza; o backup só guarda versões e nunca troca o
+ *   save sozinho. Restaurar (com a Steam fechada, senão `steam_open`) desliga o Steam Cloud do jogo;
+ *   o Prisma religa na próxima vez que a Steam estiver fechada, e a Steam sobe o save restaurado.
+ * - `launcherOnly`: o Steam Cloud fica desligado; antes de abrir, o save mais novo (Drive ou PC) vale.
+ * Jogos fora da Steam funcionam sempre como `launcherOnly`.
+ */
+export type SteamMode = "together" | "launcherOnly"; // ponte: "together" | "launcher_only" ("general" = null)
+
 /** Configuração geral. `pc` e `keepDefault` são do Prisma; as outras duas ficam só no Launcher. */
 export interface SaveConfig {
   pc: string;
   /** Slots por jogo, 1 a 50. */
   keepDefault: number;
+  /** Sincroniza antes de abrir; não vale nos jogos da Steam em `together` (a Steam sincroniza). */
   syncBeforeLaunch: boolean;
-  disableSteamCloud: boolean;
+  steamMode: SteamMode;
 }
 
 /** Tudo o que a aba Saves mostra de uma vez. */
@@ -109,6 +129,10 @@ export interface SavesOverview {
   games: SaveGame[];
   emulators: SaveEmulator[];
 }
+
+/** O modo que vale para o jogo; `null` fora da Steam. */
+export const steamModeOf = (g: Pick<SaveGame, "source" | "steamMode">, c: Pick<SaveConfig, "steamMode">): SteamMode | null =>
+  g.source === "Steam" ? (g.steamMode ?? c.steamMode) : null;
 
 /** Códigos do `Failed{code, reason}` (`prisma_link::fail`). */
 export type SaveFailCode = "no_login" | "drive" | "not_found" | "steam_open" | "invalid" | "failed" | "busy";
@@ -139,16 +163,30 @@ export interface SavesProvider {
   slots(game: string): Promise<SaveSlot[]>;
   /** `SaveBackup`: o slot novo, ou `null` se o save é igual ao último. Passou do limite, o mais velho vai para a lixeira do Drive. */
   backup(game: string): Promise<SaveSlot | null>;
-  /** `SaveRestore`: troca a pasta pelo slot e devolve o slot "Antes de restaurar". */
+  /**
+   * `SaveRestore`: troca a pasta pelo slot e devolve o slot "Antes de restaurar". Jogo da Steam em
+   * `together`: o Prisma desliga o Steam Cloud do jogo e religa quando a Steam fechar de novo.
+   */
   restore(game: string, slot: string): Promise<SaveSlot>;
-  /** `SaveSync`: antes de abrir o jogo. Escolha no `ask`: manter este PC = `backup`; usar o outro = `restore`. */
+  /**
+   * `SaveSlotEdit{game, slot, label?, pinned?}` (um `SaveJob`, ~2,5 s): nome e fixo de um slot. Aqui `label: null`
+   * apaga; na ponte isso vai como `label: ""` (ausente ou `null` lá = não mexe). Mais de 60 letras volta `invalid`.
+   */
+  setSlot(game: string, slot: string, patch: { label?: string | null; pinned?: boolean }): Promise<void>;
+  /** `SaveSync`: antes de abrir o jogo (só em `launcherOnly`). Escolha no `ask`: manter este PC = `backup`; usar o outro = `restore`. */
   sync(game: string): Promise<SaveSyncAnswer>;
   /** `SaveConfig` sem alvo, mais o que fica só no Launcher. */
   setConfig(patch: Partial<SaveConfig>): Promise<void>;
-  /** `SaveConfig{target, on: true}`: faz o 1º slot e desliga o Steam Cloud do jogo. */
+  /** `SaveConfig{target, on: true}`: faz o 1º slot; em `launcherOnly`, desliga o Steam Cloud do jogo. */
   enable(game: { name: string; gameId: number | null; source: string; savePath: string | null }): Promise<void>;
-  /** `SaveConfig{target, on?, keep?}` (`keep: null` volta ao geral) e a pasta. Desligar não apaga os slots. */
-  setGame(game: string, patch: { on?: boolean; keep?: number | null; savePath?: string; steamCloud?: boolean }): Promise<void>;
+  /**
+   * `SaveConfig{target, on?, keep?}` (`keep: null` volta ao geral), a pasta e o modo do Steam Cloud
+   * (`steamMode: null` volta ao geral; o Prisma liga ou desliga o Steam Cloud do jogo). Desligar não apaga os slots.
+   */
+  setGame(
+    game: string,
+    patch: { on?: boolean; keep?: number | null; savePath?: string; steamMode?: SteamMode | null },
+  ): Promise<void>;
   /** Saves e save states de um emulador (a lista fica no Launcher). */
   setEmulator(id: string, patch: { saves?: boolean; states?: boolean }): Promise<void>;
   /** Abre o Prisma na página Backup (login do Google, conta). */
@@ -178,8 +216,26 @@ export const slotLimit = (g: Pick<SaveGame, "keep">, cfg: Pick<SaveConfig, "keep
 export function trimSlots(slots: readonly SaveSlot[], n: number): SaveSlot[] {
   const sorted = [...slots].sort((a, b) => b.at - a.at);
   let kept = 0;
-  return sorted.filter((s) => s.beforeRestore || kept++ < n);
+  return sorted.filter((s) => s.beforeRestore || s.pinned || kept++ < n);
 }
+
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+/** Ordem da lista: os fixos no topo em ordem alfabética (os sem nome depois, do mais novo), e o resto do mais novo para o mais velho. */
+export function orderSlots(slots: readonly SaveSlot[]): SaveSlot[] {
+  return [...slots].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.pinned && (a.label || b.label)) {
+      if (!a.label || !b.label) return a.label ? -1 : 1;
+      const c = byName.compare(a.label, b.label);
+      if (c) return c;
+    }
+    return b.at - a.at;
+  });
+}
+
+export const LABEL_MAX = 60;
+/** O nome como vai para a ponte: sem espaço nas pontas, até {@link LABEL_MAX}; vazio apaga (`null`). */
+export const cleanLabel = (raw: string): string | null => raw.trim().slice(0, LABEL_MAX) || null;
 
 /** O registro de backup do jogo da biblioteca, pelo id ou, sem ele, pelo nome. */
 export function saveOf(overview: SavesOverview | undefined, game: { id: number; name: string }): SaveGame | undefined {
@@ -205,6 +261,10 @@ function useSavesMutation<V, R>(fn: (v: V) => Promise<R>) {
 export const useSaveBackup = () => useSavesMutation((game: string) => provider().backup(game));
 export const useSaveRestore = () =>
   useSavesMutation(({ game, slot }: { game: string; slot: string }) => provider().restore(game, slot));
+export const useSaveSlotEdit = () =>
+  useSavesMutation(({ game, slot, ...patch }: { game: string; slot: string; label?: string | null; pinned?: boolean }) =>
+    provider().setSlot(game, slot, patch),
+  );
 export const useSaveConfig = () => useSavesMutation((patch: Partial<SaveConfig>) => provider().setConfig(patch));
 export const useSaveEnable = () => useSavesMutation((g: Parameters<SavesProvider["enable"]>[0]) => provider().enable(g));
 export const useSaveGame = () =>

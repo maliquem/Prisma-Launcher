@@ -1,11 +1,25 @@
 /** Backup de saves no modo TV (mock 2026-11-28, aba 6): o bloco da página do jogo e a tela dos slots. */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
-import { openSavesPrisma, saveOf, slotLimit, useSaveEnable, useSaves, useSaveSlots, type SaveGame, type SaveSlot } from "../../data/saves";
+import {
+  openSavesPrisma,
+  orderSlots,
+  saveOf,
+  slotLimit,
+  steamModeOf,
+  useSaveEnable,
+  useSaves,
+  useSaveSlotEdit,
+  useSaveSlots,
+  type SaveGame,
+  type SaveSlot,
+  type SteamMode,
+} from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
 import { useBackupNow, useCandidate, useRunRestore } from "../../desktop/saves/dialogs";
 import { mb, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
+import { PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import { useFocus, useFocusAction } from "../focus/Focus";
@@ -63,7 +77,7 @@ export function SavesTile({ game, onPress }: { game: Game; onPress(): void }) {
   );
 }
 
-/** Os slots de um jogo, por cima da página dele: A restaura (com gaveta de confirmação), X faz backup, B volta. */
+/** Os slots de um jogo, por cima da página dele: A restaura (com gaveta de confirmação), X faz backup, Y fixa, B volta. */
 export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
@@ -72,9 +86,11 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const o = q.data;
   const s = saveOf(o, game);
   const slotsQ = useSaveSlots(o?.bridge === "ready" && s && s.state !== "nopath" ? s.name : null);
-  const slots = slotsQ.data ?? [];
+  const slots = useMemo(() => orderSlots(slotsQ.data ?? []), [slotsQ.data]);
   const backup = useBackupNow();
   const restore = useRunRestore();
+  const pin = useSaveSlotEdit();
+  const toast = useToast();
   const [ask, setAsk] = useState<SaveSlot | null>(null);
   const [enabling, setEnabling] = useState(false);
 
@@ -84,21 +100,33 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const shape = `${o?.bridge}-${!!s}-${s?.state === "nopath"}-${slotsQ.isSuccess}`;
   useEffect(() => {
     const el = root.current;
-    setFocus(el?.querySelector<HTMLElement>(".tv-svslot:not([data-cur])") ?? el?.querySelector<HTMLElement>("[data-f]"));
+    // O mais novo que dá para restaurar; os fixos no topo só se não houver outro.
+    setFocus(
+      el?.querySelector<HTMLElement>(".tv-svslot:not([data-cur]):not([data-pin])") ??
+        el?.querySelector<HTMLElement>(".tv-svslot:not([data-cur])") ??
+        el?.querySelector<HTMLElement>("[data-f]"),
+    );
   }, [setFocus, shape]);
 
   const busy = !!s && (backup.pending === s.name || s.state === "up");
   const ready = o?.bridge === "ready" && !!s && s.state !== "nopath";
+  const f = focus.focused;
+  const shown = slots.find((x) => x.name === f?.dataset.slot);
   useFocusAction(root, (a) => {
     if (a === "back") onBack();
     else if (a === "details") {
       if (ready && !busy && s) backup.run(s.name);
+    } else if (a === "filters") {
+      // O nome só se dá no desktop (precisa de teclado); na TV, Y fixa ou solta.
+      if (s && shown)
+        pin.mutate(
+          { game: s.name, slot: shown.name, pinned: !shown.pinned },
+          { onError: (e) => toast.show(saveErrorText(e, t), { tone: "error" }) },
+        );
     } else return false;
     return true;
   });
 
-  const f = focus.focused;
-  const shown = slots.find((x) => x.name === f?.dataset.slot);
   const hints: [HintAction, string][] = [
     ...(f?.dataset.slot !== undefined
       ? shown && !shown.sameAsLocal
@@ -107,6 +135,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
       : f && f.dataset.inert === undefined
         ? [["confirm", t("tv.select")] as [HintAction, string]]
         : []),
+    ...(shown ? [["filters", t(shown.pinned ? "saves.slot.unpin" : "saves.slot.pinShort")] as [HintAction, string]] : []),
     ...(ready && !busy ? [["details", t("saves.backupNow")] as [HintAction, string]] : []),
     ["back", t("tv.back")],
   ];
@@ -167,13 +196,17 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
                     data-slot={x.name}
                     data-cur={x.sameAsLocal ? "" : undefined}
                     data-before={x.beforeRestore ? "" : undefined}
+                    data-pin={x.pinned ? "" : undefined}
                     style={{ "--k": k } as CSSProperties}
                     onPress={() => !x.sameAsLocal && setAsk(x)}
                   >
                     <span>
-                      <b>
-                        {w.day}, {w.time}
-                      </b>
+                      <b>{x.label ?? `${w.day}, ${w.time}`}</b>
+                      {x.pinned && (
+                        <span className="sv-tag" data-k="pin">
+                          <PinIcon filled /> {t("saves.tag.pinned")}
+                        </span>
+                      )}
                       {x.sameAsLocal ? (
                         <span className="sv-tag" data-k="cur">{t("saves.tag.cur")}</span>
                       ) : x.beforeRestore ? (
@@ -205,6 +238,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
           game={s}
           slot={ask}
           limit={slotLimit(s, o.config)}
+          together={steamModeOf(s, o.config) === "together"}
           onClose={() => setAsk(null)}
           onConfirm={() => {
             setAsk(null);
@@ -212,7 +246,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
           }}
         />
       )}
-      {enabling && o && <EnableDrawer game={game} disableSteamCloud={o.config.disableSteamCloud} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
+      {enabling && o && <EnableDrawer game={game} steamMode={o.config.steamMode} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
     </div>
   );
 }
@@ -234,10 +268,22 @@ function SlotDetail({ game, slot }: { game: SaveGame; slot: SaveSlot }) {
   return (
     <div className="tv-svdet" aria-live="polite">
       <span className="tv-lbl">{t(slot.sameAsLocal ? "saves.tag.cur" : slot.beforeRestore ? "saves.tag.before" : "tv.saves.slot")}</span>
-      <div className="tv-svwhen">
-        {w.day}, {w.time}
-      </div>
+      <div className="tv-svwhen">{slot.label ?? `${w.day}, ${w.time}`}</div>
       <dl>
+        {slot.label && (
+          <>
+            <dt>{t("saves.col.when")}</dt>
+            <dd>
+              {w.day}, {w.time}
+            </dd>
+          </>
+        )}
+        {slot.pinned && (
+          <>
+            <dt>{t("saves.tag.pinned")}</dt>
+            <dd>{t("saves.slot.pinnedNote")}</dd>
+          </>
+        )}
         <dt>{t("saves.col.pc")}</dt>
         <dd>{slot.pc}</dd>
         <dt>{t("saves.col.size")}</dt>
@@ -312,12 +358,15 @@ function RestoreDrawer({
   game,
   slot,
   limit,
+  together,
   onClose,
   onConfirm,
 }: {
   game: SaveGame;
   slot: SaveSlot;
   limit: number;
+  /** Jogo da Steam com o Steam Cloud junto: o Steam Cloud desliga até o jogo abrir. */
+  together: boolean;
   onClose(): void;
   onConfirm(): void;
 }) {
@@ -336,6 +385,11 @@ function RestoreDrawer({
         {t("saves.restore.body", { game: game.name, pc: slot.pc })} {t("saves.restore.before", { n: limit })}
       </p>
       <p>{t("saves.restore.close")}</p>
+      {together && (
+        <p className="sv-warn" role="note">
+          {t("saves.restore.steam")}
+        </p>
+      )}
     </Drawer>
   );
 }
@@ -343,12 +397,13 @@ function RestoreDrawer({
 /** Ligar o backup de um jogo sem ele, com a pasta do PCGamingWiki. */
 function EnableDrawer({
   game,
-  disableSteamCloud,
+  steamMode,
   steamRunning,
   onClose,
 }: {
   game: Game;
-  disableSteamCloud: boolean;
+  /** O modo geral: um jogo novo nasce nele. */
+  steamMode: SteamMode;
   steamRunning: boolean;
   onClose(): void;
 }) {
@@ -357,7 +412,7 @@ function EnableDrawer({
   const enable = useSaveEnable();
   const lib = useLibrary();
   const c = useCandidate(lib.games.find((g) => g.id === game.id) ?? null);
-  const cloudOff = c?.source === "Steam" && disableSteamCloud;
+  const cloudOff = c?.source === "Steam" && steamMode === "launcherOnly";
   return (
     <Drawer
       title={t("saves.add.title", { game: game.name })}

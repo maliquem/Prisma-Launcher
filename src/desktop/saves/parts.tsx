@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
 import { getLang, useT, type t as tr } from "../../data/i18n";
-import { SaveError, type SaveGame, type SaveState, type SaveStamp } from "../../data/saves";
+import { SaveError, steamModeOf, type SaveConfig, type SaveGame, type SaveState, type SaveStamp } from "../../data/saves";
 import { dayMonth, isoTime } from "../../data/sessions";
 import type { GameSummary } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
@@ -56,10 +56,20 @@ export function GameIcon({ game, name, n }: { game?: GameSummary; name: string; 
   );
 }
 
-/** A frase do Steam Cloud nas configurações do jogo. */
-export function cloudText(g: SaveGame, t: Translate): string {
-  if (g.steamCloudOffAt === null) return t("saves.cfg.cloudOn");
-  return t("saves.cfg.cloudOff", { date: dayMonth(g.steamCloudOffAt, getLang()).replace(/\.$/, "") });
+/** A frase do Steam Cloud nas configurações do jogo (só jogos da Steam). */
+export function cloudText(g: SaveGame, c: Pick<SaveConfig, "steamMode">, t: Translate): string {
+  const off = g.steamCloudOffAt;
+  if (steamModeOf(g, c) === "together") return t(off === null ? "saves.cfg.cloudOn" : "saves.cfg.cloudPending");
+  if (off === null) return t("saves.cfg.cloudOffSoon");
+  return t("saves.cfg.cloudOff", { date: dayMonth(off, getLang()).replace(/\.$/, "") });
+}
+
+/** A etiqueta curta do Steam Cloud no cabeçalho do jogo; `null` fora da Steam. */
+export function cloudMeta(g: SaveGame, c: Pick<SaveConfig, "steamMode">, t: Translate): string | null {
+  const m = steamModeOf(g, c);
+  if (m === null) return null;
+  if (m === "launcherOnly") return t("saves.meta.cloudOff");
+  return t(g.steamCloudOffAt === null ? "saves.meta.cloudOn" : "saves.meta.cloudPending");
 }
 
 export type { SaveStamp };

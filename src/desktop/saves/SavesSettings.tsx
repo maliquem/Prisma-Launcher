@@ -2,11 +2,12 @@ import { useState } from "react";
 import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
-import { openSavesPrisma, SLOTS_MAX, SLOTS_MIN, useSaveConfig, useSaves, type SaveGame } from "../../data/saves";
+import { openSavesPrisma, SLOTS_MAX, SLOTS_MIN, useSaveConfig, useSaves, type SaveGame, type SteamMode } from "../../data/saves";
 import Button from "../../ui/Button";
 import LoadError from "../../ui/LoadError";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
+import Choice from "../settings/Choice";
 import { Category, Check, Group, Row } from "../settings/layout";
 import { AddDialog, GameConfigDialog, PickGameDialog, type AddCandidate } from "./dialogs";
 import { saveErrorText, StateChip, stateText } from "./parts";
@@ -86,11 +87,15 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
             />
           </Row>
           <Check label={t("saves.set.sync")} hint={t("saves.set.syncHint")} checked={c.syncBeforeLaunch} onChange={(v) => set({ syncBeforeLaunch: v })} />
-          <Check
+          <Choice<SteamMode>
             label={t("saves.set.steam")}
-            hint={t("saves.set.steamHint")}
-            checked={c.disableSteamCloud}
-            onChange={(v) => set({ disableSteamCloud: v })}
+            hint={t(`saves.mode.${c.steamMode}Hint`)}
+            value={c.steamMode}
+            options={[
+              { value: "together", label: t("saves.mode.together") },
+              { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
+            ]}
+            onChange={(v) => set({ steamMode: v })}
           />
         </Group>
         <Group

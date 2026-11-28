@@ -304,6 +304,21 @@
   border-radius: 50%;
   background: var(--tertiary);
 }
+.sv-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sv-tag[data-k="pin"] {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  color: var(--text);
+}
+.sv-tag[data-k="pin"]::before {
+  display: none;
+}
+.sv-slots td.sv-w b {
+  font-weight: 500;
+}
 .sv-tag[data-k="cur"] {
   border-color: color-mix(in srgb, var(--secondary) 60%, transparent);
 }

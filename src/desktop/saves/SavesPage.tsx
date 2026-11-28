@@ -1,27 +1,30 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import {
   openSaveFolder,
   openSavesPrisma,
+  orderSlots,
   slotLimit,
+  steamModeOf,
   useSaves,
   useSaveGame,
   useSaveSlots,
   type SaveEmulator,
   type SaveGame,
+  type SaveSlot,
   type SavesOverview,
 } from "../../data/saves";
 import Button from "../../ui/Button";
-import { CloudUpIcon, DownloadIcon, FolderIcon, GearIcon, PcIcon, PlusIcon } from "../../ui/icons";
+import { CloudUpIcon, DownloadIcon, FolderIcon, GearIcon, PcIcon, PinIcon, PlusIcon } from "../../ui/icons";
 import LoadError from "../../ui/LoadError";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
-import { AddDialog, GameConfigDialog, PickGameDialog, StateWarning, useBackupNow, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
-import { GameIcon, mb, saveErrorText, StateChip, stateText, when, whenText, type Translate } from "./parts";
+import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
+import { cloudMeta, GameIcon, mb, saveErrorText, StateChip, stateText, when, whenText, type Translate } from "./parts";
 import "../../ui/fields.css";
 import "../sessions/sessions.css";
 import "./saves.css";
@@ -252,8 +255,9 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
   const pick = usePickFolder();
   const set = useSaveGame();
   const [config, setConfig] = useState(false);
+  const [editing, setEditing] = useState<SaveSlot | null>(null);
   const n = slotLimit(game, o.config);
-  const slots = slotsQ.data ?? [];
+  const slots = useMemo(() => orderSlots(slotsQ.data ?? []), [slotsQ.data]);
   const local = slots.find((s) => s.sameAsLocal);
   // Restaurou (o slot igual a este PC mudou): a linha pisca.
   const [flash, setFlash] = useState<string | null>(null);
@@ -268,7 +272,7 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
   const meta = [
     game.source,
     game.fromPcgw ? t("saves.meta.pcgw") : game.savePath ? t("saves.meta.manual") : null,
-    game.source === "Steam" ? t(game.steamCloudOffAt !== null ? "saves.meta.cloudOff" : "saves.meta.cloudOn") : null,
+    cloudMeta(game, o.config, t),
     game.keep !== null ? t("saves.meta.own", { n: game.keep }) : null,
   ].filter(Boolean);
 
@@ -390,8 +394,19 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
                   return (
                     <tr key={s.name} data-before={s.beforeRestore || undefined} data-flash={flash === s.name || undefined} style={{ "--i": k } as CSSProperties}>
                       <td className="sv-w">
-                        {w.day}
-                        <small>{w.time}</small>
+                        {s.label ? (
+                          <>
+                            <b>{s.label}</b>
+                            <small>
+                              {w.day}, {w.time}
+                            </small>
+                          </>
+                        ) : (
+                          <>
+                            {w.day}
+                            <small>{w.time}</small>
+                          </>
+                        )}
                       </td>
                       <td>
                         <span className="sv-pc">
@@ -400,17 +415,27 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
                       </td>
                       <td className="sv-n">.zip · {mb(s.size)}</td>
                       <td>
-                        {s.sameAsLocal ? (
-                          <span className="sv-tag" data-k="cur">{t("saves.tag.cur")}</span>
-                        ) : s.beforeRestore ? (
-                          <span className="sv-tag" data-k="bef">{t("saves.tag.before")}</span>
-                        ) : newer ? (
-                          <span className="sv-tag" data-k="newer">{t("saves.tag.newer")}</span>
-                        ) : null}
+                        <span className="sv-tags">
+                          {s.pinned && (
+                            <span className="sv-tag" data-k="pin">
+                              <PinIcon filled /> {t("saves.tag.pinned")}
+                            </span>
+                          )}
+                          {s.sameAsLocal ? (
+                            <span className="sv-tag" data-k="cur">{t("saves.tag.cur")}</span>
+                          ) : s.beforeRestore ? (
+                            <span className="sv-tag" data-k="bef">{t("saves.tag.before")}</span>
+                          ) : newer ? (
+                            <span className="sv-tag" data-k="newer">{t("saves.tag.newer")}</span>
+                          ) : null}
+                        </span>
                       </td>
                       <td className="sv-a">
+                        <Button variant="ghost" size="sm" onClick={() => setEditing(s)} aria-label={t("saves.slot.editLabel", { when: whenText(s.at, t) })}>
+                          {t("saves.slot.edit")}
+                        </Button>
                         {!s.sameAsLocal && (
-                          <Button variant="ghost" size="sm" onClick={() => restore(game, s, n)}>
+                          <Button variant="ghost" size="sm" onClick={() => restore(game, s, n, steamModeOf(game, o.config) === "together")}>
                             {t("saves.restore")}
                           </Button>
                         )}
@@ -425,6 +450,7 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
       )}
       {restoreDialog}
       <AnimatePresence>{config && <GameConfigDialog game={game} overview={o} onClose={() => setConfig(false)} />}</AnimatePresence>
+      <AnimatePresence>{editing && <SlotDialog game={game} slot={editing} limit={n} onClose={() => setEditing(null)} />}</AnimatePresence>
     </section>
   );
 }

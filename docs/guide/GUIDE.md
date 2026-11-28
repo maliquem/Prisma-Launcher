@@ -518,8 +518,12 @@ This feature does not work yet: the screens are already in the launcher, but the
 
 - At the end of each session, Prisma keeps each game's save folder in your Google Drive, in the **Game Saves** folder, as slots (one .zip per backup). You sign in to Google in Prisma; the launcher never asks for a password.
 - The **Saves** tab lists the PC games and emulators with backup. Each game shows its slots with the date, time and the PC they came from. **Restore** asks first, and the save you had becomes the **Before restore** slot, which does not count toward the limit. The notice has **Undo**. **Back up now** uploads a slot right away.
+- **Edit**, on each slot, gives it a name (without one, it shows the date and time) and has **Pin this slot**. A pinned slot is never overwritten and does not count toward the limit: with 10 slots, those 10 keep rotating and the pinned one stays. You can pin as many as you like, and the name shows on every PC. Pinned slots sit at the top of the list in alphabetical order; the rest go from newest to oldest. In full screen, Y pins or unpins the focused slot.
 - The save folder comes from PCGamingWiki. If it does not have the folder, pick it yourself with **Choose folder…**.
-- In **Settings > Saves**: **Slots per game** (10 by default; each game can have its own under **Configure**), **Sync before opening the game**, and **Turn off Steam Cloud for games with backup**, because the two together fight over the same save.
+- In **Settings > Saves**: **Slots per game** (10 by default; each game can have its own under **Configure**), **Sync before opening the game**, and **Steam Cloud in Steam games**, with two modes (the default one, and each game can have its own under **Configure**):
+  - **Together with backup** (default): Steam Cloud stays on and Steam syncs between PCs; the backup only keeps the versions and never replaces your save on its own. To restore, close Steam: the game's Steam Cloud turns off, and Prisma turns it back on the next time Steam is closed; then Steam uploads the restored save as the newest.
+  - **Launcher only**: Steam Cloud stays off. Before opening, the newest save wins, the one on Drive or the one on this PC; on close, the backup is uploaded.
+  - Games that are not from Steam always work as **Launcher only**.
 - Emulators: in **Settings > Emulators**, each emulator has **Save backup**, with **Saves** and **Save states**. A save state may not open in another version of the emulator, and the screen warns you.
 - When Prisma is closed, the launcher opens it in the background when needed.
 - In full screen, the game page has a **Saves** block: A opens the slots, A restores (the drawer starts on **Cancel**) and X backs up now.

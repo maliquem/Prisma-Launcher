@@ -72,22 +72,26 @@ describe("Saves na TV", () => {
     mount(<Saves game={elden} onBack={() => {}} />);
     await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
     const slots = [...document.querySelectorAll<HTMLElement>(".tv-svslot")];
-    // O primeiro é o igual a este PC: o foco começa no segundo.
-    expect(focus.focused).toBe(slots[1]);
+    // Fixos no topo e o igual a este PC ficam de fora: o foco começa no mais novo que dá para restaurar.
+    const first = slots.findIndex((x) => !("cur" in x.dataset) && !("pin" in x.dataset));
+    expect(focus.focused).toBe(slots[first]);
     const seen = new Set([focus.focused]);
     for (let i = 0; i < slots.length; i++) {
       down();
       seen.add(focus.focused);
     }
-    act(() => focus.setFocus(slots[0]));
-    seen.add(focus.focused);
+    slots.slice(0, first).forEach((x) => {
+      act(() => focus.setFocus(x));
+      seen.add(focus.focused);
+    });
     expect(slots.every((s) => seen.has(s))).toBe(true);
 
     // O slot igual a este PC não restaura.
+    act(() => focus.setFocus(document.querySelector<HTMLElement>(".tv-svslot[data-cur]")));
     press("confirm");
     expect(screen.queryByTestId("tv-restore")).toBeNull();
 
-    act(() => focus.setFocus(slots[1]));
+    act(() => focus.setFocus(slots[first]));
     press("confirm");
     const drawer = await screen.findByTestId("tv-restore");
     expect(focus.focused?.textContent).toBe("Cancelar");
@@ -96,13 +100,13 @@ describe("Saves na TV", () => {
     await waitFor(() => expect(screen.queryByTestId("tv-restore")).toBeNull());
     expect(restore).not.toHaveBeenCalled();
 
-    act(() => focus.setFocus(slots[1]));
+    act(() => focus.setFocus(slots[first]));
     press("confirm");
     await screen.findByTestId("tv-restore");
     down();
     expect(focus.focused?.textContent).toMatch(/^Restaurar este save/);
     press("confirm");
-    await waitFor(() => expect(restore).toHaveBeenCalledWith("Elden Ring", slots[1].dataset.slot));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith("Elden Ring", slots[first].dataset.slot));
   });
 
   test("B na gaveta fecha só a gaveta; B na tela volta", async () => {
@@ -118,6 +122,17 @@ describe("Saves na TV", () => {
     expect(focus.focused?.classList.contains("tv-svslot")).toBe(true);
     press("back");
     expect(back).toHaveBeenCalled();
+  });
+
+  test("Y fixa e solta o slot em foco", async () => {
+    use();
+    const setSlot = vi.spyOn(p, "setSlot");
+    mount(<Saves game={elden} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+    const name = focus.focused!.dataset.slot;
+    press("filters");
+    await waitFor(() => expect(setSlot).toHaveBeenCalledWith("Elden Ring", name, { pinned: true }));
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Fixo/));
   });
 
   test("X faz o backup agora", async () => {

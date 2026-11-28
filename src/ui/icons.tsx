@@ -308,6 +308,12 @@ export const CloudUpIcon = () => (
     <path d="M4.5 11.5h-.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6-1A3 3 0 0 1 12 11.5h-.5M8 13.5v-6M5.8 9.5 8 7.3l2.2 2.2" />
   </Svg>
 );
+export const PinIcon = ({ filled = false }: { filled?: boolean }) => (
+  <Svg>
+    <path d="M6 2.5h4l-.5 4 2.5 2.5H4l2.5-2.5z" fill={filled ? "currentColor" : "none"} />
+    <path d="M8 9v4.5" />
+  </Svg>
+);
 export const PcIcon = () => (
   <Svg>
     <rect x="2" y="3" width="12" height="8" rx="1" />

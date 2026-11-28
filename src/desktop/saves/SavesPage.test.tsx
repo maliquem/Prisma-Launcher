@@ -60,6 +60,27 @@ describe("aba Saves", () => {
     expect(restore.mock.calls[0][0]).toBe("Elden Ring");
   });
 
+  test("modo junto: a confirmação avisa que o Steam Cloud desliga até abrir o jogo", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Restaurar" }))[0]);
+    expect(within(await screen.findByTestId("restore-dialog")).getByRole("note").textContent).toMatch(/Feche a Steam antes de restaurar/);
+  });
+
+  test("editar o slot dá nome e fixa", async () => {
+    use();
+    const setSlot = vi.spyOn(p, "setSlot");
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Editar o slot de/ }))[1]);
+    const dlg = await screen.findByTestId("slot-dialog");
+    fireEvent.change(within(dlg).getByLabelText("Nome"), { target: { value: "  Antes do chefe " } });
+    fireEvent.click(within(dlg).getByRole("checkbox", { name: /Fixar este slot/ }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(setSlot).toHaveBeenCalledWith("Elden Ring", expect.any(String), { label: "Antes do chefe", pinned: true }));
+    await waitFor(() => expect(screen.queryByTestId("slot-dialog")).toBeNull());
+    expect(await screen.findByText("Antes do chefe")).toBeInTheDocument();
+  });
+
   test("o número de slots mostra o N do jogo", async () => {
     use();
     mount(<SavesPage onEmulators={() => {}} />);
