@@ -1,3 +1,4 @@
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
@@ -35,6 +36,10 @@ const FILTER_KEY: Record<AchItemFilter, string> = {
   locked: "achievements.locked",
   rare: "achievements.rare",
 };
+// Iguais ao `.tv-atiles-row` e ao `.tv-at` do tv.css.
+const COLS = 4;
+const TILE_H = 236;
+const TILE_GAP = 24;
 const pct1 = (r: number) =>
   `${r.toLocaleString(getLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
@@ -269,9 +274,33 @@ function GameLevel({
   const api = focus.focused?.dataset.api;
   const sel = items?.find((a) => a.apiName === api) ?? list[0];
 
+  // Só as fileiras à vista ficam montadas, mais duas regras: a do foco e as vizinhas (o próximo passo
+  // do direcional acha o vizinho antes de a rolagem chegar, e o foco nunca sai do DOM) e a primeira
+  // (filtro novo lá embaixo: o foco vai ao primeiro item antes de o virtualizador ver a volta ao topo).
+  const at = api === undefined ? -1 : list.findIndex((a) => a.apiName === api);
+  const focusRow = at < 0 ? -1 : Math.floor(at / COLS);
+  const rowCount = Math.ceil(list.length / COLS);
+  const rangeExtractor = useCallback(
+    (r: Range) => {
+      const out = new Set(defaultRangeExtractor(r));
+      if (rowCount > 0) out.add(0);
+      for (let i = focusRow - 1; i <= focusRow + 1; i++) if (focusRow >= 0 && i >= 0 && i < rowCount) out.add(i);
+      return [...out].sort((a, b) => a - b);
+    },
+    [focusRow, rowCount],
+  );
+
   // Dados chegando ou filtro mudando: o foco vai ao primeiro item da grade. Grade vazia fica com o
   // foco, para B, Y, X e LB/RB continuarem chegando à tela.
   const grid = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: rowCount,
+    getScrollElement: () => grid.current,
+    estimateSize: () => TILE_H,
+    gap: TILE_GAP,
+    overscan: 2,
+    rangeExtractor,
+  });
   const has = list.length > 0;
   const view = `${filter}-${sort}`;
   const shownView = useRef(view);
@@ -335,9 +364,15 @@ function GameLevel({
         </div>
         {data && !has && <p className="tv-empty tv-aempty">{t("achPage.emptyFilter")}</p>}
         <div ref={grid} className="tv-agrid tv-atiles" data-sy data-pad="40">
-          {list.map((a) => (
-            <Tile key={a.apiName} a={a} secret={isSecret(a) && !shown.has(a.apiName)} onReveal={reveal} />
-          ))}
+          <div className="tv-atiles-in" style={{ height: virtualizer.getTotalSize() }}>
+            {virtualizer.getVirtualItems().map((row) => (
+              <div key={row.key} className="tv-atiles-row" style={{ transform: `translateY(${row.start}px)` }}>
+                {list.slice(row.index * COLS, row.index * COLS + COLS).map((a) => (
+                  <Tile key={a.apiName} a={a} secret={isSecret(a) && !shown.has(a.apiName)} onReveal={reveal} />
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

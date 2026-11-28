@@ -306,13 +306,19 @@
   padding: 0 40px;
   color: var(--text-dim);
 }
+/* Virtualizada: só as fileiras à vista existem, cada uma posta no lugar pelo GameAchievements. */
 .achp-tiles {
+  position: relative;
+  margin: 0 40px 40px;
+}
+.achp-tiles-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
   gap: 10px;
-  margin: 0;
-  padding: 0 40px 40px;
-  list-style: none;
 }
 .achp-tile {
   display: grid;
@@ -419,6 +425,11 @@
   from {
     transform: scaleX(0);
   }
+}
+/* Fileira que chega rolando: aparece pronta, sem entrada. */
+.achp-tile.no-enter,
+.achp-tile.no-enter .achp-rb i {
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .achp-games > li,

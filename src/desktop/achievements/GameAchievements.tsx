@@ -1,4 +1,5 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref, type RefObject } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
@@ -53,7 +54,7 @@ export default function GameAchievements({
   const [sort, setSort] = useState<AchSort>("recent");
   const [shown, setShown] = useState<Set<string>>(new Set());
   const pending = useRef(target);
-  const reach = useCallback((el: HTMLLIElement | null) => {
+  const reach = useCallback((el: HTMLDivElement | null) => {
     if (!el || el.dataset.api !== pending.current) return;
     pending.current = null;
     el.scrollIntoView?.({ block: "center" });
@@ -82,18 +83,11 @@ export default function GameAchievements({
     () => sortAchievements((items ?? []).filter((a) => matchesFilter(a, filter)), sort),
     [items, filter, sort],
   );
-  const tiles = useRef<HTMLUListElement>(null);
-  // Filtro ou ordem novos: a entrada toca de novo sem remontar os itens.
-  useLayoutEffect(() => {
-    for (const a of tiles.current?.getAnimations?.({ subtree: true }) ?? []) {
-      a.currentTime = 0;
-      a.play();
-    }
-  }, [filter, sort]);
+  const main = useRef<HTMLElement>(null);
   const pct = total ? Math.round((unlocked / total) * 100) : 0;
 
   return (
-    <section className="achp-main" aria-label={game.name}>
+    <section ref={main} className="achp-main" aria-label={game.name}>
       <header className="achp-hero">
         {bg && <img className="achp-hero-art" src={bg} alt="" draggable={false} />}
         <div className="achp-hero-cap">
@@ -167,20 +161,107 @@ export default function GameAchievements({
       </div>
       {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       {data && list.length === 0 && <p className="achp-none">{t("achPage.emptyFilter")}</p>}
-      <ul ref={tiles} className="achp-tiles">
-        {list.map((a, i) => (
-          <Tile
-            key={a.apiName}
-            a={a}
-            i={Math.min(i, STAGGER_MAX)}
-            liRef={reach}
-            now={now}
-            revealed={shown.has(a.apiName)}
-            onReveal={reveal}
-          />
-        ))}
-      </ul>
+      {/* Filtro ou ordem novos remontam a grade: a entrada toca de novo nos blocos à vista. */}
+      <TileGrid
+        key={`${filter}-${sort}`}
+        list={list}
+        scroller={main}
+        pending={pending}
+        liRef={reach}
+        now={now}
+        shown={shown}
+        onReveal={reveal}
+      />
     </section>
+  );
+}
+
+const TILE_MIN = 320;
+const TILE_GAP = 10;
+/** Blocos montados até este tempo depois da grade entram animados; os que chegam rolando, não. */
+const ENTER_MS = 400;
+
+/** Só as fileiras à vista ficam no DOM: com centenas de conquistas, montar todas custava ~0,6 s. */
+function TileGrid({
+  list,
+  scroller,
+  pending,
+  liRef,
+  now,
+  shown,
+  onReveal,
+}: {
+  list: AchievementView[];
+  scroller: RefObject<HTMLElement | null>;
+  /** Conquista a mostrar uma vez (Ir para › conquista); a grade rola até a fileira dela. */
+  pending: RefObject<string | null>;
+  liRef: Ref<HTMLDivElement>;
+  now: number;
+  shown: Set<string>;
+  onReveal: (api: string) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(0);
+  const [margin, setMargin] = useState(0);
+  const born = useRef(performance.now());
+  // Mesma conta do antigo `repeat(auto-fill, minmax(320px, 1fr))`.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setCols(Math.max(1, Math.floor((el.clientWidth + TILE_GAP) / (TILE_MIN + TILE_GAP))));
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Arte, números e ferramentas rolam junto, acima das fileiras.
+  useLayoutEffect(() => setMargin(box.current?.offsetTop ?? 0));
+  const virtualizer = useVirtualizer({
+    count: cols ? Math.ceil(list.length / cols) : 0,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => 104,
+    gap: TILE_GAP,
+    overscan: 2,
+    scrollMargin: margin,
+  });
+  useEffect(() => {
+    const i = pending.current ? list.findIndex((a) => a.apiName === pending.current) : -1;
+    if (i >= 0 && cols) virtualizer.scrollToIndex(Math.floor(i / cols), { align: "center" });
+  }, [list, cols, pending, virtualizer]);
+
+  const rows = virtualizer.getVirtualItems();
+  const entering = performance.now() - born.current < ENTER_MS;
+  return (
+    <div
+      ref={box}
+      role="list"
+      className="achp-tiles"
+      style={{ height: virtualizer.getTotalSize(), "--cols": cols } as CSSProperties}
+    >
+      {rows.map((row) => (
+        <div
+          key={row.key}
+          ref={virtualizer.measureElement}
+          data-index={row.index}
+          role="none"
+          className="achp-tiles-row"
+          style={{ transform: `translateY(${row.start - margin}px)` }}
+        >
+          {list.slice(row.index * cols, row.index * cols + cols).map((a, j) => (
+            <Tile
+              key={a.apiName}
+              a={a}
+              enter={entering ? Math.min((row.index - rows[0].index) * cols + j, STAGGER_MAX) : null}
+              liRef={liRef}
+              now={now}
+              revealed={shown.has(a.apiName)}
+              onReveal={onReveal}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -189,15 +270,16 @@ const pct1 = (r: number) =>
 
 const Tile = memo(function Tile({
   a,
-  i,
+  enter,
   now,
   revealed,
   onReveal,
   liRef,
 }: {
-  liRef: Ref<HTMLLIElement>;
+  liRef: Ref<HTMLDivElement>;
   a: AchievementView;
-  i: number;
+  /** Passo da entrada escalonada; `null`: montado rolando, sem entrada. */
+  enter: number | null;
   now: number;
   revealed: boolean;
   onReveal: (api: string) => void;
@@ -205,13 +287,16 @@ const Tile = memo(function Tile({
   const t = useT();
   const secret = isSecret(a) && !revealed;
   const rare = isRare(a);
+  // Fixo desde a montagem: o bloco não perde a entrada no meio porque a grade rolou.
+  const [i] = useState(enter);
   return (
-    <li
+    <div
       ref={liRef}
+      role="listitem"
       data-api={a.apiName}
       tabIndex={-1}
-      className={`achp-tile${a.unlockedAt === null ? " is-locked" : ""}${rare ? " is-rare" : ""}`}
-      style={{ "--i": i } as React.CSSProperties}
+      className={`achp-tile${a.unlockedAt === null ? " is-locked" : ""}${rare ? " is-rare" : ""}${i === null ? " no-enter" : ""}`}
+      style={i === null ? undefined : ({ "--i": i } as CSSProperties)}
     >
       <AchievementIcon a={a} />
       <span className="achp-tile-text">
@@ -235,6 +320,6 @@ const Tile = memo(function Tile({
           </>
         )}
       </span>
-    </li>
+    </div>
   );
 });
