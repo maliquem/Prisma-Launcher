@@ -1,9 +1,10 @@
 /** Diálogos da aba Saves: restaurar um slot, configurar o jogo e ligar o backup num jogo novo. */
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
+import { isRunning, useRunning } from "../../data/running";
 import {
   cleanLabel,
   LABEL_MAX,
@@ -36,12 +37,17 @@ import { cloudText, GameIcon, offDoneText, saveErrorText, SlotsInput, when, when
  * Restaura um slot já confirmado: o aviso "Restaurando" e, depois, "restaurado" com Desfazer (que
  * restaura o slot "Antes de restaurar"). Serve à janela e à TV.
  */
-export function useRunRestore() {
+export function useRunRestore(ids: readonly number[]) {
   const t = useT();
   const toast = useToast();
   const restore = useSaveRestore();
+  const idsNow = useRef(ids);
+  idsNow.current = ids;
   const run = useCallback(
-    (game: SaveGame, slot: SaveSlot, undo: boolean) => {
+    // `ids` fica preso ao jogo do primeiro pedido: o Desfazer vale para ele mesmo que a tela já mostre outro.
+    (game: SaveGame, slot: SaveSlot, undo: boolean, gameIds: readonly number[] = idsNow.current) => {
+      // O jogo abriu depois da confirmação (ou antes do Desfazer): a pasta está em uso.
+      if (isRunning(gameIds)) return void toast.show(t("saves.restore.close"), { tone: "error" });
       const w = when(slot.at, t);
       const done = toast.show(t(undo ? "saves.restore.undoing" : "saves.restore.running", { day: w.day, time: w.time }), { duration: 0 });
       restore.mutate(
@@ -52,7 +58,7 @@ export function useRunRestore() {
             if (undo) return void toast.show(t("saves.restore.undone"));
             toast.show(t("saves.restore.done", { day: w.day, time: w.time }), {
               duration: 10000,
-              action: { label: t("saves.restore.undo"), onClick: () => run(game, before, true) },
+              action: { label: t("saves.restore.undo"), onClick: () => run(game, before, true, gameIds) },
             });
           },
           onError: (e) => {
@@ -68,9 +74,10 @@ export function useRunRestore() {
 }
 
 /** Restaurar com confirmação: o diálogo, com o foco em Cancelar. */
-export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number, together?: boolean) => void, ReactNode] {
+export function useRestore(ids: readonly number[]): [(game: SaveGame, slot: SaveSlot, limit: number, together?: boolean) => void, ReactNode] {
   const t = useT();
-  const run = useRunRestore();
+  const run = useRunRestore(ids);
+  const running = useRunning(ids);
   const [ask, setAsk] = useState<{ game: SaveGame; slot: SaveSlot; limit: number; together: boolean } | null>(null);
 
   const open = useCallback(
@@ -101,6 +108,7 @@ export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number, t
             </Button>
             <Button
               className="edit-btn"
+              disabled={running}
               onClick={() => {
                 setAsk(null);
                 run(ask.game, ask.slot, false);

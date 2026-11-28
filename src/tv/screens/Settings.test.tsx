@@ -89,6 +89,32 @@ describe("Settings (tela cheia)", () => {
     await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ steamMode: "launcherOnly" }));
   });
 
+  test("Saves: slots fora da volta (12, do desktop) seguem para o próximo maior", async () => {
+    const p = sampleSaves({ delay: 0 });
+    await p.setConfig({ keepDefault: 12 });
+    setSavesProvider(p);
+    const setConfig = vi.spyOn(p, "setConfig");
+    mount();
+    await screen.findByText("Slots por jogo");
+    fireEvent.click(row("Slots por jogo"));
+    await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ keepDefault: 15 }));
+  });
+
+  test("Saves: o nome deste PC vem do teclado na tela", async () => {
+    const p = sampleSaves({ delay: 0 });
+    setSavesProvider(p);
+    const pc = (await p.overview()).config.pc;
+    const setConfig = vi.spyOn(p, "setConfig");
+    mount();
+    await screen.findByText("Nome deste PC");
+    fireEvent.click(row("Nome deste PC"));
+    await waitFor(() => expect(document.querySelector(".tv-kb")).not.toBeNull());
+    fireEvent.click(screen.getByText("A", { selector: ".tv-kb button" }));
+    fireEvent.click(screen.getByText("OK", { selector: ".tv-kb button" }));
+    await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ pc: `${pc}a` }));
+    expect(document.querySelector(".tv-kb")).toBeNull();
+  });
+
   test("Saves sem Prisma: uma linha só, que explica", async () => {
     setSavesProvider(sampleSaves({ delay: 0, bridge: "noPrisma" }));
     mount();

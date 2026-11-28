@@ -1,20 +1,39 @@
 /** Backup de saves de um emulador, na página Emuladores (mock 2026-11-28, aba 4). */
+import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
-import { useSaves, useSavesEmulator, type SaveEmulator, type SavesOverview } from "../../data/saves";
-import type { Emulator } from "../../data/types";
+import { savesOverview, useSaves, useSavesEmulator, type SaveEmulator, type SavesOverview } from "../../data/saves";
+import type { Emulator, LaunchSpec } from "../../data/types";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { normalize } from "../library";
 import { Check } from "../settings/layout";
 import { FolderIcon } from "../../ui/icons";
 import { StateWarning, useEmuPickFolder } from "./dialogs";
-import { saveErrorText, stateFromText, useLastText } from "./parts";
+import { saveErrorText, stateFromText, useLastText, type Translate } from "./parts";
 import "./saves.css";
 
 /** O backup do emulador do Launcher: pelo preset ou, sem ele, pelo nome. */
 export function saveEmuOf(o: SavesOverview | undefined, emu: Pick<Emulator, "preset" | "name">): SaveEmulator | undefined {
   // shortcut: casa pelo preset/nome porque o exemplo não conhece os ids do banco; a ponte real usa o id do emulador.
   return o?.emulators.find((e) => e.id === emu.preset || normalize(e.name) === normalize(emu.name));
+}
+
+/**
+ * Ao abrir um jogo de emulador: o aviso de que o save state mais novo veio de outra versão do emulador
+ * (mock 2026-11-28, "Simular abrir no outro PC"). `null` sem aviso ou se alguma consulta falhar.
+ */
+export async function launchStateWarning(launch: LaunchSpec | undefined, t: Translate): Promise<string | null> {
+  if (launch?.kind !== "emulator") return null;
+  try {
+    const [o, emus, defaults] = await Promise.all([savesOverview(), api.listEmulators(), api.emulatorDefaults()]);
+    if (o.bridge !== "ready") return null;
+    const profile = launch.profile ?? defaults[launch.platform];
+    const emu = emus.find((x) => x.profiles.some((p) => p.id === profile));
+    const e = emu && saveEmuOf(o, emu);
+    return e?.saves ? stateFromText(e, t) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** "Backup: só saves", para a linha da lista de emuladores. `null` sem Prisma pronto. */
@@ -37,6 +56,7 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
   if (q.data?.bridge !== "ready") return null;
   const e = saveEmuOf(q.data, emu);
   if (!e) return null;
+  const from = stateFromText(e, t);
   const fail = (err: unknown) => toast.show(saveErrorText(err, t), { tone: "error" });
   const answer = (saves: boolean, states: boolean) =>
     set.mutate(
@@ -88,9 +108,9 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
         onChange={(v) => set.mutate({ id: e.id, states: v }, { onError: fail })}
       />
       {e.saves && e.states && <StateWarning emu={e} />}
-      {e.saves && stateFromText(e, t) && (
+      {e.saves && from && (
         <p className="sv-warn" role="status">
-          {stateFromText(e, t)}
+          {from}
         </p>
       )}
       <dl className="sv-kv">

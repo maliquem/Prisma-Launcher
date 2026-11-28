@@ -34,6 +34,7 @@ import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
 import { DEFAULT_VOLUME, parseVolume, playSound, SOUNDS_KEY, VOLUME_KEY } from "../sounds";
 import { OptionRow } from "../ui/OptionRow";
+import { TextEntry } from "./Edit";
 import { exportAllSessions } from "./Sessions";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "../../data/keys";
@@ -123,8 +124,12 @@ export function useRowsScreen(root: React.RefObject<HTMLElement | null>, onBack:
 
 const SLOT_STEPS = [5, 10, 15, 20, 30, 50];
 
+type Entry = { label: string; initial: string; onDone(v: string): void };
+// O fundo do teclado é 97% opaco: sem isto, as linhas vazam entre as teclas. visibility guarda as caixas para o foco voltar.
+const HIDE = { visibility: "hidden" } as const;
+
 /** Saves na tela cheia: as mesmas opções da aba do desktop (a lista de jogos e os emuladores ficam lá). */
-function SavesSection() {
+function SavesSection({ onEntry }: { onEntry(e: Entry): void }) {
   const t = useT();
   const toast = useToast();
   const onError = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
@@ -147,12 +152,31 @@ function SavesSection() {
   const set = (patch: Partial<typeof c>) => cfg.mutate(patch, { onError });
   return (
     <Section n={8} title={t("settings.saves")}>
+      <ActionRow label={t("saves.set.account")} hint={t("saves.set.accountHint")} onPress={() => void openSavesPrisma().catch(onError)} />
+      <ActionRow
+        label={t("saves.set.pc")}
+        hint={`${c.pc} · ${t("saves.set.pcHint")}`}
+        onPress={() =>
+          onEntry({
+            label: t("saves.set.pc"),
+            initial: c.pc,
+            onDone: (v) => {
+              const pc = v.trim().slice(0, 40);
+              if (pc && pc !== c.pc) set({ pc });
+            },
+          })
+        }
+      />
+      <p className="tv-note">
+        {t("saves.set.background")}. {t("saves.set.backgroundHint")}
+      </p>
       <OptionRow
         kind="cycle"
         label={t("saves.set.slots")}
         hint={t("saves.set.slotsHint")}
         value={String(c.keepDefault)}
-        options={SLOT_STEPS.map((n) => ({ value: String(n), label: String(n) }))}
+        // O desktop grava qualquer número de 1 a 50: o atual entra na volta para as setas partirem dele.
+        options={[...new Set([...SLOT_STEPS, c.keepDefault])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: String(n) }))}
         onChange={(v) => set({ keepDefault: Number(v) })}
       />
       <OptionRow kind="toggle" label={t("saves.set.sync")} hint={t("saves.set.syncHint")} value={c.syncBeforeLaunch} onChange={(v) => set({ syncBeforeLaunch: v })} />
@@ -364,6 +388,7 @@ export function Settings({ onBack }: { onBack(): void }) {
   const prisma = usePrisma().data;
   const root = useRef<HTMLDivElement>(null);
   const [achBusy, setAchBusy] = useState(false);
+  const [entry, setEntry] = useState<Entry | null>(null);
   useRowsScreen(root, onBack);
 
   const theme = parseTheme(useSetting(THEME_KEY, "system").value);
@@ -402,10 +427,10 @@ export function Settings({ onBack }: { onBack(): void }) {
 
   return (
     <div ref={root} className="tv-screen tv-lines">
-      <div className="tv-rhead">
+      <div className="tv-rhead" style={entry ? HIDE : undefined}>
         <h1>{t("settings.title")}</h1>
       </div>
-      <div className="tv-rbody" data-sy data-pad="140">
+      <div className="tv-rbody" data-sy data-pad="140" style={entry ? HIDE : undefined}>
         <Section n={1} title={t("settings.appearance")}>
           <OptionRow
             kind="cycle"
@@ -544,14 +569,18 @@ export function Settings({ onBack }: { onBack(): void }) {
 
         <SocialSection onError={onError} />
 
-        <SavesSection />
+        <SavesSection onEntry={setEntry} />
       </div>
-      <HintBar
-        items={[
-          ["confirm", t("tv.select")],
-          ["back", t("tv.back")],
-        ]}
-      />
+      {entry ? (
+        <TextEntry {...entry} onClose={() => setEntry(null)} />
+      ) : (
+        <HintBar
+          items={[
+            ["confirm", t("tv.select")],
+            ["back", t("tv.back")],
+          ]}
+        />
+      )}
     </div>
   );
 }

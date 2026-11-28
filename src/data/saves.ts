@@ -202,7 +202,7 @@ export interface SavesProvider {
   ): Promise<void>;
   /** Saves e save states de um emulador (a lista fica no Launcher); `dir` troca a pasta que ele lê. */
   setEmulator(id: string, patch: { saves?: boolean; states?: boolean; dir?: string }): Promise<void>;
-  // shortcut: o contrato 5.5.5 não tem alvo de emulador no `SaveBackup`; o nome do pedido sai da sessão do Prisma.
+  /** Ponte: `SaveBackup { target: Emulator }` (sobe o que mudou na pasta do emulador). */
   /** Envia agora os arquivos do emulador que mudaram. */
   backupEmulator(id: string): Promise<void>;
   /** Abre o Prisma na página Backup (login do Google, conta). */
@@ -215,6 +215,9 @@ export interface SavesProvider {
 // com `setSavesProvider`, sem mexer nas telas.
 let current: SavesProvider | null = null;
 const provider = () => (current ??= sampleSaves());
+
+/** O resumo fora do React (o aviso de versão do save state ao abrir um jogo de emulador). */
+export const savesOverview = () => provider().overview();
 
 /** Troca quem responde (a ponte real, ou um provedor de teste). */
 export function setSavesProvider(p: SavesProvider) {

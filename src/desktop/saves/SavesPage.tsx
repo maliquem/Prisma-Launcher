@@ -266,10 +266,11 @@ function Banner({ o }: { o: SavesOverview }) {
 
 function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: GameSummary }) {
   const t = useT();
-  const running = useRunning(libIds(lib));
+  const ids = libIds(lib);
+  const running = useRunning(ids);
   const toast = useToast();
   const slotsQ = useSaveSlots(game.state === "nopath" ? null : game.name);
-  const [restore, restoreDialog] = useRestore();
+  const [restore, restoreDialog] = useRestore(ids);
   const backup = useBackupNow();
   const pick = usePickFolder();
   const set = useSaveGame();

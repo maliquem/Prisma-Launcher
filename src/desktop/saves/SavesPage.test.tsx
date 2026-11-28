@@ -129,6 +129,22 @@ describe("aba Saves", () => {
     await waitFor(() => screen.getAllByRole("button", { name: "Restaurar" }).forEach((b) => expect(b).toBeEnabled()));
   });
 
+  test("o jogo abriu com o diálogo de restaurar aberto: confirmar fica cinza", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    const btn = (await screen.findAllByRole("button", { name: "Restaurar" })).find((b) => !(b as HTMLButtonElement).disabled)!;
+    fireEvent.click(btn);
+    const dlg = await screen.findByTestId("restore-dialog");
+    const confirm = within(dlg).getAllByRole("button").at(-1)!;
+    expect(confirm).toBeEnabled();
+    act(() => setRunning(1, true));
+    try {
+      expect(confirm).toBeDisabled();
+    } finally {
+      act(() => setRunning(1, false));
+    }
+  });
+
   test("pelo menu do jogo: com backup abre no jogo, sem backup abre o diálogo de ligar", async () => {
     use();
     mount(<SavesPage onEmulators={() => {}} initialId={9} />);

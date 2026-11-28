@@ -80,9 +80,10 @@ export function SavesTile({ game, onPress }: { game: Game; onPress(): void }) {
   );
 }
 
-/** Os slots de um jogo, por cima da página dele: A restaura (com gaveta de confirmação), X faz backup, Y fixa, B volta. */
 // O fundo do teclado é 97% opaco: sem isto, a barra e a lista vazam entre as teclas. visibility guarda as caixas para o foco voltar.
 const HIDE = { visibility: "hidden" } as const;
+
+/** Os slots de um jogo, por cima da página dele: A restaura (com gaveta de confirmação), X faz backup, Y fixa, B volta. */
 
 export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const t = useT();
@@ -94,14 +95,19 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const slotsQ = useSaveSlots(o?.bridge === "ready" && s && s.state !== "nopath" ? s.name : null);
   const slots = useMemo(() => orderSlots(slotsQ.data ?? []), [slotsQ.data]);
   const backup = useBackupNow();
-  const restore = useRunRestore();
   const pin = useSaveSlotEdit();
   const toast = useToast();
   const pick = usePickFolder();
   const libGame = useLibrary().games.find((g) => g.id === game.id);
   // Com o jogo aberto a pasta do save está em uso: restaurar espera ele fechar.
-  const running = useRunning(libIds(libGame));
+  const ids = libIds(libGame);
+  const running = useRunning(ids);
+  const restore = useRunRestore(ids);
   const [ask, setAsk] = useState<SaveSlot | null>(null);
+  // O jogo abriu com a gaveta aberta: ela fecha (restaurar espera o jogo fechar).
+  useEffect(() => {
+    if (running) setAsk(null);
+  }, [running]);
   const [naming, setNaming] = useState<SaveSlot | null>(null);
   const [enabling, setEnabling] = useState(false);
 

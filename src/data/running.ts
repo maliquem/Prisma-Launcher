@@ -21,7 +21,10 @@ const subscribe = (f: () => void) => {
 };
 
 /** Algum dos ids (a entrada e as lojas dela) está com o jogo aberto agora. */
+export const isRunning = (ids: readonly number[]): boolean => ids.some((id) => open.has(id));
+
+/** `isRunning` que redesenha quando um jogo abre ou fecha. */
 export function useRunning(ids: readonly number[]): boolean {
   useSyncExternalStore(subscribe, () => version);
-  return ids.some((id) => open.has(id));
+  return isRunning(ids);
 }

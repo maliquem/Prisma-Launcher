@@ -93,7 +93,6 @@ export function stateFromText(e: Pick<SaveEmulator, "name" | "version" | "states
 /** Os ids que as sessões usam para este jogo: a entrada e as lojas dela. */
 export const libIds = (g?: GameSummary): number[] => (g ? [g.id, ...(g.stores ?? []).map((s) => s.id)] : []);
 
-/** Campo de slots: guarda ao sair do campo ou no Enter, não a cada tecla. */
 /** Seletor − n + do mock. Grava 600 ms depois do último clique, para cinco cliques virarem um pedido só. */
 export function SlotsInput({ value, onCommit, id, disabled, "aria-label": label }: { value: number; onCommit(n: number): void; id?: string; disabled?: boolean; "aria-label"?: string }) {
   const t = useT();
@@ -115,11 +114,10 @@ export function SlotsInput({ value, onCommit, id, disabled, "aria-label": label 
     setDraft(v);
     latest.current.pending = v;
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      flush();
-      setDraft(null);
-    }, 600);
+    timer.current = setTimeout(flush, 600);
   };
+  // O rascunho sai quando o valor novo chega de fora, sem voltar ao antigo enquanto o pedido corre.
+  useEffect(() => setDraft(null), [value]);
   return (
     <span className="sv-stepper" role="group" aria-label={label}>
       <button type="button" aria-label={t("saves.slots.less")} disabled={disabled || n <= SLOTS_MIN} onClick={() => step(-1)}>
