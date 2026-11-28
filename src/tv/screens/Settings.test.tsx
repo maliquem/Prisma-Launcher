@@ -16,6 +16,8 @@ import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
 import { ToastProvider } from "../../ui/Toast";
 import { FocusProvider } from "../focus/Focus";
+import { setSavesProvider } from "../../data/saves";
+import { sampleSaves } from "../../data/savesSample";
 import { Settings } from "./Settings";
 
 const row = (label: string) => screen.getByText(label).closest<HTMLElement>("[data-f]")!;
@@ -70,6 +72,28 @@ describe("Settings (tela cheia)", () => {
       expect.stringMatching(/^sessoes-prisma-.*\.csv$/),
       expect.any(String),
     ]);
+  });
+
+  test("Saves: slots, sincronizar e Steam Cloud gravam na configuração", async () => {
+    const p = sampleSaves({ delay: 0 });
+    setSavesProvider(p);
+    const setConfig = vi.spyOn(p, "setConfig");
+    mount();
+    const slots = "Slots por jogo";
+    await screen.findByText(slots);
+    fireEvent.click(row(slots));
+    await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ keepDefault: 15 }));
+    fireEvent.click(row("Sincronizar antes de abrir o jogo"));
+    await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ syncBeforeLaunch: false }));
+    fireEvent.click(row("Steam Cloud nos jogos da Steam"));
+    await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ steamMode: "launcherOnly" }));
+  });
+
+  test("Saves sem Prisma: uma linha só, que explica", async () => {
+    setSavesProvider(sampleSaves({ delay: 0, bridge: "noPrisma" }));
+    mount();
+    expect(await screen.findByText("O backup de saves é feito pelo Prisma")).toBeInTheDocument();
+    expect(screen.queryByText("Slots por jogo")).toBeNull();
   });
 
   test("chaves de API mandam para o desktop", () => {

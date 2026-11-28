@@ -1,3 +1,4 @@
+import { ExternalIcon } from "../../ui/icons";
 import { useState } from "react";
 import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
@@ -38,7 +39,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
             </Button>
           ) : (
             <Button size="sm" onClick={() => void openSavesPrisma().catch(fail)}>
-              {t("saves.noLogin.open")}
+              <ExternalIcon /> {t("saves.noLogin.open")}
             </Button>
           )}
         </Row>
@@ -52,7 +53,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
         <Group title={t("saves.drive")}>
           <Row name={t("saves.set.account")} hint={t("saves.set.accountHint")}>
             <Button variant="outline" size="sm" onClick={() => void openSavesPrisma().catch(fail)}>
-              {t("saves.set.openPrisma")}
+              <ExternalIcon /> {t("saves.set.openPrisma")}
             </Button>
           </Row>
           <Row name={t("saves.set.pc")} hint={t("saves.set.pcHint")} htmlFor="sv-pc">

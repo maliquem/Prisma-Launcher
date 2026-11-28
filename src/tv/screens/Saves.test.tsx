@@ -4,11 +4,15 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { GameSummary } from "../../data/types";
 
-const library = [{ id: 9, name: "Hades", source: "steam", platforms: [] } as unknown as GameSummary];
+const library = [
+  { id: 9, name: "Hades", source: "steam", platforms: [] },
+  { id: 1, name: "Elden Ring", source: "steam", platforms: [] },
+] as unknown as GameSummary[];
 vi.mock("../../data/api", () => ({
   downloadPrisma: vi.fn(async () => {}),
   getSetting: vi.fn(async () => null),
   pcgwGet: vi.fn(async () => null),
+  pickFolder: vi.fn(async () => null),
 }));
 vi.mock("../../data/queries", async (orig) => ({
   ...(await orig<typeof import("../../data/queries")>()),
@@ -18,7 +22,9 @@ vi.mock("../../desktop/LibraryContext", () => ({
   useLibrary: () => ({ games: library, isLoading: false }),
 }));
 
+import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
+import { setRunning } from "../../data/running";
 import { setSavesProvider, type SavesProvider } from "../../data/saves";
 import { sampleSaves } from "../../data/savesSample";
 import { ToastProvider } from "../../ui/Toast";
@@ -162,6 +168,50 @@ describe("Saves na TV", () => {
     mount(<Saves game={elden} onBack={() => {}} />);
     expect(await screen.findByText("O backup de saves é feito pelo Prisma")).toBeInTheDocument();
     await waitFor(() => expect(focus.focused?.textContent).toBe("Baixar o Prisma"));
+  });
+
+  test("o nome do slot vem do teclado na tela: OK grava, B desiste", async () => {
+    use();
+    const setSlot = vi.spyOn(p, "setSlot");
+    mount(<Saves game={elden} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+    const name = focus.focused!.dataset.slot;
+    press("view");
+    await waitFor(() => expect(document.querySelector(".tv-kb")).not.toBeNull());
+    const key = (l: string) => screen.getByText(l, { selector: ".tv-kb button" });
+    act(() => focus.setFocus(key("A")));
+    press("confirm");
+    act(() => focus.setFocus(key("OK")));
+    press("confirm");
+    await waitFor(() => expect(setSlot).toHaveBeenCalledWith("Elden Ring", name, { label: "a" }));
+
+    press("view");
+    await waitFor(() => expect(document.querySelector(".tv-kb")).not.toBeNull());
+    press("back");
+    await waitFor(() => expect(document.querySelector(".tv-kb")).toBeNull());
+    expect(setSlot).toHaveBeenCalledTimes(1);
+  });
+
+  test("sem pasta: o botão abre o seletor de pasta", async () => {
+    use();
+    mount(<Saves game={{ id: 3, name: "The Witcher 3" }} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.textContent).toBe("Escolher a pasta…"));
+    press("confirm");
+    await waitFor(() => expect(api.pickFolder).toHaveBeenCalled());
+  });
+
+  test("com o jogo aberto, A não abre a gaveta e o detalhe pede para fechar", async () => {
+    use();
+    mount(<Saves game={elden} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+    act(() => setRunning(1, true));
+    try {
+      expect(await screen.findByText("Feche o jogo antes de restaurar.")).toBeInTheDocument();
+      press("confirm");
+      expect(screen.queryByTestId("tv-restore")).toBeNull();
+    } finally {
+      act(() => setRunning(1, false));
+    }
   });
 
   test("sem pasta: B ainda tem de onde partir", async () => {

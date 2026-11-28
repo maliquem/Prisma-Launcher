@@ -159,6 +159,7 @@ function ShellInner({
   achGame,
   achItem,
   sesGame,
+  savesGame,
   settingsSub,
   onEmulators,
 }: {
@@ -167,6 +168,7 @@ function ShellInner({
   achGame: number | null;
   achItem: string | null;
   sesGame: number | null;
+  savesGame: number | null;
   settingsSub: "emulators" | null;
   onEmulators: () => void;
 }) {
@@ -260,7 +262,7 @@ function ShellInner({
             </main>
           ) : page === "saves" ? (
             <main className="library-area" aria-label={t("nav.saves")}>
-              <SavesPage onEmulators={onEmulators} />
+              <SavesPage key={savesGame ?? "none"} initialId={savesGame} onEmulators={onEmulators} />
             </main>
           ) : (
             <LibraryArea />
@@ -295,6 +297,7 @@ export default function Shell({
   const [achItem, setAchItem] = useState<string | null>(null);
   /** O mesmo para a aba Sessões. */
   const [sesGame, setSesGame] = useState<number | null>(null);
+  const [savesGame, setSavesGame] = useState<number | null>(null);
   /** Configurações abertas direto em Emuladores (pela aba Saves). */
   const [settingsSub, setSettingsSub] = useState<"emulators" | null>(null);
   const goPage = useCallback((p: ShellPage) => {
@@ -302,6 +305,7 @@ export default function Shell({
     setAchGame(null);
     setAchItem(null);
     setSesGame(null);
+    setSavesGame(null);
     setPage(p);
   }, []);
   const openAchievements = useCallback((id: number, apiName?: string) => {
@@ -312,6 +316,10 @@ export default function Shell({
   const openSessions = useCallback((id: number) => {
     setSesGame(id);
     setPage("sessions");
+  }, []);
+  const openSaves = useCallback((id: number) => {
+    setSavesGame(id);
+    setPage("saves");
   }, []);
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
@@ -347,6 +355,7 @@ export default function Shell({
           onOpenSettings={openSettings}
           onOpenAchievements={openAchievements}
           onOpenSessions={openSessions}
+          onOpenSaves={openSaves}
           onAddGame={addGame}
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
@@ -361,6 +370,7 @@ export default function Shell({
                 achGame={achGame}
                 achItem={achItem}
                 sesGame={sesGame}
+                savesGame={savesGame}
                 settingsSub={settingsSub}
                 onEmulators={() => {
                   setSettingsSub("emulators");

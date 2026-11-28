@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
+import { useRunning } from "../../data/running";
 import {
+  cleanLabel,
   openSavesPrisma,
   orderSlots,
   saveOf,
@@ -17,8 +19,8 @@ import {
   type SteamMode,
 } from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
-import { useBackupNow, useCandidate, useRunRestore } from "../../desktop/saves/dialogs";
-import { mb, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
+import { useBackupNow, useCandidate, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
+import { libIds, mb, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
 import { PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
@@ -30,6 +32,7 @@ import { useLayer } from "../overlays/layer";
 import type { HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { Press } from "./Achievements";
+import { TextEntry } from "./Edit";
 import "../../desktop/saves/saves.css";
 
 type Game = { id: number; name: string };
@@ -78,6 +81,9 @@ export function SavesTile({ game, onPress }: { game: Game; onPress(): void }) {
 }
 
 /** Os slots de um jogo, por cima da página dele: A restaura (com gaveta de confirmação), X faz backup, Y fixa, B volta. */
+// O fundo do teclado é 97% opaco: sem isto, a barra e a lista vazam entre as teclas. visibility guarda as caixas para o foco voltar.
+const HIDE = { visibility: "hidden" } as const;
+
 export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
@@ -91,7 +97,12 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const restore = useRunRestore();
   const pin = useSaveSlotEdit();
   const toast = useToast();
+  const pick = usePickFolder();
+  const libGame = useLibrary().games.find((g) => g.id === game.id);
+  // Com o jogo aberto a pasta do save está em uso: restaurar espera ele fechar.
+  const running = useRunning(libIds(libGame));
   const [ask, setAsk] = useState<SaveSlot | null>(null);
+  const [naming, setNaming] = useState<SaveSlot | null>(null);
   const [enabling, setEnabling] = useState(false);
 
   const { pushLayer, setFocus } = focus;
@@ -116,8 +127,9 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     if (a === "back") onBack();
     else if (a === "details") {
       if (ready && !busy && s) backup.run(s.name);
+    } else if (a === "view") {
+      if (s && shown && !pin.isPending) setNaming(shown);
     } else if (a === "filters") {
-      // O nome só se dá no desktop (precisa de teclado); na TV, Y fixa ou solta.
       if (s && shown && !pin.isPending)
         pin.mutate(
           { game: s.name, slot: shown.name, pinned: !shown.pinned },
@@ -129,13 +141,14 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
 
   const hints: [HintAction, string][] = [
     ...(f?.dataset.slot !== undefined
-      ? shown && !shown.sameAsLocal
+      ? shown && !shown.sameAsLocal && !running
         ? [["confirm", t("saves.restore")] as [HintAction, string]]
         : []
       : f && f.dataset.inert === undefined
         ? [["confirm", t("tv.select")] as [HintAction, string]]
         : []),
     ...(shown ? [["filters", t(shown.pinned ? "saves.slot.unpin" : "saves.slot.pinShort")] as [HintAction, string]] : []),
+    ...(shown ? [["view", t("saves.slot.name")] as [HintAction, string]] : []),
     ...(ready && !busy ? [["details", t("saves.backupNow")] as [HintAction, string]] : []),
     ["back", t("tv.back")],
   ];
@@ -169,9 +182,10 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     );
   else if (s.state === "nopath")
     main = (
-      <Message title={t("saves.nopath.title")} body={t("tv.saves.nopath", { game: s.name })}>
-        {/* Escolher a pasta pede o explorador: fica na janela. O bloco só dá ao B de onde partir. */}
-        <div data-f data-inert />
+      <Message title={t("saves.nopath.title")} body={t("saves.nopath.body", { game: s.name })}>
+        <Press className="tv-pill tv-sesretry" onPress={() => pick(s.name)}>
+          {t("saves.pickFolder")}
+        </Press>
       </Message>
     );
   else
@@ -198,7 +212,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
                     data-before={x.beforeRestore ? "" : undefined}
                     data-pin={x.pinned ? "" : undefined}
                     style={{ "--k": k } as CSSProperties}
-                    onPress={() => !x.sameAsLocal && setAsk(x)}
+                    onPress={() => !x.sameAsLocal && !running && setAsk(x)}
                   >
                     <span>
                       <b>{x.label ?? `${w.day}, ${w.time}`}</b>
@@ -220,19 +234,21 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
             </div>
           )}
         </div>
-        {shown && <SlotDetail key={shown.name} game={s} slot={shown} />}
+        {shown && <SlotDetail key={shown.name} game={s} slot={shown} running={running} />}
       </div>
     );
 
   return (
     <div ref={root} className="tv-screen tv-achs" data-testid="tv-saves">
-      <div className="tv-bar tv-abar">
+      <div className="tv-bar tv-abar" style={naming ? HIDE : undefined}>
         <span className="tv-acrumb">
           {game.name} <b>{t("nav.saves")}</b>
         </span>
       </div>
-      <div className="tv-svwrap">{main}</div>
-      {!ask && !enabling && <HintBar items={hints} />}
+      <div className="tv-svwrap" style={naming ? HIDE : undefined}>
+        {main}
+      </div>
+      {!ask && !enabling && !naming && <HintBar items={hints} />}
       {ask && s && o && (
         <RestoreDrawer
           game={s}
@@ -244,6 +260,19 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
             setAsk(null);
             restore(s, ask, false);
           }}
+        />
+      )}
+      {naming && s && (
+        <TextEntry
+          label={t("saves.slot.name")}
+          initial={naming.label ?? ""}
+          onClose={() => setNaming(null)}
+          onDone={(v) =>
+            pin.mutate(
+              { game: s.name, slot: naming.name, label: cleanLabel(v) },
+              { onError: (e) => toast.show(saveErrorText(e, t), { tone: "error" }) },
+            )
+          }
         />
       )}
       {enabling && o && <EnableDrawer game={game} steamMode={o.config.steamMode} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
@@ -262,7 +291,7 @@ function Message({ title, body, children }: { title: string; body: string; child
 }
 
 /** O slot em foco, grande: quando, de que PC, o tamanho do .zip e onde está no Drive. */
-function SlotDetail({ game, slot }: { game: SaveGame; slot: SaveSlot }) {
+function SlotDetail({ game, slot, running }: { game: SaveGame; slot: SaveSlot; running: boolean }) {
   const t = useT();
   const w = when(slot.at, t);
   return (
@@ -291,6 +320,11 @@ function SlotDetail({ game, slot }: { game: SaveGame; slot: SaveSlot }) {
         <dt>{t("saves.num.drive")}</dt>
         <dd className="mono">{`Game Saves/Jogos de PC/${game.name}/${slot.name}`}</dd>
       </dl>
+      {running && !slot.sameAsLocal && (
+        <p className="sv-warn" role="note">
+          {t("saves.restore.close")}
+        </p>
+      )}
     </div>
   );
 }

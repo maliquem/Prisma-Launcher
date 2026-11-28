@@ -10,6 +10,8 @@ import {
   slotLimit,
   steamModeOf,
   useSaveBackup,
+  useSaveEmuBackup,
+  useSavesEmulator,
   useSaveSlotEdit,
   useSaveEnable,
   useSaveGame,
@@ -79,7 +81,7 @@ export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number, t
   const dialog = (
     <AnimatePresence>
       {ask && w && (
-        <DialogFrame title={t("saves.restore.title", { day: w.day, time: w.time })} onClose={() => setAsk(null)} testId="restore-dialog">
+        <DialogFrame className="sv-dialog" title={t("saves.restore.title", { day: w.day, time: w.time })} onClose={() => setAsk(null)} testId="restore-dialog">
           <div className="sv-dlg">
             <p>{t("saves.restore.body", { game: ask.game.name, pc: ask.slot.pc })}</p>
             <ul>
@@ -129,7 +131,7 @@ export function SlotDialog({ game, slot, limit, onClose }: { game: SaveGame; slo
     );
   };
   return (
-    <DialogFrame title={t("saves.slot.title", { when: w })} onClose={onClose} testId="slot-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.slot.title", { when: w })} onClose={onClose} testId="slot-dialog">
       <form
         className="edit-form"
         onSubmit={(e) => {
@@ -195,6 +197,43 @@ export function usePickFolder() {
       .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
 }
 
+/** "Escolher outra pasta…" de um emulador. */
+export function useEmuPickFolder() {
+  const t = useT();
+  const toast = useToast();
+  const set = useSavesEmulator();
+  return (id: string) =>
+    void api
+      .pickFolder()
+      .then((dir) => {
+        if (dir) return set.mutateAsync({ id, dir });
+      })
+      .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
+}
+
+/** "Enviar agora" de um emulador. */
+export function useEmuBackupNow() {
+  const t = useT();
+  const toast = useToast();
+  const send = useSaveEmuBackup();
+  return {
+    pending: send.isPending,
+    run: (e: Pick<SaveEmulator, "id" | "name">) => {
+      const done = toast.show(t("saves.emu.sending", { emu: e.name }), { duration: 0 });
+      send.mutate(e.id, {
+        onSuccess: () => {
+          done();
+          toast.show(t("saves.emu.sent", { emu: e.name }));
+        },
+        onError: (err) => {
+          done();
+          toast.show(saveErrorText(err, t), { tone: "error" });
+        },
+      });
+    },
+  };
+}
+
 /** Saves · {jogo}: liga/desliga, slots, pasta, Steam Cloud e a sincronização antes de abrir. */
 export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; overview: SavesOverview; onClose(): void }) {
   const t = useT();
@@ -206,7 +245,7 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
   const mode = steamModeOf(game, overview.config);
   const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
   return (
-    <DialogFrame title={t("saves.cfg.title", { game: game.name })} onClose={onClose} testId="save-config-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.cfg.title", { game: game.name })} onClose={onClose} testId="save-config-dialog" wide>
       <div className="edit-form sv-cfg">
         <Check
           label={t("saves.cfg.on")}
@@ -308,7 +347,7 @@ export function AddDialog({ game, overview, onClose }: { game: AddCandidate; ove
   const enable = useSaveEnable();
   const cloudOff = game.source === "Steam" && overview.config.steamMode === "launcherOnly";
   return (
-    <DialogFrame title={t("saves.add.title", { game: game.name })} onClose={onClose} testId="save-add-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.add.title", { game: game.name })} onClose={onClose} testId="save-add-dialog">
       <div className="sv-dlg">
         <p>{t("saves.add.body")}</p>
         {cloudOff && (
@@ -394,7 +433,7 @@ export function PickGameDialog({ overview, onClose, onPick }: { overview: SavesO
   const wanted = normalize(query.trim());
   const list = all.filter((g) => !wanted || normalize(g.name).includes(wanted)).slice(0, 60);
   return (
-    <DialogFrame title={t("saves.pick.title")} onClose={onClose} testId="save-pick-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.pick.title")} onClose={onClose} testId="save-pick-dialog">
       <div className="edit-form">
         <input
           className="field"

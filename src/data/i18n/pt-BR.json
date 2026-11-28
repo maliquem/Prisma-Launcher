@@ -2098,7 +2098,6 @@
   "tv.saves.tileSlots": "{count} de {n} slots · {a} para ver",
   "tv.saves.before": "antes de restaurar",
   "tv.saves.slot": "Slot",
-  "tv.saves.nopath": "O PCGamingWiki não tem a pasta do save de {game}. Escolha a pasta na janela do Launcher, em Saves; o backup começa no fim da próxima sessão.",
   "saves.mode.together": "Junto com o backup",
   "saves.mode.togetherHint": "A Steam sincroniza entre PCs; o backup só guarda as versões. Restaurar pede a Steam fechada e desliga o Steam Cloud do jogo até a Steam fechar de novo.",
   "saves.mode.launcherOnly": "Só o Launcher",
@@ -2119,5 +2118,13 @@
   "saves.slot.pinHint": "Fixo nunca é sobrescrito: não conta nos {n} slots, que continuam girando.",
   "saves.slot.pinShort": "Fixar",
   "saves.slot.unpin": "Soltar",
-  "saves.slot.pinnedNote": "Não conta nos slots e nunca é sobrescrito."
+  "saves.slot.pinnedNote": "Não conta nos slots e nunca é sobrescrito.",
+  "menu.goto.saves": "Backup de saves",
+  "saves.emu.stateFrom": "O save state mais novo veio do {pc}, com a versão {there} do {emu}. Aqui é a {here}: pode não abrir; o memory card abre normal.",
+  "saves.emu.sendNow": "Enviar agora",
+  "saves.emu.sending": "Enviando os arquivos do {emu}…",
+  "saves.emu.sent": "Arquivos do {emu} enviados.",
+  "saves.emu.otherFolder": "Escolher outra pasta…",
+  "saves.slots.less": "Menos slots",
+  "saves.slots.more": "Mais slots"
 }

@@ -56,7 +56,7 @@ export interface MenuHost {
   onRemoving(ids: number[]): void;
   edit(id: number): void;
   /** "Ir para": a ação de cada seção que este lugar tem. */
-  goTo(section: "achievements" | "sessions" | "captures"): (() => void) | null;
+  goTo(section: "achievements" | "sessions" | "captures" | "saves"): (() => void) | null;
   /** O item Prisma (submenu na janela, subtela na TV); null sem o Prisma instalado. */
   prisma: MenuEntry;
   /** Metadados (submenu na janela, só "o que falta" na TV). */
@@ -210,7 +210,7 @@ export function useGameEntries(g: GameSummary, host: MenuHost): MenuEntry[] | nu
     });
     if (ok) await api.uninstallGame(rowId).catch(fail);
   };
-  const go = (on: boolean, section: "achievements" | "sessions" | "captures", label: string): MenuEntry => {
+  const go = (on: boolean, section: "achievements" | "sessions" | "captures" | "saves", label: string): MenuEntry => {
     const run = on && host.goTo(section);
     return !!run && { label, onSelect: run };
   };
@@ -237,6 +237,8 @@ export function useGameEntries(g: GameSummary, host: MenuHost): MenuEntry[] | nu
         go(!!g.achievements?.total, "achievements", t("menu.goto.achievements")),
         go(recent, "sessions", t("menu.goto.sessions")),
         go(captures.length > 0, "captures", t("menu.goto.captures")),
+        // Também liga o backup: a aba Saves abre o diálogo quando o jogo ainda não tem.
+        go(g.source !== "emulator", "saves", t("menu.goto.saves")),
       ],
     },
     desk && {

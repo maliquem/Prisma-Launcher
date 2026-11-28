@@ -1607,6 +1607,7 @@
   "menu.goto.achievements": "Achievements",
   "menu.goto.sessions": "Sessions",
   "menu.goto.captures": "Captures",
+  "menu.goto.saves": "Save backup",
   "menu.copyName": "Copy name",
   "menu.copied": "Name copied.",
   "menu.openFolder": "Open folder",
@@ -1980,6 +1981,8 @@
   "saves.num.general": "the default",
   "saves.num.zip": "as .zip",
   "saves.slots": "Slots",
+  "saves.slots.less": "Fewer slots",
+  "saves.slots.more": "More slots",
   "saves.slotsNote": "The {n} newest are kept; beyond that, the oldest goes to the Drive trash. Pinned slots and \"Before restore\" don't count.",
   "saves.col.when": "When",
   "saves.col.pc": "PC",
@@ -2110,6 +2113,11 @@
   "saves.emu.statesHint": "A snapshot of the emulator's memory. Version-dependent.",
   "saves.emu.from": "Read from",
   "saves.emu.last": "Last upload",
+  "saves.emu.stateFrom": "The newest save state came from {pc}, with {emu} version {there}. Here it's {here}: it may not open; the memory card opens normally.",
+  "saves.emu.sendNow": "Send now",
+  "saves.emu.sending": "Sending {emu} files…",
+  "saves.emu.sent": "{emu} files sent.",
+  "saves.emu.otherFolder": "Choose another folder…",
   "saves.emu.noSlotsNote": "No slots: Drive keeps the newest version of each file; the emulator already has its own slots.",
   "tv.game.saves": "Saves",
   "tv.saves.needPrisma": "Needs Prisma",
@@ -2118,6 +2126,5 @@
   "tv.saves.tileLast": "Last backup {when} · {pc}",
   "tv.saves.tileSlots": "{count} of {n} slots · {a} to view",
   "tv.saves.before": "before restore",
-  "tv.saves.slot": "Slot",
-  "tv.saves.nopath": "PCGamingWiki doesn't have the save folder for {game}. Choose the folder in the Launcher window, under Saves; backup starts at the end of the next session."
+  "tv.saves.slot": "Slot"
 }

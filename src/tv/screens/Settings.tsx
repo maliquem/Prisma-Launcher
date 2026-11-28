@@ -41,6 +41,8 @@ import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave } from "../../desktop/settings/SocialSettings";
 import { ChevronRightIcon } from "../../ui/icons";
+import { openSavesPrisma, useSaveConfig, useSaves, type SteamMode } from "../../data/saves";
+import { saveErrorText } from "../../desktop/saves/parts";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
 export function ActionRow({
@@ -117,6 +119,56 @@ export function useRowsScreen(root: React.RefObject<HTMLElement | null>, onBack:
     if (ready) focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+}
+
+const SLOT_STEPS = [5, 10, 15, 20, 30, 50];
+
+/** Saves na tela cheia: as mesmas opções da aba do desktop (a lista de jogos e os emuladores ficam lá). */
+function SavesSection() {
+  const t = useT();
+  const toast = useToast();
+  const onError = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+  const o = useSaves().data;
+  const cfg = useSaveConfig();
+  if (!o) return null;
+  if (o.bridge !== "ready") {
+    const noPrisma = o.bridge === "noPrisma";
+    return (
+      <Section n={8} title={t("settings.saves")}>
+        <ActionRow
+          label={t(noPrisma ? "saves.noPrisma.title" : "saves.noLogin.title")}
+          hint={t(noPrisma ? "saves.noPrisma.body" : "saves.noLogin.body")}
+          onPress={() => void (noPrisma ? api.downloadPrisma() : openSavesPrisma()).catch(onError)}
+        />
+      </Section>
+    );
+  }
+  const c = o.config;
+  const set = (patch: Partial<typeof c>) => cfg.mutate(patch, { onError });
+  return (
+    <Section n={8} title={t("settings.saves")}>
+      <OptionRow
+        kind="cycle"
+        label={t("saves.set.slots")}
+        hint={t("saves.set.slotsHint")}
+        value={String(c.keepDefault)}
+        options={SLOT_STEPS.map((n) => ({ value: String(n), label: String(n) }))}
+        onChange={(v) => set({ keepDefault: Number(v) })}
+      />
+      <OptionRow kind="toggle" label={t("saves.set.sync")} hint={t("saves.set.syncHint")} value={c.syncBeforeLaunch} onChange={(v) => set({ syncBeforeLaunch: v })} />
+      <OptionRow
+        kind="cycle"
+        label={t("saves.set.steam")}
+        hint={t(`saves.mode.${c.steamMode}Hint`)}
+        value={c.steamMode}
+        options={[
+          { value: "together", label: t("saves.mode.together") },
+          { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
+        ]}
+        onChange={(v) => set({ steamMode: v as SteamMode })}
+      />
+    </Section>
+  );
 }
 
 /** Social na tela cheia: liga/desliga e avisos aqui; apelido e relay pedem teclado de verdade (desktop). */
@@ -491,6 +543,8 @@ export function Settings({ onBack }: { onBack(): void }) {
         </Section>
 
         <SocialSection onError={onError} />
+
+        <SavesSection />
       </div>
       <HintBar
         items={[

@@ -1,19 +1,31 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
+import type { GameSummary } from "../../data/types";
 
+const library = [
+  { id: 1, name: "Elden Ring", source: "steam", platforms: [] },
+  { id: 9, name: "Hades", source: "steam", platforms: [] },
+] as unknown as GameSummary[];
 vi.mock("../../data/api", () => ({
   downloadPrisma: vi.fn(async () => {}),
   prismaLearnMore: vi.fn(async () => {}),
   getSetting: vi.fn(async () => null),
+  pcgwGet: vi.fn(async () => null),
+  pickFolder: vi.fn(async () => "D:\Emus\DuckStation"),
+}));
+vi.mock("../../data/queries", async (orig) => ({
+  ...(await orig<typeof import("../../data/queries")>()),
+  usePcgw: () => ({ isLoading: false, data: { data: { saves: [{ system: "Windows", path: "%APPDATA%\Hades" }] } } }),
 }));
 vi.mock("../LibraryContext", () => ({
-  useLibrary: () => ({ games: [], isLoading: false }),
+  useLibrary: () => ({ games: library, isLoading: false }),
 }));
 
 import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
+import { setRunning } from "../../data/running";
 import { setSavesProvider, type SavesProvider } from "../../data/saves";
 import { sampleSaves } from "../../data/savesSample";
 import { ToastProvider } from "../../ui/Toast";
@@ -103,6 +115,28 @@ describe("aba Saves", () => {
     expect(screen.queryByRole("button", { name: "Restaurar" })).toBeNull();
   });
 
+  test("com o jogo aberto, Restaurar fica cinza e o detalhe pede para fechar", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    await screen.findAllByRole("button", { name: "Restaurar" });
+    act(() => setRunning(1, true));
+    try {
+      expect(await screen.findByText("Feche o jogo antes de restaurar.")).toBeInTheDocument();
+      screen.getAllByRole("button", { name: "Restaurar" }).forEach((b) => expect(b).toBeDisabled());
+    } finally {
+      act(() => setRunning(1, false));
+    }
+    await waitFor(() => screen.getAllByRole("button", { name: "Restaurar" }).forEach((b) => expect(b).toBeEnabled()));
+  });
+
+  test("pelo menu do jogo: com backup abre no jogo, sem backup abre o diálogo de ligar", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} initialId={9} />);
+    const dlg = await screen.findByRole("dialog");
+    expect(dlg.textContent).toMatch(/Hades/);
+    expect(dlg.textContent).toMatch(/%APPDATA%\Hades/);
+  });
+
   test("sem login: manda entrar pelo Prisma", async () => {
     use({ bridge: "noLogin" });
     mount(<SavesPage onEmulators={() => {}} />);
@@ -111,6 +145,24 @@ describe("aba Saves", () => {
 });
 
 describe("emuladores", () => {
+  test("na aba Saves: Enviar agora manda os arquivos e o aviso de versão aparece", async () => {
+    use();
+    const send = vi.spyOn(p, "backupEmulator");
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findByText("DuckStation")).closest("button")!);
+    expect(await screen.findByText(/O save state mais novo veio do/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar agora" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith("duckstation"));
+  });
+
+  test("Escolher outra pasta grava a pasta escolhida", async () => {
+    use();
+    const set = vi.spyOn(p, "setEmulator");
+    mount(<EmuSaves emu={{ preset: "duckstation", name: "DuckStation" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Escolher outra pasta…" }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith("duckstation", { dir: "D:\Emus\DuckStation" }));
+  });
+
   test("o aviso do save state aparece com states ligados e some ao desligar", async () => {
     use();
     mount(<EmuSaves emu={{ preset: "duckstation", name: "DuckStation" }} />);

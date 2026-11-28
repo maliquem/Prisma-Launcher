@@ -1,11 +1,12 @@
 /** Peças da aba Saves que a janela, as Configurações e a TV usam. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
 import { getLang, useT, type t as tr } from "../../data/i18n";
-import { SaveError, SLOTS_MAX, SLOTS_MIN, steamModeOf, type SaveConfig, type SaveGame, type SavesOverview, type SaveState, type SaveStamp } from "../../data/saves";
+import { SaveError, SLOTS_MAX, SLOTS_MIN, steamModeOf, type SaveConfig, type SaveEmulator, type SaveGame, type SavesOverview, type SaveState, type SaveStamp } from "../../data/saves";
 import { dayMonth, isoTime } from "../../data/sessions";
 import type { GameSummary } from "../../data/types";
+import { MinusIcon, PlusIcon } from "../../ui/icons";
 import { formatBytes } from "../edit/game/tabs/Install";
 
 export type Translate = typeof tr;
@@ -81,29 +82,54 @@ export function offDoneText(g: SaveGame, o: Pick<SavesOverview, "config" | "stea
   return t(cloudOff && o.steamRunning ? "saves.cfg.offDoneSteam" : "saves.cfg.offDone", { game: g.name });
 }
 
+/** O save state mais novo veio de outra versão do emulador: o aviso; `null` quando não há o que avisar. */
+export function stateFromText(e: Pick<SaveEmulator, "name" | "version" | "states" | "stateFrom">, t: Translate): string | null {
+  const f = e.stateFrom;
+  // Versão vazia (Launcher antigo do outro lado): sem como saber, não avisa.
+  if (!e.states || !f || !f.version || !e.version || f.version === e.version) return null;
+  return t("saves.emu.stateFrom", { emu: e.name, pc: f.pc, there: f.version, here: e.version });
+}
+
+/** Os ids que as sessões usam para este jogo: a entrada e as lojas dela. */
+export const libIds = (g?: GameSummary): number[] => (g ? [g.id, ...(g.stores ?? []).map((s) => s.id)] : []);
+
 /** Campo de slots: guarda ao sair do campo ou no Enter, não a cada tecla. */
-export function SlotsInput({ value, onCommit, ...rest }: { value: number; onCommit(n: number): void; id?: string; disabled?: boolean; "aria-label"?: string }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    setDraft(null);
-    const v = Math.round(Number(draft));
-    if (!Number.isFinite(v)) return;
-    const n = Math.min(SLOTS_MAX, Math.max(SLOTS_MIN, v));
-    if (n !== value) onCommit(n);
+/** Seletor − n + do mock. Grava 600 ms depois do último clique, para cinco cliques virarem um pedido só. */
+export function SlotsInput({ value, onCommit, id, disabled, "aria-label": label }: { value: number; onCommit(n: number): void; id?: string; disabled?: boolean; "aria-label"?: string }) {
+  const t = useT();
+  const [draft, setDraft] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latest = useRef({ onCommit, value, pending: null as number | null });
+  latest.current = { ...latest.current, onCommit, value };
+  const flush = () => {
+    clearTimeout(timer.current);
+    const { pending, value: cur, onCommit: commit } = latest.current;
+    latest.current.pending = null;
+    if (pending !== null && pending !== cur) commit(pending);
+  };
+  // Saiu da tela antes dos 600 ms (fechou o diálogo): grava assim mesmo.
+  useEffect(() => flush, []);
+  const n = draft ?? value;
+  const step = (d: number) => {
+    const v = Math.min(SLOTS_MAX, Math.max(SLOTS_MIN, n + d));
+    setDraft(v);
+    latest.current.pending = v;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      flush();
+      setDraft(null);
+    }, 600);
   };
   return (
-    <input
-      {...rest}
-      className="field set-num"
-      type="number"
-      min={SLOTS_MIN}
-      max={SLOTS_MAX}
-      value={draft ?? String(value)}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && commit()}
-    />
+    <span className="sv-stepper" role="group" aria-label={label}>
+      <button type="button" aria-label={t("saves.slots.less")} disabled={disabled || n <= SLOTS_MIN} onClick={() => step(-1)}>
+        <MinusIcon />
+      </button>
+      <output id={id} aria-live="polite">{n}</output>
+      <button type="button" aria-label={t("saves.slots.more")} disabled={disabled || n >= SLOTS_MAX} onClick={() => step(1)}>
+        <PlusIcon />
+      </button>
+    </span>
   );
 }
 

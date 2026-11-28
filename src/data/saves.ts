@@ -92,6 +92,13 @@ export interface SaveEmulator {
   /** De onde lê, como aparece para a usuária. */
   dir: string;
   last: SaveStamp | null;
+  /**
+   * Quem subiu o save state mais novo e com qual versão do emulador; `null` sem state no Drive.
+   * Ponte (contrato 5.5.5): `SaveState::Done.state_from` no fim do SaveSync e do SaveBackup do emulador;
+   * o provider guarda o último. `null` também com Prisma antigo; `version` vazio: o Launcher de lá não
+   * mandou. Os pedidos levam `SaveEmulator.version` (a versão daqui, como o Launcher mostra).
+   */
+  stateFrom: { pc: string; version: string } | null;
   // shortcut: o Prisma não lista arquivos de emulador nesta versão; a ponte lê a pasta local (sem o PC).
   files: SaveFile[];
 }
@@ -193,8 +200,11 @@ export interface SavesProvider {
     game: string,
     patch: { on?: boolean; keep?: number | null; savePath?: string; steamMode?: SteamMode | null },
   ): Promise<void>;
-  /** Saves e save states de um emulador (a lista fica no Launcher). */
-  setEmulator(id: string, patch: { saves?: boolean; states?: boolean }): Promise<void>;
+  /** Saves e save states de um emulador (a lista fica no Launcher); `dir` troca a pasta que ele lê. */
+  setEmulator(id: string, patch: { saves?: boolean; states?: boolean; dir?: string }): Promise<void>;
+  // shortcut: o contrato 5.5.5 não tem alvo de emulador no `SaveBackup`; o nome do pedido sai da sessão do Prisma.
+  /** Envia agora os arquivos do emulador que mudaram. */
+  backupEmulator(id: string): Promise<void>;
   /** Abre o Prisma na página Backup (login do Google, conta). */
   openPrisma(): Promise<void>;
   /** Abre a pasta do save no Explorer (o Prisma resolve o caminho portável). */
@@ -280,4 +290,5 @@ export const useSaveGame = () =>
 export const openSavesPrisma = () => provider().openPrisma();
 export const openSaveFolder = (game: string) => provider().openFolder(game);
 export const useSavesEmulator = () =>
-  useSavesMutation(({ id, ...patch }: { id: string; saves?: boolean; states?: boolean }) => provider().setEmulator(id, patch));
+  useSavesMutation(({ id, ...patch }: { id: string; saves?: boolean; states?: boolean; dir?: string }) => provider().setEmulator(id, patch));
+export const useSaveEmuBackup = () => useSavesMutation((id: string) => provider().backupEmulator(id));

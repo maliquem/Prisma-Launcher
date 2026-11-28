@@ -104,9 +104,11 @@ function emulators(): SaveEmulator[] {
       states: true,
       dir: "%USERPROFILE%\\Documents\\DuckStation",
       last: { at: at(0, 20, 11), pc: PC },
+      // O state mais novo veio do NOTEBOOK, com outra versão: a tela avisa.
+      stateFrom: { pc: NB, version: "0.1-7390" },
       files: [
         { name: "memcards\\shared_card_1.mcd", kind: "save", changedAt: at(0, 20, 11), pc: PC },
-        { name: "savestates\\SLUS-01324_1.sav", kind: "state", changedAt: at(0, 20, 9), pc: PC },
+        { name: "savestates\\SLUS-01324_1.sav", kind: "state", changedAt: at(1, 22, 38), pc: NB },
         { name: "memcards\\shared_card_2.mcd", kind: "save", changedAt: at(1, 22, 40), pc: NB },
       ],
     },
@@ -118,13 +120,14 @@ function emulators(): SaveEmulator[] {
       states: false,
       dir: "%USERPROFILE%\\Documents\\PCSX2",
       last: { at: at(1, 22, 40), pc: NB },
+      stateFrom: null,
       files: [
         { name: "memcards\\Mcd001.ps2", kind: "save", changedAt: at(1, 22, 40), pc: NB },
         { name: "memcards\\Mcd002.ps2", kind: "save", changedAt: at(4, 19, 15), pc: PC },
       ],
     },
-    { id: "retroarch", name: "RetroArch", version: "1.21.0", saves: null, states: false, dir: "<RetroArch>", last: null, files: [] },
-    { id: "dolphin", name: "Dolphin", version: "2412", saves: false, states: false, dir: "%APPDATA%\\Dolphin Emulator", last: null, files: [] },
+    { id: "retroarch", name: "RetroArch", version: "1.21.0", saves: null, states: false, dir: "<RetroArch>", last: null, stateFrom: null, files: [] },
+    { id: "dolphin", name: "Dolphin", version: "2412", saves: false, states: false, dir: "%APPDATA%\\Dolphin Emulator", last: null, stateFrom: null, files: [] },
   ];
 }
 
@@ -245,6 +248,14 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
       if (!e) return;
       if (patch.saves !== undefined) e.saves = patch.saves;
       if (patch.states !== undefined) e.states = patch.states;
+      if (patch.dir !== undefined) e.dir = patch.dir;
+    },
+    async backupEmulator(id) {
+      await wait();
+      const e = state.emus.find((x) => x.id === id);
+      if (!e) return;
+      e.last = { at: Math.floor(Date.now() / 1000), pc: state.config.pc };
+      if (e.states && e.files.some((f) => f.kind === "state")) e.stateFrom = { pc: state.config.pc, version: e.version };
     },
     async openPrisma() {},
     async openFolder() {},

@@ -6,8 +6,9 @@ import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { normalize } from "../library";
 import { Check } from "../settings/layout";
-import { StateWarning } from "./dialogs";
-import { saveErrorText, useLastText } from "./parts";
+import { FolderIcon } from "../../ui/icons";
+import { StateWarning, useEmuPickFolder } from "./dialogs";
+import { saveErrorText, stateFromText, useLastText } from "./parts";
 import "./saves.css";
 
 /** O backup do emulador do Launcher: pelo preset ou, sem ele, pelo nome. */
@@ -32,6 +33,7 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
   const q = useSaves();
   const set = useSavesEmulator();
   const last = useLastText();
+  const pick = useEmuPickFolder();
   if (q.data?.bridge !== "ready") return null;
   const e = saveEmuOf(q.data, emu);
   if (!e) return null;
@@ -86,6 +88,11 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
         onChange={(v) => set.mutate({ id: e.id, states: v }, { onError: fail })}
       />
       {e.saves && e.states && <StateWarning emu={e} />}
+      {e.saves && stateFromText(e, t) && (
+        <p className="sv-warn" role="status">
+          {stateFromText(e, t)}
+        </p>
+      )}
       <dl className="sv-kv">
         <dt>{t("saves.emu.from")}</dt>
         <dd className="mono">{e.dir}</dd>
@@ -94,6 +101,11 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
         <dt>{t("saves.emu.last")}</dt>
         <dd>{last(e.last)}</dd>
       </dl>
+      <div className="sv-acts">
+        <Button variant="ghost" size="sm" onClick={() => pick(e.id)}>
+          <FolderIcon /> {t("saves.emu.otherFolder")}
+        </Button>
+      </div>
       <p className="sv-note">{t("saves.emu.noSlotsNote")}</p>
     </section>
   );

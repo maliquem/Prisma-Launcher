@@ -17,14 +17,16 @@ import {
   type SavesOverview,
 } from "../../data/saves";
 import Button from "../../ui/Button";
-import { CloudUpIcon, DownloadIcon, FolderIcon, GearIcon, PcIcon, PinIcon, PlusIcon } from "../../ui/icons";
+import { CloudUpIcon, DownloadIcon, FolderIcon, GearIcon, PcIcon, PinIcon, PlusIcon, ExternalIcon } from "../../ui/icons";
 import LoadError from "../../ui/LoadError";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
+import { useRunning } from "../../data/running";
+import type { GameSummary } from "../../data/types";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
-import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
-import { cloudMeta, GameIcon, mb, offDoneText, saveErrorText, StateChip, stateText, when, whenText, type Translate } from "./parts";
+import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, useCandidate, useEmuBackupNow, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
+import { cloudMeta, GameIcon, libIds, mb, offDoneText, saveErrorText, StateChip, stateFromText, stateText, when, whenText, type Translate } from "./parts";
 import "../../ui/fields.css";
 import "../sessions/sessions.css";
 import "./saves.css";
@@ -32,13 +34,28 @@ import "./saves.css";
 type Sel = { kind: "game" | "emu"; name: string };
 
 /** Aba Saves (mock 2026-11-28, direção A): os jogos e emuladores à esquerda, o cofre do escolhido à direita. */
-export default function SavesPage({ onEmulators }: { onEmulators(): void }) {
+/** `initialId`: jogo pedido pelo menu do jogo. Com backup, abre já nele; sem, abre o diálogo de ligar. */
+export default function SavesPage({ onEmulators, initialId = null }: { onEmulators(): void; initialId?: number | null }) {
   const t = useT();
   const q = useSaves();
   const lib = useLibrary();
   const [picked, setPicked] = useState<Sel | null>(null);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState<"pick" | AddCandidate | null>(null);
+  const [ask, setAsk] = useState(initialId);
+  const askGame = ask !== null ? (lib.games.find((g) => g.id === ask) ?? null) : null;
+  const ready = q.data?.bridge === "ready" ? q.data : null;
+  const askOn = askGame && ready?.games.find((s) => s.gameId === askGame.id || normalize(s.name) === normalize(askGame.name));
+  const cand = useCandidate(ready && askGame && !askOn ? askGame : null);
+  useEffect(() => {
+    if (ask === null || !ready) return;
+    if (askOn) setPicked({ kind: "game", name: askOn.name });
+    else if (askGame) {
+      if (!cand) return; // a PCGamingWiki ainda está respondendo
+      setAdding(cand);
+    }
+    setAsk(null);
+  }, [ask, ready, askOn, askGame, cand]);
 
   if (q.isLoading) return <Loading />;
   if (q.isError || !q.data) {
@@ -164,7 +181,7 @@ export default function SavesPage({ onEmulators }: { onEmulators(): void }) {
         </div>
       </aside>
       {game ? (
-        <GameDetail key={game.name} game={game} o={o} />
+        <GameDetail key={game.name} game={game} o={o} lib={libOf(game)} />
       ) : emu ? (
         <EmuDetail key={emu.id} emu={emu} onEmulators={onEmulators} />
       ) : null}
@@ -201,12 +218,12 @@ function NoBridge({ bridge }: { bridge: "noPrisma" | "noLogin" }) {
         <Empty title={t("saves.noPrisma.title")} body={t("saves.noPrisma.body")}>
           <Button onClick={() => void api.downloadPrisma().catch(fail)}><DownloadIcon /> {t("saves.noPrisma.download")}</Button>
           <Button variant="ghost" onClick={() => void api.prismaLearnMore().catch(fail)}>
-            {t("status.learnPrisma")}
+            <ExternalIcon /> {t("status.learnPrisma")}
           </Button>
         </Empty>
       ) : (
         <Empty title={t("saves.noLogin.title")} body={t("saves.noLogin.body")}>
-          <Button onClick={() => void openSavesPrisma().catch(fail)}>{t("saves.noLogin.open")}</Button>
+          <Button onClick={() => void openSavesPrisma().catch(fail)}><ExternalIcon /> {t("saves.noLogin.open")}</Button>
         </Empty>
       )}
     </div>
@@ -247,8 +264,9 @@ function Banner({ o }: { o: SavesOverview }) {
   return null;
 }
 
-function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
+function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: GameSummary }) {
   const t = useT();
+  const running = useRunning(libIds(lib));
   const toast = useToast();
   const slotsQ = useSaveSlots(game.state === "nopath" ? null : game.name);
   const [restore, restoreDialog] = useRestore();
@@ -307,6 +325,11 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
           )}
         </div>
       </header>
+      {running && (
+        <p className="sv-warn" role="status">
+          {t("saves.restore.close")}
+        </p>
+      )}
 
       {game.state === "nopath" ? (
         <div className="sv-empty sv-empty-in">
@@ -435,7 +458,13 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
                           {t("saves.slot.edit")}
                         </Button>
                         {!s.sameAsLocal && (
-                          <Button variant="ghost" size="sm" onClick={() => restore(game, s, n, steamModeOf(game, o.config) === "together")}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={running}
+                            title={running ? t("saves.restore.close") : undefined}
+                            onClick={() => restore(game, s, n, steamModeOf(game, o.config) === "together")}
+                          >
                             {t("saves.restore")}
                           </Button>
                         )}
@@ -481,6 +510,8 @@ function StatusLine({ game, t }: { game: SaveGame; t: Translate }) {
 
 function EmuDetail({ emu, onEmulators }: { emu: SaveEmulator; onEmulators(): void }) {
   const t = useT();
+  const send = useEmuBackupNow();
+  const from = stateFromText(emu, t);
   return (
     <section className="sess-main sv-main" aria-label={emu.name}>
       <header className="sv-head">
@@ -496,10 +527,18 @@ function EmuDetail({ emu, onEmulators }: { emu: SaveEmulator; onEmulators(): voi
           <Button variant="outline" size="sm" onClick={onEmulators}>
             {t("saves.emu.configure")}
           </Button>
+          <Button disabled={send.pending} onClick={() => send.run(emu)}>
+            <CloudUpIcon /> {t("saves.emu.sendNow")}
+          </Button>
         </div>
       </header>
       <p className="sv-note">{t("saves.emu.note", { emu: emu.name })}</p>
       {emu.states && <StateWarning emu={emu} short />}
+      {from && (
+        <p className="sv-warn" role="status">
+          {from}
+        </p>
+      )}
       <table className="sv-slots">
         <thead>
           <tr>
