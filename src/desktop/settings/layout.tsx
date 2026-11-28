@@ -159,6 +159,7 @@ export const CATEGORIES = [
   { id: "library", title: "settings.library" },
   { id: "emulators", title: "emu.title" },
   { id: "integrations", title: "settings.integrations" },
+  { id: "saves", title: "settings.saves" },
   { id: "social", title: "settings.social" },
   { id: "advanced", title: "settings.advanced" },
 ] as const;

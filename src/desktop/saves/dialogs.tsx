@@ -1,0 +1,371 @@
+/** Diálogos da aba Saves: restaurar um slot, configurar o jogo e ligar o backup num jogo novo. */
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { AnimatePresence } from "motion/react";
+import * as api from "../../data/api";
+import { useT } from "../../data/i18n";
+import { usePcgw } from "../../data/queries";
+import {
+  SLOTS_MAX,
+  SLOTS_MIN,
+  slotLimit,
+  useSaveBackup,
+  useSaveEnable,
+  useSaveGame,
+  useSaveRestore,
+  type SaveEmulator,
+  type SaveGame,
+  type SavesOverview,
+  type SaveSlot,
+} from "../../data/saves";
+import Button from "../../ui/Button";
+import Segmented from "../../ui/Segmented";
+import { useToast } from "../../ui/Toast";
+import DialogFrame from "../edit/DialogFrame";
+import type { GameSummary, SourceId } from "../../data/types";
+import { useLibrary } from "../LibraryContext";
+import { normalize } from "../library";
+import { Check } from "../settings/layout";
+import { cloudText, GameIcon, saveErrorText, when, whenText } from "./parts";
+
+/**
+ * Restaura um slot já confirmado: o aviso "Restaurando" e, depois, "restaurado" com Desfazer (que
+ * restaura o slot "Antes de restaurar"). Serve à janela e à TV.
+ */
+export function useRunRestore() {
+  const t = useT();
+  const toast = useToast();
+  const restore = useSaveRestore();
+  const run = useCallback(
+    (game: SaveGame, slot: SaveSlot, undo: boolean) => {
+      const w = when(slot.at, t);
+      const done = toast.show(t(undo ? "saves.restore.undoing" : "saves.restore.running", { day: w.day, time: w.time }), { duration: 0 });
+      restore.mutate(
+        { game: game.name, slot: slot.name },
+        {
+          onSuccess: (before) => {
+            done();
+            if (undo) return void toast.show(t("saves.restore.undone"));
+            toast.show(t("saves.restore.done", { day: w.day, time: w.time }), {
+              duration: 10000,
+              action: { label: t("saves.restore.undo"), onClick: () => run(game, before, true) },
+            });
+          },
+          onError: (e) => {
+            done();
+            toast.show(saveErrorText(e, t), { tone: "error" });
+          },
+        },
+      );
+    },
+    [restore, t, toast],
+  );
+  return run;
+}
+
+/** Restaurar com confirmação: o diálogo, com o foco em Cancelar. */
+export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number) => void, ReactNode] {
+  const t = useT();
+  const run = useRunRestore();
+  const [ask, setAsk] = useState<{ game: SaveGame; slot: SaveSlot; limit: number } | null>(null);
+
+  const open = useCallback((game: SaveGame, slot: SaveSlot, limit: number) => setAsk({ game, slot, limit }), []);
+  const w = ask && when(ask.slot.at, t);
+  const dialog = (
+    <AnimatePresence>
+      {ask && w && (
+        <DialogFrame title={t("saves.restore.title", { day: w.day, time: w.time })} onClose={() => setAsk(null)} testId="restore-dialog">
+          <div className="sv-dlg">
+            <p>{t("saves.restore.body", { game: ask.game.name, pc: ask.slot.pc })}</p>
+            <ul>
+              <li>{t("saves.restore.before", { n: ask.limit })}</li>
+              <li>{t("saves.restore.close")}</li>
+            </ul>
+            {ask.game.savePath && <code className="sv-path">{ask.game.savePath}</code>}
+          </div>
+          <div className="edit-actions">
+            <Button variant="outline" className="edit-btn" data-autofocus onClick={() => setAsk(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              className="edit-btn"
+              onClick={() => {
+                setAsk(null);
+                run(ask.game, ask.slot, false);
+              }}
+            >
+              {t("saves.restore.confirm")}
+            </Button>
+          </div>
+        </DialogFrame>
+      )}
+    </AnimatePresence>
+  );
+  return [open, dialog];
+}
+
+/** "Fazer backup agora": o aviso de subida e o de guardado. */
+export function useBackupNow() {
+  const t = useT();
+  const toast = useToast();
+  const backup = useSaveBackup();
+  return {
+    pending: backup.isPending ? backup.variables : undefined,
+    run: (game: string) => {
+      const done = toast.show(t("saves.backup.running"), { duration: 0 });
+      backup.mutate(game, {
+        onSuccess: (slot) => {
+          done();
+          toast.show(slot ? t("saves.backup.done", { when: whenText(slot.at, t), pc: slot.pc }) : t("saves.backup.same"));
+        },
+        onError: (e) => {
+          done();
+          toast.show(saveErrorText(e, t), { tone: "error" });
+        },
+      });
+    },
+  };
+}
+
+/** Escolhe a pasta do save à mão. */
+export function usePickFolder() {
+  const t = useT();
+  const toast = useToast();
+  const set = useSaveGame();
+  return (game: string) =>
+    void api
+      .pickFolder()
+      .then((dir) => {
+        if (dir) return set.mutateAsync({ game, savePath: dir });
+      })
+      .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
+}
+
+/** Saves · {jogo}: liga/desliga, slots, pasta, Steam Cloud e a sincronização antes de abrir. */
+export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; overview: SavesOverview; onClose(): void }) {
+  const t = useT();
+  const toast = useToast();
+  const set = useSaveGame();
+  const pick = usePickFolder();
+  const own = game.keep !== null;
+  const n = slotLimit(game, overview.config);
+  const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+  return (
+    <DialogFrame title={t("saves.cfg.title", { game: game.name })} onClose={onClose} testId="save-config-dialog">
+      <div className="edit-form sv-cfg">
+        <Check
+          label={t("saves.cfg.on")}
+          hint={t("saves.cfg.onHint")}
+          checked
+          onChange={() => {
+            set.mutate({ game: game.name, on: false }, { onError: fail });
+            toast.show(t("saves.cfg.offDone", { game: game.name }));
+            onClose();
+          }}
+        />
+        <div className="edit-field">
+          <span className="mono">{t("saves.cfg.slots")}</span>
+          <div className="edit-inline">
+            <Segmented
+              label={t("saves.cfg.slots")}
+              value={own ? "own" : "general"}
+              options={[
+                { value: "general", label: t("saves.cfg.slotsGeneral", { n: overview.config.keepDefault }) },
+                { value: "own", label: t("saves.cfg.slotsOwn") },
+              ]}
+              onChange={(v) => set.mutate({ game: game.name, keep: v === "own" ? n : null }, { onError: fail })}
+            />
+            <input
+              className="field set-num"
+              type="number"
+              min={SLOTS_MIN}
+              max={SLOTS_MAX}
+              value={n}
+              disabled={!own}
+              aria-label={t("saves.cfg.slotsOwn")}
+              onChange={(e) => {
+                const v = Math.round(Number(e.target.value));
+                if (v >= SLOTS_MIN && v <= SLOTS_MAX) set.mutate({ game: game.name, keep: v }, { onError: fail });
+              }}
+            />
+          </div>
+          <p className="set-hint">{t("saves.cfg.slotsHint")}</p>
+        </div>
+        <div className="edit-field">
+          <span className="mono">{t("saves.cfg.path")}</span>
+          {game.savePath && <code className="sv-path">{game.savePath}</code>}
+          <p className="set-hint">
+            {game.savePath === null
+              ? t("saves.cfg.pathNone")
+              : game.fromPcgw
+                ? `${t("saves.cfg.pathPcgw")}${game.savePath.includes("<user-id>") ? ` ${t("saves.cfg.userId")}` : ""}`
+                : t("saves.cfg.pathManual")}
+          </p>
+          <div>
+            <Button variant="outline" size="sm" onClick={() => pick(game.name)}>
+              {t("saves.cfg.pickOther")}
+            </Button>
+          </div>
+        </div>
+        {game.source === "Steam" && (
+          <div className="edit-field">
+            <span className="mono">{t("saves.cfg.cloud")}</span>
+            <p className="set-hint">{cloudText(game, t)}</p>
+            {game.steamCloudOffAt !== null && (
+              <div>
+                <Button variant="ghost" size="sm" onClick={() => set.mutate({ game: game.name, steamCloud: true }, { onError: fail })}>
+                  {t("saves.cfg.cloudBack")}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="edit-field">
+          <span className="mono">{t("saves.cfg.sync")}</span>
+          <p className="set-hint">{t(overview.config.syncBeforeLaunch ? "saves.cfg.syncOn" : "saves.cfg.syncOff")}</p>
+        </div>
+      </div>
+      <div className="edit-actions">
+        <Button variant="outline" className="edit-btn" onClick={onClose}>
+          {t("common.close")}
+        </Button>
+      </div>
+    </DialogFrame>
+  );
+}
+
+/** Um jogo da biblioteca que pode ganhar backup. */
+export interface AddCandidate {
+  gameId: number;
+  name: string;
+  source: string;
+  /** A pasta do save do PCGamingWiki, se houver. */
+  savePath: string | null;
+}
+
+/** Ligar o backup de {jogo}? Diz que desliga o Steam Cloud e mostra a pasta. */
+export function AddDialog({ game, overview, onClose }: { game: AddCandidate; overview: SavesOverview; onClose(): void }) {
+  const t = useT();
+  const toast = useToast();
+  const enable = useSaveEnable();
+  const cloudOff = game.source === "Steam" && overview.config.disableSteamCloud;
+  return (
+    <DialogFrame title={t("saves.add.title", { game: game.name })} onClose={onClose} testId="save-add-dialog">
+      <div className="sv-dlg">
+        <p>{t("saves.add.body")}</p>
+        {cloudOff && (
+          <p className="sv-warn" role="note">
+            {t("saves.add.cloud")} {overview.steamRunning && t("saves.add.steamOpen")}
+          </p>
+        )}
+        {game.savePath ? <code className="sv-path">{game.savePath}</code> : <p className="set-hint">{t("saves.cfg.pathNone")}</p>}
+      </div>
+      <div className="edit-actions">
+        <Button variant="outline" className="edit-btn" data-autofocus onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          className="edit-btn"
+          disabled={enable.isPending}
+          onClick={() =>
+            enable.mutate(
+              { gameId: game.gameId, name: game.name, source: game.source, savePath: game.savePath },
+              {
+                onSuccess: () => {
+                  toast.show(t(cloudOff && overview.steamRunning ? "saves.add.doneSteam" : "saves.add.done", { game: game.name }));
+                  onClose();
+                },
+                onError: (e) => toast.show(saveErrorText(e, t), { tone: "error" }),
+              },
+            )
+          }
+        >
+          {t("saves.add.confirm")}
+        </Button>
+      </div>
+    </DialogFrame>
+  );
+}
+
+/** O aviso do save state: pode não abrir com outra versão do emulador. */
+export function StateWarning({ emu, short }: { emu: Pick<SaveEmulator, "name" | "version">; short?: boolean }) {
+  const t = useT();
+  return (
+    <p className="sv-warn" role="note" data-testid="state-warning">
+      {short ? t("saves.stateWarnShort", { v: emu.version }) : t("saves.stateWarn", { emu: emu.name })}
+    </p>
+  );
+}
+
+const SOURCE_LABEL: Partial<Record<SourceId, string>> = {
+  steam: "Steam",
+  gog: "GOG",
+  epic: "Epic",
+  xbox: "Xbox",
+  manual: "PC",
+  recomp: "Recomp",
+};
+
+/** Jogos de PC da biblioteca ainda sem backup. */
+export function useCandidates(o: SavesOverview | undefined): GameSummary[] {
+  const lib = useLibrary();
+  return useMemo(() => {
+    const on = new Set((o?.games ?? []).map((g) => normalize(g.name)));
+    return lib.games
+      .filter((g) => g.source !== "emulator" && !on.has(normalize(g.name)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [lib.games, o]);
+}
+
+/** O candidato com a pasta do PCGamingWiki (a de Windows, ou a primeira). */
+export function useCandidate(g: GameSummary | null): AddCandidate | null {
+  const pcgw = usePcgw(g?.id ?? null);
+  if (!g) return null;
+  const saves = pcgw.data?.data?.saves ?? [];
+  const path = (saves.find((s) => s.system === "Windows") ?? saves[0])?.path ?? null;
+  return { gameId: g.id, name: g.name, source: SOURCE_LABEL[g.source] ?? "PC", savePath: path };
+}
+
+/** Escolher o jogo para ligar o backup: busca e lista. */
+export function PickGameDialog({ overview, onClose, onPick }: { overview: SavesOverview; onClose(): void; onPick(g: AddCandidate): void }) {
+  const t = useT();
+  const all = useCandidates(overview);
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<GameSummary | null>(null);
+  const cand = useCandidate(chosen);
+  const wanted = normalize(query.trim());
+  const list = all.filter((g) => !wanted || normalize(g.name).includes(wanted)).slice(0, 60);
+  return (
+    <DialogFrame title={t("saves.pick.title")} onClose={onClose} testId="save-pick-dialog">
+      <div className="edit-form">
+        <input
+          className="field"
+          type="search"
+          value={query}
+          placeholder={t("saves.search")}
+          aria-label={t("saves.search")}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <ul className="sv-pick" aria-label={t("saves.pcGames")}>
+          {list.map((g) => (
+            <li key={g.id}>
+              <button type="button" className="sess-row sv-row" aria-pressed={chosen?.id === g.id} onClick={() => setChosen(g)}>
+                <GameIcon game={g} name={g.name} />
+                <strong title={g.name}>{g.name}</strong>
+              </button>
+            </li>
+          ))}
+          {list.length === 0 && <li className="sess-dim">{t("sessions.noMatch")}</li>}
+        </ul>
+      </div>
+      <div className="edit-actions">
+        <Button variant="outline" className="edit-btn" onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button className="edit-btn" disabled={!cand} onClick={() => cand && onPick(cand)}>
+          {t("saves.pick.next")}
+        </Button>
+      </div>
+    </DialogFrame>
+  );
+}
+

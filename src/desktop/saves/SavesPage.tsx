@@ -1,0 +1,499 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { AnimatePresence } from "motion/react";
+import * as api from "../../data/api";
+import { useT } from "../../data/i18n";
+import {
+  openSaveFolder,
+  openSavesPrisma,
+  slotLimit,
+  useSaves,
+  useSaveGame,
+  useSaveSlots,
+  type SaveEmulator,
+  type SaveGame,
+  type SavesOverview,
+} from "../../data/saves";
+import Button from "../../ui/Button";
+import { CloudUpIcon, DownloadIcon, FolderIcon, GearIcon, PcIcon, PlusIcon } from "../../ui/icons";
+import LoadError from "../../ui/LoadError";
+import Skeleton from "../../ui/Skeleton";
+import { useToast } from "../../ui/Toast";
+import { useLibrary } from "../LibraryContext";
+import { normalize } from "../library";
+import { AddDialog, GameConfigDialog, PickGameDialog, StateWarning, useBackupNow, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
+import { GameIcon, mb, saveErrorText, StateChip, stateText, when, whenText, type Translate } from "./parts";
+import "../../ui/fields.css";
+import "../sessions/sessions.css";
+import "./saves.css";
+
+type Sel = { kind: "game" | "emu"; name: string };
+
+/** Aba Saves (mock 2026-11-28, direção A): os jogos e emuladores à esquerda, o cofre do escolhido à direita. */
+export default function SavesPage({ onEmulators }: { onEmulators(): void }) {
+  const t = useT();
+  const q = useSaves();
+  const lib = useLibrary();
+  const [picked, setPicked] = useState<Sel | null>(null);
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState<"pick" | AddCandidate | null>(null);
+
+  if (q.isLoading) return <Loading />;
+  if (q.isError || !q.data) {
+    return (
+      <div className="sess-page">
+        <LoadError className="sess-loading" error={q.error} onRetry={() => void q.refetch()} />
+      </div>
+    );
+  }
+  const o = q.data;
+  if (o.bridge !== "ready") return <NoBridge bridge={o.bridge} />;
+
+  const byId = new Map(lib.games.map((g) => [g.id, g]));
+  const byName = new Map(lib.games.map((g) => [normalize(g.name), g]));
+  const libOf = (g: SaveGame) => (g.gameId !== null ? byId.get(g.gameId) : byName.get(normalize(g.name)));
+  const emus = o.emulators.filter((e) => e.saves);
+  const sel: Sel | null = picked ?? (o.games[0] ? { kind: "game", name: o.games[0].name } : emus[0] ? { kind: "emu", name: emus[0].id } : null);
+  const wanted = normalize(query.trim());
+  const hit = (name: string) => !wanted || normalize(name).includes(wanted);
+  const add = (
+    <>
+      <AnimatePresence>
+        {adding === "pick" && <PickGameDialog overview={o} onClose={() => setAdding(null)} onPick={setAdding} />}
+      </AnimatePresence>
+      <AnimatePresence>
+        {adding && adding !== "pick" && <AddDialog game={adding} overview={o} onClose={() => setAdding(null)} />}
+      </AnimatePresence>
+    </>
+  );
+
+  if (o.games.length === 0 && emus.length === 0) {
+    return (
+      <div className="sess-page sv-page">
+        <Banner o={o} />
+        <Empty title={t("saves.none.title")} body={t("saves.none.body")}>
+          <Button onClick={() => setAdding("pick")}>
+            <PlusIcon /> {t("saves.none.pick")}
+          </Button>
+          <Button variant="ghost" onClick={onEmulators}>
+            {t("emu.title")}
+          </Button>
+        </Empty>
+        {add}
+      </div>
+    );
+  }
+
+  const game = sel?.kind === "game" ? o.games.find((g) => g.name === sel.name) : undefined;
+  const emu = sel?.kind === "emu" ? o.emulators.find((e) => e.id === sel.name) : undefined;
+  let i = 0;
+  return (
+    <div className="sess-page sv-page">
+      <Banner o={o} />
+      <aside className="sess-games">
+        <div>
+          <h1>{t("nav.saves")}</h1>
+          <p className="sv-lbl">
+            {t("saves.count", { count: o.games.length })} · {t(o.prismaOpen ? "saves.driveOn" : "saves.prismaClosed")}
+          </p>
+        </div>
+        <input
+          className="field"
+          type="search"
+          value={query}
+          placeholder={t("saves.search")}
+          aria-label={t("saves.search")}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query) {
+              e.preventDefault();
+              setQuery("");
+            }
+          }}
+        />
+        <div className="sess-games-scroll">
+          <h2 className="sess-label mono">{t("saves.pcGames")}</h2>
+          <ul>
+            {o.games.filter((g) => hit(g.name)).map((g) => (
+              <li key={g.name} style={{ "--i": i++ } as CSSProperties}>
+                <button
+                  type="button"
+                  className="sess-row sv-row"
+                  aria-pressed={game?.name === g.name}
+                  onClick={() => setPicked({ kind: "game", name: g.name })}
+                >
+                  <GameIcon game={libOf(g)} name={g.name} />
+                  <strong title={g.name}>{g.name}</strong>
+                  <span className="sv-s2">
+                    <StateChip state={g.state} text={stateText(g, t)} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {emus.length > 0 && (
+            <>
+              <h2 className="sess-label mono">{t("saves.emulators")}</h2>
+              <ul>
+                {emus.filter((e) => hit(e.name)).map((e) => (
+                  <li key={e.id} style={{ "--i": i++ } as CSSProperties}>
+                    <button
+                      type="button"
+                      className="sess-row sv-row"
+                      aria-pressed={emu?.id === e.id}
+                      onClick={() => setPicked({ kind: "emu", name: e.id })}
+                    >
+                      <GameIcon name={e.name} />
+                      <strong title={e.name}>{e.name}</strong>
+                      <span className="sv-s2">{t(e.states ? "saves.emu.both" : "saves.emu.savesOnly")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {wanted && i === 0 && <p className="sess-dim">{t("sessions.noMatch")}</p>}
+        </div>
+        <div>
+          <Button variant="ghost" size="sm" onClick={() => setAdding("pick")}>
+            <PlusIcon /> {t("saves.addOther")}
+          </Button>
+        </div>
+      </aside>
+      {game ? (
+        <GameDetail key={game.name} game={game} o={o} />
+      ) : emu ? (
+        <EmuDetail key={emu.id} emu={emu} onEmulators={onEmulators} />
+      ) : null}
+      {add}
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="sess-page" aria-busy="true">
+      <aside className="sess-games">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} height={40} />
+        ))}
+      </aside>
+      <section className="sess-main">
+        <Skeleton height={48} width="50%" />
+        <Skeleton height={60} />
+        <Skeleton height={280} />
+      </section>
+    </div>
+  );
+}
+
+/** Sem Prisma ou sem conta: explica e leva ao Prisma. O Launcher nunca pede senha. */
+function NoBridge({ bridge }: { bridge: "noPrisma" | "noLogin" }) {
+  const t = useT();
+  const toast = useToast();
+  const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+  return (
+    <div className="sess-page sv-page">
+      {bridge === "noPrisma" ? (
+        <Empty title={t("saves.noPrisma.title")} body={t("saves.noPrisma.body")}>
+          <Button onClick={() => void api.downloadPrisma().catch(fail)}><DownloadIcon /> {t("saves.noPrisma.download")}</Button>
+          <Button variant="ghost" onClick={() => void api.prismaLearnMore().catch(fail)}>
+            {t("status.learnPrisma")}
+          </Button>
+        </Empty>
+      ) : (
+        <Empty title={t("saves.noLogin.title")} body={t("saves.noLogin.body")}>
+          <Button onClick={() => void openSavesPrisma().catch(fail)}>{t("saves.noLogin.open")}</Button>
+        </Empty>
+      )}
+    </div>
+  );
+}
+
+function Empty({ title, body, children }: { title: string; body: string; children: ReactNode }) {
+  return (
+    <section className="sv-empty" aria-label={title}>
+      <h2>{title}</h2>
+      <p>{body}</p>
+      <div className="sv-acts">{children}</div>
+    </section>
+  );
+}
+
+/** Faixa de cima: o Drive não respondeu, ou o Prisma está fechado (e tudo funciona). */
+function Banner({ o }: { o: SavesOverview }) {
+  const t = useT();
+  const q = useSaves();
+  if (o.driveErrorAt !== null) {
+    return (
+      <div className="sv-banner" data-tone="err" role="alert">
+        <p>{t("saves.driveError", { when: whenText(o.driveErrorAt, t) })}</p>
+        <Button variant="outline" size="sm" onClick={() => void q.refetch()}>
+          {t("common.retry")}
+        </Button>
+      </div>
+    );
+  }
+  if (!o.prismaOpen) {
+    return (
+      <div className="sv-banner" role="status">
+        <p>{t("saves.closedNote")}</p>
+      </div>
+    );
+  }
+  return null;
+}
+
+function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
+  const t = useT();
+  const toast = useToast();
+  const slotsQ = useSaveSlots(game.state === "nopath" ? null : game.name);
+  const [restore, restoreDialog] = useRestore();
+  const backup = useBackupNow();
+  const pick = usePickFolder();
+  const set = useSaveGame();
+  const [config, setConfig] = useState(false);
+  const n = slotLimit(game, o.config);
+  const slots = slotsQ.data ?? [];
+  const local = slots.find((s) => s.sameAsLocal);
+  // Restaurou (o slot igual a este PC mudou): a linha pisca.
+  const [flash, setFlash] = useState<string | null>(null);
+  const prev = useRef(local?.name);
+  useEffect(() => {
+    if (prev.current && local && prev.current !== local.name) setFlash(local.name);
+    prev.current = local?.name;
+  }, [local]);
+  const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+  const busy = backup.pending === game.name || game.state === "up";
+
+  const meta = [
+    game.source,
+    game.fromPcgw ? t("saves.meta.pcgw") : game.savePath ? t("saves.meta.manual") : null,
+    game.source === "Steam" ? t(game.steamCloudOffAt !== null ? "saves.meta.cloudOff" : "saves.meta.cloudOn") : null,
+    game.keep !== null ? t("saves.meta.own", { n: game.keep }) : null,
+  ].filter(Boolean);
+
+  return (
+    <section className="sess-main sv-main" aria-label={game.name}>
+      <header className="sv-head">
+        <div>
+          <h2>{game.name}</h2>
+          <p className="sv-meta">
+            {meta.map((m, k) => (
+              <span key={k}>{m}</span>
+            ))}
+          </p>
+          {game.savePath && <code className="sv-path">{game.savePath}</code>}
+        </div>
+        <div className="sv-acts">
+          {game.state === "nopath" ? (
+            <Button variant="outline" size="sm" onClick={() => pick(game.name)}>{t("saves.pickFolder")}</Button>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => void openSaveFolder(game.name).catch(fail)}>
+                <FolderIcon /> {t("saves.openFolder")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setConfig(true)}>
+                <GearIcon /> {t("saves.configure")}
+              </Button>
+              <Button disabled={busy} onClick={() => backup.run(game.name)}>
+                <CloudUpIcon /> {t("saves.backupNow")}
+              </Button>
+            </>
+          )}
+        </div>
+      </header>
+
+      {game.state === "nopath" ? (
+        <div className="sv-empty sv-empty-in">
+          <h2>{t("saves.nopath.title")}</h2>
+          <p>{t("saves.nopath.body", { game: game.name })}</p>
+          <div className="sv-acts">
+            <Button onClick={() => pick(game.name)}>{t("saves.pickFolder")}</Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                set.mutate({ game: game.name, on: false }, { onError: fail });
+                toast.show(t("saves.cfg.offDone", { game: game.name }));
+              }}
+            >
+              {t("saves.nopath.off")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <StatusLine game={game} t={t} />
+          <dl className="sv-nums">
+            <div>
+              <dt className="sess-label mono">{t("saves.num.last")}</dt>
+              <dd>
+                {game.last ? (
+                  <>
+                    <b>
+                      {when(game.last.at, t).day} <small>{when(game.last.at, t).time}</small>
+                    </b>
+                    <span>{game.last.pc}</span>
+                  </>
+                ) : (
+                  <b>{t("saves.never")}</b>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="sess-label mono">{t("saves.num.slots")}</dt>
+              <dd>
+                <b data-testid="slot-count">
+                  {game.slotCount}
+                  <small>/{n}</small>
+                </b>
+                <span>{t(game.keep !== null ? "saves.num.own" : "saves.num.general")}</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="sess-label mono">{t("saves.num.drive")}</dt>
+              <dd>
+                <b>{mb(game.driveBytes)}</b>
+                <span>{t("saves.num.zip")}</span>
+              </dd>
+            </div>
+          </dl>
+
+          <div className="sv-sec">
+            <h3 className="sess-label mono">
+              <span aria-hidden>01</span> {t("saves.slots")}
+            </h3>
+            <p className="sv-note">{t("saves.slotsNote", { n })}</p>
+          </div>
+          {slotsQ.isLoading ? (
+            <Skeleton height={240} />
+          ) : slotsQ.isError ? (
+            <LoadError error={slotsQ.error} onRetry={() => void slotsQ.refetch()} />
+          ) : (
+            <table className="sv-slots">
+              <thead>
+                <tr>
+                  <th>{t("saves.col.when")}</th>
+                  <th>{t("saves.col.pc")}</th>
+                  <th>{t("saves.col.size")}</th>
+                  <th>
+                    <span className="sr-only">{t("saves.col.tag")}</span>
+                  </th>
+                  <th>
+                    <span className="sr-only">{t("saves.col.actions")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {slots.map((s, k) => {
+                  const w = when(s.at, t);
+                  const newer = !s.sameAsLocal && !s.beforeRestore && (!local || s.at > local.at);
+                  return (
+                    <tr key={s.name} data-before={s.beforeRestore || undefined} data-flash={flash === s.name || undefined} style={{ "--i": k } as CSSProperties}>
+                      <td className="sv-w">
+                        {w.day}
+                        <small>{w.time}</small>
+                      </td>
+                      <td>
+                        <span className="sv-pc">
+                          <PcIcon /> {s.pc}
+                        </span>
+                      </td>
+                      <td className="sv-n">.zip · {mb(s.size)}</td>
+                      <td>
+                        {s.sameAsLocal ? (
+                          <span className="sv-tag" data-k="cur">{t("saves.tag.cur")}</span>
+                        ) : s.beforeRestore ? (
+                          <span className="sv-tag" data-k="bef">{t("saves.tag.before")}</span>
+                        ) : newer ? (
+                          <span className="sv-tag" data-k="newer">{t("saves.tag.newer")}</span>
+                        ) : null}
+                      </td>
+                      <td className="sv-a">
+                        {!s.sameAsLocal && (
+                          <Button variant="ghost" size="sm" onClick={() => restore(game, s, n)}>
+                            {t("saves.restore")}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+      {restoreDialog}
+      <AnimatePresence>{config && <GameConfigDialog game={game} overview={o} onClose={() => setConfig(false)} />}</AnimatePresence>
+    </section>
+  );
+}
+
+/** A caixa de aviso de cima do detalhe: o outro PC tem mais novo, os dois mudaram, ou subindo. */
+function StatusLine({ game, t }: { game: SaveGame; t: Translate }) {
+  if (game.state === "newer" && game.remote) {
+    return <p className="sv-warn">{t("saves.line.newer", { pc: game.remote.pc, when: whenText(game.remote.at, t) })}</p>;
+  }
+  if (game.state === "conflict" && game.remote && game.localChangedAt) {
+    return (
+      <p className="sv-warn">
+        {t("saves.line.conflict", { local: whenText(game.localChangedAt, t), pc: game.remote.pc, when: whenText(game.remote.at, t) })}
+      </p>
+    );
+  }
+  if (game.state === "up") {
+    return (
+      <div className="sv-warn sv-up" role="status">
+        <b>{t("saves.line.up")}</b>
+        <span>{t("saves.line.upHint", { size: mb(game.uploading ?? 0) })}</span>
+        <i className="sv-bar" aria-hidden />
+      </div>
+    );
+  }
+  return null;
+}
+
+function EmuDetail({ emu, onEmulators }: { emu: SaveEmulator; onEmulators(): void }) {
+  const t = useT();
+  return (
+    <section className="sess-main sv-main" aria-label={emu.name}>
+      <header className="sv-head">
+        <div>
+          <h2>{emu.name}</h2>
+          <p className="sv-meta">
+            <span>{t(emu.states ? "saves.emu.both" : "saves.emu.savesOnly")}</span>
+            <span>{t("saves.emu.noSlots")}</span>
+            <span>{t("saves.emu.version", { v: emu.version })}</span>
+          </p>
+        </div>
+        <div className="sv-acts">
+          <Button variant="outline" size="sm" onClick={onEmulators}>
+            {t("saves.emu.configure")}
+          </Button>
+        </div>
+      </header>
+      <p className="sv-note">{t("saves.emu.note", { emu: emu.name })}</p>
+      {emu.states && <StateWarning emu={emu} short />}
+      <table className="sv-slots">
+        <thead>
+          <tr>
+            <th>{t("saves.col.file")}</th>
+            <th>{t("saves.col.kind")}</th>
+            <th>{t("saves.col.changed")}</th>
+            <th>{t("saves.col.pc")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {emu.files.map((f, k) => (
+            <tr key={f.name} style={{ "--i": k } as CSSProperties}>
+              <td className="sv-w sv-n">{f.name}</td>
+              <td>{t(f.kind === "state" ? "saves.kind.state" : "saves.kind.save")}</td>
+              <td>{whenText(f.changedAt, t)}</td>
+              <td>{f.pc && <span className="sv-pc"><PcIcon /> {f.pc}</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}

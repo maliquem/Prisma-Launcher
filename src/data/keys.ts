@@ -20,6 +20,10 @@ export const keys = {
   sessionsAll: ["sessions"] as const,
   sessions: (gameId: number | null) => ["sessions", "list", gameId ?? "all"] as const,
   sessionEvents: (gameId: number, from: number, to: number) => ["sessions", "events", gameId, from, to] as const,
+  /** Prefixo de tudo do backup de saves. */
+  savesAll: ["saves"] as const,
+  saves: ["saves", "overview"] as const,
+  saveSlots: (game: string) => ["saves", "slots", game] as const,
   autostart: ["autostart"] as const,
   installMode: ["installMode"] as const,
   mediaSpace: (dir: string) => ["mediaSpace", dir] as const,

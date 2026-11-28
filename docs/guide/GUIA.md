@@ -512,6 +512,18 @@ Para usar as opções num jogo, clique em **Habilitar** na barra. O launcher pro
 
 As opções são as mesmas em todas as telas: o que você muda na barra, no menu do botão direito, na tela cheia ou no overlay aparece nas outras na hora. O que você muda no próprio Prisma aparece na hora. Com um Prisma mais antigo, aparece quando você volta para o launcher; no overlay, em poucos segundos.
 
+### Backup de saves (em breve, depende do Prisma)
+
+Esta função ainda não funciona: as telas já estão no launcher, mas o backup é feito pelo Prisma, e a versão do Prisma que faz isso ainda não saiu. Até lá, as telas mostram saves de exemplo.
+
+- O Prisma guarda a pasta do save de cada jogo no seu Google Drive, na pasta **Game Saves**, em slots (um .zip por backup), no fim de cada sessão. O login do Google é feito no Prisma; o launcher nunca pede senha.
+- A aba **Saves** lista os jogos de PC e os emuladores com backup. Cada jogo mostra os slots com data, hora e o PC de onde vieram. **Restaurar** pede confirmação, e o save de antes vira o slot **Antes de restaurar**, que não conta no limite. O aviso tem **Desfazer**. **Fazer backup agora** sobe um slot na hora.
+- A pasta do save vem do PCGamingWiki. Se ele não tiver a pasta, escolha à mão com **Escolher a pasta…**.
+- Em **Configurações > Saves**: **Slots por jogo** (10 por padrão; cada jogo pode ter o seu em **Configurar**), **Sincronizar antes de abrir o jogo** e **Desligar o Steam Cloud dos jogos com backup**, porque os dois juntos brigam pelo mesmo save.
+- Emuladores: em **Configurações > Emuladores**, cada emulador tem **Backup de saves**, com **Saves** e **Save states**. Save state pode não abrir em outra versão do emulador, e a tela avisa.
+- Com o Prisma fechado, o launcher o abre em segundo plano quando precisa.
+- Na tela cheia, a página do jogo tem o bloco **Saves**: A abre os slots, A restaura (a gaveta começa em **Cancelar**) e X faz o backup agora.
+
 ### O que o launcher não faz com o Prisma
 
 - Ele não instala o Prisma. A instalação é feita pela tela do próprio Prisma, que você abre pela boas-vindas ou pelo botão de download.

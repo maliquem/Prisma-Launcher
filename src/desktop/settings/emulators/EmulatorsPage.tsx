@@ -32,6 +32,7 @@ import "./emulators.css";
 import { CloseIcon, ChevronRightIcon, ReloadIcon } from "../../../ui/icons";
 import { useConfirm } from "../../edit/ConfirmDialog";
 import LoadError from "../../../ui/LoadError";
+import EmuSaves, { useEmuSavesLine } from "../../saves/EmuSaves";
 
 type Tab = "emus" | "plats" | "folders";
 export const SCAN_MODES: ScanMode[] = ["startup", "daily", "manual"];
@@ -396,6 +397,8 @@ function EmulatorEditor({
       </div>
       {isRa && <p className="set-hint">{t("emu.coresHint")}</p>}
 
+      <EmuSaves emu={draft} />
+
       <div className="set-row emu-save">
         <Button
           className="edit-btn edit-primary"
@@ -534,6 +537,7 @@ function EmulatorsTab({ canLeave, dirtyRef }: { canLeave(): Promise<boolean>; di
                     {e.exe
                       ? t("emu.profileCount", { count: enabled(e) })
                       : t("emu.noExe")}
+                    <EmuSavesLine emu={e} />
                   </small>
                 </span>
               </button>
@@ -889,4 +893,10 @@ export default function EmulatorsPage({ canLeave: leaveRef }: { canLeave?: Mutab
       </ViewSwap>
     </div>
   );
+}
+
+/** " · Backup: só saves" na linha da lista. */
+function EmuSavesLine({ emu }: { emu: Emulator }) {
+  const line = useEmuSavesLine(emu);
+  return line ? <> · {line}</> : null;
 }

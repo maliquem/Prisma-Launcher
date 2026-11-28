@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
@@ -61,6 +61,7 @@ export function Press({
   children: ReactNode;
   /** Estado escolhido. Não vai na classe: o React a reescreveria e apagaria o `is-f` do foco. */
   "aria-pressed"?: boolean;
+  style?: CSSProperties;
   [k: `data-${string}`]: string | undefined;
 }) {
   const ref = useRef<HTMLButtonElement>(null);

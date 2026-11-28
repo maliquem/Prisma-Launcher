@@ -512,6 +512,18 @@ To use these options for a game, click **Enable** on the bar. The launcher looks
 
 The options are the same on every screen: what you change on the bar, in the right-click menu, in full screen or in the overlay shows on the others right away. What you change in Prisma itself shows right away. With an older Prisma, it shows when you come back to the launcher; in the overlay, within a few seconds.
 
+### Save backup (coming soon, needs Prisma)
+
+This feature does not work yet: the screens are already in the launcher, but the backup itself is done by Prisma, and the Prisma version that does it is not out yet. Until then, the screens show sample saves.
+
+- At the end of each session, Prisma keeps each game's save folder in your Google Drive, in the **Game Saves** folder, as slots (one .zip per backup). You sign in to Google in Prisma; the launcher never asks for a password.
+- The **Saves** tab lists the PC games and emulators with backup. Each game shows its slots with the date, time and the PC they came from. **Restore** asks first, and the save you had becomes the **Before restore** slot, which does not count toward the limit. The notice has **Undo**. **Back up now** uploads a slot right away.
+- The save folder comes from PCGamingWiki. If it does not have the folder, pick it yourself with **Choose folder…**.
+- In **Settings > Saves**: **Slots per game** (10 by default; each game can have its own under **Configure**), **Sync before opening the game**, and **Turn off Steam Cloud for games with backup**, because the two together fight over the same save.
+- Emulators: in **Settings > Emulators**, each emulator has **Save backup**, with **Saves** and **Save states**. A save state may not open in another version of the emulator, and the screen warns you.
+- When Prisma is closed, the launcher opens it in the background when needed.
+- In full screen, the game page has a **Saves** block: A opens the slots, A restores (the drawer starts on **Cancel**) and X backs up now.
+
 ### What the launcher does not do with Prisma
 
 - It does not install Prisma. Prisma's own screen does the install. You open it from the welcome screen or the download button.

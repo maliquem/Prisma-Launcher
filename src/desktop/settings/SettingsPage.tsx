@@ -12,6 +12,7 @@ import { Integrations } from "./PrismaSettings";
 import IgdbProxy from "./IgdbProxy";
 import Scripts from "./Scripts";
 import SocialSettings, { RelaySettings } from "./SocialSettings";
+import SavesSettings from "../saves/SavesSettings";
 import "../edit/edit.css";
 import "./settings.css";
 import { ArrowLeftIcon } from "../../ui/icons";
@@ -30,13 +31,20 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
  * As configurações, no lugar da área da biblioteca: página única com o índice fixo à esquerda (que
  * acompanha a rolagem) e a busca que filtra as opções. Esc volta (fora de um campo).
  */
-export default function SettingsPage({ onBack }: { onBack: () => void }) {
+export default function SettingsPage({
+  onBack,
+  initialSub = null,
+}: {
+  onBack: () => void;
+  /** Abre direto numa subpágina (a aba Saves leva a Emuladores). */
+  initialSub?: "emulators" | null;
+}) {
   const t = useT();
   const root = useRef<HTMLDivElement | null>(null);
   const search = useRef<HTMLInputElement | null>(null);
   const navRef = useRef<HTMLOListElement | null>(null);
   // A subpágina Emuladores fica no lugar das seções; voltar (ou Esc) volta às configurações.
-  const [sub, setSub] = useState<"emulators" | null>(null);
+  const [sub, setSub] = useState<"emulators" | null>(initialSub);
   // Emuladores com rascunho não salvo pergunta antes de sair.
   const canLeave = useRef<(() => Promise<boolean>) | null>(null);
   const [query, setQuery] = useState("");
@@ -197,6 +205,7 @@ export default function SettingsPage({ onBack }: { onBack: () => void }) {
                   </Row>
                 </Category>
                 <Integrations />
+                <SavesSettings onEmulators={() => setSub("emulators")} />
                 <SocialSettings />
                 <Category id="advanced" title={t("settings.advanced")}>
                   <Scripts />

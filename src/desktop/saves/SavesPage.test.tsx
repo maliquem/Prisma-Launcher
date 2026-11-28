@@ -1,0 +1,106 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { ReactNode } from "react";
+
+vi.mock("../../data/api", () => ({
+  downloadPrisma: vi.fn(async () => {}),
+  prismaLearnMore: vi.fn(async () => {}),
+  getSetting: vi.fn(async () => null),
+}));
+vi.mock("../LibraryContext", () => ({
+  useLibrary: () => ({ games: [], isLoading: false }),
+}));
+
+import * as api from "../../data/api";
+import { setLang } from "../../data/i18n";
+import { setSavesProvider, type SavesProvider } from "../../data/saves";
+import { sampleSaves } from "../../data/savesSample";
+import { ToastProvider } from "../../ui/Toast";
+import EmuSaves from "./EmuSaves";
+import SavesPage from "./SavesPage";
+
+function mount(node: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>{node}</ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+let p: SavesProvider;
+const use = (o: Parameters<typeof sampleSaves>[0] = {}) => {
+  p = sampleSaves({ delay: 0, ...o });
+  setSavesProvider(p);
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setLang("pt-BR");
+});
+
+describe("aba Saves", () => {
+  test("restaurar pede confirmação, com o foco em Cancelar", async () => {
+    use();
+    const restore = vi.spyOn(p, "restore");
+    mount(<SavesPage onEmulators={() => {}} />);
+    const buttons = await screen.findAllByRole("button", { name: "Restaurar" });
+    fireEvent.click(buttons[0]);
+    const dlg = await screen.findByTestId("restore-dialog");
+    expect(within(dlg).getByRole("button", { name: "Cancelar" })).toHaveAttribute("data-autofocus");
+    expect(restore).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByTestId("restore-dialog")).toBeNull());
+    expect(restore).not.toHaveBeenCalled();
+
+    fireEvent.click(buttons[0]);
+    fireEvent.click(within(await screen.findByTestId("restore-dialog")).getByRole("button", { name: "Restaurar este save" }));
+    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
+    expect(restore.mock.calls[0][0]).toBe("Elden Ring");
+  });
+
+  test("o número de slots mostra o N do jogo", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect((await screen.findByTestId("slot-count")).textContent).toMatch(/\/\s*10/);
+  });
+
+  test("sem Prisma: explica e oferece baixar", async () => {
+    use({ bridge: "noPrisma" });
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText("O backup de saves é feito pelo Prisma")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar o Prisma" }));
+    expect(api.downloadPrisma).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Restaurar" })).toBeNull();
+  });
+
+  test("sem login: manda entrar pelo Prisma", async () => {
+    use({ bridge: "noLogin" });
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText("Entre no Google Drive pelo Prisma")).toBeInTheDocument();
+  });
+});
+
+describe("emuladores", () => {
+  test("o aviso do save state aparece com states ligados e some ao desligar", async () => {
+    use();
+    mount(<EmuSaves emu={{ preset: "duckstation", name: "DuckStation" }} />);
+    expect(await screen.findByTestId("state-warning")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Save states/ }));
+    await waitFor(() => expect(screen.queryByTestId("state-warning")).toBeNull());
+  });
+
+  test("só saves: sem aviso", async () => {
+    use();
+    mount(<EmuSaves emu={{ preset: "pcsx2", name: "PCSX2" }} />);
+    await screen.findByText("Backup de saves");
+    expect(screen.queryByTestId("state-warning")).toBeNull();
+  });
+
+  test("ainda não escolhido: pergunta antes", async () => {
+    use();
+    mount(<EmuSaves emu={{ preset: "retroarch", name: "RetroArch" }} />);
+    expect(await screen.findByText("Fazer backup de saves e save states do RetroArch?")).toBeInTheDocument();
+  });
+});

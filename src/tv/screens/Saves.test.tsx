@@ -1,0 +1,168 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { ReactNode } from "react";
+import type { GameSummary } from "../../data/types";
+
+const library = [{ id: 9, name: "Hades", source: "steam", platforms: [] } as unknown as GameSummary];
+vi.mock("../../data/api", () => ({
+  downloadPrisma: vi.fn(async () => {}),
+  getSetting: vi.fn(async () => null),
+  pcgwGet: vi.fn(async () => null),
+}));
+vi.mock("../../data/queries", async (orig) => ({
+  ...(await orig<typeof import("../../data/queries")>()),
+  usePcgw: () => ({ data: { data: { saves: [{ system: "Windows", path: "%APPDATA%\\Hades" }] } } }),
+}));
+vi.mock("../../desktop/LibraryContext", () => ({
+  useLibrary: () => ({ games: library, isLoading: false }),
+}));
+
+import { setLang } from "../../data/i18n";
+import { setSavesProvider, type SavesProvider } from "../../data/saves";
+import { sampleSaves } from "../../data/savesSample";
+import { ToastProvider } from "../../ui/Toast";
+import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
+import { Saves, SavesTile } from "./Saves";
+
+let focus: FocusApi;
+function Grab() {
+  focus = useFocus();
+  return null;
+}
+function mount(node: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <FocusProvider>
+          <Grab />
+          {node}
+        </FocusProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+const press = (a: Parameters<FocusApi["act"]>[0]) => act(() => void focus.act(a));
+const down = () => act(() => void focus.move("down"));
+let p: SavesProvider;
+const use = (o: Parameters<typeof sampleSaves>[0] = {}) => {
+  p = sampleSaves({ delay: 0, ...o });
+  setSavesProvider(p);
+};
+const elden = { id: 1, name: "Elden Ring" };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setLang("pt-BR");
+  // Caixas falsas: cada focável numa linha, na ordem do documento (o jsdom não tem layout).
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const all = [...document.querySelectorAll("[data-f]")];
+    const i = all.indexOf(this);
+    const top = i < 0 ? 0 : i * 100;
+    const h = i < 0 ? 100_000 : 80;
+    return { left: 0, top, right: 400, bottom: top + h, width: 400, height: h, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+});
+
+describe("Saves na TV", () => {
+  test("o direcional passa por todos os slots, e A abre a gaveta com o foco em Cancelar", async () => {
+    use();
+    const restore = vi.spyOn(p, "restore");
+    mount(<Saves game={elden} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+    const slots = [...document.querySelectorAll<HTMLElement>(".tv-svslot")];
+    // O primeiro é o igual a este PC: o foco começa no segundo.
+    expect(focus.focused).toBe(slots[1]);
+    const seen = new Set([focus.focused]);
+    for (let i = 0; i < slots.length; i++) {
+      down();
+      seen.add(focus.focused);
+    }
+    act(() => focus.setFocus(slots[0]));
+    seen.add(focus.focused);
+    expect(slots.every((s) => seen.has(s))).toBe(true);
+
+    // O slot igual a este PC não restaura.
+    press("confirm");
+    expect(screen.queryByTestId("tv-restore")).toBeNull();
+
+    act(() => focus.setFocus(slots[1]));
+    press("confirm");
+    const drawer = await screen.findByTestId("tv-restore");
+    expect(focus.focused?.textContent).toBe("Cancelar");
+    expect(drawer.contains(focus.focused)).toBe(true);
+    press("confirm");
+    await waitFor(() => expect(screen.queryByTestId("tv-restore")).toBeNull());
+    expect(restore).not.toHaveBeenCalled();
+
+    act(() => focus.setFocus(slots[1]));
+    press("confirm");
+    await screen.findByTestId("tv-restore");
+    down();
+    expect(focus.focused?.textContent).toMatch(/^Restaurar este save/);
+    press("confirm");
+    await waitFor(() => expect(restore).toHaveBeenCalledWith("Elden Ring", slots[1].dataset.slot));
+  });
+
+  test("B na gaveta fecha só a gaveta; B na tela volta", async () => {
+    use();
+    const back = vi.fn();
+    mount(<Saves game={elden} onBack={back} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+    press("confirm");
+    await screen.findByTestId("tv-restore");
+    press("back");
+    await waitFor(() => expect(screen.queryByTestId("tv-restore")).toBeNull());
+    expect(back).not.toHaveBeenCalled();
+    expect(focus.focused?.classList.contains("tv-svslot")).toBe(true);
+    press("back");
+    expect(back).toHaveBeenCalled();
+  });
+
+  test("X faz o backup agora", async () => {
+    use();
+    const backup = vi.spyOn(p, "backup");
+    mount(<Saves game={elden} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+    press("details");
+    await waitFor(() => expect(backup).toHaveBeenCalledWith("Elden Ring"));
+  });
+
+  test("jogo sem backup: o foco chega em Ligar e a gaveta liga", async () => {
+    use();
+    const enable = vi.spyOn(p, "enable");
+    mount(<Saves game={{ id: 9, name: "Hades" }} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.textContent).toBe("Ligar o backup"));
+    press("confirm");
+    await screen.findByTestId("tv-enable");
+    expect(focus.focused?.textContent).toBe("Cancelar");
+    down();
+    press("confirm");
+    await waitFor(() => expect(enable).toHaveBeenCalledWith(expect.objectContaining({ name: "Hades", savePath: "%APPDATA%\\Hades" })));
+  });
+
+  test("sem Prisma: explica e o foco chega no botão", async () => {
+    use({ bridge: "noPrisma" });
+    mount(<Saves game={elden} onBack={() => {}} />);
+    expect(await screen.findByText("O backup de saves é feito pelo Prisma")).toBeInTheDocument();
+    await waitFor(() => expect(focus.focused?.textContent).toBe("Baixar o Prisma"));
+  });
+
+  test("sem pasta: B ainda tem de onde partir", async () => {
+    use();
+    const back = vi.fn();
+    mount(<Saves game={{ id: 3, name: "The Witcher 3" }} onBack={back} />);
+    await screen.findByText("Falta a pasta do save");
+    await waitFor(() => expect(focus.focused).not.toBeNull());
+    press("back");
+    expect(back).toHaveBeenCalled();
+  });
+
+  test("o bloco da página do jogo mostra o estado e os slots", async () => {
+    use();
+    mount(<SavesTile game={elden} onPress={() => {}} />);
+    expect(await screen.findByText("Sincronizado")).toBeInTheDocument();
+    expect(screen.getByTestId("tv-saves-tile").textContent).toMatch(/de 10 slots/);
+  });
+});
