@@ -60,7 +60,7 @@ describe("aba Saves", () => {
     expect(restore.mock.calls[0][0]).toBe("Elden Ring");
   });
 
-  test("modo junto: a confirmação avisa que o Steam Cloud desliga até abrir o jogo", async () => {
+  test("modo junto: a confirmação avisa que o Steam Cloud desliga até a Steam fechar de novo", async () => {
     use();
     mount(<SavesPage onEmulators={() => {}} />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Restaurar" }))[0]);
@@ -79,6 +79,13 @@ describe("aba Saves", () => {
     await waitFor(() => expect(setSlot).toHaveBeenCalledWith("Elden Ring", expect.any(String), { label: "Antes do chefe", pinned: true }));
     await waitFor(() => expect(screen.queryByTestId("slot-dialog")).toBeNull());
     expect(await screen.findByText("Antes do chefe")).toBeInTheDocument();
+  });
+
+  test("conflito: só o slot que veio do outro PC leva a tag de mais novo", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findByText("Hollow Knight: Silksong")).closest("button")!);
+    await waitFor(() => expect(screen.getAllByText("mais novo que este PC")).toHaveLength(1));
   });
 
   test("o número de slots mostra o N do jogo", async () => {

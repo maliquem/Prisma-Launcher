@@ -1,9 +1,9 @@
 /** Peças da aba Saves que a janela, as Configurações e a TV usam. */
-import type { CSSProperties } from "react";
+import { useState } from "react";
 import { assetUrl } from "../../data/assets";
 import { errorText } from "../../data/errors";
 import { getLang, useT, type t as tr } from "../../data/i18n";
-import { SaveError, steamModeOf, type SaveConfig, type SaveGame, type SaveState, type SaveStamp } from "../../data/saves";
+import { SaveError, SLOTS_MAX, SLOTS_MIN, steamModeOf, type SaveConfig, type SaveGame, type SaveState, type SaveStamp } from "../../data/saves";
 import { dayMonth, isoTime } from "../../data/sessions";
 import type { GameSummary } from "../../data/types";
 import { formatBytes } from "../edit/game/tabs/Install";
@@ -47,10 +47,10 @@ export function StateChip({ state, text }: { state: SaveState | "off" | "err"; t
 }
 
 /** Ícone do jogo: o da biblioteca, ou a inicial. */
-export function GameIcon({ game, name, n }: { game?: GameSummary; name: string; n?: number }) {
+export function GameIcon({ game, name }: { game?: GameSummary; name: string }) {
   const src = game ? assetUrl(game.iconThumb ?? game.coverThumb) : null;
   return (
-    <span className="sv-ic" style={n === undefined ? undefined : ({ "--h": n } as CSSProperties)} aria-hidden>
+    <span className="sv-ic" aria-hidden>
       {src ? <img src={src} alt="" draggable={false} /> : name.slice(0, 1)}
     </span>
   );
@@ -72,7 +72,31 @@ export function cloudMeta(g: SaveGame, c: Pick<SaveConfig, "steamMode">, t: Tran
   return t(g.steamCloudOffAt === null ? "saves.meta.cloudOn" : "saves.meta.cloudPending");
 }
 
-export type { SaveStamp };
+/** Campo de slots: guarda ao sair do campo ou no Enter, não a cada tecla. */
+export function SlotsInput({ value, onCommit, ...rest }: { value: number; onCommit(n: number): void; id?: string; disabled?: boolean; "aria-label"?: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    const v = Math.round(Number(draft));
+    if (!Number.isFinite(v)) return;
+    const n = Math.min(SLOTS_MAX, Math.max(SLOTS_MIN, v));
+    if (n !== value) onCommit(n);
+  };
+  return (
+    <input
+      {...rest}
+      className="field set-num"
+      type="number"
+      min={SLOTS_MIN}
+      max={SLOTS_MAX}
+      value={draft ?? String(value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+    />
+  );
+}
 
 /** Usado pela TV e pela janela para a linha "Último backup". */
 export function useLastText() {

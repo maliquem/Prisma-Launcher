@@ -89,7 +89,7 @@ describe("modos do Steam Cloud", () => {
     expect(steamModeOf({ source: "Steam", steamMode: "launcherOnly" }, { steamMode: "together" })).toBe("launcherOnly");
   });
 
-  test("junto: restaurar desliga o Steam Cloud até o jogo abrir", async () => {
+  test("junto: restaurar desliga o Steam Cloud até a Steam fechar de novo", async () => {
     const p = sampleSaves({ delay: 0 });
     const elden = async () => (await p.overview()).games.find((g) => g.name === "Elden Ring")!;
     expect((await elden()).steamCloudOffAt).toBeNull();

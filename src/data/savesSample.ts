@@ -3,7 +3,7 @@
  * shortcut: some quando a ponte do prisma-link (S2) entrar no lugar, por `setSavesProvider`.
  */
 import type { SaveEmulator, SaveGame, SaveSlot, SavesBridge, SavesOverview, SavesProvider } from "./saves";
-import { steamModeOf, trimSlots, type SaveConfig } from "./saves";
+import { SLOTS_DEFAULT, steamModeOf, trimSlots, type SaveConfig } from "./saves";
 
 export interface SampleOptions {
   bridge?: SavesBridge;
@@ -87,7 +87,7 @@ function games(): [SaveGame, number][] {
   return [
     g({ name: "Elden Ring", source: "Steam", state: "ok", last: { at: at(0, 21, 42), pc: PC }, savePath: "%APPDATA%\\EldenRing\\<user-id>" }, 38),
     g({ name: "Hades II", source: "Steam", state: "newer", last: { at: at(1, 23, 10), pc: NB }, remote: { at: at(1, 23, 10), pc: NB }, steamMode: "launcherOnly", steamCloudOffAt: at(8, 12, 0), savePath: "%USERPROFILE%\\Saved Games\\Hades II" }, 4),
-    g({ name: "Hollow Knight: Silksong", source: "Steam", state: "conflict", keep: 20, last: { at: at(0, 19, 2), pc: PC }, remote: { at: at(1, 22, 47), pc: NB }, localChangedAt: at(0, 19, 2), steamMode: "launcherOnly", steamCloudOffAt: at(23, 12, 0), savePath: "%USERPROFILE%\\AppData\\LocalLow\\Team Cherry\\Hollow Knight Silksong\\<user-id>" }, 2),
+    g({ name: "Hollow Knight: Silksong", source: "Steam", state: "conflict", keep: 20, last: { at: at(0, 19, 2), pc: PC }, remote: { at: at(0, 21, 42), pc: NB }, localChangedAt: at(0, 19, 2), steamMode: "launcherOnly", steamCloudOffAt: at(23, 12, 0), savePath: "%USERPROFILE%\\AppData\\LocalLow\\Team Cherry\\Hollow Knight Silksong\\<user-id>" }, 2),
     g({ name: "Stardew Valley", source: "GOG", state: "up", last: { at: at(0, 21, 30), pc: PC }, uploading: Math.round(6.6 * MB), savePath: "%APPDATA%\\StardewValley\\Saves" }, 12),
     g({ name: "Breath of Fire IV", source: "Recomp", state: "ok", last: { at: at(2, 22, 14), pc: PC }, savePath: "<path-to-game>\\saves" }, 1),
     g({ name: "The Witcher 3", source: "GOG", state: "nopath", fromPcgw: false }, 0),
@@ -133,7 +133,7 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
   const wait = () => new Promise<void>((r) => setTimeout(r, delay));
   const list = o.empty ? [] : games();
   const state = {
-    config: { pc: PC, keepDefault: 10, syncBeforeLaunch: true, steamMode: "together" } as SaveConfig,
+    config: { pc: PC, keepDefault: SLOTS_DEFAULT, syncBeforeLaunch: true, steamMode: "together" } as SaveConfig,
     games: list.map(([g]) => g),
     emus: emulators(),
     slots: new Map(list.map(([g, mb]) => [g.name, slotsFor(g, mb)])),
@@ -194,7 +194,7 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
       const before: SaveSlot = { name: zip(now, state.config.pc), at: now, pc: state.config.pc, size: prev.find((s) => s.sameAsLocal)?.size ?? target.size, beforeRestore: true, sameAsLocal: false, label: null, pinned: false };
       state.slots.set(name, [before, ...prev.map((s) => ({ ...s, sameAsLocal: s.name === slotName }))]);
       Object.assign(g, { state: "ok", remote: undefined, localChangedAt: undefined });
-      // Junto com a Steam: o Steam Cloud fica desligado até o jogo abrir (aí religa e a Steam sobe este save).
+      // Junto com a Steam: o Steam Cloud fica desligado até a Steam fechar de novo (aí o Prisma religa e a Steam sobe este save).
       if (steamModeOf(g, state.config) === "together") g.steamCloudOffAt = now;
       sync(g);
       return before;

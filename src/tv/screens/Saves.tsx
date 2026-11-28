@@ -118,7 +118,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
       if (ready && !busy && s) backup.run(s.name);
     } else if (a === "filters") {
       // O nome só se dá no desktop (precisa de teclado); na TV, Y fixa ou solta.
-      if (s && shown)
+      if (s && shown && !pin.isPending)
         pin.mutate(
           { game: s.name, slot: shown.name, pinned: !shown.pinned },
           { onError: (e) => toast.show(saveErrorText(e, t), { tone: "error" }) },
@@ -154,7 +154,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     const noPrisma = o.bridge === "noPrisma";
     main = (
       <Message title={t(noPrisma ? "saves.noPrisma.title" : "saves.noLogin.title")} body={t(noPrisma ? "saves.noPrisma.body" : "saves.noLogin.body")}>
-        <Press className="tv-pill tv-sesretry" onPress={() => void (noPrisma ? api.downloadPrisma() : openSavesPrisma()).catch(() => undefined)}>
+        <Press className="tv-pill tv-sesretry" onPress={() => void (noPrisma ? api.downloadPrisma() : openSavesPrisma()).catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }))}>
           {t(noPrisma ? "saves.noPrisma.download" : "saves.noLogin.open")}
         </Press>
       </Message>
@@ -365,7 +365,7 @@ function RestoreDrawer({
   game: SaveGame;
   slot: SaveSlot;
   limit: number;
-  /** Jogo da Steam com o Steam Cloud junto: o Steam Cloud desliga até o jogo abrir. */
+  /** Jogo da Steam com o Steam Cloud junto: o Steam Cloud desliga até a Steam fechar de novo. */
   together: boolean;
   onClose(): void;
   onConfirm(): void;

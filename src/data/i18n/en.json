@@ -2004,7 +2004,7 @@
   "saves.slot.unpin": "Unpin",
   "saves.slot.pinnedNote": "Doesn't count toward slots and is never overwritten.",
   "saves.restore": "Restore",
-  "saves.line.newer": "{pc} has a newer save ({when}). It is downloaded and restored when the game opens through the Launcher. To bring it now, use Restore on the first row.",
+  "saves.line.newer": "{pc} has a newer save ({when}). It is downloaded and restored when the game opens through the Launcher. To bring it now, use Restore on the row marked “newer than this PC”.",
   "saves.line.conflict": "This PC played after the last slot ({local}) and {pc} uploaded a new slot ({when}). When you open the game, you choose which to keep; the other becomes a slot and nothing is lost.",
   "saves.line.up": "Uploading the current slot",
   "saves.line.upHint": "Compressing… then {size}",

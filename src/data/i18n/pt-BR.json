@@ -1992,7 +1992,7 @@
   "saves.tag.before": "antes de restaurar · fora do limite",
   "saves.tag.newer": "mais novo que este PC",
   "saves.restore": "Restaurar",
-  "saves.line.newer": "O {pc} tem um save mais novo ({when}). Ele é baixado e restaurado quando o jogo abrir pelo Launcher. Para trazer agora, use Restaurar na primeira linha.",
+  "saves.line.newer": "O {pc} tem um save mais novo ({when}). Ele é baixado e restaurado quando o jogo abrir pelo Launcher. Para trazer agora, use Restaurar na linha marcada “mais novo que este PC”.",
   "saves.line.conflict": "Este PC jogou depois do último slot ({local}) e o {pc} subiu um slot novo ({when}). Ao abrir o jogo, você escolhe qual manter; o outro vira slot e nada se perde.",
   "saves.line.up": "Subindo o slot de agora",
   "saves.line.upHint": "Compactando… depois {size}",

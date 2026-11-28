@@ -5,8 +5,6 @@ import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
 import {
-  SLOTS_MAX,
-  SLOTS_MIN,
   cleanLabel,
   LABEL_MAX,
   slotLimit,
@@ -30,7 +28,7 @@ import type { GameSummary, SourceId } from "../../data/types";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
 import { Check } from "../settings/layout";
-import { cloudText, GameIcon, saveErrorText, when, whenText } from "./parts";
+import { cloudText, GameIcon, saveErrorText, SlotsInput, when, whenText } from "./parts";
 
 /**
  * Restaura um slot já confirmado: o aviso "Restaurando" e, depois, "restaurado" com Desfazer (que
@@ -215,8 +213,7 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
           hint={t("saves.cfg.onHint")}
           checked
           onChange={() => {
-            set.mutate({ game: game.name, on: false }, { onError: fail });
-            toast.show(t("saves.cfg.offDone", { game: game.name }));
+            void set.mutateAsync({ game: game.name, on: false }).then(() => toast.show(t("saves.cfg.offDone", { game: game.name })), fail);
             onClose();
           }}
         />
@@ -232,18 +229,11 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
               ]}
               onChange={(v) => set.mutate({ game: game.name, keep: v === "own" ? n : null }, { onError: fail })}
             />
-            <input
-              className="field set-num"
-              type="number"
-              min={SLOTS_MIN}
-              max={SLOTS_MAX}
+            <SlotsInput
               value={n}
               disabled={!own}
               aria-label={t("saves.cfg.slotsOwn")}
-              onChange={(e) => {
-                const v = Math.round(Number(e.target.value));
-                if (v >= SLOTS_MIN && v <= SLOTS_MAX) set.mutate({ game: game.name, keep: v }, { onError: fail });
-              }}
+              onCommit={(v) => set.mutate({ game: game.name, keep: v }, { onError: fail })}
             />
           </div>
           <p className="set-hint">{t("saves.cfg.slotsHint")}</p>
@@ -388,7 +378,7 @@ export function useCandidates(o: SavesOverview | undefined): GameSummary[] {
 /** O candidato com a pasta do PCGamingWiki (a de Windows, ou a primeira). */
 export function useCandidate(g: GameSummary | null): AddCandidate | null {
   const pcgw = usePcgw(g?.id ?? null);
-  if (!g) return null;
+  if (!g || pcgw.isLoading) return null;
   const saves = pcgw.data?.data?.saves ?? [];
   const path = (saves.find((s) => s.system === "Windows") ?? saves[0])?.path ?? null;
   return { gameId: g.id, name: g.name, source: SOURCE_LABEL[g.source] ?? "PC", savePath: path };

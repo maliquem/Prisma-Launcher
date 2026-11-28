@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
-import { openSavesPrisma, SLOTS_MAX, SLOTS_MIN, useSaveConfig, useSaves, type SaveGame, type SteamMode } from "../../data/saves";
+import { openSavesPrisma, useSaveConfig, useSaves, type SaveGame, type SteamMode } from "../../data/saves";
 import Button from "../../ui/Button";
 import LoadError from "../../ui/LoadError";
 import Skeleton from "../../ui/Skeleton";
@@ -10,7 +10,7 @@ import { useToast } from "../../ui/Toast";
 import Choice from "../settings/Choice";
 import { Category, Check, Group, Row } from "../settings/layout";
 import { AddDialog, GameConfigDialog, PickGameDialog, type AddCandidate } from "./dialogs";
-import { saveErrorText, StateChip, stateText } from "./parts";
+import { saveErrorText, SlotsInput, StateChip, stateText } from "./parts";
 import "./saves.css";
 
 /** Configurações → Saves: conta, este PC, o padrão dos jogos de PC, os jogos e os emuladores. */
@@ -73,18 +73,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
         </Group>
         <Group title={t("saves.pcGames")}>
           <Row name={t("saves.set.slots")} hint={t("saves.set.slotsHint")} htmlFor="sv-slots">
-            <input
-              id="sv-slots"
-              className="field set-num"
-              type="number"
-              min={SLOTS_MIN}
-              max={SLOTS_MAX}
-              value={c.keepDefault}
-              onChange={(e) => {
-                const v = Math.round(Number(e.target.value));
-                if (v >= SLOTS_MIN && v <= SLOTS_MAX) set({ keepDefault: v });
-              }}
-            />
+            <SlotsInput id="sv-slots" value={c.keepDefault} onCommit={(v) => set({ keepDefault: v })} />
           </Row>
           <Check label={t("saves.set.sync")} hint={t("saves.set.syncHint")} checked={c.syncBeforeLaunch} onChange={(v) => set({ syncBeforeLaunch: v })} />
           <Choice<SteamMode>

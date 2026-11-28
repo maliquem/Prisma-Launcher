@@ -64,6 +64,8 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
         if (disc === null || inFlight.has(game.id)) return;
       }
       const source = storesOf(game).find((s) => s.id === id)?.source ?? game.source;
+      // shortcut: o backup de saves ainda não entra aqui (não há ponte). Quando a ponte existir: no modo Só o Launcher,
+      // sincronizar antes de abrir ("Qual save manter?" no conflito) e pedir o backup ao fechar o jogo.
       // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
       const p = (
         kind === "install"

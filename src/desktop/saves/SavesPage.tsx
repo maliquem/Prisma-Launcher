@@ -55,7 +55,8 @@ export default function SavesPage({ onEmulators }: { onEmulators(): void }) {
   const byName = new Map(lib.games.map((g) => [normalize(g.name), g]));
   const libOf = (g: SaveGame) => (g.gameId !== null ? byId.get(g.gameId) : byName.get(normalize(g.name)));
   const emus = o.emulators.filter((e) => e.saves);
-  const sel: Sel | null = picked ?? (o.games[0] ? { kind: "game", name: o.games[0].name } : emus[0] ? { kind: "emu", name: emus[0].id } : null);
+  const alive = picked && (picked.kind === "game" ? o.games.some((g) => g.name === picked.name) : emus.some((e) => e.id === picked.name));
+  const sel: Sel | null = alive ? picked : (o.games[0] ? { kind: "game", name: o.games[0].name } : emus[0] ? { kind: "emu", name: emus[0].id } : null);
   const wanted = normalize(query.trim());
   const hit = (name: string) => !wanted || normalize(name).includes(wanted);
   const add = (
@@ -316,8 +317,7 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
             <Button
               variant="ghost"
               onClick={() => {
-                set.mutate({ game: game.name, on: false }, { onError: fail });
-                toast.show(t("saves.cfg.offDone", { game: game.name }));
+                void set.mutateAsync({ game: game.name, on: false }).then(() => toast.show(t("saves.cfg.offDone", { game: game.name })), fail);
               }}
             >
               {t("saves.nopath.off")}
@@ -390,7 +390,7 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
               <tbody>
                 {slots.map((s, k) => {
                   const w = when(s.at, t);
-                  const newer = !s.sameAsLocal && !s.beforeRestore && (!local || s.at > local.at);
+                  const newer = !s.sameAsLocal && !s.beforeRestore && (local ? s.at > local.at : s.at === game.remote?.at);
                   return (
                     <tr key={s.name} data-before={s.beforeRestore || undefined} data-flash={flash === s.name || undefined} style={{ "--i": k } as CSSProperties}>
                       <td className="sv-w">
