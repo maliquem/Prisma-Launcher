@@ -17,7 +17,7 @@ export function AchievementIcon({ a }: { a: AchievementView }) {
       data-locked={locked ? "true" : "false"}
     >
       {src ? (
-        <img src={src} alt="" draggable={false} />
+        <img src={src} alt="" draggable={false} decoding="async" />
       ) : (
         <span className="ach-icon-empty" />
       )}

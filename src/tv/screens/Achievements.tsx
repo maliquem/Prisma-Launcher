@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
@@ -255,24 +255,36 @@ function GameLevel({
   const data = useAchievements(g.game.id).data;
   const art = useGame(g.game.id).data?.art;
   const [shown, setShown] = useState<Set<string>>(new Set());
-  const items = data?.items ?? [];
-  const list = sortAchievements(items.filter((a) => matchesFilter(a, filter)), sort);
+  const items = data?.items;
+  // O detalhe segue o foco, então esta tela renderiza a cada passo: a lista só é refeita quando muda.
+  const list = useMemo(
+    () => sortAchievements((items ?? []).filter((a) => matchesFilter(a, filter)), sort),
+    [items, filter, sort],
+  );
+  const counts = useMemo(() => ACH_ITEM_FILTERS.map((f) => (items ?? []).filter((a) => matchesFilter(a, f)).length), [items]);
+  const reveal = useCallback((api: string) => setShown((s) => new Set(s).add(api)), []);
   const done = g.unlocked === g.total;
   const now = Math.floor(Date.now() / 1000);
   const bg = assetUrl(art?.background?.path ?? art?.cover?.path) ?? assetUrl(g.game.coverThumb);
   const api = focus.focused?.dataset.api;
-  const sel = items.find((a) => a.apiName === api) ?? list[0];
+  const sel = items?.find((a) => a.apiName === api) ?? list[0];
 
   // Dados chegando ou filtro mudando: o foco vai ao primeiro item da grade. Grade vazia fica com o
   // foco, para B, Y, X e LB/RB continuarem chegando à tela.
   const grid = useRef<HTMLDivElement>(null);
   const has = list.length > 0;
-  useEffect(() => {
+  const view = `${filter}-${sort}`;
+  const shownView = useRef(view);
+  useLayoutEffect(() => {
     const g = grid.current;
-    if (!g || (g.contains(focus.focused) && focus.focused !== g)) return;
+    if (!g) return;
+    // Filtro ou ordem novos: a grade volta ao topo (sem remontar os itens).
+    if (shownView.current !== view) g.scrollTop = 0;
+    else if (g.contains(focus.focused) && focus.focused !== g) return;
+    shownView.current = view;
     focus.setFocus(g.querySelector<HTMLElement>("[data-f]") ?? g);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [has, filter, sort]);
+  }, [has, view]);
 
   return (
     <div className="tv-abody">
@@ -304,7 +316,7 @@ function GameLevel({
       <div className="tv-aright">
         <div className="tv-atools">
           <Glyph action="lb" pressable />
-          {ACH_ITEM_FILTERS.map((f) => (
+          {ACH_ITEM_FILTERS.map((f, i) => (
             <span
               key={f}
               role="button"
@@ -313,7 +325,7 @@ function GameLevel({
               onClick={() => onFilter(f)}
             >
               {t(FILTER_KEY[f])}
-              <em>{items.filter((a) => matchesFilter(a, f)).length}</em>
+              <em>{counts[i]}</em>
             </span>
           ))}
           <Glyph action="rb" pressable />
@@ -322,15 +334,9 @@ function GameLevel({
           </span>
         </div>
         {data && !has && <p className="tv-empty tv-aempty">{t("achPage.emptyFilter")}</p>}
-        <div ref={grid} key={`${filter}-${sort}`} className="tv-agrid tv-atiles" data-sy data-pad="40">
-          {list.map((a, i) => (
-            <Tile
-              key={a.apiName}
-              a={a}
-              i={i}
-              secret={isSecret(a) && !shown.has(a.apiName)}
-              onReveal={() => setShown((s) => new Set(s).add(a.apiName))}
-            />
+        <div ref={grid} className="tv-agrid tv-atiles" data-sy data-pad="40">
+          {list.map((a) => (
+            <Tile key={a.apiName} a={a} secret={isSecret(a) && !shown.has(a.apiName)} onReveal={reveal} />
           ))}
         </div>
       </div>
@@ -348,7 +354,7 @@ function CardTitle({ id, name }: { id: number; name: string }) {
   );
 }
 
-function Tile({ a, i, secret, onReveal }: { a: AchievementView; i: number; secret: boolean; onReveal(): void }) {
+const Tile = memo(function Tile({ a, secret, onReveal }: { a: AchievementView; secret: boolean; onReveal(api: string): void }) {
   const t = useT();
   const icon = assetUrl(a.unlockedAt !== null ? a.iconPath : a.iconLockedPath);
   return (
@@ -356,16 +362,14 @@ function Tile({ a, i, secret, onReveal }: { a: AchievementView; i: number; secre
       className={`tv-at${a.unlockedAt === null ? " is-locked" : ""}${isRare(a) ? " is-rare" : ""}`}
       data-api={a.apiName}
       data-secret={secret ? "" : undefined}
-      onPress={() => secret && onReveal()}
+      onPress={() => secret && onReveal(a.apiName)}
     >
-      <span className="tv-bd" style={{ "--i": Math.min(i, 16) } as React.CSSProperties}>
-        {icon && <img src={icon} alt="" />}
-      </span>
+      <span className="tv-bd">{icon && <img src={icon} alt="" decoding="async" />}</span>
       <b>{secret ? t("achievements.hidden") : a.name}</b>
       <small>{a.rarity !== null ? pct1(a.rarity) : a.unlockedAt !== null ? "✓" : t("achievements.lockedOne")}</small>
     </Press>
   );
-}
+});
 
 function Detail({ a, now, revealed }: { a: AchievementView; now: number; revealed: boolean }) {
   const t = useT();

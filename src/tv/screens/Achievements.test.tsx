@@ -82,6 +82,16 @@ describe("Conquistas (TV)", () => {
     expect(onBack).toHaveBeenCalled();
   });
 
+  test("trocar a ordem leva o foco ao primeiro item sem recriar a grade", async () => {
+    mount(1);
+    const first = (await screen.findAllByText("Primeiro passo")).map((e) => e.closest("button.tv-at")).find(Boolean)!;
+    await waitFor(() => expect(focus.focused).toBe(first));
+    act(() => focus.setFocus(screen.getByText("Conquista oculta", { selector: ".tv-at b" }).closest("button")));
+    act(() => void focus.act("details"));
+    expect(focus.focused).toBe(first);
+    expect(first.isConnected).toBe(true);
+  });
+
   test("mouse: clicar num filtro escolhe ele", async () => {
     mount(1);
     expect(await screen.findByRole("heading", { name: "Alfa" })).toBeInTheDocument();

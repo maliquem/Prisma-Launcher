@@ -1579,6 +1579,11 @@
   width: 72px;
   height: 72px;
 }
+/* Em pixels, não em %: assim o ícone que chega durante a rolagem não recalcula a grade inteira. */
+.tv-at .tv-bd img {
+  width: 70px;
+  height: 70px;
+}
 .tv-at.is-locked .tv-bd {
   opacity: 0.55;
 }
