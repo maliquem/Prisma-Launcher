@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use launcher_core::Core;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::image::Image;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::state::AppState;
@@ -241,6 +242,37 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Chave da paleta (src/data/theme.ts); cada cor da Gema troca o ícone da janela e da bandeja.
+pub const PALETTE_KEY: &str = "ui.palette";
+
+/// Ícone da paleta: a Gema daquela cor (src-tauri/icons/cores, de res/cores). Prisma, personalizada e
+/// valor desconhecido ficam com o do executável (a Gema de seis cores). As paletas antigas seguem
+/// `LEGACY_PALETTES` de theme.ts.
+fn palette_icon(palette: &str) -> Option<Image<'static>> {
+    Some(match palette {
+        "vermelho" => tauri::include_image!("icons/cores/vermelho.png"),
+        "laranja" => tauri::include_image!("icons/cores/laranja.png"),
+        "amarelo" => tauri::include_image!("icons/cores/amarelo.png"),
+        "verde" | "floresta" => tauri::include_image!("icons/cores/verde.png"),
+        "azul" | "lagoa" => tauri::include_image!("icons/cores/azul.png"),
+        "roxo" | "violeta" => tauri::include_image!("icons/cores/roxo.png"),
+        _ => return None,
+    })
+}
+
+/// Põe na janela principal e na bandeja o ícone da paleta gravada.
+pub fn apply_palette_icon(app: &AppHandle, palette: &str) {
+    let Some(icon) = palette_icon(palette).or_else(|| app.default_window_icon().cloned()) else {
+        return;
+    };
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_icon(Some(icon.clone()));
+    }
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = w.set_icon(icon);
+    }
+}
+
 #[cfg(test)]
 mod menu_tests {
     use super::*;
@@ -309,5 +341,23 @@ mod menu_tests {
         let nodes = menu_nodes(true, Vec::new(), None);
         assert!(sub(&nodes, "Status no Social").is_none());
         assert_eq!(ids(&nodes), ["open", "fullscreen", "settings", "quit"]);
+    }
+}
+
+#[cfg(test)]
+mod palette_tests {
+    use super::palette_icon;
+
+    #[test]
+    fn cada_cor_tem_icone_e_as_antigas_seguem_theme_ts() {
+        for p in ["vermelho", "laranja", "amarelo", "verde", "azul", "roxo"] {
+            assert!(palette_icon(p).is_some(), "{p}");
+        }
+        for (old, new) in [("violeta", "roxo"), ("lagoa", "azul"), ("floresta", "verde")] {
+            assert_eq!(palette_icon(old).map(|i| i.rgba().to_vec()), palette_icon(new).map(|i| i.rgba().to_vec()));
+        }
+        for p in ["prisma", "custom", "", "nada"] {
+            assert!(palette_icon(p).is_none(), "{p}");
+        }
     }
 }

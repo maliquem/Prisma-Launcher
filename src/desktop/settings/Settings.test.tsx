@@ -227,21 +227,21 @@ describe("Aparência", () => {
 
   it("as amostras de paleta são botões com aria-pressed", async () => {
     renderPage();
-    const lagoa = await screen.findByRole("button", { name: /Lagoa/ });
-    expect(lagoa).toHaveAttribute("aria-pressed", "false");
-    expect(lagoa).toHaveClass("set-swatch");
-    fireEvent.click(lagoa);
-    await waitFor(() => expect(lagoa).toHaveAttribute("aria-pressed", "true"));
+    const azul = await screen.findByRole("button", { name: /^Azul$/ });
+    expect(azul).toHaveAttribute("aria-pressed", "false");
+    expect(azul).toHaveClass("set-swatch");
+    fireEvent.click(azul);
+    await waitFor(() => expect(azul).toHaveAttribute("aria-pressed", "true"));
     expect(screen.getByRole("button", { name: "Personalizada" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("a paleta grava ui.palette e muda as variáveis", async () => {
     renderPage();
-    await screen.findByRole("button", { name: /Lagoa/ });
-    fireEvent.click(screen.getByRole("button", { name: /Lagoa/ }));
-    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.palette", "lagoa"));
+    await screen.findByRole("button", { name: /^Azul$/ });
+    fireEvent.click(screen.getByRole("button", { name: /^Azul$/ }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.palette", "azul"));
     await waitFor(() =>
-      expect(root().style.getPropertyValue("--secondary")).toBe("#d4527a"),
+      expect(root().style.getPropertyValue("--secondary")).toBe("#0c8781"),
     );
   });
 

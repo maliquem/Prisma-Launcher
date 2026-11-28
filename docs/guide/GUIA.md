@@ -654,7 +654,7 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 **Tema e cores**
 
 - **Tema**: **Sistema**, **Claro** ou **Escuro**.
-- **Paleta**: **Prisma**, **Violeta**, **Lagoa**, **Floresta** ou **Personalizada**. A personalizada tem a **Cor primária**, a **Cor secundária** e a **Cor terciária**. Se uma cor não tiver contraste suficiente, o launcher mostra a cor ajustada.
+- **Paleta**: **Prisma**, **Vermelho**, **Laranja**, **Amarelo**, **Verde**, **Azul**, **Roxo** ou **Personalizada**. Nas seis cores, o ícone do launcher na barra de tarefas e na bandeja também fica daquela cor; com **Prisma** ou **Personalizada** ele volta para a gema de seis cores. A personalizada tem a **Cor primária**, a **Cor secundária** e a **Cor terciária**. Se uma cor não tiver contraste suficiente, o launcher mostra a cor ajustada.
 - **Tom dos neutros**: **Neutro**, **Quente** ou **Frio**.
 
 **Cor do jogo**

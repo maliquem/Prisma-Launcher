@@ -654,7 +654,7 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 **Theme and colors**
 
 - **Theme**: **System**, **Light**, or **Dark**.
-- **Palette**: **Prisma**, **Violet**, **Lagoon**, **Forest**, or **Custom**. Custom has a **Primary color**, a **Secondary color**, and a **Tertiary color**. If a color does not have enough contrast, the launcher shows the adjusted color.
+- **Palette**: **Prisma**, **Red**, **Orange**, **Yellow**, **Green**, **Blue**, **Purple**, or **Custom**. With the six colors, the launcher's icon on the taskbar and in the tray also takes that color; with **Prisma** or **Custom** it goes back to the six-color gem. Custom has a **Primary color**, a **Secondary color**, and a **Tertiary color**. If a color does not have enough contrast, the launcher shows the adjusted color.
 - **Neutral tone**: **Neutral**, **Warm**, or **Cool**.
 
 **Game color**

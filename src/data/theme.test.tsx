@@ -7,6 +7,7 @@ import {
   GameColorScope,
   LIGHT_NEUTRALS,
   PRESETS,
+  paletteId,
   resolveTheme,
 } from "./theme";
 
@@ -142,8 +143,8 @@ describe("resolveTheme", () => {
 });
 
 describe("PRESETS", () => {
-  it("tem 4 paletas, a primeira é a padrão da spec", () => {
-    expect(PRESETS).toHaveLength(4);
+  it("tem a Prisma (padrão da spec) e as seis cores da Gema", () => {
+    expect(PRESETS.map((p) => p.id)).toEqual(["prisma", "vermelho", "laranja", "amarelo", "verde", "azul", "roxo"]);
     expect(PRESETS[0]).toMatchObject({ primary: "#ff5a1f", secondary: "#2fb8a6", tertiary: "#f2c14e" });
   });
 
@@ -158,6 +159,19 @@ describe("PRESETS", () => {
         }
       }
     }
+  });
+});
+
+describe("paletteId", () => {
+  it("as paletas antigas viram a cor da Gema e o desconhecido vira a padrão", () => {
+    expect(paletteId("violeta")).toBe("roxo");
+    expect(paletteId("lagoa")).toBe("azul");
+    expect(paletteId("floresta")).toBe("verde");
+    expect(paletteId("custom")).toBe("custom");
+    expect(paletteId("azul")).toBe("azul");
+    expect(paletteId("nada")).toBe("prisma");
+    expect(paletteId(null)).toBe("prisma");
+    expect(resolveTheme({ "ui.palette": "lagoa" }, true)["--primary"]).toBe("#0e84b7");
   });
 });
 

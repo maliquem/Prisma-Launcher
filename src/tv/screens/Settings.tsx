@@ -20,6 +20,7 @@ import {
   NEUTRAL_TONE_KEY,
   PALETTE_KEY,
   PRESETS,
+  paletteId,
 } from "../../data/theme";
 import { ON_CLOSE_KEY, parseOnClose } from "../../data/window";
 import { MODE_KEY } from "../../desktop/LibraryContext";
@@ -330,7 +331,7 @@ export function Settings({ onBack }: { onBack(): void }) {
   const lang = getLang();
 
   const isCustom = palette === CUSTOM_PALETTE;
-  const paletteValue = isCustom ? CUSTOM_PALETTE : (PRESETS.find((p) => p.id === palette) ?? PRESETS[0]).id;
+  const paletteValue = paletteId(palette);
   const paletteOptions = PRESETS.map((p) => ({ value: p.id, label: t(`settings.palette.${p.id}`) }));
   // A paleta própria escolhe cores com seletor: só aparece aqui quando já está em uso.
   if (isCustom) paletteOptions.push({ value: CUSTOM_PALETTE, label: t("settings.palette.custom") });

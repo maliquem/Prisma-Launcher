@@ -295,7 +295,7 @@ mock aprovado, vale o mock (divergências na seção 4).
   `docs/superpowers/specs/2026-11-13-plano-5-visual-design.md`.
 - Azul-noite chapado (`--bg #0c131b`, `--surface #121b25`, `--surface-2 #16202b`, `--line #1c2733`), linhas finas de
   1px, títulos grandes e leves em Sora 200–300, menu no topo com sublinhado de 2px deslizante, botões em pílula.
-- **Cores mantidas:** presets (`prisma`, `violeta`, `lagoa`, `floresta`), cor personalizada, tom neutro (neutro,
+- **Cores mantidas:** presets (`prisma` e as seis cores da Gema: `vermelho`, `laranja`, `amarelo`, `verde`, `azul`, `roxo`, cada uma com o ícone da janela e da bandeja na sua cor; os antigos `violeta`, `lagoa`, `floresta` viram `roxo`, `azul`, `verde`), cor personalizada, tom neutro (neutro,
   quente, frio) e modo "cor do jogo" (`GameColorScope`). Toda tela nova funciona com qualquer um deles e no tema
   claro.
 - **Animação em tudo**, com os tokens da seção 1.6: troca de página com 8px de deslize + 3px de desfoque, entrada
