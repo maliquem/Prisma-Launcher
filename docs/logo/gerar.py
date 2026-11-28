@@ -162,3 +162,9 @@ def preview():
 for n, f in DIRS.items():
     build(n, f)
 preview()
+# Escolhida em 2026-11-28: D · Gema cores. Os SVGs vão para res/; a placa vira src-tauri/icons/prisma-mark.svg,
+# de onde sai o resto: npx tauri icon src-tauri/icons/prisma-mark.svg -o <pasta temporária>, e copiar só os que já existem.
+for f in (OUT / "d-gema-cores").glob("*.svg"):
+    write(OUT.parent.parent / "res" / f.name, f.read_text(encoding="utf-8"))
+write(OUT.parent.parent / "src-tauri" / "icons" / "prisma-mark.svg",
+      (OUT / "d-gema-cores" / "logo-tile.svg").read_text(encoding="utf-8").replace('width="64" height="64"', 'width="1024" height="1024"', 1))
