@@ -103,6 +103,27 @@ def sym_gema_cores(c):
     return gema(six, six[4])
 
 
+# Uma versão da Gema cores para cada cor dela: a mesma luz de cubo num matiz só; as duas fatias de cada face
+# diferem um pouco na luz, para continuar parecendo gema e não o cubo liso.
+CORES = dict(zip(["vermelho", "laranja", "amarelo", "verde", "azul", "roxo"], HUES))
+FACET = [0.025, 0.025, -0.025, 0.025, -0.025, -0.025]
+
+
+# Vermelho claro vira rosa e roxo claro vira lilás lavado: esses dois descem a luz e sobem o croma.
+AJUSTE = {20: (-0.07, 0.06), 300: (-0.03, 0.04)}
+
+
+def sym_mono(hue):
+    dl, dc = AJUSTE.get(hue, (0, 0))
+
+    def sym(c):
+        light, chroma = (([0.92, 0.82, 0.72], [0.10, 0.13, 0.15]) if c is DARK else
+                         ([0.86, 0.76, 0.66], [0.11, 0.14, 0.16]))
+        six = [oklch(light[f] + d + dl, chroma[f] + dc, hue) for f, d in zip(FACE, FACET)]
+        return gema(six, six[3])
+    return sym
+
+
 DIRS = {"a-cubo": sym_cubo, "b-play": sym_play, "c-gema": sym_gema, "d-gema-cores": sym_gema_cores}
 
 
@@ -116,8 +137,8 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build(name, sym):
-    d = OUT / name
+def build(name, sym, base=OUT):
+    d = base / name
     pw, pbody = word("PRISMA", 20)
     lw, lbody = word("LAUNCHER", 20)
     k1 = 0.5             # PRISMA com 50 de altura
@@ -138,33 +159,42 @@ def build(name, sym):
                                           f'<g transform="translate(8 8) scale(0.75)">{sym(DARK)}</g>'))
 
 
-def preview():
+def preview(dirs, file, title, intro):
     sizes = [16, 32, 64, 256]
     rows = []
-    for name in DIRS:
+    for name in dirs:
         cells = lambda f: "".join(f'<img src="{name}/{f}" width="{s}" height="{s}">' for s in sizes)
-        rows.append(f"""<section><h2>{name[0].upper()} · {name.split("-", 1)[1].replace("-", " ").capitalize()}</h2>
+        label = name.split("/")[-1].split("-", 1)[-1].replace("-", " ").capitalize()
+        rows.append(f"""<section><h2>{label}</h2>
 <div class="pair"><div class="dark">{cells("logo-icon.svg")}</div><div class="light">{cells("logo-icon-on-light.svg")}</div></div>
 <div class="pair"><div class="bar"><span>ícone do app</span>{cells("logo-tile.svg")}</div><div class="light"><span>ícone do app</span>{cells("logo-tile.svg")}</div></div>
 <div class="pair"><div class="dark"><img src="{name}/logo.svg" height="40"><img src="{name}/logo.svg" height="80"></div>
 <div class="light"><img src="{name}/logo-on-light.svg" height="40"><img src="{name}/logo-on-light.svg" height="80"></div></div>
 </section>""")
-    write(OUT / "previa.html", f"""<!doctype html><meta charset="utf-8"><title>Prisma Launcher · propostas de logo</title>
+    write(OUT / file, f"""<!doctype html><meta charset="utf-8"><title>{title}</title>
 <style>body{{margin:0;padding:24px;background:#121b25;color:#e6eaf0;font:14px system-ui}}h1{{font-size:20px}}h2{{font-size:16px;margin:28px 0 8px}}
 .pair{{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}}
 .pair>div{{display:flex;align-items:flex-end;gap:24px;padding:20px;border-radius:10px;flex-wrap:wrap}}
 .dark{{background:#0c131b}}.light{{background:#f1f3f6;color:#0f1720}}.bar{{background:#202020}}span{{width:100%;font-size:12px;opacity:.6}}</style>
-<h1>Prisma Launcher · três direções de logo</h1><p>Mesma família do logo novo do Prisma (letras e facetas), no laranja do Launcher. Símbolo a 16, 32, 64 e 256 px nos dois fundos; ícone do app na placa do ícone atual; logo com o nome.</p>
+<h1>{title}</h1><p>{intro}</p>
 {"".join(rows)}
 """)
 
 
 for n, f in DIRS.items():
     build(n, f)
-preview()
+preview(DIRS, "previa.html", "Prisma Launcher · direções de logo",
+        "Mesma família do logo novo do Prisma (letras e facetas). Símbolo a 16, 32, 64 e 256 px nos dois fundos; "
+        "ícone do app na placa do ícone atual; logo com o nome.")
+for n, h in CORES.items():
+    build(n, sym_mono(h), OUT / "cores")
+preview([f"cores/{n}" for n in CORES], "cores.html", "Prisma Launcher · Gema em cada cor",
+        "A Gema cores em cada uma das seis cores dela, com a mesma luz de cubo.")
 # Escolhida em 2026-11-28: D · Gema cores. Os SVGs vão para res/; a placa vira src-tauri/icons/prisma-mark.svg,
 # de onde sai o resto: npx tauri icon src-tauri/icons/prisma-mark.svg -o <pasta temporária>, e copiar só os que já existem.
 for f in (OUT / "d-gema-cores").glob("*.svg"):
     write(OUT.parent.parent / "res" / f.name, f.read_text(encoding="utf-8"))
+for f in (OUT / "cores").glob("*/*.svg"):
+    write(OUT.parent.parent / "res" / "cores" / f.parent.name / f.name, f.read_text(encoding="utf-8"))
 write(OUT.parent.parent / "src-tauri" / "icons" / "prisma-mark.svg",
       (OUT / "d-gema-cores" / "logo-tile.svg").read_text(encoding="utf-8").replace('width="64" height="64"', 'width="1024" height="1024"', 1))
