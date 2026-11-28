@@ -82,8 +82,24 @@ let lastMove = -Infinity;
 
 export function setTvSounds(volume: number | null) {
   level = volume;
-  const ac = volume === null ? undefined : context();
-  if (ac) void load(ac).catch(() => {});
+  // Fora da tela cheia o áudio fica em pausa (sem fluxo aberto à toa); o Ouvir retoma sozinho.
+  if (volume === null) return void ctx?.suspend?.().catch(() => {});
+  const ac = context();
+  if (!ac) return;
+  void ac.resume?.().catch(() => {});
+  void load(ac).catch(() => {});
+}
+
+/**
+ * Abre o áudio e decodifica os sons antes da tela cheia: o 1º contexto do WebView2 demora a ficar pronto,
+ * e criá-lo só ao entrar deixava a navegação muda nos primeiros segundos. Pronto, fica em pausa até a TV.
+ */
+export function warmSounds() {
+  const ac = context();
+  if (!ac) return;
+  void load(ac)
+    .then(() => (level === null ? ac.suspend?.() : undefined))
+    .catch(() => {});
 }
 
 /** Pede um som da tela cheia; fora dela não faz nada. */
@@ -102,6 +118,18 @@ export function tvSound(name: Sound) {
     }, SETTLE_MS);
   }
   if (queued === null || RANK[name] > RANK[queued]) queued = name;
+}
+
+/** Lê a escolha dos sons já ao abrir o app (a TV a encontra pronta) e aquece o áudio passados `delayMs`. */
+export function useSoundsWarmup(delayMs: number) {
+  const on = useSetting(SOUNDS_KEY, "true");
+  useSetting(VOLUME_KEY, String(DEFAULT_VOLUME));
+  const off = on.isPending || on.value === "false";
+  useEffect(() => {
+    if (off) return;
+    const t = setTimeout(warmSounds, delayMs);
+    return () => clearTimeout(t);
+  }, [off, delayMs]);
 }
 
 /** Liga os sons enquanto a tela cheia está montada, com a escolha das Configurações. */

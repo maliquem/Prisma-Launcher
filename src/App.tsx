@@ -3,8 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startCoreEvents } from "./data/events";
 import { useAppearance } from "./data/settings";
 import { ANIM_OPEN_KEY, ScreenModeProvider, useScreenMode } from "./data/screenMode";
-import { LogoMotion, reducedMotion } from "./ui/LogoMotion";
+import { LogoMotion, OPEN_MS, reducedMotion } from "./ui/LogoMotion";
+import * as api from "./data/api";
+import { keys } from "./data/keys";
 import { useSetting } from "./data/queries";
+import { useSoundsWarmup } from "./tv/sounds";
 import Shell from "./desktop/Shell";
 import { WELCOME_DONE_KEY } from "./desktop/settings/General";
 import Welcome from "./desktop/welcome/Welcome";
@@ -74,6 +77,7 @@ function SocialEvents() {
 
 function Screen() {
   const mode = useScreenMode().mode;
+  useSoundsWarmup(OPEN_MS);
   const welcome = useSetting(WELCOME_DONE_KEY, "");
   if (welcome.isPending) return null;
   // A boas-vindas é só desktop; ao terminar, segue o modo escolhido.
@@ -87,18 +91,26 @@ function Screen() {
   return mode === "tv" ? <TvApp /> : <Shell />;
 }
 
-/** Abertura: o hexágono se desenha e o nome entra por cima do app, uma vez por execução. */
-function Opening() {
+/** Abertura: o hexágono se desenha e o nome entra por cima do app, uma vez por execução. `onReady`: hora de montar o app. */
+function Opening({ onReady }: { onReady: () => void }) {
   const [show, setShow] = useState(() => !reducedMotion());
   const on = useSetting(ANIM_OPEN_KEY, "true");
-  if (!show || on.value === "false") return null;
+  const off = !show || on.value === "false";
+  useEffect(() => {
+    if (off) onReady();
+  }, [off, onReady]);
+  if (off) return null;
   // Enquanto lê a configuração, o fundo cobre o app para não piscar antes da abertura.
   if (on.isPending) return <div className="lm" data-kind="open" aria-hidden="true" />;
-  return <LogoMotion kind="open" onDone={() => setShow(false)} />;
+  return <LogoMotion kind="open" onSwap={onReady} onDone={() => setShow(false)} />;
 }
 
 export default function App() {
   const [client] = useState(() => queryClient);
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  // A biblioteca já vem durante a abertura: o app monta depois dela com os jogos no cache.
+  useEffect(() => void client.prefetchQuery({ queryKey: keys.games, queryFn: api.listGames }), [client]);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -123,8 +135,8 @@ export default function App() {
         <Appearance>
           <ScreenModeProvider>
             <SocialEvents />
-            <Screen />
-            <Opening />
+            {ready && <Screen />}
+            <Opening onReady={onReady} />
           </ScreenModeProvider>
         </Appearance>
       </QueryClientProvider>

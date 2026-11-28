@@ -7,6 +7,8 @@ export type LogoMotionKind = "open" | "enter" | "exit";
 /** Ritmo aprovado no mockup (docs/superpowers/specs/assets/2026-11-16-abertura-mock.html):
  *  os tempos abaixo são os do mockup a 1x; ×0,65 dá abertura ~1,95 s e tela cheia ~1,2 s. */
 const RITMO = 0.65;
+/** Duração da abertura inteira, em ms. */
+export const OPEN_MS = 3000 * RITMO;
 const OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 const IN = "cubic-bezier(0.64, 0, 0.78, 0)";
 const VEIL_OFF = { backdropFilter: "blur(0px)", backgroundColor: "rgba(5, 9, 13, 0)" };
@@ -35,7 +37,7 @@ export const reducedMotion = () =>
 
 interface Props {
   kind: LogoMotionKind;
-  /** Hora de trocar a tela por baixo (entrar/sair da tela cheia). */
+  /** Hora de trocar a tela por baixo (entrar/sair da tela cheia; na abertura, montar o app). */
   onSwap?: () => void;
   onDone: () => void;
 }
@@ -97,6 +99,8 @@ export function LogoMotion({ kind, onSwap, onDone }: Props) {
         { opacity: 0, transform: "translateY(8px)", filter: "blur(6px)", clipPath: "inset(0 100% 0 0)" },
         { opacity: 1, transform: "none", filter: "blur(0px)", clipPath: "inset(0 0 0 0)" },
       ], 270, t, OUT);
+      // O app monta por baixo só com o desenho pronto: montado junto, travava os primeiros traços.
+      at(t + 270, swap);
       A(el.querySelector(".lm-stack")!, [{ transform: "scale(1)" }, { transform: "scale(0.92)" }], 450, 2550, IN);
       A(el, [{ opacity: 1 }, { opacity: 0 }], 450, 2550, IN);
       at(3000, done);

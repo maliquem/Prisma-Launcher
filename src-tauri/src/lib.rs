@@ -218,7 +218,15 @@ pub fn run() {
             state::spawn_rom_schedule(core.clone());
             // Primeira execução: a varredura espera o resumo da boas-vindas (ela chama `refresh_library`).
             if state::welcome_done(&core) {
-                state::spawn_refresh(app.handle(), core, &refreshing, &achievements_refreshing);
+                // Depois da abertura (~2 s): varrer junto disputava a máquina com a animação.
+                let handle = app.handle().clone();
+                let delayed = std::thread::Builder::new().name("refresh-delay".into()).spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    state::spawn_refresh(&handle, core, &refreshing, &achievements_refreshing);
+                });
+                if let Err(e) = delayed {
+                    tracing::error!("could not start delayed refresh thread: {e}");
+                }
             }
             social::start_if_enabled(app.handle());
             social::spawn_idle_watch(app.handle());

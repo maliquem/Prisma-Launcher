@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { MOVE_GAP_MS, parseVolume, playSound, setTvSounds, SETTLE_MS, tvSound } from "./index";
+import { MOVE_GAP_MS, parseVolume, playSound, setTvSounds, SETTLE_MS, tvSound, warmSounds } from "./index";
 
 // Web Audio de mentira: anota o que tocou (o tamanho do buffer identifica o arquivo) e o volume.
 const played: { length: number; gain: number }[] = [];
 const decoded: number[] = [];
+const contexts: FakeAudio[] = [];
 class FakeAudio {
   state = "running";
+  constructor() {
+    contexts.push(this);
+  }
+  suspend = async () => void (this.state = "suspended");
+  resume = async () => void (this.state = "running");
   destination = {};
   decodeAudioData = async (b: ArrayBuffer) => {
     decoded.push(b.byteLength);
@@ -71,6 +77,24 @@ describe("sons da tela cheia", () => {
     await playSound("move", 50);
     await playSound("move", 0);
     expect(played).toHaveLength(1);
+    expect(decoded).toHaveLength(6);
+  });
+
+  test("aquecido antes da tela cheia: decodifica já, fica em pausa e entrar retoma sem esperar", async () => {
+    warmSounds();
+    await wait(0);
+    expect(decoded).toHaveLength(6);
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].state).toBe("suspended");
+    setTvSounds(60);
+    await wait(0);
+    expect(contexts[0].state).toBe("running");
+    tvSound("confirm");
+    await wait(SETTLE_MS);
+    expect(played).toHaveLength(1);
+    setTvSounds(null);
+    await wait(0);
+    expect(contexts[0].state).toBe("suspended");
     expect(decoded).toHaveLength(6);
   });
 
