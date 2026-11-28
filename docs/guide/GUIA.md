@@ -664,7 +664,7 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 
 **Movimento**
 
-- **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: o hexágono do Prisma se desenha ao abrir o launcher e ao trocar de tela. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
+- **Animação de abertura** e **Animações ao entrar e sair da tela cheia**: ao abrir o launcher, o hexágono colorido do Prisma se abre em leque e o nome aparece embaixo; ao entrar na tela cheia uma das cores toma o hexágono, e ao sair as cores voltam. Desligadas, a tela troca na hora. Com os efeitos de animação do Windows desligados, elas não tocam.
 
 ### 03 Biblioteca
 

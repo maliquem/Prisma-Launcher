@@ -66,7 +66,7 @@ describe("modo de tela", () => {
     expect(sm.mode).toBe("desktop");
   });
 
-  test("com animação, o hexágono cobre a troca e a tela muda no meio dele", async () => {
+  test("com animação, a Gema cobre a troca e a tela muda no meio dela", async () => {
     api.getSetting.mockResolvedValue(null);
     const animate = vi.fn(() => ({ cancel() {} }));
     Element.prototype.animate = animate as unknown as Element["animate"];
@@ -83,7 +83,7 @@ describe("modo de tela", () => {
     }
   });
 
-  test("com as transições desligadas a troca é direta, sem o hexágono", async () => {
+  test("com as transições desligadas a troca é direta, sem a Gema", async () => {
     api.getSetting.mockImplementation(async (k) => (k === "ui.anim_transitions" ? "false" : null));
     mount();
     await act(async () => sm.enter());

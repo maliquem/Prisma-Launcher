@@ -90,7 +90,7 @@ function Screen() {
   return mode === "tv" ? <TvApp /> : <Shell />;
 }
 
-/** Abertura: o hexágono se desenha e o nome entra por cima do app, uma vez por execução. `onReady`: hora de montar o app. */
+/** Abertura: a Gema abre em leque e o nome entra por cima do app, uma vez por execução. `onReady`: hora de montar o app. */
 function Opening({ onReady }: { onReady: () => void }) {
   const [show, setShow] = useState(() => !reducedMotion());
   const on = useSetting(ANIM_OPEN_KEY, "true");
