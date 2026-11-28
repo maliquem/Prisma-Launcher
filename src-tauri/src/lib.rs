@@ -229,13 +229,13 @@ pub fn run() {
                 app.deep_link().on_open_url(move |ev| {
                     for u in ev.urls() {
                         social::open_link(&h, u.as_str());
-                        commands::play_link(&h, u.as_str());
+                        commands::play_link(&h, u.as_str(), true);
                     }
                 });
                 if let Ok(Some(urls)) = app.deep_link().get_current() {
                     for u in urls {
                         social::open_link(app.handle(), u.as_str());
-                        commands::play_link(app.handle(), u.as_str());
+                        commands::play_link(app.handle(), u.as_str(), false);
                     }
                 }
             }

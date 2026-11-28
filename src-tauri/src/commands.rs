@@ -579,10 +579,17 @@ pub async fn create_desktop_shortcut(app: AppHandle, state: State<'_, AppState>,
     Ok(())
 }
 
-/// `prisma-launcher://play/<id>` (o atalho da área de trabalho): abre o jogo como o Jogar.
-pub fn play_link(app: &AppHandle, url: &str) {
-    use tauri::Manager;
+/// `prisma-launcher://play/<id>` (o atalho da área de trabalho): abre o jogo como o Jogar. Com a interface no ar
+/// (`ui`), vai pelo caminho da bandeja (`tray-play`: loja, disco e o sync de saves antes de abrir).
+pub fn play_link(app: &AppHandle, url: &str, ui: bool) {
+    use tauri::{Emitter, Manager};
     let Some(id) = launcher_core::game_menu::parse_play_link(url) else { return };
+    if ui {
+        let _ = app.emit("tray-play", id);
+        return;
+    }
+    // shortcut: a frio a interface ainda não ouve; o jogo abre sem o sync de saves nem o backup ao fechar.
+    // Guardar o pedido até a interface subir se isso pesar.
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(e) = launch_game(app.clone(), app.state::<AppState>(), id, None, None).await {

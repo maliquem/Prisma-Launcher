@@ -39,8 +39,8 @@ export function listenSessionChanged(qc: QueryClient): () => void {
 export function listenSessionEnded(cb: (gameId: number) => void): () => void {
   const off = listen<CoreEvent>("core-event", ({ payload: e }) => {
     if (e.type === "sessionEnded") cb(e.gameId);
-  });
-  return () => void off.then((f) => f(), () => {});
+  }).catch(() => () => {});
+  return () => void off.then((f) => f());
 }
 
 /** Aplica um evento do núcleo: invalida as consultas afetadas e atualiza a atividade. */

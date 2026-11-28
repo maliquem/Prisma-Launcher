@@ -8,8 +8,9 @@ import { keys } from "../../data/keys";
 import { backupSave, launchSave, restoreSave, savesQuery, syncSave, useSaves, type SavesOverview } from "../../data/saves";
 import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
+import { socialShowMain } from "../../data/social/api";
 import { saveErrorText } from "../saves/parts";
-import { discsOf, storePlan, storesOf, useStoreChoice, type Entry } from "./storeChoice";
+import { discsOf, storePlan, storesOf, useStoreChoice, type Entry, type SaveKeep } from "./storeChoice";
 
 // Lançamentos em voo, por entrada (o id da linha principal, mesmo abrindo outra loja). Compartilhado por todos os pontos de lançamento (página, faixa
 // "continuar jogando", Ctrl+Enter na Grade): um segundo pedido do mesmo jogo antes da resposta
@@ -33,7 +34,8 @@ export function useLaunching(id: number | null): boolean {
 }
 
 // Jogos abertos com backup em Só o Launcher: o id da loja aberta (o da sessão) → o nome no backup.
-// shortcut: fica só na memória; fechar o Launcher com o jogo aberto perde o backup ao fechar. Guardar no núcleo se incomodar.
+// shortcut: fica só na memória; fechar o Launcher com o jogo aberto perde o backup ao fechar, e jogo com rastreio "Nenhum"
+// nunca manda `sessionEnded` (sem backup ao fechar). Guardar no núcleo se incomodar.
 const backupOnClose = new Map<number, string>();
 
 /** Só para testes: esquece os lançamentos em voo. */
@@ -127,18 +129,23 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
       return p;
 
       /**
-       * `SaveSync` antes de abrir: `false` = a pessoa desistiu em "Qual save manter?". A falha não trava: avisa e abre.
+       * `SaveSync` antes de abrir: `false` = a pessoa desistiu em "Qual save manter?". A falha não trava: avisa e abre,
+       * menos a do restore do outro PC (abriria com o save que ela não quis).
        */
       async function syncFirst(name: string): Promise<boolean> {
+        let keep: SaveKeep | null = null;
         try {
           const r = await syncSave(name);
           if (r.kind === "downloaded") toast.show(t("saves.sync.downloaded", { pc: r.slot.pc }));
           if (r.kind !== "ask") return true;
-          const keep = await choose({ name: game.name, mode: "save", localChangedAt: r.localChangedAt, slot: r.slot });
+          // Aberto pela bandeja ou pelo atalho, a janela pode estar escondida.
+          await socialShowMain().catch(() => {});
+          keep = await choose({ name: game.name, mode: "save", localChangedAt: r.localChangedAt, slot: r.slot });
           if (!keep) return false;
           await (keep === "local" ? backupSave(name) : restoreSave(name, r.slot.name));
         } catch (e) {
           toast.show(saveErrorText(e, t), { tone: "error" });
+          return keep !== "remote";
         } finally {
           void qc.invalidateQueries({ queryKey: keys.savesAll });
         }

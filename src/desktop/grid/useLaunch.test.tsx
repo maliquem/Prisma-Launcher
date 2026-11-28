@@ -7,6 +7,7 @@ vi.mock("../../data/api", () => ({
   launchUsesDiscs: vi.fn(async () => false),
 }));
 const ended = vi.hoisted(() => ({ cb: null as ((id: number) => void) | null }));
+vi.mock("../../data/social/api", () => ({ socialShowMain: vi.fn(async () => {}) }));
 vi.mock("../../data/events", () => ({
   listenSessionEnded: (cb: (id: number) => void) => {
     ended.cb = cb;
@@ -106,6 +107,17 @@ describe("backup de saves ao abrir e fechar", () => {
     await act(() => done);
     expect(restore).toHaveBeenCalledWith("Hollow Knight: Silksong", expect.stringMatching(/NOTEBOOK\.zip$/));
     expect(api.launchGame).toHaveBeenCalledWith(1);
+  });
+
+  test("o restore do outro PC falhou: avisa e não abre com o save errado", async () => {
+    vi.spyOn(p, "restore").mockRejectedValue(new SaveError("drive"));
+    mount();
+    let done!: Promise<void>;
+    act(() => void (done = launch(SILKSONG)));
+    fireEvent.click(within(await screen.findByTestId("save-keep")).getByRole("button", { name: /NOTEBOOK/ }));
+    await act(() => done);
+    expect(api.launchGame).not.toHaveBeenCalled();
+    expect(await screen.findByText("Não deu para falar com o Google Drive. Tente de novo.")).toBeInTheDocument();
   });
 
   test("Esc na pergunta desiste e não abre", async () => {
