@@ -11,9 +11,9 @@ export const START_FULLSCREEN_KEY = "ui.start_fullscreen";
 export const OPEN_ON_CONTROLLER_KEY = "tv.openOnController";
 /** "true" depois da tela de boas-vindas. */
 export const WELCOME_DONE_KEY = "welcome.done";
-/** "false" desliga o hexágono da abertura (lido em App.tsx). */
+/** "false" desliga a Gema da abertura (lido em App.tsx). */
 export const ANIM_OPEN_KEY = "ui.anim_open";
-/** "false" desliga o hexágono ao entrar e sair da tela cheia: a troca vira corte direto. */
+/** "false" desliga a Gema ao entrar e sair da tela cheia: a troca vira corte direto. */
 export const ANIM_TRANSITIONS_KEY = "ui.anim_transitions";
 /** Quanto segurar o Guia para abrir e para fechar a tela cheia, e o Esc para fechar (o mesmo tempo em tudo). */
 export const GUIDE_HOLD_MS = 1000;
@@ -53,7 +53,7 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
   const busy = useRef(false);
   const modeRef = useRef(mode);
   const leftTvAt = useRef(-Infinity);
-  // Toca o hexágono e resolve no meio dele, quando a tela por baixo deve trocar.
+  // Toca a Gema e resolve no meio da animação, quando a tela por baixo deve trocar.
   const play = (kind: "enter" | "exit") => new Promise<void>((swap) => setMotion({ kind, swap }));
 
   const change = useCallback(async (to: ScreenMode["mode"], animate: boolean) => {

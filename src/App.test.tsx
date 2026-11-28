@@ -31,7 +31,7 @@ async function app() {
   return <App />;
 }
 
-// Cada teste espera a abertura inteira de verdade (~2 s); com a suíte toda rodando, carregar o App pesa mais.
+// Cada teste espera a abertura inteira de verdade (~2,8 s); com a suíte toda rodando, carregar o App pesa mais.
 describe("abertura: o app monta por baixo dela", { timeout: 20_000 }, () => {
   test("com a abertura ligada, o app monta na troca e a varredura é pedida no fim", async () => {
     backend({ "welcome.done": "true" });

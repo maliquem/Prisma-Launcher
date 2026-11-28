@@ -664,7 +664,7 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 
 **Motion**
 
-- **Opening animation** and **Animations when entering and leaving full screen**: the Prisma hexagon draws itself when the launcher opens and when the screen switches. When off, the screen switches instantly. They never play while Windows animation effects are off.
+- **Opening animation** and **Animations when entering and leaving full screen**: when the launcher opens, the colored Prisma hexagon fans open and the name appears below it; entering full screen, one color takes over the hexagon, and leaving it, the colors come back. When off, the screen switches instantly. They never play while Windows animation effects are off.
 
 ### 03 Library
 

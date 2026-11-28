@@ -326,15 +326,18 @@ mock aprovado, vale o mock (divergências na seção 4).
   Conquistas do menu e pelo cartão "Ver todas" no fim da faixa da página do jogo (aí B volta à página).
 - Entradas em cascata com `--i` limitado (cartões até 12, ladrilhos até 16).
 
-### 2.4 Abertura e transições de tela cheia (2026-11-16)
-- Mock: `docs/superpowers/specs/assets/2026-11-16-abertura-mock.html`. Código: `src/ui/LogoMotion.tsx`,
-  `src/ui/logoMotion.css`, `src/tv/Stage.tsx`.
-- **Ritmo 0,65** (`RITMO` em `LogoMotion.tsx`): abertura ~1,95s, entrar em tela cheia ~1,17s, sair ~1,1s. Não voltar
-  aos 3s / 1,5–2s do pedido original.
-- **Logotipo A:** "Prisma" em Sora 600 + "Launcher" em Sora 200 na cor `--text-2`; texto `clamp(22px, 3.6vmin,
-  40px)`, hexágono `clamp(96px, 16vmin, 180px)`, ordem de traços do mock.
-- Curvas da abertura: saída `cubic-bezier(0.22,1,0.36,1)` (= `--ease-smooth-out`) e entrada
-  `cubic-bezier(0.64,0,0.78,0)`. Com reduced motion, sem a sequência (`reducedMotion()`).
+### 2.4 Abertura e transições de tela cheia (2026-11-28)
+- Protótipo: `docs/logo/animacoes.html` (escolhidas: abertura **4 · Leque de cor**, tela cheia **B · Cor domina / cores
+  voltam**). Código: `src/ui/LogoMotion.tsx`, `src/ui/logoMotion.css`, `src/tv/Stage.tsx`.
+- **Abertura** (`OPEN_MS` 2,77s): as fatias abrem do centro em sentido horário numa cor só, as seis cores se espalham a
+  partir da fatia daquela cor, o nome entra embaixo, tudo encolhe e some. O app monta quando o nome termina (1,87s).
+- **Entrar** na tela cheia (1,21s): Gema colorida, uma cor toma as seis fatias e a Gema cresce. **Sair** (1,11s): Gema
+  daquela cor, as cores voltam, ela encolhe e some. Sem o nome. A cor é sorteada; a saída repete a da última entrada.
+- **Cores:** as de `docs/logo/gerar.py` (OKLCH), com `light-dark()` para o tema claro. Nome: `docs/logo/nome.svg` em
+  SVG inline, "PRISMA" em `--text` e "LAUNCHER" em `--text-2`.
+- Gema `clamp(96px, 16vmin, 180px)`, nome `clamp(150px, 25vmin, 281px)`. Curvas: saída
+  `cubic-bezier(0.22,1,0.36,1)` (= `--ease-smooth-out`) e entrada `cubic-bezier(0.64,0,0.78,0)`. Com reduced motion,
+  sem a sequência (`reducedMotion()`).
 
 ### 2.5 Emuladores no estilo Playnite (2026-11-17)
 - Spec `docs/superpowers/specs/2026-11-17-plano-12-emuladores-design.md`, mock
@@ -622,7 +625,7 @@ Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O 
   teclado da TV; caixa alta digitada no i18n (deixar o CSS maiusculizar); raios de 6/8px do Social; animação de
   `grid-template-rows` do Social (vem do mock aprovado, fica como exceção); altura animada do cartão de perfil de
   emulador; download do Prisma sem Cancelar; perfil de Amigos sem "Salvo"; amigos sem `<ul>/<li>` e janela sem `h1`;
-  `"ease-out"`/`"ease-in"` soltos na abertura aprovada (`LogoMotion.tsx`).
+  `"ease-out"` solto no véu da tela cheia (`LogoMotion.tsx`).
 
 1. **Sem escala de espaçamento e tipografia em token.** ~500 paddings/margins/gaps e ~200 `font-size` em px soltos
    nos 16 CSS (ex.: `social.css:533` `font: 500 11px`).
@@ -634,7 +637,7 @@ Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O 
    nem o tema claro.
 4. **Escalas de movimento paralelas:** `overlay.css:11-29` tem 17 durações próprias (`--ov-60` a `--ov-1200`) e
    curvas `--eso/--esi`; `social.css:11` `--social-sheen-delay`; valores literais em `TvApp.tsx:30` (220),
-   `tv/ui/SwapText.tsx:18` (380 + cubic-bezier), `LogoMotion.tsx:10-11`.
+   `tv/ui/SwapText.tsx:18` (380 + cubic-bezier), `LogoMotion.tsx` (`OUT`, `IN`).
 5. **`ease: "easeOut"` literal** em vez de `EASE_SMOOTH` no fechamento de `DialogFrame.tsx:81`, `ui/Toast.tsx:90` e
    `ui/Popover.tsx:58`.
 6. **Reduced motion no `motion/react` só onde há `MotionConfig`** (`Shell.tsx`, `FriendsWindow.tsx`); a tela cheia e
@@ -659,7 +662,7 @@ Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O 
 13. **Texto da conquista secreta diverge do mock:** mock "Descrição escondida para não estragar a surpresa.", código
     "Esta conquista é secreta até você revelar." (`pt-BR.json`).
 14. **Abertura:** o mock borra a biblioteca atrás (`blur 14px brightness .45`); o código usa véu `rgba(5,9,13,0.55)`
-    com blur 14px (`LogoMotion.tsx:13`), cor fixa fora do token.
+    com blur 14px (`VEIL_ON` em `LogoMotion.tsx`), cor fixa fora do token.
 15. **Escalonamento das conquistas na janela** usa 20ms fixo (`achievements.css:301`) em vez de
     `--duration-stagger` (40ms).
 
