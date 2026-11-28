@@ -203,7 +203,8 @@ function TileGrid({
   const box = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(0);
   const [margin, setMargin] = useState(0);
-  const born = useRef(performance.now());
+  // Conta a partir do primeiro desenho com conquistas (os dados podem chegar bem depois da montagem).
+  const born = useRef<number | null>(null);
   // Mesma conta do antigo `repeat(auto-fill, minmax(320px, 1fr))`.
   useLayoutEffect(() => {
     const el = box.current;
@@ -231,7 +232,8 @@ function TileGrid({
   }, [list, cols, pending, virtualizer]);
 
   const rows = virtualizer.getVirtualItems();
-  const entering = performance.now() - born.current < ENTER_MS;
+  if (born.current === null && rows.length) born.current = performance.now();
+  const entering = born.current !== null && performance.now() - born.current < ENTER_MS;
   return (
     <div
       ref={box}

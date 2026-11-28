@@ -22,6 +22,7 @@ vi.mock("../../data/api", () => ({
 }));
 vi.mock("../../data/assets", () => ({ assetUrl: () => undefined }));
 
+import { getAchievements } from "../../data/api";
 import GameAchievements from "./GameAchievements";
 
 function mount(target: string | null = null) {
@@ -57,6 +58,13 @@ describe("GameAchievements", () => {
     view = many();
     mount("a59");
     await waitFor(() => expect(screen.getByText("Item 59").closest("[role=listitem]")).toHaveFocus());
+  });
+
+  it("dados que demoram a chegar ainda entram com a animação na primeira tela", async () => {
+    vi.mocked(getAchievements).mockImplementationOnce(() => new Promise((r) => setTimeout(() => r(view), 500)));
+    mount();
+    await waitFor(() => expect(tiles().length).toBeGreaterThan(0), { timeout: 2000 });
+    expect(tiles().some((t) => t.classList.contains("no-enter"))).toBe(false);
   });
 
   it("virtualizada: só monta o que cabe, e o filtro troca o que aparece", async () => {

@@ -417,7 +417,8 @@ describe("Shell", () => {
     expect(await screen.findByRole("button", { name: /^Completo/ })).toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: "Conquistas" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("button", { name: "Biblioteca" })).not.toHaveAttribute("aria-current");
-    expect(screen.queryByText("Sem conquistas")).toBeNull();
+    // Só na lista da aba: com tamanho, a grade da Biblioteca (ainda montada) também mostra as capas.
+    expect(within(document.querySelector<HTMLElement>(".achp-side")!).queryByText("Sem conquistas")).toBeNull();
     // Abre no jogo da conquista mais recente.
     expect(await screen.findByRole("heading", { name: "Pela metade" })).toBeInTheDocument();
     expect(await screen.findByText("Fim")).toBeInTheDocument();
