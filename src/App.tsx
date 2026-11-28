@@ -5,7 +5,6 @@ import { useAppearance } from "./data/settings";
 import { ANIM_OPEN_KEY, ScreenModeProvider, useScreenMode } from "./data/screenMode";
 import { LogoMotion, OPEN_MS, reducedMotion } from "./ui/LogoMotion";
 import * as api from "./data/api";
-import { keys } from "./data/keys";
 import { useSetting } from "./data/queries";
 import { useSoundsWarmup } from "./tv/sounds";
 import Shell from "./desktop/Shell";
@@ -109,8 +108,14 @@ export default function App() {
   const [client] = useState(() => queryClient);
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
-  // A biblioteca já vem durante a abertura: o app monta depois dela com os jogos no cache.
-  useEffect(() => void client.prefetchQuery({ queryKey: keys.games, queryFn: api.listGames }), [client]);
+  // A varredura de abertura começa quando a animação termina: junto, disputava a máquina com ela.
+  // Na primeira execução quem a pede é a boas-vindas.
+  useEffect(() => {
+    const t = setTimeout(async () => {
+      if ((await api.getSetting(WELCOME_DONE_KEY).catch(() => null)) === "true") void api.refreshLibrary().catch(() => {});
+    }, OPEN_MS);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     let stop: (() => void) | undefined;

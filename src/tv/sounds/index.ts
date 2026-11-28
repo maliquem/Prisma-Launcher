@@ -120,7 +120,7 @@ export function tvSound(name: Sound) {
   if (queued === null || RANK[name] > RANK[queued]) queued = name;
 }
 
-/** Lê a escolha dos sons já ao abrir o app (a TV a encontra pronta) e aquece o áudio passados `delayMs`. */
+/** Lê a escolha dos sons quando o app monta (a TV a encontra pronta) e aquece o áudio passados `delayMs`. */
 export function useSoundsWarmup(delayMs: number) {
   const on = useSetting(SOUNDS_KEY, "true");
   useSetting(VOLUME_KEY, String(DEFAULT_VOLUME));

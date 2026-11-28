@@ -199,12 +199,10 @@ pub fn run() {
             state::spawn_tracker_loop(core.clone());
             hltb::spawn_hourly_flush(app.handle(), core.clone());
             backloggd::spawn_hourly_flush(app.handle(), core.clone());
-            let refreshing = Arc::new(AtomicBool::new(false));
-            let achievements_refreshing = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
                 core: core.clone(),
-                refreshing: refreshing.clone(),
-                achievements_refreshing: achievements_refreshing.clone(),
+                refreshing: Arc::default(),
+                achievements_refreshing: Arc::default(),
                 return_mark,
                 social: Arc::default(),
                 start_fullscreen: AtomicBool::new(state::wants_fullscreen(
@@ -216,18 +214,7 @@ pub fn run() {
             tray::refresh(app.handle());
             // Spec §4: a importação roda quando o app abre.
             state::spawn_rom_schedule(core.clone());
-            // Primeira execução: a varredura espera o resumo da boas-vindas (ela chama `refresh_library`).
-            if state::welcome_done(&core) {
-                // Depois da abertura (~2 s): varrer junto disputava a máquina com a animação.
-                let handle = app.handle().clone();
-                let delayed = std::thread::Builder::new().name("refresh-delay".into()).spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(2));
-                    state::spawn_refresh(&handle, core, &refreshing, &achievements_refreshing);
-                });
-                if let Err(e) = delayed {
-                    tracing::error!("could not start delayed refresh thread: {e}");
-                }
-            }
+            // A varredura da abertura é pedida pela interface quando a animação termina (App.tsx).
             social::start_if_enabled(app.handle());
             social::spawn_idle_watch(app.handle());
             {

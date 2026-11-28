@@ -13,8 +13,9 @@ import { asAfkMode, SESSION_KEYS } from "./sessions";
 
 // ---- Consultas ----
 
+// A lista lida durante a abertura serve à montagem logo depois; passado isso, montar relê como sempre.
 export const useGames = () =>
-  useQuery({ queryKey: keys.games, queryFn: api.listGames });
+  useQuery({ queryKey: keys.games, queryFn: api.listGames, staleTime: 5_000 });
 
 /**
  * Detalhe do jogo. Com `keepPrevious`, enquanto o novo id carrega, `data` continua sendo o do

@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
-import { getLibraryActivity } from "./api";
+import { getLibraryActivity, listGames } from "./api";
 import { refreshMark, seedRefreshing, setRefreshing, updateActivity } from "./activity";
 import { keys } from "./keys";
 import type { CoreEvent, PrismaStatus } from "./types";
@@ -187,9 +187,11 @@ export async function startCoreEvents(qc: QueryClient): Promise<() => void> {
   const stop = await listen<CoreEvent>("core-event", (ev) =>
     handleCoreEvent(qc, ev.payload),
   );
-  // Um fim de atualização entre a primeira leitura da lista e o `listen` se perderia:
-  // relê a lista quando o retrato chegar.
-  void seedActivity().then(() => qc.invalidateQueries({ queryKey: keys.games }));
+  // Um fim de atualização entre a primeira leitura da lista e o `listen` se perderia: relê a lista
+  // quando o retrato chegar. É também a leitura que o app encontra pronta ao montar depois da abertura.
+  void seedActivity()
+    .then(() => qc.fetchQuery({ queryKey: keys.games, queryFn: listGames }))
+    .catch(() => {});
   // How Long to Beat: conta, fila ou tempos mudaram.
   const stopHltb = await listen("hltb-changed", () => void qc.invalidateQueries({ queryKey: keys.hltbAll }));
   const stopBackloggd = await listen("backloggd-changed", () =>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { MOVE_GAP_MS, parseVolume, playSound, setTvSounds, SETTLE_MS, tvSound, warmSounds } from "./index";
+import { MOVE_GAP_MS, parseVolume, playSound, setTvSounds, SETTLE_MS, tvSound } from "./index";
 
 // Web Audio de mentira: anota o que tocou (o tamanho do buffer identifica o arquivo) e o volume.
 const played: { length: number; gain: number }[] = [];
@@ -81,6 +81,11 @@ describe("sons da tela cheia", () => {
   });
 
   test("aquecido antes da tela cheia: decodifica já, fica em pausa e entrar retoma sem esperar", async () => {
+    // Módulo novo: sem o contexto e os buffers que os outros testes deixaram.
+    vi.resetModules();
+    const { setTvSounds, tvSound, warmSounds } = await import("./index");
+    decoded.length = 0;
+    contexts.length = 0;
     warmSounds();
     await wait(0);
     expect(decoded).toHaveLength(6);
@@ -96,6 +101,7 @@ describe("sons da tela cheia", () => {
     await wait(0);
     expect(contexts[0].state).toBe("suspended");
     expect(decoded).toHaveLength(6);
+    expect(played).toHaveLength(1);
   });
 
   test("volume gravado fora de 0 a 100 é aparado e lixo vira o padrão", () => {
