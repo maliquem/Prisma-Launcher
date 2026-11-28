@@ -816,7 +816,7 @@ The global scripts run on every game, before the game's own script, when the gam
 
 Your data is kept in three places. To delete everything, close the launcher first. Then delete the folders below, and remove the launcher entries from the Windows Credential Manager.
 
-- **Library**: `%APPDATA%\Prisma Launcher\library.db`. It stores the games, play time, lists, and collections.
+- **Library**: `%APPDATA%\Prisma Launcher\library.db`. It stores the games, play time, lists, and collections. Next to it is `library.db.copia`, the backup copy the launcher saves when it opens and closes.
 - **Images and media data**: `%LOCALAPPDATA%\Prisma Launcher\media`. This is where the covers, backgrounds, icons, logos, and banners you download are kept.
 - **Logs**: `%LOCALAPPDATA%\Prisma Launcher\logs`. These are the launcher's records. If something goes wrong and you need help, they show what happened.
 - **Prisma downloads**: `%LOCALAPPDATA%\Prisma Launcher\downloads`. This is where the Prisma installer downloaded from the welcome screen is kept.
@@ -852,11 +852,17 @@ Do not delete `library.db` while the launcher is open. If you need to copy the d
 - If nothing shows up, check your connection and the API keys in Settings > Integrations. Then, in **Edit**, use **DOWNLOAD METADATA**.
 - To go back to what came from the store, use **REVERT TO ORIGINAL**.
 
-### The library opened empty, with a notice about a damaged file
+### A notice about a damaged library file
 
-The notice shows where the old file was kept. The launcher saved the damaged database as a file named `library.db.corrompido-` followed by numbers, in the same data folder. Then it created a new library. Run **Refresh library** to bring back the games from the stores. Standalone games, lists, and collections may need to be added again. The old file is kept, in case you want to check it.
+When it opens, the launcher checks the library. If the library is damaged, it tries not to lose anything, in this order:
 
-To avoid this, close the launcher before copying the data folder. If the file is only locked by another program, such as an antivirus or a backup tool, the launcher does not replace it: it shows an error, and you can open it again later.
+- **Damaged temporary file**: the launcher moves only the temporary file (`library.db-wal`) out of the way, and the library opens intact. Changes from the last time the launcher closed without saving may be missing.
+- **Damaged library**: the launcher goes back to the backup copy `library.db.copia`, which it saves on its own every time it opens and closes. Changes since then may be missing.
+- **No good copy**: the launcher creates a new library. Run **Refresh library** to bring back the games from the stores. Standalone games, lists, and collections may need to be added again.
+
+In every case, the notice shows where the damaged file was kept, named `library.db.corrompido-` followed by numbers, in the same data folder, in case you want to check it.
+
+To avoid this, close the launcher before copying the data folder. When you restore a copy of the folder, first delete the `library.db-wal` and `library.db-shm` files that are there: they belong to the earlier library and damage the restored one. If the file is only locked by another program, such as an antivirus or a backup tool, the launcher does not replace it: it shows an error, and you can open it again later.
 
 ### The message says the database was created by a newer version
 

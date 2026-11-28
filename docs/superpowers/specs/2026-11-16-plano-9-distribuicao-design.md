@@ -197,3 +197,25 @@ Hoje só a Steam traz conquistas; GOG, Epic e RetroAchievements entram depois pe
   vazio; teste `checkpoint_leaves_db_complete_without_wal`. Os roteiros mandam fechar o launcher antes de
   copiar e copiar/restaurar `.db`, `-wal` e `-shm` juntos. O `quick_check` na abertura (8e458ec) continua
   como rede de segurança.
+
+## Causa achada (2026-11-28)
+
+- Cópia de 11/11 (`library.db.corrompido`): a raiz de `games` (página 2) aponta para as páginas 24 e 25, que no
+  mesmo arquivo são as raízes de `achievement_unlocks` e do índice dela. São páginas de dois bancos diferentes
+  (um criado de uma vez com V1+V2, outro que cresceu em V1 antes da V2), não de dois momentos do mesmo banco.
+- Mistura de dois bancos só sai de um `-wal` de um banco aplicado sobre o `.db` de outro: o SQLite não liga o
+  `-wal` ao `.db` (o salt fica no próprio `-wal`) e aplica qualquer `library.db-wal` que achar ao lado.
+- Como o `-wal` órfão aparece: o launcher morto sem fechar (dev reiniciando, desligamento) deixa o `-wal`; restaurar
+  a pasta de backup por cima não apaga esse `-wal`. Nenhum caminho do launcher troca o `.db` deixando o `-wal`
+  (`set_aside` leva os dois desde 8e458ec; `storage::move_data` move todo `library.db*` junto e para em conflito).
+- Segundo defeito, no próprio conserto de 8e458ec: a conexão que rodava o `quick_check` fazia checkpoint ao
+  fechar e gravava o `-wal` órfão dentro do `.db` bom, que então também ia embora. O `-wal` de 11/11 16:15
+  guardado em 13/11 (`library.db.corrompido-1794581351-wal`) é esse caso.
+- Correção (`db.rs`): `SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE` até a conferência passar; banco reprovado tira primeiro
+  o `-wal`/`-shm` e confere o `.db` sozinho (`recover`). Se ele passa, fica (`library.recovered_kind = wal`).
+- Rede de segurança: `library.db.copia` pela API de backup a cada abertura e saída (`Db::save_copy`), conferida
+  com `quick_check` antes de trocar a anterior. `.db` estragado de verdade volta dela (`copy`); sem cópia boa,
+  biblioteca nova (`new`). A interface mostra um aviso para cada caso.
+- Testes: `orphan_wal_of_another_db_is_set_aside_and_the_db_kept` reproduz a corrupção (o `-wal` de outro banco
+  ao lado de um `.db` bom reprova no `quick_check`) e prova que o banco fica; `broken_db_is_restored_from_the_copy`;
+  `save_copy_writes_a_checked_copy`.

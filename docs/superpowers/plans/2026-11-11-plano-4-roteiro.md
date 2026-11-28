@@ -7,7 +7,8 @@ variável para trocar a pasta de dados e o escopo de assets é fixo, então o ro
 Depois, `npm run tauri dev`.
 
 Na primeira rodada o `library.db` apareceu corrompido depois de duas execuções em modo dev (páginas com
-referência dupla em `games`, `achievements` e `screenshots`), sem erro no log. A causa não foi achada. O
+referência dupla em `games`, `achievements` e `screenshots`), sem erro no log. Causa achada em 2026-11-28 (`-wal` de
+outro banco ao lado do `.db`): spec do Plano 9, seção "Causa achada". O
 backup aprovado foi restaurado, e a cópia ruim ficou em `library.db.corrompido`. Desde 8e458ec, um banco
 corrompido sai da frente junto com `-wal` e `-shm` e a biblioteca é montada de novo. Por isso o backup
 continua obrigatório.

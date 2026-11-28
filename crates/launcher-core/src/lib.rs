@@ -3007,7 +3007,6 @@ impl Core {
         self.after_sessions(ended);
     }
 
-    /// Chame por último ao sair: deixa o `library.db` completo sem o `-wal` (ver `Db::checkpoint`).
     /// Lojas instaladas neste PC (boas-vindas).
     pub fn detect_stores(&self) -> sources::StoreScan {
         sources::detect_stores(self.registry.as_ref(), &self.epic_dir)
@@ -3027,9 +3026,14 @@ impl Core {
         .await
     }
 
+    /// Chame por último ao sair: deixa o `library.db` completo sem o `-wal` (ver `Db::checkpoint`) e
+    /// renova a cópia de segurança (`Db::save_copy`).
     pub fn flush_db(&self) {
         if let Err(e) = self.db.checkpoint() {
             tracing::warn!(erro = %e, "checkpoint do banco ao sair falhou");
+        }
+        if let Err(e) = self.db.save_copy() {
+            tracing::warn!(erro = %e, "cópia de segurança do banco ao sair falhou");
         }
     }
 

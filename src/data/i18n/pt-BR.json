@@ -92,6 +92,8 @@
   "topbar.add": "Adicionar jogo",
   "library.count": "{games} jogos",
   "library.recovered": "O arquivo da sua biblioteca estava estragado, e o launcher começou um novo. O arquivo antigo foi guardado aqui: {path}",
+  "library.recovered_wal": "Um arquivo temporário estragado impedia a biblioteca de abrir, e o launcher o tirou do caminho. Sua biblioteca está inteira, mas o que mudou na última vez que o launcher fechou sem salvar pode ter se perdido. O arquivo foi guardado aqui: {path}",
+  "library.recovered_copy": "O arquivo da sua biblioteca estava estragado, e o launcher voltou à cópia de segurança. O que mudou desde a última vez que o launcher abriu ou fechou pode ter se perdido. O arquivo estragado foi guardado aqui: {path}",
   "library.all": "Todos",
   "topbar.sortLabel": "Ordem:",
   "sort.name_asc": "nome ↑",

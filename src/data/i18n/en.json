@@ -93,6 +93,8 @@
   "topbar.add": "Add game",
   "library.count": "{games} games",
   "library.recovered": "Your library file was damaged, so the launcher started a new one. The old file was kept here: {path}",
+  "library.recovered_wal": "A damaged temporary file kept your library from opening, so the launcher moved it out of the way. Your library is intact, but changes from the last time the launcher closed without saving may be lost. The file was kept here: {path}",
+  "library.recovered_copy": "Your library file was damaged, so the launcher went back to its backup copy. Changes since the last time the launcher opened or closed may be lost. The damaged file was kept here: {path}",
   "library.all": "All",
   "topbar.sortLabel": "Order:",
   "sort.name_asc": "name ↑",

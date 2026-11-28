@@ -5,18 +5,24 @@ import { useToast } from "./Toast";
 
 /** Igual a `RECOVERED_KEY` em `crates/launcher-core/src/library/db.rs`. */
 export const RECOVERED_KEY = "library.recovered_from";
+/** Igual a `RECOVERED_KIND_KEY`: `wal`, `copy` ou `new` (biblioteca nova). */
+const RECOVERED_KIND_KEY = "library.recovered_kind";
+const MESSAGE = { wal: "library.recovered_wal", copy: "library.recovered_copy" } as const;
 
-/** Banco corrompido guardado de lado ao abrir: avisa onde ele ficou, uma vez. */
+/** Banco corrompido guardado de lado ao abrir: avisa o que foi feito e onde ele ficou, uma vez. */
 export function useRecoveredNotice(): void {
   const t = useT();
   const toast = useToast();
   const path = useSetting(RECOVERED_KEY, "").value;
+  const kind = useSetting(RECOVERED_KIND_KEY, "");
   const { mutate } = useSetSetting();
   const shown = useRef("");
   useEffect(() => {
-    if (!path || shown.current === path) return;
+    // Espera o tipo chegar: sem ele, o aviso diria "biblioteca nova" para uma que voltou inteira.
+    if (!path || kind.isPending || shown.current === path) return;
     shown.current = path;
-    toast.show(t("library.recovered", { path }), { tone: "error", duration: 0 });
+    const key = MESSAGE[kind.value as keyof typeof MESSAGE] ?? "library.recovered";
+    toast.show(t(key, { path }), { tone: "error", duration: 0 });
     mutate({ key: RECOVERED_KEY, value: "" });
-  }, [path, toast, t, mutate]);
+  }, [path, kind.isPending, kind.value, toast, t, mutate]);
 }
