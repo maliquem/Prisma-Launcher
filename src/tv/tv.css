@@ -1977,8 +1977,8 @@
   bottom: 0;
   background: repeating-linear-gradient(
     135deg,
-    color-mix(in srgb, var(--tertiary) 55%, var(--bg)) 0 4px,
-    color-mix(in srgb, var(--tertiary) 20%, var(--bg)) 4px 8px
+    color-mix(in srgb, var(--tertiary) var(--afk-strong), var(--afk-ground)) 0 4px,
+    color-mix(in srgb, var(--tertiary) var(--afk-weak), var(--bg)) 4px 8px
   );
 }
 .tv-sesrows[data-apart] .tv-sesline i {

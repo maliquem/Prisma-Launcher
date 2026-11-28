@@ -544,12 +544,15 @@ mock aprovado, vale o mock (divergências na seção 4).
 - Gráfico (`SessionsChart`): colunas de largura igual, barras com `--secondary`; a de hoje em `--primary`; dia sem
   sessão, uma linha de 2 px em `--line`. Eixo em mono 11 px. Em Todos os jogos, as barras empilham as cores dos jogos.
 - Linha do tempo: trilha de 28 px com raio `--radius-xs`, em `--secondary`; ausente em faixa listrada terciária no
-  modo Descontar e neutra (`--line-field` / `--surface-2`) em Mostrar à parte; marcas de captura e conquista em 20 px
+  modo Descontar e neutra (`--line-field` / `--surface-2`) em Mostrar à parte. A mistura da terciária vem de
+  `--afk-strong` (sobre `--afk-ground`) e `--afk-weak` (faixas, também na TV) e `--afk-ink` (texto): no claro a faixa
+  cheia escurece até 3:1 também sobre `--surface-2` e o texto fica a 4,5:1 (§1.8.1). Marcas de captura e conquista em 20 px
   acima; com a sessão aberta, só a ponta de 6 px em `--primary` pulsa (`tl-pulse`, opacidade até 0,2; 4× a
   `--duration-very-slow`, em loop).
 - Mapa de calor: grade 32 px + 24 colunas, espaço de 2 px, máximo 720 px, mono 11 px.
 - Retrospectiva: total do ano em Sora 200 96 px; cartões de 150 px com a arte do jogo; recordes em grade
-  `minmax(170px, 1fr)`, rótulo mono em caixa alta.
+  `minmax(170px, 1fr)`, rótulo mono em caixa alta. Cabeçalho (voltar, rótulo, anos) com 20 px entre as peças e o
+  rótulo sem margem: o voltar abre focado e o anel ocupa 5 px do vão.
 - Diálogo (`DialogFrame`): `min(980px, 100vw - 32px)`. O rodapé é fixo (`sticky`, fundo `--surface`, filete de
   `--line` em cima). Edição de sessão usa o mesmo `DialogFrame`; campo com erro em `aria-invalid`, com a mensagem
   embaixo; apagar passa por `useConfirm`.
