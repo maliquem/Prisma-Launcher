@@ -188,6 +188,24 @@ preview(DIRS, "previa.html", "Prisma Launcher · direções de logo",
         "ícone do app na placa do ícone atual; logo com o nome.")
 for n, h in CORES.items():
     build(n, sym_mono(h), OUT / "cores")
+
+
+def nome(c):
+    # Só o nome, PRISMA sobre LAUNCHER e centrado: a abertura mostra o nome embaixo do símbolo.
+    pw, pbody = word("PRISMA", 20)
+    lw, _ = word("LAUNCHER", 20)
+    lw2, lbody = word("LAUNCHER", 20 + (pw * 0.5 / 0.2 - lw) / 7)
+    g = lambda i, ink, body, sw: (f'<g fill="none" stroke="{ink}" stroke-width="{sw}" stroke-linejoin="miter" '
+                                  f'stroke-miterlimit="6" clip-path="url(#n{i})">{body}</g>')
+    clip = lambda i, w: f'<clipPath id="n{i}"><rect x="-20" y="0" width="{w + 40}" height="100"/></clipPath>'
+    body = (f'<defs>{clip(1, pw)}{clip(2, lw2)}</defs>'
+            f'<g transform="scale(0.5)">{g(1, c["ink"], pbody, S)}</g>'
+            f'<g transform="translate(0 64) scale(0.2)">{g(2, c["sub"], lbody, 22)}</g>')
+    return svg(round(pw * 0.5), 84, body)
+
+
+write(OUT / "nome.svg", nome(DARK))
+write(OUT / "nome-on-light.svg", nome(LIGHT))
 preview([f"cores/{n}" for n in CORES], "cores.html", "Prisma Launcher · Gema em cada cor",
         "A Gema cores em cada uma das seis cores dela, com a mesma luz de cubo.")
 # Escolhida em 2026-11-28: D · Gema cores. Os SVGs vão para res/; a placa vira src-tauri/icons/prisma-mark.svg,

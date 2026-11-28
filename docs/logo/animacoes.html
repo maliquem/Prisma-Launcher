@@ -1,0 +1,281 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Prisma Launcher · propostas de animação</title>
+<!-- Protótipo das animações da Gema (abertura e tela cheia). Web Animations como em src/ui/LogoMotion.tsx,
+     para o código passar quase igual. As cores saem da mesma conta de docs/logo/gerar.py (OKLCH). -->
+<style>
+  body { margin: 0; padding: 24px; background: #121b25; color: #e6eaf0; font: 14px system-ui; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h2 { font-size: 16px; margin: 32px 0 10px; }
+  p { color: #aeb8c5; max-width: 900px; margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+  .card { background: #16202b; border-radius: 10px; padding: 14px; }
+  .card h3 { font-size: 14px; margin: 0 0 4px; }
+  .card p { font-size: 13px; margin: 0 0 10px; }
+  .stage { position: relative; height: 260px; border-radius: 8px; overflow: hidden; background: #0c131b; }
+  .ctl { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  button, select { background: #1f2b38; color: #e6eaf0; border: 1px solid #2b3846; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #26354a; }
+  /* Sobreposição: o mesmo papel do .lm do app. */
+  .lm { position: absolute; inset: 0; display: grid; place-items: center; }
+  .lm-stack { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .gem { width: 96px; height: 96px; overflow: visible; }
+  .gem path { transform-box: view-box; transform-origin: 32px 32px; }
+  .wm { width: 150px; opacity: 0; }
+  /* App falso por trás das transições: janela comum e tela cheia. */
+  .app { position: absolute; inset: 0; padding: 14px; display: grid; gap: 10px; grid-template-columns: 90px 1fr; grid-template-rows: 26px 1fr; }
+  .app i { display: block; background: #16202b; border-radius: 6px; }
+  .app i:first-child { grid-column: 1 / 3; }
+  .app.tv { grid-template-columns: 1fr; grid-template-rows: 1fr 60px; padding: 22px; }
+  .app.tv i:first-child { grid-column: 1; background: linear-gradient(120deg, #2a1d3d, #173040); }
+  .app.tv i:last-child { display: none; }
+</style>
+
+<h1>Prisma Launcher · animações com a Gema</h1>
+<p>Abertura: a Gema e depois o nome embaixo. Tela cheia: só a Gema, sem o nome. Em cada cartão, <b>Repetir</b> toca de novo; a cor escolhida é a que domina (ou a de partida). "Sorteio" escolhe uma das seis a cada vez.</p>
+
+<h2>Abertura</h2>
+<div class="grid" id="open"></div>
+<h2>Entrar e sair da tela cheia</h2>
+<p>O fundo de cada cartão é um app de mentira: a troca de janela comum para tela cheia acontece por baixo, no meio da animação, como no app.</p>
+<div class="grid" id="tv"></div>
+
+<script>
+// ---- Cores: a mesma conta do gerar.py ----
+const HUES = [20, 55, 85, 145, 235, 300];           // vermelho, laranja, amarelo, verde, azul, roxo
+const NOMES = ["vermelho", "laranja", "amarelo", "verde", "azul", "roxo"];
+const FACE = [0, 2, 2, 1, 1, 0];                    // fatia -> face do cubo: 0 topo, 1 esquerda, 2 direita
+const FACET = [0.025, 0.025, -0.025, 0.025, -0.025, -0.025];
+const AJUSTE = { 20: [-0.07, 0.06], 300: [-0.03, 0.04] };
+function oklch(L, C, h) {
+  for (;;) {
+    const a = C * Math.cos(h * Math.PI / 180), b = C * Math.sin(h * Math.PI / 180);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+          s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                 -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                 -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+    if (rgb.every(v => v >= -0.001 && v <= 1.001)) {
+      const enc = v => v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
+      return "#" + rgb.map(v => Math.round(Math.min(1, Math.max(0, enc(v))) * 255).toString(16).padStart(2, "0")).join("");
+    }
+    C -= 0.005;
+  }
+}
+// Gema colorida: cada fatia com a sua cor. Gema de uma cor: todas no matiz h.
+const RAINBOW = HUES.map((h, i) => oklch([0.92, 0.84, 0.76][FACE[i]], [0.07, 0.10, 0.13][FACE[i]], h));
+const MONO = HUES.map(h => {
+  const [dl, dc] = AJUSTE[h] || [0, 0];
+  return FACE.map((f, i) => oklch([0.92, 0.82, 0.72][f] + FACET[i] + dl, [0.10, 0.13, 0.15][f] + dc, h));
+});
+
+// ---- Gema em SVG ----
+const HEX = [[32, 6], [54.5, 19], [54.5, 45], [32, 58], [9.5, 45], [9.5, 19]];
+const NS = "http://www.w3.org/2000/svg";
+// Direção de cada fatia (do centro para o meio da borda dela), para voar para fora e voltar.
+const DIR = HEX.map((p, i) => { const q = HEX[(i + 1) % 6]; const x = (p[0] + q[0]) / 2 - 32, y = (p[1] + q[1]) / 2 - 32, n = Math.hypot(x, y); return [x / n, y / n]; });
+function gem(colors) {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.classList.add("gem");
+  const back = document.createElementNS(NS, "path");
+  // Hexágono de fundo um pouco menor que as fatias (0,94), para não fazer halo na borda.
+  back.setAttribute("d", "M" + HEX.map(([x, y]) => [32 + (x - 32) * 0.94, 32 + (y - 32) * 0.94].join(",")).join(" L") + " Z");
+  back.style.fill = colors[4];
+  svg.append(back);
+  const slices = HEX.map((p, i) => {
+    const q = HEX[(i + 1) % 6], el = document.createElementNS(NS, "path");
+    el.setAttribute("d", `M32,32 L${p} L${q} Z`);
+    el.style.fill = colors[i];
+    svg.append(el);
+    return el;
+  });
+  return { svg, back, slices };
+}
+
+// ---- Movimento: mesmas curvas do LogoMotion ----
+const OUT = "cubic-bezier(0.22, 1, 0.36, 1)", IN = "cubic-bezier(0.64, 0, 0.78, 0)";
+const VEIL_OFF = { backdropFilter: "blur(0px)", backgroundColor: "rgba(5, 9, 13, 0)" };
+const VEIL_ON = { backdropFilter: "blur(14px)", backgroundColor: "rgba(5, 9, 13, 0.55)" };
+// ?t=ms congela tudo naquele instante (para tirar quadros); ?c=0..5 fixa a cor; ?tv=enter|exit toca as transições.
+const Q = new URLSearchParams(location.search);
+const FREEZE = Q.has("t") ? +Q.get("t") : null;
+// fill "both" só em entradas escalonadas: antes do atraso já mostram o estado inicial. As outras usam
+// "forwards" para não cobrir, antes de começar, uma animação anterior da mesma propriedade.
+function runner() {
+  const anims = [], timers = [];
+  return {
+    A: (t, kf, dur, at = 0, easing = "linear", fill = "forwards") => {
+      const a = t.animate(kf, { duration: dur, delay: at, easing, fill });
+      if (FREEZE !== null) { a.pause(); a.currentTime = FREEZE; }
+      anims.push(a);
+    },
+    at: (ms, fn) => FREEZE === null ? timers.push(setTimeout(fn, ms)) : ms <= FREEZE && fn(),
+    stop: () => { anims.forEach(a => a.cancel()); timers.forEach(clearTimeout); },
+  };
+}
+const ring = k => [1, 2, 3].map(d => [(k + d) % 6, (k - d + 6) % 6]);   // vizinhos a 1, 2 e 3 fatias de k
+
+// Uma cor toma a Gema: a fatia dela pulsa e a cor corre pelos dois lados do anel até a fatia oposta.
+function dominate(r, g, k, t, step, dur) {
+  const to = MONO[k];
+  r.A(g.slices[k], [{ transform: "scale(1)" }, { transform: "scale(1.07)", offset: 0.4 }, { transform: "scale(1)" }], dur + step, t, OUT);
+  r.A(g.slices[k], [{ fill: RAINBOW[k] }, { fill: to[k] }], dur, t, OUT);
+  ring(k).forEach(([a, b], d) => [...new Set([a, b])].forEach(i =>
+    r.A(g.slices[i], [{ fill: RAINBOW[i] }, { fill: to[i] }], dur, t + (d + 1) * step, OUT)));
+  r.A(g.back, [{ fill: RAINBOW[4] }, { fill: to[4] }], dur, t + 2 * step, OUT);
+  return t + 3 * step + dur;
+}
+// O contrário: a Gema de uma cor, e as cores de cada fatia voltam a partir da fatia daquela cor.
+function liberate(r, g, k, t, step, dur) {
+  const from = MONO[k];
+  r.A(g.slices[k], [{ fill: from[k] }, { fill: RAINBOW[k] }], dur, t, OUT);
+  ring(k).forEach(([a, b], d) => [...new Set([a, b])].forEach(i => {
+    r.A(g.slices[i], [{ fill: from[i] }, { fill: RAINBOW[i] }], dur, t + (d + 1) * step, OUT);
+    r.A(g.slices[i], [{ transform: "scale(1)" }, { transform: "scale(1.05)", offset: 0.4 }, { transform: "scale(1)" }], dur, t + (d + 1) * step, OUT);
+  }));
+  r.A(g.back, [{ fill: from[4] }, { fill: RAINBOW[4] }], dur, t + 2 * step, OUT);
+  return t + 3 * step + dur;
+}
+// Fatias que chegam voando de fora, cada uma da sua direção, em sentido horário.
+function assemble(r, g, t, dur, stagger, dist = 22) {
+  g.slices.forEach((s, i) => r.A(s, [
+    { transform: `translate(${DIR[i][0] * dist}px, ${DIR[i][1] * dist}px) rotate(${i % 2 ? 25 : -25}deg) scale(0.6)`, opacity: 0 },
+    { transform: "none", opacity: 1 }], dur, t + i * stagger, OUT, "both"));
+  r.A(g.back, [{ opacity: 0 }, { opacity: 1 }], 1, t + 5 * stagger + dur, "linear", "both");
+  return t + 5 * stagger + dur;
+}
+function scatter(r, g, t, dur, stagger, dist = 22) {
+  r.A(g.back, [{ opacity: 1 }, { opacity: 0 }], 1, t);
+  [...g.slices].reverse().forEach((s, j) => { const i = 5 - j; r.A(s, [
+    { transform: "none", opacity: 1 },
+    { transform: `translate(${DIR[i][0] * dist}px, ${DIR[i][1] * dist}px) rotate(${i % 2 ? 25 : -25}deg) scale(0.6)`, opacity: 0 }], dur, t + j * stagger, IN); });
+  return t + 5 * stagger + dur;
+}
+// Leque: fatias abrem do centro uma a uma, como ponteiro de relógio (e fecham ao contrário).
+function fanIn(r, g, t, dur, stagger) {
+  g.slices.forEach((s, i) => r.A(s, [{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], dur, t + i * stagger, OUT, "both"));
+  r.A(g.back, [{ opacity: 0 }, { opacity: 1 }], 1, t + 5 * stagger + dur, "linear", "both");
+  return t + 5 * stagger + dur;
+}
+function fanOut(r, g, t, dur, stagger) {
+  r.A(g.back, [{ opacity: 1 }, { opacity: 0 }], 1, t);
+  [...g.slices].reverse().forEach((s, j) => r.A(s, [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0)", opacity: 0 }], dur, t + j * stagger, IN));
+  return t + 5 * stagger + dur;
+}
+function popIn(r, el, t, dur = 380) {
+  r.A(el, [{ transform: "scale(0.7)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], dur, t, OUT, "both");
+  return t + dur;
+}
+function nameIn(r, wm, t) {
+  r.A(wm, [{ opacity: 0, transform: "translateY(8px)", filter: "blur(6px)", clipPath: "inset(0 100% 0 0)" },
+           { opacity: 1, transform: "none", filter: "blur(0px)", clipPath: "inset(0 0 0 0)" }], 300, t, OUT);
+  return t + 300;
+}
+function openEnd(r, lm, stack, t) {
+  r.A(stack, [{ transform: "scale(1)" }, { transform: "scale(0.92)" }], 300, t, IN);
+  r.A(lm, [{ opacity: 1 }, { opacity: 0 }], 300, t, IN);
+  return t + 300;
+}
+
+// ---- As propostas ----
+const OPEN = [
+  { nome: "1 · Uma cor domina", txt: "A Gema aparece colorida; uma das seis cores pulsa e corre pelo anel até tomar a Gema inteira. Depois o nome.",
+    play(r, g, k, lm, stack, wm) { let t = popIn(r, g.svg, 100); t = dominate(r, g, k, t + 250, 150, 320); t = nameIn(r, wm, t + 50); return openEnd(r, lm, stack, t + 650); }, start: () => RAINBOW },
+  { nome: "2 · As cores tomam", txt: "O contrário: a Gema nasce de uma cor só, e as outras cores vão tomando as fatias a partir dela até ficar colorida. Depois o nome.",
+    play(r, g, k, lm, stack, wm) { let t = popIn(r, g.svg, 100); t = liberate(r, g, k, t + 250, 150, 320); t = nameIn(r, wm, t + 50); return openEnd(r, lm, stack, t + 650); }, start: k => MONO[k] },
+  { nome: "3 · Montagem e domínio", txt: "As seis fatias coloridas chegam voando, cada uma do seu lado, e se encaixam; em seguida uma cor domina. Depois o nome.",
+    play(r, g, k, lm, stack, wm) { let t = assemble(r, g, 100, 420, 70); t = dominate(r, g, k, t + 150, 120, 280); t = nameIn(r, wm, t + 50); return openEnd(r, lm, stack, t + 600); }, start: () => RAINBOW },
+  { nome: "4 · Leque de cor", txt: "As fatias abrem do centro em sentido horário, todas na cor escolhida; ao fechar a volta, as cores se espalham e a Gema fica colorida. Depois o nome.",
+    play(r, g, k, lm, stack, wm) { let t = fanIn(r, g, 100, 260, 80); t = liberate(r, g, k, t + 150, 110, 280); t = nameIn(r, wm, t + 50); return openEnd(r, lm, stack, t + 600); }, start: k => MONO[k] },
+];
+const TV = [
+  { nome: "A · Montar / desmontar", txt: "Entrar: as fatias coloridas se juntam, a Gema cresce e some na tela cheia. Sair: a Gema aparece e as fatias se espalham.",
+    enter(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 220, 0, "ease-out"); const t = assemble(r, g, 120, 320, 45, 18); return zoomOut(r, g, lm, t + 80); },
+    exit(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 200, 0, "ease-out"); popIn(r, g.svg, 0, 220); const t = scatter(r, g, 380, 300, 45, 18); return veilOff(r, lm, t - 120); },
+    start: () => RAINBOW },
+  { nome: "B · Cor domina / cores voltam", txt: "Entrar: colorida, uma cor toma a Gema e ela cresce para a tela cheia. Sair: a Gema de uma cor recupera as seis cores e some.",
+    enter(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 220, 0, "ease-out"); popIn(r, g.svg, 80, 260); const t = dominate(r, g, k, 300, 90, 220); return zoomOut(r, g, lm, t); },
+    exit(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 200, 0, "ease-out"); popIn(r, g.svg, 0, 220); const t = liberate(r, g, k, 260, 90, 220); r.A(g.svg, [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0.6)", opacity: 0 }], 260, t, IN); return veilOff(r, lm, t); },
+    start: { enter: () => RAINBOW, exit: k => MONO[k] } },
+  { nome: "C · Leque", txt: "Entrar: as fatias abrem do centro em sentido horário e a Gema cresce. Sair: as fatias fecham em sentido anti-horário, de volta ao centro.",
+    enter(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 220, 0, "ease-out"); const t = fanIn(r, g, 120, 220, 55); return zoomOut(r, g, lm, t + 80); },
+    exit(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 200, 0, "ease-out"); popIn(r, g.svg, 0, 220); const t = fanOut(r, g, 360, 200, 55); return veilOff(r, lm, t - 100); },
+    start: () => RAINBOW },
+  { nome: "D · Montar na cor do tema", txt: "Como A, mas as fatias chegam todas na cor escolhida (por exemplo a cor do tema ou do jogo). Sair: espalham na mesma cor.",
+    enter(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 220, 0, "ease-out"); const t = assemble(r, g, 120, 320, 45, 18); return zoomOut(r, g, lm, t + 80); },
+    exit(r, g, k, lm) { r.A(lm, [VEIL_OFF, VEIL_ON], 200, 0, "ease-out"); popIn(r, g.svg, 0, 220); const t = scatter(r, g, 380, 300, 45, 18); return veilOff(r, lm, t - 120); },
+    start: k => MONO[k] },
+];
+// Entrar: a troca de tela acontece quando a Gema cresce; sair: quando ela some.
+function zoomOut(r, g, lm, t) {
+  r.A(g.svg, [{ transform: "scale(1)" }, { transform: "scale(1.6)" }], 420, t, IN);
+  r.A(lm, [{ opacity: 1 }, { opacity: 0 }], 420, t, IN);
+  return [t, t + 420];
+}
+function veilOff(r, lm, t) {
+  r.A(lm, [{ opacity: 1 }, { opacity: 0 }], 360, t, OUT);
+  return [t, t + 360];
+}
+
+// ---- Cartões ----
+function colorPick() {
+  const sel = document.createElement("select");
+  sel.innerHTML = `<option value="-1">Sorteio</option>` + NOMES.map((n, i) => `<option value="${i}">${n}</option>`).join("");
+  return sel;
+}
+function card(parent, p, build) {
+  const c = document.createElement("div");
+  c.className = "card";
+  c.innerHTML = `<h3>${p.nome}</h3><p>${p.txt}</p><div class="stage"></div><div class="ctl"></div>`;
+  parent.append(c);
+  build(c.querySelector(".stage"), c.querySelector(".ctl"));
+}
+const pick = sel => Q.has("c") ? +Q.get("c") : +sel.value < 0 ? Math.floor(Math.random() * 6) : +sel.value;
+
+OPEN.forEach(p => card(document.getElementById("open"), p, (stage, ctl) => {
+  const sel = colorPick(), again = document.createElement("button");
+  again.textContent = "Repetir";
+  ctl.append(again, sel);
+  let r;
+  const play = () => {
+    r?.stop();
+    stage.innerHTML = "";
+    const k = pick(sel), lm = document.createElement("div"), stack = document.createElement("div");
+    lm.className = "lm"; stack.className = "lm-stack";
+    const g = gem(p.start(k)), wm = document.createElement("img");
+    wm.src = "nome.svg"; wm.className = "wm";
+    stack.append(g.svg, wm); lm.append(stack);
+    lm.style.background = "#0c131b";
+    stage.append(Object.assign(document.createElement("div"), { className: "app" }), lm);
+    stage.firstChild.innerHTML = "<i></i><i></i><i></i>";
+    r = runner();
+    p.play(r, g, k, lm, stack, wm);
+  };
+  again.onclick = play; sel.onchange = play;
+  play();
+}));
+
+TV.forEach(p => card(document.getElementById("tv"), p, (stage, ctl) => {
+  const sel = colorPick(), enter = document.createElement("button"), exit = document.createElement("button");
+  enter.textContent = "Entrar na tela cheia"; exit.textContent = "Sair da tela cheia";
+  ctl.append(enter, exit, sel);
+  const app = document.createElement("div");
+  app.className = "app"; app.innerHTML = "<i></i><i></i><i></i>";
+  stage.append(app);
+  let r, lm;
+  const run = kind => {
+    r?.stop(); lm?.remove();
+    const k = pick(sel), start = typeof p.start === "function" ? p.start : p.start[kind];
+    lm = document.createElement("div"); lm.className = "lm";
+    const g = gem(start(k));
+    lm.append(g.svg); stage.append(lm);
+    r = runner();
+    const [swap] = p[kind](r, g, k, lm);
+    r.at(swap, () => app.classList.toggle("tv", kind === "enter"));
+  };
+  enter.onclick = () => run("enter"); exit.onclick = () => run("exit"); sel.onchange = () => run(app.classList.contains("tv") ? "exit" : "enter");
+  if (Q.get("tv") === "exit") app.classList.add("tv");
+  if (Q.get("tv")) run(Q.get("tv"));
+}));
+</script>
