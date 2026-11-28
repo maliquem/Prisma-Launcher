@@ -663,7 +663,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  /* O anel de foco do Voltar (que já abre focado) ocupa 5px do vão: menos de 20px encosta no rótulo. */
+  /* O Voltar abre focado e, no teclado, o anel ocupa 5px do vão: menos de 20px encosta no rótulo. */
   gap: 20px;
   margin-bottom: 24px;
 }

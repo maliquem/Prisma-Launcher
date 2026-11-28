@@ -16,7 +16,8 @@ Formato das regras: **regra** — porquê. *(fonte)*
 ### 1.1 Consistência visual
 
 1. **Cor só por token** (`--bg`, `--surface`, `--surface-2`, `--line`, `--line-field`, `--text`, `--text-2`, `--text-dim`,
-   `--primary`, `--secondary`, `--tertiary` e os `--on-*`). Nada de hex/rgb no CSS de tela. — As cores vêm de
+   `--primary`, `--secondary`, `--tertiary` e os `--on-*`; o AFK das sessões regula a mistura com `--afk-*`, §2.16).
+   Nada de hex/rgb no CSS de tela. — As cores vêm de
    `resolveTheme` (paleta, cor personalizada, cor do jogo, tema claro); valor fixo não acompanha. *(Fluent 2, design
    tokens: https://fluent2.microsoft.design/design-tokens)*
 2. **Tons derivados com `color-mix()` a partir de um token**, nunca um hex novo (ex.: `color-mix(in srgb, var(--text)
@@ -544,11 +545,11 @@ mock aprovado, vale o mock (divergências na seção 4).
 - Gráfico (`SessionsChart`): colunas de largura igual, barras com `--secondary`; a de hoje em `--primary`; dia sem
   sessão, uma linha de 2 px em `--line`. Eixo em mono 11 px. Em Todos os jogos, as barras empilham as cores dos jogos.
 - Linha do tempo: trilha de 28 px com raio `--radius-xs`, em `--secondary`; ausente em faixa listrada terciária no
-  modo Descontar e neutra (`--line-field` / `--surface-2`) em Mostrar à parte. A mistura da terciária vem de
-  `--afk-strong` (sobre `--afk-ground`) e `--afk-weak` (faixas, também na TV) e `--afk-ink` (texto): no claro a faixa
-  cheia escurece até 3:1 também sobre `--surface-2` e o texto fica a 4,5:1 (§1.8.1). Marcas de captura e conquista em 20 px
-  acima; com a sessão aberta, só a ponta de 6 px em `--primary` pulsa (`tl-pulse`, opacidade até 0,2; 4× a
-  `--duration-very-slow`, em loop).
+  modo Descontar e neutra (`--line-field` / `--surface-2`) em Mostrar à parte. As misturas da terciária vêm de
+  `tokens.css`: faixa cheia com `--afk-strong` sobre `--afk-ground`, faixa fraca com `--afk-weak` sobre `--bg` (as duas
+  também na TV) e texto com `--afk-ink` sobre `--text`. No claro a faixa cheia chega a 3:1 e o texto a 4,5:1, também
+  sobre `--surface-2` (§1.8.1, teste em `theme.test.tsx`). Marcas de captura e conquista em 20 px acima; com a sessão
+  aberta, só a ponta de 6 px em `--primary` pulsa (`tl-pulse`, opacidade até 0,2; 4× a `--duration-very-slow`, em loop).
 - Mapa de calor: grade 32 px + 24 colunas, espaço de 2 px, máximo 720 px, mono 11 px.
 - Retrospectiva: total do ano em Sora 200 96 px; cartões de 150 px com a arte do jogo; recordes em grade
   `minmax(170px, 1fr)`, rótulo mono em caixa alta. Cabeçalho (voltar, rótulo, anos) com 20 px entre as peças e o

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { contrast } from "./color";
 import {
@@ -155,6 +156,38 @@ describe("PRESETS", () => {
           expect(contrast(out, v["--bg"])).toBeGreaterThanOrEqual(3);
           if (p !== PRESETS[0] || theme === "dark") expect(out).toBe(p[role]);
         }
+      }
+    }
+  });
+});
+
+describe("AFK no claro (misturas de tokens.css)", () => {
+  // color-mix(in srgb) é a média por canal.
+  const mix = (a: string, b: string, pct: number) =>
+    "#" +
+    [1, 3, 5]
+      .map((i) => {
+        const [x, y] = [a, b].map((c) => parseInt(c.slice(i, i + 2), 16));
+        return Math.round((x * pct + y * (100 - pct)) / 100).toString(16).padStart(2, "0");
+      })
+      .join("");
+  const css = readFileSync("src/ui/tokens.css", "utf8");
+  const values = (name: string) => [...css.matchAll(new RegExp(`${name}: ([^;]+);`, "g"))].map((m) => m[1]);
+
+  it("faixa cheia a 3:1 e texto a 4,5:1 até sobre --surface-2", () => {
+    // [escuro, claro escolhido, claro do sistema]: os dois claros andam juntos.
+    for (const name of ["--afk-ground", "--afk-strong", "--afk-weak", "--afk-ink"]) {
+      expect(values(name)[1]).toBe(values(name)[2]);
+    }
+    expect(values("--afk-ground")[1]).toBe("var(--text)");
+    const strong = parseFloat(values("--afk-strong")[1]);
+    const ink = parseFloat(values("--afk-ink")[1]);
+    for (const p of PRESETS) {
+      for (const tone of ["neutral", "warm", "cool"]) {
+        const v = resolveTheme({ "ui.theme": "light", "ui.palette": p.id, "ui.neutral_tone": tone }, false);
+        const under = v["--surface-2"];
+        expect(contrast(mix(v["--tertiary"], v["--text"], strong), under)).toBeGreaterThanOrEqual(3);
+        expect(contrast(mix(v["--tertiary"], v["--text"], ink), under)).toBeGreaterThanOrEqual(4.5);
       }
     }
   });
