@@ -16,6 +16,11 @@
   --on-secondary: #000000;
   --tertiary: #f2c14e;
   --on-tertiary: #000000;
+  /* Quanto de terciária entra no AFK: a faixa cheia (sobre --afk-ground), a fraca (sobre --bg) e o texto (sobre --text). */
+  --afk-ground: var(--bg);
+  --afk-strong: 55%;
+  --afk-weak: 20%;
+  --afk-ink: 100%;
   /* Erro, gravando, sair: o mesmo vermelho no overlay e no social. */
   --danger: #e5484d;
 
@@ -63,7 +68,12 @@
   color-scheme: dark;
 }
 
+/* No claro a faixa cheia escurece até 3:1 também sobre --surface-2 e o texto até 4,5:1. */
 :root[data-theme="light"] {
+  --afk-ground: var(--text);
+  --afk-strong: 90%;
+  --afk-weak: 45%;
+  --afk-ink: 70%;
   color-scheme: light;
 }
 
@@ -77,6 +87,10 @@
     --text-2: #3d4856;
     --text-dim: #606a77;
     --line-field: #898d92;
+    --afk-ground: var(--text);
+    --afk-strong: 90%;
+    --afk-weak: 45%;
+    --afk-ink: 70%;
     color-scheme: light;
   }
 }
