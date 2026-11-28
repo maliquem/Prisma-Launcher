@@ -1548,7 +1548,19 @@
   font-weight: 500;
   color: var(--text);
 }
+/* Virtualizada: só as fileiras à vista existem (COLS, TILE_H e TILE_GAP no Achievements.tsx). */
 .tv-atiles {
+  display: block;
+}
+.tv-atiles-in {
+  position: relative;
+}
+.tv-atiles-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 24px;
 }

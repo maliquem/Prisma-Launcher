@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { GameSummary, PrismaStatus, SmartList } from "../data/types";
 import { resetActivity, updateActivity } from "../data/activity";
 import { setLang } from "../data/i18n";
@@ -404,13 +404,21 @@ describe("Shell", () => {
       game({ id: 2, name: "Pela metade", achievements: { unlocked: 1, total: 2 } }),
       game({ id: 3, name: "Sem conquistas" }),
     ];
+    // A grade de conquistas é virtualizada: sem tamanho (o jsdom não tem layout) não monta nada.
+    for (const [k, v] of [["clientWidth", 1040], ["clientHeight", 800]] as const)
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    onTestFinished(() => {
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    });
     renderShell();
     const nav = await screen.findByRole("navigation", { name: "Navegação" });
     fireEvent.click(within(nav).getByRole("button", { name: "Conquistas" }));
     expect(await screen.findByRole("button", { name: /^Completo/ })).toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: "Conquistas" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("button", { name: "Biblioteca" })).not.toHaveAttribute("aria-current");
-    expect(screen.queryByText("Sem conquistas")).toBeNull();
+    // Só na lista da aba: com tamanho, a grade da Biblioteca (ainda montada) também mostra as capas.
+    expect(within(document.querySelector<HTMLElement>(".achp-side")!).queryByText("Sem conquistas")).toBeNull();
     // Abre no jogo da conquista mais recente.
     expect(await screen.findByRole("heading", { name: "Pela metade" })).toBeInTheDocument();
     expect(await screen.findByText("Fim")).toBeInTheDocument();

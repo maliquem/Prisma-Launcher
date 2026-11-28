@@ -315,6 +315,8 @@ mock aprovado, vale o mock (divergências na seção 4).
 - **Secreta borrada** (`achp-secret`, `blur(5px)`) até o botão Revelar (`achp-reveal`).
 - Ladrilhos entram com `achp-up` em `--duration-medium`, escalonados; barras crescem em 500ms; tudo para no reduced
   motion.
+- Grade virtualizada por fileira (só as à vista existem): a entrada vale para a primeira tela e para troca de filtro
+  ou ordem; fileira que chega rolando aparece pronta (`no-enter`). Na TV também, com a fileira do foco sempre montada.
 
 ### 2.3 Conquistas na TV (2026-11-16)
 - Mesmo mock (parte TV). Código: `src/tv/screens/Achievements.tsx` (`tv-achs`, cartões `tv-acard`, ladrilhos
