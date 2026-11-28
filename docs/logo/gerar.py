@@ -53,15 +53,41 @@ def sym_play(c):
 
 
 HEX = [(32, 6), (54.5, 19), (54.5, 45), (32, 58), (9.5, 45), (9.5, 19)]
-# As seis cores da faixa do arco-íris, bem leves; no fundo claro um pouco mais fortes para não sumir.
-PASTEL_DARK = ["#ffc2c8", "#ffd9b8", "#fff1b3", "#cdeec0", "#c0e2f7", "#ddd0f3"]
-PASTEL_LIGHT = ["#f7a1aa", "#fbbf8e", "#f5dc7a", "#a9dc93", "#94c9ea", "#c2aee8"]
+# As seis cores do arco-íris, leves, com a luz do cubo: as duas fatias de cima são a face clara, as da esquerda
+# a média e as da direita a escura (a ordem das fatias é horária a partir do topo).
+import math
+HUES = [20, 55, 85, 145, 235, 300]              # OKLCH: vermelho, laranja, amarelo, verde, azul, roxo
+FACE = [0, 2, 2, 1, 1, 0]                       # 0 topo, 1 esquerda, 2 direita
 
+
+def oklch(L, C, h):
+    # OKLCH para sRGB; a luminosidade é a percebida, então o amarelo da sombra escurece tanto quanto o azul.
+    while True:
+        a, b = C * math.cos(math.radians(h)), C * math.sin(math.radians(h))
+        l, m, s_ = ((L + 0.3963377774 * a + 0.2158037573 * b) ** 3, (L - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+                    (L - 0.0894841775 * a - 1.2914855480 * b) ** 3)
+        rgb = (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s_,
+               -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s_,
+               -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s_)
+        if all(-0.001 <= v <= 1.001 for v in rgb):
+            break
+        C -= 0.005  # fora do sRGB: menos croma, mesma luz
+    enc = lambda v: 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+    return "#%02x%02x%02x" % tuple(round(min(1, max(0, enc(v))) * 255) for v in rgb)
+
+
+def pastel(light, chroma):
+    # Croma sobe na sombra: com a luz caindo e o croma fixo, o amarelo e o laranja ficam barrentos.
+    return [oklch(light[f], chroma[f], h) for h, f in zip(HUES, FACE)]
+
+
+PASTEL_DARK = pastel([0.92, 0.84, 0.76], [0.07, 0.10, 0.13])
+PASTEL_LIGHT = pastel([0.88, 0.79, 0.70], [0.08, 0.11, 0.14])  # no fundo claro um pouco mais fundas para não sumir
 
 def gema(colors, back):
     # Seis fatias que se encontram num ponto só, sem traço; o hexágono de fundo some com as frestas de borda.
     pts = " ".join(f"L{x},{y}" for x, y in HEX[1:])
-    out = [f'<path d="M{HEX[0][0]},{HEX[0][1]} {pts} Z" fill="{back}"/>']
+    out = [f'<path transform="translate(32 32) scale(0.94) translate(-32 -32)" d="M{HEX[0][0]},{HEX[0][1]} {pts} Z" fill="{back}"/>']
     out += [f'<path d="M32,32 L{a[0]},{a[1]} L{b[0]},{b[1]} Z" fill="{col}"/>'
             for a, b, col in zip(HEX, HEX[1:] + HEX[:1], colors)]
     return "".join(out)
@@ -74,7 +100,7 @@ def sym_gema(c):
 
 def sym_gema_cores(c):
     six = PASTEL_DARK if c is DARK else PASTEL_LIGHT
-    return gema(six, six[3])
+    return gema(six, six[4])
 
 
 DIRS = {"a-cubo": sym_cubo, "b-play": sym_play, "c-gema": sym_gema, "d-gema-cores": sym_gema_cores}
