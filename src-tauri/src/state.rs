@@ -380,19 +380,34 @@ pub fn spawn_achievements(core: Arc<Core>, achievements_refreshing: &Arc<AtomicB
     };
     let flag = achievements_refreshing.clone();
     tauri::async_runtime::spawn(async move {
-        let mut guard = guard;
-        loop {
-            core.refresh_due_achievements().await;
-            // Solta a marca antes de olhar o pedido: quem pedir depois disso começa a própria tarefa.
-            drop(guard);
-            if !core.wants_all_achievements() {
-                break;
+        let pass = || {
+            let core = core.clone();
+            async move {
+                core.refresh_due_achievements().await;
             }
-            let Some(next) = RefreshGuard::try_start(&flag) else { break };
-            guard = next;
-        }
+        };
+        repeat_while_wanted(&flag, guard, pass, || core.wants_all_achievements()).await;
     });
     true
+}
+
+/// Roda `pass` e repete enquanto `wanted` pedir. A marca é solta antes de olhar o pedido: quem
+/// pedir depois disso começa a própria tarefa.
+async fn repeat_while_wanted<F: std::future::Future<Output = ()>>(
+    flag: &Arc<AtomicBool>,
+    mut guard: RefreshGuard,
+    pass: impl Fn() -> F,
+    wanted: impl Fn() -> bool,
+) {
+    loop {
+        pass().await;
+        drop(guard);
+        if !wanted() {
+            break;
+        }
+        let Some(next) = RefreshGuard::try_start(flag) else { break };
+        guard = next;
+    }
 }
 
 #[cfg(test)]
@@ -514,6 +529,29 @@ mod tests {
         assert!(RefreshGuard::try_start(&achievements).is_none());
         drop(first);
         assert!(RefreshGuard::try_start(&achievements).is_some());
+    }
+
+    #[test]
+    fn request_during_a_pass_runs_right_after() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let guard = RefreshGuard::try_start(&flag).expect("pass starts");
+        let passes = std::cell::Cell::new(0);
+        tauri::async_runtime::block_on(repeat_while_wanted(
+            &flag,
+            guard,
+            || {
+                assert!(flag.load(Ordering::SeqCst), "a passada roda com a marca");
+                passes.set(passes.get() + 1);
+                async {}
+            },
+            || {
+                // Com a marca presa aqui, um clique agora seria recusado e se perderia.
+                assert!(!flag.load(Ordering::SeqCst), "marca solta ao olhar o pedido");
+                passes.get() < 2
+            },
+        ));
+        assert_eq!(passes.get(), 2);
+        assert!(!flag.load(Ordering::SeqCst));
     }
 
     #[test]
