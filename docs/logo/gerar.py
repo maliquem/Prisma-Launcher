@@ -52,15 +52,32 @@ def sym_play(c):
             f'<path d="M14,7 L31,32 L14,57 Z" fill="{c["lo"]}"/>')
 
 
+HEX = [(32, 6), (54.5, 19), (54.5, 45), (32, 58), (9.5, 45), (9.5, 19)]
+# As seis cores da faixa do arco-íris, bem leves; no fundo claro um pouco mais fortes para não sumir.
+PASTEL_DARK = ["#ffc2c8", "#ffd9b8", "#fff1b3", "#cdeec0", "#c0e2f7", "#ddd0f3"]
+PASTEL_LIGHT = ["#f7a1aa", "#fbbf8e", "#f5dc7a", "#a9dc93", "#94c9ea", "#c2aee8"]
+
+
+def gema(colors, back):
+    # Seis fatias que se encontram num ponto só, sem traço; o hexágono de fundo some com as frestas de borda.
+    pts = " ".join(f"L{x},{y}" for x, y in HEX[1:])
+    out = [f'<path d="M{HEX[0][0]},{HEX[0][1]} {pts} Z" fill="{back}"/>']
+    out += [f'<path d="M32,32 L{a[0]},{a[1]} L{b[0]},{b[1]} Z" fill="{col}"/>'
+            for a, b, col in zip(HEX, HEX[1:] + HEX[:1], colors)]
+    return "".join(out)
+
+
 def sym_gema(c):
     # O hexágono atual com as seis fatias que ele já desenha, preenchidas em três tons.
-    v = [(32, 6), (54.5, 19), (54.5, 45), (32, 58), (9.5, 45), (9.5, 19)]
-    tones = ["hi", "acc", "lo", "acc", "lo", "hi"]
-    return "".join(f'<path d="M32,32 L{a[0]},{a[1]} L{b[0]},{b[1]} Z" fill="{c[t]}" stroke="{c[t]}" stroke-width="0.6" stroke-linejoin="round"/>'  # o traço fecha a fresta entre fatias
-                   for a, b, t in zip(v, v[1:] + v[:1], tones))
+    return gema([c[t] for t in ("hi", "acc", "lo", "acc", "lo", "hi")], c["acc"])
 
 
-DIRS = {"a-cubo": sym_cubo, "b-play": sym_play, "c-gema": sym_gema}
+def sym_gema_cores(c):
+    six = PASTEL_DARK if c is DARK else PASTEL_LIGHT
+    return gema(six, six[3])
+
+
+DIRS = {"a-cubo": sym_cubo, "b-play": sym_play, "c-gema": sym_gema, "d-gema-cores": sym_gema_cores}
 
 
 def svg(w, h, body):
@@ -100,7 +117,7 @@ def preview():
     rows = []
     for name in DIRS:
         cells = lambda f: "".join(f'<img src="{name}/{f}" width="{s}" height="{s}">' for s in sizes)
-        rows.append(f"""<section><h2>{name[0].upper()} · {name.split("-", 1)[1].capitalize()}</h2>
+        rows.append(f"""<section><h2>{name[0].upper()} · {name.split("-", 1)[1].replace("-", " ").capitalize()}</h2>
 <div class="pair"><div class="dark">{cells("logo-icon.svg")}</div><div class="light">{cells("logo-icon-on-light.svg")}</div></div>
 <div class="pair"><div class="bar"><span>ícone do app</span>{cells("logo-tile.svg")}</div><div class="light"><span>ícone do app</span>{cells("logo-tile.svg")}</div></div>
 <div class="pair"><div class="dark"><img src="{name}/logo.svg" height="40"><img src="{name}/logo.svg" height="80"></div>
