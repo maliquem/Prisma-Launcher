@@ -1266,6 +1266,130 @@ async fn icons_downloaded_and_paths_returned() {
     assert_eq!(ach_updates(&f), vec![id]);
 }
 
+/// Os `source_id` que a fonte recebeu desde a última pergunta, em ordem.
+fn asked(src: &FakeAchievements) -> Vec<String> {
+    let mut ids: Vec<String> = src.calls.lock().unwrap().drain(..).map(|c| c.0).collect();
+    ids.sort();
+    ids
+}
+
+fn play(f: &Fixture, id: i64, at: i64) {
+    f.core
+        .db
+        .with(|c| c.execute("UPDATE games SET last_played = ?2 WHERE id = ?1", [id, at]).map(|_| ()))
+        .unwrap();
+}
+
+#[tokio::test]
+async fn due_pass_fetches_only_new_and_played_games() {
+    let mut f = fixture();
+    let one = add_game(&f, "1", "C:/G/one");
+    add_game(&f, "2", "C:/G/two");
+    let src = fake_source(vec![
+        ("1", Some(ach_set("A", None))),
+        ("2", Some(ach_set("B", None))),
+        ("3", Some(ach_set("C", None))),
+    ]);
+    f.core.set_achievement_sources(vec![src.clone()]);
+    // Sem passada completa guardada, a primeira busca todos.
+    assert_eq!(f.core.refresh_due_achievements().await, 2);
+    assert_eq!(asked(&src), ["1", "2"]);
+
+    // Abertura sem nada jogado: nenhuma busca e nada no rodapé.
+    f.clock.advance(3600);
+    f.events.lock().unwrap().clear();
+    assert_eq!(f.core.refresh_due_achievements().await, 0);
+    assert!(asked(&src).is_empty());
+    assert!(f.events.lock().unwrap().is_empty());
+
+    // Jogo novo e jogo jogado depois da última busca dele; o progresso conta só os dois.
+    add_game(&f, "3", "C:/G/three");
+    play(&f, one, f.clock.now() - 10);
+    f.core.refresh_due_achievements().await;
+    assert_eq!(asked(&src), ["1", "3"]);
+    assert!(f.events.lock().unwrap().iter().any(|e| matches!(e, CoreEvent::AchievementsProgress { done: 2, total: 2 })));
+
+    // Buscado depois de jogado: não volta.
+    f.core.refresh_due_achievements().await;
+    assert!(asked(&src).is_empty());
+}
+
+#[tokio::test]
+async fn session_end_fetch_counts_as_the_last_check() {
+    let mut f = fixture();
+    let one = add_game(&f, "1", "C:/G/one");
+    add_game(&f, "2", "C:/G/two");
+    let src = fake_source(vec![("1", Some(ach_set("A", None))), ("2", Some(ach_set("B", None)))]);
+    f.core.set_achievement_sources(vec![src.clone()]);
+    f.core.refresh_due_achievements().await;
+    f.clock.advance(600);
+    play(&f, one, f.clock.now());
+    f.core.refresh_achievements(Some(one)).await;
+    asked(&src);
+    f.core.refresh_due_achievements().await;
+    assert!(asked(&src).is_empty());
+}
+
+#[tokio::test]
+async fn full_pass_after_a_day_and_when_asked() {
+    let mut f = fixture();
+    add_game(&f, "1", "C:/G/one");
+    add_game(&f, "2", "C:/G/two");
+    let src = fake_source(vec![("1", Some(ach_set("A", None))), ("2", Some(ach_set("B", None)))]);
+    f.core.set_achievement_sources(vec![src.clone()]);
+    f.core.refresh_due_achievements().await;
+    asked(&src);
+
+    f.clock.advance(24 * 3600 - 1);
+    f.core.refresh_due_achievements().await;
+    assert!(asked(&src).is_empty());
+    f.clock.advance(1);
+    f.core.refresh_due_achievements().await;
+    assert_eq!(asked(&src), ["1", "2"]);
+
+    // O botão busca todos, direto ou pela passada de fundo, e o pedido vale uma vez.
+    f.core.refresh_achievements(None).await;
+    assert_eq!(asked(&src), ["1", "2"]);
+    f.core.want_all_achievements();
+    f.core.refresh_due_achievements().await;
+    assert_eq!(asked(&src), ["1", "2"]);
+    assert!(!f.core.wants_all_achievements());
+    f.core.refresh_due_achievements().await;
+    assert!(asked(&src).is_empty());
+
+    // Idioma trocado ou chave nova: todos de novo; o mesmo idioma não conta.
+    f.core.set_setting("lang", "pt-BR").unwrap();
+    // O pedido em memória some ao fechar o app; a hora apagada continua valendo.
+    f.core.ach_all_wanted.store(false, std::sync::atomic::Ordering::SeqCst);
+    f.core.refresh_due_achievements().await;
+    assert_eq!(asked(&src), ["1", "2"]);
+    f.core.set_setting("lang", "pt-BR").unwrap();
+    f.core.refresh_due_achievements().await;
+    assert!(asked(&src).is_empty());
+    f.core.set_credential(sys::credentials::KEY_RA_KEY, "x").unwrap();
+    f.core.refresh_due_achievements().await;
+    assert_eq!(asked(&src), ["1", "2"]);
+}
+
+#[tokio::test]
+async fn failed_fetch_is_tried_again_and_offline_pass_does_not_count() {
+    let mut f = fixture();
+    add_game(&f, "1", "C:/G/one");
+    add_game(&f, "2", "C:/G/two");
+    let offline = fake_source(vec![("1", None), ("2", None)]);
+    f.core.set_achievement_sources(vec![offline.clone()]);
+    f.core.refresh_due_achievements().await;
+    asked(&offline);
+    // Ninguém respondeu: a próxima ainda é completa.
+    let half = fake_source(vec![("1", Some(ach_set("A", None))), ("2", None)]);
+    f.core.set_achievement_sources(vec![half.clone()]);
+    f.core.refresh_due_achievements().await;
+    assert_eq!(asked(&half), ["1", "2"]);
+    // Só o que falhou volta.
+    f.core.refresh_due_achievements().await;
+    assert_eq!(asked(&half), ["2"]);
+}
+
 #[test]
 fn achievements_of_unknown_game_is_not_found() {
     let f = fixture();

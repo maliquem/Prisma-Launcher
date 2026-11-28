@@ -41,6 +41,9 @@ pub struct AchievementSet {
 /// Fica fora das tabelas de conquistas para não precisar de migração.
 const SOFTCORE_KEY: &str = "ach.softcore.";
 
+/// Chave (em `game_overrides`) com a hora da última busca do jogo em que nenhuma fonte falhou.
+const CHECKED_AT_KEY: &str = "ach.checked_at";
+
 #[async_trait]
 pub trait AchievementSource: Send + Sync {
     /// "steam", "gog"
@@ -258,6 +261,23 @@ impl AchievementStore {
             }
             tx.commit()?;
             Ok(true)
+        })
+    }
+
+    pub fn mark_checked(db: &Db, game_id: i64, at: i64) -> Result<(), DbError> {
+        Games::set_override(db, game_id, CHECKED_AT_KEY, Some(&at.to_string()))
+    }
+
+    /// Jogos já buscados e não jogados desde então. Vale a coluna `last_played` (importação e sessões),
+    /// não a última vez editada à mão.
+    pub fn up_to_date(db: &Db) -> Result<HashSet<i64>, DbError> {
+        db.with(|c| {
+            c.prepare(
+                "SELECT g.id FROM games g JOIN game_overrides o ON o.game_id = g.id AND o.key = ?1
+                 WHERE CAST(o.value AS INTEGER) >= COALESCE(g.last_played, 0)",
+            )?
+            .query_map([CHECKED_AT_KEY], |r| r.get(0))?
+            .collect()
         })
     }
 

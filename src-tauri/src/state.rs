@@ -283,9 +283,10 @@ impl Drop for RefreshGuard {
 }
 
 /// Importa as fontes, busca metadados e paletas numa tarefa em segundo plano, entre os
-/// eventos `refreshStarted` e `refreshFinished`; depois dispara a busca de conquistas de todos
-/// os jogos como tarefa à parte, para ela não prender a marca de "atualizando". Se já houver
-/// uma atualização em curso, não faz nada nem emite eventos e devolve `false`.
+/// eventos `refreshStarted` e `refreshFinished`; depois dispara a passada de conquistas
+/// (`Core::refresh_due_achievements`) como tarefa à parte, para ela não prender a marca de
+/// "atualizando". Se já houver uma atualização em curso, não faz nada nem emite eventos e devolve
+/// `false`.
 pub fn spawn_refresh(
     app: &AppHandle,
     core: Arc<Core>,
@@ -339,7 +340,7 @@ pub fn spawn_refresh(
             {
                 tracing::error!("stores task failed");
             }
-            spawn_all_achievements(core, &achievements_refreshing);
+            spawn_achievements(core, &achievements_refreshing);
         }
     });
     true
@@ -360,22 +361,36 @@ pub fn spawn_stores_refresh(core: Arc<Core>, achievements_refreshing: &Arc<Atomi
         if added > 0 {
             core.process_metadata().await;
         }
+        // Conta nova: busca todos. Só jogo novo: a passada de fundo já o inclui.
+        if after_login {
+            core.want_all_achievements();
+        }
         if added > 0 || after_login {
-            spawn_all_achievements(core, &achievements_refreshing);
+            spawn_achievements(core, &achievements_refreshing);
         }
     });
 }
 
-/// Busca as conquistas de todos os jogos numa tarefa própria. Duas buscas completas nunca se
-/// sobrepõem: com uma em andamento, o pedido é ignorado e devolve `false`.
-pub fn spawn_all_achievements(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>) -> bool {
+/// Passada de conquistas numa tarefa própria. Duas nunca se sobrepõem: com uma em andamento, o
+/// pedido devolve `false`; se era de buscar todos (`want_all_achievements`), roda logo em seguida.
+pub fn spawn_achievements(core: Arc<Core>, achievements_refreshing: &Arc<AtomicBool>) -> bool {
     let Some(guard) = RefreshGuard::try_start(achievements_refreshing) else {
         tracing::debug!("achievements refresh already running; request skipped");
         return false;
     };
+    let flag = achievements_refreshing.clone();
     tauri::async_runtime::spawn(async move {
-        core.refresh_achievements(None).await;
-        drop(guard);
+        let mut guard = guard;
+        loop {
+            core.refresh_due_achievements().await;
+            // Solta a marca antes de olhar o pedido: quem pedir depois disso começa a própria tarefa.
+            drop(guard);
+            if !core.wants_all_achievements() {
+                break;
+            }
+            let Some(next) = RefreshGuard::try_start(&flag) else { break };
+            guard = next;
+        }
     });
     true
 }

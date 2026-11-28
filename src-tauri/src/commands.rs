@@ -173,8 +173,8 @@ pub async fn detect_stores(
 }
 
 /// Devolve na hora; busca as conquistas (de um jogo ou de todos) em segundo plano e avisa
-/// pelo evento `achievementsUpdated`. Pedido de todos com uma busca completa em curso é
-/// ignorado: a que já roda dá a resposta.
+/// pelo evento `achievementsUpdated`. Sem `id` busca todos; com uma passada em curso, a de
+/// todos roda logo depois dela.
 #[tauri::command]
 pub async fn refresh_achievements(state: State<'_, AppState>, id: Option<i64>) -> CmdResult<()> {
     let core = state.core.clone();
@@ -185,7 +185,8 @@ pub async fn refresh_achievements(state: State<'_, AppState>, id: Option<i64>) -
             });
         }
         None => {
-            crate::state::spawn_all_achievements(core, &state.achievements_refreshing);
+            core.want_all_achievements();
+            crate::state::spawn_achievements(core, &state.achievements_refreshing);
         }
     }
     Ok(())

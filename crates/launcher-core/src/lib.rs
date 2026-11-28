@@ -87,6 +87,10 @@ const CAPTURE_PREVIEW_WIDTH: u32 = 1920;
 /// Quantos jogos e quantos ícones de um jogo a atualização de conquistas pede ao mesmo tempo.
 const ACH_GAMES_AT_ONCE: usize = 4;
 const ACH_ICONS_AT_ONCE: usize = 8;
+/// Hora (unix) do começo da última passada completa de conquistas com resposta; vazia = refazer.
+const ACH_FULL_PASS_KEY: &str = "achievements.full_pass_at";
+/// De quanto em quanto tempo a passada de fundo busca todos (raridade e mudanças nas lojas).
+const ACH_FULL_EVERY: i64 = 24 * 3600;
 const PRISMA_CAPTURE_DIRS_KEY: &str = "prisma.capture_dirs";
 /// Pasta extra de capturas (Configurações e boas-vindas).
 const EXTRA_CAPTURE_DIR_KEY: &str = "captures.extra_dir";
@@ -373,6 +377,8 @@ pub struct Core {
     user_registry: Arc<dyn overlay::gamebar::UserRegistry>,
     prisma: Option<Arc<PrismaBridge>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
+    /// A próxima passada de fundo busca todos (botão, login de loja).
+    ach_all_wanted: std::sync::atomic::AtomicBool,
     /// Lojas com conta (jogos comprados); `stores_lock` impede duas atualizações ao mesmo tempo.
     stores: Vec<Arc<dyn stores::Store>>,
     stores_lock: tokio::sync::Mutex<()>,
@@ -906,6 +912,7 @@ impl Core {
             user_registry,
             prisma,
             achievement_sources,
+            ach_all_wanted: Default::default(),
             stores: store_list,
             stores_lock: tokio::sync::Mutex::new(()),
             ra,
@@ -983,25 +990,67 @@ impl Core {
         Ok(AchievementStore::highlights(&self.db, limit)?)
     }
 
-    /// Atualiza as conquistas de todos os jogos (ou só de `only`) que alguma fonte atende, até
-    /// `ACH_GAMES_AT_ONCE` jogos ao mesmo tempo, e baixa os ícones que faltam. Erro de fonte é
-    /// registrado e a fonte é pulada. Emite `AchievementsUpdated` por jogo que mudou,
-    /// `AchievementsProgress` a cada jogo terminado e `AchievementsFinished` no fim.
-    /// Devolve quantos jogos mudaram.
+    /// Busca as conquistas de todos os jogos (ou só de `only`). Devolve quantos jogos mudaram.
     pub async fn refresh_achievements(&self, only: Option<i64>) -> usize {
+        if let Some(id) = only {
+            let game = Games::get(&self.db, id).ok().flatten();
+            return self.achievements_pass(game.into_iter().collect()).await.0;
+        }
+        let started = self.clock.now();
+        let (updated, answered) = self.achievements_pass(Games::list(&self.db).unwrap_or_default()).await;
+        // Sem resposta de jogo nenhum (sem rede), a próxima passada de fundo continua completa.
+        if answered > 0
+            && let Err(e) = Settings::set(&self.db, ACH_FULL_PASS_KEY, &started.to_string())
+        {
+            tracing::warn!("gravar {ACH_FULL_PASS_KEY}: {e}");
+        }
+        updated
+    }
+
+    /// Pede que a próxima passada de fundo busque todos, mesmo que já haja uma em andamento.
+    pub fn want_all_achievements(&self) {
+        self.ach_all_wanted.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// A completa guardada deixou de valer. Gravado, para valer depois de fechar; e pedido, porque
+    /// uma passada em curso regravaria a hora.
+    fn expire_full_achievement_pass(&self) -> Result<(), CoreError> {
+        self.want_all_achievements();
+        Ok(Settings::set(&self.db, ACH_FULL_PASS_KEY, "")?)
+    }
+
+    pub fn wants_all_achievements(&self) -> bool {
+        self.ach_all_wanted.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Passada de fundo (abertura, lojas, botão): todos se pedido ou se a última completa tem 24 h;
+    /// senão só os jogos nunca buscados ou jogados depois da última busca deles.
+    pub async fn refresh_due_achievements(&self) -> usize {
+        let wanted = self.ach_all_wanted.swap(false, std::sync::atomic::Ordering::SeqCst);
+        let last = Settings::get(&self.db, ACH_FULL_PASS_KEY).ok().flatten().and_then(|v| v.parse::<i64>().ok());
+        let recent = last.is_some_and(|t| (0..ACH_FULL_EVERY).contains(&(self.clock.now() - t)));
+        if wanted || !recent {
+            return self.refresh_achievements(None).await;
+        }
+        let fresh = AchievementStore::up_to_date(&self.db).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "falha ao ler a hora das buscas de conquistas");
+            Default::default()
+        });
+        let mut games = Games::list(&self.db).unwrap_or_default();
+        games.retain(|g| !fresh.contains(&g.id));
+        self.achievements_pass(games).await.0
+    }
+
+    /// Busca, entre `games`, os que alguma fonte atende, até `ACH_GAMES_AT_ONCE` ao mesmo tempo, e
+    /// baixa os ícones que faltam. Erro de fonte é registrado e a fonte é pulada. Emite
+    /// `AchievementsUpdated` por jogo que mudou, `AchievementsProgress` a cada jogo terminado e
+    /// `AchievementsFinished` no fim; sem jogo nenhum, não emite nada. Devolve (mudaram, sem falha).
+    async fn achievements_pass(&self, mut games: Vec<Game>) -> (usize, usize) {
         use futures::stream::{FuturesUnordered, StreamExt};
-        let games: Vec<Game> = match only {
-            Some(id) => Games::get(&self.db, id)
-                .ok()
-                .flatten()
-                .into_iter()
-                .collect(),
-            None => Games::list(&self.db).unwrap_or_default(),
-        };
-        let games: Vec<Game> = games
-            .into_iter()
-            .filter(|g| self.achievement_sources.iter().any(|s| s.handles(g)))
-            .collect();
+        games.retain(|g| self.achievement_sources.iter().any(|s| s.handles(g)));
+        if games.is_empty() {
+            return (0, 0);
+        }
         let lang = Settings::get(&self.db, "lang")
             .ok()
             .flatten()
@@ -1032,11 +1081,13 @@ impl Core {
             (self.sink)(CoreEvent::AchievementsProgress { done, total });
         }
         (self.sink)(CoreEvent::AchievementsFinished { updated, failed });
-        updated as usize
+        (updated as usize, (total - failed) as usize)
     }
 
     /// Um jogo: busca em cada fonte, grava e baixa os ícones. Devolve (id, mudou, sem falha).
     async fn refresh_game_achievements(&self, game: &Game, lang: &str) -> (i64, bool, bool) {
+        // A hora é a do começo: o que for jogado durante a busca conta como depois dela.
+        let started = self.clock.now();
         let mut changed = false;
         let mut ok = true;
         for source in self.achievement_sources.iter().filter(|s| s.handles(game)) {
@@ -1057,6 +1108,9 @@ impl Core {
                     tracing::warn!(game = game.id, error = %e, "falha ao gravar conquistas");
                 }
             }
+        }
+        if ok && let Err(e) = AchievementStore::mark_checked(&self.db, game.id, started) {
+            tracing::warn!(game = game.id, error = %e, "falha ao gravar a hora da busca");
         }
         changed |= self.download_achievement_icons(game.id).await;
         (game.id, changed, ok)
@@ -3318,6 +3372,10 @@ impl Core {
             .set(key, value)
             .map_err(CoreError::Credentials)?;
         Games::requeue_without_metadata(&self.db)?;
+        // Conta ou chave nova de conquistas: a próxima passada de fundo busca todos.
+        if [KEY_STEAM_WEB_API, sys::credentials::KEY_RA_USER, sys::credentials::KEY_RA_KEY].contains(&key) {
+            self.expire_full_achievement_pass()?;
+        }
         Ok(())
     }
 
@@ -3357,6 +3415,10 @@ impl Core {
         let key = non_blank(key, "setting key")?;
         let order = OrderKind::of_key(key);
         let before = order.map(|kind| SourceOrder::load(&self.db, kind)).transpose()?;
+        // Os nomes das conquistas vêm no idioma: trocou, a próxima passada de fundo busca todos.
+        if key == "lang" && Settings::get(&self.db, key)?.as_deref() != Some(value) {
+            self.expire_full_achievement_pass()?;
+        }
         Settings::set(&self.db, key, value)?;
         // A escolha "só instalados" ou "todos" de uma loja muda o que a biblioteca mostra.
         // O modo do ausente muda o tempo jogado de todos os jogos.

@@ -323,7 +323,7 @@ The **Achievements** tab, in the top bar, gathers the achievements of all games:
 - **GAMES**: the list of games, with cover, progress bar, and achievement count. The filters are **All**, **100%**, **In progress**, and **None**. Drag the edge of the column to make it wider.
 - Clicking a game opens its full list of achievements, with **Back** and **Open game page**.
 
-Achievements are fetched in **Settings > Library > Refresh achievements**. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
+Achievements update on their own. When Prisma opens, it fetches only the new games and the ones you played since the last fetch; a game closed in Prisma updates right away. All games are fetched again at most once every 24 hours, when Prisma opens or updates the library (this brings rarity and store changes), also after you sign in to a store, change the language, or save a Steam or RetroAchievements key (in these last two cases, the next time it opens or updates the library). To fetch all of them now, use **Settings > Library > Refresh achievements**. The search runs in the background, and the achievements appear little by little. If one game fails, the others keep going, and the footer shows how many failed. The details of the failure go to the log.
 
 Hidden achievements appear as **Hidden achievement**.
 

@@ -323,7 +323,7 @@ A aba **Conquistas**, na barra de cima, junta as conquistas de todos os jogos:
 - **JOGOS**: a lista de jogos com capa, barra de progresso e a conta de conquistas. Os filtros são **Todos**, **100%**, **Em andamento** e **Nenhuma**. Arraste a borda da coluna para deixá-la mais larga.
 - Clicar num jogo abre a lista completa das conquistas dele, com **Voltar** e **Abrir a página do jogo**.
 
-As conquistas são buscadas em **Configurações > Biblioteca > Atualizar conquistas**. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.
+As conquistas se atualizam sozinhas. Ao abrir, o Prisma busca só os jogos novos e os que você jogou desde a última busca; um jogo fechado no Prisma se atualiza na hora. Todos os jogos são buscados de novo no máximo uma vez a cada 24 horas, quando o Prisma abre ou atualiza a biblioteca (isso traz a raridade e as mudanças das lojas), e também depois de você entrar numa loja, trocar o idioma ou salvar uma chave da Steam ou do RetroAchievements (nestes dois últimos casos, na próxima vez que ele abrir ou atualizar a biblioteca). Para buscar todos agora, use **Configurações > Biblioteca > Atualizar conquistas**. A busca roda em segundo plano, e as conquistas aparecem aos poucos. Se um jogo falhar, os outros continuam, e o rodapé mostra quantos falharam. Os detalhes da falha vão para o log.
 
 Conquistas ocultas aparecem como **Conquista oculta**.
 
