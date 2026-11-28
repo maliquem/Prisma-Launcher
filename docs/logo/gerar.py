@@ -1,0 +1,121 @@
+# Gera as propostas de logo do Prisma Launcher (SVG) e a prévia. Rodar: python docs/logo/gerar.py
+# Mesma família do logo do Prisma (K:\src\Prisma\docs\logo\gerar.py): letras desenhadas à mão em traços na grade
+# de altura 100, símbolo facetado em três tons na grade 64 (4 = 1 px a 16 px). Aqui os tons são o laranja
+# --primary de src/ui/tokens.css, e a placa é o --bg, como em src-tauri/icons/prisma-mark.svg.
+from pathlib import Path
+
+OUT = Path(__file__).parent
+
+DARK = dict(ink="#e6eaf0", sub="#aeb8c5", hi="#ffa274", acc="#ff5a1f", lo="#b33b0c")
+LIGHT = dict(ink="#0f1720", sub="#3d4856", hi="#ff8a50", acc="#e94b12", lo="#9a300a")
+TILE = "#0c131b"
+
+S = 14  # espessura do traço das letras (igual ao Prisma)
+P_ = "M7,108 V7 H34 A25.5 25.5 0 0 1 34,58 H7"
+GLYPH = {  # avanço, traços; cortados na faixa 0..100 pelo clipPath
+    "P": (67, [P_]),
+    "R": (67, [P_, "M30,58 L64,108"]),
+    "I": (14, ["M7,0 V100"]),
+    "S": (64, ["M64,7 H28.5 A21.5 21.5 0 0 0 28.5,50 H35.5 A21.5 21.5 0 0 1 35.5,93 H0"]),
+    "M": (86, ["M7,108 V0 L43,72 L79,0 V108"]),
+    "A": (76, ["M-2,112 L38,4 L78,112"]),  # Λ, eco do prisma
+    "L": (60, ["M7,0 V93 H60"]),
+    "U": (72, ["M7,0 V64 A29 29 0 0 0 65,64 V0"]),
+    "N": (72, ["M7,108 V0 L65,100 V-8"]),
+    "C": (70, ["M70,7 H50 A43 43 0 0 0 50,93 H70"]),
+    "H": (72, ["M7,0 V100", "M65,0 V100", "M7,50 H65"]),
+    "E": (60, ["M60,7 H7 V93 H60", "M7,50 H54"]),
+}
+KERN = {"R": -3, "I": -3, "S": 2, "M": 2}  # espaçamento ótico depois da letra
+
+
+def word(text, gap):
+    x, out = 0, []
+    for ch in text:
+        adv, paths = GLYPH[ch]
+        out += [f'<path transform="translate({x} 0)" d="{d}"/>' for d in paths]
+        x += adv + gap + KERN.get(ch, 0)
+    return x - gap - KERN.get(text[-1], 0), "".join(out)
+
+
+def sym_cubo(c):
+    # O hexágono do ícone atual vira um cubo isométrico com três faces.
+    return (f'<path d="M32,6 L54.5,19 L32,32 L9.5,19 Z" fill="{c["hi"]}"/>'
+            f'<path d="M9.5,19 L32,32 L32,58 L9.5,45 Z" fill="{c["acc"]}"/>'
+            f'<path d="M32,32 L54.5,19 L54.5,45 L32,58 Z" fill="{c["lo"]}"/>')
+
+
+def sym_play(c):
+    # O triângulo facetado do Prisma deitado para a direita: o botão de jogar.
+    return (f'<path d="M14,7 L57,32 L31,32 Z" fill="{c["hi"]}"/>'
+            f'<path d="M14,57 L57,32 L31,32 Z" fill="{c["acc"]}"/>'
+            f'<path d="M14,7 L31,32 L14,57 Z" fill="{c["lo"]}"/>')
+
+
+def sym_gema(c):
+    # O hexágono atual com as seis fatias que ele já desenha, preenchidas em três tons.
+    v = [(32, 6), (54.5, 19), (54.5, 45), (32, 58), (9.5, 45), (9.5, 19)]
+    tones = ["hi", "acc", "lo", "acc", "lo", "hi"]
+    return "".join(f'<path d="M32,32 L{a[0]},{a[1]} L{b[0]},{b[1]} Z" fill="{c[t]}" stroke="{c[t]}" stroke-width="0.6" stroke-linejoin="round"/>'  # o traço fecha a fresta entre fatias
+                   for a, b, t in zip(v, v[1:] + v[:1], tones))
+
+
+DIRS = {"a-cubo": sym_cubo, "b-play": sym_play, "c-gema": sym_gema}
+
+
+def svg(w, h, body):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">'
+            f'<title>Prisma Launcher</title>{body}</svg>\n')
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def build(name, sym):
+    d = OUT / name
+    pw, pbody = word("PRISMA", 20)
+    lw, lbody = word("LAUNCHER", 20)
+    k1 = 0.5             # PRISMA com 50 de altura
+    k2 = 0.2             # LAUNCHER com 20, traço mais grosso e espaçado para ter a largura de PRISMA
+    gap2 = 20 + (pw * k1 / k2 - lw) / 7
+    lw, lbody = word("LAUNCHER", gap2)
+    for suffix, c in (("", DARK), ("-on-light", LIGHT)):
+        write(d / f"logo-icon{suffix}.svg", svg(64, 64, sym(c)))
+        clip = lambda i, w: f'<clipPath id="cap{i}"><rect x="-20" y="0" width="{w + 40}" height="100"/></clipPath>'
+        g = lambda i, ink, body, sw=S: (f'<g fill="none" stroke="{ink}" stroke-width="{sw}" stroke-linejoin="miter" '
+                                  f'stroke-miterlimit="6" clip-path="url(#cap{i})">{body}</g>')
+        body = (f'<defs>{clip(1, pw)}{clip(2, lw)}</defs>'
+                f'<g transform="scale(2)">{sym(c)}</g>'
+                f'<g transform="translate(156 22) scale({k1})">{g(1, c["ink"], pbody)}</g>'
+                f'<g transform="translate(156 86) scale({k2})">{g(2, c["sub"], lbody, 22)}</g>')
+        write(d / f"logo{suffix}.svg", svg(round(156 + pw * k1), 128, body))
+    write(d / "logo-tile.svg", svg(64, 64, f'<rect width="64" height="64" rx="14" fill="{TILE}"/>'
+                                          f'<g transform="translate(8 8) scale(0.75)">{sym(DARK)}</g>'))
+
+
+def preview():
+    sizes = [16, 32, 64, 256]
+    rows = []
+    for name in DIRS:
+        cells = lambda f: "".join(f'<img src="{name}/{f}" width="{s}" height="{s}">' for s in sizes)
+        rows.append(f"""<section><h2>{name[0].upper()} · {name.split("-", 1)[1].capitalize()}</h2>
+<div class="pair"><div class="dark">{cells("logo-icon.svg")}</div><div class="light">{cells("logo-icon-on-light.svg")}</div></div>
+<div class="pair"><div class="bar"><span>ícone do app</span>{cells("logo-tile.svg")}</div><div class="light"><span>ícone do app</span>{cells("logo-tile.svg")}</div></div>
+<div class="pair"><div class="dark"><img src="{name}/logo.svg" height="40"><img src="{name}/logo.svg" height="80"></div>
+<div class="light"><img src="{name}/logo-on-light.svg" height="40"><img src="{name}/logo-on-light.svg" height="80"></div></div>
+</section>""")
+    write(OUT / "previa.html", f"""<!doctype html><meta charset="utf-8"><title>Prisma Launcher · propostas de logo</title>
+<style>body{{margin:0;padding:24px;background:#121b25;color:#e6eaf0;font:14px system-ui}}h1{{font-size:20px}}h2{{font-size:16px;margin:28px 0 8px}}
+.pair{{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}}
+.pair>div{{display:flex;align-items:flex-end;gap:24px;padding:20px;border-radius:10px;flex-wrap:wrap}}
+.dark{{background:#0c131b}}.light{{background:#f1f3f6;color:#0f1720}}.bar{{background:#202020}}span{{width:100%;font-size:12px;opacity:.6}}</style>
+<h1>Prisma Launcher · três direções de logo</h1><p>Mesma família do logo novo do Prisma (letras e facetas), no laranja do Launcher. Símbolo a 16, 32, 64 e 256 px nos dois fundos; ícone do app na placa do ícone atual; logo com o nome.</p>
+{"".join(rows)}
+""")
+
+
+for n, f in DIRS.items():
+    build(n, f)
+preview()
