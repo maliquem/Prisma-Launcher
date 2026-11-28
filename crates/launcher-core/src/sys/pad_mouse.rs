@@ -140,6 +140,14 @@ pub struct PadMouse {
 }
 
 impl PadMouse {
+    /// `step` com este estado não sai nada, com ou sem `browser`: nenhum botão mudou e os analógicos
+    /// estão na zona morta. Quem chama pula o que custa para saber `browser` (o foco da janela).
+    pub fn idle(&self, s: Snap) -> bool {
+        let p = self.prev;
+        let same = (s.a, s.b, s.lb, s.rb, s.dpad) == (p.a, p.b, p.lb, p.rb, p.dpad);
+        self.primed && same && curve(s.lx) == 0.0 && curve(s.ly) == 0.0 && curve(s.ry) == 0.0
+    }
+
     /// `dt` em segundos. `browser`: o navegador do overlay tem o foco (LB/RB/B passam por aqui,
     /// e o A sempre clica: lá não há foco do controle).
     pub fn step(&mut self, s: Snap, dt: f32, browser: bool) -> Vec<Out> {
@@ -264,6 +272,26 @@ mod tests {
         // O direcional devolve à tela, e o A deixa de clicar.
         assert_eq!(run(&mut m, Snap { dpad: true, ..Default::default() }, false), vec![Out::Stick(false)]);
         assert!(run(&mut m, Snap { a: true, ..Default::default() }, false).is_empty());
+    }
+
+    #[test]
+    fn idle_means_step_is_silent_whatever_browser() {
+        let m = PadMouse::default();
+        assert!(!m.idle(Snap::default()), "o primeiro quadro ainda registra");
+        let mut m = primed();
+        // Analógico com folga dentro da zona morta e nada apertado: parado.
+        assert!(m.idle(Snap { lx: 0.1, ry: -0.1, ..Default::default() }));
+        assert!(!m.idle(Snap { lx: 1.0, ..Default::default() }));
+        assert!(!m.idle(Snap { b: true, ..Default::default() }));
+        run(&mut m, Snap { b: true, ..Default::default() }, true);
+        // Segurando o B: sem borda, nada sai; soltar é borda.
+        assert!(m.idle(Snap { b: true, ..Default::default() }));
+        assert!(!m.idle(Snap::default()));
+        for browser in [false, true] {
+            let mut m = primed();
+            let s = Snap { lx: 0.1, ..Default::default() };
+            assert!(m.idle(s) && run(&mut m, s, browser).is_empty());
+        }
     }
 
     #[test]

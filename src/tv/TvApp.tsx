@@ -20,7 +20,6 @@ import { Edit } from "./screens/Edit";
 import { GamePage } from "./screens/GamePage";
 import { Home, stepSection, type Section } from "./screens/Home";
 import { Settings } from "./screens/Settings";
-import { Friends } from "./screens/Friends";
 import { Achievements } from "./screens/Achievements";
 import { Sessions } from "./screens/Sessions";
 import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
@@ -28,6 +27,11 @@ import { ToastProvider } from "../ui/Toast";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
 import "./tv.css";
 import { OverlayBlocked } from "../overlay/OverlayBlocked";
+import { lazyPage } from "../ui/lazyPage";
+
+// Amigos num pedaço à parte: a abertura não carrega o código dele (as outras telas de cima
+// também são importadas pelo Início ou pela página do jogo, separar não tiraria nada).
+const Friends = lazyPage(() => import("./screens/Friends").then((m) => m.Friends));
 
 const DIRS = new Set<Action>(["up", "down", "left", "right"]);
 

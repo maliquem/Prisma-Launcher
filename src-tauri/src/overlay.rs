@@ -222,7 +222,11 @@ fn pad_mouse(app: AppHandle, session: u64) {
             std::thread::sleep(Duration::from_millis(16));
             let dt = last.elapsed().as_secs_f32();
             last = Instant::now();
-            let browser = app.get_webview_window(BROWSER).is_some_and(|w| w.is_focused().unwrap_or(false));
+            let snap = pad_mouse::current();
+            // Controle parado: `step` não sai nada, então não pergunta o foco (ida e volta ao laço da
+            // janela principal, 60 vezes por segundo).
+            let browser = !m.idle(snap)
+                && app.get_webview_window(BROWSER).is_some_and(|w| w.is_focused().unwrap_or(false));
             // A barra da tela cheia mostra o endereço, também o que muda sem recarregar (`pushState`).
             tick = tick.wrapping_add(1);
             if tv && tick % 16 == 0 {
@@ -236,7 +240,7 @@ fn pad_mouse(app: AppHandle, session: u64) {
             // Na tela cheia o controle é mouse só com a página em foco: na barra da TV o direcional e o A
             // são dela (senão o A valeria duas vezes), e noutro programa (Alt-Tab) não mexe no mouse dele.
             let ours = !tv || browser;
-            for o in m.step(pad_mouse::current(), dt, browser) {
+            for o in m.step(snap, dt, browser) {
                 // Só o soltar passa: o botão do mouse não fica preso.
                 if !ours && o != Out::Click(false) {
                     continue;

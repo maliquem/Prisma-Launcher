@@ -6,6 +6,20 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  // JS em pedaços por janela e tela, CSS num arquivo só: a ordem da cascata fica a de sempre, sem
+  // depender de qual tela abriu primeiro.
+  build: {
+    cssCodeSplit: false,
+    // Os .css num pedaço só, junto da lista `ui/styles.ts`: assim saem na ordem dela (sem isso o
+    // components.css, importado por muitos, ia para um pedaço comum e subia para o começo).
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: "styles", test: /\.css$|[\\/]src[\\/]ui[\\/](styles|fonts)\.ts$/, priority: 10 }],
+        },
+      },
+    },
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

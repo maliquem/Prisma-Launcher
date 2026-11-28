@@ -64,7 +64,6 @@ export function HomePanel({
   const [inviting, setInviting] = useState(false);
   const [vol, setVol] = useState<number | null>(null);
   const beforeMute = useRef(100);
-  const now = useTicker(true);
 
   // Volume: vale ao soltar (um pedido por arraste, como na barra).
   useEffect(() => {
@@ -118,7 +117,7 @@ export function HomePanel({
               </svg>
             </span>
             <span>
-              {rec.since && <span className="tm">{clock((now - rec.since) / 1000)}</span>}
+              {rec.since && <RecClock since={rec.since} />}
               <h3>{t(rec.since ? "prisma.recordStop" : "prisma.recordStart")}</h3>
               <p>{t("overlay.recordHint")}</p>
             </span>
@@ -247,14 +246,22 @@ export function HomePanel({
           </div>
         </section>
       )}
-      <Side gameId={gameId} sessionStart={sessionStart} now={now} />
+      <Side gameId={gameId} sessionStart={sessionStart} />
     </div>
   );
 }
 
-/** Sessão aberta: contador pelo modo AFK, quando começou e se está ausente agora. */
-export function SessionCard({ gameId, sessionStart, now }: { gameId: number; sessionStart: number | null; now: number }) {
+/** Tempo gravando; o tique de 1 s fica só nele, não no painel inteiro. */
+function RecClock({ since }: { since: number }) {
+  const now = useTicker(true);
+  return <span className="tm">{clock((now - since) / 1000)}</span>;
+}
+
+/** Sessão aberta: contador pelo modo AFK, quando começou e se está ausente agora. `now` fixo só nos testes. */
+export function SessionCard({ gameId, sessionStart, now: fixed }: { gameId: number; sessionStart: number | null; now?: number }) {
   const t = useT();
+  const tick = useTicker(fixed === undefined);
+  const now = fixed ?? tick;
   const row = useSessions(gameId).data?.find((s) => s.endedAt === null);
   const afkOn = useSetting(SESSION_KEYS.afk, "on").value !== "off";
   const mode = useAfkMode();
@@ -289,7 +296,7 @@ export function SessionCard({ gameId, sessionStart, now }: { gameId: number; ses
   );
 }
 
-function Side({ gameId, sessionStart, now }: { gameId: number; sessionStart: number | null; now: number }) {
+function Side({ gameId, sessionStart }: { gameId: number; sessionStart: number | null }) {
   const t = useT();
   const ach = useAchievements(gameId).data;
   const me = useSocialStatus().data;
@@ -301,7 +308,7 @@ function Side({ gameId, sessionStart, now }: { gameId: number; sessionStart: num
   const pct = ach && ach.total ? Math.round((ach.unlocked / ach.total) * 100) : 0;
   return (
     <div className="ov-side">
-      <SessionCard gameId={gameId} sessionStart={sessionStart} now={now} />
+      <SessionCard gameId={gameId} sessionStart={sessionStart} />
       {ach && ach.total > 0 && (
         <section className="ov-card">
           <h3 className="ov-lbl">{t("overlay.tab.achievements")}</h3>

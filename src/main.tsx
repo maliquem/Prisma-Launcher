@@ -1,5 +1,4 @@
-import "./ui/fonts";
-import "./ui/tokens.css";
+import "./ui/styles";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { windowLabel } from "./data/window";

@@ -7,6 +7,12 @@ import { callTime, useNow } from "../presence";
 
 type Props = { title: (conv: string) => string; onOpen(conv: string): void };
 
+/** Cronômetro da chamada; o tique de 1 s re-renderiza só este texto. */
+export function CallClock({ since }: { since: number }) {
+  const now = useNow(1000);
+  return <>{callTime(since, now)}</>;
+}
+
 /** A barrinha "Em voz" no rodapé da lista: conversa, cronômetro, mudo e sair; clicar no nome abre a chamada. */
 export function VoiceDock({ title, onOpen }: Props) {
   const call = useVoiceCall();
@@ -19,7 +25,6 @@ export function VoiceDock({ title, onOpen }: Props) {
 function Mini({ conv, since, muted, title, onOpen }: Props & { conv: string; since: number; muted: boolean }) {
   const t = useT();
   const fail = useErrorToast();
-  const now = useNow(1000);
   return (
     <div className="vmini">
       <Eq />
@@ -27,7 +32,9 @@ function Mini({ conv, since, muted, title, onOpen }: Props & { conv: string; sin
         <span className="lbl">{t("social.voice.inVoice")}</span>
         <span>{title(conv)}</span>
       </button>
-      <time className="mono">{callTime(since, now)}</time>
+      <time className="mono">
+        <CallClock since={since} />
+      </time>
       <Button
         size="sm"
         variant="icon"

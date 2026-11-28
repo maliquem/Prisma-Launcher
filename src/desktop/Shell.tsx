@@ -13,27 +13,31 @@ import { useCloseRequested } from "../data/window";
 import { socialOpenFriends } from "../data/social/api";
 import CloseDialog from "./CloseDialog";
 import AddGameDialog from "./edit/AddGameDialog";
-import CandidatesDialog from "./edit/CandidatesDialog";
-import ReviewDialog from "./ReviewDialog";
 import type { GameSummary } from "../data/types";
-import GameEditDialog, { type EditOpen } from "./edit/game/GameEditDialog";
+import type { EditOpen } from "./edit/game/GameEditDialog";
 import DetailView from "./detail/DetailView";
 import GamePage from "./game/GamePage";
 import GridView from "./grid/GridView";
 import { AnimatePresence, MotionConfig } from "motion/react";
 import { LibraryProvider, useLibrary } from "./LibraryContext";
 import { GameMenuProvider } from "./menu/GameMenu";
-import SettingsPage from "./settings/SettingsPage";
 import StatusBar from "./StatusBar";
 import LibraryHeader from "./LibraryHeader";
 import AdvancedSearch from "./AdvancedSearch";
 import TopBar, { type ShellPage } from "./TopBar";
 import UpdateWatcher from "./UpdateDialog";
-import AchievementsPage from "./achievements/AchievementsPage";
-import SessionsPage from "./sessions/SessionsPage";
 import { PushToTalk } from "../social/voice/usePushToTalk";
 import "./shell.css";
 import { OverlayBlocked } from "../overlay/OverlayBlocked";
+import { lazyPage } from "../ui/lazyPage";
+
+// Telas e diálogos raros ficam em pedaços à parte: a abertura não carrega o código deles.
+const CandidatesDialog = lazyPage(() => import("./edit/CandidatesDialog").then((m) => m.default));
+const ReviewDialog = lazyPage(() => import("./ReviewDialog").then((m) => m.default));
+const GameEditDialog = lazyPage(() => import("./edit/game/GameEditDialog").then((m) => m.default));
+const SettingsPage = lazyPage(() => import("./settings/SettingsPage").then((m) => m.default));
+const AchievementsPage = lazyPage(() => import("./achievements/AchievementsPage").then((m) => m.default));
+const SessionsPage = lazyPage(() => import("./sessions/SessionsPage").then((m) => m.default));
 
 /**
  * Área central: o Detalhe (lista e página), a página aberta da Grade (com VOLTAR) ou a Grade.

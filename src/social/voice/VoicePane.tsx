@@ -16,7 +16,7 @@ import Button from "../../ui/Button";
 import { useErrorToast } from "../../ui/Toast";
 import { useGameArt } from "../GameArt";
 import { AlertIcon, Eq, HeadIcon, HeadOffIcon, LeaveIcon, MicIcon, MicOffIcon, MsgIcon, PadIcon } from "../icons";
-import { callTime, useNow } from "../presence";
+import { CallClock } from "./VoiceDock";
 import { VoiceTile } from "./VoiceTile";
 
 type Props = {
@@ -36,7 +36,6 @@ export function VoicePane({ conv, title, names, onChat, presence = {} }: Props) 
   const err = useVoiceError();
   const aec = useAudioDevices().data?.echoCancel ?? true;
   const art = useGameArt();
-  const now = useNow(1000);
   const here = call?.conv === conv ? call : null;
   const members = here?.members ?? [];
   const muted = members[0]?.muted ?? false;
@@ -56,7 +55,9 @@ export function VoicePane({ conv, title, names, onChat, presence = {} }: Props) 
             {here && (
               <>
                 {" · "}
-                <span className="mono">{callTime(here.since, now)}</span>
+                <span className="mono">
+                  <CallClock since={here.since} />
+                </span>
               </>
             )}
           </span>
