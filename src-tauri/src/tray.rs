@@ -260,7 +260,7 @@ fn palette_icon(palette: &str) -> Option<Image<'static>> {
     })
 }
 
-/// Põe na janela principal e na bandeja o ícone da paleta gravada.
+/// Põe na bandeja e em todas as janelas abertas o ícone da paleta.
 pub fn apply_palette_icon(app: &AppHandle, palette: &str) {
     let Some(icon) = palette_icon(palette).or_else(|| app.default_window_icon().cloned()) else {
         return;
@@ -268,9 +268,15 @@ pub fn apply_palette_icon(app: &AppHandle, palette: &str) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_icon(Some(icon.clone()));
     }
-    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = w.set_icon(icon);
+    for w in app.webview_windows().values() {
+        let _ = w.set_icon(icon.clone());
     }
+}
+
+/// O mesmo com a paleta gravada no núcleo; para janelas que nascem depois (amigos, login de site).
+pub fn apply_saved_palette_icon(app: &AppHandle) {
+    let palette = app.try_state::<AppState>().and_then(|s| s.core.get_setting(PALETTE_KEY).ok().flatten());
+    apply_palette_icon(app, palette.as_deref().unwrap_or_default());
 }
 
 #[cfg(test)]
