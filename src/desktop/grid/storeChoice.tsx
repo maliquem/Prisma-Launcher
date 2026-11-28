@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import type { useT } from "../../data/i18n";
+import type { SaveStamp } from "../../data/saves";
 import type { Game, SourceId, StoreRef } from "../../data/types";
 
 /** Lojas que abrem a instalação no próprio app. */
@@ -63,12 +64,24 @@ export interface DiscAsk {
   discs: string[];
 }
 
-export type LaunchAsk = StoreAsk | DiscAsk;
-export type LaunchAnswer = StoreRef | number | null;
+/** "Qual save manter?" antes de abrir (backup em Só o Launcher): este PC mudou depois do slot do outro PC. */
+export interface SaveAsk {
+  name: string;
+  mode: "save";
+  /** Quando este PC mudou o save. */
+  localChangedAt: number;
+  /** O slot do outro PC. */
+  slot: SaveStamp;
+}
+
+export type LaunchAsk = StoreAsk | DiscAsk | SaveAsk;
+export type SaveKeep = "local" | "remote";
+export type LaunchAnswer = StoreRef | number | SaveKeep | null;
 
 type Choose = {
   (ask: StoreAsk): Promise<StoreRef | null>;
   (ask: DiscAsk): Promise<number | null>;
+  (ask: SaveAsk): Promise<SaveKeep | null>;
 };
 
 // Sem quem pergunte (testes antigos, janelas sem Jogar): não escolhe.

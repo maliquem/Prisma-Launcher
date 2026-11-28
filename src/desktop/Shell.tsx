@@ -3,6 +3,7 @@ import { dismissLaunchTimeout, useActivity } from "../data/activity";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
+import { useBackupOnClose } from "./grid/useLaunch";
 import TrayEvents from "../ui/TrayEvents";
 import { modalOpen } from "../ui/focusTrap";
 import FindBar from "../ui/FindBar";
@@ -173,6 +174,7 @@ function ShellInner({
   const t = useT();
   const lib = useLibrary();
   const toast = useToast();
+  useBackupOnClose();
   const activity = useActivity();
   useRecoveredNotice();
   const { searchRef, openSettings, editGame } = lib;

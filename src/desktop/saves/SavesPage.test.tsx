@@ -7,6 +7,7 @@ vi.mock("../../data/api", () => ({
   downloadPrisma: vi.fn(async () => {}),
   prismaLearnMore: vi.fn(async () => {}),
   getSetting: vi.fn(async () => null),
+  pickFolder: vi.fn(async () => "D:\\Backups"),
 }));
 vi.mock("../LibraryContext", () => ({
   useLibrary: () => ({ games: [], isLoading: false }),
@@ -86,6 +87,27 @@ describe("aba Saves", () => {
     mount(<SavesPage onEmulators={() => {}} />);
     fireEvent.click((await screen.findByText("Hollow Knight: Silksong")).closest("button")!);
     await waitFor(() => expect(screen.getAllByText("mais novo que este PC")).toHaveLength(1));
+  });
+
+  test("baixar o .zip de um slot: escolhe a pasta e mostra onde gravou", async () => {
+    use();
+    const download = vi.spyOn(p, "download");
+    mount(<SavesPage onEmulators={() => {}} />);
+    const [first] = await screen.findAllByRole("button", { name: /^Baixar o \.zip de/ });
+    fireEvent.click(first);
+    await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+    expect(download.mock.calls[0][0]).toBe("Elden Ring");
+    expect(download.mock.calls[0][2]).toBe("D:\\Backups");
+    expect(await screen.findByText(/^Salvo em D:\\Backups\\Elden Ring - .*\.zip$/)).toBeInTheDocument();
+  });
+
+  test("Prisma sem o download: a linha não mostra o botão", async () => {
+    use();
+    const real = p.overview.bind(p);
+    vi.spyOn(p, "overview").mockImplementation(async () => ({ ...(await real()), canDownload: false }));
+    mount(<SavesPage onEmulators={() => {}} />);
+    await screen.findAllByRole("button", { name: /^Editar o slot/ });
+    expect(screen.queryByRole("button", { name: /^Baixar o \.zip de/ })).toBeNull();
   });
 
   test("o número de slots mostra o N do jogo", async () => {

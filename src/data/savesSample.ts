@@ -3,7 +3,7 @@
  * shortcut: some quando a ponte do prisma-link (S2) entrar no lugar, por `setSavesProvider`.
  */
 import type { SaveEmulator, SaveGame, SaveSlot, SavesBridge, SavesOverview, SavesProvider } from "./saves";
-import { SLOTS_DEFAULT, steamModeOf, trimSlots, type SaveConfig } from "./saves";
+import { SaveError, SLOTS_DEFAULT, steamModeOf, trimSlots, type SaveConfig } from "./saves";
 
 export interface SampleOptions {
   bridge?: SavesBridge;
@@ -158,12 +158,13 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
 
   return {
     async overview(): Promise<SavesOverview> {
-      await new Promise((r) => setTimeout(r, Math.min(delay, 150)));
+      if (delay) await new Promise((r) => setTimeout(r, Math.min(delay, 150)));
       return structuredClone({
         bridge: o.bridge ?? "ready",
         prismaOpen: o.prismaOpen ?? true,
         driveErrorAt: o.driveError ? at(0, 21, 42) : null,
         steamRunning: true,
+        canDownload: true,
         config: state.config,
         games: state.games,
         emulators: state.emus,
@@ -205,9 +206,24 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
       Object.assign(s, patch);
       sync(game(name));
     },
-    async sync() {
+    // Silksong (conflito) pergunta; Hades II (mais novo no outro PC) baixa; o resto já está em dia.
+    async sync(name) {
       await wait();
+      const g = game(name);
+      const slots = state.slots.get(name) ?? [];
+      const newest = slots.find((s) => !s.beforeRestore);
+      if (g.state === "conflict" && newest) return { kind: "ask", localChangedAt: g.localChangedAt ?? newest.at, slot: structuredClone(newest) };
+      if (g.state === "newer" && newest) {
+        slots.forEach((s) => (s.sameAsLocal = s === newest));
+        Object.assign(g, { state: "ok", remote: undefined });
+        return { kind: "downloaded", slot: structuredClone(newest) };
+      }
       return { kind: "upToDate" };
+    },
+    async download(name, slotName, dest) {
+      await wait();
+      if (!(state.slots.get(name) ?? []).some((s) => s.name === slotName)) throw new SaveError("not_found");
+      return `${dest.replace(/[\\/]+$/, "")}\\${name.replace(/[<>:"/\\|?*]/g, "")} - ${slotName.replace(/\.zip$/, "")}.zip`;
     },
     async setConfig(patch) {
       Object.assign(state.config, patch);

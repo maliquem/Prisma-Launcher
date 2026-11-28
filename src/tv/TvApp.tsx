@@ -4,6 +4,7 @@ import { useT } from "../data/i18n";
 import { useSetting } from "../data/queries";
 import { useScreenMode } from "../data/screenMode";
 import { LibraryProvider } from "../desktop/LibraryContext";
+import { useBackupOnClose } from "../desktop/grid/useLaunch";
 import TrayEvents from "../ui/TrayEvents";
 import { FocusProvider, useFocus } from "./focus/Focus";
 import { GLYPHS_KEY } from "./glyphs";
@@ -47,6 +48,7 @@ function bump(el: HTMLElement | null) {
 function Tv() {
   const t = useT();
   useRecoveredNotice();
+  useBackupOnClose();
   const { exit } = useScreenMode();
   const focus = useFocus();
   const glyphs = useSetting(GLYPHS_KEY, "auto").value;

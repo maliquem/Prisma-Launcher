@@ -63,6 +63,8 @@ vi.mock("../../data/assets", () => ({
 import * as api from "../../data/api";
 import * as overlay from "../../data/overlay";
 import { setLang } from "../../data/i18n";
+import { setSavesProvider } from "../../data/saves";
+import { sampleSaves } from "../../data/savesSample";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
 import { TvStoreChoice } from "../overlays/StorePick";
 import { GamePage } from "./GamePage";
@@ -316,5 +318,29 @@ describe("GamePage", () => {
     act(() => void focus.act("confirm"));
     await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(7, null, 0));
     await waitFor(() => expect(screen.queryByTestId("tv-disc-pick")).toBeNull());
+  });
+
+  test("saves nos dois PCs: a gaveta pergunta qual manter; B desiste, o outro PC restaura e abre", async () => {
+    const saves = sampleSaves({ delay: 0 });
+    setSavesProvider(saves);
+    const restore = vi.spyOn(saves, "restore");
+    detail = { ...detail, name: "Hollow Knight: Silksong" };
+    mount();
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("confirm"));
+    let pick = await screen.findByTestId("tv-save-keep");
+    expect(pick).toHaveTextContent("Qual save manter?");
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/^Este PC/));
+    act(() => void focus.act("back"));
+    await waitFor(() => expect(screen.queryByTestId("tv-save-keep")).toBeNull());
+    expect(api.launchGame).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
+    act(() => void focus.act("confirm"));
+    pick = await screen.findByTestId("tv-save-keep");
+    act(() => focus.setFocus(within(pick).getByText(/^NOTEBOOK/)));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(7));
+    expect(restore).toHaveBeenCalledWith("Hollow Knight: Silksong", expect.stringMatching(/NOTEBOOK\.zip$/));
   });
 });

@@ -2119,5 +2119,16 @@
   "tv.saves.tileSlots": "{count} of {n} slots · {a} to view",
   "tv.saves.before": "before restore",
   "tv.saves.slot": "Slot",
-  "tv.saves.nopath": "PCGamingWiki doesn't have the save folder for {game}. Choose the folder in the Launcher window, under Saves; backup starts at the end of the next session."
+  "tv.saves.nopath": "PCGamingWiki doesn't have the save folder for {game}. Choose the folder in the Launcher window, under Saves; backup starts at the end of the next session.",
+  "saves.keep.title": "Which save to keep?",
+  "saves.keep.message": "{name} changed on this PC and on {pc}. The save you don't pick stays stored in a slot.",
+  "saves.keep.choices": "Saves",
+  "saves.keep.local": "This PC",
+  "saves.keep.localWhen": "changed {when}",
+  "saves.keep.remoteWhen": "slot from {when}",
+  "saves.sync.downloaded": "Save from {pc} downloaded before launch.",
+  "saves.download": "Download .zip",
+  "saves.download.label": "Download the .zip from {when}",
+  "saves.download.running": "Downloading the .zip…",
+  "saves.download.done": "Saved to {path}"
 }

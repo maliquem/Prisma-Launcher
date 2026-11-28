@@ -125,6 +125,8 @@ export interface SavesOverview {
   driveErrorAt: number | null;
   /** A Steam está aberta: desligar o Steam Cloud espera ela fechar. */
   steamRunning: boolean;
+  /** O Prisma sabe baixar um slot (o Hello trouxe a cap `saves.download`); Prisma velho não responde ao pedido. */
+  canDownload: boolean;
   config: SaveConfig;
   games: SaveGame[];
   emulators: SaveEmulator[];
@@ -178,6 +180,12 @@ export interface SavesProvider {
   setSlot(game: string, slot: string, patch: { label?: string | null; pinned?: boolean }): Promise<void>;
   /** `SaveSync`: antes de abrir o jogo (só em `launcherOnly`). Escolha no `ask`: manter este PC = `backup`; usar o outro = `restore`. */
   sync(game: string): Promise<SaveSyncAnswer>;
+  /**
+   * `SaveDownload{game, slot, dest}` (um `SaveJob`): copia o .zip do slot para a pasta `dest` (absoluta, que existe) e
+   * devolve o caminho gravado (`path` do `done`). O Prisma dá o nome `<jogo> - <slot sem .zip>.zip` e nunca grava por
+   * cima (` (2)`, ` (3)`...). Só baixa: não mexe no save nem nos slots. Só com `canDownload`.
+   */
+  download(game: string, slot: string, dest: string): Promise<string>;
   /** `SaveConfig` sem alvo, mais o que fica só no Launcher. O `keepDefault` fica no Drive (vale em todos os PCs). */
   setConfig(patch: Partial<SaveConfig>): Promise<void>;
   /** `SaveConfig{target, on: true}`: faz o 1º slot; em `launcherOnly`, desliga o Steam Cloud do jogo. */
@@ -250,7 +258,18 @@ export function saveOf(overview: SavesOverview | undefined, game: { id: number; 
   return list.find((g) => g.gameId === game.id) ?? list.find((g) => g.gameId === null && normalize(g.name) === normalize(game.name));
 }
 
-export const useSaves = () => useQuery({ queryKey: keys.saves, queryFn: () => provider().overview() });
+/**
+ * O backup que sincroniza antes de abrir e guarda ao fechar: ligado, com pasta e fora do `together` (lá a Steam
+ * sincroniza). Jogo fora da Steam conta como `launcherOnly`.
+ */
+export function launchSave(o: SavesOverview | undefined, game: { id: number; name: string }): SaveGame | undefined {
+  if (o?.bridge !== "ready") return undefined;
+  const s = saveOf(o, game);
+  return s && s.state !== "nopath" && steamModeOf(s, o.config) !== "together" ? s : undefined;
+}
+
+export const savesQuery = { queryKey: keys.saves, queryFn: () => provider().overview() };
+export const useSaves = () => useQuery(savesQuery);
 
 export const useSaveSlots = (game: string | null) =>
   useQuery({
@@ -277,6 +296,10 @@ export const useSaveGame = () =>
   useSavesMutation(({ game, ...patch }: { game: string } & Parameters<SavesProvider["setGame"]>[1]) =>
     provider().setGame(game, patch),
   );
+export const syncSave = (game: string) => provider().sync(game);
+export const backupSave = (game: string) => provider().backup(game);
+export const restoreSave = (game: string, slot: string) => provider().restore(game, slot);
+export const downloadSlot = (game: string, slot: string, dest: string) => provider().download(game, slot, dest);
 export const openSavesPrisma = () => provider().openPrisma();
 export const openSaveFolder = (game: string) => provider().openFolder(game);
 export const useSavesEmulator = () =>

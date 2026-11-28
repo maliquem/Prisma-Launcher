@@ -2119,5 +2119,16 @@
   "saves.slot.pinHint": "Fixo nunca é sobrescrito: não conta nos {n} slots, que continuam girando.",
   "saves.slot.pinShort": "Fixar",
   "saves.slot.unpin": "Soltar",
-  "saves.slot.pinnedNote": "Não conta nos slots e nunca é sobrescrito."
+  "saves.slot.pinnedNote": "Não conta nos slots e nunca é sobrescrito.",
+  "saves.keep.title": "Qual save manter?",
+  "saves.keep.message": "{name} mudou neste PC e no {pc}. O save que você não escolher continua guardado num slot.",
+  "saves.keep.choices": "Saves",
+  "saves.keep.local": "Este PC",
+  "saves.keep.localWhen": "mudou {when}",
+  "saves.keep.remoteWhen": "slot de {when}",
+  "saves.sync.downloaded": "Save do {pc} baixado antes de abrir.",
+  "saves.download": "Baixar .zip",
+  "saves.download.label": "Baixar o .zip de {when}",
+  "saves.download.running": "Baixando o .zip…",
+  "saves.download.done": "Salvo em {path}"
 }

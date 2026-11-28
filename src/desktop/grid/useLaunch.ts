@@ -1,9 +1,14 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
+import { listenSessionEnded } from "../../data/events";
 import { useT } from "../../data/i18n";
+import { keys } from "../../data/keys";
+import { backupSave, launchSave, restoreSave, savesQuery, syncSave, useSaves, type SavesOverview } from "../../data/saves";
 import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
+import { saveErrorText } from "../saves/parts";
 import { discsOf, storePlan, storesOf, useStoreChoice, type Entry } from "./storeChoice";
 
 // Lançamentos em voo, por entrada (o id da linha principal, mesmo abrindo outra loja). Compartilhado por todos os pontos de lançamento (página, faixa
@@ -27,10 +32,34 @@ export function useLaunching(id: number | null): boolean {
   return useSyncExternalStore(subscribe, get, get);
 }
 
+// Jogos abertos com backup em Só o Launcher: o id da loja aberta (o da sessão) → o nome no backup.
+// shortcut: fica só na memória; fechar o Launcher com o jogo aberto perde o backup ao fechar. Guardar no núcleo se incomodar.
+const backupOnClose = new Map<number, string>();
+
 /** Só para testes: esquece os lançamentos em voo. */
 export function resetLaunches(): void {
   inFlight.clear();
+  backupOnClose.clear();
   notify();
+}
+
+/** O jogo aberto com backup em Só o Launcher fechou (`sessionEnded`): pede o backup. Fica montado na janela e na TV. */
+export function useBackupOnClose(): void {
+  const toast = useToast();
+  const t = useT();
+  const qc = useQueryClient();
+  const now = useRef({ toast, t });
+  now.current = { toast, t };
+  useEffect(() => {
+    return listenSessionEnded((id) => {
+      const name = backupOnClose.get(id);
+      if (name === undefined) return;
+      backupOnClose.delete(id);
+      backupSave(name)
+        .catch((err: unknown) => void now.current.toast.show(saveErrorText(err, now.current.t), { tone: "error" }))
+        .finally(() => void qc.invalidateQueries({ queryKey: keys.savesAll }));
+    });
+  }, [qc]);
 }
 
 /**
@@ -43,6 +72,9 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
   const toast = useToast();
   const t = useT();
   const choose = useStoreChoice();
+  const qc = useQueryClient();
+  // Lido já ao montar: com o retrato em cache, o Jogar de um jogo sem backup abre sem esperar.
+  useSaves();
   return useCallback(
     async (game: Entry, action?: ActionRef) => {
       const running = inFlight.get(game.id);
@@ -64,10 +96,10 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
         if (disc === null || inFlight.has(game.id)) return;
       }
       const source = storesOf(game).find((s) => s.id === id)?.source ?? game.source;
-      // shortcut: o backup de saves ainda não entra aqui (não há ponte). Quando a ponte existir: no modo Só o Launcher,
-      // sincronizar antes de abrir ("Qual save manter?" no conflito) e pedir o backup ao fechar o jogo.
-      // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
-      const p = (
+      const o = kind === "launch" ? (qc.getQueryData<SavesOverview>(keys.saves) ?? (await qc.fetchQuery(savesQuery).catch(() => undefined))) : undefined;
+      if (inFlight.has(game.id)) return inFlight.get(game.id);
+      const save = launchSave(o, game);
+      const start = () =>
         kind === "install"
           ? api.installGame(id).then(() => {
               toast.show(t("page.installing", { store: t(`source.${source}`) }));
@@ -76,8 +108,13 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
             ? api.launchGame(id, action ?? null, disc)
             : action === undefined
               ? api.launchGame(id)
-              : api.launchGame(id, action)
-      )
+              : api.launchGame(id, action);
+      // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
+      const p = (async () => {
+        if (save && o?.config.syncBeforeLaunch && !(await syncFirst(save.name))) return;
+        await start();
+        if (save) backupOnClose.set(id, save.name);
+      })()
         .catch((e: unknown) => {
           toast.show(errorText(e), { tone: "error" });
         })
@@ -88,7 +125,26 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
       inFlight.set(game.id, p);
       notify();
       return p;
+
+      /**
+       * `SaveSync` antes de abrir: `false` = a pessoa desistiu em "Qual save manter?". A falha não trava: avisa e abre.
+       */
+      async function syncFirst(name: string): Promise<boolean> {
+        try {
+          const r = await syncSave(name);
+          if (r.kind === "downloaded") toast.show(t("saves.sync.downloaded", { pc: r.slot.pc }));
+          if (r.kind !== "ask") return true;
+          const keep = await choose({ name: game.name, mode: "save", localChangedAt: r.localChangedAt, slot: r.slot });
+          if (!keep) return false;
+          await (keep === "local" ? backupSave(name) : restoreSave(name, r.slot.name));
+        } catch (e) {
+          toast.show(saveErrorText(e, t), { tone: "error" });
+        } finally {
+          void qc.invalidateQueries({ queryKey: keys.savesAll });
+        }
+        return true;
+      }
     },
-    [toast, t, choose],
+    [toast, t, choose, qc],
   );
 }

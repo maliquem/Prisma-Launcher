@@ -23,7 +23,7 @@ import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
-import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
+import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, useDownloadSlot, usePickFolder, useRestore, type AddCandidate } from "./dialogs";
 import { cloudMeta, GameIcon, mb, offDoneText, saveErrorText, StateChip, stateText, when, whenText, type Translate } from "./parts";
 import "../../ui/fields.css";
 import "../sessions/sessions.css";
@@ -254,6 +254,7 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
   const [restore, restoreDialog] = useRestore();
   const backup = useBackupNow();
   const pick = usePickFolder();
+  const download = useDownloadSlot();
   const set = useSaveGame();
   const [config, setConfig] = useState(false);
   const [editing, setEditing] = useState<SaveSlot | null>(null);
@@ -434,6 +435,11 @@ function GameDetail({ game, o }: { game: SaveGame; o: SavesOverview }) {
                         <Button variant="ghost" size="sm" onClick={() => setEditing(s)} aria-label={t("saves.slot.editLabel", { when: whenText(s.at, t) })}>
                           {t("saves.slot.edit")}
                         </Button>
+                        {o.canDownload && (
+                          <Button variant="icon" size="sm" onClick={() => download(game.name, s.name)} aria-label={t("saves.download.label", { when: whenText(s.at, t) })} title={t("saves.download")}>
+                            <DownloadIcon />
+                          </Button>
+                        )}
                         {!s.sameAsLocal && (
                           <Button variant="ghost" size="sm" onClick={() => restore(game, s, n, steamModeOf(game, o.config) === "together")}>
                             {t("saves.restore")}

@@ -35,6 +35,14 @@ export function listenSessionChanged(qc: QueryClient): () => void {
   return () => void off.then((f) => f());
 }
 
+/** Um jogo aberto fechou (`sessionEnded`, com o id da loja): o backup de saves ao fechar ouve isto. */
+export function listenSessionEnded(cb: (gameId: number) => void): () => void {
+  const off = listen<CoreEvent>("core-event", ({ payload: e }) => {
+    if (e.type === "sessionEnded") cb(e.gameId);
+  });
+  return () => void off.then((f) => f(), () => {});
+}
+
 /** Aplica um evento do núcleo: invalida as consultas afetadas e atualiza a atividade. */
 export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
   const inv = (queryKey: readonly unknown[]) => {

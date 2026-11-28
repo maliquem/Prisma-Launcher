@@ -6,6 +6,7 @@ import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
 import {
   cleanLabel,
+  downloadSlot,
   LABEL_MAX,
   slotLimit,
   steamModeOf,
@@ -179,6 +180,22 @@ export function useBackupNow() {
       });
     },
   };
+}
+
+/** Baixa o .zip de um slot para a pasta que a pessoa escolher; o aviso mostra onde o Prisma gravou. */
+export function useDownloadSlot() {
+  const t = useT();
+  const toast = useToast();
+  return (game: string, slot: string) =>
+    void api
+      .pickFolder()
+      .then(async (dir) => {
+        if (!dir) return;
+        const done = toast.show(t("saves.download.running"), { duration: 0 });
+        const path = await downloadSlot(game, slot, dir).finally(done);
+        toast.show(t("saves.download.done", { path }));
+      })
+      .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
 }
 
 /** Escolhe a pasta do save à mão. */
