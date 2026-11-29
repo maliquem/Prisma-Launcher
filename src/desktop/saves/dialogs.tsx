@@ -60,26 +60,45 @@ export function useLauncherOnly() {
   );
 }
 
+/** Religa o backup de um jogo que acabou de ser desligado, já em Só o Launcher (o Prisma desliga o Steam Cloud de novo). */
+function useKeepLauncherOnly() {
+  const t = useT();
+  const toast = useToast();
+  const enable = useSaveEnable();
+  const set = useSaveGame();
+  return useCallback(
+    ({ name, gameId, source, savePath }: SaveGame) =>
+      void enable
+        .mutateAsync({ name, gameId, source, savePath })
+        .then(() => set.mutateAsync({ game: name, steamMode: "launcherOnly" }))
+        .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" })),
+    [enable, set, t, toast],
+  );
+}
+
 /**
  * O aviso do `steamBack` na janela: fica até ser fechado e oferece Só o Launcher. `game: null` = troca geral;
- * `offer: false` quando o backup acabou de ser desligado (não há mais modo para trocar).
+ * `off`: o jogo cujo backup acabou de ser desligado (a oferta é religar o backup em Só o Launcher).
  */
 export function useSteamBackToast() {
   const t = useT();
   const toast = useToast();
   const only = useLauncherOnly();
+  const keep = useKeepLauncherOnly();
   return useCallback(
     // Devolve o que fecha o aviso (o Desfazer o tira: o save de antes já tem os arquivos).
-    (files: SteamBack, game: string | null, offer = true): (() => void) => {
+    (files: SteamBack, game: string | null, off?: SaveGame): (() => void) => {
       if (!files.length) return () => {};
       const body = t("saves.back.body", { files: steamBackText(files, t) });
-      return toast.show(offer ? `${body} ${t("saves.back.offer")}` : body, {
+      return toast.show(`${body} ${t(off ? "saves.back.offerOff" : "saves.back.offer")}`, {
         duration: 0,
         stacked: true,
-        action: offer ? { label: t("saves.back.switch"), onClick: () => only(steamBackGames(files, game)) } : undefined,
+        action: off
+          ? { label: t("saves.back.keepOn"), onClick: () => keep(off) }
+          : { label: t("saves.back.switch"), onClick: () => only(steamBackGames(files, game)) },
       });
     },
-    [only, t, toast],
+    [keep, only, t, toast],
   );
 }
 
@@ -323,7 +342,7 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
           onChange={() => {
             void set.mutateAsync({ game: game.name, on: false }).then((r) => {
               toast.show(offDoneText(game, overview, t));
-              back(r, game.name, false);
+              back(r, game.name, game);
             }, fail);
             onClose();
           }}

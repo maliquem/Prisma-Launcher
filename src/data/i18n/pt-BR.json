@@ -2111,6 +2111,8 @@
   "saves.back.body": "O Steam Cloud guarda arquivos que não estão na pasta do save, e a Steam os baixa de volta ao abrir o jogo: {files}.",
   "saves.back.offer": "Para não voltarem, use Só o Launcher antes de abrir a Steam.",
   "saves.back.switch": "Passar para Só o Launcher",
+  "saves.back.offerOff": "Para não voltarem, religue o backup em Só o Launcher antes de abrir a Steam.",
+  "saves.back.keepOn": "Manter o backup em Só o Launcher",
   "saves.back.keep": "Manter junto com a Steam",
   "saves.back.more": "{list} e mais {n}",
   "saves.meta.cloudPending": "Steam Cloud volta quando a Steam fechar",

@@ -29,6 +29,7 @@ import { setRunning } from "../../data/running";
 import { setSavesProvider, type SavesProvider } from "../../data/saves";
 import { sampleSaves } from "../../data/savesSample";
 import { ToastProvider } from "../../ui/Toast";
+import { GameConfigDialog } from "./dialogs";
 import EmuSaves from "./EmuSaves";
 import SavesPage from "./SavesPage";
 
@@ -81,6 +82,21 @@ describe("aba Saves", () => {
     expect(await screen.findByText(/a Steam os baixa de volta ao abrir o jogo: save_r0\.sav/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Passar para Só o Launcher" }));
     await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { steamMode: "launcherOnly" }));
+  });
+
+  test("desligar o backup com a nuvem trazendo arquivos oferece religar em Só o Launcher", async () => {
+    use();
+    const enable = vi.spyOn(p, "enable");
+    const setGame = vi.spyOn(p, "setGame");
+    const o = await p.overview();
+    const hades = o.games.find((g) => g.name === "Hades II")!;
+    mount(<GameConfigDialog game={hades} overview={o} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Backup deste jogo/ }));
+    expect(await screen.findByText(/religue o backup em Só o Launcher/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Manter o backup em Só o Launcher" }));
+    await waitFor(() => expect(setGame).toHaveBeenLastCalledWith("Hades II", { steamMode: "launcherOnly" }));
+    expect(enable).toHaveBeenCalledWith({ name: "Hades II", gameId: hades.gameId, source: "Steam", savePath: hades.savePath });
+    expect((await p.overview()).games.find((g) => g.name === "Hades II")?.steamCloudOffAt).not.toBeNull();
   });
 
   test("Desfazer tira o aviso da nuvem da Steam: o save de antes já tem os arquivos", async () => {

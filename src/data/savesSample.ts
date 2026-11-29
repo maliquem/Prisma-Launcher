@@ -242,7 +242,8 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
         driveBytes: 0,
       };
       state.games.push(g);
-      state.slots.set(g.name, []);
+      // Desligar não apaga os slots: religar acha os que já estão no Drive.
+      if (!state.slots.has(g.name)) state.slots.set(g.name, []);
     },
     async setGame(name, patch) {
       const g = game(name);

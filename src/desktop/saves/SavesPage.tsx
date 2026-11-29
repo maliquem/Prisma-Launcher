@@ -344,7 +344,7 @@ function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: 
               onClick={() => {
                 void set.mutateAsync({ game: game.name, on: false }).then((r) => {
                   toast.show(offDoneText(game, o, t));
-                  back(r, game.name, false);
+                  back(r, game.name, game);
                 }, fail);
               }}
             >

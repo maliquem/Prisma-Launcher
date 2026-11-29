@@ -2073,6 +2073,8 @@
   "saves.back.body": "Steam Cloud has files that aren't in the save folder, and Steam downloads them again when the game opens: {files}.",
   "saves.back.offer": "To keep them out, switch to Launcher only before opening Steam.",
   "saves.back.switch": "Switch to Launcher only",
+  "saves.back.offerOff": "To keep them out, turn the backup back on in Launcher only before opening Steam.",
+  "saves.back.keepOn": "Keep the backup in Launcher only",
   "saves.back.keep": "Keep with Steam",
   "saves.back.more": "{list} and {n} more",
   "saves.pick.title": "Add backup for another game",
