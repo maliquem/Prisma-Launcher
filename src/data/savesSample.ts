@@ -289,6 +289,9 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
       e.last = { at: Math.floor(Date.now() / 1000), pc: state.config.pc };
       if (e.states && e.files.some((f) => f.kind === "state")) e.stateFrom = { pc: state.config.pc, version: e.version };
     },
+    async syncEmulator() {
+      await wait();
+    },
     async openPrisma() {},
     async openFolder() {},
   };

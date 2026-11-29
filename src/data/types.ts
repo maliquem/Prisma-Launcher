@@ -250,6 +250,14 @@ export interface Collection {
   gameCount: number;
 }
 
+/** `EmuSaveDirs` do launcher-core: pastas `null` quando o Launcher não sabe onde ficam. */
+export interface EmuSaveDirs {
+  saves: string | null;
+  states: string | null;
+  version: string;
+  files: { name: string; kind: "save" | "state"; changedAt: number }[];
+}
+
 export interface PrismaStatus {
   installed: boolean;
   connected: boolean;

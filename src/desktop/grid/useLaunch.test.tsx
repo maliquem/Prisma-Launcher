@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("../../data/api", () => ({
   launchGame: vi.fn(async () => {}),
   launchUsesDiscs: vi.fn(async () => false),
+  listEmulators: vi.fn(async () => [{ id: 1, name: "DuckStation", preset: "duckstation", exe: "duck.exe", profiles: [{ id: 7 }] }]),
+  emulatorDefaults: vi.fn(async () => ({ ps1: 7 })),
+  getGame: vi.fn(async (id: number) => ({ id, launch: { kind: "emulator", rom: "x.cue", profile: null, platform: "ps1" } })),
 }));
 const ended = vi.hoisted(() => ({ cb: null as ((id: number) => void) | null }));
 vi.mock("../../data/social/api", () => ({ socialShowMain: vi.fn(async () => {}) }));
@@ -139,16 +142,45 @@ describe("backup de saves ao abrir e fechar", () => {
     expect(await screen.findByText("Não deu para falar com o Google Drive. Tente de novo.")).toBeInTheDocument();
   });
 
-  test("ao fechar o jogo aberto pelo Launcher, faz o backup; só uma vez e só dele", async () => {
+  test("ao fechar o jogo aberto pelo Launcher, faz o backup (também no modo junto); só uma vez e só dele", async () => {
     const backup = vi.spyOn(p, "backup");
     mount();
     await act(() => launch(STARDEW));
     await act(() => launch(ELDEN));
-    act(() => ended.cb?.(3));
-    expect(backup).not.toHaveBeenCalled();
     act(() => ended.cb?.(4));
     act(() => ended.cb?.(4));
     await waitFor(() => expect(backup).toHaveBeenCalledTimes(1));
     expect(backup).toHaveBeenCalledWith("Stardew Valley");
+    act(() => ended.cb?.(3));
+    await waitFor(() => expect(backup).toHaveBeenCalledTimes(2));
+    expect(backup).toHaveBeenLastCalledWith("Elden Ring");
+  });
+
+  test("jogo de emulador: sincroniza o emulador antes de abrir e faz o backup dele ao fechar", async () => {
+    const sync = vi.spyOn(p, "syncEmulator");
+    const backup = vi.spyOn(p, "backupEmulator");
+    mount();
+    const BOF = { ...entry(9, "Breath of Fire IV (PS1)", "emulator"), launch: { kind: "emulator", rom: "bof.cue", profile: null, platform: "ps1" } } as Entry;
+    await act(() => launch(BOF));
+    expect(sync).toHaveBeenCalledWith("duckstation");
+    expect(api.launchGame).toHaveBeenCalledWith(9);
+    // O state mais novo veio de outra versão do DuckStation (exemplo): avisa ao abrir.
+    expect(await screen.findByText(/0\.1-7390/)).toBeInTheDocument();
+    act(() => ended.cb?.(9));
+    await waitFor(() => expect(backup).toHaveBeenCalledWith("duckstation"));
+  });
+
+  test("aberto fora do Launcher: faz o backup ao fechar, sem sincronizar antes", async () => {
+    const o = await p.overview();
+    vi.spyOn(p, "overview").mockResolvedValue({ ...o, games: o.games.map((g) => (g.name === "Elden Ring" ? { ...g, gameId: 30 } : g)) });
+    const backup = vi.spyOn(p, "backup");
+    const emu = vi.spyOn(p, "backupEmulator");
+    mount();
+    await waitFor(() => expect(p.overview).toHaveBeenCalled());
+    await act(async () => {});
+    act(() => ended.cb?.(30));
+    await waitFor(() => expect(backup).toHaveBeenCalledWith("Elden Ring"));
+    act(() => ended.cb?.(31));
+    await waitFor(() => expect(emu).toHaveBeenCalledWith("duckstation"));
   });
 });

@@ -845,6 +845,50 @@ pub async fn prisma_save_replay(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_save_replay()?)
 }
 
+/// Um pedido `Save*` do prisma-link, como JSON (`{"type":"save_sync", ...}`); responde o `Reply` dele. Os
+/// trabalhos levam de segundos a minutos (o Drive), por isso roda fora do executor async.
+#[tauri::command]
+pub async fn prisma_save(
+    state: State<'_, AppState>,
+    request: serde_json::Value,
+    start: bool,
+) -> CmdResult<serde_json::Value> {
+    let req: launcher_core::PrismaRequest = serde_json::from_value(request)
+        .map_err(|e| CommandError::from(CoreError::InvalidArgument(e.to_string())))?;
+    let core = state.core.clone();
+    let reply = tauri::async_runtime::spawn_blocking(move || core.prisma_save(req, start))
+        .await
+        .map_err(join_error)??;
+    Ok(serde_json::to_value(reply).unwrap_or_default())
+}
+
+#[tauri::command]
+pub async fn emulator_save_dirs(
+    state: State<'_, AppState>,
+    preset: String,
+    saves_dir: Option<String>,
+) -> CmdResult<launcher_core::emulators::saves::EmuSaveDirs> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.emulator_save_dirs(&preset, saves_dir.as_deref()))
+        .await
+        .map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn prisma_show_backup(state: State<'_, AppState>) -> CmdResult<()> {
+    Ok(state.core.prisma_show_backup()?)
+}
+
+#[tauri::command]
+pub async fn steam_running(state: State<'_, AppState>) -> CmdResult<bool> {
+    Ok(state.core.steam_running())
+}
+
+#[tauri::command]
+pub async fn open_save_folder(state: State<'_, AppState>, path: String, install_dir: String) -> CmdResult<()> {
+    Ok(state.core.open_save_folder(&path, &install_dir)?)
+}
+
 /// Pergunta energia e perfis ao Prisma (até 10 s cada), por isso roda fora do executor async.
 #[tauri::command]
 pub async fn prisma_options(state: State<'_, AppState>, game_id: i64) -> CmdResult<PrismaOptions> {

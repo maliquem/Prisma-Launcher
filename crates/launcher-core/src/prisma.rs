@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use prisma_link::{
     AudioDevice, FpsLimit, GameInvite, HdrMode, MeterView, OptionValue, Page, ReplayOptions, Reply, Request,
-    ShareMode, cap,
+    SaveState, ShareMode, cap,
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +30,10 @@ const CAPTURE_DIRS_TIMEOUT: Duration = Duration::from_secs(5);
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 /// De quanto em quanto a ponte lê os avisos do Prisma (`watch`): com o pipe cheio ele para de mandar.
 const EVENTS_POLL: Duration = Duration::from_millis(250);
+/// De quanto em quanto um trabalho de saves é conferido (`SaveStatus`; o contrato pede ~0,5 s).
+const SAVE_POLL: Duration = Duration::from_millis(500);
+/// Até quando esperar um trabalho de saves (um save grande no Drive leva minutos, não horas).
+const SAVE_JOB_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 /// Prazos de resposta dos pedidos que esperam o Prisma (os testes usam prazos curtos).
 #[derive(Clone, Copy)]
@@ -175,6 +179,8 @@ enum Cmd {
     CaptureDirs(mpsc::Sender<CaptureDirsResult>),
     /// Pedido que sempre tem resposta (protocolo 1.0 em diante): a primeira que chegar.
     Ask(Request, mpsc::Sender<AskResult>),
+    /// Desconectado: tenta o pipe agora, sem esperar o `retry` (o Prisma acabou de abrir).
+    Wake,
 }
 
 pub struct PrismaBridge {
@@ -440,6 +446,31 @@ impl PrismaBridge {
         Ok(())
     }
 
+    /// Desconectado: tenta o pipe agora (o Prisma acabou de ser aberto).
+    pub fn wake(&self) {
+        let _ = self.tx.send(Cmd::Wake);
+    }
+
+    /// Pedido de saves (`saves`; `SaveDownload` pede `saves.download`). Um trabalho (`SaveJob` em `busy`) é
+    /// acompanhado com `SaveStatus` até terminar; volta a resposta final, `Failed` e `failed` incluídos.
+    pub fn save(&self, req: Request) -> Result<Reply, PrismaError> {
+        self.save_polling(req, SAVE_POLL, SAVE_JOB_LIMIT)
+    }
+
+    fn save_polling(&self, req: Request, poll: Duration, limit: Duration) -> Result<Reply, PrismaError> {
+        let needed = if matches!(req, Request::SaveDownload { .. }) { cap::SAVES_DOWNLOAD } else { cap::SAVES };
+        let deadline = std::time::Instant::now() + limit;
+        let mut reply = self.ask_reply(needed, req)?;
+        while let Reply::SaveJob { job, state: SaveState::Busy } = reply {
+            if std::time::Instant::now() >= deadline {
+                return Err(PrismaError::Failed("timeout".into()));
+            }
+            thread::sleep(poll);
+            reply = self.ask_reply(cap::SAVES, Request::SaveStatus { job })?;
+        }
+        Ok(reply)
+    }
+
     /// Manda um pedido que sempre tem resposta e espera por ela; `Reply::Failed` vira erro.
     fn ask(&self, needed: &str, req: Request) -> Result<Reply, PrismaError> {
         match self.ask_reply(needed, req)? {
@@ -681,7 +712,7 @@ fn refuse(cmd: Cmd) {
         Cmd::Ask(_, reply) => {
             let _ = reply.send(Err(PrismaError::Unavailable));
         }
-        Cmd::Send(_) => {}
+        Cmd::Send(_) | Cmd::Wake => {}
     }
 }
 
@@ -692,6 +723,7 @@ fn idle(retry: Duration, rx: &mpsc::Receiver<Cmd>) -> bool {
     loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         match rx.recv_timeout(left) {
+            Ok(Cmd::Wake) => return true,
             Ok(cmd) => refuse(cmd),
             Err(RecvTimeoutError::Timeout) => return true,
             Err(RecvTimeoutError::Disconnected) => return false,
@@ -907,7 +939,7 @@ fn serve_connection(
                     }
                 }
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            Ok(Cmd::Wake) | Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return false,
         }
     }
@@ -1401,6 +1433,33 @@ mod tests {
         // Outra opção recusada segue com o motivo do Prisma.
         let auto = PrismaSet::Game(OptionValue::HdrMode(HdrMode::Auto));
         assert!(matches!(b.set(exe, auto), Err(PrismaError::Failed(_))));
+    }
+
+    #[test]
+    fn save_job_is_polled_until_it_ends_and_download_needs_its_cap() {
+        let polls = Arc::new(AtomicU32::new(0));
+        let p = polls.clone();
+        let (name, rx) = spawn_server(&["saves"], move |req| match req {
+            Request::SaveBackup { .. } => Some(Reply::SaveJob { job: 4, state: SaveState::Busy }),
+            Request::SaveStatus { job: 4 } if p.fetch_add(1, Ordering::SeqCst) < 2 => {
+                Some(Reply::SaveJob { job: 4, state: SaveState::Busy })
+            }
+            Request::SaveStatus { job } => Some(Reply::SaveJob {
+                job: *job,
+                state: SaveState::Failed { code: "drive".into(), reason: "sem rede".into() },
+            }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let target = prisma_link::SaveTarget::Game(prisma_link::SaveGame { name: "Jogo".into(), ..Default::default() });
+        let r = b.save_polling(Request::SaveBackup { target }, FAST, WAIT).unwrap();
+        assert!(matches!(r, Reply::SaveJob { job: 4, state: SaveState::Failed { ref code, .. } } if code == "drive"));
+        assert_eq!(polls.load(Ordering::SeqCst), 3);
+        // Sem `saves.download` o pedido nem sai.
+        let dl = Request::SaveDownload { game: "Jogo".into(), slot: "s.zip".into(), dest: "D:\\".into() };
+        assert_eq!(b.save(dl), Err(PrismaError::Unavailable));
+        assert!(rx.try_iter().all(|r| !matches!(r, Request::SaveDownload { .. })));
     }
 
     #[test]

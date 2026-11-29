@@ -2,12 +2,12 @@
  * Backup de saves (mock 2026-11-28, direção A "Cofre"). O Prisma faz o backup e a restauração; o
  * Launcher só pede, pelo `prisma-link` (capacidade `saves`; pedidos `SaveBackup`, `SaveSync`,
  * `SaveSlots`, `SaveRestore`, `SaveConfig` e `SaveStatus`, contrato da S1 de 2026-11-28). As telas só
- * falam com `SavesProvider` pelos hooks daqui; hoje quem responde é o exemplo em memória.
+ * falam com `SavesProvider` pelos hooks daqui; quem responde é a ponte (`savesBridge`), e nos testes o exemplo em memória.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keys } from "./keys";
 import { normalize } from "../desktop/library";
-import { sampleSaves } from "./savesSample";
+import { savesBridge } from "./savesBridge";
 
 /** Como o Prisma está para o backup: sem Prisma, sem conta do Google, ou pronto. */
 export type SavesBridge = "noPrisma" | "noLogin" | "ready";
@@ -150,7 +150,7 @@ export type SaveFailCode = "no_login" | "drive" | "not_found" | "steam_open" | "
 export class SaveError extends Error {
   constructor(
     readonly code: SaveFailCode,
-    reason = code,
+    reason: string = code,
   ) {
     super(reason);
   }
@@ -221,16 +221,17 @@ export interface SavesProvider {
   /** Ponte: `SaveBackup { target: Emulator }` (sobe o que mudou na pasta do emulador). */
   /** Envia agora os arquivos do emulador que mudaram. */
   backupEmulator(id: string): Promise<void>;
+  /** Ponte: `SaveSync { target: Emulator }` antes de abrir um jogo dele (baixa os arquivos mais novos do Drive). */
+  syncEmulator(id: string): Promise<void>;
   /** Abre o Prisma na página Backup (login do Google, conta). */
   openPrisma(): Promise<void>;
   /** Abre a pasta do save no Explorer (o Prisma resolve o caminho portável). */
   openFolder(game: string): Promise<void>;
 }
 
-// shortcut: o provedor de exemplo responde tudo em memória; a ponte do prisma-link (S2) entra aqui,
-// com `setSavesProvider`, sem mexer nas telas.
+// A ponte do prisma-link; os testes trocam pelo exemplo (`sampleSaves`) com `setSavesProvider`.
 let current: SavesProvider | null = null;
-const provider = () => (current ??= sampleSaves());
+const provider = () => (current ??= savesBridge());
 
 /** O resumo fora do React (o aviso de versão do save state ao abrir um jogo de emulador). */
 export const savesOverview = () => provider().overview();
@@ -280,7 +281,7 @@ export function saveOf(overview: SavesOverview | undefined, game: { id: number; 
 }
 
 /**
- * O backup que sincroniza antes de abrir e guarda ao fechar: ligado, com pasta e fora do `together` (lá a Steam
+ * O backup que sincroniza antes de abrir (o de fechar vale para todo jogo com pasta): ligado, com pasta e fora do `together` (lá a Steam
  * sincroniza). Jogo fora da Steam conta como `launcherOnly`.
  */
 export function launchSave(o: SavesOverview | undefined, game: { id: number; name: string }): SaveGame | undefined {
@@ -325,4 +326,6 @@ export const openSavesPrisma = () => provider().openPrisma();
 export const openSaveFolder = (game: string) => provider().openFolder(game);
 export const useSavesEmulator = () =>
   useSavesMutation(({ id, ...patch }: { id: string; saves?: boolean; states?: boolean; dir?: string }) => provider().setEmulator(id, patch));
+export const syncEmuSave = (id: string) => provider().syncEmulator(id);
+export const backupEmuSave = (id: string) => provider().backupEmulator(id);
 export const useSaveEmuBackup = () => useSavesMutation((id: string) => provider().backupEmulator(id));

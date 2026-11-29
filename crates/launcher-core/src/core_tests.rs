@@ -3876,3 +3876,23 @@ fn prisma_watch_and_game_dirs() {
     assert_eq!(f.core.organize_captures(id), 0);
     assert!(loose.is_file());
 }
+
+#[test]
+fn save_path_expands_pcgw_placeholders_and_stops_at_unknown_ones() {
+    let var = |k: &str| match k {
+        "APPDATA" => Some(r"C:\Users\Ana\AppData\Roaming".to_owned()),
+        "USERNAME" => Some("Ana".to_owned()),
+        _ => None,
+    };
+    assert_eq!(
+        super::expand_save_path(r"%APPDATA%\Hades II\<user-id>\save", "", var),
+        PathBuf::from(r"C:\Users\Ana\AppData\Roaming\Hades II\")
+    );
+    assert_eq!(super::expand_save_path(r"<path-to-game>\save", r"D:\Jogos\X", var), PathBuf::from(r"D:\Jogos\X\save"));
+    assert_eq!(super::expand_save_path(r"C:\<username>\%NADA%\x", "", var), PathBuf::from(r"C:\Ana\%NADA%\x"));
+    assert_eq!(
+        super::command_exe(r#""C:\Program Files\Prisma\Prisma.exe" "%1""#),
+        Some(PathBuf::from(r"C:\Program Files\Prisma\Prisma.exe"))
+    );
+    assert_eq!(super::command_exe(r"C:\Prisma\Prisma.exe %1"), Some(PathBuf::from(r"C:\Prisma\Prisma.exe")));
+}

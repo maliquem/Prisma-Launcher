@@ -28,7 +28,7 @@ pub mod stores;
 pub mod sys;
 
 pub use logging::init_logging;
-pub use prisma_link::Page;
+pub use prisma_link::{Page, Request as PrismaRequest};
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -438,6 +438,47 @@ fn game_with_exe(db: &Db, exe: &str) -> Option<i64> {
         .iter()
         .find(|g| game_exe(db, g).ok().flatten().is_some_and(|p| named(&p)))
         .map(|g| g.id)
+}
+
+/// O exe de um comando do registro (`"C:\Prisma\Prisma.exe" "%1"`).
+fn command_exe(cmd: &str) -> Option<PathBuf> {
+    let cmd = cmd.trim();
+    let exe = match cmd.strip_prefix('"') {
+        Some(rest) => rest.split('"').next()?,
+        None => cmd.split_whitespace().next()?,
+    };
+    (!exe.is_empty()).then(|| PathBuf::from(exe))
+}
+
+/// Caminho do save na forma do PCGamingWiki com `%VAR%`, `<path-to-game>` e `<username>` trocados; o resto
+/// (`<user-id>`, `<Steam-folder>`) fica e a pasta aberta é a de antes dele.
+fn expand_save_path(path: &str, install_dir: &str, var: impl Fn(&str) -> Option<String>) -> PathBuf {
+    let mut out = path.replace("<path-to-game>", install_dir);
+    if let Some(user) = var("USERNAME") {
+        out = out.replace("<username>", &user);
+    }
+    let mut parts = out.split('%');
+    let mut s = parts.next().unwrap_or_default().to_owned();
+    let mut rest: Vec<&str> = parts.collect();
+    rest.reverse();
+    while let Some(name) = rest.pop() {
+        match (rest.pop(), var(name)) {
+            (Some(after), Some(v)) => {
+                s.push_str(&v);
+                s.push_str(after);
+            }
+            (after, _) => {
+                s.push('%');
+                s.push_str(name);
+                if let Some(a) = after {
+                    s.push('%');
+                    s.push_str(a);
+                }
+            }
+        }
+    }
+    let cut = s.find('<').map_or(s.as_str(), |i| &s[..i]);
+    PathBuf::from(cut)
 }
 
 /// O Prisma está instalado se está conectado ou se a chave dele existe.
@@ -2834,7 +2875,7 @@ impl Core {
         Ok(())
     }
 
-    fn steam_running(&self) -> bool {
+    pub fn steam_running(&self) -> bool {
         self.processes.running().iter().any(|(_, exe)| {
             exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steam.exe"))
         })
@@ -3255,6 +3296,104 @@ impl Core {
 
     pub fn prisma_save_replay(&self) -> Result<(), CoreError> {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
+    }
+
+    /// Um pedido do backup de saves (`Save*`), com o trabalho já terminado (`SaveJob` em `busy` é perguntado
+    /// de novo até acabar). Sem conexão e com o Prisma instalado, `start` abre ele em segundo plano antes.
+    pub fn prisma_save(&self, req: prisma_link::Request, start: bool) -> Result<prisma_link::Reply, CoreError> {
+        use prisma_link::Request as R;
+        if !matches!(
+            req,
+            R::SaveBackup { .. }
+                | R::SaveSync { .. }
+                | R::SaveSlots { .. }
+                | R::SaveRestore { .. }
+                | R::SaveConfig { .. }
+                | R::SaveSlotEdit { .. }
+                | R::SaveDownload { .. }
+                | R::SaveStatus { .. }
+        ) {
+            return Err(CoreError::InvalidArgument("not a save request".into()));
+        }
+        let bridge = self.bridge()?;
+        if start && !bridge.status().connected {
+            self.start_prisma(bridge);
+        }
+        bridge.save(req).map_err(CoreError::Prisma)
+    }
+
+    /// Abre o Prisma com `--background` (o exe da chave do protocolo) e espera até 20 s pela ponte. Uma
+    /// tentativa por minuto: Prisma que não conecta não segura cada pedido.
+    fn start_prisma(&self, bridge: &PrismaBridge) {
+        static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+        {
+            let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+            if last.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+                return;
+            }
+            *last = Some(std::time::Instant::now());
+        }
+        let Some(exe) = self.prisma_exe() else { return };
+        if let Err(e) = std::process::Command::new(&exe).arg("--background").spawn() {
+            tracing::warn!("abrir o Prisma ({}): {e}", exe.display());
+            return;
+        }
+        bridge.wake();
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while !bridge.status().connected && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
+    /// O exe do Prisma instalado (o comando do protocolo `prisma:` no registro).
+    fn prisma_exe(&self) -> Option<PathBuf> {
+        self.registry.string(Hive::CurrentUser, PRISMA_PROTOCOL_KEY, "").and_then(|c| command_exe(&c))
+    }
+
+    /// Mostra o Prisma na página Backup (login do Google). Já aberto, a segunda cópia só traz a janela dele à frente.
+    pub fn prisma_show_backup(&self) -> Result<(), CoreError> {
+        let exe = self.prisma_exe().ok_or(CoreError::Prisma(PrismaError::Unavailable))?;
+        std::process::Command::new(exe).arg("--page=backup").spawn().map_err(CoreError::Io)?;
+        Ok(())
+    }
+
+    /// Pastas de save e save state do emulador cadastrado com o `preset`, a versão do exe e os arquivos delas.
+    /// `saves_dir` (escolhida à mão na tela) troca a pasta dos saves.
+    pub fn emulator_save_dirs(
+        &self,
+        preset: &str,
+        saves_dir: Option<&str>,
+    ) -> Result<emulators::saves::EmuSaveDirs, CoreError> {
+        let emus = emulators::Emulators::list(&self.db)?;
+        let Some(emu) = emus.iter().find(|e| e.preset.as_deref() == Some(preset) && !e.exe.trim().is_empty()) else {
+            return Ok(Default::default());
+        };
+        #[cfg(windows)]
+        let documents = sys::thumbs::documents_folder();
+        #[cfg(not(windows))]
+        let documents = None;
+        let dirs = emulators::cheevos::Dirs { documents, app_data: std::env::var_os("APPDATA").map(PathBuf::from) };
+        let (saves, states) = emulators::saves::save_dirs(emu, &dirs);
+        let saves = saves_dir.filter(|d| !d.trim().is_empty()).map(PathBuf::from).or(saves);
+        Ok(emulators::saves::EmuSaveDirs {
+            files: emulators::saves::list_files(saves.as_deref(), states.as_deref()),
+            saves: saves.map(|p| p.to_string_lossy().into_owned()),
+            states: states.map(|p| p.to_string_lossy().into_owned()),
+            version: emulators::saves::exe_version(Path::new(emu.exe.trim())).unwrap_or_default(),
+        })
+    }
+
+    /// Abre no Explorer a pasta do save na forma portável do PCGamingWiki (`%APPDATA%\X`, `<path-to-game>`,
+    /// `<username>`); se ela ainda não existe, a pasta mais funda que existe. `NotFound` sem nenhuma.
+    pub fn open_save_folder(&self, path: &str, install_dir: &str) -> Result<(), CoreError> {
+        let full = expand_save_path(path, install_dir, |k| std::env::var(k).ok());
+        let dir = full
+            .ancestors()
+            .filter(|p| p.parent().is_some())
+            .find(|p| p.is_dir())
+            .ok_or_else(|| CoreError::Io(io::Error::new(io::ErrorKind::NotFound, path.to_owned())))?;
+        std::process::Command::new("explorer").arg(dir).spawn().map_err(CoreError::Io)?;
+        Ok(())
     }
 
     /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.

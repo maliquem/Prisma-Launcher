@@ -38,6 +38,7 @@ import type {
   PrismaSetReply,
   PrismaPage,
   PrismaStatus,
+  EmuSaveDirs,
   ScriptRun,
   SmartList,
   Emulator,
@@ -173,6 +174,18 @@ export const prismaOpenPage = (page: PrismaPage) =>
 export const prismaShareInvite = () =>
   invoke<PrismaInvite>("prisma_share_invite");
 export const prismaSaveReplay = () => invoke<void>("prisma_save_replay");
+/** Um pedido `Save*` do prisma-link (JSON com `type`); responde o `Reply` dele, com o trabalho terminado.
+ * `start`: sem conexão, abre o Prisma em segundo plano antes. */
+export const prismaSave = (request: { type: string } & Record<string, unknown>, start: boolean) =>
+  invoke<{ type: string } & Record<string, unknown>>("prisma_save", { request, start });
+/** Pastas de save e save state do emulador com o `preset`, a versão do exe e os arquivos delas. */
+export const emulatorSaveDirs = (preset: string, savesDir: string | null) =>
+  invoke<EmuSaveDirs>("emulator_save_dirs", { preset, savesDir });
+/** Abre no Explorer a pasta do save (forma do PCGamingWiki: `%APPDATA%`, `<path-to-game>`). */
+export const openSaveFolder = (path: string, installDir: string) => invoke<void>("open_save_folder", { path, installDir });
+export const steamRunning = () => invoke<boolean>("steam_running");
+/** Abre o Prisma na página Backup (o login do Google); aberto, traz a janela dele à frente. */
+export const prismaShowBackup = () => invoke<void>("prisma_show_backup");
 export const prismaOptions = (gameId: number) =>
   invoke<PrismaOptions>("prisma_options", { gameId });
 export const prismaSet = (gameId: number, change: PrismaSet) =>

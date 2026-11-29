@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+// Sem rede e sem os dados dela: o `prisma_save` é um roteiro em memória, e as configurações um Map.
+const h = vi.hoisted(() => ({
+  settings: new Map<string, string>(),
+  status: { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"] },
+  reply: (_req: Record<string, unknown>): Record<string, unknown> => ({ type: "failed", code: "failed", reason: "sem roteiro" }),
+}));
+vi.mock("./api", () => ({
+  getSetting: vi.fn(async (k: string) => h.settings.get(k) ?? null),
+  setSetting: vi.fn(async (k: string, v: string) => void h.settings.set(k, v)),
+  prismaStatus: vi.fn(async () => h.status),
+  prismaSave: vi.fn(async (req: Record<string, unknown>) => h.reply(req)),
+  listEmulators: vi.fn(async () => [{ id: 1, name: "DuckStation", preset: "duckstation", exe: "C:\\Emu\\duck.exe", profiles: [] }]),
+  emulatorSaveDirs: vi.fn(async () => ({ saves: "C:\\Emu\\memcards", states: "C:\\Emu\\savestates", version: "0.1-7465", files: [] })),
+  steamRunning: vi.fn(async () => false),
+  getGame: vi.fn(async (id: number) => ({ id, source: "steam", sourceId: "1245620", installDir: "D:\\Elden" })),
+  openSaveFolder: vi.fn(async () => {}),
+}));
+
+import * as api from "./api";
+import { SaveError } from "./saves";
+import { savesBridge } from "./savesBridge";
+
+const GENERAL = { type: "save_config", pc: "DESKTOP", keep_default: 10, on: true, keep: 0, steam_mode_default: "together", steam_mode: null, steam_cloud_off: false, job: 0, steam_back: [] };
+const sent = () => vi.mocked(api.prismaSave).mock.calls.map(([r]) => r as Record<string, unknown>);
+const ELDEN = { name: "Elden Ring", gameId: 3, source: "Steam", savePath: "%APPDATA%\\EldenRing" };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.settings.clear();
+  h.status = { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"] };
+  h.reply = (req) => (req.type === "save_config" ? GENERAL : { type: "save_job", job: 1, state: "done", files: 0, states: 0 });
+});
+
+describe("resumo", () => {
+  test("sem Prisma instalado: desconectado, sem dados de exemplo", async () => {
+    h.status = { ...h.status, installed: false, connected: false };
+    const o = await savesBridge().overview();
+    expect(o.bridge).toBe("noPrisma");
+    expect(o.games).toEqual([]);
+    expect(api.prismaSave).not.toHaveBeenCalled();
+  });
+
+  test("Prisma fechado e nada ligado: não abre o Prisma só para a tela vazia", async () => {
+    h.status = { ...h.status, connected: false };
+    const o = await savesBridge().overview();
+    expect(o).toMatchObject({ bridge: "ready", prismaOpen: false, games: [] });
+    expect(api.prismaSave).not.toHaveBeenCalled();
+  });
+
+  test("o Prisma não abre: a lista daqui com o aviso de fechado; Prisma antigo pede a versão nova", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    h.status = { ...h.status, connected: false };
+    h.reply = () => {
+      throw { code: "prisma_unavailable", params: {} };
+    };
+    const o = await p.overview();
+    expect(o).toMatchObject({ bridge: "ready", prismaOpen: false, games: [{ name: "Elden Ring", state: "ok" }] });
+    h.status = { ...h.status, connected: true, caps: ["meter"] };
+    expect((await p.overview()).bridge).toBe("noPrisma");
+  });
+
+  test("sem conta do Google: noLogin", async () => {
+    h.reply = () => ({ type: "failed", code: "no_login", reason: "sem login" });
+    expect((await savesBridge().overview()).bridge).toBe("noLogin");
+  });
+
+  test("jogo ligado: lista com a configuração do Prisma, e o Steam Cloud desligado ganha a hora", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    expect(sent()[0]).toMatchObject({
+      type: "save_config",
+      on: true,
+      target: { kind: "game", name: "Elden Ring", paths: ["%APPDATA%\\EldenRing"], install_dir: "D:\\Elden", steam_appid: 1245620 },
+    });
+    h.reply = (req) => (req.target ? { ...GENERAL, keep: 20, steam_mode: "launcher_only", steam_cloud_off: true } : GENERAL);
+    const o = await p.overview();
+    expect(o.bridge).toBe("ready");
+    expect(o.config).toMatchObject({ pc: "DESKTOP", keepDefault: 10, steamMode: "together" });
+    expect(o.games[0]).toMatchObject({ name: "Elden Ring", gameId: 3, keep: 20, steamMode: "launcherOnly", state: "ok", fromPcgw: true });
+    expect(o.games[0].steamCloudOffAt).toEqual(expect.any(Number));
+    expect(o.emulators[0]).toMatchObject({ id: "duckstation", name: "DuckStation", version: "0.1-7465", saves: null, dir: "C:\\Emu\\memcards" });
+    expect(o.canDownload).toBe(true);
+  });
+
+  test("jogo sem pasta: fica só no Launcher (nopath), sem pedido ao Prisma", async () => {
+    const p = savesBridge();
+    await p.enable({ ...ELDEN, savePath: null });
+    expect(api.prismaSave).not.toHaveBeenCalled();
+    expect((await p.overview()).games[0].state).toBe("nopath");
+  });
+});
+
+describe("pedidos", () => {
+  test("falha no fim do trabalho vira SaveError pelo código, e o Drive fora do ar fica anotado", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    h.reply = (req) => (req.type === "save_backup" ? { type: "save_job", job: 2, state: "failed", code: "drive", reason: "offline" } : GENERAL);
+    await expect(p.backup("Elden Ring")).rejects.toMatchObject({ code: "drive" });
+    expect((await p.overview()).driveErrorAt).toEqual(expect.any(Number));
+    h.reply = () => ({ type: "failed", code: "not_supported", reason: "sem Steam" });
+    await expect(p.backup("Elden Ring")).rejects.toBeInstanceOf(SaveError);
+  });
+
+  test("backup e slots atualizam o resumo do jogo", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    const slot = { name: "2026-11-29_1200_DESKTOP.zip", taken_at: 1764417600, pc: "DESKTOP", size: 2048, label: "", pinned: false };
+    h.reply = (req) => (req.type === "save_backup" ? { type: "save_job", job: 2, state: "done", slot, files: 3, states: 0 } : GENERAL);
+    expect(await p.backup("Elden Ring")).toMatchObject({ name: slot.name, at: slot.taken_at, label: null });
+    const g = (await p.overview()).games[0];
+    expect(g).toMatchObject({ last: { at: slot.taken_at, pc: "DESKTOP" }, slotCount: 1, driveBytes: 2048 });
+  });
+
+  test("sync: pergunta, baixou ou em dia", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    const slot = { name: "b.zip", taken_at: 20, pc: "NOTEBOOK", size: 1 };
+    h.reply = () => ({ type: "save_job", job: 3, state: "ask", local_changed: 10, slot });
+    expect(await p.sync("Elden Ring")).toMatchObject({ kind: "ask", localChangedAt: 10, slot: { pc: "NOTEBOOK" } });
+    h.reply = () => ({ type: "save_job", job: 3, state: "done", slot, files: 1, states: 0 });
+    expect(await p.sync("Elden Ring")).toMatchObject({ kind: "downloaded", slot: { name: "b.zip" } });
+    h.reply = () => ({ type: "save_job", job: 3, state: "done", files: 0, states: 0 });
+    expect(await p.sync("Elden Ring")).toEqual({ kind: "upToDate" });
+  });
+
+  test("restaurar devolve os jogos que voltam ao Steam Cloud", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    h.reply = () => ({ type: "save_job", job: 4, state: "done", files: 1, states: 0, steam_back: ["Elden Ring"] });
+    const r = await p.restore("Elden Ring", "a.zip");
+    expect(r.steamBack).toEqual(["Elden Ring"]);
+    expect(r.before.beforeRestore).toBe(true);
+    expect(sent().at(-1)).toMatchObject({ type: "save_restore", slot: "a.zip", game: { name: "Elden Ring", steam_appid: 1245620 } });
+  });
+
+  test("desligar: steam_back, a Steam aberta não é falha, e o jogo sai da lista", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    h.reply = (req) =>
+      req.type === "save_status"
+        ? { type: "save_job", job: 5, state: "failed", code: "steam_open", reason: "Steam aberta" }
+        : { ...GENERAL, job: 5, steam_back: ["Elden Ring"] };
+    expect(await p.setGame("Elden Ring", { on: false })).toEqual(["Elden Ring"]);
+    expect(sent().at(-1)).toEqual({ type: "save_status", job: 5 });
+    h.reply = () => GENERAL;
+    expect((await p.overview()).games).toEqual([]);
+  });
+
+  test("slots por jogo, nome do slot e geral", async () => {
+    const p = savesBridge();
+    await p.enable(ELDEN);
+    await p.setGame("Elden Ring", { keep: null });
+    expect(sent().at(-1)).toMatchObject({ keep: 0, target: { name: "Elden Ring" } });
+    await p.setSlot("Elden Ring", "a.zip", { label: null });
+    expect(sent().at(-1)).toEqual({ type: "save_slot_edit", game: "Elden Ring", slot: "a.zip", label: "", pinned: undefined });
+    await p.setConfig({ keepDefault: 15, syncBeforeLaunch: false });
+    expect(sent().at(-1)).toEqual({ type: "save_config", keep: 15 });
+    h.reply = () => GENERAL;
+    expect((await p.overview()).config.syncBeforeLaunch).toBe(false);
+  });
+
+  test("baixar o .zip devolve o caminho", async () => {
+    h.reply = () => ({ type: "save_job", job: 6, state: "done", files: 1, states: 0, path: "C:\\Downloads\\a.zip" });
+    expect(await savesBridge().download("Elden Ring", "a.zip", "C:\\Downloads")).toBe("C:\\Downloads\\a.zip");
+    expect(sent()[0]).toEqual({ type: "save_download", game: "Elden Ring", slot: "a.zip", dest: "C:\\Downloads" });
+  });
+
+  test("emulador: ligar manda as pastas e a versão; sync e backup guardam de onde veio o state", async () => {
+    const p = savesBridge();
+    await p.setEmulator("duckstation", { saves: true, states: true });
+    expect(sent()[0]).toMatchObject({
+      type: "save_config",
+      on: true,
+      target: { kind: "emulator", name: "DuckStation", saves: "C:\\Emu\\memcards", states: "C:\\Emu\\savestates", version: "0.1-7465" },
+    });
+    h.reply = () => ({ type: "save_job", job: 7, state: "done", files: 1, states: 1, state_from: { pc: "NOTEBOOK", version: "0.1-7390" } });
+    await p.syncEmulator("duckstation");
+    expect(sent().at(-1)).toMatchObject({ type: "save_sync", target: { kind: "emulator" } });
+    h.reply = () => GENERAL;
+    expect((await p.overview()).emulators[0]).toMatchObject({ saves: true, states: true, stateFrom: { pc: "NOTEBOOK", version: "0.1-7390" } });
+  });
+});

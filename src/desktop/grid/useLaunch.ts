@@ -5,11 +5,22 @@ import { errorText } from "../../data/errors";
 import { listenSessionEnded } from "../../data/events";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import { backupSave, launchSave, restoreSave, savesQuery, syncSave, useSaves, type SavesOverview } from "../../data/saves";
+import {
+  backupEmuSave,
+  backupSave,
+  launchSave,
+  restoreSave,
+  saveOf,
+  savesQuery,
+  syncEmuSave,
+  syncSave,
+  useSaves,
+  type SavesOverview,
+} from "../../data/saves";
 import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
 import { socialShowMain } from "../../data/social/api";
-import { launchStateWarning } from "../saves/EmuSaves";
+import { launchEmuSave, launchStateWarning } from "../saves/EmuSaves";
 import { saveErrorText } from "../saves/parts";
 import { discsOf, storePlan, storesOf, useStoreChoice, type Entry, type SaveKeep } from "./storeChoice";
 
@@ -34,10 +45,11 @@ export function useLaunching(id: number | null): boolean {
   return useSyncExternalStore(subscribe, get, get);
 }
 
-// Jogos abertos com backup em Só o Launcher: o id da loja aberta (o da sessão) → o nome no backup.
-// shortcut: fica só na memória; fechar o Launcher com o jogo aberto perde o backup ao fechar, e jogo com rastreio "Nenhum"
-// nunca manda `sessionEnded` (sem backup ao fechar). Guardar no núcleo se incomodar.
-const backupOnClose = new Map<number, string>();
+// Jogos abertos pelo Launcher com backup: o id da loja aberta (o da sessão) → o jogo e o emulador a guardar ao fechar.
+// shortcut: fica só na memória; fechar o Launcher com o jogo aberto cai no caminho de "aberto fora" (sem o emulador
+// se o resumo não estiver em cache), e jogo com rastreio "Nenhum" nunca manda `sessionEnded`. Guardar no núcleo se incomodar.
+type OnClose = { game?: string; emu?: string };
+const backupOnClose = new Map<number, OnClose>();
 
 /** Só para testes: esquece os lançamentos em voo. */
 export function resetLaunches(): void {
@@ -46,7 +58,10 @@ export function resetLaunches(): void {
   notify();
 }
 
-/** O jogo aberto com backup em Só o Launcher fechou (`sessionEnded`): pede o backup. Fica montado na janela e na TV. */
+/**
+ * Um jogo com backup fechou (`sessionEnded`): pede o backup dele e o do emulador. Vale também para o jogo aberto fora
+ * do Launcher (sem o sync de antes). Fica montado na janela e na TV.
+ */
 export function useBackupOnClose(): void {
   const toast = useToast();
   const t = useT();
@@ -54,13 +69,30 @@ export function useBackupOnClose(): void {
   const now = useRef({ toast, t });
   now.current = { toast, t };
   useEffect(() => {
+    /** Aberto fora do Launcher: o que tem backup, pelo resumo em cache (sem ele, nada). */
+    async function openedOutside(id: number): Promise<OnClose | null> {
+      const o = qc.getQueryData<SavesOverview>(keys.saves);
+      if (o?.bridge !== "ready") return null;
+      const g = o.games.find((x) => x.gameId === id && x.state !== "nopath");
+      if (g) return { game: g.name };
+      if (!o.emulators.some((e) => e.saves)) return null;
+      const e = await launchEmuSave((await api.getGame(id)).launch, o);
+      return e ? { emu: e.id } : null;
+    }
     return listenSessionEnded((id) => {
-      const name = backupOnClose.get(id);
-      if (name === undefined) return;
+      const known = backupOnClose.get(id);
       backupOnClose.delete(id);
-      backupSave(name)
-        .catch((err: unknown) => void now.current.toast.show(saveErrorText(err, now.current.t), { tone: "error" }))
-        .finally(() => void qc.invalidateQueries({ queryKey: keys.savesAll }));
+      void (async () => {
+        const c = known ?? (await openedOutside(id).catch(() => null));
+        if (!c) return;
+        try {
+          await Promise.all([c.game && backupSave(c.game), c.emu && backupEmuSave(c.emu)]);
+        } catch (err) {
+          now.current.toast.show(saveErrorText(err, now.current.t), { tone: "error" });
+        } finally {
+          void qc.invalidateQueries({ queryKey: keys.savesAll });
+        }
+      })();
     });
   }, [qc]);
 }
@@ -100,8 +132,13 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
       }
       const source = storesOf(game).find((s) => s.id === id)?.source ?? game.source;
       const o = kind === "launch" ? (qc.getQueryData<SavesOverview>(keys.saves) ?? (await qc.fetchQuery(savesQuery).catch(() => undefined))) : undefined;
+      // Só espera no jogo de emulador: com o resumo em cache, o Jogar dos outros abre sem esperar.
+      const emu = kind === "launch" && id === game.id && game.launch?.kind === "emulator" ? await launchEmuSave(game.launch, o) : null;
       if (inFlight.has(game.id)) return inFlight.get(game.id);
+      // O sync de antes fica fora do modo junto com a Steam; o backup ao fechar vale para todo jogo com pasta.
       const save = launchSave(o, game);
+      const kept = o?.bridge === "ready" ? saveOf(o, game) : undefined;
+      const onClose: OnClose = { game: kept && kept.state !== "nopath" ? kept.name : undefined, emu: emu?.id };
       const start = () =>
         kind === "install"
           ? api.installGame(id).then(() => {
@@ -115,11 +152,14 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
       // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
       const p = (async () => {
         if (save && o?.config.syncBeforeLaunch && !(await syncFirst(save.name))) return;
+        // A falha do sync do emulador não trava: avisa e abre com os arquivos daqui.
+        if (emu && o?.config.syncBeforeLaunch)
+          await syncEmuSave(emu.id).catch((e: unknown) => void toast.show(saveErrorText(e, t), { tone: "error" }));
         // Não segura a abertura: o aviso chega junto com o emulador (depois do sync, que pode trazer o state novo).
         if (kind === "launch" && id === game.id)
           void launchStateWarning(game.launch, t).then((m) => m && toast.show(m, { duration: 10000 }));
         await start();
-        if (save) backupOnClose.set(id, save.name);
+        if (onClose.game || onClose.emu) backupOnClose.set(id, onClose);
       })()
         .catch((e: unknown) => {
           toast.show(errorText(e), { tone: "error" });

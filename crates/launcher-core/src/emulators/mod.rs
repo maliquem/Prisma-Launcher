@@ -5,6 +5,7 @@ pub mod cheevos;
 pub mod find;
 pub mod presets;
 pub mod roms;
+pub mod saves;
 
 use std::path::{Path, PathBuf};
 
