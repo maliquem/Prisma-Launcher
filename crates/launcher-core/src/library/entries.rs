@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::db::{Db, DbError};
-use super::games::{Game, StoreRef};
+use super::games::{Game, StoreLinks, StoreRef};
 use super::ignored::{self, Ignored};
 use crate::sources::LaunchSpec;
 use std::path::Path;
@@ -294,8 +294,8 @@ impl Entries {
             let mut removed = removed_list(&tx)?;
             removed.retain(|k| *k != key);
             save_removed(&tx, &removed)?;
-            // Com a linha aqui a loja segue conhecendo o id (`Games::known_ids`) e o comprado não instalado não volta.
-            tx.execute("DELETE FROM store_links WHERE source = ?1 AND source_id = ?2", params![source, source_id])?;
+            // Senão a loja segue conhecendo o id e o comprado não instalado não volta.
+            StoreLinks::ask_again(&tx, source, source_id)?;
             tx.commit()
         })
     }

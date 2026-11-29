@@ -579,6 +579,8 @@ async fn removed_then_shown_again(store: &dyn Store, source_id: &str, link: &str
         take_out(&db, added[0]).unwrap();
         assert!(refresh(&db, store).await.is_empty(), "fora da biblioteca até liberar");
         Entries::unignore(&db, source.as_str(), source_id).unwrap();
+        let kept = StoreLinks::get(&db, source, source_id).unwrap();
+        assert_eq!(kept.as_deref(), Some(link), "o namespace vale antes de atualizar (loja em \"só instalados\")");
         assert_eq!(refresh(&db, store).await.len(), 1, "volta na atualização seguinte");
         assert_eq!(StoreLinks::get(&db, source, source_id).unwrap().as_deref(), Some(link));
     }
