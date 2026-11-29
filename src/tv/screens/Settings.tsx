@@ -43,7 +43,7 @@ import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave } from "../../desktop/settings/SocialSettings";
 import { ChevronRightIcon } from "../../ui/icons";
 import { openSavesPrisma, useSaveConfig, useSaves, type SteamBack, type SteamMode } from "../../data/saves";
-import { SteamBackDrawer } from "./Saves";
+import { SteamBackDrawer, useSteamBackDrawer } from "./Saves";
 import { saveErrorText } from "../../desktop/saves/parts";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
@@ -151,7 +151,7 @@ function SavesSection({ onEntry, onSteamBack }: { onEntry(e: Entry): void; onSte
   }
   const c = o.config;
   // A troca do modo geral pode religar o Steam Cloud de jogos com arquivos a voltar: a gaveta avisa.
-  const set = (patch: Partial<typeof c>) => cfg.mutate(patch, { onSuccess: (r) => void (r.length && onSteamBack(r)), onError });
+  const set = (patch: Partial<typeof c>) => void cfg.mutateAsync(patch).then((r) => void (r.length && onSteamBack(r)), onError);
   return (
     <Section n={8} title={t("settings.saves")}>
       <ActionRow label={t("saves.set.account")} hint={t("saves.set.accountHint")} onPress={() => void openSavesPrisma().catch(onError)} />
@@ -391,7 +391,7 @@ export function Settings({ onBack }: { onBack(): void }) {
   const root = useRef<HTMLDivElement>(null);
   const [achBusy, setAchBusy] = useState(false);
   const [entry, setEntry] = useState<Entry | null>(null);
-  const [back, setBack] = useState<SteamBack | null>(null);
+  const [back, showBack, closeBack] = useSteamBackDrawer();
   useRowsScreen(root, onBack);
 
   const theme = parseTheme(useSetting(THEME_KEY, "system").value);
@@ -572,9 +572,9 @@ export function Settings({ onBack }: { onBack(): void }) {
 
         <SocialSection onError={onError} />
 
-        <SavesSection onEntry={setEntry} onSteamBack={setBack} />
+        <SavesSection onEntry={setEntry} onSteamBack={showBack} />
       </div>
-      {back && <SteamBackDrawer files={back} game={null} onClose={() => setBack(null)} />}
+      {back && <SteamBackDrawer files={back} game={null} onClose={closeBack} />}
       {entry ? (
         <TextEntry {...entry} onClose={() => setEntry(null)} />
       ) : back ? null : (

@@ -69,10 +69,11 @@ export function useSteamBackToast() {
   const toast = useToast();
   const only = useLauncherOnly();
   return useCallback(
-    (files: SteamBack, game: string | null, offer = true) => {
-      if (!files.length) return;
+    // Devolve o que fecha o aviso (o Desfazer o tira: o save de antes já tem os arquivos).
+    (files: SteamBack, game: string | null, offer = true): (() => void) => {
+      if (!files.length) return () => {};
       const body = t("saves.back.body", { files: steamBackText(files, t) });
-      toast.show(offer ? `${body} ${t("saves.back.offer")}` : body, {
+      return toast.show(offer ? `${body} ${t("saves.back.offer")}` : body, {
         duration: 0,
         stacked: true,
         action: offer ? { label: t("saves.back.switch"), onClick: () => only(steamBackGames(files, game)) } : undefined,
@@ -91,7 +92,14 @@ export function useRunRestore(ids: readonly number[], onSteamBack?: (files: Stea
   const toast = useToast();
   const restore = useSaveRestore();
   const backToast = useSteamBackToast();
-  const back = onSteamBack ?? backToast;
+  const shown = useRef<() => void>(undefined);
+  const back = useCallback(
+    (files: SteamBack, game: string) => {
+      if (onSteamBack) onSteamBack(files, game);
+      else shown.current = backToast(files, game);
+    },
+    [backToast, onSteamBack],
+  );
   const idsNow = useRef(ids);
   idsNow.current = ids;
   const run = useCallback(
@@ -100,11 +108,11 @@ export function useRunRestore(ids: readonly number[], onSteamBack?: (files: Stea
       // O jogo abriu depois da confirmação (ou antes do Desfazer): a pasta está em uso.
       if (isRunning(gameIds)) return void toast.show(t("saves.restore.close"), { tone: "error" });
       const w = when(slot.at, t);
+      if (undo) shown.current?.();
       const done = toast.show(t(undo ? "saves.restore.undoing" : "saves.restore.running", { day: w.day, time: w.time }), { duration: 0 });
-      restore.mutate(
-        { game: game.name, slot: slot.name },
-        {
-          onSuccess: ({ before, steamBack }) => {
+      // `mutateAsync`: o `onSuccess` do `mutate` não roda se a tela fechar antes da resposta, e o aviso sumiria.
+      void restore.mutateAsync({ game: game.name, slot: slot.name }).then(
+          ({ before, steamBack }) => {
             done();
             if (undo) toast.show(t("saves.restore.undone"));
             else
@@ -114,11 +122,10 @@ export function useRunRestore(ids: readonly number[], onSteamBack?: (files: Stea
               });
             if (steamBack.length) back(steamBack, game.name);
           },
-          onError: (e) => {
+          (e) => {
             done();
             toast.show(saveErrorText(e, t), { tone: "error" });
           },
-        },
       );
     },
     [back, restore, t, toast],
@@ -370,10 +377,9 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
                 { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
               ]}
               onChange={(v) =>
-                set.mutate(
-                  { game: game.name, steamMode: v === "general" ? null : (v as SteamMode) },
-                  { onSuccess: (r) => back(r, game.name), onError: fail },
-                )
+                void set
+                  .mutateAsync({ game: game.name, steamMode: v === "general" ? null : (v as SteamMode) })
+                  .then((r) => back(r, game.name), fail)
               }
             />
             <p className="set-hint">

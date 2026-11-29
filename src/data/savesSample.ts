@@ -205,8 +205,9 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
       const together = steamModeOf(g, state.config) === "together";
       if (together) g.steamCloudOffAt = now;
       sync(g);
-      // Slot mais velho que o último: finge um save criado depois dele, que só a nuvem tem.
-      const older = prev.some((s) => !s.beforeRestore && s.at > target.at);
+      // Slot mais velho que o último: finge um save criado depois dele, que só a nuvem tem. O "Antes de
+      // restaurar" (o Desfazer) é o save de agora há pouco: tem tudo.
+      const older = !target.beforeRestore && prev.some((s) => !s.beforeRestore && s.at > target.at);
       return { before, steamBack: together && older ? [STEAM_BACK] : [] };
     },
     async setSlot(name, slotName, patch) {

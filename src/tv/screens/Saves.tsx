@@ -1,5 +1,5 @@
 /** Backup de saves no modo TV (mock 2026-11-28, aba 6): o bloco da página do jogo e a tela dos slots. */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { useRunning } from "../../data/running";
@@ -103,8 +103,8 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   // Com o jogo aberto a pasta do save está em uso: restaurar espera ele fechar.
   const ids = libIds(libGame);
   const running = useRunning(ids);
-  const [back, setBack] = useState<SteamBack | null>(null);
-  const restore = useRunRestore(ids, setBack);
+  const [back, showBack, closeBack] = useSteamBackDrawer();
+  const restore = useRunRestore(ids, showBack);
   const [ask, setAsk] = useState<SaveSlot | null>(null);
   // O jogo abriu com a gaveta aberta: ela fecha (restaurar espera o jogo fechar).
   useEffect(() => {
@@ -283,7 +283,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
           }
         />
       )}
-      {back && s && <SteamBackDrawer files={back} game={s.name} onClose={() => setBack(null)} />}
+      {back && s && <SteamBackDrawer files={back} game={s.name} onClose={closeBack} />}
       {enabling && o && <EnableDrawer game={game} steamMode={o.config.steamMode} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
     </div>
   );
@@ -393,7 +393,7 @@ function Drawer({
       <HintBar
         items={[
           ["confirm", t("tv.select")],
-          ["back", t("common.cancel")],
+          ["back", cancel ?? t("common.cancel")],
         ]}
       />
     </div>
@@ -438,6 +438,29 @@ function RestoreDrawer({
       )}
     </Drawer>
   );
+}
+
+/**
+ * O estado da gaveta do `steamBack`. Com a tela já fechada (B antes da resposta), cai num aviso que some
+ * sozinho: o botão do aviso não é alcançável pelo controle.
+ */
+export function useSteamBackDrawer(): [SteamBack | null, (files: SteamBack) => void, () => void] {
+  const t = useT();
+  const toast = useToast();
+  const [back, setBack] = useState<SteamBack | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
+  const show = useCallback(
+    (files: SteamBack) => {
+      if (alive.current) setBack(files);
+      else toast.show(t("saves.back.body", { files: steamBackText(files, t) }), { duration: 10000 });
+    },
+    [t, toast],
+  );
+  return [back, show, useCallback(() => setBack(null), [])];
 }
 
 /**

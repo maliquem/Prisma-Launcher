@@ -48,7 +48,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
     );
   } else {
     const c = o.config;
-    const set = (patch: Partial<typeof c>) => cfg.mutate(patch, { onSuccess: (r) => back(r, null), onError: fail });
+    const set = (patch: Partial<typeof c>) => void cfg.mutateAsync(patch).then((r) => back(r, null), fail);
     body = (
       <>
         <Group title={t("saves.drive")}>

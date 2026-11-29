@@ -83,6 +83,17 @@ describe("aba Saves", () => {
     await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { steamMode: "launcherOnly" }));
   });
 
+  test("Desfazer tira o aviso da nuvem da Steam: o save de antes já tem os arquivos", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Restaurar" }))[0]);
+    fireEvent.click(within(await screen.findByTestId("restore-dialog")).getByRole("button", { name: "Restaurar este save" }));
+    const warn = /a Steam os baixa de volta/;
+    await screen.findByText(warn);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    await waitFor(() => expect(screen.queryByText(warn)).toBeNull());
+  });
+
   test("modo junto: a confirmação avisa que o Steam Cloud desliga até a Steam fechar de novo", async () => {
     use();
     mount(<SavesPage onEmulators={() => {}} />);
