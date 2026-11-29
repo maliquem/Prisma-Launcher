@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 // Sem rede e sem os dados dela: o `prisma_save` é um roteiro em memória, e as configurações um Map.
 const h = vi.hoisted(() => ({
   settings: new Map<string, string>(),
-  status: { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"] },
+  status: { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"], protocolMismatch: false },
+  savesDir: "C:\\Emu\\memcards" as string | null,
   statesDir: "C:\\Emu\\savestates" as string | null,
   reply: (_req: Record<string, unknown>): Record<string, unknown> => ({ type: "failed", code: "failed", reason: "sem roteiro" }),
 }));
@@ -13,14 +14,13 @@ vi.mock("./api", () => ({
   prismaStatus: vi.fn(async () => h.status),
   prismaSave: vi.fn(async (req: Record<string, unknown>) => h.reply(req)),
   listEmulators: vi.fn(async () => [{ id: 1, name: "DuckStation", preset: "duckstation", exe: "C:\\Emu\\duck.exe", profiles: [] }]),
-  emulatorSaveDirs: vi.fn(async () => ({ saves: "C:\\Emu\\memcards", states: h.statesDir, version: "0.1-7465", files: [] })),
+  emulatorSaveDirs: vi.fn(async () => ({ saves: h.savesDir, states: h.statesDir, version: "0.1-7465", files: [] })),
   steamRunning: vi.fn(async () => false),
   getGame: vi.fn(async (id: number) => ({ id, source: "steam", sourceId: "1245620", installDir: "D:\\Elden" })),
   openSaveFolder: vi.fn(async () => {}),
 }));
 
 import * as api from "./api";
-import { SaveError } from "./saves";
 import { savesBridge } from "./savesBridge";
 
 const GENERAL = { type: "save_config", pc: "DESKTOP", keep_default: 10, on: true, keep: 0, steam_mode_default: "together", steam_mode: null, steam_cloud_off: false, job: 0, steam_back: [] };
@@ -30,8 +30,9 @@ const ELDEN = { name: "Elden Ring", gameId: 3, source: "Steam", savePath: "%APPD
 beforeEach(() => {
   vi.clearAllMocks();
   h.settings.clear();
+  h.savesDir = "C:\\Emu\\memcards";
   h.statesDir = "C:\\Emu\\savestates";
-  h.status = { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"] };
+  h.status = { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"], protocolMismatch: false };
   // Com login, ligar um jogo devolve o trabalho do Enable (`job` diferente de 0).
   h.reply = (req) =>
     req.type === "save_config" ? { ...GENERAL, job: req.on ? 9 : 0 } : { type: "save_job", job: 1, state: "done", files: 0, states: 0 };
@@ -64,6 +65,15 @@ describe("resumo", () => {
     expect(o).toMatchObject({ bridge: "ready", prismaOpen: false, games: [{ name: "Elden Ring", state: "ok" }] });
     h.status = { ...h.status, connected: true, caps: ["meter"] };
     expect((await p.overview()).bridge).toBe("noPrisma");
+  });
+
+  test("Prisma sem o cap saves: o resumo pede atualizar, com a versão e se o protocolo é outro", async () => {
+    h.status = { installed: true, connected: true, appVersion: "0.9", caps: ["meter"], protocolMismatch: false };
+    expect((await savesBridge().overview()).oldPrisma).toEqual({ version: "0.9", mismatch: false });
+    h.status = { installed: true, connected: true, appVersion: "2.0", caps: [], protocolMismatch: true } as typeof h.status;
+    expect((await savesBridge().overview()).oldPrisma).toEqual({ version: "2.0", mismatch: true });
+    h.status = { installed: true, connected: false, appVersion: "2.0", caps: [], protocolMismatch: false };
+    expect((await savesBridge().overview()).oldPrisma).toBeNull();
   });
 
   test("sem conta do Google: ligar falha com no_login, o resumo mostra noLogin até o login voltar", async () => {
@@ -113,7 +123,9 @@ describe("pedidos", () => {
     await expect(p.backup("Elden Ring")).rejects.toMatchObject({ code: "drive" });
     expect((await p.overview()).driveErrorAt).toEqual(expect.any(Number));
     h.reply = () => ({ type: "failed", code: "not_supported", reason: "sem Steam" });
-    await expect(p.backup("Elden Ring")).rejects.toBeInstanceOf(SaveError);
+    await expect(p.backup("Elden Ring")).rejects.toMatchObject({ code: "not_supported" });
+    h.reply = () => ({ type: "failed", code: "novo", reason: "?" });
+    await expect(p.backup("Elden Ring")).rejects.toMatchObject({ code: "failed" });
   });
 
   test("backup e slots atualizam o resumo do jogo", async () => {
@@ -206,5 +218,15 @@ describe("pedidos", () => {
     expect(sent()[0]).toMatchObject({ type: "save_config", on: true, target: { kind: "emulator", states: "" } });
     h.reply = () => GENERAL;
     expect((await p.overview()).emulators[0]).toMatchObject({ saves: true, states: false, hasStates: false });
+  });
+
+  test("emulador sem pasta de saves (melonDS ao lado da ROM): nada liga e nada vai ao Prisma", async () => {
+    h.savesDir = null;
+    h.statesDir = null;
+    const p = savesBridge();
+    await p.setEmulator("duckstation", { saves: true, states: true });
+    expect(sent().filter((r) => r.type === "save_config" && r.target)).toEqual([]);
+    h.reply = () => GENERAL;
+    expect((await p.overview()).emulators[0]).toMatchObject({ saves: false, states: false });
   });
 });

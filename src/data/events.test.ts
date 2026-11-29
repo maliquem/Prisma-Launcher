@@ -7,6 +7,7 @@ import type { CoreEvent, PrismaStatus } from "./types";
 const status: PrismaStatus = {
   installed: true,
   connected: true,
+  protocolMismatch: false,
   appVersion: "0.16.0",
   caps: [],
 };

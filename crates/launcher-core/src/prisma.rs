@@ -50,6 +50,8 @@ pub struct PrismaStatus {
     pub connected: bool,
     pub app_version: Option<String>,
     pub caps: Vec<String>,
+    /// O Prisma fala outro `protocol`: as versões não conversam, a ponte não manda nada (e `caps` fica vazio).
+    pub protocol_mismatch: bool,
 }
 
 impl PrismaStatus {
@@ -769,7 +771,8 @@ fn run(
             }
         };
         let caps = client.capabilities();
-        tracing::info!(version = %caps.app_version, caps = ?caps.caps, "conectado ao Prisma");
+        let mismatch = caps.protocol != prisma_link::PROTOCOL;
+        tracing::info!(version = %caps.app_version, protocol = caps.protocol, caps = ?caps.caps, "conectado ao Prisma");
         publish(
             shared,
             sink,
@@ -777,13 +780,17 @@ fn run(
                 installed: false,
                 connected: true,
                 app_version: Some(caps.app_version.clone()),
-                caps: caps.caps.clone(),
+                caps: if mismatch { Vec::new() } else { caps.caps.clone() },
+                protocol_mismatch: mismatch,
             },
         );
         // Depois do `publish`: um `set_overlay_open` ou `signal` de antes dele só mudou o estado
         // lido aqui; um de depois também vai pela fila (repetir é inofensivo no Prisma).
-        let keep = !subscribe(&mut client, timeouts, conn)
-            || serve_connection(&mut client, retry, timeouts, rx, sink);
+        let keep = if mismatch {
+            mute(&mut client, retry, rx)
+        } else {
+            !subscribe(&mut client, timeouts, conn) || serve_connection(&mut client, retry, timeouts, rx, sink)
+        };
         tracing::info!("conexão com o Prisma encerrada");
         publish(shared, sink, PrismaStatus::default());
         if !keep {
@@ -826,6 +833,22 @@ fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, conn: Conn) -
             client.send(&Request::GameStarted { pid, exe, name }).is_ok()
         }
         _ => answered,
+    }
+}
+
+/// Prisma de outro protocolo: segura a conexão sem mandar nada (todo pedido é recusado) até ela cair.
+/// `false` quando a ponte foi solta.
+#[cfg(windows)]
+fn mute(client: &mut prisma_link::Client, retry: Duration, rx: &mpsc::Receiver<Cmd>) -> bool {
+    loop {
+        if client.events().is_err() {
+            return true;
+        }
+        match rx.recv_timeout(retry.min(EVENTS_POLL)) {
+            Ok(cmd) => refuse(cmd),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return false,
+        }
     }
 }
 
@@ -1092,6 +1115,10 @@ mod tests {
     /// Servidor cru: aceita um cliente, responde o Hello com `caps`, lê mais um pedido
     /// se `read_one` e fecha.
     fn raw_server(name: &str, caps: &[&str], read_one: bool) {
+        raw_server_protocol(name, 1, caps, read_one);
+    }
+
+    fn raw_server_protocol(name: &str, protocol: u32, caps: &[&str], read_one: bool) {
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::Storage::FileSystem::{
             FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
@@ -1124,7 +1151,7 @@ mod tests {
             write_frame(
                 &mut f,
                 &Reply::Capabilities {
-                    protocol: 1,
+                    protocol,
                     app_version: "0.14.0".into(),
                     caps,
                 },
@@ -1136,6 +1163,27 @@ mod tests {
             drop(f);
         });
     }
+
+    /// Outro protocolo: avisa (sem caps) e não manda nada, nem os pedidos de saves.
+    #[test]
+    fn other_protocol_sends_nothing() {
+        let name = unique_name();
+        raw_server_protocol(&name, PROTOCOL_NEXT, &["saves", "game_events"], true);
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let s = b.status();
+        assert!(s.protocol_mismatch);
+        assert!(s.caps.is_empty());
+        assert_eq!(s.app_version.as_deref(), Some("0.14.0"));
+        let target = prisma_link::SaveTarget::Game(prisma_link::SaveGame { name: "Jogo".into(), ..Default::default() });
+        assert!(matches!(b.save(Request::SaveBackup { target }), Err(PrismaError::Unavailable)));
+        b.signal(GameSignal::Started { pid: 1, exe: "jogo.exe".into(), name: "Jogo".into() });
+        // O servidor cru lê um pedido e fecha: se a ponte tivesse mandado algo, a conexão cairia.
+        thread::sleep(Duration::from_millis(300));
+        assert!(b.status().connected);
+    }
+
+    const PROTOCOL_NEXT: u32 = prisma_link::PROTOCOL + 1;
 
     #[test]
     fn notices_server_going_away() {

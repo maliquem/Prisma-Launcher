@@ -131,7 +131,7 @@ describe("menu do jogo", () => {
   beforeEach(() => {
     setLang("pt-BR");
     vi.clearAllMocks();
-    prisma = { installed: false, connected: false, appVersion: null, caps: [] };
+    prisma = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     info = { folders: ["install", "saves"], uninstall: [1] };
     options = null;
   });
@@ -170,7 +170,7 @@ describe("menu do jogo", () => {
 
   it("Prisma fechado: um item bloqueado que diz por quê", async () => {
     games = [game({})];
-    prisma = { installed: true, connected: false, appVersion: null, caps: [] };
+    prisma = { installed: true, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     renderMenu(<Target id={1} />);
     const menu = await openFor(1);
     fireEvent.click(await within(menu).findByRole("menuitem", { name: "Prisma" }));
@@ -180,7 +180,7 @@ describe("menu do jogo", () => {
 
   it("Prisma: modo do HDR, shaders e preset só com a capacidade, e a recusa vira o aviso", async () => {
     games = [game({})];
-    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset"] };
+    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset"], protocolMismatch: false };
     options = prismaOptions();
     renderMenu(<Target id={1} />);
     const menu = await openFor(1);
@@ -199,7 +199,7 @@ describe("menu do jogo", () => {
 
   it("Prisma: Ligado e Preset dos shaders, preset pelo nome; recusa do Prisma vira aviso", async () => {
     games = [game({})];
-    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "shaders", "shaders.preset"] };
+    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "shaders", "shaders.preset"], protocolMismatch: false };
     options = prismaOptions();
     (api.prismaSet as Mock).mockRejectedValueOnce({ code: "prisma_failed", params: { reason: "Jogo com anticheat" } });
     renderMenu(<Target id={1} />);

@@ -17,6 +17,7 @@ import {
   useSaveSlotEdit,
   useSaveEnable,
   useSaveGame,
+  SaveError,
   useSaveRestore,
   type SaveEmulator,
   type SaveGame,
@@ -144,7 +145,14 @@ export function useRunRestore(ids: readonly number[], onSteamBack?: (files: Stea
           },
           (e) => {
             done();
-            toast.show(saveErrorText(e, t), { tone: "error" });
+            // Em `together` o Prisma desliga o Steam Cloud do jogo, e só com a Steam fechada: pede para fechar e repete.
+            if (e instanceof SaveError && e.code === "steam_open")
+              toast.show(t("saves.restore.steamOpen"), {
+                tone: "error",
+                duration: 0,
+                action: { label: t("common.retry"), onClick: () => run(game, slot, undo, gameIds) },
+              });
+            else toast.show(saveErrorText(e, t), { tone: "error" });
           },
       );
     },

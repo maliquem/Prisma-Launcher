@@ -114,7 +114,7 @@ beforeEach(() => {
   ];
   resetActivity();
   refreshGate = null;
-  prisma = { installed: true, connected: true, appVersion: "0.14", caps: ["meter", "replay"] };
+  prisma = { installed: true, connected: true, appVersion: "0.14", caps: ["meter", "replay"], protocolMismatch: false };
   root().removeAttribute("data-theme");
   root().removeAttribute("style");
   for (const f of Object.values(api)) if (vi.isMockFunction(f)) f.mockClear();
@@ -502,7 +502,7 @@ describe("Prisma e geral", () => {
   });
 
   it("não instalado oferece Conhecer o Prisma", async () => {
-    prisma = { installed: false, connected: false, appVersion: null, caps: [] };
+    prisma = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Conhecer o Prisma" }));
     await waitFor(() => expect(api.prismaLearnMore).toHaveBeenCalled());

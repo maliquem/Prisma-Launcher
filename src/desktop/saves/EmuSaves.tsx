@@ -49,6 +49,7 @@ export function useEmuSavesLine(emu: Pick<Emulator, "preset" | "name">): string 
   if (q.data?.bridge !== "ready") return null;
   const e = saveEmuOf(q.data, emu);
   if (!e) return null;
+  if (!e.dir) return t("saves.emu.lineNoDir");
   return t(e.saves === null ? "saves.emu.lineAsk" : !e.saves ? "saves.emu.lineOff" : e.states ? "saves.emu.lineBoth" : "saves.emu.lineSaves");
 }
 
@@ -62,6 +63,23 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
   if (q.data?.bridge !== "ready") return null;
   const e = saveEmuOf(q.data, emu);
   if (!e) return null;
+  // Guarda ao lado de cada ROM: sem a pasta escolhida à mão não há o que ligar.
+  if (!e.dir)
+    return (
+      <section className="emu-saves" aria-labelledby="emu-saves-h">
+        <div className="emu-secth">
+          <span className="set-label mono" id="emu-saves-h">
+            {t("saves.emu.title")}
+          </span>
+        </div>
+        <p className="sv-note">{t("saves.emu.noDir", { emu: e.name })}</p>
+        <div className="sv-acts">
+          <Button size="sm" onClick={() => pick(e.id)}>
+            <FolderIcon /> {t("saves.emu.pickDir")}
+          </Button>
+        </div>
+      </section>
+    );
   const from = stateFromText(e, t);
   const ask = t(e.hasStates ? "saves.emu.ask" : "saves.emu.askSaves", { emu: e.name });
   const fail = (err: unknown) => toast.show(saveErrorText(err, t), { tone: "error" });

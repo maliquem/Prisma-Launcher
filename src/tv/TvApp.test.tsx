@@ -60,7 +60,7 @@ vi.mock("../data/api", () => ({
   listSmartLists: vi.fn(async () => []),
   launchGame: vi.fn(async () => {}),
   listTags: vi.fn(async () => []),
-  prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
+  prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false })),
   prismaPadBase: vi.fn(async () => {}),
 }));
 vi.mock("../data/assets", () => ({ assetUrl: () => undefined }));

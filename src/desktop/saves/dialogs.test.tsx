@@ -53,21 +53,21 @@ test("o seletor de slots junta os cliques num pedido só, para nos limites e gra
   vi.useFakeTimers();
   try {
     const commit = vi.fn();
-    const { rerender, unmount } = render(<SlotsInput value={48} onCommit={commit} aria-label="Slots" />);
+    const { rerender, unmount } = render(<SlotsInput value={998} onCommit={commit} aria-label="Slots" />);
     const more = screen.getByRole("button", { name: "Mais slots" });
     fireEvent.click(more);
     fireEvent.click(more);
-    expect(screen.getByRole("status").textContent).toBe("50");
+    expect(screen.getByRole("status").textContent).toBe("1000");
     expect(more).toBeDisabled();
     expect(commit).not.toHaveBeenCalled();
     act(() => void vi.advanceTimersByTime(600));
     expect(commit).toHaveBeenCalledTimes(1);
-    expect(commit).toHaveBeenCalledWith(50);
+    expect(commit).toHaveBeenCalledWith(1000);
 
-    rerender(<SlotsInput value={50} onCommit={commit} aria-label="Slots" />);
+    rerender(<SlotsInput value={1000} onCommit={commit} aria-label="Slots" />);
     fireEvent.click(screen.getByRole("button", { name: "Menos slots" }));
     unmount();
-    expect(commit).toHaveBeenLastCalledWith(49);
+    expect(commit).toHaveBeenLastCalledWith(999);
   } finally {
     vi.useRealTimers();
   }

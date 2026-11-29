@@ -134,6 +134,8 @@ function emulators(): SaveEmulator[] {
     { id: "dolphin", name: "Dolphin", version: "2412", saves: false, states: false, hasStates: true, dir: "%APPDATA%\\Dolphin Emulator", last: null, stateFrom: null, files: [] },
     // Sem pasta de save state: a tela não oferece os states.
     { id: "cemu", name: "Cemu", version: "2.6", saves: null, states: false, hasStates: false, dir: "%APPDATA%\\Cemu\\mlc01\\usr\\save", last: null, stateFrom: null, files: [] },
+    // Guarda ao lado da ROM: sem pasta até ela escolher.
+    { id: "melonds", name: "melonDS", version: "1.0", saves: null, states: false, hasStates: false, dir: "", last: null, stateFrom: null, files: [] },
   ];
 }
 
@@ -176,6 +178,7 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
         driveErrorAt: o.driveError ? at(0, 21, 42) : null,
         steamRunning: true,
         canDownload: true,
+        oldPrisma: null,
         config: state.config,
         games: state.games,
         emulators: state.emus,
@@ -282,9 +285,9 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
     async setEmulator(id, patch) {
       const e = state.emus.find((x) => x.id === id);
       if (!e) return;
-      if (patch.saves !== undefined) e.saves = patch.saves;
-      if (patch.states !== undefined) e.states = patch.states && e.hasStates;
       if (patch.dir !== undefined) e.dir = patch.dir;
+      if (patch.saves !== undefined) e.saves = patch.saves && !!e.dir;
+      if (patch.states !== undefined) e.states = patch.states && e.hasStates && !!e.dir;
     },
     async backupEmulator(id) {
       await wait();

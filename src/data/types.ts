@@ -263,6 +263,8 @@ export interface PrismaStatus {
   connected: boolean;
   appVersion: string | null;
   caps: string[];
+  /** O Prisma fala outro protocolo: as versões não conversam e o Launcher não manda nada. */
+  protocolMismatch: boolean;
 }
 
 /** O que o PCGamingWiki diz do jogo (Plano 18). */

@@ -86,7 +86,7 @@ async function openOnCard(id: number) {
 beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
-  prisma = { installed: false, connected: false, appVersion: null, caps: [] };
+  prisma = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
   options = null;
   // Caixas falsas: cartões lado a lado numa fileira; o resto no alto da tela.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -190,7 +190,7 @@ describe("gaveta do Select", () => {
   });
 
   test("Prisma abre as linhas das opções do jogo dentro da gaveta", async () => {
-    prisma = { installed: true, connected: false, appVersion: null, caps: [] };
+    prisma = { installed: true, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     await openOnCard(1);
     fireEvent.click(await waitFor(() => row("Prisma")));
     await waitFor(() => expect(title()).toBe("Prisma"));
@@ -200,7 +200,7 @@ describe("gaveta do Select", () => {
   });
 
   test("a gaveta mostra Modo, HDR próprio, Shaders ligados e Preset só com a capacidade do Prisma", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset"] };
+    prisma = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset"], protocolMismatch: false };
     options = {
       pad: null,
       game: {

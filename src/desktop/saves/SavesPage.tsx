@@ -26,7 +26,7 @@ import type { GameSummary } from "../../data/types";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
 import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, useCandidate, useDownloadSlot, useEmuBackupNow, usePickFolder, useRestore, useSteamBackToast, type AddCandidate } from "./dialogs";
-import { cloudMeta, GameIcon, libIds, mb, offDoneText, saveErrorText, StateChip, stateFromText, stateText, when, whenText, type Translate } from "./parts";
+import { cloudMeta, GameIcon, libIds, mb, noBridgeText, offDoneText, saveErrorText, StateChip, stateFromText, stateText, when, whenText, type Translate } from "./parts";
 import "../../ui/fields.css";
 import "../sessions/sessions.css";
 import "./saves.css";
@@ -66,7 +66,7 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
     );
   }
   const o = q.data;
-  if (o.bridge !== "ready") return <NoBridge bridge={o.bridge} />;
+  if (o.bridge !== "ready") return <NoBridge o={o} />;
 
   const byId = new Map(lib.games.map((g) => [g.id, g]));
   const byName = new Map(lib.games.map((g) => [normalize(g.name), g]));
@@ -208,15 +208,16 @@ function Loading() {
 }
 
 /** Sem Prisma ou sem conta: explica e leva ao Prisma. O Launcher nunca pede senha. */
-function NoBridge({ bridge }: { bridge: "noPrisma" | "noLogin" }) {
+function NoBridge({ o }: { o: SavesOverview }) {
   const t = useT();
   const toast = useToast();
   const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+  const text = noBridgeText(o, t);
   return (
     <div className="sess-page sv-page">
-      {bridge === "noPrisma" ? (
-        <Empty title={t("saves.noPrisma.title")} body={t("saves.noPrisma.body")}>
-          <Button onClick={() => void api.downloadPrisma().catch(fail)}><DownloadIcon /> {t("saves.noPrisma.download")}</Button>
+      {o.bridge === "noPrisma" ? (
+        <Empty title={text.title} body={text.body}>
+          <Button onClick={() => void api.downloadPrisma().catch(fail)}><DownloadIcon /> {text.action}</Button>
           <Button variant="ghost" onClick={() => void api.prismaLearnMore().catch(fail)}>
             <ExternalIcon /> {t("status.learnPrisma")}
           </Button>

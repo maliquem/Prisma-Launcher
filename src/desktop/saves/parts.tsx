@@ -32,6 +32,18 @@ export const mb = (bytes: number) => formatBytes(bytes);
 export const saveErrorText = (e: unknown, t: Translate) =>
   e instanceof SaveError ? t(`saves.fail.${e.code}`) : errorText(e, t);
 
+/** O aviso sem o backup: sem Prisma, Prisma sem o backup (ou de outro protocolo, contrato 5.5.5) ou sem conta. */
+export function noBridgeText(o: Pick<SavesOverview, "bridge" | "oldPrisma">, t: Translate): { title: string; body: string; action: string } {
+  if (o.bridge === "noLogin") return { title: t("saves.noLogin.title"), body: t("saves.noLogin.body"), action: t("saves.noLogin.open") };
+  const old = o.oldPrisma;
+  if (!old) return { title: t("saves.noPrisma.title"), body: t("saves.noPrisma.body"), action: t("saves.noPrisma.download") };
+  return {
+    title: t("saves.oldPrisma.title"),
+    body: t(old.mismatch ? "saves.oldPrisma.mismatch" : "saves.oldPrisma.body", { v: old.version }),
+    action: t("saves.oldPrisma.download"),
+  };
+}
+
 /** O texto do chip de estado de um jogo. */
 export function stateText(g: Pick<SaveGame, "state" | "remote">, t: Translate): string {
   return g.state === "newer" ? t("saves.state.newer", { pc: g.remote?.pc ?? "" }) : t(`saves.state.${g.state}`);

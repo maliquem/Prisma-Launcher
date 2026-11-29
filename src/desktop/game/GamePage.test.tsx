@@ -188,7 +188,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   detail = makeDetail();
   editData = editOf();
-  prisma = { installed: true, connected: true, appVersion: "0.16", caps: [] };
+  prisma = { installed: true, connected: true, appVersion: "0.16", caps: [], protocolMismatch: false };
   options = { power: null, pad: null, gameRunning: false, exeKnown: true, game: null };
   pcgw = { eligible: false, state: null, url: "", data: null, fetchedAt: null };
   launchImpl = async () => {};
@@ -393,7 +393,7 @@ describe("GamePage: atalho na barra de status", () => {
 
 describe("GamePage: barra do Prisma", () => {
   it("não aparece sem conexão", async () => {
-    prisma = { installed: true, connected: false, appVersion: null, caps: ["page.meter"] };
+    prisma = { installed: true, connected: false, appVersion: null, caps: ["page.meter"], protocolMismatch: false };
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
     await waitFor(() => expect(api.prismaStatus).toHaveBeenCalled());
@@ -404,6 +404,7 @@ describe("GamePage: barra do Prisma", () => {
     prisma = {
       installed: true,
       connected: true,
+      protocolMismatch: false,
       appVersion: "1.2",
       caps: ["options", "meter.on_launch", "meter.fps_limit", "power.plan", "save_replay", "optimize"],
     };
@@ -445,7 +446,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("HDR E SHADERS: o que funciona grava, o resto leva ao perfil do jogo no Prisma", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.11.2", caps: ["options", "hdr.auto", "page.game_profile"] };
+    prisma = { installed: true, connected: true, appVersion: "1.11.2", caps: ["options", "hdr.auto", "page.game_profile"], protocolMismatch: false };
     options = { ...options, game: gameOptions({ autoHdr: true }) };
     pcgw = { ...pcgw, state: "ok", data: pcgwData({ hdr: "true" }) };
     renderPage();
@@ -466,6 +467,7 @@ describe("GamePage: barra do Prisma", () => {
     prisma = {
       installed: true,
       connected: true,
+      protocolMismatch: false,
       appVersion: "1.12.0",
       caps: ["options", "hdr.mode", "hdr.native", "shaders", "shaders.preset", "page.game_profile"],
     };
@@ -494,7 +496,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("HDR E SHADERS: com NVIDIA o RTX HDR entra, e a recusa do Prisma vira aviso com o motivo", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.12.0", caps: ["options", "hdr.mode", "nvidia"] };
+    prisma = { installed: true, connected: true, appVersion: "1.12.0", caps: ["options", "hdr.mode", "nvidia"], protocolMismatch: false };
     options = { ...options, game: gameOptions({ hdrMode: "prisma" }) };
     (api.prismaSet as Mock).mockRejectedValueOnce({ code: "prisma_failed", params: { reason: "Sem placa NVIDIA" } });
     renderPage();
@@ -508,7 +510,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("HDR E SHADERS: sem a página do perfil no Prisma, o botão fica desligado com o motivo", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options"] };
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options"], protocolMismatch: false };
     options = { ...options, game: gameOptions() };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
@@ -520,7 +522,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("sem o exe do jogo, as opções dele ficam desligadas com o motivo", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "meter.on_launch"] };
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "meter.on_launch"], protocolMismatch: false };
     options = { ...options, exeKnown: false };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /MEDIDOR/ }));
@@ -532,7 +534,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("habilitar as opções: ela escolhe o exe e o jogo entra nas listas do Prisma", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "fullscreenizer"] };
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "fullscreenizer"], protocolMismatch: false };
     options = { ...options, exeKnown: false };
     candidates = [String.raw`C:\Jogos\X\Jogo.exe`, String.raw`C:\Jogos\X\Launcher.exe`];
     renderPage();
@@ -551,7 +553,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("Som: volume fixo do jogo e aparelho de saída", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "sound.game_volume", "sound.devices"] };
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "sound.game_volume", "sound.devices"], protocolMismatch: false };
     options = { ...options, game: gameOptions() };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /SOM/ }));
@@ -563,7 +565,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("Compartilhar só o jogo arma o convite e mostra a espera", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "share.invite_game"] };
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "share.invite_game"], protocolMismatch: false };
     options = { ...options, game: gameOptions() };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
@@ -581,7 +583,7 @@ describe("GamePage: barra do Prisma", () => {
   });
 
   it("Controle: Novo perfil abre a tela Controles do Prisma", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.0", caps: ["page.controllers"] };
+    prisma = { installed: true, connected: true, appVersion: "1.0", caps: ["page.controllers"], protocolMismatch: false };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /CONTROLE/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Novo perfil" }));
@@ -591,7 +593,7 @@ describe("GamePage: barra do Prisma", () => {
 
 describe("GamePage: convite", () => {
   beforeEach(() => {
-    prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["share_invite"] };
+    prisma = { installed: true, connected: true, appVersion: "0.16", caps: ["share_invite"], protocolMismatch: false };
   });
 
   async function openInvite() {

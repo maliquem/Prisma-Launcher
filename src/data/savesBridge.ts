@@ -68,9 +68,11 @@ const blank = (): Local => ({
   emus: {},
 });
 
-/** Os emuladores com a pasta de saves conhecida (`emulators::saves::save_dirs`) e o nome deles no Drive. */
-// shortcut: sem pasta de states (Cemu, Ryujinx, Eden, Xenia, Snes9x, Flycast), ligar os states manda a pasta vazia;
-// esconder a chave na tela se confundir.
+/**
+ * Os emuladores do backup (`emulators::saves::save_dirs`) e o nome deles no Drive. melonDS, mGBA, bsnes e simple64
+ * guardam ao lado da ROM sem a chave da config: a tela pede a pasta à mão. O xemu fica de fora (o save fica dentro da
+ * imagem do HD).
+ */
 const EMU_NAMES: Record<string, string> = {
   duckstation: "DuckStation",
   pcsx2: "PCSX2",
@@ -85,6 +87,10 @@ const EMU_NAMES: Record<string, string> = {
   flycast: "Flycast",
   xenia: "Xenia",
   retroarch: "RetroArch",
+  melonds: "melonDS",
+  mgba: "mGBA",
+  bsnes: "bsnes",
+  simple64: "simple64",
 };
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -122,13 +128,9 @@ type RawSlot = {
   pinned?: boolean;
 };
 
-const CODES: readonly SaveFailCode[] = ["no_login", "drive", "not_found", "steam_open", "invalid", "failed", "busy"];
-// `not_supported` (Steam não achada) não tem texto próprio: "o Prisma recusou o pedido".
+const CODES: readonly SaveFailCode[] = ["no_login", "drive", "not_found", "steam_open", "invalid", "failed", "not_supported", "busy"];
 const failure = (code: unknown, reason: unknown) =>
-  new SaveError(
-    CODES.includes(code as SaveFailCode) ? (code as SaveFailCode) : code === "not_supported" ? "invalid" : "failed",
-    String(reason ?? code),
-  );
+  new SaveError(CODES.includes(code as SaveFailCode) ? (code as SaveFailCode) : "failed", String(reason ?? code));
 
 /** Os pedidos que o Prisma só atende com a conta do Google. */
 const NEED_LOGIN = new Set(["save_backup", "save_sync", "save_slots", "save_restore", "save_slot_edit", "save_download"]);
@@ -246,6 +248,7 @@ export function savesBridge(): SavesProvider {
         driveErrorAt: l.driveErrorAt,
         steamRunning,
         canDownload: st.caps.includes("saves.download"),
+        oldPrisma: st.connected && !st.caps.includes("saves") ? { version: st.appVersion ?? "", mismatch: !!st.protocolMismatch } : null,
         config: { pc: l.pc, keepDefault: l.keepDefault, syncBeforeLaunch: l.syncBeforeLaunch, steamMode: l.steamMode },
         games: [],
         emulators: [],
@@ -459,11 +462,13 @@ export function savesBridge(): SavesProvider {
     },
 
     async setEmulator(id, patch) {
-      // Sem pasta de save state não há o que ligar.
-      if (patch.states) {
-        const dir = (await load()).emus[id]?.dir ?? null;
-        if (!(await api.emulatorSaveDirs(id, dir)).states) patch = { ...patch, states: false };
+      // Sem a pasta não há o que ligar: nunca vai pasta vazia ao Prisma.
+      if (patch.saves || patch.states) {
+        const dirs = await api.emulatorSaveDirs(id, patch.dir ?? (await load()).emus[id]?.dir ?? null);
+        if (!dirs.saves) patch = { ...patch, saves: patch.saves === undefined ? undefined : false, states: false };
+        else if (!dirs.states) patch = { ...patch, states: false };
       }
+      const wasOn = !!(await load()).emus[id]?.saves;
       await update((l) => {
         const e = (l.emus[id] ??= { saves: null, states: false, dir: null, last: null, stateFrom: null });
         if (patch.saves !== undefined) e.saves = patch.saves;
@@ -472,6 +477,8 @@ export function savesBridge(): SavesProvider {
       });
       if (patch.saves === undefined && patch.states === undefined && patch.dir === undefined) return;
       const l = await load();
+      // Desligado antes e depois (sem pasta, ou só trocou a pasta): o Prisma não tem nada a mudar.
+      if (!wasOn && !l.emus[id]?.saves) return;
       await finish(await ask({ type: "save_config", target: await emuTarget(l, id), on: !!l.emus[id]?.saves }));
     },
 

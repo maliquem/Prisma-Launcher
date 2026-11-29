@@ -21,6 +21,8 @@ pub enum RaMode {
 pub struct Dirs {
     pub documents: Option<PathBuf>,
     pub app_data: Option<PathBuf>,
+    /// `%LOCALAPPDATA%` (o bsnes guarda a config ali).
+    pub local_app_data: Option<PathBuf>,
 }
 
 /// Texto de `key` em arquivo INI ou `.cfg` do RetroArch (`chave = "valor"`, sem as aspas); `section` vazio: fora
@@ -124,7 +126,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (exe, app) = (tmp.path().join("exe"), tmp.path().join("appdata"));
         put(&app.join(r"RetroArch\retroarch.cfg"), "cheevos_enable = \"true\"\ncheevos_hardcore_mode_enable = \"false\"\n");
-        let dirs = Dirs { documents: None, app_data: Some(app) };
+        let dirs = Dirs { app_data: Some(app), ..Default::default() };
         assert_eq!(ra_mode(&emu(presets::RETROARCH, &exe), &dirs), Some(RaMode::Softcore));
     }
 
@@ -133,7 +135,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (exe, docs) = (tmp.path().join("exe"), tmp.path().join("docs"));
         let e = emu("duckstation", &exe);
-        let dirs = Dirs { documents: Some(docs.clone()), app_data: None };
+        let dirs = Dirs { documents: Some(docs.clone()), ..Default::default() };
         put(&exe.join("settings.ini"), "[Cheevos]\nEnabled = true\nChallengeMode = true\n");
         assert_eq!(ra_mode(&e, &dirs), None, "settings.ini ao lado do exe sem portable.txt não vale");
         put(&docs.join(r"DuckStation\settings.ini"), "[Main]\nChallengeMode = true\n[Cheevos]\nEnabled = true\nChallengeMode = false\n");
@@ -147,7 +149,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (exe, docs) = (tmp.path().join("exe"), tmp.path().join("docs"));
         let e = emu("pcsx2", &exe);
-        let dirs = Dirs { documents: Some(docs.clone()), app_data: None };
+        let dirs = Dirs { documents: Some(docs.clone()), ..Default::default() };
         put(&docs.join(r"PCSX2\inis\PCSX2.ini"), "[Achievements]\nEnabled = false\nChallengeMode = true\n");
         assert_eq!(ra_mode(&e, &dirs), Some(RaMode::Off));
         put(&exe.join("portable.ini"), "");

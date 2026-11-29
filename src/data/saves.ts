@@ -91,7 +91,7 @@ export interface SaveEmulator {
   states: boolean;
   /** O emulador tem pasta de save state (Cemu, Ryujinx, Eden, Xenia não têm; Snes9x e Flycast guardam junto dos saves). */
   hasStates: boolean;
-  /** De onde lê, como aparece para a usuária. */
+  /** De onde lê, como aparece para a usuária; vazio: o emulador guarda ao lado da ROM e a pasta é escolhida à mão. */
   dir: string;
   last: SaveStamp | null;
   /**
@@ -136,6 +136,8 @@ export interface SavesOverview {
   steamRunning: boolean;
   /** O Prisma sabe baixar um slot (o Hello trouxe a cap `saves.download`); Prisma velho não responde ao pedido. */
   canDownload: boolean;
+  /** Prisma aberto sem o backup (`bridge: noPrisma`): a versão dele e se fala outro protocolo. `null`: não instalado. */
+  oldPrisma: { version: string; mismatch: boolean } | null;
   config: SaveConfig;
   games: SaveGame[];
   emulators: SaveEmulator[];
@@ -146,7 +148,7 @@ export const steamModeOf = (g: Pick<SaveGame, "source" | "steamMode">, c: Pick<S
   g.source === "Steam" ? (g.steamMode ?? c.steamMode) : null;
 
 /** Códigos do `Failed{code, reason}` (`prisma_link::fail`). */
-export type SaveFailCode = "no_login" | "drive" | "not_found" | "steam_open" | "invalid" | "failed" | "busy";
+export type SaveFailCode = "no_login" | "drive" | "not_found" | "steam_open" | "invalid" | "failed" | "not_supported" | "busy";
 
 /** Falha de um pedido de saves. O `reason` do Prisma é detalhe em português, só para o log: a tela usa o `code`. */
 export class SaveError extends Error {
@@ -244,7 +246,8 @@ export function setSavesProvider(p: SavesProvider) {
 }
 
 export const SLOTS_MIN = 1;
-export const SLOTS_MAX = 50;
+// Teto do contrato (SaveConfig.keep): um N maior gravado por outro PC não é cortado aqui.
+export const SLOTS_MAX = 1000;
 export const SLOTS_DEFAULT = 10;
 
 /** O limite que vale para o jogo. */

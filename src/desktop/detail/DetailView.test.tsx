@@ -45,7 +45,7 @@ vi.mock("../../data/api", () => ({
   setSetting: vi.fn(async () => {}),
   listCollections: vi.fn(async () => []),
   listSmartLists: vi.fn(async () => []),
-  prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [] })),
+  prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false })),
   launchGame: vi.fn(() => new Promise<void>(() => {})),
   refreshLibrary: vi.fn(async () => {}),
 }));

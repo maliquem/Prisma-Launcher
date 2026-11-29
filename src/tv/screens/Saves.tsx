@@ -21,7 +21,7 @@ import {
 } from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
 import { steamBackGames, steamBackText, useBackupNow, useCandidate, useLauncherOnly, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
-import { libIds, mb, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
+import { libIds, mb, noBridgeText, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
 import { PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
@@ -54,7 +54,7 @@ export function SavesTile({ game, onPress }: { game: Game; onPress(): void }) {
     body = (
       <>
         <b>{t("tv.saves.needPrisma")}</b>
-        <span>{t(o.bridge === "noPrisma" ? "saves.noPrisma.title" : "saves.noLogin.title")}</span>
+        <span>{noBridgeText(o, t).title}</span>
       </>
     );
   else if (!s)
@@ -173,10 +173,11 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     );
   else if (o.bridge !== "ready") {
     const noPrisma = o.bridge === "noPrisma";
+    const text = noBridgeText(o, t);
     main = (
-      <Message title={t(noPrisma ? "saves.noPrisma.title" : "saves.noLogin.title")} body={t(noPrisma ? "saves.noPrisma.body" : "saves.noLogin.body")}>
+      <Message title={text.title} body={text.body}>
         <Press className="tv-pill tv-sesretry" onPress={() => void (noPrisma ? api.downloadPrisma() : openSavesPrisma()).catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }))}>
-          {t(noPrisma ? "saves.noPrisma.download" : "saves.noLogin.open")}
+          {text.action}
         </Press>
       </Message>
     );

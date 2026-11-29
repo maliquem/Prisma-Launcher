@@ -11,7 +11,7 @@ import { useToast } from "../../ui/Toast";
 import Choice from "../settings/Choice";
 import { Category, Check, Group, Row } from "../settings/layout";
 import { AddDialog, GameConfigDialog, PickGameDialog, useSteamBackToast, type AddCandidate } from "./dialogs";
-import { saveErrorText, SlotsInput, StateChip, stateText } from "./parts";
+import { noBridgeText, saveErrorText, SlotsInput, StateChip, stateText } from "./parts";
 import "./saves.css";
 
 /** Configurações → Saves: conta, este PC, o padrão dos jogos de PC, os jogos e os emuladores. */
@@ -31,16 +31,17 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
   else if (q.isError || !o) body = <LoadError error={q.error} onRetry={() => void q.refetch()} />;
   else if (o.bridge !== "ready") {
     const noPrisma = o.bridge === "noPrisma";
+    const text = noBridgeText(o, t);
     body = (
       <Group title={t("saves.drive")}>
-        <Row name={t(noPrisma ? "saves.noPrisma.title" : "saves.noLogin.title")} hint={t(noPrisma ? "saves.noPrisma.body" : "saves.noLogin.body")}>
+        <Row name={text.title} hint={text.body}>
           {noPrisma ? (
             <Button size="sm" onClick={() => void api.downloadPrisma().catch(fail)}>
-              {t("saves.noPrisma.download")}
+              {text.action}
             </Button>
           ) : (
             <Button size="sm" onClick={() => void openSavesPrisma().catch(fail)}>
-              <ExternalIcon /> {t("saves.noLogin.open")}
+              <ExternalIcon /> {text.action}
             </Button>
           )}
         </Row>
@@ -120,11 +121,13 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
               key={e.id}
               name={e.name}
               hint={
-                e.saves === null
-                  ? t("saves.emu.undecided")
-                  : e.saves
-                    ? t(e.states ? "saves.set.emuBoth" : "saves.set.emuSaves")
-                    : t("saves.emu.off")
+                !e.dir
+                  ? t("saves.emu.lineNoDir")
+                  : e.saves === null
+                    ? t("saves.emu.undecided")
+                    : e.saves
+                      ? t(e.states ? "saves.set.emuBoth" : e.hasStates ? "saves.set.emuSaves" : "saves.emu.saves")
+                      : t("saves.emu.off")
               }
             >
               <Button variant="ghost" size="sm" onClick={onEmulators} aria-label={`${t("saves.emu.configure")}: ${e.name}`}>

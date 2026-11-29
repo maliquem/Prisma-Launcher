@@ -30,7 +30,7 @@ const card = (title: string) => screen.getByRole("region", { name: title });
 beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
-  status = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.on_launch", "page.game_profile", "shaders"] };
+  status = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.on_launch", "page.game_profile", "shaders"], protocolMismatch: false };
   game = {
     meter: "off",
     fpsLimit: "off",

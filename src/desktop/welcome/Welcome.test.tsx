@@ -18,7 +18,7 @@ const replies: Record<string, (args: Record<string, unknown>) => unknown> = {
   emulator_defaults: () => ({}),
   store_status: () => [],
   detect_stores: () => ({ steam: null, epic: false, gog: false, xbox: false }),
-  prisma_status: () => ({ installed: false, connected: false, appVersion: null, caps: [] }),
+  prisma_status: () => ({ installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false }),
   install_mode: () => ({
     mode: "install",
     installed: true,

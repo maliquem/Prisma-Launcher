@@ -983,11 +983,12 @@ fn prisma_event_serializes() {
             connected: true,
             app_version: Some("0.15.0".into()),
             caps: vec!["page.meter".into()],
+            protocol_mismatch: false,
         },
     };
     assert_eq!(
         serde_json::to_string(&e).unwrap(),
-        r#"{"type":"prismaChanged","status":{"installed":true,"connected":true,"appVersion":"0.15.0","caps":["page.meter"]}}"#
+        r#"{"type":"prismaChanged","status":{"installed":true,"connected":true,"appVersion":"0.15.0","caps":["page.meter"],"protocolMismatch":false}}"#
     );
 }
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -26,7 +26,7 @@ vi.mock("../LibraryContext", () => ({
 import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
 import { setRunning } from "../../data/running";
-import { setSavesProvider, type SavesProvider } from "../../data/saves";
+import { SaveError, setSavesProvider, type SavesProvider } from "../../data/saves";
 import { sampleSaves } from "../../data/savesSample";
 import { ToastProvider } from "../../ui/Toast";
 import { GameConfigDialog } from "./dialogs";
@@ -175,6 +175,34 @@ describe("aba Saves", () => {
     expect(screen.queryByRole("button", { name: "Restaurar" })).toBeNull();
   });
 
+  test("Prisma antigo: pede atualizar com a versão, e o protocolo diferente diz para atualizar os dois", async () => {
+    use({ bridge: "noPrisma" });
+    const real = p.overview.bind(p);
+    const ov = vi.spyOn(p, "overview").mockImplementation(async () => ({ ...(await real()), oldPrisma: { version: "0.9", mismatch: false } }));
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText("Atualize o Prisma")).toBeInTheDocument();
+    expect(screen.getByText(/O Prisma 0\.9 ainda não tem o backup/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar o Prisma novo" }));
+    expect(api.downloadPrisma).toHaveBeenCalled();
+    ov.mockImplementation(async () => ({ ...(await real()), oldPrisma: { version: "2.0", mismatch: true } }));
+    cleanup();
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText(/Atualize os dois/)).toBeInTheDocument();
+  });
+
+  test("restaurar com a Steam aberta: o aviso fica e Tentar de novo repete o pedido", async () => {
+    use();
+    const real = p.restore.bind(p);
+    const restore = vi.spyOn(p, "restore").mockRejectedValueOnce(new SaveError("steam_open")).mockImplementation(real);
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Restaurar" }))[0]);
+    fireEvent.click(within(await screen.findByTestId("restore-dialog")).getByRole("button", { name: "Restaurar este save" }));
+    expect(await screen.findByText(/Feche a Steam para restaurar/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(restore).toHaveBeenCalledTimes(2));
+    expect(restore.mock.calls[1]).toEqual(restore.mock.calls[0]);
+  });
+
   test("com o jogo aberto, Restaurar fica cinza e o detalhe pede para fechar", async () => {
     use();
     mount(<SavesPage onEmulators={() => {}} />);
@@ -258,6 +286,17 @@ describe("emuladores", () => {
     use();
     mount(<EmuSaves emu={{ preset: "retroarch", name: "RetroArch" }} />);
     expect(await screen.findByText("Fazer backup de saves e save states do RetroArch?")).toBeInTheDocument();
+  });
+
+  test("emulador que guarda o save ao lado da ROM: pede a pasta antes de ligar", async () => {
+    use();
+    const set = vi.spyOn(p, "setEmulator");
+    mount(<EmuSaves emu={{ preset: "melonds", name: "melonDS" }} />);
+    expect(await screen.findByText(/O melonDS guarda os saves ao lado de cada jogo/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ligar o backup" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Saves/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Escolher a pasta…" }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith("melonds", { dir: expect.any(String) }));
   });
 
   test("emulador sem pasta de save state: não oferece os states", async () => {

@@ -38,8 +38,10 @@ const MAX_FILES: usize = 200;
 /// Fontes (pesquisa de 2026-11-29): código do PCSX2 (`Pcsx2Config.cpp`), wiki do Dolphin (User and Data Folders),
 /// doc do PPSSPP (`installed.txt`), wiki do Azahar (`user`), `retroarch.cfg` do RetroArch; DuckStation, Cemu,
 /// Ryujinx, Eden, Xenia, Mesen, Snes9x e Flycast por guias de terceiros e pelo padrão dos forks (yuzu, Citra).
-/// shortcut: melonDS, mGBA, bsnes e simple64 guardam ao lado da ROM (ou sem fonte confirmada), e o xemu dentro da
-/// imagem do HD; ficam sem pasta. Conferir num PC com eles instalados se alguém pedir.
+/// mGBA (`config.c`, `SettingsView.cpp`), melonDS (`Config.cpp`) e bsnes (`settings.cpp`, `paths.cpp`) pelo código:
+/// com a chave vazia (o padrão) guardam ao lado da ROM, sem uma pasta só, e a tela pede a pasta à mão.
+/// shortcut: o simple64 fica sem pasta (sem fonte confirmada) e o xemu guarda dentro da imagem do HD (fora do
+/// backup); conferir num PC com eles instalados se alguém pedir.
 pub fn save_dirs(emu: &Emulator, dirs: &Dirs) -> (Option<PathBuf>, Option<PathBuf>) {
     let Some(exe_dir) = Path::new(emu.exe.trim()).parent() else { return (None, None) };
     let under = |base: &Option<PathBuf>, rest: &str| base.as_ref().map(|b| b.join(rest));
@@ -147,8 +149,53 @@ pub fn save_dirs(emu: &Emulator, dirs: &Dirs) -> (Option<PathBuf>, Option<PathBu
         // Os dois guardam saves e states na mesma pasta ao lado do exe: o backup dos saves já leva os states.
         Some("snes9x") => (Some(exe_dir.join("Saves")), None),
         Some("flycast") => (Some(exe_dir.join("data")), None),
+        // `config.ini` ao lado do exe com `portable.ini`, senão `%APPDATA%\mGBA`; o Qt grava em `[ports.qt]`.
+        Some("mgba") => {
+            let cfg = data("portable.ini", "", under(&dirs.app_data, "mGBA")).and_then(|b| first_text(&[b.join("config.ini")]));
+            let key = |k: &str| cfg.as_deref().and_then(|t| text_value(t, "ports.qt", k).or_else(|| text_value(t, "", k)));
+            (folder(key("savegamePath")), folder(key("savestatePath")))
+        }
+        // `melonDS.toml` (`[Instance0]`) ou o antigo `melonDS.ini` (fora de seção), ao lado do exe ou em `%APPDATA%`.
+        Some("melonds") => {
+            let cfg = std::iter::once(exe_dir.to_path_buf())
+                .chain(under(&dirs.app_data, "melonDS"))
+                .find_map(|b| first_text(&[b.join("melonDS.toml"), b.join("melonDS.ini")]));
+            let key = |k: &str| cfg.as_deref().and_then(|t| text_value(t, "Instance0", k).or_else(|| text_value(t, "", k)));
+            // O TOML escreve `\` como `\\`.
+            let path = |k: &str| folder(key(k).map(|v| v.replace(r"\\", r"\")));
+            (path("SaveFilePath"), path("SavestatePath"))
+        }
+        // `settings.bml` ao lado do exe, senão `%LOCALAPPDATA%\bsnes`; `Path/Saves` e `Path/States`.
+        Some("bsnes") => {
+            let files: Vec<PathBuf> =
+                std::iter::once(exe_dir.join("settings.bml")).chain(under(&dirs.local_app_data, r"bsnes\settings.bml")).collect();
+            let cfg = first_text(&files);
+            let key = |k: &str| cfg.as_deref().and_then(|t| bml_value(t, "Path", k));
+            (folder(key("Saves")), folder(key("States")))
+        }
         _ => (None, None),
     }
+}
+
+/// A pasta de uma chave da config; vazia (ao lado da ROM) ou ausente: `None`.
+fn folder(v: Option<String>) -> Option<PathBuf> {
+    v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// `Pai/filho` de um `.bml` do bsnes: `Pai` sem recuo, `  filho: valor` recuado embaixo dele.
+fn bml_value(text: &str, parent: &str, key: &str) -> Option<String> {
+    let mut inside = false;
+    for line in text.lines() {
+        if !line.starts_with([' ', '\t']) {
+            inside = line.trim() == parent;
+        } else if inside
+            && let Some((k, v)) = line.trim().split_once(':')
+            && k.trim() == key
+        {
+            return Some(v.trim().to_string());
+        }
+    }
+    None
 }
 
 /// Os arquivos das duas pastas, os mais novos primeiro.
@@ -241,7 +288,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let exe = t.path().join("duckstation.exe");
         let docs = t.path().join("Docs");
-        let dirs = Dirs { documents: Some(docs.clone()), app_data: None };
+        let dirs = Dirs { documents: Some(docs.clone()), ..Default::default() };
         assert_eq!(
             save_dirs(&emu("duckstation", &exe), &dirs),
             (Some(docs.join(r"DuckStation\memcards")), Some(docs.join(r"DuckStation\savestates")))
@@ -271,7 +318,7 @@ mod tests {
         std::fs::write(t.path().join("settings.ini"), "[MemoryCards]\nDirectory = D:\\Cards\n").unwrap();
         assert_eq!(save_dirs(&emu("duckstation", &exe), &dirs).0, Some(PathBuf::from(r"D:\Cards")));
         // PPSSPP: sem `installed.txt` é portátil; com ele vazio, Documentos.
-        let docs = Dirs { documents: Some(t.path().join("Docs")), app_data: None };
+        let docs = Dirs { documents: Some(t.path().join("Docs")), ..Default::default() };
         assert_eq!(save_dirs(&emu("ppsspp", &exe), &docs).0, Some(t.path().join(r"memstick\PSP\SAVEDATA")));
         std::fs::write(t.path().join("installed.txt"), "").unwrap();
         assert_eq!(save_dirs(&emu("ppsspp", &exe), &docs).1, Some(t.path().join(r"Docs\PPSSPP\PSP\PPSSPP_STATE")));
@@ -279,6 +326,41 @@ mod tests {
         std::fs::create_dir_all(t.path().join("portable")).unwrap();
         std::fs::write(t.path().join(r"portable\settings.xml"), "<content><mlc_path>E:\\mlc</mlc_path></content>").unwrap();
         assert_eq!(save_dirs(&emu("cemu", &exe), &dirs), (Some(PathBuf::from(r"E:\mlc\usr\save")), None));
+    }
+
+    /// melonDS, mGBA e bsnes: a pasta só existe com a chave preenchida (vazia = ao lado da ROM).
+    #[test]
+    fn rom_side_emulators_need_the_key() {
+        let t = tempfile::tempdir().unwrap();
+        let exe = t.path().join("emu.exe");
+        let app = t.path().join("Roaming");
+        let local = t.path().join("Local");
+        let dirs = Dirs { app_data: Some(app.clone()), local_app_data: Some(local.clone()), ..Default::default() };
+        for p in ["melonds", "mgba", "bsnes", "simple64", "xemu"] {
+            assert_eq!(save_dirs(&emu(p, &exe), &dirs), (None, None), "{p}");
+        }
+        // mGBA em `%APPDATA%`: `[ports.qt]`, com a de state vazia.
+        std::fs::create_dir_all(app.join("mGBA")).unwrap();
+        std::fs::write(app.join(r"mGBA\config.ini"), "[ports.qt]\nsavegamePath=D:\\GBA\\saves\nsavestatePath=\n").unwrap();
+        assert_eq!(save_dirs(&emu("mgba", &exe), &dirs), (Some(PathBuf::from(r"D:\GBA\saves")), None));
+        // melonDS 1.x ao lado do exe: TOML com `\\`.
+        std::fs::write(
+            t.path().join("melonDS.toml"),
+            "[Instance0]\nSaveFilePath = \"D:\\\\DS\\\\saves\"\nSavestatePath = \"D:\\\\DS\\\\states\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            save_dirs(&emu("melonds", &exe), &dirs),
+            (Some(PathBuf::from(r"D:\DS\saves")), Some(PathBuf::from(r"D:\DS\states")))
+        );
+        // bsnes em `%LOCALAPPDATA%`: os filhos de `Path` (o `Saves` de outro pai não conta).
+        std::fs::create_dir_all(local.join("bsnes")).unwrap();
+        std::fs::write(
+            local.join(r"bsnes\settings.bml"),
+            "Video\n  Saves: X:/nao/\nPath\n  Games: C:/roms/\n  Saves: C:/SNES/saves/\n  States\n",
+        )
+        .unwrap();
+        assert_eq!(save_dirs(&emu("bsnes", &exe), &dirs), (Some(PathBuf::from("C:/SNES/saves/")), None));
     }
 
     #[test]

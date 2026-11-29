@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("../../data/api", () => ({
   getSetting: vi.fn(async () => null),
   setSetting: vi.fn(async () => {}),
-  prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1.2", caps: [] })),
+  prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1.2", caps: [], protocolMismatch: false })),
   listGames: vi.fn(async () => []),
   refreshAchievements: vi.fn(async () => {}),
   sessionsList: vi.fn(async () => []),

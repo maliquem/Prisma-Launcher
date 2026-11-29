@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   settings.clear();
   setLang("pt-BR");
-  status = { installed: true, connected: true, appVersion: "1", caps: ["options"] };
+  status = { installed: true, connected: true, appVersion: "1", caps: ["options"], protocolMismatch: false };
   game = {
     meter: "off",
     fpsLimit: { manual: 30 },
@@ -133,7 +133,7 @@ describe("GameOptions", () => {
   });
 
   test("sem Prisma: linhas desativadas e prismaSet não é chamado", async () => {
-    status = { installed: false, connected: false, appVersion: null, caps: [] };
+    status = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     mount();
     expect(await screen.findByText(/Prisma/, { selector: ".tv-note" })).toBeTruthy();
     const rows = [...document.querySelectorAll<HTMLElement>(".tv-opt")];
@@ -152,7 +152,7 @@ describe("GameOptions", () => {
   });
 
   test("overlay do launcher liga sem o Prisma e grava a lista de jogos", async () => {
-    status = { installed: false, connected: false, appVersion: null, caps: [] };
+    status = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     mount();
     const r = await waitFor(() => row("Overlay do launcher"));
     expect(r.getAttribute("aria-disabled")).toBeNull();

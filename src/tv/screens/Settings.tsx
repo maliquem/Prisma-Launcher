@@ -45,7 +45,7 @@ import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave
 import { ChevronRightIcon } from "../../ui/icons";
 import { openSavesPrisma, useSaveConfig, useSaves, type SteamBack, type SteamMode } from "../../data/saves";
 import { SteamBackDrawer, useSteamBackDrawer } from "./Saves";
-import { saveErrorText } from "../../desktop/saves/parts";
+import { noBridgeText, saveErrorText } from "../../desktop/saves/parts";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
 export function ActionRow({
@@ -140,11 +140,12 @@ function SavesSection({ onEntry, onSteamBack }: { onEntry(e: Entry): void; onSte
   if (!o) return null;
   if (o.bridge !== "ready") {
     const noPrisma = o.bridge === "noPrisma";
+    const text = noBridgeText(o, t);
     return (
       <Section n={8} title={t("settings.saves")}>
         <ActionRow
-          label={t(noPrisma ? "saves.noPrisma.title" : "saves.noLogin.title")}
-          hint={t(noPrisma ? "saves.noPrisma.body" : "saves.noLogin.body")}
+          label={text.title}
+          hint={text.body}
           onPress={() => void (noPrisma ? api.downloadPrisma() : openSavesPrisma()).catch(onError)}
         />
       </Section>

@@ -8,7 +8,7 @@ import { setLang } from "../data/i18n";
 const store = new Map<string, string>();
 let games: GameSummary[] = [];
 let lists: SmartList[] = [];
-let prisma: PrismaStatus = { installed: true, connected: true, appVersion: "0.14", caps: [] };
+let prisma: PrismaStatus = { installed: true, connected: true, appVersion: "0.14", caps: [], protocolMismatch: false };
 
 // A busca de atualização na abertura tem teste próprio (UpdateDialog.test).
 vi.mock("./UpdateDialog", () => ({ default: () => null }));
@@ -129,7 +129,7 @@ beforeEach(() => {
   store.clear();
   resetActivity();
   vi.mocked(api.setSetting).mockClear();
-  prisma = { installed: true, connected: true, appVersion: "0.14", caps: [] };
+  prisma = { installed: true, connected: true, appVersion: "0.14", caps: [], protocolMismatch: false };
   lists = [];
   games = [
     game({ id: 1, name: "Hollow Tide", metadataState: "pending" }),
@@ -442,7 +442,7 @@ describe("Shell", () => {
   });
 
   it("desconectado sai inteiro em texto apagado", async () => {
-    prisma = { installed: true, connected: false, appVersion: null, caps: [] };
+    prisma = { installed: true, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     renderShell();
     const readout = (await screen.findByText(/desconectado/i)).closest(".label");
     expect(readout).toHaveAttribute("data-tone", "dim");
@@ -478,7 +478,7 @@ describe("Shell", () => {
   });
 
   it("sem o Prisma instalado mostra o botão Conhecer o Prisma", async () => {
-    prisma = { installed: false, connected: false, appVersion: null, caps: [] };
+    prisma = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     renderShell();
     fireEvent.click(await screen.findByRole("button", { name: "Conhecer o Prisma" }));
     await waitFor(() => expect(api.prismaLearnMore).toHaveBeenCalled());

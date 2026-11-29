@@ -3048,7 +3048,11 @@ impl Core {
         let documents = sys::thumbs::documents_folder();
         #[cfg(not(windows))]
         let documents = None;
-        let dirs = emulators::cheevos::Dirs { documents, app_data: std::env::var_os("APPDATA").map(PathBuf::from) };
+        let dirs = emulators::cheevos::Dirs {
+            documents,
+            app_data: std::env::var_os("APPDATA").map(PathBuf::from),
+            local_app_data: std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+        };
         Ok(emulators::cheevos::ra_mode(emu, &dirs))
     }
 
@@ -3381,7 +3385,11 @@ impl Core {
         let documents = sys::thumbs::documents_folder();
         #[cfg(not(windows))]
         let documents = None;
-        let dirs = emulators::cheevos::Dirs { documents, app_data: std::env::var_os("APPDATA").map(PathBuf::from) };
+        let dirs = emulators::cheevos::Dirs {
+            documents,
+            app_data: std::env::var_os("APPDATA").map(PathBuf::from),
+            local_app_data: std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+        };
         let (saves, states) = emulators::saves::save_dirs(emu, &dirs);
         let saves = saves_dir.filter(|d| !d.trim().is_empty()).map(PathBuf::from).or(saves);
         Ok(emulators::saves::EmuSaveDirs {
