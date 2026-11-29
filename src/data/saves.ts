@@ -154,6 +154,13 @@ export class SaveError extends Error {
   }
 }
 
+/**
+ * Arquivos do save que faltam na pasta e o Steam Cloud guarda: a Steam os baixa de volta, sem aviso, ao abrir
+ * o jogo. Contrato 5.5.5: `steam_back` no `done` do `SaveRestore` e no `Reply::SaveConfig` (a troca que religa
+ * o Steam Cloud); ausente = vazio. Num jogo vêm só os nomes; na troca geral, `"<jogo>: <arquivo>"`.
+ */
+export type SteamBack = string[];
+
 /** Resposta do `SaveSync` antes de abrir o jogo (o estado `done`/`ask` do `SaveJob`). */
 export type SaveSyncAnswer =
   | { kind: "upToDate" }
@@ -176,8 +183,9 @@ export interface SavesProvider {
   /**
    * `SaveRestore`: troca a pasta pelo slot e devolve o slot "Antes de restaurar". Jogo da Steam em
    * `together`: o Prisma desliga o Steam Cloud do jogo e religa quando a Steam fechar de novo.
+   * `steamBack`: `SaveState::Done.steam_back` (só em `together`; ausente = vazio).
    */
-  restore(game: string, slot: string): Promise<SaveSlot>;
+  restore(game: string, slot: string): Promise<{ before: SaveSlot; steamBack: SteamBack }>;
   /**
    * `SaveSlotEdit{game, slot, label?, pinned?}` (um `SaveJob`, ~2,5 s): nome e fixo de um slot. Aqui `label: null`
    * apaga; na ponte isso vai como `label: ""` (ausente ou `null` lá = não mexe). Mais de 60 letras volta `invalid`.
@@ -186,7 +194,7 @@ export interface SavesProvider {
   /** `SaveSync`: antes de abrir o jogo (só em `launcherOnly`). Escolha no `ask`: manter este PC = `backup`; usar o outro = `restore`. */
   sync(game: string): Promise<SaveSyncAnswer>;
   /** `SaveConfig` sem alvo, mais o que fica só no Launcher. O `keepDefault` fica no Drive (vale em todos os PCs). */
-  setConfig(patch: Partial<SaveConfig>): Promise<void>;
+  setConfig(patch: Partial<SaveConfig>): Promise<SteamBack>;
   /** `SaveConfig{target, on: true}`: faz o 1º slot; em `launcherOnly`, desliga o Steam Cloud do jogo. */
   enable(game: { name: string; gameId: number | null; source: string; savePath: string | null }): Promise<void>;
   /**
@@ -199,7 +207,7 @@ export interface SavesProvider {
   setGame(
     game: string,
     patch: { on?: boolean; keep?: number | null; savePath?: string; steamMode?: SteamMode | null },
-  ): Promise<void>;
+  ): Promise<SteamBack>;
   /** Saves e save states de um emulador (a lista fica no Launcher); `dir` troca a pasta que ele lê. */
   setEmulator(id: string, patch: { saves?: boolean; states?: boolean; dir?: string }): Promise<void>;
   /** Ponte: `SaveBackup { target: Emulator }` (sobe o que mudou na pasta do emulador). */

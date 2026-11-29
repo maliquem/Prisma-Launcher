@@ -69,7 +69,7 @@ describe("slots", () => {
   test("restaurar guarda o save de antes num slot fora do limite", async () => {
     const p = sampleSaves({ delay: 0 });
     const [, older] = await p.slots("Elden Ring");
-    const before = await p.restore("Elden Ring", older.name);
+    const { before } = await p.restore("Elden Ring", older.name);
     expect(before.beforeRestore).toBe(true);
     const after = await p.slots("Elden Ring");
     expect(after.find((s) => s.sameAsLocal)?.name).toBe(older.name);
@@ -94,7 +94,8 @@ describe("modos do Steam Cloud", () => {
     const elden = async () => (await p.overview()).games.find((g) => g.name === "Elden Ring")!;
     expect((await elden()).steamCloudOffAt).toBeNull();
     const [, older] = await p.slots("Elden Ring");
-    await p.restore("Elden Ring", older.name);
+    // Slot mais velho que o último: a nuvem tem um arquivo que ele não tem.
+    expect((await p.restore("Elden Ring", older.name)).steamBack).toEqual(["save_r0.sav"]);
     expect((await elden()).steamCloudOffAt).not.toBeNull();
   });
 
@@ -103,7 +104,8 @@ describe("modos do Steam Cloud", () => {
     await p.setConfig({ steamMode: "launcherOnly" });
     let games = (await p.overview()).games;
     expect(games.find((g) => g.name === "Elden Ring")!.steamCloudOffAt).not.toBeNull();
-    await p.setConfig({ steamMode: "together" });
+    // Voltar a junto religa o Steam Cloud: a resposta diz o que a nuvem traz de volta, como "<jogo>: <arquivo>".
+    expect(await p.setConfig({ steamMode: "together" })).toContain("Elden Ring: save_r0.sav");
     games = (await p.overview()).games;
     expect(games.find((g) => g.name === "Elden Ring")!.steamCloudOffAt).toBeNull();
     expect(games.find((g) => g.name === "Hades II")!.steamCloudOffAt).not.toBeNull();

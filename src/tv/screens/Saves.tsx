@@ -16,10 +16,11 @@ import {
   useSaveSlots,
   type SaveGame,
   type SaveSlot,
+  type SteamBack,
   type SteamMode,
 } from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
-import { useBackupNow, useCandidate, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
+import { steamBackGames, steamBackText, useBackupNow, useCandidate, useLauncherOnly, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
 import { libIds, mb, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
 import { PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
@@ -102,7 +103,8 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   // Com o jogo aberto a pasta do save está em uso: restaurar espera ele fechar.
   const ids = libIds(libGame);
   const running = useRunning(ids);
-  const restore = useRunRestore(ids);
+  const [back, setBack] = useState<SteamBack | null>(null);
+  const restore = useRunRestore(ids, setBack);
   const [ask, setAsk] = useState<SaveSlot | null>(null);
   // O jogo abriu com a gaveta aberta: ela fecha (restaurar espera o jogo fechar).
   useEffect(() => {
@@ -254,7 +256,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
       <div className="tv-svwrap" style={naming ? HIDE : undefined}>
         {main}
       </div>
-      {!ask && !enabling && !naming && <HintBar items={hints} />}
+      {!ask && !enabling && !naming && !back && <HintBar items={hints} />}
       {ask && s && o && (
         <RestoreDrawer
           game={s}
@@ -281,6 +283,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
           }
         />
       )}
+      {back && s && <SteamBackDrawer files={back} game={s.name} onClose={() => setBack(null)} />}
       {enabling && o && <EnableDrawer game={game} steamMode={o.config.steamMode} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
     </div>
   );
@@ -358,6 +361,7 @@ function Drawer({
   children,
   confirm,
   sub,
+  cancel,
   onConfirm,
   onClose,
 }: {
@@ -366,6 +370,8 @@ function Drawer({
   children: ReactNode;
   confirm: string;
   sub?: string;
+  /** O texto da primeira opção (fecha sem fazer nada); padrão Cancelar. */
+  cancel?: string;
   onConfirm(): void;
   onClose(): void;
 }) {
@@ -380,7 +386,7 @@ function Drawer({
         <h2>{title}</h2>
         <div className="tv-svbody">{children}</div>
         <ul>
-          <Opt i={0} label={t("common.cancel")} onPress={onClose} />
+          <Opt i={0} label={cancel ?? t("common.cancel")} onPress={onClose} />
           <Opt i={1} label={confirm} sub={sub} onPress={onConfirm} />
         </ul>
       </div>
@@ -430,6 +436,33 @@ function RestoreDrawer({
           {t("saves.restore.steam")}
         </p>
       )}
+    </Drawer>
+  );
+}
+
+/**
+ * O `steamBack` na TV (o botão do aviso da janela não é alcançável pelo controle): a nuvem da Steam vai trazer
+ * arquivos de volta; oferece Só o Launcher. `game: null` = troca geral (`"<jogo>: <arquivo>"`).
+ */
+export function SteamBackDrawer({ files, game, onClose }: { files: SteamBack; game: string | null; onClose(): void }) {
+  const t = useT();
+  const only = useLauncherOnly();
+  return (
+    <Drawer
+      title={t("saves.back.title")}
+      testId="tv-steamback"
+      cancel={t("saves.back.keep")}
+      confirm={t("saves.back.switch")}
+      onClose={onClose}
+      onConfirm={() => {
+        only(steamBackGames(files, game));
+        onClose();
+      }}
+    >
+      <p>{t("saves.back.body", { files: steamBackText(files, t) })}</p>
+      <p className="sv-warn" role="note">
+        {t("saves.back.offer")}
+      </p>
     </Drawer>
   );
 }

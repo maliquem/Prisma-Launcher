@@ -72,6 +72,17 @@ describe("aba Saves", () => {
     expect(restore.mock.calls[0][0]).toBe("Elden Ring");
   });
 
+  test("a nuvem da Steam traria arquivos de volta: o aviso fica e passa o jogo para Só o Launcher", async () => {
+    use();
+    const setGame = vi.spyOn(p, "setGame");
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Restaurar" }))[0]);
+    fireEvent.click(within(await screen.findByTestId("restore-dialog")).getByRole("button", { name: "Restaurar este save" }));
+    expect(await screen.findByText(/a Steam os baixa de volta ao abrir o jogo: save_r0\.sav/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Passar para Só o Launcher" }));
+    await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { steamMode: "launcherOnly" }));
+  });
+
   test("modo junto: a confirmação avisa que o Steam Cloud desliga até a Steam fechar de novo", async () => {
     use();
     mount(<SavesPage onEmulators={() => {}} />);

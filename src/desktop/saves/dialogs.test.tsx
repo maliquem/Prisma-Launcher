@@ -14,7 +14,7 @@ vi.mock("../LibraryContext", () => ({
 
 import { setLang, t } from "../../data/i18n";
 import type { SaveGame, SavesOverview } from "../../data/saves";
-import { PickGameDialog } from "./dialogs";
+import { PickGameDialog, steamBackGames, steamBackText } from "./dialogs";
 import { SlotsInput, stateFromText } from "./parts";
 
 beforeEach(() => setLang("pt-BR"));
@@ -79,4 +79,11 @@ test("aviso de versão do save state: só com versões conhecidas e diferentes",
   expect(stateFromText({ ...e, stateFrom: { pc: "NOTEBOOK", version: "0.1-7400" } }, t)).toBeNull();
   expect(stateFromText({ ...e, stateFrom: { pc: "NOTEBOOK", version: "" } }, t)).toBeNull();
   expect(stateFromText({ ...e, states: false }, t)).toBeNull();
+});
+
+test("steamBack: o jogo sai do último \": \" e a lista corta em três", () => {
+  expect(steamBackGames(["Hollow Knight: Silksong: user1.dat", "Hades: a.sav", "Hades: b.sav"], null)).toEqual(["Hollow Knight: Silksong", "Hades"]);
+  expect(steamBackGames(["a.sav"], "Hades")).toEqual(["Hades"]);
+  expect(steamBackText(["a", "b", "c", "d", "e"], t)).toBe("a, b, c e mais 2");
+  expect(steamBackText(["a"], t)).toBe("a");
 });

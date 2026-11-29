@@ -115,6 +115,24 @@ describe("Saves na TV", () => {
     await waitFor(() => expect(restore).toHaveBeenCalledWith("Elden Ring", slots[first].dataset.slot));
   });
 
+  test("a nuvem da Steam traria arquivos de volta: a gaveta oferece Só o Launcher", async () => {
+    use();
+    const setGame = vi.spyOn(p, "setGame");
+    mount(<Saves game={elden} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+    press("confirm");
+    await screen.findByTestId("tv-restore");
+    down();
+    press("confirm");
+    const drawer = await screen.findByTestId("tv-steamback");
+    expect(drawer.textContent).toMatch(/save_r0\.sav/);
+    expect(focus.focused?.textContent).toBe("Manter junto com a Steam");
+    down();
+    press("confirm");
+    await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { steamMode: "launcherOnly" }));
+    await waitFor(() => expect(screen.queryByTestId("tv-steamback")).toBeNull());
+  });
+
   test("B na gaveta fecha só a gaveta; B na tela volta", async () => {
     use();
     const back = vi.fn();

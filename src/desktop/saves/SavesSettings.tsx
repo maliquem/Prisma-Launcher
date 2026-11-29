@@ -10,7 +10,7 @@ import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import Choice from "../settings/Choice";
 import { Category, Check, Group, Row } from "../settings/layout";
-import { AddDialog, GameConfigDialog, PickGameDialog, type AddCandidate } from "./dialogs";
+import { AddDialog, GameConfigDialog, PickGameDialog, useSteamBackToast, type AddCandidate } from "./dialogs";
 import { saveErrorText, SlotsInput, StateChip, stateText } from "./parts";
 import "./saves.css";
 
@@ -20,6 +20,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
   const toast = useToast();
   const q = useSaves();
   const cfg = useSaveConfig();
+  const back = useSteamBackToast();
   const [config, setConfig] = useState<SaveGame | null>(null);
   const [adding, setAdding] = useState<"pick" | AddCandidate | null>(null);
   const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
@@ -47,7 +48,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
     );
   } else {
     const c = o.config;
-    const set = (patch: Partial<typeof c>) => cfg.mutate(patch, { onError: fail });
+    const set = (patch: Partial<typeof c>) => cfg.mutate(patch, { onSuccess: (r) => back(r, null), onError: fail });
     body = (
       <>
         <Group title={t("saves.drive")}>

@@ -87,6 +87,9 @@ describe("Settings (tela cheia)", () => {
     await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ syncBeforeLaunch: false }));
     fireEvent.click(row("Steam Cloud nos jogos da Steam"));
     await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ steamMode: "launcherOnly" }));
+    // De volta a junto: o Steam Cloud religa e a gaveta diz o que a nuvem traz de volta.
+    fireEvent.click(row("Steam Cloud nos jogos da Steam"));
+    expect((await screen.findByTestId("tv-steamback")).textContent).toMatch(/Elden Ring: save_r0\.sav/);
   });
 
   test("Saves: slots fora da volta (12, do desktop) seguem para o próximo maior", async () => {

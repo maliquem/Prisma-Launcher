@@ -107,6 +107,17 @@
   color: var(--primary);
   font-size: 12px;
 }
+/* O texto enche a 1ª linha (ícone 16 + X ~28 + vãos); o botão cai embaixo, alinhado ao texto. */
+.toast[data-stacked] {
+  flex-wrap: wrap;
+}
+.toast[data-stacked] .toast-msg {
+  flex: 1 1 calc(100% - 80px);
+}
+.toast[data-stacked] .toast-action {
+  order: 1;
+  margin-left: 20px;
+}
 
 /* Texto só para leitor de tela. */
 .sr-only {
