@@ -706,7 +706,7 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 
 **Ignorados**
 
-- A lista do que você marcou como **Não é jogo**, com a loja e o caminho de cada item. **Voltar a mostrar** tira o item da lista, e ele volta na próxima atualização da biblioteca (o jogo adicionado à mão volta na hora).
+- A lista do que você marcou como **Não é jogo**, com a loja e o caminho de cada item. **Voltar a mostrar** tira o item da lista, e ele volta na próxima atualização da biblioteca (o jogo adicionado à mão volta na hora). Um jogo comprado e não instalado da Epic ou da GOG volta na próxima atualização das lojas; para não esperar, use **Atualizar agora** em **05 Integrações**, em **Lojas**.
 - A importação da Steam não sabe se um item é ferramenta, servidor dedicado ou jogo: ela só lê os arquivos de instalação. Por isso ferramentas da Steam podem aparecer; ignore-as uma vez e elas não voltam.
 
 ### 04 Emuladores

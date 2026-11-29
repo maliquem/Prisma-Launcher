@@ -125,10 +125,20 @@ impl StoreLinks {
             c.query_row(
                 "SELECT extra FROM store_links WHERE source = ?1 AND source_id = ?2",
                 params![source.as_str(), source_id],
-                |r| r.get(0),
+                |r| Ok(r.get::<_, String>(0)?.trim_start_matches('!').to_string()),
             )
             .optional()
         })
+    }
+
+    /// Marca o id com `!`: sai de `Games::known_ids` e a próxima atualização das lojas pergunta por ele e
+    /// regrava a linha. `get` segue valendo (conquistas da Epic, mesmo com a loja em "só instalados").
+    pub(crate) fn ask_again(c: &Connection, source: &str, source_id: &str) -> rusqlite::Result<()> {
+        c.execute(
+            "UPDATE store_links SET extra = '!' || extra WHERE source = ?1 AND source_id = ?2",
+            params![source, source_id],
+        )?;
+        Ok(())
     }
 }
 
@@ -470,7 +480,7 @@ impl Games {
         db.with(|c| {
             c.prepare(
                 "SELECT source_id FROM games WHERE source = ?1
-                 UNION SELECT source_id FROM store_links WHERE source = ?1",
+                 UNION SELECT source_id FROM store_links WHERE source = ?1 AND extra NOT LIKE '!%'",
             )?
                 .query_map([source.as_str()], |r| r.get(0))?
                 .collect()
