@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prisma: backup de saves (mock 2026-11-28)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Sora:wght@200;300;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --pg:#070b10;--pg-tx:#e6eaf0;--pg-mu:#9aa6b5;--pg-ln:#1c2733;--pg-pn:#0e151d;
+  --bg:#0c131b;--surface:#121b25;--surface-2:#16202b;--line:#1c2733;--line-field:#5a626b;
+  --text:#e6eaf0;--text-2:#aeb8c5;--text-dim:#7a8799;
+  --primary:#ff5a1f;--on-primary:#000;--secondary:#2fb8a6;--tertiary:#e8b44a;--on-tertiary:#000;--danger:#ff5c6c;
+  --radius-pill:999px;--radius-sm:4px;--radius-xs:3px;
+  --duration-micro:80ms;--duration-quick:150ms;--duration-fast:250ms;--duration-medium:350ms;--duration-slow:400ms;--duration-very-slow:500ms;--duration-stagger:40ms;--duration-sheen:700ms;
+  --eso:cubic-bezier(.22,1,.36,1);--bounce:cubic-bezier(.34,1.56,.64,1);
+  --font-sans:"Geist",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;--font-display:"Sora",var(--font-sans);
+}
+/* paletas do mock (no app vêm de resolveTheme) */
+body.pal-violeta{--primary:#a68bff}
+body.pal-lagoa{--primary:#3fc1d6;--secondary:#8fd06c}
+body.light{--bg:#f1f3f6;--surface:#fff;--surface-2:#e6eaf0;--line:#d5dbe3;--line-field:#898d92;--text:#0f1720;--text-2:#3d4856;--text-dim:#606a77}
+body.light.pal-prisma{--primary:#d9480f;--on-primary:#fff}
+body.light.pal-violeta{--primary:#6a4fd8;--on-primary:#fff}
+body.light.pal-lagoa{--primary:#0b7f92;--on-primary:#fff;--secondary:#3f8f2a}
+body.light{--secondary:#127a6c;--tertiary:#9a6a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pg);color:var(--pg-tx);font-family:var(--font-sans)}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:20px}
+.intro h1{font:600 26px/1.1 var(--font-display);margin:0}
+.intro p{margin:6px 0 0;color:var(--pg-mu);max-width:96ch;line-height:1.5;font-size:14px}
+.ctrls{display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap;color:var(--pg-mu);font-size:13px}
+.ctrls label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.ctrls .grp2{display:flex;gap:8px;align-items:center}
+.ctrls select{background:var(--pg-pn);color:var(--pg-tx);border:1px solid var(--pg-ln);border-radius:6px;padding:4px 8px;font:13px var(--font-sans)}
+.mseg{display:inline-flex;gap:2px;padding:3px;background:var(--pg-pn);border:1px solid var(--pg-ln);border-radius:9px}
+.mseg button{border:0;background:none;color:var(--pg-mu);font:500 13px var(--font-sans);padding:5px 11px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.mseg button[aria-pressed="true"]{color:var(--pg-tx);background:#222a3a}
+.tabs{display:flex;gap:4px;padding:4px;background:var(--pg-pn);border:1px solid var(--pg-ln);border-radius:12px;width:max-content;max-width:100%;overflow-x:auto}
+.tabs button{border:0;background:none;color:var(--pg-mu);font:500 14px var(--font-sans);padding:9px 16px;border-radius:9px;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--pg-tx);background:#222a3a}
+.tabs button b{font-family:var(--font-mono);font-weight:500;color:#ff5a1f;margin-right:6px}
+.about{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
+.about h2{font:600 18px/1.2 var(--font-display);margin:0 0 6px}
+.about p,.about li{color:var(--pg-mu);line-height:1.55;font-size:13.5px}
+.about ul{margin:0;padding-left:18px}
+.about b{color:var(--pg-tx);font-weight:500}
+.dec{display:inline-block;font:500 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:#000;background:#7cc4ff;border-radius:3px;padding:2px 6px;vertical-align:2px;white-space:nowrap}
+body.nodec .dec{display:none}
+.dirs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.dirs button{all:unset;cursor:pointer;border:1px solid var(--pg-ln);border-radius:10px;padding:12px 14px;background:var(--pg-pn);color:var(--pg-mu);font-size:13px;line-height:1.45}
+.dirs button b{display:block;color:var(--pg-tx);font:600 15px var(--font-display);margin-bottom:4px}
+.dirs button[aria-pressed="true"]{border-color:#ff5a1f;box-shadow:0 0 0 1px #ff5a1f inset}
+.dirs button:focus-visible{outline:2px solid #ff5a1f;outline-offset:2px}
+.frame{position:relative;width:100%;border-radius:14px;overflow:hidden;border:1px solid var(--pg-ln)}
+.frame.w{aspect-ratio:1280/800}.frame.tv{aspect-ratio:16/9}
+.view{display:none}.view.on{display:flex;flex-direction:column;gap:20px}
+.scn{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--pg-mu)}
+
+/* ===== janela 1280×800 escalada ===== */
+.app{position:absolute;top:0;left:0;width:1280px;height:800px;transform-origin:0 0;transform:scale(var(--s,1));display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.4 var(--font-sans);overflow:hidden}
+.app :focus-visible,.tvs :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.topnav{display:flex;align-items:center;gap:28px;padding:18px 40px;border-bottom:1px solid var(--line);color:var(--text-dim)}
+.topnav .brand{display:flex;gap:10px;align-items:center;color:var(--text);font:600 15px var(--font-display);margin-right:12px}
+.topnav .brand i{width:18px;height:18px;border:2px solid var(--primary);border-radius:3px;transform:rotate(45deg)}
+.topnav a{position:relative;padding:4px 0;color:inherit;text-decoration:none}
+.topnav a.on{color:var(--text)}
+.topnav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-19px;height:2px;background:var(--primary)}
+.topnav .grow{flex:1}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 20px;border-radius:var(--radius-pill);font:500 14px var(--font-sans);cursor:pointer;white-space:nowrap;border:1px solid transparent;background:none;color:var(--text);transition:transform var(--duration-quick) var(--eso),filter var(--duration-fast),background var(--duration-fast),color var(--duration-fast)}
+.btn.sm{height:32px;padding:0 16px;font-size:13px}
+.btn:active{transform:scale(.97)}
+.btn.outline{border-color:var(--line-field)}.btn.outline:hover{background:var(--surface-2)}
+.btn.ghost{color:var(--text-2)}.btn.ghost:hover{background:var(--surface-2);color:var(--text)}
+.btn.solid{background:var(--primary);color:var(--on-primary)}.btn.solid:hover{filter:brightness(1.08)}
+.btn.icon{width:32px;padding:0;justify-content:center}
+.btn[aria-disabled="true"],.btn:disabled{opacity:.5;cursor:not-allowed}
+.lbl{font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.mono{font-family:var(--font-mono)}
+.path{font:400 12px/1.5 var(--font-mono);color:var(--text-2);word-break:break-all}
+.dim{color:var(--text-dim)}
+.seg{position:relative;display:inline-flex;padding:3px;border:1px solid var(--line-field);border-radius:var(--radius-pill)}
+.seg button{position:relative;z-index:1;height:28px;padding:0 13px;border:0;border-radius:var(--radius-pill);background:none;color:var(--text-2);font:500 13px/1 var(--font-sans);cursor:pointer;white-space:nowrap;transition:color var(--duration-fast),background var(--duration-fast)}
+.seg button[aria-checked="true"]{color:var(--on-primary);background:var(--primary)}
+.check{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.check input{appearance:none;width:18px;height:18px;margin:1px 0 0;border:1px solid var(--line-field);border-radius:3px;display:grid;place-items:center;flex:none;cursor:pointer;transition:background var(--duration-fast)}
+.check input:checked{background:var(--primary);border-color:var(--primary)}
+.check input:checked::after{content:"";width:9px;height:5px;border:2px solid var(--on-primary);border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+.field{height:32px;border:1px solid var(--line-field);border-radius:var(--radius-pill);display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--text-dim);font-size:13px;background:none}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line-field);border-radius:var(--radius-pill);height:32px}
+.stepper button{width:32px;height:30px;border:0;background:none;color:var(--text-2);cursor:pointer;border-radius:var(--radius-pill);display:grid;place-items:center}
+.stepper button:hover{background:var(--surface-2);color:var(--text)}
+.stepper output{min-width:34px;text-align:center;font:500 14px var(--font-mono)}
+.newmark{outline:1px dashed var(--tertiary);outline-offset:4px;border-radius:2px}
+.sec{display:flex;align-items:center;gap:12px;font:500 11px var(--font-mono);letter-spacing:.12em;color:var(--text-dim);text-transform:uppercase;padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.sec b{color:var(--primary);font-weight:500}
+.sec .grow{flex:1}
+.grow{flex:1}
+.err-text{display:flex;gap:8px;align-items:flex-start;color:var(--danger);font-size:13px}
+body.light .err-text{color:#b3261e}
+
+/* estado: bolinha + texto (nunca só a cor) */
+.st{display:inline-flex;align-items:center;gap:8px;font:500 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);white-space:nowrap}
+.st i{width:8px;height:8px;border-radius:50%;flex:none;background:var(--c)}
+.st[data-s="ok"]{--c:var(--secondary)}
+.st[data-s="newer"],.st[data-s="conflict"],.st[data-s="nopath"]{--c:var(--tertiary)}
+.st[data-s="up"]{--c:var(--primary)}
+.st[data-s="up"] i{animation:breathe calc(var(--duration-very-slow)*3) ease-in-out infinite}
+.st[data-s="queued"],.st[data-s="off"]{--c:transparent}
+.st[data-s="queued"] i,.st[data-s="off"] i{border:1.5px solid var(--text-dim)}
+.st[data-s="err"]{--c:var(--danger)}
+@keyframes breathe{50%{opacity:.25}}
+
+/* lista de jogos (coluna esquerda, padrão 2.2/2.16) */
+.sv{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
+.gl{border-right:1px solid var(--line);padding:22px 0;overflow:auto;min-height:0;display:flex;flex-direction:column}
+.gl h1{font:200 34px/1 var(--font-display);letter-spacing:-.025em;margin:0 24px 6px}
+.gl .sub{margin:0 24px 14px}
+.gl .field{margin:0 24px 14px}
+.gl .grp{margin:14px 24px 6px}
+.gl ul{list-style:none;margin:0;padding:0}
+.gl li button{display:grid;grid-template-columns:32px minmax(0,1fr);gap:2px 12px;width:100%;text-align:left;border:0;background:none;color:var(--text-2);font:400 14px var(--font-sans);padding:9px 24px;cursor:pointer;position:relative;transition:background var(--duration-fast),color var(--duration-fast);animation:rise var(--duration-medium) var(--eso) backwards;animation-delay:calc(min(var(--n,0),10) * var(--duration-stagger))}
+.gl li button:hover{background:var(--surface-2)}
+.gl li button[aria-current="true"]{color:var(--text);background:var(--surface)}
+.gl li button[aria-current="true"]::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--primary)}
+.gl .ic{grid-row:1/3;width:32px;height:32px;border-radius:var(--radius-xs);background:linear-gradient(145deg,var(--c1),var(--c2))}
+.gl .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl .s2{font-size:12px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:8px;align-items:center}
+.gl .s2 .st{font-size:11px}
+.gl .foot{margin-top:auto;padding:14px 24px 0}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+
+/* detalhe */
+.dt{padding:24px 40px 28px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:22px;animation:pageIn var(--duration-slow) var(--eso)}
+@keyframes pageIn{from{opacity:0;transform:translateY(8px);filter:blur(3px)}}
+.dt .head{display:flex;gap:24px;align-items:flex-start}
+.dt h2{font:200 40px/1.05 var(--font-display);letter-spacing:-.025em;margin:0}
+.dt .meta{font:400 12px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);margin-top:10px;display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}
+.dt .meta .sep{width:4px;height:4px;border-radius:50%;background:var(--line-field)}
+.dt .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;padding-top:6px}
+.nums{display:flex;gap:40px;flex-wrap:wrap}
+.nums>div{display:flex;flex-direction:column;gap:6px}
+.nums b{font:300 30px/1 var(--font-display);letter-spacing:-.025em}
+.nums b small{font-size:.5em;color:var(--text-2);letter-spacing:0}
+.nums .s3{font-size:12px;color:var(--text-dim)}
+
+/* tabela de slots */
+.slots{width:100%;border-collapse:collapse;font-size:13px}
+.slots th{text-align:left;font:500 11px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);padding:0 12px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.slots td{padding:0 12px 0 0;height:46px;border-bottom:1px solid var(--line);color:var(--text-2);white-space:nowrap}
+.slots td:first-child,.slots th:first-child{padding-left:12px}
+.slots td.w{color:var(--text)}
+.slots td.w small{color:var(--text-dim);font-size:12px;margin-left:8px}
+.slots td.n{font:400 12px var(--font-mono)}
+.slots td.a{text-align:right;padding-right:8px}
+.slots tbody tr{transition:background var(--duration-fast);animation:rise var(--duration-medium) var(--eso) backwards;animation-delay:calc(min(var(--n,0),10) * var(--duration-stagger))}
+.slots tbody tr:hover{background:var(--surface-2)}
+.slots tr.before td{color:var(--text-dim)}
+.slots tr.flash{animation:flash calc(var(--duration-very-slow)*2) var(--eso)}
+@keyframes flash{0%{background:color-mix(in srgb,var(--secondary) 28%,transparent)}}
+.pc{display:inline-flex;align-items:center;gap:8px}
+.pc svg{width:14px;height:14px}
+.tag{display:inline-flex;align-items:center;gap:6px;font:500 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border-radius:var(--radius-xs);border:1px solid var(--line-field);color:var(--text-2)}
+.tag.cur{border-color:color-mix(in srgb,var(--secondary) 60%,transparent)}
+.tag.cur::before,.tag.newer::before,.tag.bef::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--secondary)}
+.tag.newer::before,.tag.bef::before{background:var(--tertiary)}
+.rowprog{height:3px;background:var(--surface-2);border-radius:2px;overflow:hidden;width:140px;display:inline-block;vertical-align:middle}
+.rowprog i{display:block;height:100%;background:var(--primary);transform-origin:left;transform:scaleX(var(--p,0));transition:transform var(--duration-slow) var(--eso)}
+.note{font-size:12px;color:var(--text-dim);line-height:1.5;max-width:80ch}
+
+/* banner (estado do Prisma) */
+.banner{display:flex;align-items:center;gap:14px;padding:12px 40px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--tertiary) 10%,var(--bg));font-size:13px;animation:slideDown var(--duration-slow) var(--eso)}
+.banner .grow{line-height:1.45}
+.banner .grow b{font-weight:500}
+@keyframes slideDown{from{opacity:0;transform:translateY(-8px)}}
+
+/* vazio / erro / esqueleto */
+.empty{display:flex;flex-direction:column;align-items:flex-start;gap:14px;max-width:56ch;margin:72px auto 0;animation:pageIn var(--duration-slow) var(--eso)}
+.empty .big{font:200 34px/1.1 var(--font-display);letter-spacing:-.025em}
+.empty p{margin:0;color:var(--text-2);line-height:1.55}
+.empty .row{display:flex;gap:8px}
+.sk{background:var(--surface-2);border-radius:2px;position:relative;overflow:hidden}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--text) 6%,transparent),transparent);animation:shimmer calc(var(--duration-very-slow)*3) linear infinite;transform:translateX(-100%)}
+@keyframes shimmer{to{transform:translateX(100%)}}
+
+/* faixa da página do jogo (2.11) */
+.band{position:relative;height:236px;overflow:hidden;border-bottom:1px solid var(--line)}
+.band .art{position:absolute;inset:0 0 0 auto;width:64%;background:radial-gradient(60% 80% at 70% 30%,var(--c1),transparent 70%),linear-gradient(160deg,var(--c2),var(--bg))}
+.band .art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 70%,transparent) 22%,transparent 55%)}
+.band .txt{position:relative;padding:28px 40px;display:flex;flex-direction:column;gap:14px;width:64%}
+.band .name{font:200 54px/1 var(--font-display);letter-spacing:-.025em}
+.band .meta{font:400 12px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);white-space:nowrap}
+.band .row{display:flex;align-items:center;gap:12px}
+.playline{font-size:13px;color:var(--text-2);display:flex;gap:10px;align-items:center;min-height:20px}
+.playline .rowprog{width:180px}
+.page{padding:20px 40px;overflow:hidden}
+.cols{display:grid;grid-template-columns:1.4fr 1fr;gap:40px}
+.ph{display:grid;gap:8px}.ph i{height:12px;border-radius:2px;background:var(--surface-2)}
+.mini{display:grid;gap:0}
+.mini .r{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:16px;align-items:center;height:44px;border-bottom:1px solid var(--line);font-size:13px;color:var(--text-2);animation:rise var(--duration-medium) var(--eso) backwards;animation-delay:calc(var(--n,0) * var(--duration-stagger))}
+.mini .r b{color:var(--text);font-weight:400}
+
+/* linha do tempo de slots (direção C) */
+.lanes{position:relative;padding:8px 0 0}
+.lane{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;height:56px;border-bottom:1px solid var(--line)}
+.lane .who{font:500 12px var(--font-mono);letter-spacing:.08em;color:var(--text-2);display:flex;gap:8px;align-items:center}
+.lane .track{position:relative;height:100%}
+.lane .track::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line-field);opacity:.6}
+.dot{position:absolute;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:0;background:none;cursor:pointer;display:grid;place-items:center;padding:0;animation:pop var(--duration-slow) var(--bounce) backwards;animation-delay:calc(min(var(--n,0),10) * var(--duration-stagger))}
+.dot::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--secondary);transition:transform var(--duration-fast) var(--eso),background var(--duration-fast)}
+.dot:hover::after{transform:scale(1.3)}
+.dot.bef::after{background:none;border:2px solid var(--tertiary);width:10px;height:10px}
+.dot[aria-pressed="true"]::after{background:var(--primary);transform:scale(1.4)}
+.dot[aria-pressed="true"]{outline:2px solid var(--primary);outline-offset:3px}
+@keyframes pop{from{opacity:0;transform:scale(.4)}}
+.days{display:grid;grid-template-columns:120px minmax(0,1fr);height:24px}
+.days .t{position:relative;font:400 11px var(--font-mono);color:var(--text-dim)}
+.days .t span{position:absolute;top:6px;transform:translateX(-50%)}
+.slotcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px;padding:20px 24px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);animation:pageIn var(--duration-fast) var(--eso)}
+.slotcard .when{font:200 36px/1 var(--font-display);letter-spacing:-.025em}
+.slotcard .k{display:flex;gap:28px;flex-wrap:wrap;font-size:13px;color:var(--text-2);margin-top:8px}
+.slotcard .acts{grid-row:1/3;grid-column:2;display:flex;gap:8px;align-items:flex-start}
+
+/* diálogos */
+.scrim{position:absolute;inset:0;background:color-mix(in srgb,#000 55%,transparent);display:none;place-items:center;z-index:20}
+.scrim.on{display:grid;animation:fade var(--duration-fast) var(--eso)}
+.scrim.closing{animation:fadeOut var(--duration-quick) var(--eso) forwards}
+.dlg{width:520px;max-height:720px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:0 18px 48px rgba(0,0,0,.45);display:grid;grid-template-rows:auto minmax(0,1fr) auto;animation:dlgIn var(--duration-fast) var(--eso)}
+.dlg.wide{width:980px}.dlg.mid{width:640px}
+.dlg header{display:flex;align-items:center;gap:16px;padding:18px 24px;border-bottom:1px solid var(--line)}
+.dlg header h2{margin:0;font:600 18px/1.3 var(--font-sans)}
+.dlg header h2 span{color:var(--text-dim);font-weight:400}
+.dlg .body{padding:20px 24px;overflow:auto;display:flex;flex-direction:column;gap:16px;font-size:14px;line-height:1.5;color:var(--text-2)}
+.dlg .body p{margin:0}
+.dlg .body ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.dlg footer{display:flex;gap:8px;align-items:center;padding:14px 24px;border-top:1px solid var(--line)}
+@keyframes fade{from{opacity:0}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes dlgIn{from{opacity:0;transform:translateY(8px) scale(.98)}}
+.choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{position:relative;text-align:left;border:1px solid var(--line-field);border-radius:var(--radius-sm);background:none;color:var(--text-2);padding:16px 18px;cursor:pointer;display:flex;flex-direction:column;gap:6px;font:400 13px/1.45 var(--font-sans);transition:background var(--duration-fast)}
+.card:hover{background:var(--surface-2)}
+.card b{font:300 24px/1.1 var(--font-display);color:var(--text);letter-spacing:-.02em}
+.card .rad{position:absolute;right:16px;top:16px;width:18px;height:18px;border-radius:50%;border:1px solid var(--line-field)}
+.card[aria-checked="true"]{outline:2px solid var(--primary);outline-offset:3px}
+.card[aria-checked="true"] .rad{border:5px solid var(--primary)}
+.warn{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:var(--radius-sm);border:1px solid color-mix(in srgb,var(--tertiary) 55%,transparent);background:color-mix(in srgb,var(--tertiary) 8%,transparent);font-size:13px;line-height:1.5;color:var(--text-2)}
+.warn svg{color:var(--tertiary);margin-top:2px}
+.warn b{color:var(--text);font-weight:500}
+
+/* toast */
+.toast{position:absolute;right:24px;bottom:24px;width:360px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:0 10px 28px rgba(0,0,0,.4);padding:12px 14px;font-size:13px;display:none;gap:12px;align-items:center;z-index:30}
+.toast.on{display:flex;animation:toastIn var(--duration-slow) var(--eso)}
+.toast .grow{line-height:1.4}
+.toast .grow small{display:block;color:var(--text-dim);font-size:12px}
+@keyframes toastIn{from{opacity:0;transform:translateX(16px)}}
+
+/* Configurações (2.9) */
+.set{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:0}
+.set-aside{border-right:1px solid var(--line);padding:24px 0}
+.set-aside h1{font:200 28px/1 var(--font-display);letter-spacing:-.025em;margin:16px 24px 16px}
+.set-aside .field{margin:0 24px 16px}
+.set-aside nav a{display:flex;gap:12px;padding:8px 24px;color:var(--text-2);text-decoration:none;font-size:14px;border-left:2px solid transparent}
+.set-aside nav a b{font:400 12px var(--font-mono);color:var(--text-dim)}
+.set-aside nav a[aria-current]{color:var(--text);border-left-color:var(--primary)}
+.set-aside nav a[aria-current] b{color:var(--primary)}
+.set-main{padding:28px 40px;overflow:auto;min-height:0}
+.set-main>div{max-width:820px}
+.cat{font:200 32px/1 var(--font-display);letter-spacing:-.025em;margin:0 0 20px;display:flex;gap:14px;align-items:baseline;animation:rise var(--duration-medium) var(--eso) backwards}
+.cat b{font:400 14px var(--font-mono);color:var(--primary)}
+.sgrp{margin-bottom:28px;animation:rise var(--duration-medium) var(--eso) backwards;animation-delay:calc(var(--n,0) * var(--duration-stagger))}
+.sgrp>.lbl{display:block;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.opt{display:flex;align-items:center;gap:24px;padding:14px 0;border-bottom:1px solid var(--line)}
+.opt .tx{flex:1;min-width:0}
+.opt .nm{font-size:14px}
+.opt .hn{font-size:12px;color:var(--text-dim);margin-top:3px;max-width:64ch;line-height:1.45}
+.opt.sub{padding-left:28px}
+.opt[data-disabled] .tx,.opt[data-disabled] .stepper,.opt[data-disabled] .seg{opacity:.5;pointer-events:none}
+.opt .gi{width:28px;height:28px;border-radius:var(--radius-xs);background:linear-gradient(145deg,var(--c1),var(--c2));flex:none}
+
+/* Emuladores (2.5) */
+.emu{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);min-height:0}
+.emu-list{border-right:1px solid var(--line);padding:22px 0;overflow:auto}
+.emu-list h1{font:200 30px/1 var(--font-display);letter-spacing:-.025em;margin:0 24px 16px}
+.emu-row{display:flex;gap:12px;align-items:center;width:100%;border:0;background:none;color:var(--text-2);font:400 14px var(--font-sans);padding:10px 24px;cursor:pointer;text-align:left;position:relative;transition:background var(--duration-fast)}
+.emu-row:hover{background:var(--surface-2)}
+.emu-row[aria-current="true"]{background:var(--surface);color:var(--text)}
+.emu-row[aria-current="true"]::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--primary)}
+.emu-row .ex{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;font:600 12px var(--font-sans);color:#fff;flex:none}
+.emu-row .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.emu-row .tx span:last-child{font-size:12px;color:var(--text-dim)}
+.emu-main{padding:24px 40px;overflow:auto;display:flex;flex-direction:column;gap:20px;animation:pageIn var(--duration-slow) var(--eso)}
+.emu-main h2{font:200 40px/1 var(--font-display);letter-spacing:-.025em;margin:0}
+.prof{border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px 16px;display:flex;gap:12px;align-items:center;color:var(--text-2);font-size:13px}
+.bkp{border:1px solid var(--line);border-radius:var(--radius-sm);padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.bkp .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.bkp .kv{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 12px;font-size:13px;color:var(--text-2)}
+.ask{border:1px solid color-mix(in srgb,var(--primary) 55%,transparent);border-radius:var(--radius-sm);padding:18px 20px;display:flex;flex-direction:column;gap:12px;animation:pageIn var(--duration-slow) var(--eso)}
+.ask .q{font:300 22px/1.2 var(--font-display);color:var(--text)}
+.ask p{margin:0;font-size:13px;color:var(--text-2);line-height:1.5}
+.ask .row{display:flex;gap:8px}
+
+/* ===== TV 1920×1080 escalada ===== */
+.tvs{position:absolute;top:0;left:0;width:1920px;height:1080px;transform-origin:0 0;transform:scale(var(--s,1));background:var(--bg);color:var(--text);font:20px/1.4 var(--font-sans);overflow:hidden}
+.tv-scr{position:absolute;inset:0 0 84px;display:none}
+.tv-scr.on{display:block;animation:tvIn var(--duration-fast) var(--eso)}
+.tv-scr.back.on{animation-name:tvBack}
+@keyframes tvIn{from{opacity:0;transform:translateX(48px)}}
+@keyframes tvBack{from{opacity:0;transform:translateX(-48px)}}
+.tv-hints{position:absolute;left:0;right:0;bottom:0;height:84px;padding:0 96px;display:flex;align-items:center;gap:40px;border-top:1px solid var(--line);background:var(--bg);font:500 20px var(--font-sans);color:var(--text-2);z-index:12}
+.tv-hints .who{font:500 15px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim)}
+.tv-hints .hl{margin-left:auto;display:flex;gap:40px}
+.hint{display:flex;align-items:center;gap:12px;cursor:pointer;animation:rise var(--duration-medium) var(--eso) backwards;animation-delay:calc(var(--n,0) * var(--duration-stagger))}
+.gly{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 8px;border-radius:17px;background:var(--surface-2);border:1px solid var(--line-field);font:600 16px var(--font-sans);color:var(--text)}
+[data-f]{position:relative}
+.ring{position:absolute;z-index:11;pointer-events:none;border:3px solid var(--primary);border-radius:var(--r,4px);transition:transform var(--duration-fast) var(--eso),width var(--duration-fast) var(--eso),height var(--duration-fast) var(--eso),border-radius var(--duration-fast);left:0;top:0}
+.tv-art{position:absolute;inset:0 0 0 auto;width:60%;background:radial-gradient(60% 80% at 70% 30%,var(--c1),transparent 70%),linear-gradient(160deg,var(--c2),var(--bg))}
+.tv-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg),color-mix(in srgb,var(--bg) 60%,transparent) 30%,transparent 60%),linear-gradient(0deg,var(--bg),transparent 40%)}
+.tv-game{position:absolute;left:96px;top:110px;width:1120px;display:flex;flex-direction:column;gap:28px}
+.tv-game .name{font:200 120px/1 var(--font-display);letter-spacing:-.03em}
+.tv-game .meta{font:400 17px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.tv-play{height:72px;padding:0 40px;border-radius:36px;background:var(--primary);color:var(--on-primary);font:600 24px var(--font-sans);display:inline-flex;align-items:center;gap:14px;border:0}
+.tv-blocks{position:absolute;left:96px;right:96px;bottom:40px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.tv-block{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:24px 28px;height:220px;display:flex;flex-direction:column;gap:10px;animation:rise var(--duration-medium) var(--eso) backwards;animation-delay:calc(var(--n,0) * var(--duration-stagger))}
+.tv-block .lbl{font-size:15px}
+.tv-block b{font:300 44px/1 var(--font-display);letter-spacing:-.025em}
+.tv-block .go{font-size:18px;color:var(--text-2);margin-top:auto}
+.tv-block .st{font-size:15px}
+.tv-sv{position:absolute;inset:0;display:grid;grid-template-columns:720px minmax(0,1fr);gap:72px;padding:56px 96px 24px}
+.tv-sv h2{font:200 64px/1 var(--font-display);letter-spacing:-.025em;margin:0 0 14px}
+.tv-sv .st{font-size:16px;margin-bottom:24px}
+.tv-sl{display:flex;flex-direction:column;gap:4px}
+.tv-sl .it{height:78px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:0 24px;border-radius:var(--radius-sm);font-size:22px;color:var(--text-2);animation:rise var(--duration-medium) var(--eso) backwards;animation-delay:calc(min(var(--n,0),10) * var(--duration-stagger))}
+.tv-sl .it b{color:var(--text);font-weight:400}
+.tv-sl .it .pcn{font:400 17px var(--font-mono);color:var(--text-dim)}
+.tv-sl .it.foc{background:var(--surface)}
+.tv-sl .it .tag{font-size:13px}
+.tv-det{display:flex;flex-direction:column;gap:22px;padding-top:120px}
+.tv-det .when{font:200 88px/1 var(--font-display);letter-spacing:-.03em;animation:pageIn var(--duration-fast) var(--eso)}
+.tv-det .kv{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px 24px;font-size:22px;color:var(--text-2)}
+.tv-det .kv .lbl{font-size:15px;align-self:center}
+.tv-det .path{font-size:18px}
+.tv-drawer{position:absolute;top:0;right:0;bottom:84px;width:720px;background:var(--surface);border-left:1px solid var(--line);padding:72px 64px;display:none;flex-direction:column;gap:24px;z-index:10;box-shadow:-24px 0 48px rgba(0,0,0,.35)}
+.tv-drawer.on{display:flex;animation:drawerIn var(--duration-slow) var(--eso)}
+@keyframes drawerIn{from{transform:translateX(64px);opacity:0}}
+.tv-drawer h3{font:300 44px/1.1 var(--font-display);letter-spacing:-.02em;margin:0}
+.tv-drawer p{margin:0;color:var(--text-2);font-size:21px;line-height:1.5}
+.tv-opt{height:78px;display:flex;align-items:center;gap:16px;padding:0 24px;border-radius:var(--radius-sm);font-size:22px;color:var(--text-2);border:1px solid var(--line)}
+.tv-opt b{font-weight:500;color:var(--text)}
+.tv-opt small{margin-left:auto;font-size:17px;color:var(--text-dim)}
+.tv-veil{position:absolute;inset:0 0 84px;background:color-mix(in srgb,#000 50%,transparent);display:none;z-index:9}
+.tv-veil.on{display:block;animation:fade var(--duration-fast)}
+.tv-sync{position:absolute;left:50%;top:50%;width:820px;transform:translate(-50%,-50%);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:44px 52px;display:none;flex-direction:column;gap:20px;z-index:10}
+.tv-sync.on{display:flex;animation:dlgIn var(--duration-fast) var(--eso)}
+.tv-sync h3{font:300 40px/1.1 var(--font-display);margin:0}
+.tv-sync p{margin:0;color:var(--text-2);font-size:21px}
+.tv-sync .bar{height:6px;background:var(--surface-2);border-radius:3px;overflow:hidden}
+.tv-sync .bar i{display:block;height:100%;background:var(--primary);transform-origin:left;transform:scaleX(var(--p,0));transition:transform var(--duration-slow) var(--eso)}
+.tv-toast{position:absolute;right:96px;bottom:120px;width:600px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:20px 24px;font-size:20px;display:none;z-index:13}
+.tv-toast.on{display:block;animation:toastIn var(--duration-slow) var(--eso)}
+.tv-toast small{display:block;font-size:16px;color:var(--text-dim);margin-top:6px}
+
+/* textos do mock */
+.notes{font-size:13px;color:var(--pg-mu);line-height:1.55;columns:2;column-gap:32px}
+.notes p{margin:0 0 10px;break-inside:avoid}
+.notes b{color:var(--pg-tx);font-weight:500}
+.decs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.decs>div{border:1px solid var(--pg-ln);border-radius:12px;background:var(--pg-pn);padding:16px 18px;font-size:13px;line-height:1.55;color:var(--pg-mu)}
+.decs h3{font:600 15px/1.3 var(--font-display);color:var(--pg-tx);margin:6px 0 8px}
+.decs h4{font:500 13px var(--font-sans);color:var(--pg-tx);margin:12px 0 4px}
+.decs ul{margin:0;padding-left:18px}
+.chk{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:13px;color:var(--pg-mu);line-height:1.5}
+.chk li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px}
+.chk li b{color:var(--pg-tx);font-weight:500}
+.chk .k{font:500 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;padding-top:2px}
+.chk .k.ok{color:#2fb8a6}.chk .k.s2{color:#e8b44a}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="pal-prisma">
+<div class="wrap">
+  <div class="intro">
+    <h1>Backup de saves · mock</h1>
+    <p>Saves de jogos de PC em slots no Google Drive, restaurar escolhendo data e hora, sincronizar entre PCs antes de abrir, Steam Cloud desligado, e emuladores com saves e save states. O motor do Drive, o login e os slots ficam no Prisma; o Launcher mostra, pergunta e abre o jogo. Visual "Noite editorial". Contorno tracejado amarelo = peça nova; etiqueta azul <span class="dec">decisão N</span> = depende de uma decisão aberta do 5.5.9 (troque a opção aqui em cima e a tela muda). Dados de mentira. Tudo clicável; na TV, setas, Enter (A), Esc (B) e X.</p>
+  </div>
+  <div class="ctrls">
+    <label><input type="checkbox" id="lightT"> Tema claro</label>
+    <span class="grp2">Paleta <select id="pal"><option value="prisma">Prisma (laranja)</option><option value="violeta">Violeta</option><option value="lagoa">Lagoa</option></select></span>
+    <span class="grp2"><span class="dec">decisão 1</span> Slot no Drive <span class="mseg" data-ctl="d1"><button aria-pressed="true" data-v="pasta">Pasta aberta</button><button aria-pressed="false" data-v="zip">Um .zip</button></span></span>
+    <span class="grp2"><span class="dec">decisão 2</span> Prisma fechado <span class="mseg" data-ctl="d2"><button aria-pressed="true" data-v="aberto">Precisa abrir</button><button aria-pressed="false" data-v="auto">Launcher abre escondido</button></span></span>
+    <label><input type="checkbox" id="showDec" checked> Mostrar as etiquetas de decisão</label>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-v="v1"><b>1</b>Saves · janela</button>
+    <button role="tab" aria-selected="false" data-v="v2"><b>2</b>Antes e depois de jogar</button>
+    <button role="tab" aria-selected="false" data-v="v3"><b>3</b>Configurações</button>
+    <button role="tab" aria-selected="false" data-v="v4"><b>4</b>Emuladores</button>
+    <button role="tab" aria-selected="false" data-v="v5"><b>5</b>Sem Prisma, sem Drive</button>
+    <button role="tab" aria-selected="false" data-v="v6"><b>6</b>Tela cheia / TV</button>
+    <button role="tab" aria-selected="false" data-v="v7"><b>7</b>Decisões e checklist</button>
+  </div>
+
+  <!-- 1 -->
+  <section class="view on" id="v1">
+    <div class="about">
+      <div><h2>Onde os saves moram: três direções</h2>
+      <p>As três têm a mesma informação: jogos com backup e o estado de cada um, os slots do jogo (data, hora, PC, tamanho) e o <b>Restaurar</b> com confirmação. Muda onde ficam e como os slots aparecem. O solid de cada tela é <b>Fazer backup agora</b> (na página do jogo, o Jogar continua sendo o solid).</p></div>
+      <div><ul>
+        <li>Restaurar abre a confirmação; o save atual vira o slot <b>Antes de restaurar</b>, que não conta no limite, e o aviso tem <b>Desfazer</b>.</li>
+        <li>Slot igual ao de antes não aparece: só entra slot que mudou.</li>
+        <li>Clique em <b>Hades II</b> (mais novo no outro PC), <b>Silksong</b> (mudou nos dois), <b>Stardew</b> (subindo) e <b>The Witcher 3</b> (sem pasta).</li>
+      </ul></div>
+    </div>
+    <div class="dirs" role="group" aria-label="Direção">
+      <button aria-pressed="true" data-dir="A"><b>A · Cofre</b>Item novo "Saves" no menu do topo. Jogos à esquerda, slots do escolhido em tabela à direita (como Conquistas e Sessões).</button>
+      <button aria-pressed="false" data-dir="B"><b>B · No jogo</b>Sem página nova: seção "Saves" na página do jogo e diálogo com os slots. A lista de todos os jogos fica em Configurações (aba 3).</button>
+      <button aria-pressed="false" data-dir="C"><b>C · Linha do tempo</b>Página própria como a A, mas os slots ficam numa trilha por PC; clicar num ponto mostra o cartão do slot.</button>
+    </div>
+    <div class="frame w"><div class="app" id="app1"></div></div>
+  </section>
+
+  <!-- 2 -->
+  <section class="view" id="v2">
+    <div class="about">
+      <div><h2>Antes e depois de jogar</h2>
+      <p>O Launcher é quem abre o jogo, então a sincronização entra no <b>Jogar</b>: o botão vira "Sincronizando…" e, se outro PC tem save mais novo, baixa e restaura antes de abrir. Se os dois lados mudaram, pergunta qual manter; o outro vira slot. No fim da sessão, o aviso diz que o slot subiu.</p></div>
+      <div><ul>
+        <li>Escolha a situação e clique em <b>Jogar</b>; depois em <b>Simular fim da sessão</b>.</li>
+        <li>Save igual ao último: nenhum slot novo e nenhum aviso (sucesso silencioso).</li>
+        <li>Sem rede: não prende o jogo; joga e o backup tenta de novo no fim da sessão.</li>
+      </ul></div>
+    </div>
+    <div class="scn">Situação: <span class="mseg" data-ctl="scn"><button aria-pressed="true" data-v="newer">Outro PC mais novo</button><button aria-pressed="false" data-v="conflict">Mudou nos dois PCs</button><button aria-pressed="false" data-v="same">Tudo em dia</button><button aria-pressed="false" data-v="closed">Prisma fechado</button><button aria-pressed="false" data-v="net">Sem rede</button></span></div>
+    <div class="frame w"><div class="app" id="app2"></div></div>
+  </section>
+
+  <!-- 3 -->
+  <section class="view" id="v3">
+    <div class="about">
+      <div><h2>Configurações: geral e por jogo</h2>
+      <p>Categoria nova <b>Saves</b> na página única de Configurações (entre Integrações e Social), com as peças de sempre (<code>Row</code>, <code>Check</code>, <code>Group</code>). Grava ao mudar, sem botão Salvar. <b>Configurar</b> em cada jogo abre o diálogo do jogo: slots próprios, pasta do save (achada pelo PCGamingWiki ou escolhida à mão) e o Steam Cloud.</p></div>
+      <div><ul>
+        <li>Ligar o backup num jogo da Steam pede confirmação, porque desliga o Steam Cloud dele. Teste em <b>Ligar em outro jogo</b>.</li>
+        <li>O mesmo diálogo abre pelo menu do jogo (botão direito → Saves) e pelo Configurar da aba 1.</li>
+        <li>Conta do Google: o Launcher não pede login; quem entra é o Prisma.</li>
+      </ul></div>
+    </div>
+    <div class="frame w"><div class="app" id="app3"></div></div>
+  </section>
+
+  <!-- 4 -->
+  <section class="view" id="v4">
+    <div class="about">
+      <div><h2>Emuladores</h2>
+      <p>Na página de Emuladores (2.5), cada emulador ganha o bloco <b>Backup de saves</b>: saves e save states ligados por emulador, valendo para todos os jogos dele. As pastas saem do config do próprio emulador. Sem slots: o Drive guarda a versão mais nova de cada arquivo (o emulador já tem os slots dele).</p></div>
+      <div><ul>
+        <li>Emulador que ainda não decidiu mostra a pergunta no topo (veja o <b>RetroArch</b>).</li>
+        <li>Save state traz o aviso de compatibilidade fixo no bloco e, ao abrir num PC com versão diferente, o aviso aparece antes do jogo (botão <b>Simular abrir no outro PC</b>).</li>
+      </ul></div>
+    </div>
+    <div class="frame w"><div class="app" id="app4"></div></div>
+  </section>
+
+  <!-- 5 -->
+  <section class="view" id="v5">
+    <div class="about">
+      <div><h2>Sem Prisma, sem Drive, carregando, vazio</h2>
+      <p>Os estados no lugar do conteúdo (direção A como base; nas outras o texto é o mesmo). Cada um diz o que falta e dá a ação que resolve. O Launcher nunca pede senha: login no Drive é no Prisma.</p></div>
+      <div><ul>
+        <li><b>Prisma fechado</b> muda com a <span class="dec">decisão 2</span>: com "Precisa abrir", faixa e fila; com "Launcher abre escondido", nada bloqueia.</li>
+        <li>Erro do Drive não vira lista vazia: os slots que já se conhecem ficam, com a faixa de erro e <b>Tentar de novo</b>.</li>
+      </ul></div>
+    </div>
+    <div class="scn">Estado: <span class="mseg" data-ctl="st5"><button aria-pressed="true" data-v="noprisma">Prisma não instalado</button><button aria-pressed="false" data-v="closed">Prisma fechado</button><button aria-pressed="false" data-v="nologin">Sem login no Drive</button><button aria-pressed="false" data-v="err">Drive com erro</button><button aria-pressed="false" data-v="loading">Carregando</button><button aria-pressed="false" data-v="none">Nenhum jogo</button></span></div>
+    <div class="frame w"><div class="app" id="app5"></div></div>
+  </section>
+
+  <!-- 6 -->
+  <section class="view" id="v6">
+    <div class="about">
+      <div><h2>Tela cheia / TV</h2>
+      <p>Na página do jogo, a fileira de blocos ganha <b>Saves</b> (estado e último backup). A abre a tela de slots: lista à esquerda, o slot em foco à direita. A no slot abre a gaveta de confirmação, com o foco começando em <b>Cancelar</b>. O Jogar sincroniza antes, num cartão no meio da tela; com conflito, a gaveta pergunta qual manter.</p></div>
+      <div><ul>
+        <li><b>X</b> faz backup agora; <b>B</b> volta e o foco volta ao bloco Saves.</li>
+        <li>A situação do Jogar segue a escolhida na aba 2.</li>
+        <li>Configuração por jogo e emuladores ficam nas Configurações da TV (linhas de 78 px, mesmos textos).</li>
+      </ul></div>
+    </div>
+    <div class="frame tv"><div class="tvs" id="tv"></div></div>
+  </section>
+
+  <!-- 7 -->
+  <section class="view" id="v7">
+    <div class="about"><div><h2>Decisões abertas (5.5.9) e o efeito na tela</h2>
+      <p>As duas primeiras mudam o mock ao vivo pelas chaves do topo. A terceira só confirma um nome.</p></div><div></div></div>
+    <div class="decs">
+      <div><span class="dec">decisão 1</span><h3>Slot como pasta aberta ou um .zip?</h3>
+        <h4>Pasta aberta</h4><ul><li>No Drive dá para navegar e baixar um arquivo só, como ela descreveu.</li><li>Na tela: tamanho em "412 arquivos · 38 MB"; o menu do slot tem <b>Abrir no Drive</b>; o progresso conta arquivos ("212 de 412").</li><li>Mais lento com muitos arquivos pequenos (uma chamada por arquivo).</li></ul>
+        <h4>Um .zip por slot</h4><ul><li>Uma chamada só: rápido e menor (o mock estima ~55% do tamanho).</li><li>Na tela: tamanho em ".zip · 21 MB"; o menu do slot tem <b>Baixar o .zip</b>; o progresso mostra "Compactando…" e depois MB.</li><li>No Drive, para ver um arquivo, precisa baixar e abrir o zip.</li></ul></div>
+      <div><span class="dec">decisão 2</span><h3>O Prisma precisa estar aberto?</h3>
+        <h4>Precisa abrir</h4><ul><li>Com o Prisma fechado, faixa amarela "Prisma fechado" com <b>Abrir o Prisma</b>; botões de backup e restaurar apagados com o motivo.</li><li>Fim de sessão com ele fechado: o backup entra na fila ("2 na fila") e sobe quando ele abrir.</li><li>Jogar com ele fechado: pergunta "Abrir o Prisma e sincronizar" ou "Jogar sem sincronizar".</li></ul>
+        <h4>Launcher abre escondido</h4><ul><li>O Launcher liga o Prisma na bandeja quando precisa; nada bloqueia e não há fila.</li><li>Na tela só aparece a linha "O Prisma abre em segundo plano para o backup" em Configurações.</li><li>Custo: o Prisma passa a rodar sempre que se joga.</li></ul></div>
+      <div><span class="dec">decisão 3</span><h3>"PC Game Week" = PCGamingWiki?</h3>
+        <ul><li>O mock assume que sim: a pasta do save vem do PCGamingWiki, que o Launcher já lê (<code>pcgamingwiki.rs</code>), e aparece como "Achada pelo PCGamingWiki" no Configurar do jogo.</li><li>Sem dado lá, o jogo mostra "Sem pasta do save" e o botão <b>Escolher a pasta…</b>.</li><li>Fora desta fase: pasta no registro do Windows.</li></ul></div>
+    </div>
+    <div class="about"><div><h2>Checklist da seção 3 do guia</h2><p>O que o mock já cumpre e o que fica para a implementação (filha S2), que vai usar as peças reais.</p></div><div></div></div>
+    <ul class="chk">
+      <li><span class="k ok">no mock</span><span><b>Tokens:</b> cores por variável, tons com <code>color-mix</code>, durações e curvas dos tokens; raios 999/4/3. Hex só no fundo de demonstração do mock e nas cores de arte falsa.</span></li>
+      <li><span class="k ok">no mock</span><span><b>Um solid por área:</b> Fazer backup agora (páginas), Jogar (página do jogo), Restaurar este save (confirmação), Usar este save e jogar (conflito). Botões com verbo.</span></li>
+      <li><span class="k ok">no mock</span><span><b>Destrutivo:</b> restaurar confirma e ainda tem Desfazer (o slot "Antes de restaurar"). Desligar o backup não apaga slots, então age na hora.</span></li>
+      <li><span class="k ok">no mock</span><span><b>Estados:</b> carregando (esqueleto), vazio com ação, erro com o que fazer e Tentar de novo, desabilitado com motivo (jogo aberto, Prisma fechado, sem pasta).</span></li>
+      <li><span class="k ok">no mock</span><span><b>Teclado:</b> tudo é botão de verdade; Esc fecha o diálogo e o foco volta a quem abriu; o foco começa em Cancelar na confirmação.</span></li>
+      <li><span class="k ok">no mock</span><span><b>TV:</b> um anel só, deslizando; B volta e devolve o foco ao bloco Saves; barra de dicas só com o que vale na tela; nada embaixo da barra.</span></li>
+      <li><span class="k ok">no mock</span><span><b>Cor não sozinha:</b> todo estado tem bolinha e texto; slot atual e "antes de restaurar" têm etiqueta escrita.</span></li>
+      <li><span class="k ok">no mock</span><span><b>Contraste:</b> tema escuro, claro e três paletas pelas chaves do topo; texto de estado fica em <code>--text-2</code>, a cor vai só na bolinha.</span></li>
+      <li><span class="k ok">no mock</span><span><b>Movimento reduzido:</b> todas as animações e laços (bolinha "subindo", brilho do esqueleto) param.</span></li>
+      <li><span class="k s2">implementação</span><span><b>PT e EN e janela mínima:</b> o mock é só em português a 1280×800; o inglês e a janela de 1024×640 conferem-se no código (nada de largura fixa em botão ou rótulo).</span></li>
+      <li><span class="k s2">implementação</span><span><b>Peças da casa e chaves:</b> <code>Button</code>, <code>DialogFrame</code>, <code>useConfirm</code>, <code>Segmented</code>, <code>Toast</code>, <code>Skeleton</code>, <code>LoadError</code>; chaves <code>saves.*</code> nos dois JSON; manuais/guia no mesmo commit.</span></li>
+      <li><span class="k ok">no mock</span><span><b>Lado a lado:</b> A segue Conquistas/Sessões (2.2, 2.16); B segue o diálogo de Sessões; Configurações segue 2.9; Emuladores segue 2.5; TV segue 2.8 e a gaveta do 2.12.</span></li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const IC={
+  play:'<path d="M5 3l8 5-8 5z" fill="currentColor"/>',
+  up:'<path d="M4.5 11.5h-.5a3 3 0 01-.3-6 4 4 0 017.6-1A3 3 0 0112 11.5h-.5M8 13.5v-6M5.8 9.5L8 7.3l2.2 2.2"/>',
+  down:'<path d="M4.5 11.5h-.5a3 3 0 01-.3-6 4 4 0 017.6-1A3 3 0 0112 11.5h-.5M8 7.5v6M5.8 11.3L8 13.5l2.2-2.2"/>',
+  folder:'<path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/>',
+  gear:'<circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>',
+  restore:'<path d="M3 8a5 5 0 105-5 5 5 0 00-3.6 1.5L3 6M3 3v3h3"/><path d="M8 5.5V8l2 1.3"/>',
+  pc:'<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/>',
+  alert:'<path d="M8 2.5l6 11H2z"/><path d="M8 7v3M8 12v.01"/>',
+  check:'<path d="M3 8.5l3 3 7-7"/>',
+  close:'<path d="M4 4l8 8M12 4l-8 8"/>',
+  more:'<circle cx="4" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12" cy="8" r=".8"/>',
+  search:'<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/>',
+  plus:'<path d="M8 3v10M3 8h10"/>',
+  refresh:'<path d="M13 8a5 5 0 11-1.5-3.5M13 3v3h-3"/>',
+  ext:'<path d="M9 3h4v4M13 3L7.5 8.5M12 9.5V13H3V4h3.5"/>',
+  minus:'<path d="M3 8h10"/>',
+  back:'<path d="M10 3L5 8l5 5"/>'
+};
+const I=(n,st='')=>`<svg class="i" viewBox="0 0 16 16" aria-hidden="true" ${st?`style="${st}"`:''}>${IC[n]}</svg>`;
+const st={dir:'A',sel:'elden',d1:'pasta',d2:'aberto',scn:'newer',st5:'noprisma',slotC:1,emu:'pcsx2'};
+
+const GAMES=[
+  {id:'elden',name:'Elden Ring',src:'Steam',s:'ok',last:'hoje, 21:42',pc:'PC-SALA',mb:38,files:412,n:10,own:false,cloud:'Desligado pelo Prisma em 12 nov',path:'%APPDATA%\\EldenRing\\<user-id>',c1:'#8a7440',c2:'#2a2414'},
+  {id:'hades',name:'Hades II',src:'Steam',s:'newer',last:'ontem, 23:10',pc:'NOTEBOOK',mb:4,files:9,n:10,own:false,cloud:'Desligado pelo Prisma em 20 nov',path:'%USERPROFILE%\\Saved Games\\Hades II',c1:'#7a3b5c',c2:'#231020'},
+  {id:'silk',name:'Hollow Knight: Silksong',src:'Steam',s:'conflict',last:'hoje, 19:02',pc:'PC-SALA',mb:2,files:6,n:20,own:true,cloud:'Desligado pelo Prisma em 5 nov',path:'%USERPROFILE%\\AppData\\LocalLow\\Team Cherry\\Hollow Knight Silksong\\<user-id>',c1:'#8c4a3a',c2:'#1e1414'},
+  {id:'stardew',name:'Stardew Valley',src:'GOG',s:'up',last:'subindo agora',pc:'PC-SALA',mb:12,files:38,n:10,own:false,cloud:null,path:'%APPDATA%\\StardewValley\\Saves',c1:'#4f7a3a',c2:'#14200f'},
+  {id:'bof4',name:'Breath of Fire IV',src:'Recomp',s:'ok',last:'26 nov, 22:14',pc:'PC-SALA',mb:1,files:2,n:10,own:false,cloud:null,path:'<path-to-game>\\saves',c1:'#3a5a7a',c2:'#0f1822'},
+  {id:'witcher',name:'The Witcher 3',src:'GOG',s:'nopath',last:'',pc:'',mb:0,files:0,n:10,own:false,cloud:null,path:null,c1:'#5a5a62',c2:'#16161a'}
+];
+const EMUS=[
+  {id:'duck',name:'DuckStation',ab:'DS',col:'#3b6fd1',saves:true,states:true,last:'hoje, 20:11',ver:'0.1-7465',cfg:'settings.ini',sp:'%USERPROFILE%\\Documents\\DuckStation\\memcards',tp:'%USERPROFILE%\\Documents\\DuckStation\\savestates'},
+  {id:'pcsx2',name:'PCSX2',ab:'P2',col:'#2f6db5',saves:true,states:false,last:'ontem, 22:40',ver:'2.2.0',cfg:'PCSX2.ini',sp:'%USERPROFILE%\\Documents\\PCSX2\\memcards',tp:'%USERPROFILE%\\Documents\\PCSX2\\sstates'},
+  {id:'ra',name:'RetroArch',ab:'RA',col:'#5b5b5b',saves:null,states:null,last:'',ver:'1.21.0',cfg:'retroarch.cfg',sp:'<RetroArch>\\saves',tp:'<RetroArch>\\states'},
+  {id:'dolphin',name:'Dolphin',ab:'DO',col:'#2e8fd6',saves:false,states:false,last:'',ver:'2412',cfg:'Dolphin.ini',sp:'%APPDATA%\\Dolphin Emulator\\GC',tp:'%APPDATA%\\Dolphin Emulator\\StateSaves'}
+];
+const BASE=[['28 nov','21:42','PC-SALA'],['27 nov','23:10','NOTEBOOK'],['27 nov','19:05','PC-SALA'],['26 nov','22:14','PC-SALA'],['25 nov','00:31','NOTEBOOK'],['23 nov','14:03','PC-SALA','bef'],['22 nov','21:50','PC-SALA'],['22 nov','18:20','PC-SALA'],['21 nov','23:58','NOTEBOOK'],['19 nov','20:12','PC-SALA'],['17 nov','22:40','PC-SALA']];
+const g=()=>GAMES.find(x=>x.id===st.sel);
+function slotsOf(G){
+  if(!G.files)return[];
+  let s=BASE.map((b,i)=>({d:b[0],h:b[1],pc:b[2],kind:b[3]||'',mb:+(G.mb*(1-i*0.012)).toFixed(1),files:G.files-(i%3)}));
+  if(G.s==='newer'){s[0].pc='NOTEBOOK';s[0].kind='newer';s[1].pc='PC-SALA';s[1].kind='cur'}
+  else if(G.s==='conflict'){s[0].pc='NOTEBOOK';s[0].kind='newer'}
+  else s[0].kind='cur';
+  return s;
+}
+const size=sl=>st.d1==='pasta'?`${sl.files} arquivos · ${String(sl.mb).replace('.',',')} MB`:`.zip · ${String(Math.max(.1,sl.mb*.55).toFixed(1)).replace('.',',')} MB`;
+const drivePath=(G,sl)=>`Game Saves/Jogos de PC/${G.name.replace(':','')}/2026-${sl.d.includes('nov')?'11':'10'}-${sl.d.split(' ')[0].padStart(2,'0')} ${sl.h.replace(':','-')}-10 - ${sl.pc}${st.d1==='zip'?'.zip':'/'}`;
+const closedBlock=()=>st.d2==='aberto'&&st.prismaClosed;
+
+function chip(G){
+  const m={ok:['ok','Sincronizado'],newer:['newer','Mais novo no NOTEBOOK'],conflict:['conflict','Mudou nos dois PCs'],up:['up','Subindo'],nopath:['nopath','Sem pasta do save'],queued:['queued','Na fila']}[G.s];
+  return `<span class="st" data-s="${m[0]}"><i></i>${m[1]}</span>`;
+}
+function sub(G){
+  return {ok:`${G.last} · ${G.pc}`,newer:'baixa ao abrir o jogo',conflict:'escolha ao abrir o jogo',up:st.d1==='pasta'?'26 de 38 arquivos':'compactando…',nopath:'escolha a pasta'}[G.s];
+}
+function topnav(on){
+  const it=['Biblioteca','Recentes','Conquistas','Sessões','Capturas'];
+  if(on==='Saves')it.push('Saves');
+  return `<div class="topnav"><span class="brand"><i></i>Prisma</span>${it.map(x=>`<a class="${x===on?'on':''} ${x==='Saves'?'newmark':''}" href="#" onclick="return false">${x}</a>`).join('')}<span class="grow"></span><span class="field" style="width:200px">${I('search')}Buscar</span></div>`;
+}
+function gameList(opts={}){
+  const rows=GAMES.map((G,i)=>`<li><button style="--n:${i};--c1:${G.c1};--c2:${G.c2}" aria-current="${G.id===st.sel}" data-sel="${G.id}"><span class="ic"></span><span class="nm">${G.name}</span><span class="s2">${chip(G)}</span></button></li>`).join('');
+  const emus=EMUS.filter(e=>e.saves||e.states).map((e,i)=>`<li><button style="--n:${i+6};--c1:${e.col};--c2:${e.col}" aria-current="${st.sel===e.id}" data-sel="${e.id}"><span class="ic"></span><span class="nm">${e.name}</span><span class="s2">${e.states?'saves e save states':'só saves'}</span></button></li>`).join('');
+  return `<aside class="gl"><h1>Saves</h1><div class="sub lbl">${GAMES.length} jogos · ${opts.closed?'Prisma fechado':'Drive conectado'}</div><div class="field">${I('search')}Buscar jogo</div><div class="grp lbl">Jogos de PC</div><ul>${rows}</ul><div class="grp lbl">Emuladores</div><ul>${emus}</ul><div class="foot"><button class="btn ghost sm" data-addgame>${I('plus')}Ligar em outro jogo</button></div></aside>`;
+}
+function slotTable(G,compact){
+  const sl=slotsOf(G);
+  const dis=closedBlock()?` aria-disabled="true" title="Prisma fechado: abra o Prisma para restaurar"`:'';
+  return `<table class="slots"><thead><tr><th>Quando</th><th>PC</th><th>Tamanho <span class="dec">decisão 1</span></th><th></th><th></th></tr></thead><tbody>${sl.map((s,i)=>`<tr class="${s.kind==='bef'?'before':''}" style="--n:${i}" data-i="${i}"><td class="w">${s.d} 2026<small>${s.h}</small></td><td><span class="pc">${I('pc')}${s.pc}</span></td><td class="n">${size(s)}</td><td>${s.kind==='cur'?'<span class="tag cur">igual a este PC</span>':s.kind==='newer'?'<span class="tag newer">mais novo que este PC</span>':s.kind==='bef'?'<span class="tag bef">antes de restaurar · fora do limite</span>':''}</td><td class="a">${s.kind==='cur'?'':`<button class="btn ghost sm" data-restore="${i}"${dis}>${I('restore')}Restaurar</button>`}<button class="btn ghost icon sm" aria-label="Mais ações do slot" data-slotmenu="${i}" title="${st.d1==='pasta'?'Abrir no Drive':'Baixar o .zip'}">${I(st.d1==='pasta'?'ext':'down')}</button></td></tr>`).join('')}</tbody></table>`;
+}
+function headActs(G){
+  const dis=closedBlock()?` aria-disabled="true" title="Prisma fechado: abra o Prisma para fazer backup"`:'';
+  if(G.s==='nopath')return `<div class="acts"><button class="btn solid" data-pickdir>${I('folder')}Escolher a pasta…</button></div>`;
+  return `<div class="acts"><button class="btn ghost sm" data-opendir>${I('folder')}Abrir pasta</button><button class="btn outline sm" data-cfg="${G.id}">${I('gear')}Configurar</button><button class="btn solid" data-backup${dis}>${I('up')}Fazer backup agora</button></div>`;
+}
+function gameHead(G){
+  const meta=[G.src,G.path?'pasta pelo PCGamingWiki':null,G.cloud?'Steam Cloud desligado':null,G.own?`${G.n} slots próprios`:null].filter(Boolean);
+  return `<div class="head"><div style="min-width:0"><h2>${G.name}</h2><div class="meta">${meta.map((m,i)=>(i?'<span class="sep"></span>':'')+m).join('')}</div>${G.path?`<div class="path" style="margin-top:8px">${G.path}</div>`:''}</div>${headActs(G)}</div>`;
+}
+function statusLine(G){
+  if(G.s==='newer')return `<div class="warn">${I('down')}<div><b>O NOTEBOOK tem um save mais novo (ontem, 23:10).</b> Ele é baixado e restaurado quando o jogo abrir pelo Launcher. Para trazer agora, use Restaurar na primeira linha.</div></div>`;
+  if(G.s==='conflict')return `<div class="warn">${I('alert')}<div><b>Este PC jogou depois do último slot (hoje, 19:02) e o NOTEBOOK subiu um slot novo (ontem, 22:47).</b> Ao abrir o jogo, você escolhe qual manter; o outro vira slot e nada se perde.</div></div>`;
+  if(G.s==='up')return `<div class="warn" style="border-color:color-mix(in srgb,var(--primary) 45%,transparent);background:color-mix(in srgb,var(--primary) 6%,transparent)">${I('up','color:var(--primary)')}<div><b>Subindo o slot de agora</b> <span class="dec">decisão 1</span><br>${st.d1==='pasta'?'26 de 38 arquivos':'Compactando… depois 6,6 MB'} <span class="rowprog" style="--p:.68;margin-left:8px"><i style="--p:.68"></i></span></div></div>`;
+  return '';
+}
+function nums(G){
+  const sl=slotsOf(G),cnt=sl.filter(s=>s.kind!=='bef').length;
+  return `<div class="nums"><div><span class="lbl">Último backup</span><b>${G.last.split(',')[0]}<small> ${G.last.split(',')[1]||''}</small></b><span class="s3">${G.pc}</span></div><div><span class="lbl">Slots</span><b>${cnt}<small>/${G.n}</small></b><span class="s3">${G.own?'próprio deste jogo':'o geral'}</span></div><div><span class="lbl">No Drive</span><b>${Math.round(sl.reduce((a,s)=>a+(st.d1==='zip'?s.mb*.55:s.mb),0))}<small> MB</small></b><span class="s3">${st.d1==='zip'?'em .zip':'em pastas'}</span></div></div>`;
+}
+function noPath(G){
+  return `<div class="empty" style="margin-top:40px"><div class="big">Falta a pasta do save</div><p>O PCGamingWiki não tem a pasta do save de ${G.name}. Escolha a pasta à mão; o backup começa no fim da próxima sessão.</p><div class="row"><button class="btn solid" data-pickdir>${I('folder')}Escolher a pasta…</button><button class="btn ghost" data-off>Desligar o backup deste jogo</button></div></div>`;
+}
+function emuDetail(e){
+  const files=[['Breath of Fire IV (USA)_1.mcd','save','hoje, 20:11','PC-SALA'],['Final Fantasy IX (USA, Disc 2)_1.mcd','save','22 nov, 18:02','NOTEBOOK'],['SLUS-01324_3.sav','save state','hoje, 20:09','PC-SALA'],['SLUS-01251_1.sav','save state','22 nov, 17:55','NOTEBOOK']].filter(f=>e.states||f[1]==='save');
+  return `<div class="dt"><div class="head"><div><h2>${e.name}</h2><div class="meta">${e.states?'saves e save states':'só saves'}<span class="sep"></span>sem slots<span class="sep"></span>versão ${e.ver}</div></div><div class="acts"><button class="btn outline sm" data-go4>${I('gear')}Configurar em Emuladores</button><button class="btn solid">${I('up')}Enviar agora</button></div></div>
+  <p class="note" style="margin:0">Emulador não usa slots: o Drive guarda a versão mais nova de cada arquivo, e o ${e.name} já tem os slots dele. Em <span class="path">Game Saves/Emuladores/${e.name}/</span></p>
+  ${e.states?`<div class="warn">${I('alert')}<div><b>Save state pode não abrir em outra versão do emulador.</b> O memory card abre sempre; o state só com a mesma versão (aqui ${e.ver}).</div></div>`:''}
+  <table class="slots"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Mudou</th><th>PC</th></tr></thead><tbody>${files.map((f,i)=>`<tr style="--n:${i}"><td class="w" style="max-width:420px;overflow:hidden;text-overflow:ellipsis">${f[0]}</td><td>${f[1]}</td><td class="n">${f[2]}</td><td><span class="pc">${I('pc')}${f[3]}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- aba 1 ---------- */
+function drawA(app,extra=''){
+  const G=g(),E=EMUS.find(e=>e.id===st.sel);
+  app.innerHTML=topnav('Saves')+`<div style="position:relative;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)">${extra||'<div></div>'}<div class="sv">${gameList({closed:st.prismaClosed})}${E?emuDetail(E):`<div class="dt">${gameHead(G)}${G.s==='nopath'?noPath(G):statusLine(G)+nums(G)+`<div><div class="sec"><b>01</b>Slots<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-family:var(--font-sans);font-size:12px">passou de ${G.n}, o mais velho vai para a lixeira do Drive</span></div>${slotTable(G)}</div>`}</div>`}</div></div>`;
+}
+function drawB(app){
+  const G=g(),sl=slotsOf(G).slice(0,3);
+  app.innerHTML=topnav('Biblioteca')+`<div style="position:relative;overflow:hidden"><div class="band" style="--c1:${G.c1};--c2:${G.c2}"><div class="art"></div><div class="txt"><div class="name">${G.name}</div><div class="meta">${G.src} · Ação · RPG</div><div class="row"><button class="btn solid">${I('play')}Jogar</button><button class="btn outline icon" aria-label="Mais ações">${I('more')}</button></div></div></div>
+  <div class="page"><div class="cols"><div><div class="sec"><b>01</b>Sessões</div><div class="ph"><i style="width:90%"></i><i style="width:70%"></i></div>
+  <div class="sec newmark" style="margin-top:22px"><b>02</b>Saves<span class="grow"></span>${G.s==='nopath'?'':`<button class="btn ghost sm" data-backup>${I('up')}Fazer backup agora</button><button class="btn outline sm" data-openslots>Ver todos os slots</button>`}</div>
+  ${G.s==='nopath'?`<p class="note" style="margin:0 0 10px">O PCGamingWiki não tem a pasta do save deste jogo.</p><button class="btn outline sm" data-pickdir>${I('folder')}Escolher a pasta…</button>`:`<div style="display:flex;gap:16px;align-items:center;margin-bottom:6px">${chip(G)}<span class="dim" style="font-size:12px">${sub(G)}</span></div><div class="mini">${sl.map((s,i)=>`<div class="r" style="--n:${i}"><span><b>${s.d}, ${s.h}</b> · ${s.pc}</span><span class="mono dim" style="font-size:12px">${size(s)}</span>${s.kind==='cur'?'<span class="tag cur">igual a este PC</span>':`<button class="btn ghost sm" data-restore="${i}">${I('restore')}Restaurar</button>`}</div>`).join('')}</div>`}
+  </div><div><div class="sec">Jogos com backup</div><div class="mini">${GAMES.map((x,i)=>`<button class="r" style="--n:${i};all:unset;display:grid;grid-template-columns:minmax(0,1fr) auto;height:40px;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer;gap:12px;align-items:center" data-sel="${x.id}"><span style="${x.id===st.sel?'color:var(--text)':'color:var(--text-2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.name}</span>${chip(x)}</button>`).join('')}</div><p class="note">Na direção B esta lista mora em Configurações → Saves; aqui só para trocar de jogo no mock.</p></div></div></div>
+  <div class="scrim" id="slotsDlg"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="sdT"><header><h2 id="sdT">Saves <span>· ${G.name}</span></h2><span class="grow"></span><button class="btn ghost icon" aria-label="Fechar" data-close>${I('close')}</button></header><div class="body">${statusLine(G)}${nums(G)}${slotTable(G)}</div><footer><button class="btn ghost sm" data-cfg="${G.id}">${I('gear')}Configurar</button><span class="grow"></span><button class="btn outline sm" data-close>Fechar</button><button class="btn solid sm" data-backup>${I('up')}Fazer backup agora</button></footer></div></div></div>`;
+  const pg=app.lastElementChild;pg.style.minHeight='0';
+}
+function drawC(app){
+  const G=g(),E=EMUS.find(e=>e.id===st.sel);
+  if(E||G.s==='nopath'){drawA(app);return}
+  const sl=slotsOf(G);const pos=s=>{const d=+s.d.split(' ')[0],[h,m]=s.h.split(':').map(Number);return ((d-16)+(h+m/60)/24)/13.2*100};
+  const pcs=['PC-SALA','NOTEBOOK'];const cur=sl[st.slotC]||sl[0];
+  app.innerHTML=topnav('Saves')+`<div class="sv">${gameList()}<div class="dt">${gameHead(G)}${statusLine(G)}
+  <div><div class="sec"><b>01</b>Slots nas últimas duas semanas<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-family:var(--font-sans);font-size:12px">${sl.filter(s=>s.kind!=='bef').length} de ${G.n} · ← → andam entre os pontos</span></div>
+  <div class="lanes">${pcs.map(p=>`<div class="lane"><span class="who">${I('pc')}${p}</span><div class="track">${sl.map((s,i)=>s.pc!==p?'':`<button class="dot ${s.kind==='bef'?'bef':''}" style="left:${pos(s)}%;--n:${i}" aria-pressed="${s===cur}" aria-label="${s.d}, ${s.h}, ${s.pc}" data-dot="${i}"></button>`).join('')}</div></div>`).join('')}
+  <div class="days"><span></span><div class="t">${[17,19,21,23,25,27].map(d=>`<span style="left:${(d-16)/13.2*100}%">${d} nov</span>`).join('')}<span style="left:${(28.6-16)/13.2*100}%">hoje</span></div></div></div></div>
+  <div class="slotcard" id="slotcard"><div><span class="lbl">${cur.kind==='bef'?'Antes de restaurar · fora do limite':cur.kind==='cur'?'Igual a este PC':cur.kind==='newer'?'Mais novo que este PC':'Slot'}</span><div class="when">${cur.d}, ${cur.h}</div></div><div class="acts">${cur.kind==='cur'?'':`<button class="btn outline sm" data-restore="${sl.indexOf(cur)}">${I('restore')}Restaurar este save</button>`}<button class="btn ghost sm">${I(st.d1==='pasta'?'ext':'down')}${st.d1==='pasta'?'Abrir no Drive':'Baixar o .zip'}</button></div><div class="k"><span class="pc">${I('pc')}${cur.pc}</span><span class="mono">${size(cur)} <span class="dec">decisão 1</span></span><span class="path">${drivePath(G,cur)}</span></div></div>
+  </div></div>`;
+}
+function draw1(){
+  const app=$('#app1');
+  ({A:drawA,B:drawB,C:drawC})[st.dir](app);
+  app.insertAdjacentHTML('beforeend',restoreDlg()+cfgDlg()+addDlg()+`<div class="toast" role="status" aria-live="polite" id="t1"></div>`);
+  wire(app);
+}
+
+/* ---------- diálogos comuns ---------- */
+function restoreDlg(){return `<div class="scrim" id="rDlg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="rT"><header><h2 id="rT"></h2></header><div class="body" id="rB"></div><footer><span class="grow"></span><button class="btn outline sm" data-close>Cancelar</button><button class="btn solid sm" id="rOk">${I('restore')}Restaurar este save</button></footer></div></div>`}
+function cfgDlg(){const G=g()||GAMES[0];return `<div class="scrim" id="cDlg"><div class="dlg mid" role="dialog" aria-modal="true" aria-labelledby="cT"><header><h2 id="cT">Saves <span>· ${G.name}</span></h2><span class="grow"></span><button class="btn ghost icon" aria-label="Fechar" data-close>${I('close')}</button></header><div class="body" style="gap:0;padding-top:4px">
+  <div class="opt"><label class="check"><input type="checkbox" checked><span class="tx"><span class="nm">Backup deste jogo</span><div class="hn">Desligar não apaga os slots que estão no Drive.</div></span></label></div>
+  <div class="opt"><div class="tx"><div class="nm">Slots</div><div class="hn">Passou do limite, o mais velho vai para a lixeira do Drive.</div></div><div class="seg" role="radiogroup" data-segown><button role="radio" aria-checked="${!G.own}">Usar o geral (10)</button><button role="radio" aria-checked="${G.own}">Próprio</button></div><span class="stepper" ${G.own?'':'style="opacity:.5"'}><button aria-label="Menos">${I('minus')}</button><output>${G.n}</output><button aria-label="Mais">${I('plus')}</button></span></div>
+  <div class="opt" style="align-items:flex-start"><div class="tx"><div class="nm">Pasta do save</div><div class="path" style="margin-top:6px">${G.path||'Nenhuma'}</div><div class="hn">${G.path?'Achada pelo PCGamingWiki. <span class="dec">decisão 3</span>'+(G.path.includes('<user-id>')?' &lt;user-id&gt; vale a pasta que existir neste PC.':''):'O PCGamingWiki não tem esta pasta.'}</div></div><button class="btn outline sm">${I('folder')}Escolher outra pasta…</button></div>
+  ${G.cloud?`<div class="opt"><div class="tx"><div class="nm">Steam Cloud</div><div class="hn">${G.cloud}. Religar volta a nuvem da Steam neste jogo; o backup do Prisma continua.</div></div><button class="btn ghost sm">Religar o Steam Cloud</button></div>`:''}
+  <div class="opt"><div class="tx"><div class="nm">Sincronizar antes de abrir</div><div class="hn">Segue o geral (ligado). Muda em Configurações → Saves.</div></div></div>
+  </div><footer><span class="grow"></span><button class="btn outline sm" data-close>Fechar</button></footer></div></div>`}
+function addDlg(){return `<div class="scrim" id="aDlg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="aT"><header><h2 id="aT">Ligar o backup de Baldur's Gate 3?</h2></header><div class="body"><p>Ao fim de cada sessão, a pasta do save sobe para o Drive como um slot novo.</p><div class="warn">${I('alert')}<div><b>Isso desliga o Steam Cloud deste jogo.</b> Os dois juntos brigam pelo mesmo save. O primeiro slot sai do save deste PC agora. A Steam está aberta: a mudança é feita quando ela fechar.</div></div><p class="path">%LOCALAPPDATA%\\Larian Studios\\Baldur's Gate 3\\PlayerProfiles</p></div><footer><span class="grow"></span><button class="btn outline sm" data-close>Cancelar</button><button class="btn solid sm" data-close data-addok>Ligar o backup</button></footer></div></div>`}
+
+let opener=null;
+function openDlg(app,id,from){opener=from||document.activeElement;const s=$('#'+id,app);s.classList.remove('closing');s.classList.add('on');setTimeout(()=>($('[data-autofocus]',s)||$('footer .btn.outline',s)||$('button',s))?.focus(),0)}
+function closeDlg(s){if(!s.classList.contains('on'))return;s.classList.add('closing');setTimeout(()=>{s.classList.remove('on','closing')},150);opener?.focus?.()}
+function toast(app,html,ms=5000){const t=$('.toast',app);t.innerHTML=html;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),ms)}
+function wire(app){
+  $$('[data-sel]',app).forEach(b=>b.onclick=()=>{st.sel=b.dataset.sel;st.slotC=1;redraw(app)});
+  $$('[data-close]',app).forEach(b=>b.addEventListener('click',()=>closeDlg(b.closest('.scrim'))));
+  $$('.scrim',app).forEach(s=>s.addEventListener('click',e=>{if(e.target===s)closeDlg(s)}));
+  $$('[data-openslots]',app).forEach(b=>b.onclick=()=>openDlg(app,'slotsDlg',b));
+  $$('[data-cfg]',app).forEach(b=>b.onclick=()=>openDlg(app,'cDlg',b));
+  $$('[data-addgame]',app).forEach(b=>b.onclick=()=>openDlg(app,'aDlg',b));
+  $$('[data-addok]',app).forEach(b=>b.addEventListener('click',()=>toast(app,`${I('check','color:var(--secondary)')}<div class="grow">Backup ligado em Baldur's Gate 3<small>Primeiro slot subindo; Steam Cloud desliga quando a Steam fechar.</small></div>`)));
+  $$('[data-dot]',app).forEach(b=>b.onclick=()=>{st.slotC=+b.dataset.dot;redraw(app);$(`[data-dot="${st.slotC}"]`,app)?.focus()});
+  $$('[data-go4]',app).forEach(b=>b.onclick=()=>openTab('v4'));
+  $$('[data-segown] button',app).forEach(b=>b.onclick=()=>{const p=b.parentElement;$$('button',p).forEach(x=>x.setAttribute('aria-checked',x===b));p.nextElementSibling.style.opacity=b===p.lastElementChild?1:.5});
+  $$('[data-slotmenu]',app).forEach(b=>b.onclick=()=>toast(app,`${I(st.d1==='pasta'?'ext':'down','color:var(--text-2)')}<div class="grow">${st.d1==='pasta'?'Abrindo a pasta do slot no Drive':'Baixando o .zip do slot'}<small>${drivePath(g(),slotsOf(g())[+b.dataset.slotmenu])}</small></div>`));
+  $$('[data-pickdir]',app).forEach(b=>b.onclick=()=>toast(app,`${I('folder','color:var(--text-2)')}<div class="grow">Aqui abre a janela de escolher pasta do Windows.</div>`));
+  $$('[data-backup]',app).forEach(b=>b.addEventListener('click',()=>{if(b.getAttribute('aria-disabled')==='true'){toast(app,`${I('alert','color:var(--tertiary)')}<div class="grow">${b.title}</div><button class="btn ghost sm">Abrir o Prisma</button>`,10000);return}
+    toast(app,`${I('up','color:var(--primary)')}<div class="grow">Subindo o slot de agora<small>${st.d1==='pasta'?'Enviando 412 arquivos':'Compactando, depois 21 MB'}</small><span class="rowprog" style="margin-top:6px;width:100%"><i id="bp"></i></span></div>`,6000);
+    let p=0;const it=setInterval(()=>{p+=.2;const e=$('#bp',app);if(e)e.style.setProperty('--p',Math.min(p,1));if(p>=1){clearInterval(it);toast(app,`${I('check','color:var(--secondary)')}<div class="grow">Slot guardado no Drive<small>hoje, ${new Date().toTimeString().slice(0,5)} · PC-SALA</small></div>`)}},400)}));
+  $$('[data-restore]',app).forEach(b=>b.addEventListener('click',()=>{
+    if(b.getAttribute('aria-disabled')==='true'){toast(app,`${I('alert','color:var(--tertiary)')}<div class="grow">${b.title}</div><button class="btn ghost sm">Abrir o Prisma</button>`,10000);return}
+    const G=g(),i=+b.dataset.restore,s=slotsOf(G)[i];
+    $('#rT',app).textContent=`Restaurar o save de ${s.d}, ${s.h}?`;
+    $('#rB',app).innerHTML=`<p>A pasta do save de ${G.name} neste PC vai ser trocada pelo slot do ${s.pc}.</p><ul><li>O save de agora vira o slot <b style="color:var(--text);font-weight:500">Antes de restaurar</b>, que não conta nos ${G.n}.</li><li>Feche o jogo antes: com ele aberto, o botão fica apagado.</li></ul><p class="path">${G.path}</p>`;
+    $('#rOk',app).onclick=()=>{closeDlg($('#rDlg',app));const tr=$(`tr[data-i="${i}"]`,app);
+      toast(app,`${I('restore','color:var(--primary)')}<div class="grow">Restaurando ${s.d}, ${s.h}<small>${st.d1==='pasta'?'Baixando 412 arquivos':'Baixando e abrindo o .zip'}</small></div>`,1600);
+      setTimeout(()=>{tr?.classList.add('flash');toast(app,`${I('check','color:var(--secondary)')}<div class="grow">Save de ${s.d}, ${s.h} restaurado<small>O de antes ficou no slot "Antes de restaurar".</small></div><button class="btn ghost sm">Desfazer</button>`,10000)},1700)};
+    openDlg(app,'rDlg',b)}));
+}
+function redraw(app){({app1:draw1,app2:draw2,app3:draw3,app4:draw4,app5:draw5})[app.id]()}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){const s=$$('.scrim.on').pop();if(s){closeDlg(s);e.preventDefault()}}
+  const d=document.activeElement;if(d?.dataset?.dot!==undefined&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){const sl=slotsOf(g());const order=sl.map((s,i)=>i).sort((a,b)=>{const t=s=>s.d.split(' ')[0]*1440+s.h.split(':')[0]*60+ +s.h.split(':')[1];return t(sl[a])-t(sl[b])});let k=order.indexOf(+d.dataset.dot)+(e.key==='ArrowRight'?1:-1);k=Math.max(0,Math.min(order.length-1,k));st.slotC=order[k];draw1();$(`[data-dot="${st.slotC}"]`)?.focus();e.preventDefault()}
+});
+
+/* ---------- aba 2 ---------- */
+function draw2(){
+  const G=GAMES[0],app=$('#app2');
+  app.innerHTML=topnav('Biblioteca')+`<div style="position:relative;overflow:hidden"><div class="band" style="--c1:${G.c1};--c2:${G.c2}"><div class="art"></div><div class="txt"><div class="name">${G.name}</div><div class="meta">2022 · FromSoftware · RPG · Steam</div><div class="row"><button class="btn solid" id="play">${I('play')}<span>Jogar</span></button><button class="btn outline icon" aria-label="Mais ações">${I('more')}</button><button class="btn ghost sm" id="endS" style="margin-left:12px">Simular fim da sessão</button></div><div class="playline" id="pl" role="status" aria-live="polite"></div></div></div>
+  <div class="page"><div class="cols"><div><div class="sec"><b>01</b>Sessões</div><div class="ph"><i style="width:90%"></i><i style="width:70%"></i></div><div class="sec" style="margin-top:22px"><b>02</b>Saves</div><div style="display:flex;gap:16px;align-items:center">${chip(G)}<span class="dim" style="font-size:12px">${sub(G)}</span></div></div><div><div class="sec">Dados</div><div class="ph"><i></i><i style="width:70%"></i></div></div></div></div>
+  <div class="scrim" id="kDlg"><div class="dlg mid" role="dialog" aria-modal="true" aria-labelledby="kT"><header><h2 id="kT">Qual save manter?</h2></header><div class="body"><p>Este PC jogou depois do último slot, e o NOTEBOOK subiu um slot novo. O que você não escolher vira slot: nada se perde.</p>
+   <div class="choice" role="radiogroup" aria-label="Save"><button class="card" role="radio" aria-checked="true" data-autofocus><span class="rad"></span><span class="lbl">Este PC · PC-SALA</span><b>hoje, 19:02</b><span>Jogado depois do último slot. 412 arquivos · 38 MB</span></button><button class="card" role="radio" aria-checked="false"><span class="rad"></span><span class="lbl">NOTEBOOK</span><b>ontem, 22:47</b><span>Slot do Drive. 409 arquivos · 37,8 MB</span></button></div></div>
+   <footer><button class="btn ghost sm" data-close data-nosync>Jogar sem sincronizar</button><span class="grow"></span><button class="btn outline sm" data-close>Cancelar</button><button class="btn solid sm" data-close data-keep>Usar este save e jogar</button></footer></div></div>
+  <div class="scrim" id="pDlg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pT"><header><h2 id="pT">O Prisma está fechado <span class="dec">decisão 2</span></h2></header><div class="body"><p>Sem o Prisma não dá para conferir se o NOTEBOOK tem um save mais novo.</p></div><footer><button class="btn ghost sm" data-close data-nosync>Jogar sem sincronizar</button><span class="grow"></span><button class="btn outline sm" data-close>Cancelar</button><button class="btn solid sm" data-close data-openp>Abrir o Prisma e sincronizar</button></footer></div></div>
+  <div class="toast" role="status" aria-live="polite"></div></div>`;
+  const play=$('#play',app),pl=$('#pl',app),lab=$('span',play);
+  const jogando=()=>{lab.textContent='Jogando';play.disabled=true;pl.innerHTML=''};
+  const sync=(then)=>{lab.textContent='Sincronizando…';pl.innerHTML=`<span class="st" data-s="up"><i></i>Conferindo o Drive</span>`;setTimeout(then,900)};
+  const download=()=>{pl.innerHTML=`${I('down')}Baixando o save do NOTEBOOK (ontem, 23:10) <span class="rowprog"><i id="dp"></i></span><span class="dec">decisão 1</span>`;let p=0;const it=setInterval(()=>{p+=.25;$('#dp',app)?.style.setProperty('--p',Math.min(p,1));if(p>=1){clearInterval(it);setTimeout(()=>{jogando();toast(app,`${I('check','color:var(--secondary)')}<div class="grow">Save do NOTEBOOK restaurado<small>O deste PC ficou no slot "Antes de restaurar".</small></div><button class="btn ghost sm">Ver slots</button>`)},300)}},350)};
+  play.onclick=()=>{if(play.disabled)return;const s=st.scn;
+    if(s==='closed'){if(st.d2==='aberto'){openDlg(app,'pDlg',play);return}lab.textContent='Abrindo o Prisma…';pl.innerHTML=`<span class="dim">O Prisma abre em segundo plano <span class="dec">decisão 2</span></span>`;setTimeout(()=>sync(download),900);return}
+    if(s==='net'){sync(()=>{lab.textContent='Jogar';pl.innerHTML=`<span class="err-text" role="alert">${I('alert')}Não deu para falar com o Drive.</span><button class="btn ghost sm" id="anyway">Jogar mesmo assim</button><button class="btn ghost sm" id="again">${I('refresh')}Tentar de novo</button>`;$('#anyway',app).onclick=jogando;$('#again',app).onclick=()=>play.click()});return}
+    sync(()=>{if(s==='newer')download();else if(s==='conflict'){lab.textContent='Jogar';pl.innerHTML='';openDlg(app,'kDlg',play)}else jogando()})};
+  $$('.card',app).forEach(c=>c.onclick=()=>$$('.card',app).forEach(x=>x.setAttribute('aria-checked',x===c)));
+  $$('[data-keep]',app).forEach(b=>b.addEventListener('click',()=>{const mine=$('.card[aria-checked=true]',app).textContent.includes('Este PC');lab.textContent='Sincronizando…';setTimeout(()=>{jogando();toast(app,`${I('check','color:var(--secondary)')}<div class="grow">${mine?'Save deste PC mantido':'Save do NOTEBOOK restaurado'}<small>O outro virou o slot "${mine?'NOTEBOOK, ontem 22:47':'Antes de restaurar'}".</small></div>`)},700)}));
+  $$('[data-nosync]',app).forEach(b=>b.addEventListener('click',jogando));
+  $$('[data-openp]',app).forEach(b=>b.addEventListener('click',()=>{lab.textContent='Abrindo o Prisma…';setTimeout(()=>sync(download),900)}));
+  $$('[data-close]',app).forEach(b=>b.addEventListener('click',()=>closeDlg(b.closest('.scrim'))));
+  $('#endS',app).onclick=()=>{play.disabled=false;lab.textContent='Jogar';const s=st.scn;
+    if(s==='same'){pl.innerHTML=`<span class="dim">Save igual ao último: nenhum slot novo, nenhum aviso.</span>`;return}
+    if(s==='closed'&&st.d2==='aberto'){toast(app,`${I('up','color:var(--text-2)')}<div class="grow">Backup na fila <span class="dec">decisão 2</span><small>Sobe quando o Prisma abrir. 2 na fila.</small></div><button class="btn ghost sm">Abrir o Prisma</button>`,10000);return}
+    if(s==='net'){toast(app,`${I('alert','color:var(--danger)')}<div class="grow">O backup não subiu: sem rede<small>O save está guardado neste PC; tento de novo sozinho.</small></div><button class="btn ghost sm">Tentar agora</button>`,10000);return}
+    toast(app,`${I('up','color:var(--primary)')}<div class="grow">Subindo o slot da sessão<small>${st.d1==='pasta'?'412 arquivos · 38 MB':'Compactando · 21 MB'}</small><span class="rowprog" style="margin-top:6px;width:100%"><i id="ep"></i></span></div>`,6000);
+    let p=0;const it=setInterval(()=>{p+=.25;$('#ep',app)?.style.setProperty('--p',Math.min(p,1));if(p>=1){clearInterval(it);toast(app,`${I('check','color:var(--secondary)')}<div class="grow">Slot guardado no Drive<small>hoje, ${new Date().toTimeString().slice(0,5)} · PC-SALA · 10 de 10, o mais velho foi para a lixeira</small></div><button class="btn ghost sm">Ver slots</button>`)}},350)};
+}
+
+/* ---------- aba 3 ---------- */
+function draw3(){
+  const app=$('#app3');
+  const cats=['Geral','Aparência','Biblioteca','Emuladores','Integrações','Saves','Social','Avançado'];
+  app.innerHTML=topnav('Biblioteca')+`<div class="set"><aside class="set-aside"><button class="btn ghost sm" style="margin-left:16px">${I('back')}Voltar</button><h1>Configurações</h1><div class="field">${I('search')}Buscar</div><nav>${cats.map((c,i)=>`<a href="#" onclick="return false" ${c==='Saves'?'aria-current="true" class="newmark"':''}><b>${String(i+1).padStart(2,'0')}</b>${c}</a>`).join('')}</nav></aside>
+  <div class="set-main"><div><h2 class="cat"><b>06</b>Saves</h2>
+  <div class="sgrp" style="--n:1"><span class="lbl">Google Drive</span>
+   <div class="opt"><div class="tx"><div class="nm">Conta do Google</div><div class="hn"><span class="st" data-s="ok"><i></i>Conectada pelo Prisma</span> · pasta <span class="path">Game Saves</span> no Drive</div></div><button class="btn outline sm">${I('ext')}Abrir no Prisma</button></div>
+   <div class="opt"><div class="tx"><div class="nm">Nome deste PC</div><div class="hn">Aparece em cada slot, para saber de onde veio.</div></div><span class="field" style="color:var(--text);width:200px">PC-SALA</span></div>
+   ${st.d2==='auto'?`<div class="opt"><div class="tx"><div class="nm">O Prisma abre em segundo plano para o backup <span class="dec">decisão 2</span></div><div class="hn">Fica na bandeja enquanto você joga, e fecha depois do último envio.</div></div></div>`:`<div class="opt"><div class="tx"><div class="nm">Com o Prisma fechado <span class="dec">decisão 2</span></div><div class="hn">Backup do fim da sessão espera na fila até o Prisma abrir. Agora: nada na fila.</div></div></div>`}
+  </div>
+  <div class="sgrp" style="--n:2"><span class="lbl">Jogos de PC</span>
+   <div class="opt"><div class="tx"><div class="nm">Slots por jogo</div><div class="hn">Passou do limite, o mais velho vai para a lixeira do Drive. Cada jogo pode ter o seu.</div></div><span class="stepper"><button aria-label="Menos" data-stp="-1">${I('minus')}</button><output id="nslots">10</output><button aria-label="Mais" data-stp="1">${I('plus')}</button></span></div>
+   <label class="opt check" style="cursor:pointer"><input type="checkbox" checked id="syncC"><span class="tx"><span class="nm">Sincronizar antes de abrir o jogo</span><div class="hn">Se outro PC tem um save mais novo, baixa antes de abrir. Se os dois mudaram, pergunta qual manter.</div></span></label>
+   <label class="opt check" style="cursor:pointer"><input type="checkbox" checked><span class="tx"><span class="nm">Desligar o Steam Cloud dos jogos com backup</span><div class="hn">Os dois juntos brigam pelo mesmo save. A mudança é feita com a Steam fechada.</div></span></label>
+  </div>
+  <div class="sgrp" style="--n:3"><span class="lbl">Jogos com backup · ${GAMES.length}</span>
+   ${GAMES.map(G=>`<div class="opt" style="--c1:${G.c1};--c2:${G.c2}"><span class="gi"></span><div class="tx"><div class="nm">${G.name}</div><div class="hn">${chip(G)} · ${G.own?`${G.n} slots próprios`:'slots do geral'}</div></div><button class="btn outline sm" data-cfgg="${G.id}">${I('gear')}Configurar</button></div>`).join('')}
+   <div style="padding-top:14px"><button class="btn outline sm" data-addgame>${I('plus')}Ligar em outro jogo…</button></div>
+  </div>
+  <div class="sgrp" style="--n:4"><span class="lbl">Emuladores</span>
+   ${EMUS.map(e=>`<div class="opt"><div class="tx"><div class="nm">${e.name}</div><div class="hn">${e.saves===null?'Ainda não escolhido':e.saves?(e.states?'Saves e save states':'Só saves'):'Desligado'}</div></div><button class="btn ghost sm" data-go4="${e.id}">Configurar em Emuladores</button></div>`).join('')}
+  </div></div></div></div>`+cfgDlg()+addDlg()+`<div class="toast" role="status" aria-live="polite"></div>`;
+  wire(app);
+  $$('[data-cfgg]',app).forEach(b=>b.onclick=()=>{st.sel=b.dataset.cfgg;const sc=$('#cDlg',app);sc.outerHTML=cfgDlg();wire(app);openDlg(app,'cDlg',b)});
+  $$('[data-go4]',app).forEach(b=>b.onclick=()=>{st.emu=b.dataset.go4;openTab('v4')});
+  $$('[data-stp]',app).forEach(b=>b.onclick=()=>{const o=$('#nslots',app);o.textContent=Math.max(1,Math.min(50,+o.textContent+ +b.dataset.stp))});
+}
+
+/* ---------- aba 4 ---------- */
+function draw4(){
+  const app=$('#app4'),e=EMUS.find(x=>x.id===st.emu);
+  app.innerHTML=topnav('Biblioteca')+`<div class="emu"><div class="emu-list"><button class="btn ghost sm" style="margin:0 0 12px 16px">${I('back')}Configurações</button><h1>Emuladores</h1>${EMUS.map(x=>`<button class="emu-row" aria-current="${x.id===st.emu}" data-emu="${x.id}"><span class="ex" style="background:${x.col}">${x.ab}</span><span class="tx"><span>${x.name}</span><span>${x.saves===null?'Backup: escolher':x.saves?(x.states?'Backup: saves e states':'Backup: só saves'):'Backup desligado'}</span></span></button>`).join('')}</div>
+  <div class="emu-main"><div><h2>${e.name}</h2><div class="lbl" style="margin-top:10px">versão ${e.ver} · ${e.cfg}</div></div>
+  ${e.saves===null?`<div class="ask newmark"><div class="q">Fazer backup de saves e save states do ${e.name}?</div><p>Vale para todos os jogos dele. Os arquivos que mudarem sobem no fim de cada sessão e descem no outro PC antes de abrir.</p><div class="row"><button class="btn solid" data-ans="both">Saves e save states</button><button class="btn outline" data-ans="saves">Só saves</button><button class="btn ghost" data-ans="no">Agora não</button></div></div>`:''}
+  <div class="prof">${I('gear')}Perfis: PlayStation · padrão<span class="grow"></span>${I('back','transform:rotate(-90deg)')}</div>
+  <section class="bkp newmark" aria-labelledby="bkT"><div class="sec" style="margin:0" id="bkT">Backup de saves</div>
+   <div class="two"><label class="check"><input type="checkbox" data-k="saves" ${e.saves?'checked':''}><span><span style="color:var(--text)">Saves</span><div class="note">Memory cards e saves do jogo. Abrem em qualquer versão.</div></span></label>
+   <label class="check"><input type="checkbox" data-k="states" ${e.states?'checked':''}><span><span style="color:var(--text)">Save states</span><div class="note">Foto da memória do emulador. Dependem da versão.</div></span></label></div>
+   ${e.states?`<div class="warn">${I('alert')}<div><b>Save state pode não ser compatível em outro PC.</b> Com outra versão do ${e.name} (ou outro core, no RetroArch), o state pode não abrir ou travar o jogo. Antes de abrir, o Launcher avisa quando a versão do outro PC for diferente.</div></div>`:''}
+   <div class="kv"><span class="lbl">Saves</span><span class="path">${e.sp}</span><span class="lbl">States</span><span class="path">${e.tp}</span><span class="lbl">Lido de</span><span class="path">${e.cfg}</span><span class="lbl">No Drive</span><span class="path">Game Saves/Emuladores/${e.name}/saves e /states</span><span class="lbl">Último envio</span><span>${e.last||'Nenhum ainda'}</span></div>
+   <p class="note" style="margin:0">Sem slots: o Drive guarda a versão mais nova de cada arquivo; o emulador já tem os slots dele.</p>
+   <div style="display:flex;gap:8px"><button class="btn outline sm" id="simOther">Simular abrir no outro PC</button><button class="btn ghost sm">${I('folder')}Escolher outra pasta…</button></div>
+  </section></div></div><div class="toast" role="status" aria-live="polite"></div>`;
+  $$('[data-emu]',app).forEach(b=>b.onclick=()=>{st.emu=b.dataset.emu;draw4();$(`[data-emu="${st.emu}"]`,app).focus()});
+  $$('[data-ans]',app).forEach(b=>b.onclick=()=>{const a=b.dataset.ans;e.saves=a!=='no';e.states=a==='both';draw4();if(a!=='no')toast(app,`${I('check','color:var(--secondary)')}<div class="grow">Backup do ${e.name} ligado<small>${a==='both'?'Saves e save states':'Só saves'} de todos os jogos dele.</small></div>`)});
+  $$('[data-k]',app).forEach(c=>c.onchange=()=>{e[c.dataset.k]=c.checked;draw4()});
+  $('#simOther',app).onclick=()=>toast(app,`${I('alert','color:var(--tertiary)')}<div class="grow">O save state de ${e.name} veio do NOTEBOOK<small>Lá: versão 2.0.2. Aqui: ${e.ver}. Pode não ser compatível; o memory card abre normal.</small></div><button class="btn ghost sm">Entendi</button>`,10000);
+}
+
+/* ---------- aba 5 ---------- */
+function draw5(){
+  const app=$('#app5'),s=st.st5;st.sel='elden';
+  const emptyPage=(big,p,btns)=>{app.innerHTML=topnav('Saves')+`<div style="overflow:auto"><div class="empty">${big}<p>${p}</p><div class="row">${btns}</div></div></div><div class="toast"></div>`};
+  if(s==='noprisma')return emptyPage(`<div class="big">O backup de saves é feito pelo Prisma</div>`,'O Prisma guarda os saves no seu Google Drive em slots, e o Launcher sincroniza antes de abrir cada jogo. Instale o Prisma e entre com a sua conta do Google por ele.',`<button class="btn solid">${I('down')}Baixar o Prisma</button><button class="btn ghost">Saber mais</button>`);
+  if(s==='nologin')return emptyPage(`<div class="big">Entre no Google Drive pelo Prisma</div>`,'O Prisma está aberto, mas sem conta do Google. O Launcher nunca pede senha: o login é no Prisma, e a tela volta sozinha quando terminar.',`<button class="btn solid">${I('ext')}Entrar pelo Prisma</button>`);
+  if(s==='none')return emptyPage(`<div class="big">Nenhum jogo com backup</div>`,'Ligue o backup num jogo e o save dele sobe para o Drive no fim de cada sessão. Também dá para ligar pela página do jogo.',`<button class="btn solid" data-addgame>${I('plus')}Escolher jogos</button><button class="btn ghost">Emuladores</button>`);
+  if(s==='loading'){app.innerHTML=topnav('Saves')+`<div class="sv"><aside class="gl"><h1>Saves</h1><div class="sub lbl">&nbsp;</div><div style="display:grid;gap:18px;padding:8px 24px">${Array.from({length:6},(_,i)=>`<div style="display:flex;gap:12px"><span class="sk" style="width:32px;height:32px"></span><span style="flex:1;display:grid;gap:6px"><span class="sk" style="height:12px;width:${70-i*5}%"></span><span class="sk" style="height:10px;width:40%"></span></span></div>`).join('')}</div></aside><div class="dt" aria-busy="true"><span class="sk" style="height:40px;width:40%"></span><span class="sk" style="height:12px;width:55%"></span><div style="display:flex;gap:40px">${'<span class="sk" style="height:56px;width:120px"></span>'.repeat(3)}</div>${Array.from({length:7},()=>'<span class="sk" style="height:30px"></span>').join('')}</div></div>`;return}
+  let ban='';
+  if(s==='closed'){st.prismaClosed=true;GAMES[3].s='queued';
+    ban=st.d2==='aberto'?`<div class="banner" role="status">${I('alert','color:var(--tertiary)')}<span class="grow"><b>O Prisma está fechado.</b> Os slots abaixo são os da última vez; backup e restaurar voltam quando ele abrir. 2 backups na fila. <span class="dec">decisão 2</span></span><button class="btn outline sm">${I('ext')}Abrir o Prisma</button></div>`:`<div class="banner" role="status" style="background:none">${I('check','color:var(--secondary)')}<span class="grow">O Prisma está fechado, e tudo funciona: o Launcher o abre em segundo plano quando precisa. <span class="dec">decisão 2</span></span></div>`;}
+  if(s==='err')ban=`<div class="banner" role="alert" style="background:color-mix(in srgb,var(--danger) 10%,var(--bg))">${I('alert','color:var(--danger)')}<span class="grow"><b>Não deu para falar com o Google Drive.</b> Os saves continuam neste PC e o backup tenta de novo sozinho. Os slots abaixo são de hoje, 21:42.</span><button class="btn outline sm" id="retry">${I('refresh')}Tentar de novo</button></div>`;
+  drawA(app,ban);st.prismaClosed=false;GAMES[3].s='up';
+  app.insertAdjacentHTML('beforeend',restoreDlg()+cfgDlg()+addDlg()+`<div class="toast"></div>`);wire(app);
+  $('#retry',app)?.addEventListener('click',()=>{st.st5='loading';syncSeg('st5');draw5();setTimeout(()=>{st.st5='err';syncSeg('st5');draw5()},1200)});
+}
+
+/* ---------- aba 6: TV ---------- */
+let tvScr='tvGame',tvFoc=null,tvLayer=null,tvSlot=0,tvFrom=null;
+function draw6(){
+  const G=GAMES[0],sl=slotsOf(G);
+  $('#tv').innerHTML=`<div class="ring" id="ring"></div>
+  <div class="tv-scr on" id="tvGame" style="--c1:${G.c1};--c2:${G.c2}"><div class="tv-art"></div><div class="tv-game"><div class="name">${G.name}</div><div class="meta">2022 · FromSoftware · RPG · Steam</div><div><button class="tv-play" data-f data-act="play" id="tvPlay">${I('play','width:24px;height:24px')}<span>Jogar</span></button></div></div>
+   <div class="tv-blocks"><div class="tv-block" data-f style="--n:0"><span class="lbl">Conquistas</span><b>31 / 42</b><span class="go">74%</span></div><div class="tv-block" data-f style="--n:1"><span class="lbl">Sessões</span><b>186 h</b><span class="go">ontem · 2 h 10 min</span></div><div class="tv-block newmark" data-f data-act="saves" id="tvSavesB" style="--n:2"><span class="lbl">Saves</span>${chip(G)}<span class="go">Último backup hoje, 21:42 · PC-SALA<br>${sl.length-1} de 10 slots</span></div><div class="tv-block" data-f style="--n:3"><span class="lbl">Sobre</span><span class="go" style="margin-top:0">Levante-se, Maculado, e siga a graça…</span></div></div></div>
+  <div class="tv-scr" id="tvSaves"><div class="tv-sv"><div><h2>${G.name}</h2>${chip(G)}<div class="tv-sl">${sl.map((s,i)=>`<div class="it" data-f data-act="slot" data-i="${i}" style="--n:${i}"><span><b>${s.d}, ${s.h}</b>${s.kind==='cur'?' <span class="tag cur">igual a este PC</span>':s.kind==='bef'?' <span class="tag bef">antes de restaurar</span>':''}</span><span class="pcn">${s.pc}</span></div>`).join('')}</div></div><div class="tv-det" id="tvDet"></div></div></div>
+  <div class="tv-veil" id="tvVeil"></div>
+  <div class="tv-drawer" id="tvConf"></div>
+  <div class="tv-sync" id="tvSync" role="status" aria-live="polite"><h3 id="tvSyncT">Sincronizando o save</h3><p id="tvSyncP">Conferindo o Drive…</p><div class="bar"><i id="tvSyncBar"></i></div></div>
+  <div class="tv-toast" id="tvToast" role="status" aria-live="polite"></div>
+  <div class="tv-hints"><span class="who">Xbox</span><div class="hl" id="tvHints"></div></div>`;
+  tvScr='tvGame';tvLayer=null;setTvFoc($('#tvPlay'));hints();
+}
+function tvDet(){const s=slotsOf(GAMES[0])[tvSlot];$('#tvDet').innerHTML=`<span class="lbl" style="font-size:15px">${s.kind==='cur'?'Igual a este PC':s.kind==='bef'?'Antes de restaurar · fora do limite':'Slot'}</span><div class="when" key="${tvSlot}">${s.d}, ${s.h}</div><div class="kv"><span class="lbl">PC</span><span>${s.pc}</span><span class="lbl">Tamanho <span class="dec">decisão 1</span></span><span class="mono">${size(s)}</span><span class="lbl">No Drive</span><span class="path">${drivePath(GAMES[0],s)}</span></div>`}
+function hints(){
+  const H={tvGame:[['A','Selecionar'],['Select','Menu do jogo'],['B','Voltar']],tvSaves:[['A',slotsOf(GAMES[0])[tvSlot]?.kind==='cur'?'—':'Restaurar'],['X','Fazer backup agora'],['B','Voltar']]};
+  let h=H[tvScr];if(tvLayer==='conf'||tvLayer==='conflict')h=[['A','Escolher'],['B','Cancelar']];if(tvLayer==='sync')h=[];
+  h=h.filter(x=>x[1]!=='—');
+  $('#tvHints').innerHTML=h.map((x,i)=>`<span class="hint" style="--n:${i}" data-k="${x[0]}"><span class="gly">${x[0]}</span>${x[1]}</span>`).join('');
+  $$('#tvHints .hint').forEach(e=>e.onclick=()=>tvKey({A:'Enter',B:'Escape',X:'x'}[e.dataset.k]));
+}
+function setTvFoc(el){tvFoc=el;if(!el)return;const r=$('#ring'),tv=$('#tv'),s=parseFloat(getComputedStyle(tv).getPropertyValue('--s'))||1,a=tv.getBoundingClientRect(),b=el.getBoundingClientRect();
+  const x=(b.left-a.left)/s-6,y=(b.top-a.top)/s-6;r.style.width=b.width/s+12+'px';r.style.height=b.height/s+12+'px';r.style.transform=`translate(${x}px,${y}px)`;r.style.setProperty('--r',getComputedStyle(el).borderRadius==='36px'?'42px':'8px');
+  if(el.dataset.act==='slot'){$$('#tvSaves .it').forEach(x=>x.classList.toggle('foc',x===el));tvSlot=+el.dataset.i;tvDet();hints()}}
+function scope(){return tvLayer==='conf'||tvLayer==='conflict'?$('#tvConf'):$('#'+tvScr)}
+function tvMove(dx,dy){if(!tvFoc)return;const c=tvFoc.getBoundingClientRect(),cx=c.x+c.width/2,cy=c.y+c.height/2;let best=null,bd=1e9;
+  $$('[data-f]',scope()).forEach(el=>{if(el===tvFoc)return;const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,ddx=x-cx,ddy=y-cy;if(dx&&Math.sign(ddx)!==dx)return;if(dy&&Math.sign(ddy)!==dy)return;if(dx&&Math.abs(ddx)<4)return;if(dy&&Math.abs(ddy)<4)return;const d=dx?Math.abs(ddx)+Math.abs(ddy)*3:Math.abs(ddy)+Math.abs(ddx)*3;if(d<bd){bd=d;best=el}});
+  if(best)setTvFoc(best)}
+function tvGo(id,back){tvScr=id;$$('#tv .tv-scr').forEach(s=>{s.classList.toggle('on',s.id===id);s.classList.toggle('back',!!back)})}
+function tvToast(h,ms=5000){const t=$('#tvToast');t.innerHTML=h;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),ms)}
+function drawer(html,from){tvFrom=from;$('#tvConf').innerHTML=html;$('#tvConf').classList.add('on');$('#tvVeil').classList.add('on');requestAnimationFrame(()=>setTvFoc($('[data-first]',$('#tvConf'))||$('[data-f]',$('#tvConf'))));hints()}
+function closeDrawer(){$('#tvConf').classList.remove('on');$('#tvVeil').classList.remove('on');tvLayer=null;setTvFoc(tvFrom);hints()}
+function syncCard(steps,done){tvLayer='sync';hints();$('#tvVeil').classList.add('on');$('#tvSync').classList.add('on');let i=0;const bar=$('#tvSyncBar');bar.style.setProperty('--p',0);
+  const next=()=>{if(i>=steps.length){$('#tvSync').classList.remove('on');$('#tvVeil').classList.remove('on');tvLayer=null;done();hints();return}const [t,p,v]=steps[i++];$('#tvSyncT').textContent=t;$('#tvSyncP').innerHTML=p;bar.style.setProperty('--p',v);setTimeout(next,900)};next()}
+function tvKey(k){
+  if(!$('#v6').classList.contains('on'))return false;
+  if(tvLayer==='sync')return true;
+  if(k==='ArrowLeft')tvMove(-1,0);else if(k==='ArrowRight')tvMove(1,0);else if(k==='ArrowUp')tvMove(0,-1);else if(k==='ArrowDown')tvMove(0,1);
+  else if(k==='Escape'||k==='Backspace'){if(tvLayer)closeDrawer();else if(tvScr==='tvSaves'){tvGo('tvGame',true);setTvFoc($('#tvSavesB'));hints()}}
+  else if(k==='x'&&tvScr==='tvSaves'&&!tvLayer){tvToast(`Subindo o slot de agora<small>${st.d1==='pasta'?'412 arquivos · 38 MB':'Compactando · 21 MB'}</small>`);setTimeout(()=>tvToast(`Slot guardado no Drive<small>hoje, ${new Date().toTimeString().slice(0,5)} · PC-SALA</small>`),2200)}
+  else if(k==='Enter'&&tvFoc){const a=tvFoc.dataset.act;
+    if(a==='saves'){tvGo('tvSaves');requestAnimationFrame(()=>setTvFoc($('#tvSaves .it[data-i="1"]')));hints()}
+    else if(a==='slot'){const s=slotsOf(GAMES[0])[tvSlot];if(s.kind==='cur')return true;tvLayer='conf';drawer(`<h3>Restaurar o save de ${s.d}, ${s.h}?</h3><p>A pasta do save neste PC vai ser trocada pelo slot do ${s.pc}. O save de agora vira o slot "Antes de restaurar", fora do limite.</p><div class="tv-opt" data-f data-first data-act="cancel"><b>Cancelar</b></div><div class="tv-opt" data-f data-act="doRestore"><b>Restaurar este save</b><small>${size(s)}</small></div>`,tvFoc)}
+    else if(a==='cancel')closeDrawer();
+    else if(a==='doRestore'){const s=slotsOf(GAMES[0])[tvSlot];closeDrawer();syncCard([['Restaurando',`${s.d}, ${s.h} · ${s.pc}`,.4],['Restaurando',st.d1==='pasta'?'412 de 412 arquivos':'Abrindo o .zip',1]],()=>{setTvFoc(tvFrom);tvToast(`Save de ${s.d}, ${s.h} restaurado<small>O de antes ficou no slot "Antes de restaurar".</small>`,10000)})}
+    else if(a==='play'){const lab=$('#tvPlay span');if(lab.textContent==='Jogando')return true;const sc=st.scn;
+      if(sc==='conflict'){syncCard([['Sincronizando o save','Conferindo o Drive…',.5]],()=>{tvLayer='conflict';drawer(`<h3>Qual save manter?</h3><p>Este PC jogou depois do último slot e o NOTEBOOK subiu um novo. O outro vira slot: nada se perde.</p><div class="tv-opt" data-f data-first data-act="keep"><b>Este PC</b><small>hoje, 19:02</small></div><div class="tv-opt" data-f data-act="keep"><b>NOTEBOOK</b><small>ontem, 22:47</small></div><div class="tv-opt" data-f data-act="keep"><b>Jogar sem sincronizar</b></div>`,$('#tvPlay'))});return true}
+      if(sc==='closed'&&st.d2==='aberto'){tvLayer='conflict';drawer(`<h3>O Prisma está fechado</h3><p>Sem ele não dá para conferir se o NOTEBOOK tem um save mais novo. <span class="dec">decisão 2</span></p><div class="tv-opt" data-f data-first data-act="openP"><b>Abrir o Prisma e sincronizar</b></div><div class="tv-opt" data-f data-act="keep"><b>Jogar sem sincronizar</b></div>`,$('#tvPlay'));return true}
+      if(sc==='net'){syncCard([['Sincronizando o save','Conferindo o Drive…',.4]],()=>{tvLayer='conflict';drawer(`<h3>Sem conexão com o Drive</h3><p>O save deste PC está a salvo. O backup tenta de novo no fim da sessão.</p><div class="tv-opt" data-f data-first data-act="keep"><b>Jogar mesmo assim</b></div><div class="tv-opt" data-f data-act="cancel"><b>Voltar</b></div>`,$('#tvPlay'))});return true}
+      const steps=[['Sincronizando o save','Conferindo o Drive…',.3]];if(sc==='newer'||sc==='closed')steps.push(['Baixando do NOTEBOOK','ontem, 23:10 · '+(st.d1==='pasta'?'409 arquivos':'.zip de 21 MB'),.75],['Restaurando','O save deste PC vira o slot "Antes de restaurar"',1]);
+      syncCard(steps,()=>{lab.textContent='Jogando';setTvFoc($('#tvPlay'))})}
+    else if(a==='keep'||a==='openP'){closeDrawer();if(a==='openP')syncCard([['Abrindo o Prisma','em segundo plano',.3],['Baixando do NOTEBOOK','ontem, 23:10',1]],()=>$('#tvPlay span').textContent='Jogando');else{$('#tvPlay span').textContent='Jogando'}}
+  }
+  else return false;
+  return true;
+}
+document.addEventListener('keydown',e=>{if(tvKey(e.key))e.preventDefault()});
+$('#tv').addEventListener('click',e=>{const f=e.target.closest('[data-f]');if(f){setTvFoc(f);tvKey('Enter')}});
+// o anel mede o alvo; mede de novo quando a tela termina de deslizar e quando as fontes chegam
+$('#tv').addEventListener('animationend',e=>{if(e.target.matches('.tv-scr,.tv-drawer')&&tvFoc)setTvFoc(tvFoc)});
+document.fonts.ready.then(()=>{if(tvFoc)setTvFoc(tvFoc)});
+$('#tv').addEventListener('mousemove',e=>{if(tvLayer==='sync')return;const f=e.target.closest('[data-f]');if(f&&f!==tvFoc&&f.closest('.tv-scr.on,.tv-drawer.on'))setTvFoc(f)});
+
+/* ---------- moldura do mock ---------- */
+function syncSeg(k){$$(`[data-ctl="${k}"] button`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st[k]))}
+$$('[data-ctl]').forEach(c=>$$('button',c).forEach(b=>b.onclick=()=>{st[c.dataset.ctl]=b.dataset.v;syncSeg(c.dataset.ctl);drawAll()}));
+$$('[data-dir]').forEach(b=>b.onclick=()=>{st.dir=b.dataset.dir;$$('[data-dir]').forEach(x=>x.setAttribute('aria-pressed',x===b));draw1()});
+$('#lightT').onchange=e=>document.body.classList.toggle('light',e.target.checked);
+$('#pal').onchange=e=>{document.body.classList.remove('pal-prisma','pal-violeta','pal-lagoa');document.body.classList.add('pal-'+e.target.value)};
+$('#showDec').onchange=e=>document.body.classList.toggle('nodec',!e.target.checked);
+function openTab(id){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===id));$$('.view').forEach(v=>v.classList.toggle('on',v.id===id));fit();({v1:draw1,v2:draw2,v3:draw3,v4:draw4,v5:draw5,v6:draw6})[id]?.()}
+$$('.tabs button').forEach(b=>b.onclick=()=>openTab(b.dataset.v));
+function fit(){$$('.frame').forEach(f=>{const a=f.querySelector('.app,.tvs');if(a&&f.clientWidth)a.style.setProperty('--s',f.clientWidth/(a.classList.contains('tvs')?1920:1280))});if(tvFoc&&$('#v6').classList.contains('on'))setTvFoc(tvFoc)}
+function drawAll(){const on=$('.view.on').id;({v1:draw1,v2:draw2,v3:draw3,v4:draw4,v5:draw5,v6:draw6})[on]?.()}
+addEventListener('resize',fit);
+// #tab=v6&dir=B&light=1&d1=zip&d2=auto&scn=conflict&st5=closed&sel=hades&emu=ra&pal=lagoa: abre o mock já num estado (fotos)
+const H=new URLSearchParams(location.hash.slice(1));
+for(const k of ['dir','d1','d2','scn','st5','sel','emu'])if(H.get(k)){st[k]=H.get(k);if(k!=='dir')syncSeg(k);else $$('[data-dir]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.dir===st.dir))}
+if(H.get('light'))document.body.classList.add('light');
+if(H.get('pal')){document.body.classList.remove('pal-prisma');document.body.classList.add('pal-'+H.get('pal'))}
+fit();openTab(H.get('tab')||'v1');
+</script>
+</body>
+</html>

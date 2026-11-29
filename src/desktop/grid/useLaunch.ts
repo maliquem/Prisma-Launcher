@@ -4,6 +4,7 @@ import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
 import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
+import { launchStateWarning } from "../saves/EmuSaves";
 import { discsOf, storePlan, storesOf, useStoreChoice, type Entry } from "./storeChoice";
 
 // Lançamentos em voo, por entrada (o id da linha principal, mesmo abrindo outra loja). Compartilhado por todos os pontos de lançamento (página, faixa
@@ -64,6 +65,11 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
         if (disc === null || inFlight.has(game.id)) return;
       }
       const source = storesOf(game).find((s) => s.id === id)?.source ?? game.source;
+      // Não segura a abertura: o aviso chega junto com o emulador.
+      if (kind === "launch" && id === game.id)
+        void launchStateWarning(game.launch, t).then((m) => m && toast.show(m, { duration: 10000 }));
+      // shortcut: o backup de saves ainda não entra aqui (não há ponte). Quando a ponte existir: no modo Só o Launcher,
+      // sincronizar antes de abrir ("Qual save manter?" no conflito) e pedir o backup ao fechar o jogo.
       // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
       const p = (
         kind === "install"

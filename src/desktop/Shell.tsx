@@ -38,6 +38,7 @@ const GameEditDialog = lazyPage(() => import("./edit/game/GameEditDialog").then(
 const SettingsPage = lazyPage(() => import("./settings/SettingsPage").then((m) => m.default));
 const AchievementsPage = lazyPage(() => import("./achievements/AchievementsPage").then((m) => m.default));
 const SessionsPage = lazyPage(() => import("./sessions/SessionsPage").then((m) => m.default));
+const SavesPage = lazyPage(() => import("./saves/SavesPage").then((m) => m.default));
 
 /**
  * Área central: o Detalhe (lista e página), a página aberta da Grade (com VOLTAR) ou a Grade.
@@ -158,12 +159,18 @@ function ShellInner({
   achGame,
   achItem,
   sesGame,
+  savesGame,
+  settingsSub,
+  onEmulators,
 }: {
   page: ShellPage;
   onPage: (p: ShellPage) => void;
   achGame: number | null;
   achItem: string | null;
   sesGame: number | null;
+  savesGame: number | null;
+  settingsSub: "emulators" | null;
+  onEmulators: () => void;
 }) {
   const t = useT();
   const lib = useLibrary();
@@ -235,7 +242,7 @@ function ShellInner({
         <ViewSwap view={page}>
           {page === "settings" ? (
             <main className="library-area" aria-label={t("settings.title")}>
-              <SettingsPage onBack={() => onPage("library")} />
+              <SettingsPage initialSub={settingsSub} onBack={() => onPage("library")} />
             </main>
           ) : page === "achievements" ? (
             <main className="library-area" aria-label={t("nav.achievements")}>
@@ -252,6 +259,10 @@ function ShellInner({
           ) : page === "sessions" ? (
             <main className="library-area" aria-label={t("nav.sessions")}>
               <SessionsPage key={sesGame ?? "none"} initialId={sesGame} />
+            </main>
+          ) : page === "saves" ? (
+            <main className="library-area" aria-label={t("nav.saves")}>
+              <SavesPage key={savesGame ?? "none"} initialId={savesGame} onEmulators={onEmulators} />
             </main>
           ) : (
             <LibraryArea />
@@ -286,10 +297,15 @@ export default function Shell({
   const [achItem, setAchItem] = useState<string | null>(null);
   /** O mesmo para a aba Sessões. */
   const [sesGame, setSesGame] = useState<number | null>(null);
+  const [savesGame, setSavesGame] = useState<number | null>(null);
+  /** Configurações abertas direto em Emuladores (pela aba Saves). */
+  const [settingsSub, setSettingsSub] = useState<"emulators" | null>(null);
   const goPage = useCallback((p: ShellPage) => {
+    setSettingsSub(null);
     setAchGame(null);
     setAchItem(null);
     setSesGame(null);
+    setSavesGame(null);
     setPage(p);
   }, []);
   const openAchievements = useCallback((id: number, apiName?: string) => {
@@ -300,6 +316,10 @@ export default function Shell({
   const openSessions = useCallback((id: number) => {
     setSesGame(id);
     setPage("sessions");
+  }, []);
+  const openSaves = useCallback((id: number) => {
+    setSavesGame(id);
+    setPage("saves");
   }, []);
   /** O X pediu a pergunta "fechar ou ir para a bandeja". */
   const [closeAsk, setCloseAsk] = useState(false);
@@ -335,6 +355,7 @@ export default function Shell({
           onOpenSettings={openSettings}
           onOpenAchievements={openAchievements}
           onOpenSessions={openSessions}
+          onOpenSaves={openSaves}
           onAddGame={addGame}
           onEditGame={editGame}
           onChooseMetadata={chooseMetadata}
@@ -343,7 +364,19 @@ export default function Shell({
         >
           <DesktopStoreChoice>
             <GameMenuProvider>
-              <ShellInner page={page} onPage={goPage} achGame={achGame} achItem={achItem} sesGame={sesGame} />
+              <ShellInner
+                page={page}
+                onPage={goPage}
+                achGame={achGame}
+                achItem={achItem}
+                sesGame={sesGame}
+                savesGame={savesGame}
+                settingsSub={settingsSub}
+                onEmulators={() => {
+                  setSettingsSub("emulators");
+                  setPage("settings");
+                }}
+              />
             </GameMenuProvider>
           </DesktopStoreChoice>
           <PushToTalk />

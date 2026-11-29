@@ -512,6 +512,24 @@ To use these options for a game, click **Enable** on the bar. The launcher looks
 
 The options are the same on every screen: what you change on the bar, in the right-click menu, in full screen or in the overlay shows on the others right away. What you change in Prisma itself shows right away. With an older Prisma, it shows when you come back to the launcher; in the overlay, within a few seconds.
 
+### Save backup (coming soon, needs Prisma)
+
+This feature does not work yet: the screens are already in the launcher, but the backup itself is done by Prisma, and the Prisma version that does it is not out yet. Until then, the screens show sample saves.
+
+- At the end of each session, Prisma keeps each game's save folder in your Google Drive, in the **Game Saves** folder, as slots (one .zip per backup). You sign in to Google in Prisma; the launcher never asks for a password.
+- The **Saves** tab lists the PC games and emulators with backup. Each game shows its slots with the date, time and the PC they came from. **Restore** asks first, and the save you had becomes the **Before restore** slot, which does not count toward the limit. The notice has **Undo**. **Back up now** uploads a slot right away. While the game is open, **Restore** is greyed out: close the game first.
+- To turn on a game's backup, use **Turn on backup** in the Saves tab or, in the game menu (right-click in the grid or on its page), **Go to > Save backup**: with backup on, the tab opens on that game; with it off, it asks whether to turn it on.
+- **Edit**, on each slot, gives it a name (without one, it shows the date and time) and has **Pin this slot**. A pinned slot is never overwritten and does not count toward the limit: with 10 slots, those 10 keep rotating and the pinned one stays. You can pin as many as you like, and the name shows on every PC. Pinned slots sit at the top of the list in alphabetical order; the rest go from newest to oldest. In full screen, Y pins or unpins the focused slot.
+- The save folder comes from PCGamingWiki. If it does not have the folder, pick it yourself with **Choose folder…**.
+- In **Settings > Saves**: **Slots per game** (10 by default, from 1 to 50, with the **−** and **+** buttons; each game can have its own under **Configure**), **Sync before opening the game**, and **Steam Cloud in Steam games**, with two modes (the default one, and each game can have its own under **Configure**):
+  - **Together with backup** (default): Steam Cloud stays on and Steam syncs between PCs; the backup only keeps the versions and never replaces your save on its own. To restore, close Steam: the game's Steam Cloud turns off, and Prisma turns it back on the next time Steam is closed; then Steam uploads the restored save as the newest.
+  - If Steam Cloud has files the restored save doesn't (a save made after the slot), Steam brings them back when the game opens. The Launcher says which ones and offers **Switch to Launcher only**; the same warning shows when a change turns Steam Cloud back on (going back to **Together with backup** or turning off the game's backup); when turning it off, the offer is **Keep the backup in Launcher only**, which turns the game's backup back on in that mode.
+  - **Launcher only**: Steam Cloud stays off. Before opening, the newest save wins, the one on Drive or the one on this PC; on close, the backup is uploaded.
+  - Games that are not from Steam always work as **Launcher only**.
+- Emulators: in **Settings > Emulators**, each emulator has **Save backup**, with **Saves** and **Save states**. **Choose another folder…** changes the folder that goes to Drive. In the **Saves** tab, click the emulator and **Send now** uploads the files right away. A save state may not open in another version of the emulator: when the newest one came from another PC with another version, the screen says which, and the notice shows again when you open a game of that emulator (the memory card opens normally).
+- When Prisma is closed, the launcher opens it in the background when needed.
+- In full screen, the game page has a **Saves** block: A opens the slots, A restores (the drawer starts on **Cancel**; with the game open, it does not restore), X backs up now, Y pins or unpins and Select names the slot with the on-screen keyboard. Without the save folder, **Choose folder…** opens the Windows folder picker. **Settings > Saves** has the account (opens Prisma), this PC's name (with the on-screen keyboard), the slots per game, sync before opening and the Steam Cloud mode.
+
 ### What the launcher does not do with Prisma
 
 - It does not install Prisma. Prisma's own screen does the install. You open it from the welcome screen or the download button.

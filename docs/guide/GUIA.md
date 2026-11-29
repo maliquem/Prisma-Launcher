@@ -512,6 +512,24 @@ Para usar as opções num jogo, clique em **Habilitar** na barra. O launcher pro
 
 As opções são as mesmas em todas as telas: o que você muda na barra, no menu do botão direito, na tela cheia ou no overlay aparece nas outras na hora. O que você muda no próprio Prisma aparece na hora. Com um Prisma mais antigo, aparece quando você volta para o launcher; no overlay, em poucos segundos.
 
+### Backup de saves (em breve, depende do Prisma)
+
+Esta função ainda não funciona: as telas já estão no launcher, mas o backup é feito pelo Prisma, e a versão do Prisma que faz isso ainda não saiu. Até lá, as telas mostram saves de exemplo.
+
+- O Prisma guarda a pasta do save de cada jogo no seu Google Drive, na pasta **Game Saves**, em slots (um .zip por backup), no fim de cada sessão. O login do Google é feito no Prisma; o launcher nunca pede senha.
+- A aba **Saves** lista os jogos de PC e os emuladores com backup. Cada jogo mostra os slots com data, hora e o PC de onde vieram. **Restaurar** pede confirmação, e o save de antes vira o slot **Antes de restaurar**, que não conta no limite. O aviso tem **Desfazer**. **Fazer backup agora** sobe um slot na hora. Com o jogo aberto, **Restaurar** fica cinza: feche o jogo antes.
+- Para ligar o backup de um jogo, use **Ligar o backup** na aba Saves ou, no menu do jogo (botão direito na grade ou na página dele), **Ir para > Backup de saves**: com o backup ligado, a aba abre já no jogo; desligado, abre a pergunta de ligar.
+- **Editar**, em cada slot, dá um nome a ele (sem nome, aparece a data e a hora) e marca **Fixar este slot**. O slot fixo nunca é sobrescrito e não conta no limite: com 10 slots, os 10 continuam girando e o fixo fica. Pode fixar quantos quiser, e o nome vale em todos os PCs. Os fixos ficam no topo da lista, em ordem alfabética; os outros vêm do mais novo para o mais velho. Na tela cheia, Y fixa ou solta o slot em foco.
+- A pasta do save vem do PCGamingWiki. Se ele não tiver a pasta, escolha à mão com **Escolher a pasta…**.
+- Em **Configurações > Saves**: **Slots por jogo** (10 por padrão, de 1 a 50, nos botões **−** e **+**; cada jogo pode ter o seu em **Configurar**), **Sincronizar antes de abrir o jogo** e **Steam Cloud nos jogos da Steam**, com dois modos (o geral, e cada jogo pode ter o seu em **Configurar**):
+  - **Junto com o backup** (padrão): o Steam Cloud fica ligado e a Steam sincroniza entre os PCs; o backup só guarda as versões e nunca troca o seu save sozinho. Para restaurar, feche a Steam: o Steam Cloud do jogo desliga, e o Prisma religa na próxima vez que a Steam estiver fechada; aí a Steam sobe o save restaurado como o mais novo.
+  - Se o Steam Cloud guarda arquivos que o save restaurado não tem (um save criado depois do slot), a Steam os traz de volta ao abrir o jogo. O Launcher avisa quais são e oferece **Passar para Só o Launcher**; o mesmo aviso aparece quando uma troca religa o Steam Cloud (voltar a **Junto com o backup** ou desligar o backup do jogo); ao desligar, a oferta é **Manter o backup em Só o Launcher**, que religa o backup do jogo nesse modo.
+  - **Só o Launcher**: o Steam Cloud fica desligado. Antes de abrir, vale o save mais novo, o do Drive ou o deste PC; ao fechar, sobe o backup.
+  - Jogos que não são da Steam funcionam sempre como **Só o Launcher**.
+- Emuladores: em **Configurações > Emuladores**, cada emulador tem **Backup de saves**, com **Saves** e **Save states**. **Escolher outra pasta…** troca a pasta que vai para o Drive. Na aba **Saves**, ao clicar no emulador, **Enviar agora** sobe os arquivos na hora. Save state pode não abrir em outra versão do emulador: quando o mais novo veio de outro PC com outra versão, a tela avisa qual, e o aviso aparece de novo ao abrir um jogo desse emulador (o memory card abre normal).
+- Com o Prisma fechado, o launcher o abre em segundo plano quando precisa.
+- Na tela cheia, a página do jogo tem o bloco **Saves**: A abre os slots, A restaura (a gaveta começa em **Cancelar**; com o jogo aberto, não restaura), X faz o backup agora, Y fixa ou solta e Select dá nome ao slot pelo teclado na tela. Sem a pasta do save, **Escolher a pasta…** abre o seletor de pasta do Windows. Em **Configurações > Saves** ficam a conta (abre o Prisma), o nome deste PC (pelo teclado na tela), os slots por jogo, o sincronizar antes de abrir e o modo do Steam Cloud.
+
 ### O que o launcher não faz com o Prisma
 
 - Ele não instala o Prisma. A instalação é feita pela tela do próprio Prisma, que você abre pela boas-vindas ou pelo botão de download.

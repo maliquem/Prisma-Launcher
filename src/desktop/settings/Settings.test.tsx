@@ -571,21 +571,21 @@ describe("Página única", () => {
   it("índice: setas, Home e End andam; clicar marca a categoria e leva o foco ao título", async () => {
     renderPage();
     const items = navButtons();
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(8);
     expect(items[0]).toHaveAttribute("aria-current", "true");
     items[0].focus();
     fireEvent.keyDown(items[0], { key: "ArrowDown" });
     expect(items[1]).toHaveFocus();
     fireEvent.keyDown(items[1], { key: "End" });
-    expect(items[6]).toHaveFocus();
-    fireEvent.keyDown(items[6], { key: "ArrowDown" });
+    expect(items[7]).toHaveFocus();
+    fireEvent.keyDown(items[7], { key: "ArrowDown" });
     expect(items[0]).toHaveFocus();
     fireEvent.keyDown(items[0], { key: "ArrowUp" });
-    expect(items[6]).toHaveFocus();
-    fireEvent.keyDown(items[6], { key: "Home" });
+    expect(items[7]).toHaveFocus();
+    fireEvent.keyDown(items[7], { key: "Home" });
     expect(items[0]).toHaveFocus();
-    fireEvent.click(items[5]);
-    expect(items[5]).toHaveAttribute("aria-current", "true");
+    fireEvent.click(items[6]);
+    expect(items[6]).toHaveAttribute("aria-current", "true");
     expect(items[0]).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("heading", { level: 2, name: /Social/ })).toHaveFocus();
   });

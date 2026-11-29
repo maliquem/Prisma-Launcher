@@ -21,6 +21,7 @@ import { GamePage } from "./screens/GamePage";
 import { Home, stepSection, type Section } from "./screens/Home";
 import { Settings } from "./screens/Settings";
 import { Achievements } from "./screens/Achievements";
+import { Saves } from "./screens/Saves";
 import { Sessions } from "./screens/Sessions";
 import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
 import { ToastProvider } from "../ui/Toast";
@@ -82,6 +83,8 @@ function Tv() {
   const [ach, setAch] = useState<{ start: number | null } | null>(null);
   // Sessões abertas pela página do jogo (B volta a ela); sem jogo aberto, são a aba do Início.
   const [sessions, setSessions] = useState<number | null>(null);
+  // Saves abertos pela página do jogo (B volta a ela).
+  const [saves, setSaves] = useState<{ id: number; name: string } | null>(null);
   const openReq = useOpenRequest();
   useEffect(() => {
     if (!openReq) return;
@@ -92,6 +95,7 @@ function Tv() {
     setSettings(false);
     setAch(null);
     setSessions(null);
+    setSaves(null);
     const target = openReq.target;
     openFriends(target?.kind === "conv" ? target.conv : null, target?.kind === "add" ? target.link : undefined);
     clearOpenRequest();
@@ -107,6 +111,7 @@ function Tv() {
     setSettings(false);
     setAch(null);
     setSessions(null);
+    setSaves(null);
     if (friends) setSection(before.current);
   }, [friends]);
   const open = useCallback(
@@ -119,6 +124,7 @@ function Tv() {
       setSettings(false);
       setAch(null);
       setSessions(null);
+      setSaves(null);
       if (friends) setSection(before.current);
       setGameId(id);
     },
@@ -129,6 +135,7 @@ function Tv() {
   const back = useCallback(() => {
     setEditing(false);
     setSessions(null);
+    setSaves(null);
     setGameId(null);
   }, []);
   useEffect(() => {
@@ -159,14 +166,14 @@ function Tv() {
       else if (a === "view" && !ov) {
         // Gaveta do Select: o jogo do cartão em foco (Início, Conquistas) ou o da página aberta.
         const card = focus.focused?.closest<HTMLElement>("[data-g]");
-        const id = card ? Number(card.dataset.g) : gameId !== null && !editing && !ach && sessions === null ? gameId : null;
+        const id = card ? Number(card.dataset.g) : gameId !== null && !editing && !ach && sessions === null && !saves ? gameId : null;
         if (id === null) return;
         menuFrom.current = focus.focused;
         setMenuGame(id);
         setOv("game");
       }
     },
-    [focus, ov, gameId, settings, friends, ach, sessions, editing, back],
+    [focus, ov, gameId, settings, friends, ach, sessions, saves, editing, back],
   );
 
   return (
@@ -189,8 +196,8 @@ function Tv() {
         {gameId !== null && (
           <div
             className="tv-under"
-            inert={editing || !!ach || sessions !== null}
-            hidden={editing || !!ach || sessions !== null}
+            inert={editing || !!ach || sessions !== null || saves !== null}
+            hidden={editing || !!ach || sessions !== null || saves !== null}
           >
             <GamePage
               key={gameId}
@@ -199,12 +206,14 @@ function Tv() {
               onEdit={() => setEditing(true)}
               onAchievements={(id) => setAch({ start: id })}
               onSessions={setSessions}
+              onSaves={setSaves}
             />
           </div>
         )}
         {gameId !== null && editing && <Edit id={gameId} onBack={() => setEditing(false)} />}
         {ach && <Achievements startGame={ach.start} onBack={() => setAch(null)} />}
         {sessions !== null && <Sessions startGame={sessions} onBack={() => setSessions(null)} />}
+        {saves && <Saves game={saves} onBack={() => setSaves(null)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
         {friends && (
           <Friends

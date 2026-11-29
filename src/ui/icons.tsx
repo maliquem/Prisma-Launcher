@@ -167,6 +167,17 @@ export const MoreIcon = () => (
     <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.4" />
   </Svg>
 );
+export const MinusIcon = () => (
+  <Svg>
+    <path d="M3 8h10" />
+  </Svg>
+);
+/** Abre fora do Launcher (outro app ou o navegador). */
+export const ExternalIcon = () => (
+  <Svg>
+    <path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" />
+  </Svg>
+);
 export const PlusIcon = ({ size = 14 }: { size?: number | string }) => (
   <Svg size={size}>
     <path d="M8 3v10M3 8h10" />
@@ -302,4 +313,21 @@ export const PrismaMark = ({ size = 18 }: { size?: number }) => (
     <path d="M12 2.5l8.5 5v9L12 21.5l-8.5-5v-9z" />
     <path d="M12 2.5v19M3.5 7.5l17 9M20.5 7.5l-17 9" opacity=".5" />
   </svg>
+);
+export const CloudUpIcon = () => (
+  <Svg>
+    <path d="M4.5 11.5h-.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6-1A3 3 0 0 1 12 11.5h-.5M8 13.5v-6M5.8 9.5 8 7.3l2.2 2.2" />
+  </Svg>
+);
+export const PinIcon = ({ filled = false }: { filled?: boolean }) => (
+  <Svg>
+    <path d="M6 2.5h4l-.5 4 2.5 2.5H4l2.5-2.5z" fill={filled ? "currentColor" : "none"} />
+    <path d="M8 9v4.5" />
+  </Svg>
+);
+export const PcIcon = () => (
+  <Svg>
+    <rect x="2" y="3" width="12" height="8" rx="1" />
+    <path d="M6 14h4M8 11v3" />
+  </Svg>
 );

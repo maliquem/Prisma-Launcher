@@ -25,6 +25,7 @@ import { HintBar } from "../ui/HintBar";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { GameData } from "./GameData";
 import { GameOptions } from "./GameOptions";
+import { SavesTile } from "./Saves";
 import { SessionsTile } from "./Sessions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
@@ -101,12 +102,14 @@ export function GamePage({
   onEdit,
   onAchievements,
   onSessions,
+  onSaves,
 }: {
   id: number;
   onBack(): void;
   onEdit(id: number): void;
   onAchievements?(id: number): void;
   onSessions?(id: number): void;
+  onSaves?(game: { id: number; name: string }): void;
 }) {
   const t = useT();
   const focus = useFocus();
@@ -306,6 +309,12 @@ export function GamePage({
         <Block title={t("tv.game.sessions")}>
           <SessionsTile gameId={g.id} playtimeSecs={g.playtimeSecs} onPress={() => onSessions?.(g.id)} />
         </Block>
+        {/* Emulador tem o backup dele em Configurações → Emuladores, não por jogo. */}
+        {g.source !== "emulator" && onSaves && (
+          <Block title={t("tv.game.saves")}>
+            <SavesTile game={g} onPress={() => onSaves({ id: g.id, name: g.name })} />
+          </Block>
+        )}
         <Block title={t("tv.game.captures")} note={caps.length ? String(caps.length) : undefined}>
           {caps.length > 0 ? (
             <div className="tv-strip" data-sx data-pad="96">

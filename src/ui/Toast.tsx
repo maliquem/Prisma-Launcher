@@ -27,6 +27,8 @@ export interface ToastOptions {
   duration?: number;
   /** Um botão no aviso ("Desfazer", "Tentar de novo"); clicar também fecha o aviso. */
   action?: ToastAction;
+  /** Texto longo: o botão desce para a linha de baixo, e o texto usa a largura toda. */
+  stacked?: boolean;
 }
 
 interface ToastItem {
@@ -34,6 +36,7 @@ interface ToastItem {
   message: string;
   tone: "info" | "error";
   action?: ToastAction;
+  stacked?: boolean;
 }
 
 interface Timer {
@@ -117,7 +120,7 @@ export function ToastProvider({ children, onError }: { children: ReactNode; onEr
       if (same && !timers.current.has(id)) return () => dismiss(id);
       stop(id);
       if (!same) {
-        const all = [...list.current, { id, message, tone, action: opts.action }];
+        const all = [...list.current, { id, message, tone, action: opts.action, stacked: opts.stacked }];
         // A pilha tem teto: o mais antigo sai.
         all.slice(0, -MAX_TOASTS).forEach((x) => stop(x.id));
         put(all.slice(-MAX_TOASTS));
@@ -180,6 +183,7 @@ export function ToastProvider({ children, onError }: { children: ReactNode; onEr
               layout
               className="toast"
               data-tone={x.tone}
+              data-stacked={x.stacked || undefined}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
               exit={{ opacity: 0, transition: { duration: DUR.medium, ease: EASE_SMOOTH } }}

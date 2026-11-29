@@ -35,7 +35,7 @@ function TvIcon() {
 }
 
 /** Tela do miolo: biblioteca (com as abas de filtro), Configurações, Conquistas ou Sessões. */
-export type ShellPage = "library" | "settings" | "achievements" | "sessions";
+export type ShellPage = "library" | "settings" | "achievements" | "sessions" | "saves";
 
 export default function TopBar({
   page = "library",
@@ -101,7 +101,7 @@ export default function TopBar({
               )}
             </button>
           ))}
-          {(["achievements", "sessions"] as const).map((tab) => (
+          {(["achievements", "sessions", "saves"] as const).map((tab) => (
             <button
               key={tab}
               type="button"
