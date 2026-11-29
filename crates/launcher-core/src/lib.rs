@@ -3323,23 +3323,32 @@ impl Core {
     }
 
     /// Abre o Prisma com `--background` (o exe da chave do protocolo) e espera até 20 s pela ponte. Uma
-    /// tentativa por minuto: Prisma que não conecta não segura cada pedido.
+    /// tentativa por minuto: Prisma que não conecta não segura cada pedido; quem chega durante a tentativa espera
+    /// o mesmo prazo dela.
     fn start_prisma(&self, bridge: &PrismaBridge) {
         static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-        {
+        let started = {
             let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-            if last.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
-                return;
+            match *last {
+                Some(t) if t.elapsed() < Duration::from_secs(60) => Some(t),
+                _ => {
+                    *last = Some(std::time::Instant::now());
+                    None
+                }
             }
-            *last = Some(std::time::Instant::now());
-        }
-        let Some(exe) = self.prisma_exe() else { return };
-        if let Err(e) = std::process::Command::new(&exe).arg("--background").spawn() {
-            tracing::warn!("abrir o Prisma ({}): {e}", exe.display());
-            return;
-        }
-        bridge.wake();
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        };
+        let deadline = match started {
+            Some(t) => t + Duration::from_secs(20),
+            None => {
+                let Some(exe) = self.prisma_exe() else { return };
+                if let Err(e) = std::process::Command::new(&exe).arg("--background").spawn() {
+                    tracing::warn!("abrir o Prisma ({}): {e}", exe.display());
+                    return;
+                }
+                bridge.wake();
+                std::time::Instant::now() + Duration::from_secs(20)
+            }
+        };
         while !bridge.status().connected && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(250));
         }

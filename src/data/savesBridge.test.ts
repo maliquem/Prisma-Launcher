@@ -30,7 +30,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.settings.clear();
   h.status = { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"] };
-  h.reply = (req) => (req.type === "save_config" ? GENERAL : { type: "save_job", job: 1, state: "done", files: 0, states: 0 });
+  // Com login, ligar um jogo devolve o trabalho do Enable (`job` diferente de 0).
+  h.reply = (req) =>
+    req.type === "save_config" ? { ...GENERAL, job: req.on ? 9 : 0 } : { type: "save_job", job: 1, state: "done", files: 0, states: 0 };
 });
 
 describe("resumo", () => {
@@ -62,9 +64,17 @@ describe("resumo", () => {
     expect((await p.overview()).bridge).toBe("noPrisma");
   });
 
-  test("sem conta do Google: noLogin", async () => {
-    h.reply = () => ({ type: "failed", code: "no_login", reason: "sem login" });
-    expect((await savesBridge().overview()).bridge).toBe("noLogin");
+  test("sem conta do Google: ligar falha com no_login, o resumo mostra noLogin até o login voltar", async () => {
+    // Como o Prisma: o `SaveConfig` passa sem login e descarta o Enable (`job: 0`); os outros pedidos falham.
+    h.reply = (req) => (req.type === "save_config" ? GENERAL : { type: "failed", code: "no_login", reason: "sem login" });
+    const p = savesBridge();
+    await expect(p.enable(ELDEN)).rejects.toMatchObject({ code: "no_login" });
+    expect((await p.overview()).bridge).toBe("noLogin");
+    h.reply = (req) => (req.type === "save_config" ? GENERAL : { type: "save_slots", slots: [] });
+    expect((await p.overview()).bridge).toBe("ready");
+    expect(sent().filter((r) => r.type === "save_slots")).toHaveLength(2);
+    await p.overview();
+    expect(sent().filter((r) => r.type === "save_slots")).toHaveLength(2);
   });
 
   test("jogo ligado: lista com a configuração do Prisma, e o Steam Cloud desligado ganha a hora", async () => {
@@ -126,13 +136,17 @@ describe("pedidos", () => {
     expect(await p.sync("Elden Ring")).toEqual({ kind: "upToDate" });
   });
 
-  test("restaurar devolve os jogos que voltam ao Steam Cloud", async () => {
+  test("restaurar devolve os jogos que voltam ao Steam Cloud; sem o antes, o desfazer volta ao slot igual ao save daqui", async () => {
     const p = savesBridge();
     await p.enable(ELDEN);
-    h.reply = () => ({ type: "save_job", job: 4, state: "done", files: 1, states: 0, steam_back: ["Elden Ring"] });
+    const same = { name: "b.zip", taken_at: 5, pc: "DESKTOP", size: 1, same_as_local: true };
+    h.reply = (req) =>
+      req.type === "save_slots"
+        ? { type: "save_slots", slots: [{ ...same, name: "c.zip", same_as_local: false }, same] }
+        : { type: "save_job", job: 4, state: "done", files: 1, states: 0, steam_back: ["Elden Ring"] };
     const r = await p.restore("Elden Ring", "a.zip");
     expect(r.steamBack).toEqual(["Elden Ring"]);
-    expect(r.before.beforeRestore).toBe(true);
+    expect(r.before.name).toBe("b.zip");
     expect(sent().at(-1)).toMatchObject({ type: "save_restore", slot: "a.zip", game: { name: "Elden Ring", steam_appid: 1245620 } });
   });
 

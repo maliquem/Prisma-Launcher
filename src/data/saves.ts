@@ -276,7 +276,7 @@ export const cleanLabel = (raw: string): string | null => raw.trim().slice(0, LA
 /** O registro de backup do jogo da biblioteca, pelo id ou, sem ele, pelo nome. */
 export function saveOf(overview: SavesOverview | undefined, game: { id: number; name: string }): SaveGame | undefined {
   const list = overview?.games ?? [];
-  // shortcut: o nome casa os jogos do exemplo com a biblioteca; a ponte real devolve o `gameId`.
+  // O nome casa os jogos do exemplo e os ligados sem id (pela página Saves) com a biblioteca.
   return list.find((g) => g.gameId === game.id) ?? list.find((g) => g.gameId === null && normalize(g.name) === normalize(game.name));
 }
 

@@ -23,23 +23,28 @@ pub struct Dirs {
     pub app_data: Option<PathBuf>,
 }
 
-/// Valor de `key` em arquivo INI ou `.cfg` do RetroArch (`chave = "valor"`); `section` vazio: fora de seção.
-fn value(text: &str, section: &str, key: &str) -> Option<bool> {
+/// Texto de `key` em arquivo INI ou `.cfg` do RetroArch (`chave = "valor"`, sem as aspas); `section` vazio: fora
+/// de seção.
+pub(super) fn text_value(text: &str, section: &str, key: &str) -> Option<String> {
     let mut current = "";
     for line in text.lines().map(str::trim) {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             current = name.trim();
         } else if let Some((k, v)) = line.split_once('=') {
             if current.eq_ignore_ascii_case(section) && k.trim().eq_ignore_ascii_case(key) {
-                return match v.trim().trim_matches('"').to_ascii_lowercase().as_str() {
-                    "true" | "1" => Some(true),
-                    "false" | "0" => Some(false),
-                    _ => None,
-                };
+                return Some(v.trim().trim_matches('"').to_string());
             }
         }
     }
     None
+}
+
+fn value(text: &str, section: &str, key: &str) -> Option<bool> {
+    match text_value(text, section, key)?.to_ascii_lowercase().as_str() {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
+    }
 }
 
 /// `enabled`/`hardcore` ausentes valem o padrão do emulador.
@@ -53,7 +58,7 @@ fn mode(text: &str, section: &str, enabled: &str, hardcore: &str, hardcore_defau
     }
 }
 
-fn first_text(files: &[PathBuf]) -> Option<String> {
+pub(super) fn first_text(files: &[PathBuf]) -> Option<String> {
     files.iter().find_map(|f| std::fs::read_to_string(f).ok())
 }
 

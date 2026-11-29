@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::cheevos::Dirs;
+use super::cheevos::{first_text, text_value, Dirs};
 use super::{presets, Emulator};
 
 /// O backup de saves de um emulador neste PC.
@@ -33,29 +33,120 @@ pub struct EmuSaveFile {
 /// Até quantos arquivos de cada pasta a tela lista.
 const MAX_FILES: usize = 200;
 
-/// Onde cada emulador guarda saves e states: o modo portátil (marcador ao lado do exe) e a pasta padrão. Mesmas
-/// fontes do `cheevos::ra_mode`, mais a doc do Dolphin (`portable.txt` → `User\`; senão `Documentos\Dolphin
-/// Emulator`).
+/// Onde cada emulador guarda saves e states: o modo portátil (marcador ao lado do exe), a pasta padrão e, quando
+/// o emulador tem, a chave da config que muda a pasta (caminho relativo vale a partir da pasta de dados).
+/// Fontes (pesquisa de 2026-11-29): código do PCSX2 (`Pcsx2Config.cpp`), wiki do Dolphin (User and Data Folders),
+/// doc do PPSSPP (`installed.txt`), wiki do Azahar (`user`), `retroarch.cfg` do RetroArch; DuckStation, Cemu,
+/// Ryujinx, Eden, Xenia, Mesen, Snes9x e Flycast por guias de terceiros e pelo padrão dos forks (yuzu, Citra).
+/// shortcut: melonDS, mGBA, bsnes e simple64 guardam ao lado da ROM (ou sem fonte confirmada), e o xemu dentro da
+/// imagem do HD; ficam sem pasta. Conferir num PC com eles instalados se alguém pedir.
 pub fn save_dirs(emu: &Emulator, dirs: &Dirs) -> (Option<PathBuf>, Option<PathBuf>) {
     let Some(exe_dir) = Path::new(emu.exe.trim()).parent() else { return (None, None) };
-    let data = |marker: &str, sub: &str, default: &str| -> Option<PathBuf> {
-        if exe_dir.join(marker).is_file() {
+    let under = |base: &Option<PathBuf>, rest: &str| base.as_ref().map(|b| b.join(rest));
+    // A pasta de dados: a do exe com o marcador (arquivo ou pasta), senão a padrão.
+    let data = |marker: &str, sub: &str, default: Option<PathBuf>| -> Option<PathBuf> {
+        if exe_dir.join(marker).exists() {
             Some(exe_dir.join(sub))
         } else {
-            dirs.documents.as_ref().map(|d| d.join(default))
+            default
         }
     };
-    let pair = |base: Option<PathBuf>, saves: &str, states: &str| match base {
-        Some(b) => (Some(b.join(saves)), Some(b.join(states))),
+    // A pasta da chave da config (relativa à base) ou, sem ela, a padrão.
+    let pick = |base: &Path, cfg: Option<&str>, section: &str, key: &str, default: &str| -> PathBuf {
+        match cfg.and_then(|t| text_value(t, section, key)).filter(|v| !v.trim().is_empty()) {
+            Some(v) => base.join(v.trim()),
+            None => base.join(default),
+        }
+    };
+    let both = |base: Option<PathBuf>, saves: &str, states: Option<&str>| match base {
+        Some(b) => (Some(b.join(saves)), states.map(|s| b.join(s))),
         None => (None, None),
     };
     match emu.preset.as_deref() {
-        // O padrão do RetroArch é `saves` e `states` ao lado do exe (`savefile_directory = ":\saves"`).
-        Some(presets::RETROARCH) => pair(Some(exe_dir.to_path_buf()), "saves", "states"),
-        Some("duckstation") => pair(data("portable.txt", "", "DuckStation"), "memcards", "savestates"),
-        Some("pcsx2") => pair(data("portable.ini", "", "PCSX2"), "memcards", "sstates"),
-        // shortcut: só os memory cards do GameCube (`GC`); os saves do Wii ficam em `Wii\title`, à mão por enquanto.
-        Some("dolphin") => pair(data("portable.txt", "User", "Dolphin Emulator"), "GC", "StateSaves"),
+        Some(presets::RETROARCH) => {
+            let base = if exe_dir.join("retroarch.cfg").is_file() {
+                Some(exe_dir.to_path_buf())
+            } else {
+                under(&dirs.app_data, "RetroArch")
+            };
+            let cfg = base.as_ref().and_then(|b| first_text(&[b.join("retroarch.cfg")]));
+            // Sem `retroarch.cfg`, o padrão do instalador (`:\saves`). `:\` é a pasta do exe; vazio ou `default`, ao
+            // lado da ROM (sem uma pasta só).
+            let dir = |key: &str, default: &str| -> Option<PathBuf> {
+                let Some(t) = &cfg else { return Some(exe_dir.join(default)) };
+                let v = text_value(t, "", key).unwrap_or_default();
+                let v = v.trim();
+                if v.is_empty() || v.eq_ignore_ascii_case("default") {
+                    None
+                } else if let Some(rest) = v.strip_prefix(r":\").or_else(|| v.strip_prefix(":/")) {
+                    Some(exe_dir.join(rest))
+                } else {
+                    base.as_ref().map(|b| b.join(v))
+                }
+            };
+            (dir("savefile_directory", "saves"), dir("savestate_directory", "states"))
+        }
+        Some("duckstation") => {
+            let Some(base) = data("portable.txt", "", under(&dirs.documents, "DuckStation")) else { return (None, None) };
+            let cfg = first_text(&[base.join("settings.ini")]);
+            (
+                Some(pick(&base, cfg.as_deref(), "MemoryCards", "Directory", "memcards")),
+                Some(pick(&base, cfg.as_deref(), "Folders", "SaveStates", "savestates")),
+            )
+        }
+        Some("pcsx2") => {
+            // `portable.txt` com texto: o texto é a pasta de dados.
+            let txt = std::fs::read_to_string(exe_dir.join("portable.txt")).ok().map(|t| t.trim().to_string());
+            let base = match txt {
+                Some(t) if !t.is_empty() => Some(exe_dir.join(t)),
+                Some(_) => Some(exe_dir.to_path_buf()),
+                None => data("portable.ini", "", under(&dirs.documents, "PCSX2")),
+            };
+            let Some(base) = base else { return (None, None) };
+            let cfg = first_text(&[base.join(r"inis\PCSX2.ini")]);
+            (
+                Some(pick(&base, cfg.as_deref(), "Folders", "MemoryCards", "memcards")),
+                Some(pick(&base, cfg.as_deref(), "Folders", "Savestates", "sstates")),
+            )
+        }
+        // A pasta antiga (`Documentos`) continua valendo se existe; a nova é `%APPDATA%`.
+        // shortcut: só os memory cards do GameCube (`GC`); os saves do Wii ficam na NAND (`Wii\title`) e o
+        // `UserConfigPath` do registro não é lido; apontar a pasta à mão nesses casos.
+        Some("dolphin") => {
+            let old = under(&dirs.documents, "Dolphin Emulator").filter(|d| d.is_dir());
+            let default = old.or_else(|| under(&dirs.app_data, "Dolphin Emulator"));
+            both(data("portable.txt", "User", default), "GC", Some("StateSaves"))
+        }
+        // Sem `installed.txt` é portátil (`memstick` ao lado do exe); com ele, o caminho escrito ou `Documentos\PPSSPP`.
+        Some("ppsspp") => {
+            let base = match std::fs::read_to_string(exe_dir.join("installed.txt")).ok().map(|t| t.trim().to_string()) {
+                None => Some(exe_dir.join("memstick")),
+                Some(t) if !t.is_empty() => Some(PathBuf::from(t)),
+                Some(_) => under(&dirs.documents, "PPSSPP"),
+            };
+            both(base, r"PSP\SAVEDATA", Some(r"PSP\PPSSPP_STATE"))
+        }
+        Some("azahar") => {
+            let default = under(&dirs.app_data, "Azahar").filter(|d| d.is_dir()).or_else(|| under(&dirs.app_data, "Citra"));
+            both(data("user", "user", default), "sdmc", Some("states"))
+        }
+        Some("cemu") => {
+            let Some(base) = data("portable", "portable", under(&dirs.app_data, "Cemu")) else { return (None, None) };
+            // O `mlc01` pode morar em outra pasta (`<mlc_path>` do `settings.xml`).
+            let mlc = first_text(&[base.join("settings.xml")])
+                .and_then(|t| Some(t.split_once("<mlc_path>")?.1.split_once("</mlc_path>")?.0.trim().to_string()))
+                .filter(|p| !p.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| base.join("mlc01"));
+            (Some(mlc.join(r"usr\save")), None)
+        }
+        Some("ryujinx") => both(data("portable", "portable", under(&dirs.app_data, "Ryujinx")), r"bis\user\save", None),
+        Some("eden") => both(data("user", "user", under(&dirs.app_data, "eden")), r"nand\user\save", None),
+        Some("xenia") => both(data("portable.txt", "", under(&dirs.documents, "Xenia")), "content", None),
+        Some("mesen") => both(data("settings.json", "", under(&dirs.documents, "Mesen2")), "Saves", Some("SaveStates")),
+        // Os dois guardam saves e states na mesma pasta ao lado do exe: o backup dos saves já leva os states.
+        Some("snes9x") => (Some(exe_dir.join("Saves")), None),
+        Some("flycast") => (Some(exe_dir.join("data")), None),
         _ => (None, None),
     }
 }
@@ -159,7 +250,35 @@ mod tests {
         assert_eq!(save_dirs(&emu("duckstation", &exe), &dirs).0, Some(t.path().join("memcards")));
         assert_eq!(save_dirs(&emu("dolphin", &exe), &dirs).1, Some(t.path().join(r"User\StateSaves")));
         assert_eq!(save_dirs(&emu("retroarch", &exe), &dirs).1, Some(t.path().join("states")));
-        assert_eq!(save_dirs(&emu("cemu", &exe), &dirs), (None, None));
+        assert_eq!(save_dirs(&emu("melonds", &exe), &dirs), (None, None));
+    }
+
+    #[test]
+    fn config_keys_move_the_folders() {
+        let t = tempfile::tempdir().unwrap();
+        let exe = t.path().join("emu.exe");
+        let dirs = Dirs::default();
+        // RetroArch: `:\` é a pasta do exe; vazio fica ao lado da ROM (sem pasta).
+        std::fs::write(t.path().join("retroarch.cfg"), "savefile_directory = \":\\meus\"\nsavestate_directory = \"\"\n").unwrap();
+        assert_eq!(save_dirs(&emu("retroarch", &exe), &dirs), (Some(t.path().join("meus")), None));
+        // PCSX2 portátil: `[Folders]` do `inis\PCSX2.ini`, relativo à pasta de dados.
+        std::fs::write(t.path().join("portable.ini"), "").unwrap();
+        std::fs::create_dir_all(t.path().join("inis")).unwrap();
+        std::fs::write(t.path().join(r"inis\PCSX2.ini"), "[Folders]\nMemoryCards = cartoes\n").unwrap();
+        assert_eq!(save_dirs(&emu("pcsx2", &exe), &dirs), (Some(t.path().join("cartoes")), Some(t.path().join("sstates"))));
+        // DuckStation: `[MemoryCards] Directory` absoluto.
+        std::fs::write(t.path().join("portable.txt"), "").unwrap();
+        std::fs::write(t.path().join("settings.ini"), "[MemoryCards]\nDirectory = D:\\Cards\n").unwrap();
+        assert_eq!(save_dirs(&emu("duckstation", &exe), &dirs).0, Some(PathBuf::from(r"D:\Cards")));
+        // PPSSPP: sem `installed.txt` é portátil; com ele vazio, Documentos.
+        let docs = Dirs { documents: Some(t.path().join("Docs")), app_data: None };
+        assert_eq!(save_dirs(&emu("ppsspp", &exe), &docs).0, Some(t.path().join(r"memstick\PSP\SAVEDATA")));
+        std::fs::write(t.path().join("installed.txt"), "").unwrap();
+        assert_eq!(save_dirs(&emu("ppsspp", &exe), &docs).1, Some(t.path().join(r"Docs\PPSSPP\PSP\PPSSPP_STATE")));
+        // Cemu: o `mlc_path` do `settings.xml` portátil.
+        std::fs::create_dir_all(t.path().join("portable")).unwrap();
+        std::fs::write(t.path().join(r"portable\settings.xml"), "<content><mlc_path>E:\\mlc</mlc_path></content>").unwrap();
+        assert_eq!(save_dirs(&emu("cemu", &exe), &dirs), (Some(PathBuf::from(r"E:\mlc\usr\save")), None));
     }
 
     #[test]

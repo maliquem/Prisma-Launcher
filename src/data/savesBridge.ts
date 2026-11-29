@@ -50,6 +50,8 @@ interface Local {
   keepDefault: number;
   steamMode: SteamMode;
   driveErrorAt: number | null;
+  /** Um pedido voltou `no_login` (o `SaveConfig` não confere o login); sai no próximo pedido que passe. */
+  noLogin: boolean;
   games: Record<string, LocalGame>;
   /** Pelo preset do emulador. */
   emus: Record<string, LocalEmu>;
@@ -61,12 +63,29 @@ const blank = (): Local => ({
   keepDefault: SLOTS_DEFAULT,
   steamMode: "together",
   driveErrorAt: null,
+  noLogin: false,
   games: {},
   emus: {},
 });
 
 /** Os emuladores com a pasta de saves conhecida (`emulators::saves::save_dirs`) e o nome deles no Drive. */
-const EMU_NAMES: Record<string, string> = { duckstation: "DuckStation", pcsx2: "PCSX2", retroarch: "RetroArch", dolphin: "Dolphin" };
+// shortcut: sem pasta de states (Cemu, Ryujinx, Eden, Xenia, Snes9x, Flycast), ligar os states manda a pasta vazia;
+// esconder a chave na tela se confundir.
+const EMU_NAMES: Record<string, string> = {
+  duckstation: "DuckStation",
+  pcsx2: "PCSX2",
+  ppsspp: "PPSSPP",
+  dolphin: "Dolphin",
+  cemu: "Cemu",
+  ryujinx: "Ryujinx",
+  eden: "Eden",
+  azahar: "Azahar",
+  snes9x: "Snes9x",
+  mesen: "Mesen",
+  flycast: "Flycast",
+  xenia: "Xenia",
+  retroarch: "RetroArch",
+};
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -111,16 +130,34 @@ const failure = (code: unknown, reason: unknown) =>
     String(reason ?? code),
   );
 
-/** Um pedido ao Prisma; `failed` (na hora ou no fim do trabalho) vira `SaveError`, e o Drive fora do ar fica anotado. */
+/** Os pedidos que o Prisma só atende com a conta do Google. */
+const NEED_LOGIN = new Set(["save_backup", "save_sync", "save_slots", "save_restore", "save_slot_edit", "save_download"]);
+
+/**
+ * Um pedido ao Prisma; `failed` (na hora ou no fim do trabalho) vira `SaveError`. O Drive fora do ar e a falta de
+ * login ficam anotados; um pedido com login que passa tira a anotação.
+ */
 async function ask(req: Raw, start = true): Promise<Raw> {
   const r = await api.prismaSave(req, start);
   const failed = r.type === "failed" || (r.type === "save_job" && (r.state === "failed" || r.state === "unknown"));
   if (failed) {
     const err = failure(r.state === "unknown" ? "failed" : r.code, r.reason ?? "trabalho perdido");
     if (err.code === "drive") await update((l) => void (l.driveErrorAt ??= now()));
+    if (err.code === "no_login") await update((l) => void (l.noLogin = true));
     throw err;
   }
+  if (NEED_LOGIN.has(req.type) && (await load()).noLogin) await update((l) => void (l.noLogin = false));
   return r;
+}
+
+/** Liga o backup do jogo no Prisma. Sem login, o Prisma aceita mas descarta o trabalho (`job: 0`): vira `no_login`. */
+async function turnOn(target: Record<string, unknown>): Promise<void> {
+  const r = await ask({ type: "save_config", target, on: true });
+  if (!r.job) {
+    await update((l) => void (l.noLogin = true));
+    throw new SaveError("no_login");
+  }
+  await finish(r);
 }
 
 /** Um trabalho que o `SaveConfig` abriu (`job`): espera o fim. */
@@ -215,7 +252,7 @@ export function savesBridge(): SavesProvider {
       // Prisma antigo, sem o backup: o mesmo aviso de baixar (a versão nova).
       if (!st.installed || (st.connected && !st.caps.includes("saves"))) return { ...base, bridge: "noPrisma" };
       // Fechado e sem nada ligado: não abre o Prisma só para mostrar a tela vazia (o Jogar também lê este resumo).
-      // shortcut: assim a falta de login só aparece no primeiro pedido; abrir sempre se a tela vazia confundir.
+      // shortcut: o `SaveConfig` não confere o login; a falta dele aparece no primeiro pedido que precisa (ou ao ligar um jogo).
       let general: Raw | null = null;
       if (st.connected || used) {
         try {
@@ -225,6 +262,12 @@ export function savesBridge(): SavesProvider {
           if (e instanceof SaveError) throw e;
           // Não abriu (ou caiu): a lista daqui com o aviso de Prisma fechado.
         }
+      }
+      // Faltou o login antes: confere de novo (sem login o Prisma responde na hora, sem ir ao Drive).
+      if (general && l.noLogin) {
+        const probe = await ask({ type: "save_slots", game: Object.keys(l.games)[0] ?? "" }, false).catch((e: unknown) => e);
+        if (probe instanceof SaveError && probe.code === "no_login") return { ...base, bridge: "noLogin" };
+        if (probe instanceof Error) await update((x) => void (x.noLogin = false));
       }
       const config = general
         ? {
@@ -322,11 +365,17 @@ export function savesBridge(): SavesProvider {
 
     async restore(game, slot) {
       const l = await load();
+      // O Prisma só cria o "antes de restaurar" se o save daqui não for igual a um slot; sendo, o desfazer volta a ele.
+      const same = await ask({ type: "save_slots", game })
+        .then((s) => ((s.slots as RawSlot[]) ?? []).find((x) => x.same_as_local))
+        .catch(() => undefined);
       const r = await ask({ type: "save_restore", game: await saveGame(game, gameOf(l, game)), slot });
-      // O Prisma sempre guarda o "antes de restaurar"; sem ele (nada a guardar), o desfazer volta ao slot mais novo.
+      // shortcut: sem save nenhum na pasta não há o que voltar; o desfazer restaura o mesmo slot (não muda nada).
       const before: SaveSlot = r.slot
         ? slotOf(r.slot as RawSlot)
-        : { name: slot, at: now(), pc: l.pc, size: 0, beforeRestore: true, sameAsLocal: false, label: null, pinned: false };
+        : same
+          ? slotOf(same)
+          : { name: slot, at: now(), pc: l.pc, size: 0, beforeRestore: true, sameAsLocal: false, label: null, pinned: false };
       if (r.slot) await update((x) => void (x.games[game] && counted(x.games[game], before)));
       return { before, steamBack: (r.steam_back as SteamBack) ?? [] };
     },
@@ -366,7 +415,7 @@ export function savesBridge(): SavesProvider {
     async enable(n) {
       const target = { kind: "game", ...(await saveGame(n.name, n)) };
       // Sem pasta, fica só na lista do Launcher (`nopath`); liga no Prisma quando ela escolher a pasta.
-      if (n.savePath) await finish(await ask({ type: "save_config", target, on: true }));
+      if (n.savePath) await turnOn(target);
       await update((l) => {
         const prev = l.games[n.name];
         l.games[n.name] = {
@@ -396,7 +445,7 @@ export function savesBridge(): SavesProvider {
         return back;
       }
       // Pasta nova (ou a primeira): liga de novo, e o primeiro slot sai dela.
-      if (patch.savePath !== undefined || patch.on) await finish(await ask({ type: "save_config", target, on: true }));
+      if (patch.savePath !== undefined || patch.on) await turnOn(target);
       if (patch.savePath !== undefined) await update((x) => void (x.games[game] && Object.assign(x.games[game], { savePath: g.savePath, fromPcgw: false })));
       if (patch.keep !== undefined) await finish(await ask({ type: "save_config", target, keep: patch.keep ?? 0 }));
       if (patch.steamMode !== undefined) {
