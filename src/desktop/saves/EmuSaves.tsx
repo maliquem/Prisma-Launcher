@@ -63,6 +63,7 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
   const e = saveEmuOf(q.data, emu);
   if (!e) return null;
   const from = stateFromText(e, t);
+  const ask = t(e.hasStates ? "saves.emu.ask" : "saves.emu.askSaves", { emu: e.name });
   const fail = (err: unknown) => toast.show(saveErrorText(err, t), { tone: "error" });
   const answer = (saves: boolean, states: boolean) =>
     set.mutate(
@@ -70,7 +71,7 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
       {
         onSuccess: () =>
           saves &&
-          toast.show(t("saves.emu.onDone", { emu: e.name, kind: t(states ? "saves.set.emuBoth" : "saves.set.emuSaves") })),
+          toast.show(t("saves.emu.onDone", { emu: e.name, kind: t(states ? "saves.set.emuBoth" : e.hasStates ? "saves.set.emuSaves" : "saves.emu.saves") })),
         onError: fail,
       },
     );
@@ -78,16 +79,24 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
   return (
     <section className="emu-saves" aria-labelledby="emu-saves-h">
       {e.saves === null && (
-        <div className="sv-ask" role="group" aria-label={t("saves.emu.ask", { emu: e.name })}>
-          <b>{t("saves.emu.ask", { emu: e.name })}</b>
+        <div className="sv-ask" role="group" aria-label={ask}>
+          <b>{ask}</b>
           <p>{t("saves.emu.askBody")}</p>
           <div className="sv-acts">
-            <Button size="sm" onClick={() => answer(true, true)}>
-              {t("saves.set.emuBoth")}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => answer(true, false)}>
-              {t("saves.set.emuSaves")}
-            </Button>
+            {e.hasStates ? (
+              <>
+                <Button size="sm" onClick={() => answer(true, true)}>
+                  {t("saves.set.emuBoth")}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => answer(true, false)}>
+                  {t("saves.set.emuSaves")}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={() => answer(true, false)}>
+                {t("saves.emu.turnOn")}
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={() => answer(false, false)}>
               {t("saves.emu.notNow")}
             </Button>
@@ -101,18 +110,20 @@ export default function EmuSaves({ emu }: { emu: Pick<Emulator, "preset" | "name
       </div>
       <Check
         label={t("saves.emu.saves")}
-        hint={t("saves.emu.savesHint")}
+        hint={t(e.hasStates ? "saves.emu.savesHint" : "saves.emu.noStates")}
         checked={!!e.saves}
         onChange={(v) => set.mutate({ id: e.id, saves: v, states: v ? e.states : false }, { onError: fail })}
       />
-      <Check
-        label={t("saves.emu.states")}
-        hint={t("saves.emu.statesHint")}
-        checked={e.states}
-        sub
-        disabled={!e.saves}
-        onChange={(v) => set.mutate({ id: e.id, states: v }, { onError: fail })}
-      />
+      {e.hasStates && (
+        <Check
+          label={t("saves.emu.states")}
+          hint={t("saves.emu.statesHint")}
+          checked={e.states}
+          sub
+          disabled={!e.saves}
+          onChange={(v) => set.mutate({ id: e.id, states: v }, { onError: fail })}
+        />
+      )}
       {e.saves && e.states && <StateWarning emu={e} />}
       {e.saves && from && (
         <p className="sv-warn" role="status">

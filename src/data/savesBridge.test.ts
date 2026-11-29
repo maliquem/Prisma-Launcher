@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const h = vi.hoisted(() => ({
   settings: new Map<string, string>(),
   status: { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"] },
+  statesDir: "C:\\Emu\\savestates" as string | null,
   reply: (_req: Record<string, unknown>): Record<string, unknown> => ({ type: "failed", code: "failed", reason: "sem roteiro" }),
 }));
 vi.mock("./api", () => ({
@@ -12,7 +13,7 @@ vi.mock("./api", () => ({
   prismaStatus: vi.fn(async () => h.status),
   prismaSave: vi.fn(async (req: Record<string, unknown>) => h.reply(req)),
   listEmulators: vi.fn(async () => [{ id: 1, name: "DuckStation", preset: "duckstation", exe: "C:\\Emu\\duck.exe", profiles: [] }]),
-  emulatorSaveDirs: vi.fn(async () => ({ saves: "C:\\Emu\\memcards", states: "C:\\Emu\\savestates", version: "0.1-7465", files: [] })),
+  emulatorSaveDirs: vi.fn(async () => ({ saves: "C:\\Emu\\memcards", states: h.statesDir, version: "0.1-7465", files: [] })),
   steamRunning: vi.fn(async () => false),
   getGame: vi.fn(async (id: number) => ({ id, source: "steam", sourceId: "1245620", installDir: "D:\\Elden" })),
   openSaveFolder: vi.fn(async () => {}),
@@ -29,6 +30,7 @@ const ELDEN = { name: "Elden Ring", gameId: 3, source: "Steam", savePath: "%APPD
 beforeEach(() => {
   vi.clearAllMocks();
   h.settings.clear();
+  h.statesDir = "C:\\Emu\\savestates";
   h.status = { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"] };
   // Com login, ligar um jogo devolve o trabalho do Enable (`job` diferente de 0).
   h.reply = (req) =>
@@ -195,5 +197,14 @@ describe("pedidos", () => {
     expect(sent().at(-1)).toMatchObject({ type: "save_sync", target: { kind: "emulator" } });
     h.reply = () => GENERAL;
     expect((await p.overview()).emulators[0]).toMatchObject({ saves: true, states: true, stateFrom: { pc: "NOTEBOOK", version: "0.1-7390" } });
+  });
+
+  test("emulador sem pasta de save state: os states não ligam e nunca vai pasta vazia", async () => {
+    h.statesDir = null;
+    const p = savesBridge();
+    await p.setEmulator("duckstation", { saves: true, states: true });
+    expect(sent()[0]).toMatchObject({ type: "save_config", on: true, target: { kind: "emulator", states: "" } });
+    h.reply = () => GENERAL;
+    expect((await p.overview()).emulators[0]).toMatchObject({ saves: true, states: false, hasStates: false });
   });
 });

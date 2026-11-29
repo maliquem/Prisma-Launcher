@@ -212,7 +212,8 @@ async function emuTarget(l: Local, id: string) {
     kind: "emulator",
     name: EMU_NAMES[id] ?? id,
     saves: e?.saves ? (dirs.saves ?? "") : "",
-    states: e?.saves && e.states ? (dirs.states ?? "") : "",
+    // Vazio = sem states: só vai a pasta quando o emulador tem uma.
+    states: e?.saves && e.states && dirs.states ? dirs.states : "",
     version: dirs.version,
   };
 }
@@ -317,7 +318,8 @@ export function savesBridge(): SavesProvider {
             name: EMU_NAMES[id],
             version: dirs?.version ?? "",
             saves: e?.saves ?? null,
-            states: e?.states ?? false,
+            states: !!e?.states && !!dirs?.states,
+            hasStates: !!dirs?.states,
             dir: e?.dir ?? dirs?.saves ?? "",
             last: e?.last ?? null,
             stateFrom: e?.stateFrom ?? null,
@@ -457,6 +459,11 @@ export function savesBridge(): SavesProvider {
     },
 
     async setEmulator(id, patch) {
+      // Sem pasta de save state não há o que ligar.
+      if (patch.states) {
+        const dir = (await load()).emus[id]?.dir ?? null;
+        if (!(await api.emulatorSaveDirs(id, dir)).states) patch = { ...patch, states: false };
+      }
       await update((l) => {
         const e = (l.emus[id] ??= { saves: null, states: false, dir: null, last: null, stateFrom: null });
         if (patch.saves !== undefined) e.saves = patch.saves;

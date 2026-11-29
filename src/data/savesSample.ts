@@ -104,6 +104,7 @@ function emulators(): SaveEmulator[] {
       version: "0.1-7465",
       saves: true,
       states: true,
+      hasStates: true,
       dir: "%USERPROFILE%\\Documents\\DuckStation",
       last: { at: at(0, 20, 11), pc: PC },
       // O state mais novo veio do NOTEBOOK, com outra versão: a tela avisa.
@@ -120,6 +121,7 @@ function emulators(): SaveEmulator[] {
       version: "2.2.0",
       saves: true,
       states: false,
+      hasStates: true,
       dir: "%USERPROFILE%\\Documents\\PCSX2",
       last: { at: at(1, 22, 40), pc: NB },
       stateFrom: null,
@@ -128,8 +130,10 @@ function emulators(): SaveEmulator[] {
         { name: "memcards\\Mcd002.ps2", kind: "save", changedAt: at(4, 19, 15), pc: PC },
       ],
     },
-    { id: "retroarch", name: "RetroArch", version: "1.21.0", saves: null, states: false, dir: "<RetroArch>", last: null, stateFrom: null, files: [] },
-    { id: "dolphin", name: "Dolphin", version: "2412", saves: false, states: false, dir: "%APPDATA%\\Dolphin Emulator", last: null, stateFrom: null, files: [] },
+    { id: "retroarch", name: "RetroArch", version: "1.21.0", saves: null, states: false, hasStates: true, dir: "<RetroArch>", last: null, stateFrom: null, files: [] },
+    { id: "dolphin", name: "Dolphin", version: "2412", saves: false, states: false, hasStates: true, dir: "%APPDATA%\\Dolphin Emulator", last: null, stateFrom: null, files: [] },
+    // Sem pasta de save state: a tela não oferece os states.
+    { id: "cemu", name: "Cemu", version: "2.6", saves: null, states: false, hasStates: false, dir: "%APPDATA%\\Cemu\\mlc01\\usr\\save", last: null, stateFrom: null, files: [] },
   ];
 }
 
@@ -279,7 +283,7 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
       const e = state.emus.find((x) => x.id === id);
       if (!e) return;
       if (patch.saves !== undefined) e.saves = patch.saves;
-      if (patch.states !== undefined) e.states = patch.states;
+      if (patch.states !== undefined) e.states = patch.states && e.hasStates;
       if (patch.dir !== undefined) e.dir = patch.dir;
     },
     async backupEmulator(id) {

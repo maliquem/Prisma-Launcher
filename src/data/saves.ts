@@ -89,6 +89,8 @@ export interface SaveEmulator {
   /** `null` = ainda não escolhido. */
   saves: boolean | null;
   states: boolean;
+  /** O emulador tem pasta de save state (Cemu, Ryujinx, Eden, Xenia não têm; Snes9x e Flycast guardam junto dos saves). */
+  hasStates: boolean;
   /** De onde lê, como aparece para a usuária. */
   dir: string;
   last: SaveStamp | null;

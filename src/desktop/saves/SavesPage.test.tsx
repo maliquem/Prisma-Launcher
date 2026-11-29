@@ -259,4 +259,16 @@ describe("emuladores", () => {
     mount(<EmuSaves emu={{ preset: "retroarch", name: "RetroArch" }} />);
     expect(await screen.findByText("Fazer backup de saves e save states do RetroArch?")).toBeInTheDocument();
   });
+
+  test("emulador sem pasta de save state: não oferece os states", async () => {
+    use();
+    const set = vi.spyOn(p, "setEmulator");
+    mount(<EmuSaves emu={{ preset: "cemu", name: "Cemu" }} />);
+    expect(await screen.findByText("Fazer backup dos saves do Cemu?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Saves e save states" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Save states/ })).toBeNull();
+    expect(screen.getByText(/não tem pasta de save state/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ligar o backup" }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith("cemu", { saves: true, states: false }));
+  });
 });
