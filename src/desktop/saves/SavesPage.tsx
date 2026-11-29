@@ -397,6 +397,7 @@ function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: 
               <span aria-hidden>01</span> {t("saves.slots")}
             </h3>
             <p className="sv-note">{t("saves.slotsNote", { n })}</p>
+            {!o.canDownload && <p className="sv-note">{t("saves.download.old", { v: o.prismaVersion })}</p>}
           </div>
           {slotsQ.isLoading ? (
             <Skeleton height={240} />

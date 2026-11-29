@@ -178,6 +178,7 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
         driveErrorAt: o.driveError ? at(0, 21, 42) : null,
         steamRunning: true,
         canDownload: true,
+        prismaVersion: "1.0",
         oldPrisma: null,
         config: state.config,
         games: state.games,

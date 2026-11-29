@@ -25,6 +25,21 @@ pub struct Dirs {
     pub local_app_data: Option<PathBuf>,
 }
 
+impl Dirs {
+    /// As pastas do usuário atual (Documentos pelo Windows, as outras pelo ambiente).
+    pub fn from_env() -> Self {
+        #[cfg(windows)]
+        let documents = crate::sys::thumbs::documents_folder();
+        #[cfg(not(windows))]
+        let documents = None;
+        Dirs {
+            documents,
+            app_data: std::env::var_os("APPDATA").map(PathBuf::from),
+            local_app_data: std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+        }
+    }
+}
+
 /// Texto de `key` em arquivo INI ou `.cfg` do RetroArch (`chave = "valor"`, sem as aspas); `section` vazio: fora
 /// de seção.
 pub(super) fn text_value(text: &str, section: &str, key: &str) -> Option<String> {

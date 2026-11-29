@@ -136,6 +136,8 @@ export interface SavesOverview {
   steamRunning: boolean;
   /** O Prisma sabe baixar um slot (o Hello trouxe a cap `saves.download`); Prisma velho não responde ao pedido. */
   canDownload: boolean;
+  /** A versão do Prisma conectado, para o aviso de atualizar (vazia: sem Prisma). */
+  prismaVersion: string;
   /** Prisma aberto sem o backup (`bridge: noPrisma`): a versão dele e se fala outro protocolo. `null`: não instalado. */
   oldPrisma: { version: string; mismatch: boolean } | null;
   config: SaveConfig;

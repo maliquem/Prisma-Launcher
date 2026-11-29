@@ -151,13 +151,14 @@ describe("aba Saves", () => {
     expect(await screen.findByText(/^Salvo em D:\\Backups\\Elden Ring - .*\.zip$/)).toBeInTheDocument();
   });
 
-  test("Prisma sem o download: a linha não mostra o botão", async () => {
+  test("Prisma sem o download: a linha não mostra o botão e pede para atualizar", async () => {
     use();
     const real = p.overview.bind(p);
-    vi.spyOn(p, "overview").mockImplementation(async () => ({ ...(await real()), canDownload: false }));
+    vi.spyOn(p, "overview").mockImplementation(async () => ({ ...(await real()), canDownload: false, prismaVersion: "0.9" }));
     mount(<SavesPage onEmulators={() => {}} />);
     await screen.findAllByRole("button", { name: /^Editar o slot/ });
     expect(screen.queryByRole("button", { name: /^Baixar o \.zip de/ })).toBeNull();
+    expect(screen.getByText("Atualize o Prisma 0.9 para baixar o .zip de um slot.")).toBeInTheDocument();
   });
 
   test("o número de slots mostra o N do jogo", async () => {
@@ -292,7 +293,7 @@ describe("emuladores", () => {
     use();
     const set = vi.spyOn(p, "setEmulator");
     mount(<EmuSaves emu={{ preset: "melonds", name: "melonDS" }} />);
-    expect(await screen.findByText(/O melonDS guarda os saves ao lado de cada jogo/)).toBeInTheDocument();
+    expect(await screen.findByText(/não achou uma pasta de saves do melonDS/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ligar o backup" })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /Saves/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Escolher a pasta…" }));

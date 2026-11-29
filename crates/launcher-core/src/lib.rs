@@ -3044,15 +3044,7 @@ impl Core {
             emulators::Emulators::list(&self.db)?.into_iter().filter(|e| !e.exe.trim().is_empty()).collect();
         let default = emulators::default_profile(&self.db, &platform)?;
         let Some((emu, _)) = emulators::pick(&emus, profile, default, &platform) else { return Ok(None) };
-        #[cfg(windows)]
-        let documents = sys::thumbs::documents_folder();
-        #[cfg(not(windows))]
-        let documents = None;
-        let dirs = emulators::cheevos::Dirs {
-            documents,
-            app_data: std::env::var_os("APPDATA").map(PathBuf::from),
-            local_app_data: std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
-        };
+        let dirs = emulators::cheevos::Dirs::from_env();
         Ok(emulators::cheevos::ra_mode(emu, &dirs))
     }
 
@@ -3381,15 +3373,7 @@ impl Core {
         let Some(emu) = emus.iter().find(|e| e.preset.as_deref() == Some(preset) && !e.exe.trim().is_empty()) else {
             return Ok(Default::default());
         };
-        #[cfg(windows)]
-        let documents = sys::thumbs::documents_folder();
-        #[cfg(not(windows))]
-        let documents = None;
-        let dirs = emulators::cheevos::Dirs {
-            documents,
-            app_data: std::env::var_os("APPDATA").map(PathBuf::from),
-            local_app_data: std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
-        };
+        let dirs = emulators::cheevos::Dirs::from_env();
         let (saves, states) = emulators::saves::save_dirs(emu, &dirs);
         let saves = saves_dir.filter(|d| !d.trim().is_empty()).map(PathBuf::from).or(saves);
         Ok(emulators::saves::EmuSaveDirs {

@@ -46,8 +46,8 @@ export function useLaunching(id: number | null): boolean {
 }
 
 // Jogos abertos pelo Launcher com backup: o id da loja aberta (o da sessão) → o jogo e o emulador a guardar ao fechar.
-// shortcut: fica só na memória; fechar o Launcher com o jogo aberto cai no caminho de "aberto fora" (sem o emulador
-// se o resumo não estiver em cache), e jogo com rastreio "Nenhum" nunca manda `sessionEnded`. Guardar no núcleo se incomodar.
+// shortcut: fica só na memória; fechar o Launcher com o jogo aberto cai no caminho de "aberto fora" (pede o resumo
+// ao Prisma se não estiver em cache), e jogo com rastreio "Nenhum" nunca manda `sessionEnded`. Guardar no núcleo se incomodar.
 type OnClose = { game?: string; emu?: string };
 const backupOnClose = new Map<number, OnClose>();
 
@@ -69,9 +69,9 @@ export function useBackupOnClose(): void {
   const now = useRef({ toast, t });
   now.current = { toast, t };
   useEffect(() => {
-    /** Aberto fora do Launcher: o que tem backup, pelo resumo em cache (sem ele, nada). */
+    /** Aberto fora do Launcher: o que tem backup, pelo resumo (em cache, ou pedido agora). */
     async function openedOutside(id: number): Promise<OnClose | null> {
-      const o = qc.getQueryData<SavesOverview>(keys.saves);
+      const o = qc.getQueryData<SavesOverview>(keys.saves) ?? (await qc.fetchQuery(savesQuery).catch(() => undefined));
       if (o?.bridge !== "ready") return null;
       const g = o.games.find((x) => x.gameId === id && x.state !== "nopath");
       if (g) return { game: g.name };

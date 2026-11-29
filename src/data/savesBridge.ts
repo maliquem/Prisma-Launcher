@@ -248,6 +248,7 @@ export function savesBridge(): SavesProvider {
         driveErrorAt: l.driveErrorAt,
         steamRunning,
         canDownload: st.caps.includes("saves.download"),
+        prismaVersion: st.appVersion ?? "",
         oldPrisma: st.connected && !st.caps.includes("saves") ? { version: st.appVersion ?? "", mismatch: !!st.protocolMismatch } : null,
         config: { pc: l.pc, keepDefault: l.keepDefault, syncBeforeLaunch: l.syncBeforeLaunch, steamMode: l.steamMode },
         games: [],

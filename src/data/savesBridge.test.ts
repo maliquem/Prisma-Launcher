@@ -105,6 +105,7 @@ describe("resumo", () => {
     expect(o.games[0].steamCloudOffAt).toEqual(expect.any(Number));
     expect(o.emulators[0]).toMatchObject({ id: "duckstation", name: "DuckStation", version: "0.1-7465", saves: null, dir: "C:\\Emu\\memcards" });
     expect(o.canDownload).toBe(true);
+    expect(o.prismaVersion).toBe("1");
   });
 
   test("jogo sem pasta: fica só no Launcher (nopath), sem pedido ao Prisma", async () => {

@@ -153,7 +153,7 @@ pub fn save_dirs(emu: &Emulator, dirs: &Dirs) -> (Option<PathBuf>, Option<PathBu
         Some("mgba") => {
             let cfg = data("portable.ini", "", under(&dirs.app_data, "mGBA")).and_then(|b| first_text(&[b.join("config.ini")]));
             let key = |k: &str| cfg.as_deref().and_then(|t| text_value(t, "ports.qt", k).or_else(|| text_value(t, "", k)));
-            (folder(key("savegamePath")), folder(key("savestatePath")))
+            (folder(exe_dir, key("savegamePath")), folder(exe_dir, key("savestatePath")))
         }
         // `melonDS.toml` (`[Instance0]`) ou o antigo `melonDS.ini` (fora de seção), ao lado do exe ou em `%APPDATA%`.
         Some("melonds") => {
@@ -162,7 +162,7 @@ pub fn save_dirs(emu: &Emulator, dirs: &Dirs) -> (Option<PathBuf>, Option<PathBu
                 .find_map(|b| first_text(&[b.join("melonDS.toml"), b.join("melonDS.ini")]));
             let key = |k: &str| cfg.as_deref().and_then(|t| text_value(t, "Instance0", k).or_else(|| text_value(t, "", k)));
             // O TOML escreve `\` como `\\`.
-            let path = |k: &str| folder(key(k).map(|v| v.replace(r"\\", r"\")));
+            let path = |k: &str| folder(exe_dir, key(k).map(|v| v.replace(r"\\", r"\")));
             (path("SaveFilePath"), path("SavestatePath"))
         }
         // `settings.bml` ao lado do exe, senão `%LOCALAPPDATA%\bsnes`; `Path/Saves` e `Path/States`.
@@ -171,15 +171,15 @@ pub fn save_dirs(emu: &Emulator, dirs: &Dirs) -> (Option<PathBuf>, Option<PathBu
                 std::iter::once(exe_dir.join("settings.bml")).chain(under(&dirs.local_app_data, r"bsnes\settings.bml")).collect();
             let cfg = first_text(&files);
             let key = |k: &str| cfg.as_deref().and_then(|t| bml_value(t, "Path", k));
-            (folder(key("Saves")), folder(key("States")))
+            (folder(exe_dir, key("Saves")), folder(exe_dir, key("States")))
         }
         _ => (None, None),
     }
 }
 
-/// A pasta de uma chave da config; vazia (ao lado da ROM) ou ausente: `None`.
-fn folder(v: Option<String>) -> Option<PathBuf> {
-    v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).map(PathBuf::from)
+/// A pasta de uma chave da config; vazia (ao lado da ROM) ou ausente: `None`. Relativa: a partir da pasta do exe.
+fn folder(exe_dir: &Path, v: Option<String>) -> Option<PathBuf> {
+    v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).map(|v| exe_dir.join(v))
 }
 
 /// `Pai/filho` de um `.bml` do bsnes: `Pai` sem recuo, `  filho: valor` recuado embaixo dele.
@@ -343,6 +343,9 @@ mod tests {
         std::fs::create_dir_all(app.join("mGBA")).unwrap();
         std::fs::write(app.join(r"mGBA\config.ini"), "[ports.qt]\nsavegamePath=D:\\GBA\\saves\nsavestatePath=\n").unwrap();
         assert_eq!(save_dirs(&emu("mgba", &exe), &dirs), (Some(PathBuf::from(r"D:\GBA\saves")), None));
+        // Caminho relativo: a partir da pasta do exe.
+        std::fs::write(app.join(r"mGBA\config.ini"), "[ports.qt]\nsavegamePath=saves\n").unwrap();
+        assert_eq!(save_dirs(&emu("mgba", &exe), &dirs), (Some(t.path().join("saves")), None));
         // melonDS 1.x ao lado do exe: TOML com `\\`.
         std::fs::write(
             t.path().join("melonDS.toml"),
