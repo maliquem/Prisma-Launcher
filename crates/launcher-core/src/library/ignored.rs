@@ -57,16 +57,12 @@ pub(crate) fn load(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
     read_list(c, IGNORED_KEY)
 }
 
-/// Como `read_list`, mas lista ilegível vale vazia: para só ler (importação, tela), sem regravar.
-pub(crate) fn read_list_or_empty<T: serde::de::DeserializeOwned>(c: &Connection, key: &str) -> rusqlite::Result<Vec<T>> {
-    match read_list(c, key) {
+/// Como `load`, mas lista ilegível vale vazia: para só mostrar. A importação não usa: traria o jogo de volta.
+pub(crate) fn load_or_empty(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
+    match load(c) {
         Err(rusqlite::Error::FromSqlConversionFailure(..)) => Ok(Vec::new()),
         other => other,
     }
-}
-
-pub(crate) fn load_or_empty(c: &Connection) -> rusqlite::Result<Vec<Ignored>> {
-    read_list_or_empty(c, IGNORED_KEY)
 }
 
 pub(crate) fn save(c: &Connection, list: &[Ignored]) -> rusqlite::Result<()> {
@@ -96,7 +92,7 @@ mod tests {
     }
 
     /// Lista ilegível (outra versão, valor estragado): remover e ignorar falham sem gravar por cima,
-    /// e a importação e a tela seguem lendo como vazia.
+    /// e a tela segue lendo como vazia.
     #[test]
     fn unreadable_lists_are_not_overwritten() {
         let db = Db::open_in_memory().unwrap();
@@ -117,6 +113,44 @@ mod tests {
         assert_eq!(Games::list(&db).unwrap().len(), 1, "nada foi apagado");
         assert!(Entries::ignored(&db).unwrap().is_empty());
         Games::reconcile(&db, &clock, SourceId::Steam, &[uri(SourceId::Steam, "1", "C:/a")]).unwrap();
+    }
+
+    /// Com uma das listas ilegível, a importação não traz de volta o que a pessoa tirou: nenhum jogo novo
+    /// entra, os que já estão são atualizados, o adicionado à mão entra e a lista fica como estava.
+    #[test]
+    fn unreadable_list_keeps_new_games_out_of_the_import() {
+        use crate::library::entries::REMOVED_KEY;
+        for bad in [REMOVED_KEY, super::IGNORED_KEY] {
+            let db = Db::open_in_memory().unwrap();
+            let clock = FakeClock::new(1);
+            let first = [uri(SourceId::Steam, "1", "C:/a"), uri(SourceId::Steam, "2", "C:/b")];
+            Games::reconcile(&db, &clock, SourceId::Steam, &first).unwrap();
+            let out = id_of(&db, SourceId::Steam, "1").unwrap();
+            if bad == REMOVED_KEY {
+                Entries::remove(&db, out).unwrap();
+            } else {
+                Entries::ignore(&db, out).unwrap();
+                // Sem a de removidos: só a de ignorados, ilegível, segura o jogo.
+                db.with(|c| c.execute("DELETE FROM settings WHERE key = ?1", [REMOVED_KEY])).unwrap();
+            }
+            db.with(|c| c.execute("UPDATE settings SET value = '{v2' WHERE key = ?1", [bad])).unwrap();
+
+            let mut again = [first[0].clone(), first[1].clone(), uri(SourceId::Steam, "3", "C:/c")];
+            again[1].name = "novo nome".into();
+            let r = Games::reconcile(&db, &clock, SourceId::Steam, &again).unwrap();
+            assert_eq!((r.added.len(), r.updated, r.missing), (0, 1, 0), "{bad}");
+            let owned = [OwnedGame { source_id: "1".into(), name: "Um".into() }];
+            assert!(Games::add_owned(&db, &clock, SourceId::Steam, &owned).unwrap().is_empty(), "{bad}");
+            assert_eq!(id_of(&db, SourceId::Steam, "1"), None, "{bad}");
+            assert_eq!(id_of(&db, SourceId::Steam, "3"), None, "{bad}");
+            let raw: String = db
+                .with(|c| c.query_row("SELECT value FROM settings WHERE key = ?1", [bad], |r| r.get(0)))
+                .unwrap();
+            assert_eq!(raw, "{v2");
+
+            Games::reconcile(&db, &clock, SourceId::Manual, &[exe(SourceId::Manual, "m1", "C:/J.exe")]).unwrap();
+            assert!(id_of(&db, SourceId::Manual, "m1").is_some(), "{bad}");
+        }
     }
 
     fn exe(source: SourceId, sid: &str, path: &str) -> ImportedGame {

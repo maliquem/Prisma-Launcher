@@ -23,7 +23,7 @@ pub struct Entries;
 /// Jogos de loja tirados da biblioteca (`"fonte:id"`, em JSON); a importação os pula.
 pub const REMOVED_KEY: &str = "library.removed";
 
-fn removed_list(c: &Connection) -> rusqlite::Result<Vec<String>> {
+pub(super) fn removed_list(c: &Connection) -> rusqlite::Result<Vec<String>> {
     ignored::read_list(c, REMOVED_KEY)
 }
 

@@ -3226,6 +3226,20 @@ mod stores_core {
     }
 
     #[tokio::test]
+    async fn an_unreadable_removed_list_does_not_mark_owned_games_as_seen() {
+        let mut f = fixture();
+        let store = fake(SourceId::Gog, owned(&[("1207", "Gwent")]));
+        f.core.set_stores(vec![store.clone()]);
+        Settings::set(&f.core.db, "library.removed", "{v2").unwrap();
+        assert_eq!(f.core.refresh_stores().await, 0);
+        assert!(store.asked.lock().unwrap().is_empty());
+        assert!(StoreLinks::get(&f.core.db, SourceId::Gog, "1207").unwrap().is_none());
+        // Lida de novo (a versão nova voltou), o jogo entra.
+        Settings::set(&f.core.db, "library.removed", "[]").unwrap();
+        assert_eq!(f.core.refresh_stores().await, 1);
+    }
+
+    #[tokio::test]
     async fn one_store_failing_does_not_stop_the_others() {
         let mut f = fixture();
         let bad = fake(SourceId::Epic, Err(StoreError::SessionExpired));

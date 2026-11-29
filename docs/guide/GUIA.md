@@ -862,6 +862,7 @@ Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de 
 
 - Clique em **Atualizar biblioteca** em Configurações > Biblioteca.
 - Confira se a loja está instalada e se o jogo aparece nela. Jogos avulsos entram pela opção **Adicionar jogo**.
+- Se o launcher não consegue ler a lista do que você removeu ou ignorou (por exemplo, depois de voltar para uma versão antiga), nenhum jogo novo entra sozinho, para o que você tirou não voltar. Os jogos que já estão continuam sendo atualizados, e **Adicionar jogo** › **Programa** continua funcionando. Instale a versão mais nova do launcher.
 
 ### Jogo sem capa, sem texto ou com dados errados
 
