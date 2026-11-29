@@ -75,7 +75,9 @@ impl Core {
     async fn refresh_store(&self, store: &dyn Store) -> Result<(usize, Option<StoreError>), StoreError> {
         let source = store.source();
         // "Só instalados": não pede os comprados. O que já entrou antes fica no banco, escondido (ver `list_games`).
-        if super::installed_only(&self.db, source) {
+        // Lista de removidos ou ignorados ilegível (`can_add`): nada entraria, e gravar `links` marcaria os jogos
+        // como já vistos, sem a loja os oferecer de novo depois.
+        if super::installed_only(&self.db, source) || !Games::can_add(&self.db, source)? {
             return Ok((0, None));
         }
         let known = Games::known_ids(&self.db, source)?;

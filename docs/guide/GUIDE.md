@@ -844,6 +844,7 @@ Do not delete `library.db` while the launcher is open. If you need to copy the d
 
 - Click **Refresh library** in Settings > Library.
 - Check that the store is installed and that the game shows up there. Standalone games come in with the **Add game** option.
+- If the launcher can't read the list of what you removed or ignored (for example, after going back to an older version), no new game comes in by itself, so that what you took out doesn't come back. Games already in the library keep updating, and **Add game** › **Program** still works. Install the newest version of the launcher.
 
 ### Game with no cover, no text, or wrong data
 
