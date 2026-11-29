@@ -183,6 +183,9 @@ pub fn run() {
 
             let _ = core_cell.set(core.clone());
             tray::create(app.handle())?;
+            if let Ok(Some(palette)) = core.get_setting(tray::PALETTE_KEY) {
+                tray::apply_palette_icon(app.handle(), &palette);
+            }
             // Nasce escondida (tauri.conf.json); aberta pelo Windows com `--minimized` fica na bandeja.
             if !state::wants_minimized(&std::env::args().collect::<Vec<_>>()) {
                 tray::show_main(app.handle());

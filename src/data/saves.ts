@@ -92,6 +92,13 @@ export interface SaveEmulator {
   /** De onde lê, como aparece para a usuária. */
   dir: string;
   last: SaveStamp | null;
+  /**
+   * Quem subiu o save state mais novo e com qual versão do emulador; `null` sem state no Drive.
+   * Ponte (contrato 5.5.5): `SaveState::Done.state_from` no fim do SaveSync e do SaveBackup do emulador;
+   * o provider guarda o último. `null` também com Prisma antigo; `version` vazio: o Launcher de lá não
+   * mandou. Os pedidos levam `SaveEmulator.version` (a versão daqui, como o Launcher mostra).
+   */
+  stateFrom: { pc: string; version: string } | null;
   // shortcut: o Prisma não lista arquivos de emulador nesta versão; a ponte lê a pasta local (sem o PC).
   files: SaveFile[];
 }
@@ -149,6 +156,13 @@ export class SaveError extends Error {
   }
 }
 
+/**
+ * Arquivos do save que faltam na pasta e o Steam Cloud guarda: a Steam os baixa de volta, sem aviso, ao abrir
+ * o jogo. Contrato 5.5.5: `steam_back` no `done` do `SaveRestore` e no `Reply::SaveConfig` (a troca que religa
+ * o Steam Cloud); ausente = vazio. Num jogo vêm só os nomes; na troca geral, `"<jogo>: <arquivo>"`.
+ */
+export type SteamBack = string[];
+
 /** Resposta do `SaveSync` antes de abrir o jogo (o estado `done`/`ask` do `SaveJob`). */
 export type SaveSyncAnswer =
   | { kind: "upToDate" }
@@ -171,8 +185,9 @@ export interface SavesProvider {
   /**
    * `SaveRestore`: troca a pasta pelo slot e devolve o slot "Antes de restaurar". Jogo da Steam em
    * `together`: o Prisma desliga o Steam Cloud do jogo e religa quando a Steam fechar de novo.
+   * `steamBack`: `SaveState::Done.steam_back` (só em `together`; ausente = vazio).
    */
-  restore(game: string, slot: string): Promise<SaveSlot>;
+  restore(game: string, slot: string): Promise<{ before: SaveSlot; steamBack: SteamBack }>;
   /**
    * `SaveSlotEdit{game, slot, label?, pinned?}` (um `SaveJob`, ~2,5 s): nome e fixo de um slot. Aqui `label: null`
    * apaga; na ponte isso vai como `label: ""` (ausente ou `null` lá = não mexe). Mais de 60 letras volta `invalid`.
@@ -187,7 +202,7 @@ export interface SavesProvider {
    */
   download(game: string, slot: string, dest: string): Promise<string>;
   /** `SaveConfig` sem alvo, mais o que fica só no Launcher. O `keepDefault` fica no Drive (vale em todos os PCs). */
-  setConfig(patch: Partial<SaveConfig>): Promise<void>;
+  setConfig(patch: Partial<SaveConfig>): Promise<SteamBack>;
   /** `SaveConfig{target, on: true}`: faz o 1º slot; em `launcherOnly`, desliga o Steam Cloud do jogo. */
   enable(game: { name: string; gameId: number | null; source: string; savePath: string | null }): Promise<void>;
   /**
@@ -200,9 +215,12 @@ export interface SavesProvider {
   setGame(
     game: string,
     patch: { on?: boolean; keep?: number | null; savePath?: string; steamMode?: SteamMode | null },
-  ): Promise<void>;
-  /** Saves e save states de um emulador (a lista fica no Launcher). */
-  setEmulator(id: string, patch: { saves?: boolean; states?: boolean }): Promise<void>;
+  ): Promise<SteamBack>;
+  /** Saves e save states de um emulador (a lista fica no Launcher); `dir` troca a pasta que ele lê. */
+  setEmulator(id: string, patch: { saves?: boolean; states?: boolean; dir?: string }): Promise<void>;
+  /** Ponte: `SaveBackup { target: Emulator }` (sobe o que mudou na pasta do emulador). */
+  /** Envia agora os arquivos do emulador que mudaram. */
+  backupEmulator(id: string): Promise<void>;
   /** Abre o Prisma na página Backup (login do Google, conta). */
   openPrisma(): Promise<void>;
   /** Abre a pasta do save no Explorer (o Prisma resolve o caminho portável). */
@@ -213,6 +231,9 @@ export interface SavesProvider {
 // com `setSavesProvider`, sem mexer nas telas.
 let current: SavesProvider | null = null;
 const provider = () => (current ??= sampleSaves());
+
+/** O resumo fora do React (o aviso de versão do save state ao abrir um jogo de emulador). */
+export const savesOverview = () => provider().overview();
 
 /** Troca quem responde (a ponte real, ou um provedor de teste). */
 export function setSavesProvider(p: SavesProvider) {
@@ -303,4 +324,5 @@ export const downloadSlot = (game: string, slot: string, dest: string) => provid
 export const openSavesPrisma = () => provider().openPrisma();
 export const openSaveFolder = (game: string) => provider().openFolder(game);
 export const useSavesEmulator = () =>
-  useSavesMutation(({ id, ...patch }: { id: string; saves?: boolean; states?: boolean }) => provider().setEmulator(id, patch));
+  useSavesMutation(({ id, ...patch }: { id: string; saves?: boolean; states?: boolean; dir?: string }) => provider().setEmulator(id, patch));
+export const useSaveEmuBackup = () => useSavesMutation((id: string) => provider().backupEmulator(id));

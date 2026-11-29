@@ -210,6 +210,8 @@ preview([f"cores/{n}" for n in CORES], "cores.html", "Prisma Launcher · Gema em
         "A Gema cores em cada uma das seis cores dela, com a mesma luz de cubo.")
 # Escolhida em 2026-11-28: D · Gema cores. Os SVGs vão para res/; a placa vira src-tauri/icons/prisma-mark.svg,
 # de onde sai o resto: npx tauri icon src-tauri/icons/prisma-mark.svg -o <pasta temporária>, e copiar só os que já existem.
+# Cada cor: o mesmo com res/cores/<cor>/logo-tile.svg em 1024, copiando só o 128x128.png para src-tauri/icons/cores/<cor>.png
+# (ícone da janela e da bandeja quando a paleta é aquela cor, tray.rs).
 for f in (OUT / "d-gema-cores").glob("*.svg"):
     write(OUT.parent.parent / "res" / f.name, f.read_text(encoding="utf-8"))
 for f in (OUT / "cores").glob("*/*.svg"):

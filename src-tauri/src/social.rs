@@ -758,6 +758,7 @@ pub async fn social_open_friends(
             None => Err(e(x)),
         };
     }
+    crate::tray::apply_saved_palette_icon(&app);
     Ok(())
 }
 

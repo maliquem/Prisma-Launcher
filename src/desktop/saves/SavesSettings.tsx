@@ -1,3 +1,4 @@
+import { ExternalIcon } from "../../ui/icons";
 import { useState } from "react";
 import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
@@ -9,7 +10,7 @@ import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import Choice from "../settings/Choice";
 import { Category, Check, Group, Row } from "../settings/layout";
-import { AddDialog, GameConfigDialog, PickGameDialog, type AddCandidate } from "./dialogs";
+import { AddDialog, GameConfigDialog, PickGameDialog, useSteamBackToast, type AddCandidate } from "./dialogs";
 import { saveErrorText, SlotsInput, StateChip, stateText } from "./parts";
 import "./saves.css";
 
@@ -19,6 +20,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
   const toast = useToast();
   const q = useSaves();
   const cfg = useSaveConfig();
+  const back = useSteamBackToast();
   const [config, setConfig] = useState<SaveGame | null>(null);
   const [adding, setAdding] = useState<"pick" | AddCandidate | null>(null);
   const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
@@ -38,7 +40,7 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
             </Button>
           ) : (
             <Button size="sm" onClick={() => void openSavesPrisma().catch(fail)}>
-              {t("saves.noLogin.open")}
+              <ExternalIcon /> {t("saves.noLogin.open")}
             </Button>
           )}
         </Row>
@@ -46,13 +48,13 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
     );
   } else {
     const c = o.config;
-    const set = (patch: Partial<typeof c>) => cfg.mutate(patch, { onError: fail });
+    const set = (patch: Partial<typeof c>) => void cfg.mutateAsync(patch).then((r) => back(r, null), fail);
     body = (
       <>
         <Group title={t("saves.drive")}>
           <Row name={t("saves.set.account")} hint={t("saves.set.accountHint")}>
             <Button variant="outline" size="sm" onClick={() => void openSavesPrisma().catch(fail)}>
-              {t("saves.set.openPrisma")}
+              <ExternalIcon /> {t("saves.set.openPrisma")}
             </Button>
           </Row>
           <Row name={t("saves.set.pc")} hint={t("saves.set.pcHint")} htmlFor="sv-pc">

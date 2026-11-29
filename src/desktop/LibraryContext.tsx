@@ -90,6 +90,8 @@ export interface LibraryApi {
   openAchievements: (id: number, apiName?: string) => void;
   /** Abre a aba Sessões já no jogo `id`. */
   openSessions: (id: number) => void;
+  /** Abre a aba Saves já no jogo `id` (ou o diálogo de ligar, se o backup dele está desligado). */
+  openSaves: (id: number) => void;
   addGame: () => void;
   /** Ponto de entrada da Task 9 (diálogo de edição do jogo). */
   editGame: (id: number, open?: EditOpen) => void;
@@ -131,6 +133,7 @@ export function LibraryProvider({
   onOpenSettings = noop,
   onOpenAchievements = noop,
   onOpenSessions = noop,
+  onOpenSaves = noop,
   onAddGame = noop,
   onEditGame = noop,
   onChooseMetadata = noop,
@@ -140,6 +143,7 @@ export function LibraryProvider({
   onOpenSettings?: () => void;
   onOpenAchievements?: (id: number, apiName?: string) => void;
   onOpenSessions?: (id: number) => void;
+  onOpenSaves?: (id: number) => void;
   onAddGame?: () => void;
   onEditGame?: (id: number, open?: EditOpen) => void;
   onChooseMetadata?: (id: number) => void;
@@ -264,6 +268,7 @@ export function LibraryProvider({
       openSettings: onOpenSettings,
       openAchievements: onOpenAchievements,
       openSessions: onOpenSessions,
+      openSaves: onOpenSaves,
       addGame: onAddGame,
       editGame: onEditGame,
       chooseMetadata: onChooseMetadata,
@@ -292,6 +297,7 @@ export function LibraryProvider({
       onOpenSettings,
       onOpenAchievements,
       onOpenSessions,
+      onOpenSaves,
       onAddGame,
       onEditGame,
       onChooseMetadata,

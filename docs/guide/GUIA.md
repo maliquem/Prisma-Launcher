@@ -517,18 +517,20 @@ As opções são as mesmas em todas as telas: o que você muda na barra, no menu
 Esta função ainda não funciona: as telas já estão no launcher, mas o backup é feito pelo Prisma, e a versão do Prisma que faz isso ainda não saiu. Até lá, as telas mostram saves de exemplo.
 
 - O Prisma guarda a pasta do save de cada jogo no seu Google Drive, na pasta **Game Saves**, em slots (um .zip por backup), no fim de cada sessão. O login do Google é feito no Prisma; o launcher nunca pede senha.
-- A aba **Saves** lista os jogos de PC e os emuladores com backup. Cada jogo mostra os slots com data, hora e o PC de onde vieram. **Restaurar** pede confirmação, e o save de antes vira o slot **Antes de restaurar**, que não conta no limite. O aviso tem **Desfazer**. **Fazer backup agora** sobe um slot na hora.
+- A aba **Saves** lista os jogos de PC e os emuladores com backup. Cada jogo mostra os slots com data, hora e o PC de onde vieram. **Restaurar** pede confirmação, e o save de antes vira o slot **Antes de restaurar**, que não conta no limite. O aviso tem **Desfazer**. **Fazer backup agora** sobe um slot na hora. Com o jogo aberto, **Restaurar** fica cinza: feche o jogo antes.
 - **Baixar .zip** (a seta na linha do slot) copia o .zip daquele slot para uma pasta que você escolhe, e o aviso mostra onde ele ficou. Nada é gravado por cima: se o nome já existe, o novo ganha (2), (3)... Baixar não mexe no save nem nos slots. Fica só na janela.
+- Para ligar o backup de um jogo, use **Ligar o backup** na aba Saves ou, no menu do jogo (botão direito na grade ou na página dele), **Ir para > Backup de saves**: com o backup ligado, a aba abre já no jogo; desligado, abre a pergunta de ligar.
 - **Editar**, em cada slot, dá um nome a ele (sem nome, aparece a data e a hora) e marca **Fixar este slot**. O slot fixo nunca é sobrescrito e não conta no limite: com 10 slots, os 10 continuam girando e o fixo fica. Pode fixar quantos quiser, e o nome vale em todos os PCs. Os fixos ficam no topo da lista, em ordem alfabética; os outros vêm do mais novo para o mais velho. Na tela cheia, Y fixa ou solta o slot em foco.
 - A pasta do save vem do PCGamingWiki. Se ele não tiver a pasta, escolha à mão com **Escolher a pasta…**.
-- Em **Configurações > Saves**: **Slots por jogo** (10 por padrão; cada jogo pode ter o seu em **Configurar**), **Sincronizar antes de abrir o jogo** e **Steam Cloud nos jogos da Steam**, com dois modos (o geral, e cada jogo pode ter o seu em **Configurar**):
+- Em **Configurações > Saves**: **Slots por jogo** (10 por padrão, de 1 a 50, nos botões **−** e **+**; cada jogo pode ter o seu em **Configurar**), **Sincronizar antes de abrir o jogo** e **Steam Cloud nos jogos da Steam**, com dois modos (o geral, e cada jogo pode ter o seu em **Configurar**):
   - **Junto com o backup** (padrão): o Steam Cloud fica ligado e a Steam sincroniza entre os PCs; o backup só guarda as versões e nunca troca o seu save sozinho. Para restaurar, feche a Steam: o Steam Cloud do jogo desliga, e o Prisma religa na próxima vez que a Steam estiver fechada; aí a Steam sobe o save restaurado como o mais novo.
+  - Se o Steam Cloud guarda arquivos que o save restaurado não tem (um save criado depois do slot), a Steam os traz de volta ao abrir o jogo. O Launcher avisa quais são e oferece **Passar para Só o Launcher**; o mesmo aviso aparece quando uma troca religa o Steam Cloud (voltar a **Junto com o backup** ou desligar o backup do jogo); ao desligar, a oferta é **Manter o backup em Só o Launcher**, que religa o backup do jogo nesse modo.
   - **Só o Launcher**: o Steam Cloud fica desligado. Antes de abrir, vale o save mais novo, o do Drive ou o deste PC; ao fechar, sobe o backup.
   - Jogos que não são da Steam funcionam sempre como **Só o Launcher**.
 - Em **Só o Launcher**, com **Sincronizar antes de abrir o jogo** ligado, o launcher confere o Drive antes de abrir o jogo. Se o save mais novo é de outro PC, ele baixa e avisa. Se o save mudou neste PC e no outro, pergunta **Qual save manter?**: **Este PC** (com a hora em que mudou) sobe o seu como slot novo, e o outro PC (com a hora do slot dele) restaura aquele slot; o que você não escolher continua guardado num slot. Esc, ou B na tela cheia (lá a escolha é uma gaveta), desiste e o jogo não abre. Se o Drive não responder, o aviso diz o motivo e o jogo abre assim mesmo. Ao fechar um jogo aberto pelo launcher, ele pede o backup.
-- Emuladores: em **Configurações > Emuladores**, cada emulador tem **Backup de saves**, com **Saves** e **Save states**. Save state pode não abrir em outra versão do emulador, e a tela avisa.
+- Emuladores: em **Configurações > Emuladores**, cada emulador tem **Backup de saves**, com **Saves** e **Save states**. **Escolher outra pasta…** troca a pasta que vai para o Drive. Na aba **Saves**, ao clicar no emulador, **Enviar agora** sobe os arquivos na hora. Save state pode não abrir em outra versão do emulador: quando o mais novo veio de outro PC com outra versão, a tela avisa qual, e o aviso aparece de novo ao abrir um jogo desse emulador (o memory card abre normal).
 - Com o Prisma fechado, o launcher o abre em segundo plano quando precisa.
-- Na tela cheia, a página do jogo tem o bloco **Saves**: A abre os slots, A restaura (a gaveta começa em **Cancelar**) e X faz o backup agora.
+- Na tela cheia, a página do jogo tem o bloco **Saves**: A abre os slots, A restaura (a gaveta começa em **Cancelar**; com o jogo aberto, não restaura), X faz o backup agora, Y fixa ou solta e Select dá nome ao slot pelo teclado na tela. Sem a pasta do save, **Escolher a pasta…** abre o seletor de pasta do Windows. Em **Configurações > Saves** ficam a conta (abre o Prisma), o nome deste PC (pelo teclado na tela), os slots por jogo, o sincronizar antes de abrir e o modo do Steam Cloud.
 
 ### O que o launcher não faz com o Prisma
 
@@ -672,7 +674,7 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 **Tema e cores**
 
 - **Tema**: **Sistema**, **Claro** ou **Escuro**.
-- **Paleta**: **Prisma**, **Violeta**, **Lagoa**, **Floresta** ou **Personalizada**. A personalizada tem a **Cor primária**, a **Cor secundária** e a **Cor terciária**. Se uma cor não tiver contraste suficiente, o launcher mostra a cor ajustada.
+- **Paleta**: **Prisma**, **Vermelho**, **Laranja**, **Amarelo**, **Verde**, **Azul**, **Roxo** ou **Personalizada**. Nas seis cores, o ícone do launcher na barra de tarefas e na bandeja também fica daquela cor; com **Prisma** ou **Personalizada** ele volta para a gema de seis cores. A personalizada tem a **Cor primária**, a **Cor secundária** e a **Cor terciária**. Se uma cor não tiver contraste suficiente, o launcher mostra a cor ajustada.
 - **Tom dos neutros**: **Neutro**, **Quente** ou **Frio**.
 
 **Cor do jogo**
@@ -706,7 +708,7 @@ A página de Configurações tem tudo numa tela só. À esquerda ficam o botão 
 
 **Ignorados**
 
-- A lista do que você marcou como **Não é jogo**, com a loja e o caminho de cada item. **Voltar a mostrar** tira o item da lista, e ele volta na próxima atualização da biblioteca (o jogo adicionado à mão volta na hora).
+- A lista do que você marcou como **Não é jogo**, com a loja e o caminho de cada item. **Voltar a mostrar** tira o item da lista, e ele volta na próxima atualização da biblioteca (o jogo adicionado à mão volta na hora). Um jogo comprado e não instalado da Epic ou da GOG volta na próxima atualização das lojas; para não esperar, use **Atualizar agora** em **05 Integrações**, em **Lojas**.
 - A importação da Steam não sabe se um item é ferramenta, servidor dedicado ou jogo: ela só lê os arquivos de instalação. Por isso ferramentas da Steam podem aparecer; ignore-as uma vez e elas não voltam.
 
 ### 04 Emuladores
@@ -862,6 +864,7 @@ Não apague o `library.db` com o launcher aberto. Se precisar copiar a pasta de 
 
 - Clique em **Atualizar biblioteca** em Configurações > Biblioteca.
 - Confira se a loja está instalada e se o jogo aparece nela. Jogos avulsos entram pela opção **Adicionar jogo**.
+- Se o launcher não consegue ler a lista do que você removeu ou ignorou (por exemplo, depois de voltar para uma versão antiga), nenhum jogo novo entra sozinho, para o que você tirou não voltar. Os jogos que já estão continuam sendo atualizados, e **Adicionar jogo** › **Programa** continua funcionando. Instale a versão mais nova do launcher.
 
 ### Jogo sem capa, sem texto ou com dados errados
 

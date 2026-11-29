@@ -9,6 +9,7 @@ import { backupSave, launchSave, restoreSave, savesQuery, syncSave, useSaves, ty
 import type { ActionRef } from "../../data/types";
 import { useToast } from "../../ui/Toast";
 import { socialShowMain } from "../../data/social/api";
+import { launchStateWarning } from "../saves/EmuSaves";
 import { saveErrorText } from "../saves/parts";
 import { discsOf, storePlan, storesOf, useStoreChoice, type Entry, type SaveKeep } from "./storeChoice";
 
@@ -114,6 +115,9 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
       // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
       const p = (async () => {
         if (save && o?.config.syncBeforeLaunch && !(await syncFirst(save.name))) return;
+        // Não segura a abertura: o aviso chega junto com o emulador (depois do sync, que pode trazer o state novo).
+        if (kind === "launch" && id === game.id)
+          void launchStateWarning(game.launch, t).then((m) => m && toast.show(m, { duration: 10000 }));
         await start();
         if (save) backupOnClose.set(id, save.name);
       })()

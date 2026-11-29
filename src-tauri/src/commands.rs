@@ -714,6 +714,9 @@ pub async fn set_setting(app: AppHandle, state: State<'_, AppState>, key: String
     if key == "lang" {
         tray::refresh(&app);
     }
+    if key == tray::PALETTE_KEY {
+        tray::apply_palette_icon(&app, &value);
+    }
     // Alcance de volta a "todos": a fila busca já os jogos que tinham ficado de fora.
     // Na boas-vindas nada pesado roda antes do resumo; o fim dela já busca os metadados.
     if key == launcher_core::metadata::SCOPE_KEY && value != "installed" && crate::state::welcome_done(&state.core) {

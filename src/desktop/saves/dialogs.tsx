@@ -1,9 +1,10 @@
 /** Diálogos da aba Saves: restaurar um slot, configurar o jogo e ligar o backup num jogo novo. */
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { usePcgw } from "../../data/queries";
+import { isRunning, useRunning } from "../../data/running";
 import {
   cleanLabel,
   downloadSlot,
@@ -11,6 +12,8 @@ import {
   slotLimit,
   steamModeOf,
   useSaveBackup,
+  useSaveEmuBackup,
+  useSavesEmulator,
   useSaveSlotEdit,
   useSaveEnable,
   useSaveGame,
@@ -19,6 +22,7 @@ import {
   type SaveGame,
   type SavesOverview,
   type SaveSlot,
+  type SteamBack,
   type SteamMode,
 } from "../../data/saves";
 import Button from "../../ui/Button";
@@ -29,47 +33,131 @@ import type { GameSummary, SourceId } from "../../data/types";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
 import { Check } from "../settings/layout";
-import { cloudText, GameIcon, offDoneText, saveErrorText, SlotsInput, when, whenText } from "./parts";
+import { cloudText, GameIcon, offDoneText, saveErrorText, SlotsInput, when, whenText, type Translate } from "./parts";
+
+/** Os arquivos do `steamBack` numa frase curta: os três primeiros e quantos sobram. */
+export function steamBackText(files: SteamBack, t: Translate): string {
+  const list = files.slice(0, 3).join(", ");
+  return files.length > 3 ? t("saves.back.more", { list, n: files.length - 3 }) : list;
+}
+
+/** Os jogos do `steamBack`: o do pedido, ou os da troca geral (`"<jogo>: <arquivo>"`). */
+export function steamBackGames(files: SteamBack, game: string | null): string[] {
+  // Nome de arquivo no Windows não tem ":": o último ": " separa o jogo, mesmo em "Hollow Knight: Silksong".
+  return game !== null ? [game] : [...new Set(files.map((f) => f.slice(0, f.lastIndexOf(": "))))];
+}
+
+/** Passa os jogos para Só o Launcher: o Prisma desliga o Steam Cloud deles antes de a Steam abrir. */
+export function useLauncherOnly() {
+  const t = useT();
+  const toast = useToast();
+  const set = useSaveGame();
+  return useCallback(
+    (games: string[]) =>
+      games.forEach((game) =>
+        void set.mutateAsync({ game, steamMode: "launcherOnly" }).catch((e) => toast.show(saveErrorText(e, t), { tone: "error" })),
+      ),
+    [set, t, toast],
+  );
+}
+
+/** Religa o backup de um jogo que acabou de ser desligado, já em Só o Launcher (o Prisma desliga o Steam Cloud de novo). */
+function useKeepLauncherOnly() {
+  const t = useT();
+  const toast = useToast();
+  const enable = useSaveEnable();
+  const set = useSaveGame();
+  return useCallback(
+    ({ name, gameId, source, savePath }: SaveGame) =>
+      void enable
+        .mutateAsync({ name, gameId, source, savePath })
+        .then(() => set.mutateAsync({ game: name, steamMode: "launcherOnly" }))
+        .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" })),
+    [enable, set, t, toast],
+  );
+}
+
+/**
+ * O aviso do `steamBack` na janela: fica até ser fechado e oferece Só o Launcher. `game: null` = troca geral;
+ * `off`: o jogo cujo backup acabou de ser desligado (a oferta é religar o backup em Só o Launcher).
+ */
+export function useSteamBackToast() {
+  const t = useT();
+  const toast = useToast();
+  const only = useLauncherOnly();
+  const keep = useKeepLauncherOnly();
+  return useCallback(
+    // Devolve o que fecha o aviso (o Desfazer o tira: o save de antes já tem os arquivos).
+    (files: SteamBack, game: string | null, off?: SaveGame): (() => void) => {
+      if (!files.length) return () => {};
+      const body = t("saves.back.body", { files: steamBackText(files, t) });
+      return toast.show(`${body} ${t(off ? "saves.back.offerOff" : "saves.back.offer")}`, {
+        duration: 0,
+        stacked: true,
+        action: off
+          ? { label: t("saves.back.keepOn"), onClick: () => keep(off) }
+          : { label: t("saves.back.switch"), onClick: () => only(steamBackGames(files, game)) },
+      });
+    },
+    [keep, only, t, toast],
+  );
+}
 
 /**
  * Restaura um slot já confirmado: o aviso "Restaurando" e, depois, "restaurado" com Desfazer (que
  * restaura o slot "Antes de restaurar"). Serve à janela e à TV.
  */
-export function useRunRestore() {
+export function useRunRestore(ids: readonly number[], onSteamBack?: (files: SteamBack, game: string) => void) {
   const t = useT();
   const toast = useToast();
   const restore = useSaveRestore();
+  const backToast = useSteamBackToast();
+  const shown = useRef<() => void>(undefined);
+  const back = useCallback(
+    (files: SteamBack, game: string) => {
+      if (onSteamBack) onSteamBack(files, game);
+      else shown.current = backToast(files, game);
+    },
+    [backToast, onSteamBack],
+  );
+  const idsNow = useRef(ids);
+  idsNow.current = ids;
   const run = useCallback(
-    (game: SaveGame, slot: SaveSlot, undo: boolean) => {
+    // `ids` fica preso ao jogo do primeiro pedido: o Desfazer vale para ele mesmo que a tela já mostre outro.
+    (game: SaveGame, slot: SaveSlot, undo: boolean, gameIds: readonly number[] = idsNow.current) => {
+      // O jogo abriu depois da confirmação (ou antes do Desfazer): a pasta está em uso.
+      if (isRunning(gameIds)) return void toast.show(t("saves.restore.close"), { tone: "error" });
       const w = when(slot.at, t);
+      if (undo) shown.current?.();
       const done = toast.show(t(undo ? "saves.restore.undoing" : "saves.restore.running", { day: w.day, time: w.time }), { duration: 0 });
-      restore.mutate(
-        { game: game.name, slot: slot.name },
-        {
-          onSuccess: (before) => {
+      // `mutateAsync`: o `onSuccess` do `mutate` não roda se a tela fechar antes da resposta, e o aviso sumiria.
+      void restore.mutateAsync({ game: game.name, slot: slot.name }).then(
+          ({ before, steamBack }) => {
             done();
-            if (undo) return void toast.show(t("saves.restore.undone"));
-            toast.show(t("saves.restore.done", { day: w.day, time: w.time }), {
-              duration: 10000,
-              action: { label: t("saves.restore.undo"), onClick: () => run(game, before, true) },
-            });
+            if (undo) toast.show(t("saves.restore.undone"));
+            else
+              toast.show(t("saves.restore.done", { day: w.day, time: w.time }), {
+                duration: 10000,
+                action: { label: t("saves.restore.undo"), onClick: () => run(game, before, true, gameIds) },
+              });
+            if (steamBack.length) back(steamBack, game.name);
           },
-          onError: (e) => {
+          (e) => {
             done();
             toast.show(saveErrorText(e, t), { tone: "error" });
           },
-        },
       );
     },
-    [restore, t, toast],
+    [back, restore, t, toast],
   );
   return run;
 }
 
 /** Restaurar com confirmação: o diálogo, com o foco em Cancelar. */
-export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number, together?: boolean) => void, ReactNode] {
+export function useRestore(ids: readonly number[]): [(game: SaveGame, slot: SaveSlot, limit: number, together?: boolean) => void, ReactNode] {
   const t = useT();
-  const run = useRunRestore();
+  const run = useRunRestore(ids);
+  const running = useRunning(ids);
   const [ask, setAsk] = useState<{ game: SaveGame; slot: SaveSlot; limit: number; together: boolean } | null>(null);
 
   const open = useCallback(
@@ -80,7 +168,7 @@ export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number, t
   const dialog = (
     <AnimatePresence>
       {ask && w && (
-        <DialogFrame title={t("saves.restore.title", { day: w.day, time: w.time })} onClose={() => setAsk(null)} testId="restore-dialog">
+        <DialogFrame className="sv-dialog" title={t("saves.restore.title", { day: w.day, time: w.time })} onClose={() => setAsk(null)} testId="restore-dialog">
           <div className="sv-dlg">
             <p>{t("saves.restore.body", { game: ask.game.name, pc: ask.slot.pc })}</p>
             <ul>
@@ -100,6 +188,7 @@ export function useRestore(): [(game: SaveGame, slot: SaveSlot, limit: number, t
             </Button>
             <Button
               className="edit-btn"
+              disabled={running}
               onClick={() => {
                 setAsk(null);
                 run(ask.game, ask.slot, false);
@@ -130,7 +219,7 @@ export function SlotDialog({ game, slot, limit, onClose }: { game: SaveGame; slo
     );
   };
   return (
-    <DialogFrame title={t("saves.slot.title", { when: w })} onClose={onClose} testId="slot-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.slot.title", { when: w })} onClose={onClose} testId="slot-dialog">
       <form
         className="edit-form"
         onSubmit={(e) => {
@@ -212,25 +301,66 @@ export function usePickFolder() {
       .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
 }
 
+/** "Escolher outra pasta…" de um emulador. */
+export function useEmuPickFolder() {
+  const t = useT();
+  const toast = useToast();
+  const set = useSavesEmulator();
+  return (id: string) =>
+    void api
+      .pickFolder()
+      .then((dir) => {
+        if (dir) return set.mutateAsync({ id, dir });
+      })
+      .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
+}
+
+/** "Enviar agora" de um emulador. */
+export function useEmuBackupNow() {
+  const t = useT();
+  const toast = useToast();
+  const send = useSaveEmuBackup();
+  return {
+    pending: send.isPending,
+    run: (e: Pick<SaveEmulator, "id" | "name">) => {
+      const done = toast.show(t("saves.emu.sending", { emu: e.name }), { duration: 0 });
+      send.mutate(e.id, {
+        onSuccess: () => {
+          done();
+          toast.show(t("saves.emu.sent", { emu: e.name }));
+        },
+        onError: (err) => {
+          done();
+          toast.show(saveErrorText(err, t), { tone: "error" });
+        },
+      });
+    },
+  };
+}
+
 /** Saves · {jogo}: liga/desliga, slots, pasta, Steam Cloud e a sincronização antes de abrir. */
 export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; overview: SavesOverview; onClose(): void }) {
   const t = useT();
   const toast = useToast();
   const set = useSaveGame();
   const pick = usePickFolder();
+  const back = useSteamBackToast();
   const own = game.keep !== null;
   const n = slotLimit(game, overview.config);
   const mode = steamModeOf(game, overview.config);
   const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
   return (
-    <DialogFrame title={t("saves.cfg.title", { game: game.name })} onClose={onClose} testId="save-config-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.cfg.title", { game: game.name })} onClose={onClose} testId="save-config-dialog" wide>
       <div className="edit-form sv-cfg">
         <Check
           label={t("saves.cfg.on")}
           hint={t("saves.cfg.onHint")}
           checked
           onChange={() => {
-            void set.mutateAsync({ game: game.name, on: false }).then(() => toast.show(offDoneText(game, overview, t)), fail);
+            void set.mutateAsync({ game: game.name, on: false }).then((r) => {
+              toast.show(offDoneText(game, overview, t));
+              back(r, game.name, game);
+            }, fail);
             onClose();
           }}
         />
@@ -283,7 +413,9 @@ export function GameConfigDialog({ game, overview, onClose }: { game: SaveGame; 
                 { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
               ]}
               onChange={(v) =>
-                set.mutate({ game: game.name, steamMode: v === "general" ? null : (v as SteamMode) }, { onError: fail })
+                void set
+                  .mutateAsync({ game: game.name, steamMode: v === "general" ? null : (v as SteamMode) })
+                  .then((r) => back(r, game.name), fail)
               }
             />
             <p className="set-hint">
@@ -325,7 +457,7 @@ export function AddDialog({ game, overview, onClose }: { game: AddCandidate; ove
   const enable = useSaveEnable();
   const cloudOff = game.source === "Steam" && overview.config.steamMode === "launcherOnly";
   return (
-    <DialogFrame title={t("saves.add.title", { game: game.name })} onClose={onClose} testId="save-add-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.add.title", { game: game.name })} onClose={onClose} testId="save-add-dialog">
       <div className="sv-dlg">
         <p>{t("saves.add.body")}</p>
         {cloudOff && (
@@ -411,7 +543,7 @@ export function PickGameDialog({ overview, onClose, onPick }: { overview: SavesO
   const wanted = normalize(query.trim());
   const list = all.filter((g) => !wanted || normalize(g.name).includes(wanted)).slice(0, 60);
   return (
-    <DialogFrame title={t("saves.pick.title")} onClose={onClose} testId="save-pick-dialog">
+    <DialogFrame className="sv-dialog" title={t("saves.pick.title")} onClose={onClose} testId="save-pick-dialog">
       <div className="edit-form">
         <input
           className="field"

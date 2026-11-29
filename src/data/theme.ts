@@ -23,17 +23,31 @@ export interface Preset {
 }
 
 /**
- * A primeira é o padrão da spec (pensado para o escuro: no claro o ajuste de contraste escurece as três).
- * As outras três passam em 3:1 nos dois fundos sem ajuste.
+ * A primeira é o padrão da spec (pensado para o escuro: no claro o ajuste de contraste escurece as três) e
+ * tem a Gema de seis cores como ícone. As outras seis são as cores da Gema, cada uma com o ícone na sua cor
+ * (src-tauri/src/tray.rs): a primária no matiz da Gema e as outras duas a ±45° em OKLCH, todas com
+ * luminância perto de 0,2 para passar em 3:1 nos dois fundos sem ajuste.
  */
 export const PRESETS: readonly Preset[] = [
   { id: "prisma", primary: "#ff5a1f", secondary: "#2fb8a6", tertiary: "#f2c14e" },
-  { id: "violeta", primary: "#8f6bf0", secondary: "#178f82", tertiary: "#b5701f" },
-  { id: "lagoa", primary: "#4a86e8", secondary: "#d4527a", tertiary: "#a8791a" },
-  { id: "floresta", primary: "#2a9a55", secondary: "#b84f9a", tertiary: "#c46a1a" },
+  { id: "vermelho", primary: "#e23d4e", secondary: "#c445af", tertiary: "#b76d00" },
+  { id: "laranja", primary: "#bf6308", secondary: "#dc3865", tertiary: "#8f7f0c" },
+  { id: "amarelo", primary: "#9d7501", secondary: "#d44a04", tertiary: "#5b8c06" },
+  { id: "verde", primary: "#0a8f28", secondary: "#897900", tertiary: "#048e88" },
+  { id: "azul", primary: "#0e84b7", secondary: "#0c8781", tertiary: "#716df6" },
+  { id: "roxo", primary: "#975de6", secondary: "#0277e6", tertiary: "#d446a1" },
 ];
 
 export const DEFAULT_PRESET = PRESETS[0];
+
+/** Paletas antigas (até 2026-11-28) e a cor da Gema que ficou no lugar delas; tray.rs tem o mesmo mapa. */
+const LEGACY_PALETTES: Record<string, string> = { violeta: "roxo", lagoa: "azul", floresta: "verde" };
+
+/** Id gravado em `ui.palette` → id de `PRESETS` (ou `custom`); desconhecido vira o padrão. */
+export function paletteId(v: string | null | undefined): string {
+  const id = LEGACY_PALETTES[v ?? ""] ?? v;
+  return id === CUSTOM_PALETTE || PRESETS.some((p) => p.id === id) ? (id as string) : DEFAULT_PRESET.id;
+}
 
 export const NEUTRAL_TONES: readonly NeutralTone[] = ["neutral", "warm", "cool"];
 
@@ -97,7 +111,7 @@ interface Roles {
 }
 
 function userRoles(s: ThemeSettings): Roles {
-  const id = s[PALETTE_KEY];
+  const id = paletteId(s[PALETTE_KEY]);
   if (id === CUSTOM_PALETTE) {
     return {
       primary: pickHex(s[PRIMARY_KEY], DEFAULT_PRESET.primary),

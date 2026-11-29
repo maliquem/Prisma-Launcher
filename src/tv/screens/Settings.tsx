@@ -20,6 +20,7 @@ import {
   NEUTRAL_TONE_KEY,
   PALETTE_KEY,
   PRESETS,
+  paletteId,
 } from "../../data/theme";
 import { ON_CLOSE_KEY, parseOnClose } from "../../data/window";
 import { MODE_KEY } from "../../desktop/LibraryContext";
@@ -34,6 +35,7 @@ import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
 import { DEFAULT_VOLUME, parseVolume, playSound, SOUNDS_KEY, VOLUME_KEY } from "../sounds";
 import { OptionRow } from "../ui/OptionRow";
+import { TextEntry } from "./Edit";
 import { exportAllSessions } from "./Sessions";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "../../data/keys";
@@ -41,6 +43,9 @@ import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave } from "../../desktop/settings/SocialSettings";
 import { ChevronRightIcon } from "../../ui/icons";
+import { openSavesPrisma, useSaveConfig, useSaves, type SteamBack, type SteamMode } from "../../data/saves";
+import { SteamBackDrawer, useSteamBackDrawer } from "./Saves";
+import { saveErrorText } from "../../desktop/saves/parts";
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
 export function ActionRow({
@@ -117,6 +122,80 @@ export function useRowsScreen(root: React.RefObject<HTMLElement | null>, onBack:
     if (ready) focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+}
+
+const SLOT_STEPS = [5, 10, 15, 20, 30, 50];
+
+type Entry = { label: string; initial: string; onDone(v: string): void };
+// O fundo do teclado é 97% opaco: sem isto, as linhas vazam entre as teclas. visibility guarda as caixas para o foco voltar.
+const HIDE = { visibility: "hidden" } as const;
+
+/** Saves na tela cheia: as mesmas opções da aba do desktop (a lista de jogos e os emuladores ficam lá). */
+function SavesSection({ onEntry, onSteamBack }: { onEntry(e: Entry): void; onSteamBack(files: SteamBack): void }) {
+  const t = useT();
+  const toast = useToast();
+  const onError = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+  const o = useSaves().data;
+  const cfg = useSaveConfig();
+  if (!o) return null;
+  if (o.bridge !== "ready") {
+    const noPrisma = o.bridge === "noPrisma";
+    return (
+      <Section n={8} title={t("settings.saves")}>
+        <ActionRow
+          label={t(noPrisma ? "saves.noPrisma.title" : "saves.noLogin.title")}
+          hint={t(noPrisma ? "saves.noPrisma.body" : "saves.noLogin.body")}
+          onPress={() => void (noPrisma ? api.downloadPrisma() : openSavesPrisma()).catch(onError)}
+        />
+      </Section>
+    );
+  }
+  const c = o.config;
+  // A troca do modo geral pode religar o Steam Cloud de jogos com arquivos a voltar: a gaveta avisa.
+  const set = (patch: Partial<typeof c>) => void cfg.mutateAsync(patch).then((r) => void (r.length && onSteamBack(r)), onError);
+  return (
+    <Section n={8} title={t("settings.saves")}>
+      <ActionRow label={t("saves.set.account")} hint={t("saves.set.accountHint")} onPress={() => void openSavesPrisma().catch(onError)} />
+      <ActionRow
+        label={t("saves.set.pc")}
+        hint={`${c.pc} · ${t("saves.set.pcHint")}`}
+        onPress={() =>
+          onEntry({
+            label: t("saves.set.pc"),
+            initial: c.pc,
+            onDone: (v) => {
+              const pc = v.trim().slice(0, 40);
+              if (pc && pc !== c.pc) set({ pc });
+            },
+          })
+        }
+      />
+      <p className="tv-note">
+        {t("saves.set.background")}. {t("saves.set.backgroundHint")}
+      </p>
+      <OptionRow
+        kind="cycle"
+        label={t("saves.set.slots")}
+        hint={t("saves.set.slotsHint")}
+        value={String(c.keepDefault)}
+        // O desktop grava qualquer número de 1 a 50: o atual entra na volta para as setas partirem dele.
+        options={[...new Set([...SLOT_STEPS, c.keepDefault])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: String(n) }))}
+        onChange={(v) => set({ keepDefault: Number(v) })}
+      />
+      <OptionRow kind="toggle" label={t("saves.set.sync")} hint={t("saves.set.syncHint")} value={c.syncBeforeLaunch} onChange={(v) => set({ syncBeforeLaunch: v })} />
+      <OptionRow
+        kind="cycle"
+        label={t("saves.set.steam")}
+        hint={t(`saves.mode.${c.steamMode}Hint`)}
+        value={c.steamMode}
+        options={[
+          { value: "together", label: t("saves.mode.together") },
+          { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
+        ]}
+        onChange={(v) => set({ steamMode: v as SteamMode })}
+      />
+    </Section>
+  );
 }
 
 /** Social na tela cheia: liga/desliga e avisos aqui; apelido e relay pedem teclado de verdade (desktop). */
@@ -312,6 +391,8 @@ export function Settings({ onBack }: { onBack(): void }) {
   const prisma = usePrisma().data;
   const root = useRef<HTMLDivElement>(null);
   const [achBusy, setAchBusy] = useState(false);
+  const [entry, setEntry] = useState<Entry | null>(null);
+  const [back, showBack, closeBack] = useSteamBackDrawer();
   useRowsScreen(root, onBack);
 
   const theme = parseTheme(useSetting(THEME_KEY, "system").value);
@@ -330,7 +411,7 @@ export function Settings({ onBack }: { onBack(): void }) {
   const lang = getLang();
 
   const isCustom = palette === CUSTOM_PALETTE;
-  const paletteValue = isCustom ? CUSTOM_PALETTE : (PRESETS.find((p) => p.id === palette) ?? PRESETS[0]).id;
+  const paletteValue = paletteId(palette);
   const paletteOptions = PRESETS.map((p) => ({ value: p.id, label: t(`settings.palette.${p.id}`) }));
   // A paleta própria escolhe cores com seletor: só aparece aqui quando já está em uso.
   if (isCustom) paletteOptions.push({ value: CUSTOM_PALETTE, label: t("settings.palette.custom") });
@@ -350,10 +431,10 @@ export function Settings({ onBack }: { onBack(): void }) {
 
   return (
     <div ref={root} className="tv-screen tv-lines">
-      <div className="tv-rhead">
+      <div className="tv-rhead" style={entry ? HIDE : undefined}>
         <h1>{t("settings.title")}</h1>
       </div>
-      <div className="tv-rbody" data-sy data-pad="140">
+      <div className="tv-rbody" data-sy data-pad="140" style={entry ? HIDE : undefined}>
         <Section n={1} title={t("settings.appearance")}>
           <OptionRow
             kind="cycle"
@@ -491,13 +572,20 @@ export function Settings({ onBack }: { onBack(): void }) {
         </Section>
 
         <SocialSection onError={onError} />
+
+        <SavesSection onEntry={setEntry} onSteamBack={showBack} />
       </div>
-      <HintBar
-        items={[
-          ["confirm", t("tv.select")],
-          ["back", t("tv.back")],
-        ]}
-      />
+      {back && <SteamBackDrawer files={back} game={null} onClose={closeBack} />}
+      {entry ? (
+        <TextEntry {...entry} onClose={() => setEntry(null)} />
+      ) : back ? null : (
+        <HintBar
+          items={[
+            ["confirm", t("tv.select")],
+            ["back", t("tv.back")],
+          ]}
+        />
+      )}
     </div>
   );
 }

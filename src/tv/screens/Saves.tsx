@@ -1,8 +1,10 @@
 /** Backup de saves no modo TV (mock 2026-11-28, aba 6): o bloco da página do jogo e a tela dos slots. */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
+import { useRunning } from "../../data/running";
 import {
+  cleanLabel,
   openSavesPrisma,
   orderSlots,
   saveOf,
@@ -14,11 +16,12 @@ import {
   useSaveSlots,
   type SaveGame,
   type SaveSlot,
+  type SteamBack,
   type SteamMode,
 } from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
-import { useBackupNow, useCandidate, useRunRestore } from "../../desktop/saves/dialogs";
-import { mb, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
+import { steamBackGames, steamBackText, useBackupNow, useCandidate, useLauncherOnly, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
+import { libIds, mb, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
 import { PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
@@ -30,6 +33,7 @@ import { useLayer } from "../overlays/layer";
 import type { HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { Press } from "./Achievements";
+import { TextEntry } from "./Edit";
 import "../../desktop/saves/saves.css";
 
 type Game = { id: number; name: string };
@@ -77,7 +81,11 @@ export function SavesTile({ game, onPress }: { game: Game; onPress(): void }) {
   );
 }
 
+// O fundo do teclado é 97% opaco: sem isto, a barra e a lista vazam entre as teclas. visibility guarda as caixas para o foco voltar.
+const HIDE = { visibility: "hidden" } as const;
+
 /** Os slots de um jogo, por cima da página dele: A restaura (com gaveta de confirmação), X faz backup, Y fixa, B volta. */
+
 export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
@@ -88,10 +96,21 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const slotsQ = useSaveSlots(o?.bridge === "ready" && s && s.state !== "nopath" ? s.name : null);
   const slots = useMemo(() => orderSlots(slotsQ.data ?? []), [slotsQ.data]);
   const backup = useBackupNow();
-  const restore = useRunRestore();
   const pin = useSaveSlotEdit();
   const toast = useToast();
+  const pick = usePickFolder();
+  const libGame = useLibrary().games.find((g) => g.id === game.id);
+  // Com o jogo aberto a pasta do save está em uso: restaurar espera ele fechar.
+  const ids = libIds(libGame);
+  const running = useRunning(ids);
+  const [back, showBack, closeBack] = useSteamBackDrawer();
+  const restore = useRunRestore(ids, showBack);
   const [ask, setAsk] = useState<SaveSlot | null>(null);
+  // O jogo abriu com a gaveta aberta: ela fecha (restaurar espera o jogo fechar).
+  useEffect(() => {
+    if (running) setAsk(null);
+  }, [running]);
+  const [naming, setNaming] = useState<SaveSlot | null>(null);
   const [enabling, setEnabling] = useState(false);
 
   const { pushLayer, setFocus } = focus;
@@ -116,8 +135,9 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     if (a === "back") onBack();
     else if (a === "details") {
       if (ready && !busy && s) backup.run(s.name);
+    } else if (a === "view") {
+      if (s && shown && !pin.isPending) setNaming(shown);
     } else if (a === "filters") {
-      // O nome só se dá no desktop (precisa de teclado); na TV, Y fixa ou solta.
       if (s && shown && !pin.isPending)
         pin.mutate(
           { game: s.name, slot: shown.name, pinned: !shown.pinned },
@@ -129,13 +149,14 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
 
   const hints: [HintAction, string][] = [
     ...(f?.dataset.slot !== undefined
-      ? shown && !shown.sameAsLocal
+      ? shown && !shown.sameAsLocal && !running
         ? [["confirm", t("saves.restore")] as [HintAction, string]]
         : []
       : f && f.dataset.inert === undefined
         ? [["confirm", t("tv.select")] as [HintAction, string]]
         : []),
     ...(shown ? [["filters", t(shown.pinned ? "saves.slot.unpin" : "saves.slot.pinShort")] as [HintAction, string]] : []),
+    ...(shown ? [["view", t("saves.slot.name")] as [HintAction, string]] : []),
     ...(ready && !busy ? [["details", t("saves.backupNow")] as [HintAction, string]] : []),
     ["back", t("tv.back")],
   ];
@@ -169,9 +190,10 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     );
   else if (s.state === "nopath")
     main = (
-      <Message title={t("saves.nopath.title")} body={t("tv.saves.nopath", { game: s.name })}>
-        {/* Escolher a pasta pede o explorador: fica na janela. O bloco só dá ao B de onde partir. */}
-        <div data-f data-inert />
+      <Message title={t("saves.nopath.title")} body={t("saves.nopath.body", { game: s.name })}>
+        <Press className="tv-pill tv-sesretry" onPress={() => pick(s.name)}>
+          {t("saves.pickFolder")}
+        </Press>
       </Message>
     );
   else
@@ -198,7 +220,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
                     data-before={x.beforeRestore ? "" : undefined}
                     data-pin={x.pinned ? "" : undefined}
                     style={{ "--k": k } as CSSProperties}
-                    onPress={() => !x.sameAsLocal && setAsk(x)}
+                    onPress={() => !x.sameAsLocal && !running && setAsk(x)}
                   >
                     <span>
                       <b>{x.label ?? `${w.day}, ${w.time}`}</b>
@@ -220,19 +242,21 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
             </div>
           )}
         </div>
-        {shown && <SlotDetail key={shown.name} game={s} slot={shown} />}
+        {shown && <SlotDetail key={shown.name} game={s} slot={shown} running={running} />}
       </div>
     );
 
   return (
     <div ref={root} className="tv-screen tv-achs" data-testid="tv-saves">
-      <div className="tv-bar tv-abar">
+      <div className="tv-bar tv-abar" style={naming ? HIDE : undefined}>
         <span className="tv-acrumb">
           {game.name} <b>{t("nav.saves")}</b>
         </span>
       </div>
-      <div className="tv-svwrap">{main}</div>
-      {!ask && !enabling && <HintBar items={hints} />}
+      <div className="tv-svwrap" style={naming ? HIDE : undefined}>
+        {main}
+      </div>
+      {!ask && !enabling && !naming && !back && <HintBar items={hints} />}
       {ask && s && o && (
         <RestoreDrawer
           game={s}
@@ -246,6 +270,20 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
           }}
         />
       )}
+      {naming && s && (
+        <TextEntry
+          label={t("saves.slot.name")}
+          initial={naming.label ?? ""}
+          onClose={() => setNaming(null)}
+          onDone={(v) =>
+            pin.mutate(
+              { game: s.name, slot: naming.name, label: cleanLabel(v) },
+              { onError: (e) => toast.show(saveErrorText(e, t), { tone: "error" }) },
+            )
+          }
+        />
+      )}
+      {back && s && <SteamBackDrawer files={back} game={s.name} onClose={closeBack} />}
       {enabling && o && <EnableDrawer game={game} steamMode={o.config.steamMode} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
     </div>
   );
@@ -262,7 +300,7 @@ function Message({ title, body, children }: { title: string; body: string; child
 }
 
 /** O slot em foco, grande: quando, de que PC, o tamanho do .zip e onde está no Drive. */
-function SlotDetail({ game, slot }: { game: SaveGame; slot: SaveSlot }) {
+function SlotDetail({ game, slot, running }: { game: SaveGame; slot: SaveSlot; running: boolean }) {
   const t = useT();
   const w = when(slot.at, t);
   return (
@@ -291,6 +329,11 @@ function SlotDetail({ game, slot }: { game: SaveGame; slot: SaveSlot }) {
         <dt>{t("saves.num.drive")}</dt>
         <dd className="mono">{`Game Saves/Jogos de PC/${game.name}/${slot.name}`}</dd>
       </dl>
+      {running && !slot.sameAsLocal && (
+        <p className="sv-warn" role="note">
+          {t("saves.restore.close")}
+        </p>
+      )}
     </div>
   );
 }
@@ -318,6 +361,7 @@ function Drawer({
   children,
   confirm,
   sub,
+  cancel,
   onConfirm,
   onClose,
 }: {
@@ -326,6 +370,8 @@ function Drawer({
   children: ReactNode;
   confirm: string;
   sub?: string;
+  /** O texto da primeira opção (fecha sem fazer nada); padrão Cancelar. */
+  cancel?: string;
   onConfirm(): void;
   onClose(): void;
 }) {
@@ -340,14 +386,14 @@ function Drawer({
         <h2>{title}</h2>
         <div className="tv-svbody">{children}</div>
         <ul>
-          <Opt i={0} label={t("common.cancel")} onPress={onClose} />
+          <Opt i={0} label={cancel ?? t("common.cancel")} onPress={onClose} />
           <Opt i={1} label={confirm} sub={sub} onPress={onConfirm} />
         </ul>
       </div>
       <HintBar
         items={[
           ["confirm", t("tv.select")],
-          ["back", t("common.cancel")],
+          ["back", cancel ?? t("common.cancel")],
         ]}
       />
     </div>
@@ -390,6 +436,56 @@ function RestoreDrawer({
           {t("saves.restore.steam")}
         </p>
       )}
+    </Drawer>
+  );
+}
+
+/**
+ * O estado da gaveta do `steamBack`. Com a tela já fechada (B antes da resposta), cai num aviso que some
+ * sozinho: o botão do aviso não é alcançável pelo controle.
+ */
+export function useSteamBackDrawer(): [SteamBack | null, (files: SteamBack) => void, () => void] {
+  const t = useT();
+  const toast = useToast();
+  const [back, setBack] = useState<SteamBack | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
+  const show = useCallback(
+    (files: SteamBack) => {
+      if (alive.current) setBack(files);
+      else toast.show(t("saves.back.body", { files: steamBackText(files, t) }), { duration: 10000 });
+    },
+    [t, toast],
+  );
+  return [back, show, useCallback(() => setBack(null), [])];
+}
+
+/**
+ * O `steamBack` na TV (o botão do aviso da janela não é alcançável pelo controle): a nuvem da Steam vai trazer
+ * arquivos de volta; oferece Só o Launcher. `game: null` = troca geral (`"<jogo>: <arquivo>"`).
+ */
+export function SteamBackDrawer({ files, game, onClose }: { files: SteamBack; game: string | null; onClose(): void }) {
+  const t = useT();
+  const only = useLauncherOnly();
+  return (
+    <Drawer
+      title={t("saves.back.title")}
+      testId="tv-steamback"
+      cancel={t("saves.back.keep")}
+      confirm={t("saves.back.switch")}
+      onClose={onClose}
+      onConfirm={() => {
+        only(steamBackGames(files, game));
+        onClose();
+      }}
+    >
+      <p>{t("saves.back.body", { files: steamBackText(files, t) })}</p>
+      <p className="sv-warn" role="note">
+        {t("saves.back.offer")}
+      </p>
     </Drawer>
   );
 }

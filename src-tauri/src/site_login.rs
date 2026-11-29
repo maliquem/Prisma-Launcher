@@ -38,6 +38,7 @@ where
         .inner_size(520.0, 760.0)
         .build()
         .map_err(|e| e.to_string())?;
+    crate::tray::apply_saved_palette_icon(app);
     let mut last = String::new();
     // Cookies que já falharam: só tenta de novo quando mudam (a pessoa entrou de fato), sem fechar a janela
     // por contagem enquanto ela ainda navega pelo site.

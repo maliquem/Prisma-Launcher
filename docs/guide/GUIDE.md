@@ -517,18 +517,20 @@ The options are the same on every screen: what you change on the bar, in the rig
 This feature does not work yet: the screens are already in the launcher, but the backup itself is done by Prisma, and the Prisma version that does it is not out yet. Until then, the screens show sample saves.
 
 - At the end of each session, Prisma keeps each game's save folder in your Google Drive, in the **Game Saves** folder, as slots (one .zip per backup). You sign in to Google in Prisma; the launcher never asks for a password.
-- The **Saves** tab lists the PC games and emulators with backup. Each game shows its slots with the date, time and the PC they came from. **Restore** asks first, and the save you had becomes the **Before restore** slot, which does not count toward the limit. The notice has **Undo**. **Back up now** uploads a slot right away.
+- The **Saves** tab lists the PC games and emulators with backup. Each game shows its slots with the date, time and the PC they came from. **Restore** asks first, and the save you had becomes the **Before restore** slot, which does not count toward the limit. The notice has **Undo**. **Back up now** uploads a slot right away. While the game is open, **Restore** is greyed out: close the game first.
 - **Download .zip** (the arrow on the slot's row) copies that slot's .zip to a folder you pick, and the notice shows where it went. Nothing is overwritten: if the name already exists, the new one gets (2), (3)... Downloading does not touch the save or the slots. It is only in the window.
+- To turn on a game's backup, use **Turn on backup** in the Saves tab or, in the game menu (right-click in the grid or on its page), **Go to > Save backup**: with backup on, the tab opens on that game; with it off, it asks whether to turn it on.
 - **Edit**, on each slot, gives it a name (without one, it shows the date and time) and has **Pin this slot**. A pinned slot is never overwritten and does not count toward the limit: with 10 slots, those 10 keep rotating and the pinned one stays. You can pin as many as you like, and the name shows on every PC. Pinned slots sit at the top of the list in alphabetical order; the rest go from newest to oldest. In full screen, Y pins or unpins the focused slot.
 - The save folder comes from PCGamingWiki. If it does not have the folder, pick it yourself with **Choose folder…**.
-- In **Settings > Saves**: **Slots per game** (10 by default; each game can have its own under **Configure**), **Sync before opening the game**, and **Steam Cloud in Steam games**, with two modes (the default one, and each game can have its own under **Configure**):
+- In **Settings > Saves**: **Slots per game** (10 by default, from 1 to 50, with the **−** and **+** buttons; each game can have its own under **Configure**), **Sync before opening the game**, and **Steam Cloud in Steam games**, with two modes (the default one, and each game can have its own under **Configure**):
   - **Together with backup** (default): Steam Cloud stays on and Steam syncs between PCs; the backup only keeps the versions and never replaces your save on its own. To restore, close Steam: the game's Steam Cloud turns off, and Prisma turns it back on the next time Steam is closed; then Steam uploads the restored save as the newest.
+  - If Steam Cloud has files the restored save doesn't (a save made after the slot), Steam brings them back when the game opens. The Launcher says which ones and offers **Switch to Launcher only**; the same warning shows when a change turns Steam Cloud back on (going back to **Together with backup** or turning off the game's backup); when turning it off, the offer is **Keep the backup in Launcher only**, which turns the game's backup back on in that mode.
   - **Launcher only**: Steam Cloud stays off. Before opening, the newest save wins, the one on Drive or the one on this PC; on close, the backup is uploaded.
   - Games that are not from Steam always work as **Launcher only**.
 - In **Launcher only**, with **Sync before opening the game** on, the launcher checks Drive before opening the game. If the newest save is from another PC, it downloads it and lets you know. If the save changed on this PC and on the other one, it asks **Which save to keep?**: **This PC** (with the time it changed) uploads yours as a new slot, and the other PC (with its slot's time) restores that slot; the one you don't pick stays stored in a slot. Esc, or B in full screen (there the choice is a drawer), gives up and the game does not open. If Drive does not answer, the notice says why and the game opens anyway. When a game opened from the launcher closes, it asks for the backup.
-- Emulators: in **Settings > Emulators**, each emulator has **Save backup**, with **Saves** and **Save states**. A save state may not open in another version of the emulator, and the screen warns you.
+- Emulators: in **Settings > Emulators**, each emulator has **Save backup**, with **Saves** and **Save states**. **Choose another folder…** changes the folder that goes to Drive. In the **Saves** tab, click the emulator and **Send now** uploads the files right away. A save state may not open in another version of the emulator: when the newest one came from another PC with another version, the screen says which, and the notice shows again when you open a game of that emulator (the memory card opens normally).
 - When Prisma is closed, the launcher opens it in the background when needed.
-- In full screen, the game page has a **Saves** block: A opens the slots, A restores (the drawer starts on **Cancel**) and X backs up now.
+- In full screen, the game page has a **Saves** block: A opens the slots, A restores (the drawer starts on **Cancel**; with the game open, it does not restore), X backs up now, Y pins or unpins and Select names the slot with the on-screen keyboard. Without the save folder, **Choose folder…** opens the Windows folder picker. **Settings > Saves** has the account (opens Prisma), this PC's name (with the on-screen keyboard), the slots per game, sync before opening and the Steam Cloud mode.
 
 ### What the launcher does not do with Prisma
 
@@ -672,7 +674,7 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 **Theme and colors**
 
 - **Theme**: **System**, **Light**, or **Dark**.
-- **Palette**: **Prisma**, **Violet**, **Lagoon**, **Forest**, or **Custom**. Custom has a **Primary color**, a **Secondary color**, and a **Tertiary color**. If a color does not have enough contrast, the launcher shows the adjusted color.
+- **Palette**: **Prisma**, **Red**, **Orange**, **Yellow**, **Green**, **Blue**, **Purple**, or **Custom**. With the six colors, the launcher's icon on the taskbar and in the tray also takes that color; with **Prisma** or **Custom** it goes back to the six-color gem. Custom has a **Primary color**, a **Secondary color**, and a **Tertiary color**. If a color does not have enough contrast, the launcher shows the adjusted color.
 - **Neutral tone**: **Neutral**, **Warm**, or **Cool**.
 
 **Game color**
@@ -706,7 +708,7 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 
 **Ignored**
 
-- The list of what you marked as **Not a game**, with the store and path of each item. **Show again** takes the item off the list, and it comes back on the next library refresh (a game added by hand comes back right away).
+- The list of what you marked as **Not a game**, with the store and path of each item. **Show again** takes the item off the list, and it comes back on the next library refresh (a game added by hand comes back right away). A bought Epic or GOG game that is not installed comes back on the next store refresh; to skip the wait, use **Refresh now** in **05 Integrations**, under **Stores**.
 - The Steam import can't tell whether an item is a tool, a dedicated server or a game: it only reads the install files. So Steam tools may show up; ignore them once and they don't come back.
 
 ### 04 Emulators
@@ -862,6 +864,7 @@ Do not delete `library.db` while the launcher is open. If you need to copy the d
 
 - Click **Refresh library** in Settings > Library.
 - Check that the store is installed and that the game shows up there. Standalone games come in with the **Add game** option.
+- If the launcher can't read the list of what you removed or ignored (for example, after going back to an older version), no new game comes in by itself, so that what you took out doesn't come back. Games already in the library keep updating, and **Add game** › **Program** still works. Install the newest version of the launcher.
 
 ### Game with no cover, no text, or wrong data
 

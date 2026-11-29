@@ -1,23 +1,35 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
+import type { GameSummary } from "../../data/types";
 
+const library = [
+  { id: 1, name: "Elden Ring", source: "steam", platforms: [] },
+  { id: 9, name: "Hades", source: "steam", platforms: [] },
+] as unknown as GameSummary[];
 vi.mock("../../data/api", () => ({
   downloadPrisma: vi.fn(async () => {}),
   prismaLearnMore: vi.fn(async () => {}),
   getSetting: vi.fn(async () => null),
-  pickFolder: vi.fn(async () => "D:\\Backups"),
+  pcgwGet: vi.fn(async () => null),
+  pickFolder: vi.fn(async () => "D:\Emus\DuckStation"),
+}));
+vi.mock("../../data/queries", async (orig) => ({
+  ...(await orig<typeof import("../../data/queries")>()),
+  usePcgw: () => ({ isLoading: false, data: { data: { saves: [{ system: "Windows", path: "%APPDATA%\Hades" }] } } }),
 }));
 vi.mock("../LibraryContext", () => ({
-  useLibrary: () => ({ games: [], isLoading: false }),
+  useLibrary: () => ({ games: library, isLoading: false }),
 }));
 
 import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
+import { setRunning } from "../../data/running";
 import { setSavesProvider, type SavesProvider } from "../../data/saves";
 import { sampleSaves } from "../../data/savesSample";
 import { ToastProvider } from "../../ui/Toast";
+import { GameConfigDialog } from "./dialogs";
 import EmuSaves from "./EmuSaves";
 import SavesPage from "./SavesPage";
 
@@ -61,6 +73,43 @@ describe("aba Saves", () => {
     expect(restore.mock.calls[0][0]).toBe("Elden Ring");
   });
 
+  test("a nuvem da Steam traria arquivos de volta: o aviso fica e passa o jogo para Só o Launcher", async () => {
+    use();
+    const setGame = vi.spyOn(p, "setGame");
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Restaurar" }))[0]);
+    fireEvent.click(within(await screen.findByTestId("restore-dialog")).getByRole("button", { name: "Restaurar este save" }));
+    expect(await screen.findByText(/a Steam os baixa de volta ao abrir o jogo: save_r0\.sav/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Passar para Só o Launcher" }));
+    await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { steamMode: "launcherOnly" }));
+  });
+
+  test("desligar o backup com a nuvem trazendo arquivos oferece religar em Só o Launcher", async () => {
+    use();
+    const enable = vi.spyOn(p, "enable");
+    const setGame = vi.spyOn(p, "setGame");
+    const o = await p.overview();
+    const hades = o.games.find((g) => g.name === "Hades II")!;
+    mount(<GameConfigDialog game={hades} overview={o} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Backup deste jogo/ }));
+    expect(await screen.findByText(/religue o backup em Só o Launcher/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Manter o backup em Só o Launcher" }));
+    await waitFor(() => expect(setGame).toHaveBeenLastCalledWith("Hades II", { steamMode: "launcherOnly" }));
+    expect(enable).toHaveBeenCalledWith({ name: "Hades II", gameId: hades.gameId, source: "Steam", savePath: hades.savePath });
+    expect((await p.overview()).games.find((g) => g.name === "Hades II")?.steamCloudOffAt).not.toBeNull();
+  });
+
+  test("Desfazer tira o aviso da nuvem da Steam: o save de antes já tem os arquivos", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Restaurar" }))[0]);
+    fireEvent.click(within(await screen.findByTestId("restore-dialog")).getByRole("button", { name: "Restaurar este save" }));
+    const warn = /a Steam os baixa de volta/;
+    await screen.findByText(warn);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    await waitFor(() => expect(screen.queryByText(warn)).toBeNull());
+  });
+
   test("modo junto: a confirmação avisa que o Steam Cloud desliga até a Steam fechar de novo", async () => {
     use();
     mount(<SavesPage onEmulators={() => {}} />);
@@ -92,6 +141,7 @@ describe("aba Saves", () => {
   test("baixar o .zip de um slot: escolhe a pasta e mostra onde gravou", async () => {
     use();
     const download = vi.spyOn(p, "download");
+    vi.mocked(api.pickFolder).mockResolvedValueOnce("D:\\Backups");
     mount(<SavesPage onEmulators={() => {}} />);
     const [first] = await screen.findAllByRole("button", { name: /^Baixar o \.zip de/ });
     fireEvent.click(first);
@@ -125,6 +175,44 @@ describe("aba Saves", () => {
     expect(screen.queryByRole("button", { name: "Restaurar" })).toBeNull();
   });
 
+  test("com o jogo aberto, Restaurar fica cinza e o detalhe pede para fechar", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    await screen.findAllByRole("button", { name: "Restaurar" });
+    act(() => setRunning(1, true));
+    try {
+      expect(await screen.findByText("Feche o jogo antes de restaurar.")).toBeInTheDocument();
+      screen.getAllByRole("button", { name: "Restaurar" }).forEach((b) => expect(b).toBeDisabled());
+    } finally {
+      act(() => setRunning(1, false));
+    }
+    await waitFor(() => screen.getAllByRole("button", { name: "Restaurar" }).forEach((b) => expect(b).toBeEnabled()));
+  });
+
+  test("o jogo abriu com o diálogo de restaurar aberto: confirmar fica cinza", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} />);
+    const btn = (await screen.findAllByRole("button", { name: "Restaurar" })).find((b) => !(b as HTMLButtonElement).disabled)!;
+    fireEvent.click(btn);
+    const dlg = await screen.findByTestId("restore-dialog");
+    const confirm = within(dlg).getAllByRole("button").at(-1)!;
+    expect(confirm).toBeEnabled();
+    act(() => setRunning(1, true));
+    try {
+      expect(confirm).toBeDisabled();
+    } finally {
+      act(() => setRunning(1, false));
+    }
+  });
+
+  test("pelo menu do jogo: com backup abre no jogo, sem backup abre o diálogo de ligar", async () => {
+    use();
+    mount(<SavesPage onEmulators={() => {}} initialId={9} />);
+    const dlg = await screen.findByRole("dialog");
+    expect(dlg.textContent).toMatch(/Hades/);
+    expect(dlg.textContent).toMatch(/%APPDATA%\Hades/);
+  });
+
   test("sem login: manda entrar pelo Prisma", async () => {
     use({ bridge: "noLogin" });
     mount(<SavesPage onEmulators={() => {}} />);
@@ -133,6 +221,24 @@ describe("aba Saves", () => {
 });
 
 describe("emuladores", () => {
+  test("na aba Saves: Enviar agora manda os arquivos e o aviso de versão aparece", async () => {
+    use();
+    const send = vi.spyOn(p, "backupEmulator");
+    mount(<SavesPage onEmulators={() => {}} />);
+    fireEvent.click((await screen.findByText("DuckStation")).closest("button")!);
+    expect(await screen.findByText(/O save state mais novo veio do/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar agora" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith("duckstation"));
+  });
+
+  test("Escolher outra pasta grava a pasta escolhida", async () => {
+    use();
+    const set = vi.spyOn(p, "setEmulator");
+    mount(<EmuSaves emu={{ preset: "duckstation", name: "DuckStation" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Escolher outra pasta…" }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith("duckstation", { dir: "D:\Emus\DuckStation" }));
+  });
+
   test("o aviso do save state aparece com states ligados e some ao desligar", async () => {
     use();
     mount(<EmuSaves emu={{ preset: "duckstation", name: "DuckStation" }} />);

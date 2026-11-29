@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use launcher_core::achievements::AchievementSource;
 use launcher_core::clock::FakeClock;
-use launcher_core::library::{Db, Game, Games, StoreLinks};
+use launcher_core::library::{Db, Entries, Game, Games, StoreLinks};
 use launcher_core::metadata::Http;
 use launcher_core::sources::{ImportedGame, LaunchSpec, SourceId};
 use launcher_core::stores::epic::{EpicAchievements, EpicLibrary, EpicUrls};
@@ -557,6 +557,69 @@ async fn gog_achievements_refuse_ids_that_are_not_numbers() {
     gog_login(&server, &lib).await;
     let game = game_row(&Db::open_in_memory().unwrap(), SourceId::Gog, "../x");
     assert!(GogAchievements::new(lib).fetch(&game, "en").await.unwrap().is_none());
+}
+
+// --- "Voltar a mostrar" ---
+
+/// O mesmo caminho de `Core::refresh_stores`, para uma loja: devolve os ids que entraram.
+async fn refresh(db: &Db, store: &dyn Store) -> Vec<i64> {
+    let source = store.source();
+    let owned = store.owned(&Games::known_ids(db, source).unwrap()).await.unwrap();
+    StoreLinks::set_many(db, source, &owned.links).unwrap();
+    Games::add_owned(db, &FakeClock::new(1), source, &owned.games).unwrap()
+}
+
+/// Comprado e não instalado: removido (ou ignorado) fica fora; liberado, volta na atualização seguinte.
+async fn removed_then_shown_again(store: &dyn Store, source_id: &str, link: &str) {
+    let source = store.source();
+    for take_out in [Entries::remove, Entries::ignore] {
+        let db = Db::open_in_memory().unwrap();
+        let added = refresh(&db, store).await;
+        assert_eq!(added.len(), 1);
+        take_out(&db, added[0]).unwrap();
+        assert!(refresh(&db, store).await.is_empty(), "fora da biblioteca até liberar");
+        Entries::unignore(&db, source.as_str(), source_id).unwrap();
+        let kept = StoreLinks::get(&db, source, source_id).unwrap();
+        assert_eq!(kept.as_deref(), Some(link), "o namespace vale antes de atualizar (loja em \"só instalados\")");
+        assert_eq!(refresh(&db, store).await.len(), 1, "volta na atualização seguinte");
+        assert_eq!(StoreLinks::get(&db, source, source_id).unwrap().as_deref(), Some(link));
+    }
+}
+
+#[tokio::test]
+async fn gog_game_comes_back_after_show_again() {
+    let server = MockServer::start().await;
+    let (lib, ..) = gog(&server);
+    gog_login(&server, &lib).await;
+    Mock::given(method("GET"))
+        .and(path("/user/data/games"))
+        .respond_with(ok(json!({"owned": [1]})))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/products/1"))
+        .respond_with(ok(json!({"title": "Gwent", "game_type": "game"})))
+        .mount(&server)
+        .await;
+    removed_then_shown_again(lib.as_ref(), "1", "game").await;
+}
+
+#[tokio::test]
+async fn epic_game_comes_back_after_show_again() {
+    let server = MockServer::start().await;
+    let (lib, ..) = epic(&server);
+    epic_login(&server, &lib).await;
+    Mock::given(method("GET"))
+        .and(path("/library/api/public/items"))
+        .respond_with(ok(json!({"records": [record("Sugar", "cSugar", "ns1", "PUBLIC")]})))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/catalog/api/shared/namespace/ns1/bulk/items"))
+        .respond_with(ok(json!({"cSugar": catalog_item("Sugar Game", &["games"], None)})))
+        .mount(&server)
+        .await;
+    removed_then_shown_again(lib.as_ref(), "Sugar", "ns1").await;
 }
 
 // --- Steam ---

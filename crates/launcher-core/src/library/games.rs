@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde::Serialize;
 
 use super::db::{Db, DbError};
+use super::ignored::Ignored;
 use crate::clock::Clock;
 use crate::metadata::MetadataStore;
 use crate::sources::{ImportedGame, LaunchSpec, SourceId};
@@ -124,10 +125,20 @@ impl StoreLinks {
             c.query_row(
                 "SELECT extra FROM store_links WHERE source = ?1 AND source_id = ?2",
                 params![source.as_str(), source_id],
-                |r| r.get(0),
+                |r| Ok(r.get::<_, String>(0)?.trim_start_matches('!').to_string()),
             )
             .optional()
         })
+    }
+
+    /// Marca o id com `!`: sai de `Games::known_ids` e a próxima atualização das lojas pergunta por ele e
+    /// regrava a linha. `get` segue valendo (conquistas da Epic, mesmo com a loja em "só instalados").
+    pub(crate) fn ask_again(c: &Connection, source: &str, source_id: &str) -> rusqlite::Result<()> {
+        c.execute(
+            "UPDATE store_links SET extra = '!' || extra WHERE source = ?1 AND source_id = ?2",
+            params![source, source_id],
+        )?;
+        Ok(())
     }
 }
 
@@ -349,13 +360,22 @@ fn merge_discs(c: &Connection, found: &[ImportedGame]) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Os `source_id` da fonte que a pessoa tirou da biblioteca (`Entries::remove`).
-fn removed_ids(c: &Connection, source: SourceId) -> rusqlite::Result<HashSet<String>> {
-    let prefix = format!("{}:", source.as_str());
-    Ok(super::ignored::read_list_or_empty::<String>(c, super::entries::REMOVED_KEY)?
-        .into_iter()
-        .filter_map(|k| k.strip_prefix(&prefix).map(str::to_string))
-        .collect())
+/// O que a pessoa tirou da biblioteca: os `source_id` removidos desta fonte (`Entries::remove`) e os ignorados.
+/// `None`: uma das listas está ilegível, e a importação não acrescenta jogo para não trazer de volta o que saiu.
+fn taken_out(c: &Connection, source: SourceId) -> rusqlite::Result<Option<(HashSet<String>, Vec<Ignored>)>> {
+    let lists = super::entries::removed_list(c).and_then(|removed| Ok((removed, super::ignored::load(c)?)));
+    match lists {
+        Ok((removed, ignored)) => {
+            let prefix = format!("{}:", source.as_str());
+            let removed = removed.iter().filter_map(|k| k.strip_prefix(&prefix).map(str::to_string)).collect();
+            Ok(Some((removed, ignored)))
+        }
+        Err(rusqlite::Error::FromSqlConversionFailure(..)) => {
+            tracing::warn!(source = source.as_str(), "importação sem jogos novos: lista de removidos ou ignorados ilegível");
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// "Baixar metadados ao adicionar jogos" (Configurações › Metadados). Desligado (`"false"`), o jogo novo entra
@@ -387,16 +407,15 @@ impl Games {
             let tx = c.unchecked_transaction()?;
             let mut report = ReconcileReport::default();
             let mut seen: HashSet<&str> = HashSet::with_capacity(found.len());
-            let removed = removed_ids(&tx, source)?;
             // Jogo adicionado à mão passa: a pessoa escolheu aquele exe.
-            let ignored = if source == SourceId::Manual { Vec::new() } else { super::ignored::load_or_empty(&tx)? };
+            let out = if source == SourceId::Manual { Some(Default::default()) } else { taken_out(&tx, source)? };
             let state = new_state(&tx)?;
             if source == SourceId::Emulator {
                 merge_discs(&tx, found)?;
             }
             for g in found
                 .iter()
-                .filter(|g| g.source == source && !removed.contains(&g.source_id))
+                .filter(|g| g.source == source && !out.as_ref().is_some_and(|(removed, _)| removed.contains(&g.source_id)))
             {
                 seen.insert(&g.source_id);
                 let launch = serde_json::to_string(&g.launch)
@@ -416,7 +435,11 @@ impl Games {
                         |r| r.get::<_, bool>(0),
                     )?;
                 let path = super::ignored::path_of(&g.launch, &g.install_dir);
-                let blocked = || ignored.iter().any(|i| i.blocks(source.as_str(), &g.source_id, path.as_deref()));
+                let blocked = || {
+                    out.as_ref().is_none_or(|(_, ignored)| {
+                        ignored.iter().any(|i| i.blocks(source.as_str(), &g.source_id, path.as_deref()))
+                    })
+                };
                 if changed > 0 {
                     report.updated += 1;
                 } else if !exists && !blocked() {
@@ -457,11 +480,16 @@ impl Games {
         db.with(|c| {
             c.prepare(
                 "SELECT source_id FROM games WHERE source = ?1
-                 UNION SELECT source_id FROM store_links WHERE source = ?1",
+                 UNION SELECT source_id FROM store_links WHERE source = ?1 AND extra NOT LIKE '!%'",
             )?
                 .query_map([source.as_str()], |r| r.get(0))?
                 .collect()
         })
+    }
+
+    /// `false` com a lista de removidos ou ignorados ilegível: a importação não acrescenta jogo da fonte.
+    pub(crate) fn can_add(db: &Db, source: SourceId) -> Result<bool, DbError> {
+        db.with(|c| Ok(taken_out(c, source)?.is_some()))
     }
 
     /// Jogos comprados e não instalados: entram com `installed = 0` e `launch` = a URI de instalar. Só
@@ -476,8 +504,7 @@ impl Games {
         db.with(|c| {
             let tx = c.unchecked_transaction()?;
             let mut added = Vec::new();
-            let removed = removed_ids(&tx, source)?;
-            let ignored = super::ignored::load_or_empty(&tx)?;
+            let Some((removed, ignored)) = taken_out(&tx, source)? else { return Ok(added) };
             let state = new_state(&tx)?;
             let keep = |g: &&OwnedGame| {
                 !removed.contains(&g.source_id) && !ignored.iter().any(|i| i.blocks(source.as_str(), &g.source_id, None))

@@ -513,3 +513,47 @@
   flex-direction: column;
   gap: 14px;
 }
+
+/* Seletor − n + dos slots (mock: .stepper). */
+.sv-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius-pill);
+}
+.sv-stepper button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: var(--tx-color);
+}
+.sv-stepper button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.sv-stepper button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.sv-stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.sv-stepper output {
+  min-width: 34px;
+  text-align: center;
+  font: 500 14px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+/* O corpo do diálogo rola e cortaria o anel de foco dos botões do rodapé: folga de 8px sem mover o conteúdo (como no Social). */
+.dialog.sv-dialog .dialog-body {
+  padding: 8px;
+  margin: -8px;
+}

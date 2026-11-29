@@ -167,6 +167,17 @@ export const MoreIcon = () => (
     <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.4" />
   </Svg>
 );
+export const MinusIcon = () => (
+  <Svg>
+    <path d="M3 8h10" />
+  </Svg>
+);
+/** Abre fora do Launcher (outro app ou o navegador). */
+export const ExternalIcon = () => (
+  <Svg>
+    <path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" />
+  </Svg>
+);
 export const PlusIcon = ({ size = 14 }: { size?: number | string }) => (
   <Svg size={size}>
     <path d="M8 3v10M3 8h10" />

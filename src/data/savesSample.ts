@@ -18,6 +18,8 @@ export interface SampleOptions {
 const MB = 1024 * 1024;
 const PC = "PC-SALA";
 const NB = "NOTEBOOK";
+// O arquivo que a nuvem da Steam traz de volta na amostra (`steamBack`).
+const STEAM_BACK = "save_r0.sav";
 
 /** Hoje (ou `days` atrás) às `hh:mm`, em segundos. */
 function at(days: number, hh: number, mm: number): number {
@@ -104,9 +106,11 @@ function emulators(): SaveEmulator[] {
       states: true,
       dir: "%USERPROFILE%\\Documents\\DuckStation",
       last: { at: at(0, 20, 11), pc: PC },
+      // O state mais novo veio do NOTEBOOK, com outra versão: a tela avisa.
+      stateFrom: { pc: NB, version: "0.1-7390" },
       files: [
         { name: "memcards\\shared_card_1.mcd", kind: "save", changedAt: at(0, 20, 11), pc: PC },
-        { name: "savestates\\SLUS-01324_1.sav", kind: "state", changedAt: at(0, 20, 9), pc: PC },
+        { name: "savestates\\SLUS-01324_1.sav", kind: "state", changedAt: at(1, 22, 38), pc: NB },
         { name: "memcards\\shared_card_2.mcd", kind: "save", changedAt: at(1, 22, 40), pc: NB },
       ],
     },
@@ -118,13 +122,14 @@ function emulators(): SaveEmulator[] {
       states: false,
       dir: "%USERPROFILE%\\Documents\\PCSX2",
       last: { at: at(1, 22, 40), pc: NB },
+      stateFrom: null,
       files: [
         { name: "memcards\\Mcd001.ps2", kind: "save", changedAt: at(1, 22, 40), pc: NB },
         { name: "memcards\\Mcd002.ps2", kind: "save", changedAt: at(4, 19, 15), pc: PC },
       ],
     },
-    { id: "retroarch", name: "RetroArch", version: "1.21.0", saves: null, states: false, dir: "<RetroArch>", last: null, files: [] },
-    { id: "dolphin", name: "Dolphin", version: "2412", saves: false, states: false, dir: "%APPDATA%\\Dolphin Emulator", last: null, files: [] },
+    { id: "retroarch", name: "RetroArch", version: "1.21.0", saves: null, states: false, dir: "<RetroArch>", last: null, stateFrom: null, files: [] },
+    { id: "dolphin", name: "Dolphin", version: "2412", saves: false, states: false, dir: "%APPDATA%\\Dolphin Emulator", last: null, stateFrom: null, files: [] },
   ];
 }
 
@@ -150,6 +155,8 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
     g.driveBytes = s.reduce((n, x) => n + x.size, 0);
   };
   state.games.forEach(sync);
+  // A troca religa um Steam Cloud que o Prisma tinha desligado: a amostra finge que a nuvem tem um arquivo a mais.
+  const religa = (g: SaveGame) => g.steamCloudOffAt !== null && steamModeOf(g, state.config) === "together";
   // O Prisma liga ou desliga o Steam Cloud do jogo conforme o modo que vale para ele.
   const applyMode = (g: SaveGame) => {
     const m = steamModeOf(g, state.config);
@@ -196,9 +203,13 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
       state.slots.set(name, [before, ...prev.map((s) => ({ ...s, sameAsLocal: s.name === slotName }))]);
       Object.assign(g, { state: "ok", remote: undefined, localChangedAt: undefined });
       // Junto com a Steam: o Steam Cloud fica desligado até a Steam fechar de novo (aí o Prisma religa e a Steam sobe este save).
-      if (steamModeOf(g, state.config) === "together") g.steamCloudOffAt = now;
+      const together = steamModeOf(g, state.config) === "together";
+      if (together) g.steamCloudOffAt = now;
       sync(g);
-      return before;
+      // Slot mais velho que o último: finge um save criado depois dele, que só a nuvem tem. O "Antes de
+      // restaurar" (o Desfazer) é o save de agora há pouco: tem tudo.
+      const older = !target.beforeRestore && prev.some((s) => !s.beforeRestore && s.at > target.at);
+      return { before, steamBack: together && older ? [STEAM_BACK] : [] };
     },
     async setSlot(name, slotName, patch) {
       const s = (state.slots.get(name) ?? []).find((x) => x.name === slotName);
@@ -227,7 +238,10 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
     },
     async setConfig(patch) {
       Object.assign(state.config, patch);
-      if (patch.steamMode) state.games.filter((g) => g.steamMode === null).forEach(applyMode);
+      if (!patch.steamMode) return [];
+      const back = state.games.filter((g) => g.steamMode === null && religa(g)).map((g) => `${g.name}: ${STEAM_BACK}`);
+      state.games.filter((g) => g.steamMode === null).forEach(applyMode);
+      return back;
     },
     async enable(n) {
       await wait();
@@ -244,23 +258,36 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
         driveBytes: 0,
       };
       state.games.push(g);
-      state.slots.set(g.name, []);
+      // Desligar não apaga os slots: religar acha os que já estão no Drive.
+      if (!state.slots.has(g.name)) state.slots.set(g.name, []);
     },
     async setGame(name, patch) {
       const g = game(name);
+      // Desligar o backup religa o Steam Cloud que o Prisma tinha desligado.
+      let back = patch.on === false && g.source === "Steam" && g.steamCloudOffAt !== null;
       if (patch.on === false) state.games = state.games.filter((x) => x !== g);
       if (patch.keep !== undefined) g.keep = patch.keep;
       if (patch.savePath !== undefined) Object.assign(g, { savePath: patch.savePath, fromPcgw: false, state: g.state === "nopath" ? "ok" : g.state });
       if (patch.steamMode !== undefined) {
         g.steamMode = patch.steamMode;
+        back ||= religa(g);
         applyMode(g);
       }
+      return back ? [STEAM_BACK] : [];
     },
     async setEmulator(id, patch) {
       const e = state.emus.find((x) => x.id === id);
       if (!e) return;
       if (patch.saves !== undefined) e.saves = patch.saves;
       if (patch.states !== undefined) e.states = patch.states;
+      if (patch.dir !== undefined) e.dir = patch.dir;
+    },
+    async backupEmulator(id) {
+      await wait();
+      const e = state.emus.find((x) => x.id === id);
+      if (!e) return;
+      e.last = { at: Math.floor(Date.now() / 1000), pc: state.config.pc };
+      if (e.states && e.files.some((f) => f.kind === "state")) e.stateFrom = { pc: state.config.pc, version: e.version };
     },
     async openPrisma() {},
     async openFolder() {},

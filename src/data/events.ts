@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getLibraryActivity, listGames } from "./api";
 import { refreshMark, seedRefreshing, setRefreshing, updateActivity } from "./activity";
 import { keys } from "./keys";
+import { setRunning } from "./running";
 import type { CoreEvent, PrismaStatus } from "./types";
 
 /** Janela em que os pedidos de reler a lista inteira viram um só. */
@@ -75,6 +76,7 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       break;
     case "sessionStarted":
     case "sessionEnded":
+      setRunning(e.gameId, e.type === "sessionStarted");
       inv(keys.games);
       // A sessão é da loja (linha); a entrada aberta pode ter outro id.
       inv(keys.gameAll);

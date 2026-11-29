@@ -16,6 +16,7 @@ import {
   PRIMARY_KEY,
   SECONDARY_KEY,
   TERTIARY_KEY,
+  paletteId,
   resolveTheme,
   useThemeInputs,
 } from "../../data/theme";
@@ -114,7 +115,7 @@ export default function Appearance() {
 
   const palette = settings[PALETTE_KEY] ?? "";
   const isCustom = palette === CUSTOM_PALETTE;
-  const activePreset = PRESETS.find((p) => p.id === palette) ?? DEFAULT_PRESET;
+  const activePreset = PRESETS.find((p) => p.id === paletteId(palette)) ?? DEFAULT_PRESET;
   const bg = resolveTheme(settings, systemDark)["--bg"];
 
   const current = (role: (typeof ROLES)[number]["role"], key: string) =>
