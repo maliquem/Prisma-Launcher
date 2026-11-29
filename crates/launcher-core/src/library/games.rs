@@ -353,8 +353,7 @@ fn merge_discs(c: &Connection, found: &[ImportedGame]) -> rusqlite::Result<()> {
 /// O que a pessoa tirou da biblioteca: os `source_id` removidos desta fonte (`Entries::remove`) e os ignorados.
 /// `None`: uma das listas está ilegível, e a importação não acrescenta jogo para não trazer de volta o que saiu.
 fn taken_out(c: &Connection, source: SourceId) -> rusqlite::Result<Option<(HashSet<String>, Vec<Ignored>)>> {
-    let lists = super::ignored::read_list::<String>(c, super::entries::REMOVED_KEY)
-        .and_then(|removed| Ok((removed, super::ignored::load(c)?)));
+    let lists = super::entries::removed_list(c).and_then(|removed| Ok((removed, super::ignored::load(c)?)));
     match lists {
         Ok((removed, ignored)) => {
             let prefix = format!("{}:", source.as_str());
