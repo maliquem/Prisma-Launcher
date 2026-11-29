@@ -294,6 +294,8 @@ impl Entries {
             let mut removed = removed_list(&tx)?;
             removed.retain(|k| *k != key);
             save_removed(&tx, &removed)?;
+            // Com a linha aqui a loja segue conhecendo o id (`Games::known_ids`) e o comprado não instalado não volta.
+            tx.execute("DELETE FROM store_links WHERE source = ?1 AND source_id = ?2", params![source, source_id])?;
             tx.commit()
         })
     }

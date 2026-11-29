@@ -688,7 +688,7 @@ The Settings page has everything on one screen. On the left are the **BACK** but
 
 **Ignored**
 
-- The list of what you marked as **Not a game**, with the store and path of each item. **Show again** takes the item off the list, and it comes back on the next library refresh (a game added by hand comes back right away).
+- The list of what you marked as **Not a game**, with the store and path of each item. **Show again** takes the item off the list, and it comes back on the next library refresh (a game added by hand comes back right away). A bought Epic or GOG game that is not installed comes back on the next store refresh; to skip the wait, use **Refresh now** in **05 Integrations**, under **Stores**.
 - The Steam import can't tell whether an item is a tool, a dedicated server or a game: it only reads the install files. So Steam tools may show up; ignore them once and they don't come back.
 
 ### 04 Emulators
