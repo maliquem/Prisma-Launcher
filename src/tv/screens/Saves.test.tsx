@@ -29,7 +29,7 @@ import { setSavesProvider, type SavesProvider } from "../../data/saves";
 import { sampleSaves } from "../../data/savesSample";
 import { ToastProvider } from "../../ui/Toast";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
-import { Saves, SavesTile } from "./Saves";
+import { Saves, SavesTab, SavesTile } from "./Saves";
 
 let focus: FocusApi;
 function Grab() {
@@ -247,5 +247,58 @@ describe("Saves na TV", () => {
     mount(<SavesTile game={elden} onPress={() => {}} />);
     expect(await screen.findByText("Sincronizado")).toBeInTheDocument();
     expect(screen.getByTestId("tv-saves-tile").textContent).toMatch(/de 10 slots/);
+  });
+});
+
+describe("Aba Saves do Início", () => {
+  test("lista jogos e emuladores com backup; A abre os slots e X faz o backup do jogo em foco", async () => {
+    use();
+    const backup = vi.spyOn(p, "backup");
+    const onOpen = vi.fn();
+    mount(<SavesTab onOpen={onOpen} onLibrary={() => {}} />);
+    await waitFor(() => expect(focus.focused?.dataset.svg).toBe("Elden Ring"));
+    expect(screen.getByText("Jogos de PC")).toBeInTheDocument();
+    expect(screen.getByText("DuckStation")).toBeInTheDocument();
+    // Dolphin não tem saves no backup.
+    expect(screen.queryByText("Dolphin")).toBeNull();
+    // O jogo casa com a biblioteca pelo nome: o Select abre o menu dele.
+    expect(focus.focused?.dataset.g).toBe("1");
+    press("details");
+    await waitFor(() => expect(backup).toHaveBeenCalledWith("Elden Ring"));
+    press("confirm");
+    expect(onOpen).toHaveBeenCalledWith({ id: 1, name: "Elden Ring" });
+  });
+
+  test("A num emulador envia os arquivos dele, e Y não abre os filtros", async () => {
+    use();
+    const send = vi.spyOn(p, "backupEmulator");
+    mount(<SavesTab onOpen={() => {}} onLibrary={() => {}} />);
+    await waitFor(() => expect(focus.focused?.dataset.svg).toBe("Elden Ring"));
+    act(() => focus.setFocus(document.querySelector<HTMLElement>('[data-sve="duckstation"]')));
+    press("confirm");
+    await waitFor(() => expect(send).toHaveBeenCalledWith("duckstation"));
+    let used = false;
+    act(() => void (used = focus.act("filters")));
+    expect(used).toBe(true);
+  });
+
+  test("sem nada com backup: o aviso leva à Biblioteca", async () => {
+    use({ empty: true });
+    const real = p.overview.bind(p);
+    p.overview = async () => ({ ...(await real()), emulators: [] });
+    const onLibrary = vi.fn();
+    mount(<SavesTab onOpen={() => {}} onLibrary={onLibrary} />);
+    expect(await screen.findByText("Nenhum jogo com backup")).toBeInTheDocument();
+    await waitFor(() => expect(focus.focused?.textContent).toBe("Ver a biblioteca"));
+    press("confirm");
+    expect(onLibrary).toHaveBeenCalled();
+  });
+
+  test("sem o Prisma: o botão baixa o Prisma", async () => {
+    use({ bridge: "noPrisma" });
+    mount(<SavesTab onOpen={() => {}} onLibrary={() => {}} />);
+    await waitFor(() => expect(focus.focused?.tagName).toBe("BUTTON"));
+    press("confirm");
+    await waitFor(() => expect(api.downloadPrisma).toHaveBeenCalled());
   });
 });

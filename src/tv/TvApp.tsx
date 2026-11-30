@@ -85,7 +85,7 @@ function Tv() {
   const [ach, setAch] = useState<{ start: number | null } | null>(null);
   // Sessões abertas pela página do jogo (B volta a ela); sem jogo aberto, são a aba do Início.
   const [sessions, setSessions] = useState<number | null>(null);
-  // Saves abertos pela página do jogo (B volta a ela).
+  // Saves de um jogo, abertos pela página dele ou pela aba Saves do Início (B volta a quem abriu).
   const [saves, setSaves] = useState<{ id: number; name: string } | null>(null);
   const openReq = useOpenRequest();
   useEffect(() => {
@@ -190,10 +190,10 @@ function Tv() {
         />
         <main
           aria-label={t("tv.home")}
-          inert={gameId !== null || settings || friends || !!ach}
-          hidden={gameId !== null || settings || friends || !!ach}
+          inert={gameId !== null || settings || friends || !!ach || saves !== null}
+          hidden={gameId !== null || settings || friends || !!ach || saves !== null}
         >
-          <Home onOpenGame={open} onOpenAchievements={(id) => setAch({ start: id })} section={section} onSection={goSection} />
+          <Home onOpenGame={open} onOpenAchievements={(id) => setAch({ start: id })} onOpenSaves={setSaves} section={section} onSection={goSection} />
         </main>
         {gameId !== null && (
           <div

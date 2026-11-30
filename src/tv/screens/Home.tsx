@@ -18,9 +18,10 @@ import { PrismaMark } from "../../ui/icons";
 import { SwapText } from "../ui/SwapText";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { Overview as AchOverview } from "./Achievements";
+import { SavesTab } from "./Saves";
 import { Sessions } from "./Sessions";
 
-export const SECTIONS = ["home", "library", "collections", "achievements", "sessions", "captures", "friends"] as const;
+export const SECTIONS = ["home", "library", "collections", "achievements", "sessions", "saves", "captures", "friends"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** A seção ao lado (LB = -1, RB = +1), dando a volta. */
@@ -238,11 +239,14 @@ function Hero({ id, onOpen }: { id: number | null; onOpen(id: number): void }) {
 export function Home({
   onOpenGame,
   onOpenAchievements,
+  onOpenSaves,
   section: shown,
   onSection,
 }: {
   onOpenGame(id: number): void;
   onOpenAchievements(id: number): void;
+  /** A aba Saves abre os slots de um jogo por cima. */
+  onOpenSaves?(game: { id: number; name: string }): void;
   /** Quem controla a seção (o TvApp, que abre Amigos na aba "friends"). */
   section?: Section;
   onSection?(s: Section): void;
@@ -343,8 +347,9 @@ export function Home({
   });
 
   const ach = section === "achievements";
-  // Conquistas e Sessões ocupam o lugar do herói e das fileiras.
-  const full = ach || section === "sessions";
+  // Conquistas, Sessões e Saves ocupam o lugar do herói e das fileiras (as duas últimas com a própria barra).
+  const ownBar = section === "sessions" || section === "saves";
+  const full = ach || ownBar;
   const empty = full ? false : section === "captures" ? lib.continueGames.length === 0 : rows.length === 0;
   return (
     <div ref={root} className={`tv-screen tv-home${deep ? " deep" : ""}`}>
@@ -379,8 +384,9 @@ export function Home({
       {!empty && !full && <Hero id={heroId} onOpen={onOpenGame} />}
       {ach && <AchOverview onOpen={onOpenAchievements} />}
       {section === "sessions" && <Sessions />}
-      {/* Escondidas nas Sessões: a caixa das fileiras ficaria por cima delas para o mouse. */}
-      <div className="tv-rows" data-sy="start" data-pad="0" hidden={section === "sessions"}>
+      {section === "saves" && <SavesTab onOpen={(g) => onOpenSaves?.(g)} onLibrary={() => setSection("library")} />}
+      {/* Escondidas nas Sessões e nos Saves: a caixa das fileiras ficaria por cima delas para o mouse. */}
+      <div className="tv-rows" data-sy="start" data-pad="0" hidden={ownBar}>
         {empty && (
           // Focável: sem nada na tela, LB/RB e Y ainda precisam de um ponto de partida.
           <p className="tv-empty" data-f>
@@ -401,8 +407,8 @@ export function Home({
               ),
             )}
       </div>
-      {/* A aba Sessões traz a própria barra (muda com o estado). */}
-      {section !== "sessions" && (
+      {/* As abas Sessões e Saves trazem a própria barra (muda com o estado e o foco). */}
+      {!ownBar && (
       <HintBar
         items={
           ach

@@ -14,7 +14,7 @@ import MoreMenu from "./MoreMenu";
 
 import { storePlan, storesOf } from "../grid/storeChoice";
 
-/** Botões da faixa: Jogar (o único cheio), Editar, Favorito e o menu "⋯" (contornados). */
+/** Botões da faixa: Jogar (o único cheio), Editar, Saves, Favorito e o menu "⋯" (contornados). */
 export default function ActionRow({
   game,
   noPalette,
@@ -106,6 +106,10 @@ export default function ActionRow({
       )}
       <Button variant="outline" onClick={() => lib.editGame(game.id)}>
         {t("page.edit")}
+      </Button>
+      {/* Como "Ir para > Backup de saves": com o backup desligado, a aba Saves pergunta se liga. */}
+      <Button variant="outline" onClick={() => lib.openSaves(game.id)}>
+        {t("nav.saves")}
       </Button>
       <Button
         variant="outline"

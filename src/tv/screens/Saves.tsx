@@ -1,4 +1,4 @@
-/** Backup de saves no modo TV (mock 2026-11-28, aba 6): o bloco da página do jogo e a tela dos slots. */
+/** Backup de saves no modo TV (mock 2026-11-28, aba 6): o bloco da página do jogo, a tela dos slots e a aba do Início. */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
@@ -15,13 +15,16 @@ import {
   useSaveSlotEdit,
   useSaveSlots,
   type SaveGame,
+  type SavesOverview,
   type SaveSlot,
   type SteamBack,
   type SteamMode,
 } from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
-import { steamBackGames, steamBackText, useBackupNow, useCandidate, useLauncherOnly, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
+import { normalize } from "../../desktop/library";
+import { steamBackGames, steamBackText, useBackupNow, useCandidate, useEmuBackupNow, useLauncherOnly, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
 import { libIds, mb, noBridgeText, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
+import AnimatedNumber from "../../ui/AnimatedNumber";
 import { PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
@@ -171,17 +174,8 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
         </Press>
       </Message>
     );
-  else if (o.bridge !== "ready") {
-    const noPrisma = o.bridge === "noPrisma";
-    const text = noBridgeText(o, t);
-    main = (
-      <Message title={text.title} body={text.body}>
-        <Press className="tv-pill tv-sesretry" onPress={() => void (noPrisma ? api.downloadPrisma() : openSavesPrisma()).catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }))}>
-          {text.action}
-        </Press>
-      </Message>
-    );
-  } else if (!s)
+  else if (o.bridge !== "ready") main = <NoBridge o={o} />;
+  else if (!s)
     main = (
       <Message title={t("tv.saves.off")} body={t("saves.add.body")}>
         <Press className="tv-pill tv-sesretry" onPress={() => setEnabling(true)}>
@@ -286,6 +280,186 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
       )}
       {back && s && <SteamBackDrawer files={back} game={s.name} onClose={closeBack} />}
       {enabling && o && <EnableDrawer game={game} steamMode={o.config.steamMode} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
+    </div>
+  );
+}
+
+/** Sem o Prisma pronto (não instalado, sem login, versão velha): o que fazer, com o botão. */
+function NoBridge({ o }: { o: SavesOverview }) {
+  const t = useT();
+  const toast = useToast();
+  const text = noBridgeText(o, t);
+  return (
+    <Message title={text.title} body={text.body}>
+      <Press
+        className="tv-pill tv-sesretry"
+        onPress={() => void (o.bridge === "noPrisma" ? api.downloadPrisma() : openSavesPrisma()).catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }))}
+      >
+        {text.action}
+      </Press>
+    </Message>
+  );
+}
+
+/**
+ * A aba Saves do Início: o resumo à esquerda e os jogos e emuladores com backup à direita. A abre os slots
+ * do jogo (B volta à aba) ou envia o emulador; X faz o backup do jogo em foco. Vazia, leva à Biblioteca.
+ */
+export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLibrary(): void }) {
+  const t = useT();
+  const root = useRef<HTMLDivElement>(null);
+  const focus = useFocus();
+  const q = useSaves();
+  const o = q.data;
+  const lib = useLibrary();
+  const backup = useBackupNow();
+  const send = useEmuBackupNow();
+  const ready = o?.bridge === "ready" ? o : null;
+  const emus = ready?.emulators.filter((e) => e.saves) ?? [];
+  const libId = (g: SaveGame) => g.gameId ?? lib.games.find((x) => normalize(x.name) === normalize(g.name))?.id ?? null;
+
+  // Ao chegar o conteúdo, o foco vai à primeira linha; com o foco em outra camada (os slots por cima), não rouba.
+  const shape = `${q.status}-${o?.bridge}-${ready?.games.length}-${emus.length}`;
+  const { setFocus } = focus;
+  useEffect(() => {
+    const el = focus.focused;
+    if (el?.isConnected && !root.current?.contains(el)) return;
+    if (el?.isConnected && (el.dataset.svg !== undefined || el.dataset.sve !== undefined)) return;
+    setFocus(root.current?.querySelector<HTMLElement>("[data-f]") ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setFocus, shape]);
+
+  const f = focus.focused && root.current?.contains(focus.focused) ? focus.focused : null;
+  const fg = ready?.games.find((g) => g.name === f?.dataset.svg);
+  const fe = emus.find((e) => e.id === f?.dataset.sve);
+  const busy = (g: SaveGame) => backup.pending === g.name || g.state === "up" || g.state === "nopath";
+  useFocusAction(root, (a) => {
+    if (a === "details") {
+      if (fg && !busy(fg)) backup.run(fg.name);
+      return true;
+    }
+    // Y: os filtros da biblioteca não valem aqui.
+    return a === "filters";
+  });
+
+  const hints: [HintAction, string][] = [];
+  if (fg) {
+    hints.push(["confirm", t("tv.saves.openSlots")]);
+    if (!busy(fg)) hints.push(["details", t("saves.backupNow")]);
+  } else if (fe) {
+    if (!send.pending) hints.push(["confirm", t("saves.emu.sendNow")]);
+  } else if (f?.tagName === "BUTTON") hints.push(["confirm", t("tv.select")]);
+  if (f?.dataset.g) hints.push(["view", t("tv.gameMenu")]);
+  hints.push(["lbrb", t("tv.sections")], ["menu", t("tv.menu")]);
+
+  // Carregando: o esqueleto já no desenho da aba (resumo e lista).
+  if (q.isLoading)
+    return (
+      <div ref={root} className="tv-abody" data-testid="tv-saves-tab">
+        <aside className="tv-aleft tv-asum">
+          <Skeleton height={420} />
+        </aside>
+        <div className="tv-aright">
+          <Skeleton height={560} />
+        </div>
+        <HintBar items={hints} />
+      </div>
+    );
+  let body: ReactNode = null;
+  if (q.isError || !o)
+    body = (
+      <Message title={t("state.loadFailed")} body={saveErrorText(q.error, t)}>
+        <Press className="tv-pill tv-sesretry" onPress={() => void q.refetch()}>
+          {t("common.retry")}
+        </Press>
+      </Message>
+    );
+  else if (!ready) body = <NoBridge o={o} />;
+  else if (ready.games.length === 0 && emus.length === 0)
+    body = (
+      <Message title={t("saves.none.title")} body={t("tv.saves.noneBody")}>
+        <Press className="tv-pill tv-sesretry" onPress={onLibrary}>
+          {t("tv.saves.toLibrary")}
+        </Press>
+      </Message>
+    );
+  if (body || !ready)
+    return (
+      <div ref={root} className="tv-svwrap" data-testid="tv-saves-tab">
+        {body}
+        <HintBar items={hints} />
+      </div>
+    );
+
+  const lastAt = Math.max(0, ...ready.games.map((x) => x.last?.at ?? 0), ...emus.map((x) => x.last?.at ?? 0));
+  let k = 0;
+  return (
+    <div ref={root} className="tv-abody" data-testid="tv-saves-tab">
+      <aside className="tv-aleft tv-asum">
+        <span className="tv-lbl">{t("tv.saves.withBackup")}</span>
+        <div className="tv-abig">
+          <AnimatedNumber value={ready.games.length} />
+        </div>
+        <span className="tv-svstatus">{t(ready.prismaOpen ? "saves.driveOn" : "saves.prismaClosed")}</span>
+        <dl>
+          <div>
+            <dt>{t("saves.num.slots")}</dt>
+            <dd>{ready.games.reduce((n, x) => n + x.slotCount, 0)}</dd>
+          </div>
+          <div>
+            <dt>{t("saves.num.drive")}</dt>
+            <dd>{mb(ready.games.reduce((n, x) => n + x.driveBytes, 0))}</dd>
+          </div>
+          <div>
+            <dt>{t("saves.emulators")}</dt>
+            <dd>{emus.length}</dd>
+          </div>
+          <div>
+            <dt>{t("saves.num.last")}</dt>
+            <dd>{lastAt ? when(lastAt, t).day : "—"}</dd>
+          </div>
+        </dl>
+      </aside>
+      <div className="tv-aright">
+        <div className="tv-sl tv-svlist" data-sy data-pad="40">
+          {ready.games.length > 0 && <span className="tv-lbl">{t("saves.pcGames")}</span>}
+          {ready.games.map((x) => {
+            const id = libId(x);
+            return (
+              <Press
+                key={x.name}
+                className="tv-svslot tv-svrow"
+                data-svg={x.name}
+                data-g={id ?? undefined}
+                style={{ "--k": Math.min(k++, 12) } as CSSProperties}
+                onPress={() => onOpen({ id: id ?? -1, name: x.name })}
+              >
+                <span>
+                  <b>{x.name}</b>
+                  <StateChip state={x.state} text={stateText(x, t)} />
+                </span>
+                <span className="tv-svpc">{x.last ? `${whenText(x.last.at, t)} · ${x.last.pc}` : t("saves.never")}</span>
+              </Press>
+            );
+          })}
+          {emus.length > 0 && <span className="tv-lbl">{t("saves.emulators")}</span>}
+          {emus.map((e) => (
+            <Press
+              key={e.id}
+              className="tv-svslot tv-svrow"
+              data-sve={e.id}
+              style={{ "--k": Math.min(k++, 12) } as CSSProperties}
+              onPress={() => !send.pending && send.run(e)}
+            >
+              <span>
+                <b>{e.name}</b>
+              </span>
+              <span className="tv-svpc">{e.last ? `${whenText(e.last.at, t)} · ${e.last.pc}` : t(e.states ? "saves.emu.both" : "saves.emu.savesOnly")}</span>
+            </Press>
+          ))}
+        </div>
+      </div>
+      <HintBar items={hints} />
     </div>
   );
 }

@@ -2293,6 +2293,31 @@
   font: 400 17px var(--font-mono);
   color: var(--text-dim);
 }
+/* Aba Saves do Início: o resumo é o das Conquistas; as linhas são as dos slots, com o estado do jogo. */
+.tv-svstatus {
+  font: 400 17px var(--font-mono);
+  color: var(--text-2);
+}
+.tv-svlist > .tv-lbl {
+  flex: none;
+  padding: 28px 24px 10px;
+}
+.tv-svlist > .tv-lbl:first-child {
+  padding-top: 0;
+}
+.tv-svrow b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-svrow .sv-st {
+  flex: none;
+  font-size: 16px;
+}
+.tv-svrow .sv-st i {
+  width: 12px;
+  height: 12px;
+}
 .tv-svdet {
   display: flex;
   flex-direction: column;

@@ -165,12 +165,12 @@ async function openMore() {
   fireEvent.click(await screen.findByTestId("more-button"));
 }
 
-function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => void } = {}) {
+function renderPage(props: { onBack?: () => void; onEditGame?: (id: number) => void; onOpenSaves?: (id: number) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <LibraryProvider onEditGame={props.onEditGame}>
+        <LibraryProvider onEditGame={props.onEditGame} onOpenSaves={props.onOpenSaves}>
           <DesktopStoreChoice>
             <GamePage id={1} onBack={props.onBack} />
           </DesktopStoreChoice>
@@ -771,6 +771,13 @@ describe("GamePage: favorito e dados", () => {
     renderPage({ onEditGame });
     fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
     expect(onEditGame).toHaveBeenCalledWith(1);
+  });
+
+  it("Saves abre a aba Saves já no jogo", async () => {
+    const onOpenSaves = vi.fn();
+    renderPage({ onOpenSaves });
+    fireEvent.click(await screen.findByRole("button", { name: "Saves" }));
+    expect(onOpenSaves).toHaveBeenCalledWith(1);
   });
 
   it("mostra dados, sobre e os quatro blocos", async () => {
