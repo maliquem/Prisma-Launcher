@@ -295,6 +295,11 @@
   font-style: normal;
   color: var(--text-dim);
 }
+/* No segmento escolhido o fundo é a cor primária: o número segue o texto dele. */
+.seg-item[data-active="true"] .achp-n {
+  color: inherit;
+  opacity: 0.8;
+}
 .achp-filter-none {
   display: flex;
   flex-direction: column;
