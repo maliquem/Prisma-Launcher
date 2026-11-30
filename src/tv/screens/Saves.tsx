@@ -1,5 +1,5 @@
 /** Backup de saves no modo TV (mock 2026-11-28, aba 6): o bloco da página do jogo, a tela dos slots e a aba do Início. */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { useRunning } from "../../data/running";
@@ -21,9 +21,8 @@ import {
   type SteamMode,
 } from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
-import { normalize } from "../../desktop/library";
 import { steamBackGames, steamBackText, useBackupNow, useCandidate, useEmuBackupNow, useLauncherOnly, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
-import { libIds, mb, noBridgeText, saveErrorText, StateChip, stateText, when, whenText } from "../../desktop/saves/parts";
+import { libIds, libLookup, mb, noBridgeText, saveErrorText, StateChip, stateFromText, stateText, when, whenText } from "../../desktop/saves/parts";
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
@@ -316,7 +315,7 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   const send = useEmuBackupNow();
   const ready = o?.bridge === "ready" ? o : null;
   const emus = ready?.emulators.filter((e) => e.saves) ?? [];
-  const libId = (g: SaveGame) => g.gameId ?? lib.games.find((x) => normalize(x.name) === normalize(g.name))?.id ?? null;
+  const libOf = libLookup(lib.games);
 
   // Ao chegar o conteúdo, o foco vai à primeira linha; com o foco em outra camada (os slots por cima), não rouba.
   const shape = `${q.status}-${o?.bridge}-${ready?.games.length}-${emus.length}`;
@@ -424,7 +423,7 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
         <div className="tv-sl tv-svlist" data-sy data-pad="40">
           {ready.games.length > 0 && <span className="tv-lbl">{t("saves.pcGames")}</span>}
           {ready.games.map((x) => {
-            const id = libId(x);
+            const id = libOf(x)?.id ?? null;
             return (
               <Press
                 key={x.name}
@@ -443,20 +442,29 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
             );
           })}
           {emus.length > 0 && <span className="tv-lbl">{t("saves.emulators")}</span>}
-          {emus.map((e) => (
-            <Press
-              key={e.id}
-              className="tv-svslot tv-svrow"
-              data-sve={e.id}
-              style={{ "--k": Math.min(k++, 12) } as CSSProperties}
-              onPress={() => !send.pending && send.run(e)}
-            >
-              <span>
-                <b>{e.name}</b>
-              </span>
-              <span className="tv-svpc">{e.last ? `${whenText(e.last.at, t)} · ${e.last.pc}` : t(e.states ? "saves.emu.both" : "saves.emu.savesOnly")}</span>
-            </Press>
-          ))}
+          {emus.map((e) => {
+            const from = stateFromText(e, t);
+            return (
+              <Fragment key={e.id}>
+                <Press
+                  className="tv-svslot tv-svrow"
+                  data-sve={e.id}
+                  style={{ "--k": Math.min(k++, 12) } as CSSProperties}
+                  onPress={() => !send.pending && send.run(e)}
+                >
+                  <span>
+                    <b>{e.name}</b>
+                  </span>
+                  <span className="tv-svpc">{e.last ? `${whenText(e.last.at, t)} · ${e.last.pc}` : t(e.states ? "saves.emu.both" : "saves.emu.savesOnly")}</span>
+                </Press>
+                {from && (
+                  <p className="sv-warn tv-svnote" role="note">
+                    {from}
+                  </p>
+                )}
+              </Fragment>
+            );
+          })}
         </div>
       </div>
       <HintBar items={hints} />

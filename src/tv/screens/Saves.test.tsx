@@ -274,6 +274,8 @@ describe("Aba Saves do Início", () => {
     const send = vi.spyOn(p, "backupEmulator");
     mount(<SavesTab onOpen={() => {}} onLibrary={() => {}} />);
     await waitFor(() => expect(focus.focused?.dataset.svg).toBe("Elden Ring"));
+    // O save state mais novo do DuckStation veio de outra versão: o aviso fica embaixo da linha.
+    expect(screen.getByRole("note")).toHaveTextContent(/NOTEBOOK.*0\.1-7390/);
     act(() => focus.setFocus(document.querySelector<HTMLElement>('[data-sve="duckstation"]')));
     press("confirm");
     await waitFor(() => expect(send).toHaveBeenCalledWith("duckstation"));

@@ -107,10 +107,13 @@ export default function ActionRow({
       <Button variant="outline" onClick={() => lib.editGame(game.id)}>
         {t("page.edit")}
       </Button>
-      {/* Como "Ir para > Backup de saves": com o backup desligado, a aba Saves pergunta se liga. */}
-      <Button variant="outline" onClick={() => lib.openSaves(game.id)}>
-        {t("nav.saves")}
-      </Button>
+      {/* Como "Ir para > Backup de saves": com o backup desligado, a aba Saves pergunta se liga. Emulador tem o
+          backup dele em Configurações → Emuladores, não por jogo. */}
+      {game.source !== "emulator" && (
+        <Button variant="outline" onClick={() => lib.openSaves(game.id)}>
+          {t("nav.saves")}
+        </Button>
+      )}
       <Button
         variant="outline"
         className="icon-action tx-color"

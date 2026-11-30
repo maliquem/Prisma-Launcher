@@ -8,6 +8,7 @@ import { dayMonth, isoTime } from "../../data/sessions";
 import type { GameSummary } from "../../data/types";
 import { MinusIcon, PlusIcon } from "../../ui/icons";
 import { formatBytes } from "../edit/game/tabs/Install";
+import { normalize } from "../library";
 
 export type Translate = typeof tr;
 
@@ -100,6 +101,13 @@ export function stateFromText(e: Pick<SaveEmulator, "name" | "version" | "states
   // Versão vazia (Launcher antigo do outro lado): sem como saber, não avisa.
   if (!e.states || !f || !f.version || !e.version || f.version === e.version) return null;
   return t("saves.emu.stateFrom", { emu: e.name, pc: f.pc, there: f.version, here: e.version });
+}
+
+/** A entrada da biblioteca de um jogo do backup: pelo id, ou pelo nome quando o Prisma não sabe o id. */
+export function libLookup(games: GameSummary[]): (g: Pick<SaveGame, "gameId" | "name">) => GameSummary | undefined {
+  const byId = new Map(games.map((x) => [x.id, x]));
+  const byName = new Map(games.map((x) => [normalize(x.name), x]));
+  return (g) => (g.gameId !== null ? byId.get(g.gameId) : byName.get(normalize(g.name)));
 }
 
 /** Os ids que as sessões usam para este jogo: a entrada e as lojas dela. */

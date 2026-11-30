@@ -26,7 +26,7 @@ import type { GameSummary } from "../../data/types";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
 import { AddDialog, GameConfigDialog, PickGameDialog, SlotDialog, StateWarning, useBackupNow, useCandidate, useDownloadSlot, useEmuBackupNow, usePickFolder, useRestore, useSteamBackToast, type AddCandidate } from "./dialogs";
-import { cloudMeta, GameIcon, libIds, mb, noBridgeText, offDoneText, saveErrorText, StateChip, stateFromText, stateText, when, whenText, type Translate } from "./parts";
+import { cloudMeta, GameIcon, libIds, libLookup, mb, noBridgeText, offDoneText, saveErrorText, StateChip, stateFromText, stateText, when, whenText, type Translate } from "./parts";
 import "../../ui/fields.css";
 import "../sessions/sessions.css";
 import "./saves.css";
@@ -68,9 +68,7 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
   const o = q.data;
   if (o.bridge !== "ready") return <NoBridge o={o} />;
 
-  const byId = new Map(lib.games.map((g) => [g.id, g]));
-  const byName = new Map(lib.games.map((g) => [normalize(g.name), g]));
-  const libOf = (g: SaveGame) => (g.gameId !== null ? byId.get(g.gameId) : byName.get(normalize(g.name)));
+  const libOf = libLookup(lib.games);
   const emus = o.emulators.filter((e) => e.saves);
   const alive = picked && (picked.kind === "game" ? o.games.some((g) => g.name === picked.name) : emus.some((e) => e.id === picked.name));
   const sel: Sel | null = alive ? picked : (o.games[0] ? { kind: "game", name: o.games[0].name } : emus[0] ? { kind: "emu", name: emus[0].id } : null);

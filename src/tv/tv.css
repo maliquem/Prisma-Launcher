@@ -2318,6 +2318,11 @@
   width: 12px;
   height: 12px;
 }
+.tv-svlist > .tv-svnote {
+  flex: none;
+  margin: 4px 24px 8px;
+  font-size: 17px;
+}
 .tv-svdet {
   display: flex;
   flex-direction: column;

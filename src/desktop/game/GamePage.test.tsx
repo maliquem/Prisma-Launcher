@@ -780,6 +780,13 @@ describe("GamePage: favorito e dados", () => {
     expect(onOpenSaves).toHaveBeenCalledWith(1);
   });
 
+  it("jogo de emulador não tem o botão Saves", async () => {
+    detail = makeDetail({ source: "emulator", launch: { kind: "emulator", rom: "X:/xg/Xenogears.cue", profile: null, platform: "PS1", discs: [] } });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    expect(screen.queryByRole("button", { name: "Saves" })).toBeNull();
+  });
+
   it("mostra dados, sobre e os quatro blocos", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Hollow Tide" });
