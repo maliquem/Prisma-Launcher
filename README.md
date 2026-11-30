@@ -12,18 +12,18 @@ Um launcher de jogos para Windows que junta num lugar só os jogos da Steam, da 
 
 ## Recursos
 
-- **Todas as lojas numa biblioteca:** Steam, Epic, GOG, app Xbox e recomps entram sozinhos, inclusive os jogos comprados e ainda não instalados. O mesmo jogo em duas lojas vira uma entrada só, com o tempo somado. Busca, filtros, tags, listas salvas e coleções.
+- **Todas as lojas numa biblioteca:** Steam, Epic, GOG, app Xbox e recomps entram sozinhos, inclusive os jogos comprados e ainda não instalados (Epic e GOG depois de entrar na conta, Steam com a chave da Web API). O mesmo jogo em duas lojas vira uma entrada só, com o tempo somado. Busca, filtros, tags, listas salvas e coleções.
 - **Emuladores e ROMs:** perfis prontos para RetroArch, DuckStation, PCSX2, Dolphin e outros, pastas de ROMs que se varrem sozinhas, emulador padrão por plataforma e jogos de vários discos numa entrada só.
 - **Capas e textos:** capas, fundos, logos e descrições do IGDB, do SteamGridDB, da Steam e da GOG, na ordem de fonte que você escolher. Quando a busca não tem certeza de qual é o jogo, ela não chuta: pergunta na Análise manual.
 - **Página do jogo:** logo, dados, última sessão, estatísticas, a duração do How Long to Beat, os links do jogo e, nos jogos de PC, as melhorias e os problemas do PCGamingWiki. Marque o estado do jogo no Backloggd, se quiser.
 - **Conquistas:** da Steam, da Epic, da GOG e do RetroAchievements (emuladores e recomps, com hardcore e softcore). Uma aba junta as últimas desbloqueadas, as mais raras e o progresso de cada jogo.
-- **Sessões de jogo:** cada vez que você joga fica anotada, com o gráfico dos últimos 30 dias, o desconto do tempo ausente (AFK), a retrospectiva do ano e a exportação em CSV.
+- **Sessões de jogo:** cada vez que você joga um jogo aberto pelo launcher fica anotada, com o gráfico dos últimos 30 dias, o desconto do tempo ausente (AFK), a retrospectiva do ano e a exportação em CSV.
 - **Capturas:** as fotos e os vídeos da Steam, da Barra de Jogo do Windows e do Prisma aparecem no jogo certo, pelas sessões, sem copiar nenhum arquivo.
 - **Amigos:** conversa direta de PC para PC, criptografada, sem conta e sem servidor guardando nada. Grupos, voz, convites para jogar e o que cada amigo está jogando.
 - **Tela cheia com controle:** um modo para a TV, com controles Xbox, PlayStation e Nintendo reconhecidos, os ícones de cada um e sons na interface. Se você quiser, abre sozinho quando um controle conecta.
 - **Overlay:** por cima do jogo, com a sessão, as conquistas, as capturas, os amigos, as opções do Prisma e um navegador que bloqueia anúncios.
 - **Ponte com o Prisma:** na página do jogo, o medidor de FPS, o HDR (Auto HDR, RTX HDR e o HDR do Prisma), os shaders, o som, o perfil do controle, o replay, a gravação, o convite para compartilhar a tela, o Fullscreenizer e o plano de energia.
-- **Backup de saves:** o Prisma guarda os saves de cada jogo no seu Google Drive, em slots. Restaure, fixe um slot, sincronize antes de abrir o jogo e leve também os saves e save states de 17 emuladores. Convive com o Steam Cloud.
+- **Backup de saves:** o Prisma guarda os saves de cada jogo no seu Google Drive, em slots. Restaure, fixe um slot, sincronize antes de abrir o jogo e leve também os saves de 17 emuladores (e os save states, onde o emulador tem). Convive com o Steam Cloud.
 - **Temas:** claro ou escuro, com a paleta Prisma (a gema de seis cores), uma das seis cores dela ou as suas. A página do jogo pode usar as cores da capa.
 - **Instalado ou portátil:** o instalador é por usuário e não pede administrador; o modo portátil leva tudo numa pasta. O launcher se atualiza sozinho sem mexer nos seus dados. Em português e em inglês.
 
