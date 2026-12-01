@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as api from "../data/api";
-import { takeLaunchConflict, takeLaunchNotices } from "../data/events";
+import { takeLaunchConflict, takeLaunchError, takeLaunchNotices } from "../data/events";
 import { useT } from "../data/i18n";
 import { socialShowMain } from "../data/social/api";
 import { on } from "../data/social/noticeBus";
 import { toSaveError } from "../data/savesBridge";
-import type { LaunchSaveNotices, SaveConflict } from "../data/types";
 import { useLibrary } from "../desktop/LibraryContext";
 import { discsOf, storePlan, useStoreChoice } from "../desktop/grid/storeChoice";
 import { resolveLaunchConflict, showLaunchNotices, useLaunch } from "../desktop/grid/useLaunch";
@@ -29,15 +28,26 @@ export default function TrayEvents({ onSettings }: { onSettings: () => void }) {
   now.current = { games, launch, onSettings, choose, t, toast, qc };
 
   useEffect(() => {
-    const handleConflict = (c: SaveConflict) => {
+    // PENDING_* no núcleo é fonte única e consumida atomicamente: eventos apenas acordam o pull.
+    const pullConflict = async () => {
+      const c = await takeLaunchConflict();
+      if (!c) return;
       const cur = now.current;
       void resolveLaunchConflict(c, cur.choose, cur.t, cur.toast, cur.qc, (k) =>
         api.launchGame(c.gameId, null, null, k),
       ).catch((e: unknown) => cur.toast.show(saveErrorText(toSaveError(e), cur.t), { tone: "error" }));
     };
-    const handleNotices = (n: LaunchSaveNotices) => {
+    const pullNotices = async () => {
+      const n = await takeLaunchNotices();
+      if (!n) return;
       const cur = now.current;
       showLaunchNotices(n, cur.t, cur.toast, cur.qc);
+    };
+    const pullError = async () => {
+      const err = await takeLaunchError();
+      if (!err) return;
+      const cur = now.current;
+      cur.toast.show(saveErrorText(toSaveError(err), cur.t), { tone: "error" });
     };
     const play = on<number>("tray-play", async (id) => {
       const game = now.current.games.find((g) => g.id === id);
@@ -50,15 +60,18 @@ export default function TrayEvents({ onSettings }: { onSettings: () => void }) {
     const settings = on("tray-settings", () => {
       if (!modalOpen()) now.current.onSettings();
     });
-    const conflict = on<SaveConflict>("launch-conflict", handleConflict);
-    const notices = on<LaunchSaveNotices>("launch-notices", handleNotices);
-    void takeLaunchConflict().then((c) => c && handleConflict(c));
-    void takeLaunchNotices().then((n) => n && handleNotices(n));
+    const conflict = on("launch-conflict", () => void pullConflict());
+    const notices = on("launch-notices", () => void pullNotices());
+    const error = on("launch-error", () => void pullError());
+    void pullConflict();
+    void pullNotices();
+    void pullError();
     return () => {
       play();
       settings();
       conflict();
       notices();
+      error();
     };
   }, []);
   return null;

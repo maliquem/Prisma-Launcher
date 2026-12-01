@@ -3570,73 +3570,6 @@ impl Core {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
     }
 
-    /// Um pedido do backup de saves (`Save*`), com o trabalho já terminado (`SaveJob` em `busy` é perguntado
-    /// de novo até acabar). Sem conexão e com o Prisma instalado, `start` abre ele em segundo plano antes.
-    pub fn prisma_save(&self, req: prisma_link::Request, start: bool) -> Result<prisma_link::Reply, CoreError> {
-        use prisma_link::Request as R;
-        if !matches!(
-            req,
-            R::SaveBackup { .. }
-                | R::SaveSync { .. }
-                | R::SaveSlots { .. }
-                | R::SaveRestore { .. }
-                | R::SaveConfig { .. }
-                | R::SaveSlotEdit { .. }
-                | R::SaveDownload { .. }
-                | R::SaveStatus { .. }
-                | R::SaveGames
-        ) {
-            return Err(CoreError::InvalidArgument("not a save request".into()));
-        }
-        let bridge = self.bridge()?;
-        if start && !bridge.status().connected {
-            self.start_prisma(bridge);
-        }
-        bridge.save(req).map_err(CoreError::Prisma)
-    }
-
-    /// Abre o Prisma com `--background` (o exe da chave do protocolo) e espera até 20 s pela ponte. Uma
-    /// tentativa por minuto: Prisma que não conecta não segura cada pedido; quem chega durante a tentativa espera
-    /// o mesmo prazo dela.
-    fn start_prisma(&self, bridge: &PrismaBridge) {
-        saves::start_prisma_bg(self.registry.as_ref(), bridge);
-    }
-
-    /// O exe do Prisma instalado (o comando do protocolo `prisma:` no registro).
-    fn prisma_exe(&self) -> Option<PathBuf> {
-        saves::prisma_exe_of(self.registry.as_ref())
-    }
-
-    /// Mostra o Prisma na página Backup (login do Google). Já aberto, a segunda cópia só traz a janela dele à frente.
-    pub fn prisma_show_backup(&self) -> Result<(), CoreError> {
-        let exe = self.prisma_exe().ok_or(CoreError::Prisma(PrismaError::Unavailable))?;
-        std::process::Command::new(exe).arg("--page=backup").spawn().map_err(CoreError::Io)?;
-        Ok(())
-    }
-
-    /// Pastas de save e save state do emulador cadastrado com o `preset`, a versão do exe e os arquivos delas.
-    /// `saves_dir` (escolhida à mão na tela) troca a pasta dos saves.
-    pub fn emulator_save_dirs(
-        &self,
-        preset: &str,
-        saves_dir: Option<&str>,
-    ) -> Result<emulators::saves::EmuSaveDirs, CoreError> {
-        saves::emulator_save_dirs_of(&self.db, preset, saves_dir)
-    }
-
-    /// Abre no Explorer a pasta do save na forma portável do PCGamingWiki (`%APPDATA%\X`, `<path-to-game>`,
-    /// `<username>`); se ela ainda não existe, a pasta mais funda que existe. `NotFound` sem nenhuma.
-    pub fn open_save_folder(&self, path: &str, install_dir: &str) -> Result<(), CoreError> {
-        let full = expand_save_path(path, install_dir, |k| std::env::var(k).ok());
-        let dir = full
-            .ancestors()
-            .filter(|p| p.parent().is_some())
-            .find(|p| p.is_dir())
-            .ok_or_else(|| CoreError::Io(io::Error::new(io::ErrorKind::NotFound, path.to_owned())))?;
-        std::process::Command::new("explorer").arg(dir).spawn().map_err(CoreError::Io)?;
-        Ok(())
-    }
-
     /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
     fn game_exe(&self, id: i64) -> Result<Option<String>, CoreError> {
         Ok(game_exe(&self.db, &self.game(id)?)?)
@@ -3697,14 +3630,18 @@ impl Core {
         s: prisma::PrismaSet,
     ) -> Result<prisma::PrismaSetReply, CoreError> {
         let bridge = self.bridge()?;
-        let exe = if s.needs_exe() || game_id > 0 {
+        let global = !s.needs_exe();
+        let exe = if !global || game_id > 0 {
             self.game_exe(game_id)?
         } else {
             None
         };
         let reply = bridge.set(exe.as_deref(), s).map_err(CoreError::Prisma)?;
-        // As outras telas (overlay, tela cheia, menu) releem; a que mudou já relê sozinha.
-        if game_id > 0 {
+        // Mudanças globais (energia, perfis de controle, teclado, gravação) invalidam todas as telas (`game_id: 0`);
+        // opções por jogo invalidam só o próprio jogo.
+        if global {
+            (self.sink)(CoreEvent::PrismaOptionsChanged { game_id: 0 });
+        } else if game_id > 0 {
             (self.sink)(CoreEvent::PrismaOptionsChanged { game_id });
         }
         Ok(reply)

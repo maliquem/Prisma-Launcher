@@ -31,6 +31,18 @@ vi.mock("../data/social/noticeBus", () => ({
   },
 }));
 
+const eventsMock = vi.hoisted(() => ({
+  takeLaunchConflict: vi.fn(async () => null as unknown),
+  takeLaunchNotices: vi.fn(async () => null as unknown),
+  takeLaunchError: vi.fn(async () => null as unknown),
+}));
+vi.mock("../data/events", () => eventsMock);
+const toastShow = vi.hoisted(() => vi.fn());
+vi.mock("./Toast", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("./Toast")>();
+  return { ...orig, useToast: () => ({ show: toastShow }) };
+});
+
 import TrayEvents from "./TrayEvents";
 import { StoreChoiceProvider } from "../desktop/grid/storeChoice";
 import { ToastProvider } from "./Toast";
@@ -78,8 +90,7 @@ describe("pedidos do menu da bandeja", () => {
     dialog.remove();
   });
 
-  test("atalho a frio encaminha conflito pendente para resolução", async () => {
-    renderTray();
+  test("atalho a frio consome conflito/erro via take uma só vez sem duplicar", async () => {
     const conflict = {
       gameId: 1,
       gameName: "Um",
@@ -87,7 +98,15 @@ describe("pedidos do menu da bandeja", () => {
       localChangedAt: 20,
       slot: { name: "s.zip", at: 10, pc: "NB", size: 1, beforeRestore: false, sameAsLocal: false, label: null, pinned: false },
     };
-    await emit("launch-conflict", conflict);
+    eventsMock.takeLaunchConflict.mockResolvedValueOnce(conflict);
+    renderTray();
+    await act(async () => {});
+    // Evento emitido em paralelo encontra a fila já vazia (zero duplicação).
+    await emit("launch-conflict");
     expect(resolveConflict).toHaveBeenCalledTimes(1);
+
+    eventsMock.takeLaunchError.mockResolvedValueOnce({ code: "save_failed", params: { saveCode: "no_login", reason: "sem login" } });
+    await emit("launch-error");
+    expect(toastShow).toHaveBeenCalledWith(expect.any(String), { tone: "error" });
   });
 });

@@ -1,45 +1,20 @@
 /** Backup de saves de um emulador, na página Emuladores (mock 2026-11-28, aba 4). */
-import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
-import { savesOverview, useSaves, useSavesEmulator, type SaveEmulator, type SavesOverview } from "../../data/saves";
-import type { Emulator, LaunchSpec } from "../../data/types";
+import { useSaves, useSavesEmulator, type SaveEmulator, type SavesOverview } from "../../data/saves";
+import type { Emulator } from "../../data/types";
 import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { normalize } from "../library";
 import { Check } from "../settings/layout";
 import { FolderIcon } from "../../ui/icons";
 import { StateWarning, useEmuPickFolder } from "./dialogs";
-import { saveErrorText, stateFromText, useLastText, type Translate } from "./parts";
+import { saveErrorText, stateFromText, useLastText } from "./parts";
 import "./saves.css";
 
 /** O backup do emulador do Launcher: pelo preset ou, sem ele, pelo nome. */
 export function saveEmuOf(o: SavesOverview | undefined, emu: Pick<Emulator, "preset" | "name">): SaveEmulator | undefined {
   // A ponte guarda um backup por preset (dois DuckStations dividem o mesmo); o exemplo casa pelo nome.
   return o?.emulators.find((e) => e.id === emu.preset || normalize(e.name) === normalize(emu.name));
-}
-
-/** O backup ligado do emulador que abre este jogo (o perfil dele ou o padrão da plataforma); `null` sem backup ou se alguma consulta falhar. */
-export async function launchEmuSave(launch: LaunchSpec | undefined, o?: SavesOverview): Promise<SaveEmulator | null> {
-  if (launch?.kind !== "emulator") return null;
-  try {
-    const [ov, emus, defaults] = await Promise.all([o ?? savesOverview(), api.listEmulators(), api.emulatorDefaults()]);
-    if (ov.bridge !== "ready") return null;
-    const profile = launch.profile ?? defaults[launch.platform];
-    const emu = emus.find((x) => x.profiles.some((p) => p.id === profile));
-    const e = emu && saveEmuOf(ov, emu);
-    return e?.saves ? e : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Ao abrir um jogo de emulador: o aviso de que o save state mais novo veio de outra versão do emulador
- * (mock 2026-11-28, "Simular abrir no outro PC"). Lê o resumo de novo: o sync de antes pode ter trazido o state.
- */
-export async function launchStateWarning(launch: LaunchSpec | undefined, t: Translate): Promise<string | null> {
-  const e = await launchEmuSave(launch);
-  return e ? stateFromText(e, t) : null;
 }
 
 /** "Backup: só saves", para a linha da lista de emuladores. `null` sem Prisma pronto. */

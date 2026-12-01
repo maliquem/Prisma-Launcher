@@ -386,6 +386,7 @@ pub fn run() {
             commands::prisma_save_replay,
             commands::take_launch_conflict,
             commands::take_launch_notices,
+            commands::take_launch_error,
             commands::saves_overview,
             commands::saves_slots,
             commands::saves_backup,

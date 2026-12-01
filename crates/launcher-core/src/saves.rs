@@ -593,6 +593,7 @@ impl Saves {
             Request::SaveBackup { .. }
                 | Request::SaveSync { .. }
                 | Request::SaveSlots { .. }
+                | Request::SaveSlotsJob { .. }
                 | Request::SaveRestore { .. }
                 | Request::SaveSlotEdit { .. }
                 | Request::SaveDownload { .. }
@@ -691,7 +692,7 @@ impl Saves {
         save_path: Option<&str>,
         preferred_row: Option<i64>,
     ) -> WireGame {
-        let (install_dir, steam_appid) = if let Some(id) = game_id {
+        let (install_dir, steam_appid) = if let Some(id) = game_id.or(preferred_row) {
             entry_rows(&self.db, id).map_or_else(
                 |_| (String::new(), 0),
                 |rows| {
@@ -702,6 +703,14 @@ impl Saves {
                         .and_then(|rid| rows.iter().find(|r| r.id == rid))
                         .filter(|r| !r.install_dir.as_os_str().is_empty())
                         .map(|r| r.install_dir.clone())
+                        .or_else(|| {
+                            (!folded.install_dir.as_os_str().is_empty()).then_some(folded.install_dir.clone())
+                        })
+                        .or_else(|| {
+                            rows.iter()
+                                .find(|r| !r.install_dir.as_os_str().is_empty())
+                                .map(|r| r.install_dir.clone())
+                        })
                         .unwrap_or(folded.install_dir)
                         .to_string_lossy()
                         .into_owned();
@@ -1356,6 +1365,15 @@ impl Saves {
     }
 
     pub fn restore(&self, game: &str, slot: &str) -> Result<SaveRestoreOut, CoreError> {
+        self.restore_for_row(game, slot, None)
+    }
+
+    fn restore_for_row(
+        &self,
+        game: &str,
+        slot: &str,
+        preferred_row: Option<i64>,
+    ) -> Result<SaveRestoreOut, CoreError> {
         let l = self.load_local();
         let same = self
             .ask_save(
@@ -1375,7 +1393,7 @@ impl Saves {
             code: fail::INVALID.into(),
             reason: format!("jogo sem backup: {game}"),
         })?;
-        let sg = self.save_game_for(game, g.game_id, g.save_path.as_deref(), None);
+        let sg = self.save_game_for(game, g.game_id, g.save_path.as_deref(), preferred_row);
         let r = self.ask_save(
             Request::SaveRestore {
                 game: sg.clone(),
@@ -1970,7 +1988,7 @@ impl Saves {
                 SaveKeep::Remote { game, slot } => {
                     // Falha no restore do outro PC aborta: não abre o jogo com o save errado.
                     notices.sync_ran = true;
-                    self.restore(game, slot)?;
+                    self.restore_for_row(game, slot, Some(launched.id))?;
                 }
             }
         } else if let Some((save_name, sg)) = &matched_game

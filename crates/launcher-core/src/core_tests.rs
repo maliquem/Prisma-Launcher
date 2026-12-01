@@ -4155,11 +4155,12 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
     std::thread::spawn(move || {
         let info = prisma_link::ServerInfo {
             app_version: "2.4.0".into(),
-            caps: vec![cap::SAVES.into(), cap::SAVES_GAMES.into()],
+            caps: vec![cap::SAVES.into(), cap::SAVES_GAMES.into(), cap::POWER_PLAN.into()],
         };
         let _ = prisma_link::serve(&n, info, move |req| {
             let _ = tx.send(req.clone());
             match req {
+                Request::SetPowerPlan { .. } => Some(Reply::Done),
                 Request::SaveConfig { target, on, pc, steam_mode, .. } => {
                     let job = if on == Some(true) || steam_mode.is_some() { 1 } else { 0 };
                     let _ = target;
@@ -4184,6 +4185,9 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
                         path: None,
                         state_from: None,
                         steam_back: vec![],
+                        slots: None,
+                        games: None,
+                        emulators: None,
                     },
                 }),
                 Request::SaveSync { .. } => {
@@ -4212,6 +4216,9 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
                             path: None,
                             state_from: None,
                             steam_back: vec![],
+                            slots: None,
+                            games: None,
+                            emulators: None,
                         }
                     };
                     Some(Reply::SaveJob { job: 2, state })
@@ -4238,6 +4245,9 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
                             path: None,
                             state_from: None,
                             steam_back: vec![],
+                            slots: None,
+                            games: None,
+                            emulators: None,
                         }
                     },
                 }),
@@ -4258,6 +4268,9 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
                         path: None,
                         state_from: None,
                         steam_back: vec![],
+                        slots: None,
+                        games: None,
+                        emulators: None,
                     },
                 }),
                 _ => None,
@@ -4331,7 +4344,7 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
     while rx.try_recv().is_ok() {}
 
     // Processo abre e depois fecha -> Tracker + after_sessions dispara SaveBackup em segundo plano.
-    f.procs.set(vec![(55, exe_path)]);
+    f.procs.set(vec![(55, exe_path.clone())]);
     f.core.tick();
     f.procs.set(vec![]);
     f.clock.advance(launch::END_GRACE_SECS + 1);
@@ -4384,6 +4397,81 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
     let ov = f.core.saves().overview().unwrap();
     for idx in 0..6 {
         assert!(ov.games.iter().any(|g| g.name == format!("Concurrent {idx}")), "corrida apagou Concurrent {idx}");
+    }
+
+    // 6) Opção global no prisma_set (PowerPlan) emite PrismaOptionsChanged { game_id: 0 } mesmo com game_id > 0.
+    f.events.lock().unwrap().clear();
+    f.core.prisma_set(gog, crate::prisma::PrismaSet::PowerPlan("Balanced".into())).unwrap();
+    assert!(
+        f.events.lock().unwrap().iter().any(|ev| matches!(ev, CoreEvent::PrismaOptionsChanged { game_id: 0 })),
+        "mudança global deveria emitir game_id: 0",
+    );
+
+    // 7) Backup ligado sem game_id (DriveDetail) em entrada agrupada onde principal está vazia usa install_dir/steam_appid da secundária e em SaveKeep::Remote.
+    let epic_main = Games::reconcile(
+        &f.core.db,
+        f.clock.as_ref(),
+        SourceId::Epic,
+        &[ImportedGame {
+            source: SourceId::Epic,
+            source_id: "ep-1".into(),
+            name: "Drive Linked Grouped".into(),
+            install_dir: PathBuf::new(),
+            launch: sources::LaunchSpec::Uri { uri: "com.epicgames.launcher://x".into() },
+        }],
+    ).unwrap().added[0];
+    let gog_sub = Games::reconcile(
+        &f.core.db,
+        f.clock.as_ref(),
+        SourceId::Gog,
+        &[ImportedGame {
+            source: SourceId::Gog,
+            source_id: "gog-drive".into(),
+            name: "Drive Linked Grouped".into(),
+            install_dir: game_dir.clone(),
+            launch: sources::LaunchSpec::Exe { path: exe_path.clone(), args: vec![], workdir: None },
+        }],
+    ).unwrap().added[0];
+    let steam_sub = Games::reconcile(
+        &f.core.db,
+        f.clock.as_ref(),
+        SourceId::Steam,
+        &[ImportedGame {
+            source: SourceId::Steam,
+            source_id: "998877".into(),
+            name: "Drive Linked Grouped".into(),
+            install_dir: PathBuf::new(),
+            launch: sources::LaunchSpec::Uri { uri: "steam://run/998877".into() },
+        }],
+    ).unwrap().added[0];
+    f.core.join_games(epic_main, gog_sub).unwrap();
+    f.core.join_games(epic_main, steam_sub).unwrap();
+    f.core.saves().enable(crate::saves::EnableSaveInput {
+        name: "Drive Linked Grouped".into(),
+        game_id: None,
+        source: "Epic".into(),
+        save_path: Some(r"<path-to-game>\save".into()),
+    }).unwrap();
+    while rx.try_recv().is_ok() {}
+    fail_restore.store(false, Ordering::Relaxed);
+    f.core.launch_game_with_saves(
+        gog_sub,
+        None,
+        None,
+        Some(crate::saves::SaveKeep::Remote {
+            game: "Drive Linked Grouped".into(),
+            slot: "nb.zip".into(),
+        }),
+    ).unwrap();
+    let restore_req = std::iter::from_fn(|| rx.try_recv().ok())
+        .find(|r| matches!(r, Request::SaveRestore { .. }))
+        .expect("deveria enviar SaveRestore com target completo");
+    match restore_req {
+        Request::SaveRestore { game: sg, .. } => {
+            assert_eq!(sg.install_dir, game_dir.to_string_lossy());
+            assert_eq!(sg.steam_appid, 998877);
+        }
+        other => panic!("unexpected req: {other:?}"),
     }
 }
 

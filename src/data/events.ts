@@ -61,6 +61,11 @@ export function takeLaunchNotices(): Promise<LaunchSaveNotices | null> {
   return invoke<LaunchSaveNotices | null>("take_launch_notices").catch(() => null);
 }
 
+/** Erro de lançamento deixado por um atalho a frio antes da WebView montar. */
+export function takeLaunchError(): Promise<unknown | null> {
+  return invoke<unknown | null>("take_launch_error").catch(() => null);
+}
+
 /** Aplica um evento do núcleo: invalida as consultas afetadas e atualiza a atividade. */
 export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
   const inv = (queryKey: readonly unknown[]) => {

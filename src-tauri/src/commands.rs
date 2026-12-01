@@ -255,9 +255,10 @@ fn join_error(e: tauri::Error) -> CoreError {
 
 /// Jogos com `launch_game` em andamento (script "antes" + início do exe).
 static LAUNCHING: std::sync::Mutex<std::collections::BTreeSet<i64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
-/// Conflito/avisos pendentes de um atalho a frio antes da WebView subir.
+/// Conflito/avisos/erro pendentes de um atalho a frio antes da WebView subir.
 static PENDING_CONFLICT: std::sync::Mutex<Option<launcher_core::saves::SaveConflict>> = std::sync::Mutex::new(None);
 static PENDING_NOTICES: std::sync::Mutex<Option<launcher_core::saves::LaunchSaveNotices>> = std::sync::Mutex::new(None);
+static PENDING_ERROR: std::sync::Mutex<Option<crate::error::CommandError>> = std::sync::Mutex::new(None);
 
 #[tauri::command]
 pub async fn launch_game(
@@ -311,6 +312,11 @@ pub fn take_launch_conflict() -> Option<launcher_core::saves::SaveConflict> {
 #[tauri::command]
 pub fn take_launch_notices() -> Option<launcher_core::saves::LaunchSaveNotices> {
     PENDING_NOTICES.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+#[tauri::command]
+pub fn take_launch_error() -> Option<crate::error::CommandError> {
+    PENDING_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 /// Cancela o "Calcular" em andamento; o novo pedido zera a marca.
@@ -623,20 +629,22 @@ pub fn play_link(app: &AppHandle, url: &str, ui: bool) {
     tauri::async_runtime::spawn(async move {
         match launch_game(app.clone(), app.state::<AppState>(), id, None, None, None).await {
             Ok(LaunchOutcome::Conflict(conflict)) => {
-                *PENDING_CONFLICT.lock().unwrap_or_else(|e| e.into_inner()) = Some(conflict.clone());
-                let _ = app.emit("launch-conflict", conflict);
+                *PENDING_CONFLICT.lock().unwrap_or_else(|e| e.into_inner()) = Some(conflict);
+                let _ = app.emit("launch-conflict", ());
             }
             Ok(LaunchOutcome::Launched(notices)) => {
                 if notices.downloaded_from.is_some()
                     || notices.emu_state.is_some()
                     || !notices.warnings.is_empty()
                 {
-                    *PENDING_NOTICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(notices.clone());
-                    let _ = app.emit("launch-notices", notices);
+                    *PENDING_NOTICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(notices);
+                    let _ = app.emit("launch-notices", ());
                 }
             }
             Err(e) => {
                 tracing::warn!(id, "atalho não abriu o jogo: {e:?}");
+                *PENDING_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(e);
+                let _ = app.emit("launch-error", ());
             }
         }
     });

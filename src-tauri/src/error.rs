@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 /// Erro dos comandos Tauri: `{ "code": string, "params": object }`.
 /// Códigos: `db`, `not_found`, `io`, `launch_failed`, `invalid_argument`, `credentials`,
 /// `prisma_unavailable` (params `{}`), `prisma_failed` (params `{ reason }`), `prisma_no_game`, `prisma_no_exe`, `prisma_needs_admin`.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct CommandError {
     pub code: String,
     pub params: Value,

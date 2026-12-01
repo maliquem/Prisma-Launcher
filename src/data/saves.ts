@@ -253,9 +253,6 @@ export interface SavesProvider {
 let current: SavesProvider | null = null;
 const provider = () => (current ??= savesBridge());
 
-/** O resumo fora do React (o aviso de versão do save state ao abrir um jogo de emulador). */
-export const savesOverview = () => provider().overview();
-
 /** Troca quem responde (a ponte real, ou um provedor de teste). */
 export function setSavesProvider(p: SavesProvider) {
   current = p;
@@ -301,16 +298,6 @@ export function saveOf(overview: SavesOverview | undefined, game: { id: number; 
   return list.find((g) => g.gameId === game.id) ?? list.find((g) => g.gameId === null && normalize(g.name) === normalize(game.name));
 }
 
-/**
- * O backup que sincroniza antes de abrir (o de fechar vale para todo jogo com pasta): ligado, com pasta e fora do `together` (lá a Steam
- * sincroniza). Jogo fora da Steam conta como `launcherOnly`.
- */
-export function launchSave(o: SavesOverview | undefined, game: { id: number; name: string }): SaveGame | undefined {
-  if (o?.bridge !== "ready") return undefined;
-  const s = saveOf(o, game);
-  return s && s.state !== "nopath" && steamModeOf(s, o.config) !== "together" ? s : undefined;
-}
-
 export const savesQuery = { queryKey: keys.saves, queryFn: () => provider().overview() };
 export function useSaves() {
   const q = useQuery(savesQuery);
@@ -350,14 +337,9 @@ export const useSaveGame = () =>
   useSavesMutation(({ game, ...patch }: { game: string } & Parameters<SavesProvider["setGame"]>[1]) =>
     provider().setGame(game, patch),
   );
-export const syncSave = (game: string) => provider().sync(game);
-export const backupSave = (game: string) => provider().backup(game);
-export const restoreSave = (game: string, slot: string) => provider().restore(game, slot);
 export const downloadSlot = (game: string, slot: string, dest: string) => provider().download(game, slot, dest);
 export const openSavesPrisma = () => provider().openPrisma();
 export const openSaveFolder = (game: string) => provider().openFolder(game);
 export const useSavesEmulator = () =>
   useSavesMutation(({ id, ...patch }: { id: string; saves?: boolean; states?: boolean; dir?: string }) => provider().setEmulator(id, patch));
-export const syncEmuSave = (id: string) => provider().syncEmulator(id);
-export const backupEmuSave = (id: string) => provider().backupEmulator(id);
 export const useSaveEmuBackup = () => useSavesMutation((id: string) => provider().backupEmulator(id));

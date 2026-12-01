@@ -227,7 +227,7 @@ pub enum PrismaSet {
 
 impl PrismaSet {
     pub(crate) fn needs_exe(&self) -> bool {
-        matches!(self, Self::Game(_) | Self::InviteForGame)
+        matches!(self, Self::Game(_) | Self::InviteForGame | Self::InviteCancel)
     }
 }
 
@@ -242,13 +242,66 @@ type InviteResult = Result<(String, String), PrismaError>;
 type CaptureDirsResult = Result<(PathBuf, PathBuf), PrismaError>;
 type AskResult = Result<Reply, PrismaError>;
 
+struct PendingReply<T> {
+    tx: mpsc::Sender<T>,
+    dead: Arc<AtomicBool>,
+}
+
+impl<T> PendingReply<T> {
+    fn new(tx: mpsc::Sender<T>, dead: Arc<AtomicBool>) -> Self {
+        Self { tx, dead }
+    }
+
+    fn is_dead(&self) -> bool {
+        self.dead.load(Ordering::Acquire)
+    }
+
+    fn send(self, value: T) {
+        let _ = self.tx.send(value);
+    }
+}
+
+struct CancelOnDrop {
+    dead: Arc<AtomicBool>,
+    armed: bool,
+}
+
+impl CancelOnDrop {
+    fn new() -> (Self, Arc<AtomicBool>) {
+        let dead = Arc::new(AtomicBool::new(false));
+        (Self { dead: dead.clone(), armed: true }, dead)
+    }
+
+    fn disarm(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        if self.armed {
+            self.dead.store(true, Ordering::Release);
+        }
+    }
+}
+
 enum Cmd {
-    Invite(mpsc::Sender<InviteResult>),
-    CaptureDirs(mpsc::Sender<CaptureDirsResult>),
+    Invite(PendingReply<InviteResult>),
+    CaptureDirs(PendingReply<CaptureDirsResult>),
     /// Pedido rápido com resposta única (protocolo 1.0 em diante).
-    Ask(Request, mpsc::Sender<AskResult>),
+    Ask(Request, PendingReply<AskResult>),
     /// Pedido lento (`SaveSlots`/`SaveGames` legado sem `saves.async`): vai na fila lenta com prazo maior.
-    SlowAsk(Request, mpsc::Sender<AskResult>),
+    SlowAsk(Request, PendingReply<AskResult>),
+}
+
+impl Cmd {
+    fn is_dead(&self) -> bool {
+        match self {
+            Self::Invite(r) => r.is_dead(),
+            Self::CaptureDirs(r) => r.is_dead(),
+            Self::Ask(_, r) | Self::SlowAsk(_, r) => r.is_dead(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -579,12 +632,15 @@ impl PrismaBridge {
             return Err(PrismaError::Unavailable);
         }
         let (otx, orx) = mpsc::channel();
-        self.mailbox.push_slow(Cmd::Invite(otx));
-        match orx.recv_timeout(self.timeouts.invite) {
+        let (guard, dead) = CancelOnDrop::new();
+        self.mailbox.push_slow(Cmd::Invite(PendingReply::new(otx, dead)));
+        let res = match orx.recv_timeout(self.timeouts.invite) {
             Ok(r) => r,
-            Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
-            Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
-        }
+            Err(RecvTimeoutError::Timeout) => return Err(PrismaError::Failed("timeout".into())),
+            Err(RecvTimeoutError::Disconnected) => return Err(PrismaError::Unavailable),
+        };
+        guard.disarm();
+        res
     }
 
     /// Pergunta ao Prisma onde guarda capturas e replays: `(capturas, replays)`. Bloqueia até
@@ -595,12 +651,15 @@ impl PrismaBridge {
             return Err(PrismaError::Unavailable);
         }
         let (otx, orx) = mpsc::channel();
-        self.mailbox.push_normal(Cmd::CaptureDirs(otx));
-        match orx.recv_timeout(self.timeouts.capture_dirs) {
+        let (guard, dead) = CancelOnDrop::new();
+        self.mailbox.push_normal(Cmd::CaptureDirs(PendingReply::new(otx, dead)));
+        let res = match orx.recv_timeout(self.timeouts.capture_dirs) {
             Ok(r) => r,
-            Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
-            Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
-        }
+            Err(RecvTimeoutError::Timeout) => return Err(PrismaError::Failed("timeout".into())),
+            Err(RecvTimeoutError::Disconnected) => return Err(PrismaError::Unavailable),
+        };
+        guard.disarm();
+        res
     }
 
     /// O overlay do launcher abriu ou fechou: o Prisma deixa o Guia com o launcher enquanto ele está
@@ -676,26 +735,52 @@ impl PrismaBridge {
     }
 
     /// Pedido de saves (`saves`; `SaveDownload` pede `saves.download`; `SaveGames`, `saves.games`).
-    /// Trabalhos (`SaveJob` em `busy`) são acompanhados com `SaveStatus`; pedidos legados síncronos
-    /// (`SaveSlots`/`SaveGames` sem `saves.async`) vão na fila lenta com prazo maior para não
-    /// derrubar o pipe nem atrasar `LauncherGuide` / `GameStarted`.
+    /// Trabalhos (`SaveJob` em `busy`) são acompanhados com `SaveStatus`. Quando o Prisma publica
+    /// `saves.async`, `SaveSlots`/`SaveGames` viram `SaveSlotsJob`/`SaveGamesJob` na fila normal;
+    /// sem `saves.async`, caem na fila lenta legada com prazo maior sem derrubar o pipe.
     pub fn save(&self, req: Request) -> Result<Reply, PrismaError> {
         self.save_polling(req, SAVE_POLL, SAVE_JOB_LIMIT)
     }
 
     fn save_polling(&self, req: Request, poll: Duration, limit: Duration) -> Result<Reply, PrismaError> {
-        let needed = match &req {
-            Request::SaveDownload { .. } => cap::SAVES_DOWNLOAD,
-            Request::SaveGames => cap::SAVES_GAMES,
-            _ => cap::SAVES,
+        let mut translated_slots = false;
+        let mut translated_games = false;
+        let has_async = self.has(cap::SAVES_ASYNC);
+        let (needed, wire_req, slow) = match req {
+            Request::SaveDownload { .. } => (cap::SAVES_DOWNLOAD, req, false),
+            Request::SaveGames => {
+                if !self.has(cap::SAVES_GAMES) {
+                    return Err(PrismaError::Unavailable);
+                }
+                if has_async {
+                    translated_games = true;
+                    (cap::SAVES_ASYNC, Request::SaveGamesJob, false)
+                } else {
+                    (cap::SAVES_GAMES, Request::SaveGames, true)
+                }
+            }
+            Request::SaveGamesJob => {
+                if !self.has(cap::SAVES_GAMES) {
+                    return Err(PrismaError::Unavailable);
+                }
+                (cap::SAVES_ASYNC, Request::SaveGamesJob, false)
+            }
+            Request::SaveSlots { game } => {
+                if has_async {
+                    translated_slots = true;
+                    (cap::SAVES_ASYNC, Request::SaveSlotsJob { game }, false)
+                } else {
+                    (cap::SAVES, Request::SaveSlots { game }, true)
+                }
+            }
+            Request::SaveSlotsJob { .. } => (cap::SAVES_ASYNC, req, false),
+            other => (cap::SAVES, other, false),
         };
         let deadline = std::time::Instant::now() + limit;
-        // Quando o Prisma publicar `cap::SAVES_ASYNC`, `SaveSlots`/`SaveGames` passam a virar jobs rápidos aqui.
-        let slow = matches!(req, Request::SaveSlots { .. } | Request::SaveGames);
         let mut reply = if slow {
-            self.ask_reply_slow(needed, req)?
+            self.ask_reply_slow(needed, wire_req)?
         } else {
-            self.ask_reply(needed, req)?
+            self.ask_reply(needed, wire_req)?
         };
         while let Reply::SaveJob { job, state: SaveState::Busy } = reply {
             if std::time::Instant::now() >= deadline {
@@ -703,6 +788,25 @@ impl PrismaBridge {
             }
             thread::sleep(poll);
             reply = self.ask_reply(cap::SAVES, Request::SaveStatus { job })?;
+        }
+        if translated_slots
+            && let Reply::SaveJob {
+                state: SaveState::Done { slots: Some(slots), .. },
+                ..
+            } = reply
+        {
+            return Ok(Reply::SaveSlots { slots });
+        }
+        if translated_games
+            && let Reply::SaveJob {
+                state: SaveState::Done { games: Some(games), emulators, .. },
+                ..
+            } = reply
+        {
+            return Ok(Reply::SaveGames {
+                games,
+                emulators: emulators.unwrap_or_default(),
+            });
         }
         Ok(reply)
     }
@@ -735,17 +839,21 @@ impl PrismaBridge {
             return Err(PrismaError::Unavailable);
         }
         let (otx, orx) = mpsc::channel();
-        let cmd = if slow { Cmd::SlowAsk(req, otx) } else { Cmd::Ask(req, otx) };
+        let (guard, dead) = CancelOnDrop::new();
+        let pending = PendingReply::new(otx, dead);
+        let cmd = if slow { Cmd::SlowAsk(req, pending) } else { Cmd::Ask(req, pending) };
         if slow {
             self.mailbox.push_slow(cmd);
         } else {
             self.mailbox.push_normal(cmd);
         }
-        match orx.recv_timeout(timeout + Duration::from_secs(1)) {
+        let res = match orx.recv_timeout(timeout + Duration::from_secs(1)) {
             Ok(r) => r,
-            Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
-            Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
-        }
+            Err(RecvTimeoutError::Timeout) => return Err(PrismaError::Failed("timeout".into())),
+            Err(RecvTimeoutError::Disconnected) => return Err(PrismaError::Unavailable),
+        };
+        guard.disarm();
+        res
     }
 
     /// Pede ao Prisma que abra o jogo, quando a escolha dele na aba HDR do Prisma é o HDR do Prisma:
@@ -1266,15 +1374,9 @@ impl Mailbox {
 /// Responde um comando quando não há conexão.
 fn refuse(cmd: Cmd) {
     match cmd {
-        Cmd::Invite(reply) => {
-            let _ = reply.send(Err(PrismaError::Unavailable));
-        }
-        Cmd::CaptureDirs(reply) => {
-            let _ = reply.send(Err(PrismaError::Unavailable));
-        }
-        Cmd::Ask(_, reply) | Cmd::SlowAsk(_, reply) => {
-            let _ = reply.send(Err(PrismaError::Unavailable));
-        }
+        Cmd::Invite(reply) => reply.send(Err(PrismaError::Unavailable)),
+        Cmd::CaptureDirs(reply) => reply.send(Err(PrismaError::Unavailable)),
+        Cmd::Ask(_, reply) | Cmd::SlowAsk(_, reply) => reply.send(Err(PrismaError::Unavailable)),
     }
 }
 
@@ -1577,10 +1679,14 @@ fn serve_connection(
                     return Flow::Retry;
                 }
             }
-            NextWork::Work(Work::Normal(cmd) | Work::Slow(cmd)) => match cmd {
+            NextWork::Work(Work::Normal(cmd) | Work::Slow(cmd)) => {
+                if cmd.is_dead() {
+                    continue;
+                }
+                match cmd {
                 Cmd::Invite(reply) => {
                     if client.send(&Request::ShareInvite { minutes: None }).is_err() {
-                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        reply.send(Err(PrismaError::Unavailable));
                         return Flow::Retry;
                     }
                     let got = recv_reply(client, mailbox, sink, cache, timeouts.invite, |r| {
@@ -1588,83 +1694,84 @@ fn serve_connection(
                     });
                     match got {
                         Ok(Some(Reply::ShareInviteCode { code, link })) => {
-                            let _ = reply.send(Ok((code, link)));
+                            reply.send(Ok((code, link)));
                         }
                         Ok(Some(Reply::ShareInviteFailed { reason })) => {
-                            let _ = reply.send(Err(PrismaError::Failed(reason)));
+                            reply.send(Err(PrismaError::Failed(reason)));
                         }
                         Ok(Some(_)) => {}
                         Ok(None) => {
-                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            reply.send(Err(PrismaError::Failed("timeout".into())));
                             return Flow::Retry;
                         }
                         Err(flow) => {
-                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            reply.send(Err(PrismaError::Unavailable));
                             return flow;
                         }
                     }
                 }
                 Cmd::CaptureDirs(reply) => {
                     if client.send(&Request::CaptureDirs).is_err() {
-                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        reply.send(Err(PrismaError::Unavailable));
                         return Flow::Retry;
                     }
                     match recv_reply(client, mailbox, sink, cache, timeouts.capture_dirs, |_| true) {
                         Ok(Some(Reply::CaptureDirs { shots, replays })) => {
-                            let _ = reply.send(Ok((PathBuf::from(shots), PathBuf::from(replays))));
+                            reply.send(Ok((PathBuf::from(shots), PathBuf::from(replays))));
                         }
                         Ok(Some(_)) => {
-                            let _ = reply.send(Err(PrismaError::Failed("unexpected reply".into())));
+                            reply.send(Err(PrismaError::Failed("unexpected reply".into())));
                         }
                         Ok(None) => {
-                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            reply.send(Err(PrismaError::Failed("timeout".into())));
                             return Flow::Retry;
                         }
                         Err(flow) => {
-                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            reply.send(Err(PrismaError::Unavailable));
                             return flow;
                         }
                     }
                 }
                 Cmd::Ask(req, reply) => {
                     if client.send(&req).is_err() {
-                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        reply.send(Err(PrismaError::Unavailable));
                         return Flow::Retry;
                     }
                     match recv_reply(client, mailbox, sink, cache, timeouts.ask, |_| true) {
                         Ok(Some(r)) => {
-                            let _ = reply.send(Ok(r));
+                            reply.send(Ok(r));
                         }
                         Ok(None) => {
-                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            reply.send(Err(PrismaError::Failed("timeout".into())));
                             return Flow::Retry;
                         }
                         Err(flow) => {
-                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            reply.send(Err(PrismaError::Unavailable));
                             return flow;
                         }
                     }
                 }
                 Cmd::SlowAsk(req, reply) => {
                     if client.send(&req).is_err() {
-                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        reply.send(Err(PrismaError::Unavailable));
                         return Flow::Retry;
                     }
                     match recv_reply(client, mailbox, sink, cache, timeouts.slow_ask, |_| true) {
                         Ok(Some(r)) => {
-                            let _ = reply.send(Ok(r));
+                            reply.send(Ok(r));
                         }
                         Ok(None) => {
-                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            reply.send(Err(PrismaError::Failed("timeout".into())));
                             return Flow::Retry;
                         }
                         Err(flow) => {
-                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            reply.send(Err(PrismaError::Unavailable));
                             return flow;
                         }
                     }
                 }
-            },
+            }
+            }
         }
     }
 }
@@ -2964,13 +3071,20 @@ mod tests {
     #[test]
     fn urgent_guide_and_signals_are_not_starved_and_slow_saves_do_not_drop_pipe() {
         let ask = Duration::from_millis(120);
-        let slow_ask = Duration::from_millis(600);
+        let slow_ask = Duration::from_millis(800);
         let events: Events = Arc::new(Mutex::new(Vec::new()));
         let ev = events.clone();
         let sink: EventSink = Arc::new(move |e| ev.lock().unwrap().push(e));
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let started_tx = Mutex::new(Some(started_tx));
+        let release_rx = Mutex::new(release_rx);
         let (name_rx, req_rx) = spawn_server(&[cap::SAVES, cap::CONTROLLERS_GUIDE, cap::GAME_EVENTS], move |req| match req {
             Request::SaveSlots { .. } => {
-                thread::sleep(Duration::from_millis(240));
+                if let Some(tx) = started_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                let _ = release_rx.lock().unwrap().recv_timeout(Duration::from_millis(450));
                 Some(Reply::SaveSlots { slots: vec![] })
             }
             Request::LauncherGuide { .. } => Some(Reply::Done),
@@ -2985,13 +3099,112 @@ mod tests {
             Arc::new(Vec::new),
         );
         connected(&b);
-        assert!(matches!(b.save(Request::SaveSlots { game: "Elden".into() }), Ok(Reply::SaveSlots { .. })));
+
+        // Dispara SaveSlots legado lento e, enquanto ele ainda está em voo, envia sinal urgente + Guia.
+        std::thread::scope(|s| {
+            let slow_call = s.spawn(|| b.save(Request::SaveSlots { game: "Elden".into() }));
+            started_rx.recv_timeout(WAIT).unwrap();
+            b.signal(GameSignal::Started { pid: 9, exe: r"C:\g\j.exe".into(), name: "J".into() });
+            b.set_overlay_open(true);
+            thread::sleep(Duration::from_millis(30));
+            let _ = release_tx.send(());
+            assert!(matches!(slow_call.join().unwrap(), Ok(Reply::SaveSlots { .. })));
+        });
         assert!(b.status().connected, "chamada lenta de SaveSlots não pode derrubar a conexão");
 
-        b.signal(GameSignal::Started { pid: 9, exe: r"C:\g\j.exe".into(), name: "J".into() });
-        b.set_overlay_open(true);
-        let reqs: Vec<Request> = (0..6).filter_map(|_| req_rx.recv_timeout(WAIT).ok()).collect();
+        let reqs: Vec<Request> = std::iter::from_fn(|| req_rx.recv_timeout(Duration::from_millis(200)).ok()).collect();
         assert!(reqs.iter().any(|r| matches!(r, Request::GameStarted { pid: 9, .. })));
+        assert!(reqs.iter().any(|r| matches!(r, Request::LauncherGuide { overlay_open: true, .. })));
+    }
+
+    #[test]
+    fn saves_async_jobs_use_normal_queue_and_do_not_starve_guide() {
+        use prisma_link::{SaveSlot, SaveState};
+
+        let ask = Duration::from_millis(200);
+        let events: Events = Arc::new(Mutex::new(Vec::new()));
+        let ev = events.clone();
+        let sink: EventSink = Arc::new(move |e| ev.lock().unwrap().push(e));
+        let slot_polls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let sp = slot_polls.clone();
+        let (name, req_rx) = spawn_server(
+            &[cap::SAVES, cap::SAVES_GAMES, cap::SAVES_ASYNC, cap::CONTROLLERS_GUIDE],
+            move |req| match req {
+                Request::SaveSlotsJob { .. } => Some(Reply::SaveJob {
+                    job: 10,
+                    state: SaveState::Busy,
+                }),
+                Request::SaveGamesJob => Some(Reply::SaveJob {
+                    job: 11,
+                    state: SaveState::Done {
+                        slot: None,
+                        files: 0,
+                        states: 0,
+                        path: None,
+                        state_from: None,
+                        steam_back: vec![],
+                        slots: None,
+                        games: Some(vec![]),
+                        emulators: Some(vec!["PCSX2".into()]),
+                    },
+                }),
+                Request::SaveStatus { job: 10 } => {
+                    let n = sp.fetch_add(1, Ordering::Relaxed);
+                    let state = if n == 0 {
+                        SaveState::Busy
+                    } else {
+                        SaveState::Done {
+                            slot: None,
+                            files: 0,
+                            states: 0,
+                            path: None,
+                            state_from: None,
+                            steam_back: vec![],
+                            slots: Some(vec![SaveSlot {
+                                name: "s1.zip".into(),
+                                taken_at: 100,
+                                pc: "PC".into(),
+                                size: 42,
+                                ..Default::default()
+                            }]),
+                            games: None,
+                            emulators: None,
+                        }
+                    };
+                    Some(Reply::SaveJob { job: 10, state })
+                }
+                Request::LauncherGuide { .. } => Some(Reply::Done),
+                _ => None,
+            },
+        );
+        let b = PrismaBridge::start_with(
+            name,
+            "0.1.0".into(),
+            FAST,
+            Timeouts { invite: WAIT, capture_dirs: ask, ask, slow_ask: ask },
+            sink,
+            Arc::new(Vec::new),
+        );
+        connected(&b);
+
+        let reply = std::thread::scope(|s| {
+            let h = s.spawn(|| b.save_polling(Request::SaveSlots { game: "Elden".into() }, Duration::from_millis(30), WAIT));
+            thread::sleep(Duration::from_millis(5));
+            b.set_overlay_open(true);
+            h.join().unwrap().unwrap()
+        });
+        assert!(matches!(reply, Reply::SaveSlots { ref slots } if slots.len() == 1 && slots[0].name == "s1.zip"));
+        assert_eq!(
+            b.save(Request::SaveGames).unwrap(),
+            Reply::SaveGames {
+                games: vec![],
+                emulators: vec!["PCSX2".into()],
+            }
+        );
+        let reqs: Vec<Request> = std::iter::from_fn(|| req_rx.try_recv().ok()).collect();
+        assert!(reqs.iter().any(|r| matches!(r, Request::SaveSlotsJob { .. })));
+        assert!(reqs.iter().any(|r| matches!(r, Request::SaveGamesJob)));
+        assert!(!reqs.iter().any(|r| matches!(r, Request::SaveSlots { .. } | Request::SaveGames)));
         assert!(reqs.iter().any(|r| matches!(r, Request::LauncherGuide { overlay_open: true, .. })));
     }
 }
