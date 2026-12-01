@@ -248,13 +248,33 @@ describe("aba Saves", () => {
     expect(await screen.findByText("Entre no Google Drive pelo Prisma")).toBeInTheDocument();
   });
 
-  test("Backup desligado no Prisma: avisa e oferece abrir o Prisma", async () => {
+  test("Backup desligado no Prisma: avisa, oferece abrir o Prisma e atualiza ao focar ou tentar de novo", async () => {
     use({ bridge: "disabled" });
     const open = vi.spyOn(p, "openPrisma");
+    const real = p.overview.bind(p);
+    let ready = false;
+    vi.spyOn(p, "overview").mockImplementation(async () =>
+      ready ? { ...(await real()), bridge: "ready" } : real(),
+    );
     mount(<SavesPage onEmulators={() => {}} />);
     expect(await screen.findByText("O Backup está desligado no Prisma")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Abrir o Prisma" }));
     await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+
+    // Ao ligar o Backup no Prisma e clicar em Tentar de novo (ou voltar o foco), entra em ready.
+    ready = true;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByRole("heading", { name: "Elden Ring" })).toBeInTheDocument();
+  });
+
+  test("Backup desligado no Prisma: voltar o foco na janela reconsulta o resumo", async () => {
+    use({ bridge: "disabled" });
+    const overview = vi.spyOn(p, "overview");
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText("O Backup está desligado no Prisma")).toBeInTheDocument();
+    const calls = overview.mock.calls.length;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(overview.mock.calls.length).toBeGreaterThan(calls));
   });
 });
 

@@ -22,7 +22,7 @@ Próximo passo: abrir sessão nova para a Parte 2 (seção 2).
 - Aba Saves no Launcher: tratar `disabled` (e ausência de `cap::SAVES` por função desligada) em `src/data/savesBridge.ts:264-268`, `src/desktop/saves/parts.tsx` e `src/tv/screens/Saves.tsx` com aviso claro + botão para abrir o Prisma.
 - Nome do PC em Saves (D1): adicionar `pc: Option<String>` em `Request::SaveConfig` (`prisma-link`), persistir em `K:\src\Prisma\src\backup\saves.rs` e ligar `savesBridge.ts:409-419` (Desktop `SavesSettings.tsx:70` e TV `Settings.tsx:169`).
 - Páginas na ponte: ligar `Page::GameProfile` → `Page::Games` e adicionar `Page::Backup` e `Page::Shaders` em `prisma-link` e `K:\src\Prisma\src\link.rs:467-483`; remover shortcut de `savesBridge.ts:507`.
-- Atualizar `rev` de `prisma-link` em `crates/launcher-core/Cargo.toml:27` após commit no Prisma.
+- Atualizar `rev` de `prisma-link` em `crates/launcher-core/Cargo.toml:27` após commit no Prisma (apontando para `file:///K:/src/Prisma` na rev `3cf1fae` via `# shortcut:` enquanto `K:\src\Prisma` aguarda `git push` para voltar ao URL do GitHub).
 - Verificação: `cargo test` nos dois repos (pela fila), `npm test`, teste com Backup desligado no Prisma e mock de release `v2.4.0`.
 
 ## 2. Parte 2 — Aproveitar recursos já expostos no `prisma-link` (`Prisma` + `Prisma Launcher`)

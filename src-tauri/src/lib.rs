@@ -380,6 +380,7 @@ pub fn run() {
             commands::emulator_platforms,
             commands::preview_roms,
             commands::prisma_status,
+            commands::prisma_reconnect,
             commands::prisma_open_page,
             commands::prisma_share_invite,
             commands::prisma_save_replay,

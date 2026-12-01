@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -304,13 +304,17 @@ describe("Aba Saves do Início", () => {
     await waitFor(() => expect(api.downloadPrisma).toHaveBeenCalled());
   });
 
-  test("Backup desligado no Prisma: explica e o botão abre o Prisma", async () => {
+  test("Backup desligado no Prisma: explica, abre o Prisma e permite tentar de novo", async () => {
     use({ bridge: "disabled" });
     const open = vi.spyOn(p, "openPrisma");
+    const overview = vi.spyOn(p, "overview");
     mount(<SavesTab onOpen={() => {}} onLibrary={() => {}} />);
     expect(await screen.findByText("O Backup está desligado no Prisma")).toBeInTheDocument();
     await waitFor(() => expect(focus.focused?.textContent).toBe("Abrir o Prisma"));
     press("confirm");
     await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    const before = overview.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(overview.mock.calls.length).toBeGreaterThan(before));
   });
 });

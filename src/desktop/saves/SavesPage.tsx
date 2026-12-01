@@ -66,7 +66,7 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
     );
   }
   const o = q.data;
-  if (o.bridge !== "ready") return <NoBridge o={o} />;
+  if (o.bridge !== "ready") return <NoBridge o={o} onRetry={() => void q.refetch()} />;
 
   const libOf = libLookup(lib.games);
   const emus = o.emulators.filter((e) => e.saves);
@@ -206,7 +206,7 @@ function Loading() {
 }
 
 /** Sem Prisma, função desligada ou sem conta: explica e leva ao Prisma. O Launcher nunca pede senha. */
-function NoBridge({ o }: { o: SavesOverview }) {
+function NoBridge({ o, onRetry }: { o: SavesOverview; onRetry: () => void }) {
   const t = useT();
   const toast = useToast();
   const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
@@ -223,6 +223,9 @@ function NoBridge({ o }: { o: SavesOverview }) {
       ) : (
         <Empty title={text.title} body={text.body}>
           <Button onClick={() => void openSavesPrisma().catch(fail)}><ExternalIcon /> {text.action}</Button>
+          {o.bridge === "disabled" && (
+            <Button variant="ghost" onClick={onRetry}>{t("common.retry")}</Button>
+          )}
         </Empty>
       )}
     </div>

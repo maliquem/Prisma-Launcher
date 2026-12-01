@@ -183,6 +183,8 @@ enum Cmd {
     Ask(Request, mpsc::Sender<AskResult>),
     /// Desconectado: tenta o pipe agora, sem esperar o `retry` (o Prisma acabou de abrir).
     Wake,
+    /// Fecha a conexão atual (se houver) e refaz o `Hello` para ler capacidades novas; responde ao terminar.
+    Reconnect(mpsc::Sender<()>),
 }
 
 pub struct PrismaBridge {
@@ -455,6 +457,14 @@ impl PrismaBridge {
         let _ = self.tx.send(Cmd::Wake);
     }
 
+    /// Fecha a conexão atual (se houver) e refaz o `Hello` para ler capacidades atualizadas do Prisma.
+    pub fn reconnect(&self) {
+        let (tx, rx) = mpsc::channel();
+        if self.tx.send(Cmd::Reconnect(tx)).is_ok() {
+            let _ = rx.recv_timeout(self.timeouts.ask + Duration::from_secs(1));
+        }
+    }
+
     /// Pedido de saves (`saves`; `SaveDownload` pede `saves.download`). Um trabalho (`SaveJob` em `busy`) é
     /// acompanhado com `SaveStatus` até terminar; volta a resposta final, `Failed` e `failed` incluídos.
     pub fn save(&self, req: Request) -> Result<Reply, PrismaError> {
@@ -704,6 +714,12 @@ fn allow_foreground() {
     }
 }
 
+enum Flow {
+    Retry,
+    Reconnect(mpsc::Sender<()>),
+    Exit,
+}
+
 /// Responde um comando quando não há conexão.
 fn refuse(cmd: Cmd) {
     match cmd {
@@ -716,21 +732,24 @@ fn refuse(cmd: Cmd) {
         Cmd::Ask(_, reply) => {
             let _ = reply.send(Err(PrismaError::Unavailable));
         }
+        Cmd::Reconnect(ack) => {
+            let _ = ack.send(());
+        }
         Cmd::Send(_) | Cmd::Wake => {}
     }
 }
 
-/// Espera `retry` sem conexão, recusando os comandos que chegarem. `false` quando a
+/// Espera `retry` sem conexão, recusando os comandos que chegarem. `Flow::Exit` quando a
 /// ponte foi solta e a thread deve terminar.
-fn idle(retry: Duration, rx: &mpsc::Receiver<Cmd>) -> bool {
+fn idle(retry: Duration, rx: &mpsc::Receiver<Cmd>) -> Flow {
     let deadline = std::time::Instant::now() + retry;
     loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         match rx.recv_timeout(left) {
-            Ok(Cmd::Wake) => return true,
+            Ok(Cmd::Wake) | Err(RecvTimeoutError::Timeout) => return Flow::Retry,
+            Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
             Ok(cmd) => refuse(cmd),
-            Err(RecvTimeoutError::Timeout) => return true,
-            Err(RecvTimeoutError::Disconnected) => return false,
+            Err(RecvTimeoutError::Disconnected) => return Flow::Exit,
         }
     }
 }
@@ -746,7 +765,15 @@ fn run(
     _sink: &EventSink,
     _conn: Conn,
 ) {
-    while idle(retry, rx) {}
+    loop {
+        match idle(retry, rx) {
+            Flow::Retry => continue,
+            Flow::Reconnect(ack) => {
+                let _ = ack.send(());
+            }
+            Flow::Exit => return,
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -762,14 +789,22 @@ fn run(
 ) {
     use prisma_link::Client;
 
+    let mut pending_ack: Option<mpsc::Sender<()>> = None;
     loop {
         let mut client = match Client::connect(pipe, app_version) {
             Ok(c) => c,
             Err(_) => {
-                if idle(retry, rx) {
-                    continue;
+                if let Some(ack) = pending_ack.take() {
+                    let _ = ack.send(());
                 }
-                return;
+                match idle(retry, rx) {
+                    Flow::Retry => continue,
+                    Flow::Reconnect(ack) => {
+                        pending_ack = Some(ack);
+                        continue;
+                    }
+                    Flow::Exit => return,
+                }
             }
         };
         let caps = client.capabilities();
@@ -786,17 +821,32 @@ fn run(
                 protocol_mismatch: mismatch,
             },
         );
+        if mismatch {
+            if let Some(ack) = pending_ack.take() {
+                let _ = ack.send(());
+            }
+        }
         // Depois do `publish`: um `set_overlay_open` ou `signal` de antes dele só mudou o estado
         // lido aqui; um de depois também vai pela fila (repetir é inofensivo no Prisma).
-        let keep = if mismatch {
+        let next = if mismatch {
             mute(&mut client, retry, rx)
+        } else if !subscribe(&mut client, timeouts, conn) {
+            if let Some(ack) = pending_ack.take() {
+                let _ = ack.send(());
+            }
+            Flow::Retry
         } else {
-            !subscribe(&mut client, timeouts, conn) || serve_connection(&mut client, retry, timeouts, rx, sink)
+            if let Some(ack) = pending_ack.take() {
+                let _ = ack.send(());
+            }
+            serve_connection(&mut client, retry, timeouts, rx, sink)
         };
         tracing::info!("conexão com o Prisma encerrada");
         publish(shared, sink, PrismaStatus::default());
-        if !keep {
-            return;
+        match next {
+            Flow::Retry => {}
+            Flow::Reconnect(ack) => pending_ack = Some(ack),
+            Flow::Exit => return,
         }
     }
 }
@@ -839,22 +889,23 @@ fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, conn: Conn) -
 }
 
 /// Prisma de outro protocolo: segura a conexão sem mandar nada (todo pedido é recusado) até ela cair.
-/// `false` quando a ponte foi solta.
+/// `Flow::Exit` quando a ponte foi solta.
 #[cfg(windows)]
-fn mute(client: &mut prisma_link::Client, retry: Duration, rx: &mpsc::Receiver<Cmd>) -> bool {
+fn mute(client: &mut prisma_link::Client, retry: Duration, rx: &mpsc::Receiver<Cmd>) -> Flow {
     loop {
         if client.events().is_err() {
-            return true;
+            return Flow::Retry;
         }
         match rx.recv_timeout(retry.min(EVENTS_POLL)) {
+            Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
             Ok(cmd) => refuse(cmd),
             Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return false,
+            Err(RecvTimeoutError::Disconnected) => return Flow::Exit,
         }
     }
 }
 
-/// Atende os comandos enquanto a conexão vive e repassa os avisos do Prisma. `false` quando a
+/// Atende os comandos enquanto a conexão vive e repassa os avisos do Prisma. `Flow::Exit` quando a
 /// ponte foi solta.
 #[cfg(windows)]
 fn serve_connection(
@@ -863,7 +914,7 @@ fn serve_connection(
     timeouts: Timeouts,
     rx: &mpsc::Receiver<Cmd>,
     sink: &EventSink,
-) -> bool {
+) -> Flow {
     use std::io::ErrorKind;
     use std::time::Instant;
 
@@ -877,12 +928,12 @@ fn serve_connection(
                     }
                 }
             }
-            Err(_) => return true,
+            Err(_) => return Flow::Retry,
         }
         match rx.recv_timeout(retry.min(EVENTS_POLL)) {
             Ok(Cmd::Send(req)) => {
                 if client.send(&req).is_err() {
-                    return true;
+                    return Flow::Retry;
                 }
             }
             Ok(Cmd::Invite(reply)) => {
@@ -891,7 +942,7 @@ fn serve_connection(
                     .is_err()
                 {
                     let _ = reply.send(Err(PrismaError::Unavailable));
-                    return true;
+                    return Flow::Retry;
                 }
                 let deadline = Instant::now() + timeouts.invite;
                 loop {
@@ -910,11 +961,11 @@ fn serve_connection(
                         // e embaralhar a próxima conversa) e volta a tentar.
                         Err(e) if e.kind() == ErrorKind::TimedOut => {
                             let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
-                            return true;
+                            return Flow::Retry;
                         }
                         Err(_) => {
                             let _ = reply.send(Err(PrismaError::Unavailable));
-                            return true;
+                            return Flow::Retry;
                         }
                     }
                 }
@@ -922,7 +973,7 @@ fn serve_connection(
             Ok(Cmd::CaptureDirs(reply)) => {
                 if client.send(&Request::CaptureDirs).is_err() {
                     let _ = reply.send(Err(PrismaError::Unavailable));
-                    return true;
+                    return Flow::Retry;
                 }
                 match client.recv_timeout(timeouts.capture_dirs) {
                     Ok(Reply::CaptureDirs { shots, replays }) => {
@@ -936,18 +987,18 @@ fn serve_connection(
                     // Sem resposta no prazo: larga a conexão, como no convite.
                     Err(e) if e.kind() == ErrorKind::TimedOut => {
                         let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
-                        return true;
+                        return Flow::Retry;
                     }
                     Err(_) => {
                         let _ = reply.send(Err(PrismaError::Unavailable));
-                        return true;
+                        return Flow::Retry;
                     }
                 }
             }
             Ok(Cmd::Ask(req, reply)) => {
                 if client.send(&req).is_err() {
                     let _ = reply.send(Err(PrismaError::Unavailable));
-                    return true;
+                    return Flow::Retry;
                 }
                 match client.recv_timeout(timeouts.ask) {
                     Ok(r) => {
@@ -956,16 +1007,17 @@ fn serve_connection(
                     // Sem resposta no prazo: larga a conexão, como no convite.
                     Err(e) if e.kind() == ErrorKind::TimedOut => {
                         let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
-                        return true;
+                        return Flow::Retry;
                     }
                     Err(_) => {
                         let _ = reply.send(Err(PrismaError::Unavailable));
-                        return true;
+                        return Flow::Retry;
                     }
                 }
             }
+            Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
             Ok(Cmd::Wake) | Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return false,
+            Err(RecvTimeoutError::Disconnected) => return Flow::Exit,
         }
     }
 }
@@ -1772,5 +1824,37 @@ mod tests {
             etx.send(Reply::OptionsChanged { exe: "h.exe".into() }).unwrap();
         }
         assert!(b.capture_dirs().is_ok());
+    }
+
+    #[test]
+    fn reconnect_reads_updated_caps_on_next_hello() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let name = unique_name();
+        let (_, erx) = mpsc::channel();
+        let on = Arc::new(AtomicBool::new(false));
+        let flag = on.clone();
+        let n = name.clone();
+        thread::spawn(move || {
+            let _ = prisma_link::serve_events_with(
+                &n,
+                "2.4.0",
+                move || {
+                    if flag.load(Ordering::Relaxed) {
+                        strings(&[cap::SAVES, cap::PAGE_BACKUP])
+                    } else {
+                        Vec::new()
+                    }
+                },
+                &erx,
+                |_| Some(Reply::Done),
+                || {},
+            );
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert!(b.status().caps.is_empty());
+        on.store(true, Ordering::Relaxed);
+        b.reconnect();
+        assert_eq!(b.status().caps, strings(&[cap::SAVES, cap::PAGE_BACKUP]));
     }
 }

@@ -822,6 +822,16 @@ pub async fn prisma_status(state: State<'_, AppState>) -> CmdResult<PrismaStatus
 }
 
 #[tauri::command]
+pub async fn prisma_reconnect(state: State<'_, AppState>) -> CmdResult<PrismaStatus> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_reconnect())
+            .await
+            .map_err(join_error)?,
+    )
+}
+
+#[tauri::command]
 pub async fn prisma_open_page(state: State<'_, AppState>, page: String) -> CmdResult<()> {
     Ok(state.core.prisma_open_page(parse_page(&page)?)?)
 }

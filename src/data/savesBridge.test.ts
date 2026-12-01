@@ -12,6 +12,7 @@ vi.mock("./api", () => ({
   getSetting: vi.fn(async (k: string) => h.settings.get(k) ?? null),
   setSetting: vi.fn(async (k: string, v: string) => void h.settings.set(k, v)),
   prismaStatus: vi.fn(async () => h.status),
+  prismaReconnect: vi.fn(async () => h.status),
   prismaSave: vi.fn(async (req: Record<string, unknown>) => h.reply(req)),
   listEmulators: vi.fn(async () => [{ id: 1, name: "DuckStation", preset: "duckstation", exe: "C:\\Emu\\duck.exe", profiles: [] }]),
   emulatorSaveDirs: vi.fn(async () => ({ saves: h.savesDir, states: h.statesDir, version: "0.1-7465", files: [] })),
@@ -103,6 +104,18 @@ describe("resumo", () => {
       throw { code: "prisma_unavailable", params: {} };
     };
     expect(await p.overview()).toMatchObject({ bridge: "disabled", prismaOpen: true });
+
+    // Backup desligado no Hello anterior, mas já religado no Prisma: reconexão vê `saves` e entra em ready.
+    h.status = { installed: true, connected: true, appVersion: "2.4.0", caps: ["options"], protocolMismatch: false };
+    h.reply = (req) => (req.type === "save_config" ? GENERAL : { type: "save_slots", slots: [] });
+    vi.mocked(api.prismaReconnect).mockResolvedValueOnce({
+      installed: true,
+      connected: true,
+      appVersion: "2.4.0",
+      caps: ["saves", "page.backup"],
+      protocolMismatch: false,
+    });
+    expect(await p.overview()).toMatchObject({ bridge: "ready" });
 
     // Sem login (Backup ligado): openPrisma abre direto a página Backup via ponte.
     h.status = { installed: true, connected: true, appVersion: "2.4.0", caps: ["saves", "page.backup"], protocolMismatch: false };

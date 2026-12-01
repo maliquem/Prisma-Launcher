@@ -173,7 +173,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
         </Press>
       </Message>
     );
-  else if (o.bridge !== "ready") main = <NoBridge o={o} />;
+  else if (o.bridge !== "ready") main = <NoBridge o={o} onRetry={() => void q.refetch()} />;
   else if (!s)
     main = (
       <Message title={t("tv.saves.off")} body={t("saves.add.body")}>
@@ -284,18 +284,25 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
 }
 
 /** Sem o Prisma pronto (não instalado, sem login, função Backup desligada ou versão velha): o que fazer, com o botão. */
-function NoBridge({ o }: { o: SavesOverview }) {
+function NoBridge({ o, onRetry }: { o: SavesOverview; onRetry: () => void }) {
   const t = useT();
   const toast = useToast();
   const text = noBridgeText(o, t);
   return (
     <Message title={text.title} body={text.body}>
-      <Press
-        className="tv-pill tv-sesretry"
-        onPress={() => void (o.bridge === "noPrisma" ? api.downloadPrisma() : openSavesPrisma()).catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }))}
-      >
-        {text.action}
-      </Press>
+      <div className="tv-acts">
+        <Press
+          className="tv-pill tv-sesretry"
+          onPress={() => void (o.bridge === "noPrisma" ? api.downloadPrisma() : openSavesPrisma()).catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }))}
+        >
+          {text.action}
+        </Press>
+        {o.bridge === "disabled" && (
+          <Press className="tv-pill tv-sesretry" onPress={onRetry}>
+            {t("common.retry")}
+          </Press>
+        )}
+      </div>
     </Message>
   );
 }
@@ -373,7 +380,7 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
         </Press>
       </Message>
     );
-  else if (!ready) body = <NoBridge o={o} />;
+  else if (!ready) body = <NoBridge o={o} onRetry={() => void q.refetch()} />;
   else if (ready.games.length === 0 && emus.length === 0)
     body = (
       <Message title={t("saves.none.title")} body={t("tv.saves.noneBody")}>

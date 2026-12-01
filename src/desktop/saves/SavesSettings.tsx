@@ -40,16 +40,30 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
               {text.action}
             </Button>
           ) : (
-            <Button size="sm" onClick={() => void openSavesPrisma().catch(fail)}>
-              <ExternalIcon /> {text.action}
-            </Button>
+            <div className="sv-acts">
+              <Button size="sm" onClick={() => void openSavesPrisma().catch(fail)}>
+                <ExternalIcon /> {text.action}
+              </Button>
+              {o.bridge === "disabled" && (
+                <Button variant="ghost" size="sm" onClick={() => void q.refetch()}>
+                  {t("common.retry")}
+                </Button>
+              )}
+            </div>
           )}
         </Row>
       </Group>
     );
   } else {
     const c = o.config;
-    const set = (patch: Partial<typeof c>) => void cfg.mutateAsync(patch).then((r) => back(r, null), fail);
+    const set = (patch: Partial<typeof c>, onErr?: () => void) =>
+      void cfg.mutateAsync(patch).then(
+        (r) => back(r, null),
+        (e) => {
+          onErr?.();
+          fail(e);
+        },
+      );
     body = (
       <>
         <Group title={t("saves.drive")}>
@@ -66,9 +80,10 @@ export default function SavesSettings({ onEmulators }: { onEmulators(): void }) 
               defaultValue={c.pc}
               maxLength={40}
               onBlur={(e) => {
-                const v = e.target.value.trim();
-                if (v && v !== c.pc) set({ pc: v });
-                else e.target.value = c.pc;
+                const input = e.currentTarget;
+                const v = input.value.trim();
+                if (v && v !== c.pc) set({ pc: v }, () => { input.value = c.pc; });
+                else input.value = c.pc;
               }}
             />
           </Row>

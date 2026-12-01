@@ -169,6 +169,7 @@ export const removeFromCollection = (id: number, gameId: number) =>
   invoke<void>("remove_from_collection", { id, gameId });
 
 export const prismaStatus = () => invoke<PrismaStatus>("prisma_status");
+export const prismaReconnect = () => invoke<PrismaStatus>("prisma_reconnect");
 export const prismaOpenPage = (page: PrismaPage) =>
   invoke<void>("prisma_open_page", { page });
 export const prismaShareInvite = () =>

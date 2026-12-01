@@ -278,12 +278,18 @@ export function savesBridge(): SavesProvider {
 
   return {
     async overview(): Promise<SavesOverview> {
-      const [st, l, emus, steamRunning] = await Promise.all([
+      const [status0, l, emus, steamRunning] = await Promise.all([
         api.prismaStatus(),
         load(),
         api.listEmulators().catch(() => [] as Emulator[]),
         api.steamRunning().catch(() => false),
       ]);
+      // O Hello guarda as capacidades de quando o Prisma abriu: com Backup desligado, refaz a conexão
+      // para enxergar logo se a usuária acabou de ligá-lo nas Configurações do Prisma.
+      const st =
+        status0.connected && !status0.caps.includes("saves") && !status0.protocolMismatch && hasFuncsOff(status0.appVersion) && api.prismaReconnect
+          ? await api.prismaReconnect().catch(() => status0)
+          : status0;
       const used = Object.keys(l.games).length > 0 || Object.values(l.emus).some((e) => e.saves);
       const base: SavesOverview = {
         bridge: "ready",
@@ -312,7 +318,7 @@ export function savesBridge(): SavesProvider {
           }
           if (e instanceof SaveError && e.code === "disabled") {
             backupDisabled = true;
-            return { ...base, bridge: "disabled" };
+            return { ...base, bridge: "disabled", prismaOpen: true };
           }
           if (e instanceof SaveError) throw e;
           // Pode ter acabado de abrir em --background com a função Backup desligada (sem cap::SAVES) ou sem suporte.

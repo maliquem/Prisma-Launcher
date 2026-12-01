@@ -3251,6 +3251,14 @@ impl Core {
         status
     }
 
+    /// Fecha e reabre a ponte para reler as capacidades do `Hello` (ex.: função ligada no Prisma).
+    pub fn prisma_reconnect(&self) -> PrismaStatus {
+        if let Some(b) = &self.prisma {
+            b.reconnect();
+        }
+        self.prisma_status()
+    }
+
     fn bridge(&self) -> Result<&PrismaBridge, CoreError> {
         self.prisma
             .as_deref()

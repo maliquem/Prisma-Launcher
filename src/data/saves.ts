@@ -4,6 +4,7 @@
  * `SaveSlots`, `SaveRestore`, `SaveConfig` e `SaveStatus`, contrato da S1 de 2026-11-28). As telas só
  * falam com `SavesProvider` pelos hooks daqui; quem responde é a ponte (`savesBridge`), e nos testes o exemplo em memória.
  */
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keys } from "./keys";
 import { normalize } from "../desktop/library";
@@ -298,7 +299,18 @@ export function launchSave(o: SavesOverview | undefined, game: { id: number; nam
 }
 
 export const savesQuery = { queryKey: keys.saves, queryFn: () => provider().overview() };
-export const useSaves = () => useQuery(savesQuery);
+export function useSaves() {
+  const q = useQuery(savesQuery);
+  const disabled = q.data?.bridge === "disabled";
+  const refetch = q.refetch;
+  useEffect(() => {
+    if (!disabled) return;
+    const onFocus = () => void refetch();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [disabled, refetch]);
+  return q;
+}
 
 export const useSaveSlots = (game: string | null) =>
   useQuery({
