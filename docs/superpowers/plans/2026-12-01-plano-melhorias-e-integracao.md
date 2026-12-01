@@ -1,9 +1,9 @@
 # Plano: melhorias, pendências e integração Prisma × Prisma Launcher
 
 Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
-Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 concluída (`Prisma Launcher` `f75da3d`, `85ab2a2` em `plano-4-interface`); Parte 5 aberta para sessão nova.
+Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 concluída (`Prisma Launcher` `f75da3d`, `85ab2a2` em `plano-4-interface`); Parte 5 aberta em sessão nova.
 Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
-Próximo passo: abrir sessão nova para a Parte 5 (seção 5).
+Próximo passo: concluir Parte 5 (seção 5) → abrir sessão nova para a Parte 6 (seção 6).
 
 ## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
 
@@ -67,6 +67,7 @@ Próximo passo: abrir sessão nova para a Parte 5 (seção 5).
 
 ## 5. Parte 5 — Paridade TV × Desktop × Overlay e Guia de Design (`Prisma Launcher`)
 
+- Estado: em andamento (sessão nova aberta em 2026-12-01).
 - Extrair módulo compartilhado `src/data/prismaOptions.ts` (`FPS`, volumes, modos HDR, EQ, mapeamento de caps e dispositivo padrão) consumido por `PrismaBar.tsx`, `PrismaPanel.tsx` e `tv/screens/GameOptions.tsx`.
 - TV `src/tv/screens/GameOptions.tsx`: incluir `{ value: "", label: t("prisma.deviceDefault") }` na Saída de Áudio (`:261-270`) e adicionar Entrada de Áudio, Equalizador, Plano de Energia, Perfil de Controle e Replay/Salvar Replay.
 - TV `src/tv/screens/Saves.tsx` e `Settings.tsx`: alinhar teto de slots `1–1000` (`Settings.tsx:127`), adicionar configuração por jogo (slots, pasta, modo Steam, desligar), seção de Emuladores (`EmuSaves`) e adicionar jogo manual.
