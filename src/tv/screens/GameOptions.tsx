@@ -6,23 +6,59 @@ import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
 import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
 import { fpsParse, fpsValue } from "../../data/format";
-import type { GameOption, GameOptions as Opts, HdrMode, PrismaOptions } from "../../data/types";
+import type { GameOption, GameOptions as Opts, HdrMode, PrismaOptions, PrismaSet, ReplayResolution, ShareMode } from "../../data/types";
+import {
+  autoHdrOptions,
+  autoHdrParse,
+  autoHdrValue,
+  deviceOptions,
+  eqOptions,
+  fpsCycleOptions,
+  hasCap,
+  hdrModes,
+  nativeOptions,
+  nativeParse,
+  nativeValue,
+  padProfileOptions,
+  powerPlanOptions,
+  presetOptions,
+  replayRangeOptions,
+  replayResolutionOptions,
+  replaySecsOptions,
+  replayTargetOptions,
+  volumeCycleOptions,
+} from "../../data/prismaOptions";
 import { enableGameOptions, useHdrInfo } from "../../desktop/game/PrismaBar";
-import { eqOptions, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "../../desktop/game/hdrShaders";
 import { useToast } from "../../ui/Toast";
 import { buttonNames } from "../glyphs";
 import { usePadKind } from "../input/useInput";
 import { OptionRow } from "../ui/OptionRow";
-import { ActionRow } from "./Settings";
+import { ActionRow } from "../ui/Rows";
 import { markOnce, OVERLAY_WARNED_KEY, steamRestartOverlayOff, useOverlayGame } from "../../data/overlay";
 
-const FPS = ["off", "auto", "30", "60", "120", "144"];
-const VOLUMES = ["none", "40", "60", "80", "100"];
-
-const hdrValue = (v: boolean | null) => (v === null ? "win" : v ? "on" : "off");
-
 /** Valores enquanto o Prisma não responde ou não está ligado; as linhas ficam desativadas. */
-const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "hdrMode" | "nativeHdr" | "shaders" | "shaderPreset" | "shaderPresets" | "fullscreenizer" | "optimize" | "volume" | "audioOut" | "audioOutId" | "eqProfile" | "eqProfiles"> = {
+const EMPTY: Pick<
+  Opts,
+  | "meter"
+  | "fpsLimit"
+  | "autoHdr"
+  | "hdrOnLaunch"
+  | "hdrMode"
+  | "nativeHdr"
+  | "shaders"
+  | "shaderPreset"
+  | "shaderPresets"
+  | "fullscreenizer"
+  | "optimize"
+  | "volume"
+  | "audioOut"
+  | "audioOutId"
+  | "audioIn"
+  | "audioInId"
+  | "eqProfile"
+  | "eqProfiles"
+  | "replay"
+> = {
   meter: "off",
   fpsLimit: "off",
   autoHdr: null,
@@ -37,8 +73,11 @@ const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "hdrM
   volume: null,
   audioOut: [],
   audioOutId: "",
+  audioIn: [],
+  audioInId: "",
   eqProfile: "",
   eqProfiles: [],
+  replay: { on: false, secs: 30, target: "screen", resolution: "native", hdr: false },
 };
 
 /** Linha só de leitura: o que o launcher sabe mas não muda daqui. O foco passa direto. */
@@ -136,7 +175,7 @@ export function GameOptions({ gameId }: { gameId: number }) {
     }
   }
   const connected = !!prisma?.connected;
-  const has = (c: string) => !!prisma?.caps.includes(c);
+  const has = (c: string) => hasCap(prisma?.caps, c);
   const opts = usePrismaOptions(gameId, connected).data;
   const g = opts?.game ?? null;
   const v = g ?? EMPTY;
@@ -153,28 +192,34 @@ export function GameOptions({ gameId }: { gameId: number }) {
     }
   }
   // Sem o exe, ela habilita aqui (como na barra do desktop); sem a capacidade, falta atualizar o Prisma.
-  const canEnable = connected && !!opts && !opts.exeKnown && !!prisma?.caps.includes("options");
+  const canEnable = connected && !!opts && !opts.exeKnown && has("options");
   const note = !connected ? t("tv.options.needsPrisma") : opts && !g && !canEnable ? t("prisma.needsUpdate") : null;
 
   const qk = [...keys.prismaOptions, gameId];
-  async function set(value: GameOption, patch: Partial<Opts>) {
-    if (off) return;
-    // O valor aparece na hora; a releitura confirma o que o Prisma guardou.
-    qc.setQueryData<PrismaOptions>(qk, (o) => (o?.game ? { ...o, game: { ...o.game, ...patch } } : o));
+  async function change(c: PrismaSet, patch?: (o: PrismaOptions) => PrismaOptions) {
+    if (!connected) return;
+    if (patch) qc.setQueryData<PrismaOptions>(qk, (o) => (o ? patch(o) : o));
     try {
-      await api.prismaSet(gameId, { key: "game", value });
+      await api.prismaSet(gameId, c);
     } catch (e) {
       toast.show(errorText(e), { tone: "error" });
     } finally {
       void qc.invalidateQueries({ queryKey: qk });
     }
   }
+  async function set(value: GameOption, patch: Partial<Opts>) {
+    if (off) return;
+    // O valor aparece na hora; a releitura confirma o que o Prisma guardou.
+    await change({ key: "game", value }, (o) => (o.game ? { ...o, game: { ...o.game, ...patch } } : o));
+  }
 
-  const fpsOpts = FPS.map((x) => ({
-    value: x,
-    label: x === "off" ? t("prisma.off") : x === "auto" ? t("prisma.fpsAuto") : `${x} FPS`,
-  }));
-  const volOpts = VOLUMES.map((x) => ({ value: x, label: x === "none" ? t("tv.opt.noVolume") : `${x}%` }));
+  const fpsOpts = fpsCycleOptions(t, v.fpsLimit);
+  const volOpts = volumeCycleOptions(t, v.volume);
+  const noReplay = off || !has("replay.options");
+  const setReplay = (patch: Partial<Opts["replay"]>) => {
+    const next = { ...v.replay, ...patch };
+    void set({ replay: next }, { replay: next });
+  };
 
   return (
     <div className="tv-panel tv-opts">
@@ -261,14 +306,48 @@ export function GameOptions({ gameId }: { gameId: number }) {
           void set({ volume: n }, { volume: n });
         }}
       />
-      {v.audioOut.length > 0 && (
+      <OptionRow
+        kind="cycle"
+        label={t("prisma.power")}
+        disabled={!connected || !opts?.power}
+        value={opts?.power?.fixed ?? ""}
+        options={powerPlanOptions(opts?.power, t("prisma.powerAuto"))}
+        onChange={(x) =>
+          void change({ key: "power_plan", value: x }, (o) =>
+            o.power ? { ...o, power: { ...o.power, fixed: x } } : o,
+          )
+        }
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("overlay.padProfile")}
+        disabled={!connected || !opts?.pad}
+        value={opts?.pad?.active ?? ""}
+        options={padProfileOptions(opts?.pad, t("prisma.padNone"))}
+        onChange={(x) =>
+          void change({ key: "pad_profile", value: x }, (o) =>
+            o.pad ? { ...o, pad: { ...o.pad, active: x } } : o,
+          )
+        }
+      />
+      {(has("sound.devices") || v.audioOut.length > 0) && (
         <OptionRow
           kind="cycle"
           label={t("tv.opt.audioOut")}
           disabled={off}
           value={v.audioOutId}
-          options={v.audioOut.map((d) => ({ value: d.id, label: d.name }))}
+          options={deviceOptions(v.audioOut, t("prisma.deviceDefault"))}
           onChange={(x) => void set({ audio_out: x }, { audioOutId: x })}
+        />
+      )}
+      {(has("sound.devices") || v.audioIn.length > 0) && (
+        <OptionRow
+          kind="cycle"
+          label={t("tv.opt.audioIn")}
+          disabled={off}
+          value={v.audioInId}
+          options={deviceOptions(v.audioIn, t("prisma.deviceDefault"))}
+          onChange={(x) => void set({ audio_in: x }, { audioInId: x })}
         />
       )}
       {has("sound.eq") && (
@@ -296,14 +375,10 @@ export function GameOptions({ gameId }: { gameId: number }) {
         kind="cycle"
         label={t("prisma.autoHdr")}
         disabled={off}
-        value={hdrValue(v.autoHdr)}
-        options={[
-          { value: "win", label: t("prisma.autoHdrWindows") },
-          { value: "on", label: t("prisma.on") },
-          { value: "off", label: t("prisma.off") },
-        ]}
+        value={autoHdrValue(v.autoHdr)}
+        options={autoHdrOptions(t)}
         onChange={(x) => {
-          const h = x === "win" ? null : x === "on";
+          const h = autoHdrParse(x);
           void set({ auto_hdr: h }, { autoHdr: h });
         }}
       />
@@ -364,6 +439,58 @@ export function GameOptions({ gameId }: { gameId: number }) {
         disabled={!hdr.canProfile}
         onPress={() =>
           void api.prismaOpenPage("game_profile").catch((e) => toast.show(errorText(e), { tone: "error" }))
+        }
+      />
+      <div className="tv-opts-head">
+        <span className="tv-lbl">{t("overlay.secReplay")}</span>
+      </div>
+      <OptionRow
+        kind="toggle"
+        label={t("prisma.replayOn")}
+        disabled={noReplay}
+        value={v.replay.on}
+        onChange={(on) => setReplay({ on })}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("prisma.replayLength")}
+        disabled={noReplay}
+        value={String(v.replay.secs)}
+        options={replaySecsOptions(t, v.replay.secs)}
+        onChange={(x) => setReplay({ secs: Number(x) })}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("prisma.replayTarget")}
+        disabled={noReplay}
+        value={v.replay.target}
+        options={replayTargetOptions(t)}
+        onChange={(x) => setReplay({ target: x as ShareMode })}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("prisma.resolution")}
+        disabled={noReplay}
+        value={v.replay.resolution}
+        options={replayResolutionOptions(t)}
+        onChange={(x) => setReplay({ resolution: x as ReplayResolution })}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("prisma.range")}
+        disabled={noReplay}
+        value={v.replay.hdr ? "hdr" : "sdr"}
+        options={replayRangeOptions()}
+        onChange={(x) => setReplay({ hdr: x === "hdr" })}
+      />
+      <ActionRow
+        label={t("prisma.saveReplay")}
+        disabled={!connected || !has("save_replay")}
+        onPress={() =>
+          void api
+            .prismaSaveReplay()
+            .then(() => toast.show(t("prisma.replaySaved")))
+            .catch((e) => toast.show(errorText(e), { tone: "error" }))
         }
       />
     </div>

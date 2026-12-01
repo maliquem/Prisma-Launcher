@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { getLang, useT } from "../../data/i18n";
@@ -19,7 +19,7 @@ import {
 import AnimatedNumber from "../../ui/AnimatedNumber";
 import { AchievementStar } from "../../ui/AchievementStar";
 import SoftcoreMark from "../../ui/SoftcoreMark";
-import { useFocus, useFocusAction } from "../focus/Focus";
+import { useFocus } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
 import { buttonNames } from "../glyphs";
@@ -27,7 +27,8 @@ import { usePadKind } from "../input/useInput";
 import { Glyph, type HintAction } from "../ui/Glyph";
 import { GameTitle } from "../ui/GameTitle";
 import { HintBar } from "../ui/HintBar";
-import { ChevronRightIcon } from "../../ui/icons";
+import { Press } from "../ui/Press";
+import { CheckIcon, ChevronRightIcon } from "../../ui/icons";
 import RaModeNote from "../../ui/RaModeNote";
 
 const FILTER_KEY: Record<AchItemFilter, string> = {
@@ -47,34 +48,6 @@ const pct1 = (r: number) =>
 function useAchList(): AchGame[] {
   const games = useLibrary().games;
   return useMemo(() => filterGames(achGames(games), "all"), [games]);
-}
-
-/** Algo focável que reage ao A. */
-export function Press({
-  className,
-  onPress,
-  children,
-  ...rest
-}: {
-  className: string;
-  onPress(): void;
-  children: ReactNode;
-  /** Estado escolhido. Não vai na classe: o React a reescreveria e apagaria o `is-f` do foco. */
-  "aria-pressed"?: boolean;
-  style?: CSSProperties;
-  [k: `data-${string}`]: string | undefined;
-}) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onPress();
-    return true;
-  });
-  return (
-    <button ref={ref} type="button" tabIndex={-1} className={className} data-f {...rest}>
-      {children}
-    </button>
-  );
 }
 
 /**
@@ -101,12 +74,13 @@ export function Achievements({ startGame, onBack }: { startGame: number | null; 
   useLayer(root, back, (a: Action) => {
     if (gameId === null) return false;
     const n = ACH_ITEM_FILTERS.length;
-    if (a === "prev" || a === "next")
-      setFilter((f) => ACH_ITEM_FILTERS[(ACH_ITEM_FILTERS.indexOf(f) + (a === "next" ? 1 : n - 1)) % n]);
+    if (a === "filters")
+      setFilter((f) => ACH_ITEM_FILTERS[(ACH_ITEM_FILTERS.indexOf(f) + 1) % n]);
     else if (a === "details") setSort((s) => (s === "recent" ? "rarity" : "recent"));
-    else if ((a === "prevGame" || a === "nextGame") && list.length > 1) {
+    else if ((a === "prev" || a === "next" || a === "prevGame" || a === "nextGame") && list.length > 1) {
       const i = list.findIndex((g) => g.game.id === gameId);
-      open(list[(i + (a === "nextGame" ? 1 : list.length - 1)) % list.length].game.id);
+      const step = a === "next" || a === "nextGame" ? 1 : list.length - 1;
+      open(list[(i + step) % list.length].game.id);
     } else return false;
     return true;
   });
@@ -150,8 +124,8 @@ function Hints({ game, switchable }: { game: boolean; switchable: boolean }) {
   const items: [HintAction, string][] = game
     ? [
         ...(secret ? [["confirm", t("achievements.reveal")] as [HintAction, string]] : []),
-        ["lbrb", t("tv.ach.filter")],
-        ...(switchable ? [["ltrt", t("tv.ach.switch")] as [HintAction, string]] : []),
+        ...(switchable ? [["lbrb", t("tv.ach.switch")] as [HintAction, string]] : []),
+        ["filters", t("tv.ach.filter")],
         ["details", t("tv.ach.sort")],
         ["back", t("tv.back")],
       ]
@@ -345,20 +319,20 @@ function GameLevel({
       </aside>
       <div className="tv-aright">
         <div className="tv-atools">
-          <Glyph action="lb" pressable />
+          <Glyph action="filters" pressable />
           {ACH_ITEM_FILTERS.map((f, i) => (
-            <span
+            <button
               key={f}
-              role="button"
+              type="button"
+              tabIndex={-1}
               aria-pressed={f === filter}
               className={`tv-achip${f === filter ? " on" : ""}`}
               onClick={() => onFilter(f)}
             >
               {t(FILTER_KEY[f])}
               <em>{counts[i]}</em>
-            </span>
+            </button>
           ))}
-          <Glyph action="rb" pressable />
           <span className="tv-asort">
             {t("achPage.sort")}: <b>{t(`achPage.sort.${sort}`)}</b>
           </span>
@@ -402,7 +376,7 @@ const Tile = memo(function Tile({ a, secret, onReveal }: { a: AchievementView; s
     >
       <span className="tv-bd">{icon && <img src={icon} alt="" decoding="async" />}</span>
       <b>{secret ? t("achievements.hidden") : a.name}</b>
-      <small>{a.rarity !== null ? pct1(a.rarity) : a.unlockedAt !== null ? "✓" : t("achievements.lockedOne")}</small>
+      <small>{a.rarity !== null ? pct1(a.rarity) : a.unlockedAt !== null ? <CheckIcon /> : t("achievements.lockedOne")}</small>
     </Press>
   );
 });

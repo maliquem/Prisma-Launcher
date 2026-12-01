@@ -632,10 +632,10 @@
   position: absolute;
   left: 0;
   width: 1340px;
-  top: 0;
-  bottom: 0;
+  top: 112px;
+  bottom: 84px;
   overflow: hidden;
-  padding: 250px 60px 140px 96px;
+  padding: 138px 60px 56px 96px;
 }
 .tv-tag {
   display: inline-flex;
@@ -1154,8 +1154,9 @@
 .tv-sec {
   margin-bottom: 48px;
 }
-.tv-sec .tv-note {
-  margin: 12px 0;
+.tv-sec .tv-note,
+.tv-rbody > .tv-note {
+  margin: 18px 0 12px;
 }
 .tv-act > i {
   font-size: 30px;
@@ -1769,6 +1770,21 @@
 .tv-gm-v {
   font: 500 20px var(--font-mono);
   color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+}
+.tv-gm-v .dot-on,
+.tv-gm-v .dot-off {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.tv-gm-v .dot-on {
+  background: var(--primary);
+}
+.tv-gm-v .dot-off {
+  border: 2px solid var(--text-dim);
 }
 .tv-gmenu li.danger {
   color: var(--danger);

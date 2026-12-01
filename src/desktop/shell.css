@@ -225,8 +225,19 @@ body,
 .status-icons .btn-icon:hover:not(:disabled) {
   color: var(--text);
 }
+.dot-on,
+.dot-off {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
 .dot-on {
-  color: var(--secondary);
+  background: var(--secondary);
+}
+.dot-off {
+  border: 1.5px solid currentColor;
 }
 
 /* Contador de metadados: clicar abre a fila (feitos, atual e próximos). */

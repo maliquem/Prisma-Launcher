@@ -337,7 +337,7 @@
   background: var(--surface);
   transition: var(--tx-color);
   animation: achp-up var(--duration-medium) var(--ease-smooth-out) both;
-  animation-delay: calc(var(--i) * 20ms);
+  animation-delay: calc(min(var(--i), 10) * var(--duration-stagger));
 }
 /* Aberta pela linha do tempo das sessões: o foco veio de um clique, sem :focus-visible. */
 .achp-tile:focus {

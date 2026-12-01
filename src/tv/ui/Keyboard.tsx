@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useT } from "../../data/i18n";
+import { ShiftIcon } from "../../ui/icons";
 import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "./HintBar";
 
@@ -14,7 +15,7 @@ function Key({
   onPress,
   onErase,
 }: {
-  label: string;
+  label: ReactNode;
   aria?: string;
   wide?: boolean;
   on?: boolean;
@@ -82,7 +83,7 @@ export function Keyboard({
       {KEYS.map((k) => (
         <Key key={k} label={k.toUpperCase()} onPress={() => set(cur.current + (caps ? k.toUpperCase() : k))} onErase={erase} />
       ))}
-      <Key wide label="⇧" aria={t("tv.kb.shift")} on={caps} onPress={() => setCaps((c) => !c)} onErase={erase} />
+      <Key wide label={<ShiftIcon />} aria={t("tv.kb.shift")} on={caps} onPress={() => setCaps((c) => !c)} onErase={erase} />
       <Key wide label={t("tv.kb.space")} onPress={() => set(cur.current + " ")} onErase={erase} />
       <Key wide label={t("tv.kb.backspace")} onPress={erase} onErase={erase} />
       <Key wide label="OK" onPress={() => onDone(cur.current)} onErase={erase} />

@@ -347,7 +347,15 @@
   letter-spacing: 0.12em;
   color: var(--secondary);
 }
-.prisma-btn {
+.prisma-bar-title .dot-on {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--secondary);
+  vertical-align: middle;
+}
+.btn.prisma-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -364,24 +372,25 @@
     var(--tx-color),
     transform var(--duration-fast) var(--ease-smooth-out);
 }
-.prisma-btn:hover:not(:disabled),
-.prisma-btn[data-open="true"] {
+.btn.prisma-btn:hover:not(:disabled),
+.btn.prisma-btn[data-open="true"] {
   color: var(--text);
   border-color: var(--text-dim);
+  filter: none;
 }
-.prisma-btn[data-open="true"] {
+.btn.prisma-btn[data-open="true"] {
   background: var(--surface-2);
 }
-.prisma-btn:active:not(:disabled) {
+.btn.prisma-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
-.prisma-btn:focus-visible,
-.pmenu-switch:focus-visible,
-.pmenu-action:focus-visible {
+.btn.prisma-btn:focus-visible,
+.btn.pmenu-switch:focus-visible,
+.btn.pmenu-action:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.prisma-btn:disabled {
+.btn.prisma-btn:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -483,14 +492,16 @@
   width: 228px;
   padding: 6px 28px 6px 12px;
 }
-.pmenu-switch {
+.btn.pmenu-switch {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   width: 100%;
+  height: auto;
   padding: 4px 0;
   border: 0;
+  border-radius: 0;
   background: none;
   color: var(--text);
   font: 500 13px/1.2 var(--font-sans);
@@ -498,21 +509,25 @@
   cursor: pointer;
   transition: var(--tx-color);
 }
-.pmenu-switch:disabled {
+.btn.pmenu-switch:hover:not(:disabled) {
+  background: none;
+  filter: none;
+}
+.btn.pmenu-switch:disabled {
   opacity: 0.45;
   cursor: default;
 }
 .pswitch-label {
   flex: 1;
 }
-.prisma-btn .pswitch-label {
+.btn.prisma-btn .pswitch-label {
   flex: none;
 }
 .pmenu-range {
   width: 170px;
   accent-color: var(--primary);
 }
-.pmenu-action {
+.btn.pmenu-action {
   align-self: flex-start;
   height: 30px;
   padding: 0 14px;
@@ -526,11 +541,14 @@
     var(--tx-color),
     transform var(--duration-fast) var(--ease-smooth-out);
 }
-.pmenu-action:active:not(:disabled) {
+.btn.pmenu-action:active:not(:disabled) {
   transform: scale(0.96);
 }
-.pmenu-action:disabled {
-  opacity: 0.45;
+.btn.pmenu-action:disabled {
+  background: var(--surface-2);
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+  opacity: 1;
   cursor: default;
 }
 .pmenu-later {

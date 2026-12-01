@@ -4,6 +4,7 @@ import { assetUrl } from "../../data/assets";
 import { useT } from "../../data/i18n";
 import { useCaptures } from "../../data/queries";
 import type { Capture } from "../../data/types";
+import { PlayIcon } from "../../ui/icons";
 import CaptureViewer, { formatDuration, originLabel } from "./CaptureViewer";
 import SectionTitle from "./SectionTitle";
 
@@ -89,7 +90,7 @@ export default function CapturesSection({ id }: { id: number }) {
               </span>
               {c.kind === "video" && (
                 <span className="cap-play mono" data-testid="capture-video">
-                  ▶
+                  <PlayIcon />
                   {c.durationSecs !== null &&
                     ` ${formatDuration(c.durationSecs)}`}
                 </span>

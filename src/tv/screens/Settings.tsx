@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { useActivity } from "../../data/activity";
 import * as api from "../../data/api";
 import { errorText } from "../../data/errors";
 import { getLang, setLang, useT } from "../../data/i18n";
-import { useAfkMode, useGames, usePrisma, useRefreshLibrary, useSetting } from "../../data/queries";
+import { useAddManualGame, useAfkMode, useGames, usePrisma, useRefreshLibrary, useSetting } from "../../data/queries";
 import {
   ANIM_OPEN_KEY,
   ANIM_TRANSITIONS_KEY,
   OPEN_ON_CONTROLLER_KEY,
   START_FULLSCREEN_KEY,
-  useScreenMode,
 } from "../../data/screenMode";
 import { SESSION_KEYS } from "../../data/sessions";
 import { THEME_KEY, parseTheme } from "../../data/settings";
@@ -29,12 +28,11 @@ import { ADBLOCK_KEY, GENERAL_OPTIONS, LANG_KEY, TRAY_KEY } from "../../desktop/
 import { LIBRARY_OPTIONS } from "../../desktop/settings/Library";
 import { useSave } from "../../desktop/settings/useSave";
 import { useToast } from "../../ui/Toast";
-import { useFocus, useFocusAction } from "../focus/Focus";
 import { GLYPH_PREFS, GLYPHS_KEY } from "../glyphs";
-import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
 import { DEFAULT_VOLUME, parseVolume, playSound, SOUNDS_KEY, VOLUME_KEY } from "../sounds";
 import { OptionRow } from "../ui/OptionRow";
+import { ActionRow, DesktopOnly, Section, useRowsScreen } from "../ui/Rows";
 import { TextEntry } from "./Edit";
 import { exportAllSessions } from "./Sessions";
 import { useQueryClient } from "@tanstack/react-query";
@@ -42,96 +40,35 @@ import { keys } from "../../data/keys";
 import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave } from "../../desktop/settings/SocialSettings";
-import { ChevronRightIcon } from "../../ui/icons";
-import { openSavesPrisma, useSaveConfig, useSaves, type SteamBack, type SteamMode } from "../../data/saves";
-import { SteamBackDrawer, useSteamBackDrawer } from "./Saves";
-import { noBridgeText, saveErrorText } from "../../desktop/saves/parts";
-
-/** Linha que faz algo ao apertar A (atualizar, ir ao desktop). */
-export function ActionRow({
-  label,
-  hint,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  hint?: string;
-  /** Fica focável para a dica explicar o motivo; o A não faz nada. */
-  disabled?: boolean;
-  onPress(): void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const press = () => {
-    if (!disabled) onPress();
-  };
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    press();
-    return true;
-  });
-  return (
-    <div
-      ref={ref}
-      role="button"
-      aria-disabled={disabled || undefined}
-      className={`tv-opt tv-act${disabled ? " off" : ""}`}
-      data-f
-    >
-      <div>
-        {label}
-        {hint && <small>{hint}</small>}
-      </div>
-      <i aria-hidden><ChevronRightIcon size="1em" /></i>
-    </div>
-  );
-}
-
-/** Seção numerada de uma tela de linhas. */
-export function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
-  return (
-    <section className="tv-sec" aria-label={title} style={{ "--k": n - 1 } as React.CSSProperties}>
-      <div className="tv-lbl">
-        <b>{String(n).padStart(2, "0")}</b>
-        {title}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** Aviso "Abra no desktop" e a linha que volta ao desktop. */
-export function DesktopOnly({ what }: { what?: string }) {
-  const t = useT();
-  const { exit } = useScreenMode();
-  return (
-    <>
-      <p className="tv-note">{what ? `${what}: ${t("tv.desktopOnly")}` : t("tv.desktopOnly")}</p>
-      <ActionRow label={t("tv.menu.desktop")} onPress={() => void exit()} />
-    </>
-  );
-}
-
-/**
- * Raiz de tela de linhas: camada de foco sobre a tela de baixo (ao sair, o foco volta a quem a
- * abriu), B volta e o foco começa na primeira linha.
- */
-export function useRowsScreen(root: React.RefObject<HTMLElement | null>, onBack: () => void, ready = true) {
-  const focus = useFocus();
-  useLayer(root, onBack);
-  useEffect(() => {
-    if (ready) focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
-}
-
-const SLOT_STEPS = [5, 10, 15, 20, 30, 50];
+import { openSavesPrisma, useSaveConfig, useSaves, type SaveEmulator, type SteamBack, type SteamMode } from "../../data/saves";
+import { EmuSavesOverlay, GameConfigOverlay, slotStepOptions, SteamBackDrawer, useSteamBackDrawer } from "./Saves";
+import { noBridgeText, saveErrorText, stateText } from "../../desktop/saves/parts";
 
 type Entry = { label: string; initial: string; onDone(v: string): void };
 // O fundo do teclado é 97% opaco: sem isto, as linhas vazam entre as teclas. visibility guarda as caixas para o foco voltar.
 const HIDE = { visibility: "hidden" } as const;
 
-/** Saves na tela cheia: as mesmas opções da aba do desktop (a lista de jogos e os emuladores ficam lá). */
-function SavesSection({ onEntry, onSteamBack }: { onEntry(e: Entry): void; onSteamBack(files: SteamBack): void }) {
+const emuHint = (e: SaveEmulator, t: (k: string) => string) =>
+  !e.dir
+    ? t("saves.emu.lineNoDir")
+    : e.saves === null
+      ? t("saves.emu.undecided")
+      : e.saves
+        ? t(e.states ? "saves.set.emuBoth" : e.hasStates ? "saves.set.emuSaves" : "saves.emu.saves")
+        : t("saves.emu.off");
+
+/** Saves na tela cheia: configuração geral, por jogo (`GameConfigOverlay`) e Emuladores (`EmuSavesOverlay`). */
+function SavesSection({
+  onEntry,
+  onSteamBack,
+  onGameConfig,
+  onEmuConfig,
+}: {
+  onEntry(e: Entry): void;
+  onSteamBack(files: SteamBack): void;
+  onGameConfig(name: string): void;
+  onEmuConfig(id: string): void;
+}) {
   const t = useT();
   const toast = useToast();
   const onError = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
@@ -155,47 +92,199 @@ function SavesSection({ onEntry, onSteamBack }: { onEntry(e: Entry): void; onSte
   // A troca do modo geral pode religar o Steam Cloud de jogos com arquivos a voltar: a gaveta avisa.
   const set = (patch: Partial<typeof c>) => void cfg.mutateAsync(patch).then((r) => void (r.length && onSteamBack(r)), onError);
   return (
-    <Section n={8} title={t("settings.saves")}>
-      <ActionRow label={t("saves.set.account")} hint={t("saves.set.accountHint")} onPress={() => void openSavesPrisma().catch(onError)} />
-      <ActionRow
-        label={t("saves.set.pc")}
-        hint={`${c.pc} · ${t("saves.set.pcHint")}`}
-        onPress={() =>
-          onEntry({
-            label: t("saves.set.pc"),
-            initial: c.pc,
-            onDone: (v) => {
-              const pc = v.trim().slice(0, 40);
-              if (pc && pc !== c.pc) set({ pc });
-            },
-          })
-        }
-      />
-      <p className="tv-note">
-        {t("saves.set.background")}. {t("saves.set.backgroundHint")}
-      </p>
-      <OptionRow
-        kind="cycle"
-        label={t("saves.set.slots")}
-        hint={t("saves.set.slotsHint")}
-        value={String(c.keepDefault)}
-        // O desktop grava qualquer número de 1 a 50: o atual entra na volta para as setas partirem dele.
-        options={[...new Set([...SLOT_STEPS, c.keepDefault])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: String(n) }))}
-        onChange={(v) => set({ keepDefault: Number(v) })}
-      />
-      <OptionRow kind="toggle" label={t("saves.set.sync")} hint={t("saves.set.syncHint")} value={c.syncBeforeLaunch} onChange={(v) => set({ syncBeforeLaunch: v })} />
-      <OptionRow
-        kind="cycle"
-        label={t("saves.set.steam")}
-        hint={t(`saves.mode.${c.steamMode}Hint`)}
-        value={c.steamMode}
-        options={[
-          { value: "together", label: t("saves.mode.together") },
-          { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
-        ]}
-        onChange={(v) => set({ steamMode: v as SteamMode })}
-      />
-    </Section>
+    <>
+      <Section n={8} title={t("settings.saves")}>
+        <ActionRow label={t("saves.set.account")} hint={t("saves.set.accountHint")} onPress={() => void openSavesPrisma().catch(onError)} />
+        <ActionRow
+          label={t("saves.set.pc")}
+          hint={`${c.pc} · ${t("saves.set.pcHint")}`}
+          onPress={() =>
+            onEntry({
+              label: t("saves.set.pc"),
+              initial: c.pc,
+              onDone: (v) => {
+                const pc = v.trim().slice(0, 40);
+                if (pc && pc !== c.pc) set({ pc });
+              },
+            })
+          }
+        />
+        <p className="tv-note">
+          {t("saves.set.background")}. {t("saves.set.backgroundHint")}
+        </p>
+        <OptionRow
+          kind="cycle"
+          label={t("saves.set.slots")}
+          hint={t("saves.set.slotsHint")}
+          value={String(c.keepDefault)}
+          // O desktop grava qualquer número de 1 a 1000: o atual entra na volta para as setas partirem dele.
+          options={slotStepOptions(c.keepDefault)}
+          onChange={(v) => set({ keepDefault: Number(v) })}
+        />
+        <OptionRow kind="toggle" label={t("saves.set.sync")} hint={t("saves.set.syncHint")} value={c.syncBeforeLaunch} onChange={(v) => set({ syncBeforeLaunch: v })} />
+        <OptionRow
+          kind="cycle"
+          label={t("saves.set.steam")}
+          hint={t(`saves.mode.${c.steamMode}Hint`)}
+          value={c.steamMode}
+          options={[
+            { value: "together", label: t("saves.mode.together") },
+            { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
+          ]}
+          onChange={(v) => set({ steamMode: v as SteamMode })}
+        />
+        {o.games.length > 0 && (
+          <>
+            <p className="tv-note">{t("saves.set.games", { n: o.games.length })}</p>
+            {o.games.map((g) => (
+              <ActionRow
+                key={g.name}
+                label={g.name}
+                hint={`${stateText(g, t)} · ${g.keep !== null ? t("saves.meta.own", { n: g.keep }) : t("saves.set.slotsGeneral")}`}
+                onPress={() => onGameConfig(g.name)}
+              />
+            ))}
+          </>
+        )}
+      </Section>
+      {o.emulators.length > 0 && (
+        <Section n={9} title={t("saves.emulators")}>
+          {o.emulators.map((e) => (
+            <ActionRow key={e.id} label={e.name} hint={emuHint(e, t)} onPress={() => onEmuConfig(e.id)} />
+          ))}
+        </Section>
+      )}
+    </>
+  );
+}
+
+/** Adicionar jogo manual na TV: escolher .exe com nome opcional ou varrer uma pasta inteira. */
+export function AddManualOverlay({ onClose }: { onClose(): void }) {
+  const t = useT();
+  const toast = useToast();
+  const add = useAddManualGame();
+  const ref = useRef<HTMLDivElement>(null);
+  const [name, setName] = useState("");
+  const [typing, setTyping] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<string[] | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  useRowsScreen(ref, onClose);
+
+  const file = (p: string) => p.split(/[\\/]/).pop() ?? p;
+
+  async function pickOne() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const exe = await api.pickExe();
+      if (exe === null) return;
+      await add.mutateAsync({ exe, name: name.trim() || null });
+      toast.show(t("tv.add.added", { name: name.trim() || file(exe) }));
+      onClose();
+    } catch (e) {
+      toast.show(errorText(e, t), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function scan() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const folder = await api.pickFolder();
+      if (folder === null) return;
+      const exes = await api.scanFolder(folder);
+      setFound(exes);
+      setChecked(new Set());
+    } catch (e) {
+      toast.show(errorText(e, t), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggle(p: string) {
+    setChecked((s) => {
+      const next = new Set(s);
+      if (next.has(p)) next.delete(p);
+      else next.add(p);
+      return next;
+    });
+  }
+
+  async function addChecked() {
+    if (!found || busy || checked.size === 0) return;
+    setBusy(true);
+    const failed: string[] = [];
+    let added = 0;
+    let lastError: unknown = null;
+    for (const exe of found.filter((p) => checked.has(p))) {
+      try {
+        await add.mutateAsync({ exe, name: null });
+        added++;
+      } catch (e) {
+        failed.push(exe);
+        lastError = e;
+      }
+    }
+    setBusy(false);
+    if (failed.length === 0) {
+      toast.show(t("tv.add.addedCount", { count: added }));
+      onClose();
+      return;
+    }
+    setFound(failed);
+    setChecked(new Set(failed));
+    if (lastError) toast.show(errorText(lastError, t), { tone: "error" });
+  }
+
+  return (
+    <div ref={ref} className="tv-screen tv-lines" data-testid="tv-add-manual">
+      <div className="tv-rhead" style={typing ? HIDE : undefined}>
+        <h1>{t("add.title")}</h1>
+      </div>
+      <div className="tv-rbody" data-sy data-pad="140" style={typing ? HIDE : undefined}>
+        <ActionRow label={t("add.name")} hint={name || t("tv.add.autoName")} onPress={() => setTyping(true)} />
+        <ActionRow label={t("add.pickExe")} disabled={busy} onPress={() => void pickOne()} />
+        <ActionRow label={t("add.scan")} disabled={busy} onPress={() => void scan()} />
+        {found !== null && (
+          found.length === 0 ? (
+            <p className="tv-note">{t("add.scanEmpty")}</p>
+          ) : (
+            <>
+              <p className="tv-note">{t("add.scanResults", { count: found.length })}</p>
+              {found.map((p) => (
+                <OptionRow
+                  key={p}
+                  kind="toggle"
+                  label={file(p)}
+                  hint={p}
+                  value={checked.has(p)}
+                  onChange={() => toggle(p)}
+                />
+              ))}
+              <ActionRow
+                label={t("add.addSelected", { count: checked.size })}
+                disabled={busy || checked.size === 0}
+                onPress={() => void addChecked()}
+              />
+            </>
+          )
+        )}
+      </div>
+      {typing ? (
+        <TextEntry label={t("add.name")} initial={name} onDone={setName} onClose={() => setTyping(false)} />
+      ) : (
+        <HintBar
+          items={[
+            ["confirm", t("tv.select")],
+            ["back", t("tv.back")],
+          ]}
+        />
+      )}
+    </div>
   );
 }
 
@@ -392,9 +481,13 @@ export function Settings({ onBack }: { onBack(): void }) {
   const activity = useActivity();
   const refresh = useRefreshLibrary();
   const prisma = usePrisma().data;
+  const savesOverview = useSaves().data;
   const root = useRef<HTMLDivElement>(null);
   const [achBusy, setAchBusy] = useState(false);
   const [entry, setEntry] = useState<Entry | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [gameCfg, setGameCfg] = useState<string | null>(null);
+  const [emuCfg, setEmuCfg] = useState<string | null>(null);
   const [back, showBack, closeBack] = useSteamBackDrawer();
   useRowsScreen(root, onBack);
 
@@ -432,12 +525,17 @@ export function Settings({ onBack }: { onBack(): void }) {
         : t("settings.prismaConnectedNoVersion");
   }
 
+  const readySaves = savesOverview?.bridge === "ready" ? savesOverview : null;
+  const cfgGame = gameCfg ? readySaves?.games.find((g) => g.name === gameCfg) ?? null : null;
+  const cfgEmu = emuCfg ? readySaves?.emulators.find((e) => e.id === emuCfg) ?? null : null;
+  const subOpen = !!(entry || adding || cfgGame || cfgEmu);
+
   return (
     <div ref={root} className="tv-screen tv-lines">
-      <div className="tv-rhead" style={entry ? HIDE : undefined}>
+      <div className="tv-rhead" style={subOpen ? HIDE : undefined}>
         <h1>{t("settings.title")}</h1>
       </div>
-      <div className="tv-rbody" data-sy data-pad="140" style={entry ? HIDE : undefined}>
+      <div className="tv-rbody" data-sy data-pad="140" style={subOpen ? HIDE : undefined}>
         <Section n={1} title={t("settings.appearance")}>
           <OptionRow
             kind="cycle"
@@ -560,6 +658,7 @@ export function Settings({ onBack }: { onBack(): void }) {
             options={LIBRARY_OPTIONS.mode.map((v) => ({ value: v, label: t(`topbar.mode.${v}`) }))}
             onChange={(v) => save(MODE_KEY, v, mode)}
           />
+          <ActionRow label={t("add.title")} hint={t("tv.add.hint")} onPress={() => setAdding(true)} />
           <SessionRows onError={onError} />
         </Section>
 
@@ -576,12 +675,22 @@ export function Settings({ onBack }: { onBack(): void }) {
 
         <SocialSection onError={onError} />
 
-        <SavesSection onEntry={setEntry} onSteamBack={showBack} />
+        <SavesSection onEntry={setEntry} onSteamBack={showBack} onGameConfig={setGameCfg} onEmuConfig={setEmuCfg} />
       </div>
-      {back && <SteamBackDrawer files={back} game={null} onClose={closeBack} />}
+      {adding && <AddManualOverlay onClose={() => setAdding(false)} />}
+      {cfgGame && readySaves && (
+        <GameConfigOverlay
+          game={cfgGame}
+          overview={readySaves}
+          onClose={() => setGameCfg(null)}
+          onSteamBack={(files, offGame) => showBack(files, offGame)}
+        />
+      )}
+      {cfgEmu && <EmuSavesOverlay emu={cfgEmu} onClose={() => setEmuCfg(null)} />}
+      {back && <SteamBackDrawer files={back.files} game={back.off?.name ?? null} off={back.off} onClose={closeBack} />}
       {entry ? (
         <TextEntry {...entry} onClose={() => setEntry(null)} />
-      ) : back ? null : (
+      ) : back || subOpen ? null : (
         <HintBar
           items={[
             ["confirm", t("tv.select")],

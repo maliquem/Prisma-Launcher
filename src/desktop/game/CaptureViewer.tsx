@@ -10,7 +10,7 @@ import Button from "../../ui/Button";
 import { useFocusTrap } from "../../ui/focusTrap";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useToast } from "../../ui/Toast";
-import { CloseIcon } from "../../ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlayIcon } from "../../ui/icons";
 
 const LABELS: Record<Exclude<CaptureOrigin, "official" | "folder">, string> = {
   steam: "STEAM",
@@ -166,13 +166,13 @@ export default function CaptureViewer({
           aria-disabled={index === 0}
           onClick={() => step(-1)}
         >
-          ←
+          <ChevronLeftIcon />
         </Button>
         <div className="viewer-frame">
           {src && <img src={src} alt="" data-testid="viewer-img" />}
           {cap.kind === "video" && (
             <span className="viewer-play mono" data-testid="viewer-video">
-              ▶
+              <PlayIcon />
               {cap.durationSecs !== null &&
                 ` ${formatDuration(cap.durationSecs)}`}
             </span>
@@ -185,7 +185,7 @@ export default function CaptureViewer({
           aria-disabled={index === count - 1}
           onClick={() => step(1)}
         >
-          →
+          <ChevronRightIcon />
         </Button>
       </div>
     </motion.div>

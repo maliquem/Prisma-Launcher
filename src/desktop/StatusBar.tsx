@@ -54,7 +54,7 @@ export default function StatusBar() {
         </Button>
       ) : prisma.connected ? (
         <span className="label">
-          {t("status.prisma")} <span className="dot-on">●</span>{" "}
+          {t("status.prisma")} <span className="dot-on" aria-hidden />{" "}
           <b>
             {t("status.connected")}
             {prisma.appVersion ? ` ${t("status.version", { version: prisma.appVersion })}` : ""}
@@ -62,7 +62,7 @@ export default function StatusBar() {
         </span>
       ) : (
         <span className="label" data-tone="dim">
-          {t("status.prisma")} <span>○</span> <b>{t("status.disconnected")}</b>
+          {t("status.prisma")} <span className="dot-off" aria-hidden /> <b>{t("status.disconnected")}</b>
         </span>
       )}
 

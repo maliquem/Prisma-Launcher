@@ -1,15 +1,28 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import type { GameOptions as Opts, PrismaStatus } from "../../data/types";
+import type { GameOptions as Opts, PrismaOptions, PrismaStatus } from "../../data/types";
 
 let status: PrismaStatus;
 let game: Opts;
+let power: PrismaOptions["power"] = null;
+let pad: PrismaOptions["pad"] = null;
 const settings = new Map<string, string>();
 vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => status),
-  prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: false, exeKnown: true, game })),
-  prismaSet: vi.fn(async () => ({ on: null, level: null })),
+  prismaOptions: vi.fn(async () => ({ power, pad, gameRunning: false, exeKnown: true, game })),
+  prismaSet: vi.fn(async (_gameId: number, c: import("../../data/types").PrismaSet) => {
+    if (c.key === "power_plan" && power) power = { ...power, fixed: c.value };
+    if (c.key === "pad_profile" && pad) pad = { ...pad, active: c.value };
+    if (c.key === "game") {
+      const v = c.value;
+      if ("audio_out" in v) game = { ...game, audioOutId: v.audio_out };
+      if ("audio_in" in v) game = { ...game, audioInId: v.audio_in };
+      if ("replay" in v) game = { ...game, replay: v.replay };
+    }
+    return { on: null, level: null };
+  }),
+  prismaSaveReplay: vi.fn(async () => {}),
   prismaOpenPage: vi.fn(async () => {}),
   getSetting: vi.fn(async () => settings.get("overlay_games") ?? null),
   setSetting: vi.fn(async (k: string, v: string) => void settings.set(k, v)),
@@ -44,6 +57,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   settings.clear();
   setLang("pt-BR");
+  power = null;
+  pad = null;
   status = { installed: true, connected: true, appVersion: "1", caps: ["options"], protocolMismatch: false };
   game = {
     meter: "off",
@@ -179,5 +194,56 @@ describe("GameOptions", () => {
     act(() => focus.setFocus(row("Equalizador")));
     act(() => void focus.act("right"));
     await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { eq_profile: "FPS" } }));
+  });
+
+  test("áudio inclui Padrão do Windows ('') na saída e na entrada", async () => {
+    status = { ...status, caps: ["options", "sound.devices"] };
+    game = {
+      ...game,
+      audioIn: [{ id: "mic", name: "Microfone", default: true }],
+      audioInId: "",
+    };
+    mount();
+    await waitFor(() => expect(row("Saída de áudio").getAttribute("aria-disabled")).toBeNull());
+    act(() => focus.setFocus(row("Saída de áudio")));
+    act(() => void focus.act("right"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { audio_out: "" } }));
+    await waitFor(() => expect(row("Saída de áudio")).toHaveTextContent(/Padrão do Windows/));
+
+    act(() => focus.setFocus(row("Entrada de áudio")));
+    act(() => void focus.act("right"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { audio_in: "mic" } }));
+  });
+
+  test("plano de energia e perfil do controle enviam prismaSet", async () => {
+    power = { active: "", fixed: "", plans: [{ id: "high", name: "Alto desempenho" }] };
+    pad = { active: "", profiles: ["FPS Pad"], mapping: false, stopped: false, bridge: false };
+    mount();
+    await waitFor(() => expect(row("Energia").getAttribute("aria-disabled")).toBeNull());
+    act(() => focus.setFocus(row("Energia")));
+    act(() => void focus.act("right"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "power_plan", value: "high" }));
+
+    act(() => focus.setFocus(row("Perfil do controle")));
+    act(() => void focus.act("right"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "pad_profile", value: "FPS Pad" }));
+  });
+
+  test("replay e salvar replay funcionam pelo controle", async () => {
+    status = { ...status, caps: ["options", "replay.options", "save_replay"] };
+    mount();
+    await waitFor(() => expect(row("Replay em segundo plano").getAttribute("aria-disabled")).toBeNull());
+    act(() => focus.setFocus(row("Replay em segundo plano")));
+    act(() => void focus.act("confirm"));
+    await waitFor(() =>
+      expect(api.prismaSet).toHaveBeenCalledWith(7, {
+        key: "game",
+        value: { replay: { on: true, secs: 30, target: "screen", resolution: "native", hdr: false } },
+      }),
+    );
+
+    act(() => focus.setFocus(row("Salvar replay")));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.prismaSaveReplay).toHaveBeenCalled());
   });
 });

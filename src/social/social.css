@@ -150,6 +150,7 @@ svg.si {
 .a-req:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .a-list { flex: 1; overflow: auto; padding: 0 8px 12px; scrollbar-width: thin; }
 .a-sec { display: flex; justify-content: space-between; padding: 16px 8px 6px; }
+.a-sec-list { list-style: none; margin: 0; padding: 0; }
 .a-row {
   position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px;
   border: 0; border-radius: 4px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
@@ -476,7 +477,7 @@ svg.si {
 .addf-in { display: flex; gap: 12px; align-items: flex-end; }
 .addf-in label, label.addf-in { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .addf-in input {
-  height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
   color: var(--text); font: inherit;
 }
 .addf-in input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
@@ -549,8 +550,8 @@ html.notice-window, html.notice-window body { background: transparent; }
 .ta-row .rh .tv-gl { margin-right: 6px; }
 .ta-row.req { border: 1px solid color-mix(in srgb, var(--tertiary) 45%, transparent); background: color-mix(in srgb, var(--tertiary) 7%, transparent); }
 .ta-lbl { margin: 14px 20px 4px; font-size: 15px; list-style: none; }
-.ta-row.is-f, .ta .chip.is-f, .ta .tvf-field.is-f { outline: 3px solid var(--primary); outline-offset: -3px; }
-.ta .chip.is-f { outline-offset: 2px; }
+.ta-row.is-f, .ta .tv-pill.is-f, .ta .tvf-field.is-f { outline: 3px solid var(--primary); outline-offset: -3px; }
+.ta .tv-pill.is-f { outline-offset: 2px; }
 .ta-chat {
   flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; overflow: hidden;
   padding: 0 40px 28px; position: relative; isolation: isolate;
@@ -573,12 +574,7 @@ html.notice-window, html.notice-window body { background: transparent; }
 .ta-chat:has(> .tv-voice) .ta-head { min-height: 132px; padding: 20px 40px 16px; }
 .tv-voice .vt b { font-size: 24px; }
 .tv-voice .vt .cn { font-size: 18px; }
-.ta .chip {
-  display: inline-flex; align-items: center; height: 60px; padding: 0 26px; border: 1px solid var(--social-ln2); border-radius: var(--radius-pill);
-  background: none; font: 500 22px var(--font-sans); color: var(--text); cursor: pointer; white-space: nowrap;
-  transition: var(--tx-color);
-}
-.ta .chip.solid { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.ta .tv-pill { height: 60px; padding: 0 26px; border-color: var(--social-ln2); font-weight: 500; }
 .ta .quick { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 20px 0 0; }
 .ta .msgs { padding: 20px 0 0; gap: 6px; }
 .ta .m { max-width: 78%; }

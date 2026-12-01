@@ -469,16 +469,22 @@
   opacity: 0.5;
   cursor: default;
 }
-.set-link {
+.btn.set-link {
+  height: auto;
   min-height: 24px;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
   color: var(--secondary);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
   transition: var(--tx-color);
+}
+.btn.set-link:hover:not(:disabled) {
+  background: none;
+  filter: none;
 }
 .vol-row {
   display: grid;

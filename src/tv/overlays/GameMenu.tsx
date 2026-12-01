@@ -7,7 +7,7 @@ import type { ConfirmOptions } from "../../desktop/edit/ConfirmDialog";
 import { useLibrary } from "../../desktop/LibraryContext";
 import { cleanEntries, type MenuItem } from "../../ui/ContextMenu";
 import { useGameEntries } from "../../ui/gameMenu";
-import { ChevronRightIcon, DownloadIcon, PrismaIcon } from "../../ui/icons";
+import { CheckIcon, ChevronRightIcon, DownloadIcon, PrismaIcon } from "../../ui/icons";
 import { useErrorToast, useToast } from "../../ui/Toast";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { GameOptions } from "../screens/GameOptions";
@@ -29,7 +29,11 @@ function Row({ item, i, onPress }: { item: MenuItem; i: number; onPress(el: HTML
     if (!item.disabled && ref.current) onPress(ref.current);
     return true;
   });
-  const mark = item.radio ? (item.checked ? "●" : "○") : item.checked ? "✓" : null;
+  const mark = item.radio ? (
+    <span className={item.checked ? "dot-on" : "dot-off"} aria-hidden />
+  ) : item.checked ? (
+    <CheckIcon />
+  ) : null;
   return (
     <li
       ref={ref}

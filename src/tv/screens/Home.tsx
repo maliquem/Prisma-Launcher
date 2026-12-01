@@ -11,6 +11,7 @@ import { matchRules, type Rules, type Sort } from "../../desktop/library";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
+import { Press } from "../ui/Press";
 import { NavIcon } from "../../ui/NavIcon";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
@@ -176,24 +177,11 @@ function HeroButton({
   onPress(): void;
   onDetails(): void;
 }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a === "confirm") onPress();
-    else if (a === "details") onDetails();
-    else return false;
-    return true;
-  });
   return (
-    <button
-      ref={ref}
-      type="button"
-      tabIndex={-1}
-      className={`tv-pill big${full ? " full" : ""}`}
-      data-f
-    >
+    <Press className={`tv-pill big${full ? " full" : ""}`} onPress={onPress} onAlt={onDetails}>
       <Glyph action={glyph} />
       {label}
-    </button>
+    </Press>
   );
 }
 

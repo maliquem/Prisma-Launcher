@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { useT } from "../../data/i18n";
 import Button from "../../ui/Button";
+import { CloseIcon } from "../../ui/icons";
 import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { useFocusTrap } from "../../ui/focusTrap";
 import "../../ui/fields.css";
@@ -81,7 +82,7 @@ export default function DialogFrame({
         ref={ref}
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
-        exit={{ opacity: 0, scale: 0.98, transition: { duration: DUR.quick, ease: "easeOut" } }}
+        exit={{ opacity: 0, scale: 0.98, transition: { duration: DUR.quick, ease: EASE_SMOOTH } }}
         className={`dialog edit-dialog${wide ? " dialog-wide" : ""}${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
@@ -93,7 +94,7 @@ export default function DialogFrame({
         <div className="dialog-head">
           <h2>{title}</h2>
           <Button variant="icon" size="sm" className="dialog-close" aria-label={t("common.close")} onClick={onClose}>
-            ✕
+            <CloseIcon />
           </Button>
         </div>
         <div className="dialog-body">{children}</div>

@@ -2,26 +2,19 @@ import { useRef } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
 import { usePrisma } from "../../data/queries";
-import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "../ui/HintBar";
 import { useControllerToggles } from "../../ui/ControllersHud";
 import { PrismaMark } from "../../ui/icons";
 import { useLayer } from "./layer";
 import { NavIcon, type NavIconName } from "../../ui/NavIcon";
-import { Press } from "../screens/Achievements";
+import { Press } from "../ui/Press";
 
 function Item({ icon, label, i, onPress }: { icon: NavIconName; label: string; i: number; onPress(): void }) {
-  const ref = useRef<HTMLLIElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onPress();
-    return true;
-  });
   return (
-    <li ref={ref} data-f style={{ "--k": i } as React.CSSProperties}>
+    <Press as="li" onPress={onPress} style={{ "--k": i } as React.CSSProperties}>
       <NavIcon name={icon} />
       {label}
-    </li>
+    </Press>
   );
 }
 
@@ -30,6 +23,7 @@ export function Menu({
   onClose,
   onSearch,
   onLibrary,
+  onAddGame,
   onSettings,
   onFriends,
   onAchievements,
@@ -38,6 +32,7 @@ export function Menu({
   onClose(): void;
   onSearch(): void;
   onLibrary(): void;
+  onAddGame(): void;
   onSettings(): void;
   onFriends(): void;
   onAchievements(): void;
@@ -64,14 +59,15 @@ export function Menu({
         <ul>
           <Item icon="search" i={0} label={t("tv.menu.search")} onPress={onSearch} />
           <Item icon="library" i={1} label={t("tv.menu.library")} onPress={onLibrary} />
-          <Item icon="achievements" i={2} label={t("tv.menu.achievements")} onPress={onAchievements} />
-          <Item icon="friends" i={3} label={t("tv.menu.friends")} onPress={onFriends} />
-          <Item icon="settings" i={4} label={t("tv.menu.settings")} onPress={onSettings} />
+          <Item icon="add" i={2} label={t("add.title")} onPress={onAddGame} />
+          <Item icon="achievements" i={3} label={t("tv.menu.achievements")} onPress={onAchievements} />
+          <Item icon="friends" i={4} label={t("tv.menu.friends")} onPress={onFriends} />
+          <Item icon="settings" i={5} label={t("tv.menu.settings")} onPress={onSettings} />
         </ul>
         <hr />
         <ul>
-          <Item icon="desktop" i={5} label={t("tv.menu.desktop")} onPress={onExit} />
-          <Item icon="quit" i={6} label={t("tv.menu.quit")} onPress={() => void api.quitLauncher(false)} />
+          <Item icon="desktop" i={6} label={t("tv.menu.desktop")} onPress={onExit} />
+          <Item icon="quit" i={7} label={t("tv.menu.quit")} onPress={() => void api.quitLauncher(false)} />
         </ul>
         {hasPads && (
           <>

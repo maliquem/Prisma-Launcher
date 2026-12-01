@@ -87,7 +87,7 @@ function QueuePanel({ onReview }: { onReview: () => void }) {
 
   return (
     // tabIndex: a lista rola, e o teclado precisa chegar nela (guia, foco visível).
-    <div className="queue-pop" role="dialog" tabIndex={0} aria-busy={!s && !q.isError} aria-label={t("queue.title")} data-testid="metadata-queue">
+    <div className="queue-pop" role="region" tabIndex={0} aria-busy={!s && !q.isError} aria-label={t("queue.title")} data-testid="metadata-queue">
       {review.length > 0 && (
         <Button
           variant="outline"

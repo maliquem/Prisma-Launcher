@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import nome from "../../docs/logo/nome.svg?raw";
+import { EASE_CSS_IN, EASE_CSS_OUT } from "./motion";
 import "./logoMotion.css";
 
 /** "open": abertura com o nome; "enter"/"exit": entrar e sair da tela cheia, só a Gema. */
@@ -7,10 +8,8 @@ export type LogoMotionKind = "open" | "enter" | "exit";
 
 /** Duração da abertura inteira, em ms (o fim da linha do tempo de "open" abaixo). */
 export const OPEN_MS = 2770;
-const OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
-const IN = "cubic-bezier(0.64, 0, 0.78, 0)";
-const VEIL_OFF = { backdropFilter: "blur(0px)", backgroundColor: "rgba(5, 9, 13, 0)" };
-const VEIL_ON = { backdropFilter: "blur(14px)", backgroundColor: "rgba(5, 9, 13, 0.55)" };
+const OUT = EASE_CSS_OUT;
+const IN = EASE_CSS_IN;
 
 // Cores e movimento: os do protótipo docs/logo/animacoes.html (opções 4 e B). A conta é a de docs/logo/gerar.py.
 const HUES = [20, 55, 85, 145, 235, 300]; // vermelho, laranja, amarelo, verde, azul, roxo
@@ -150,7 +149,8 @@ export function LogoMotion({ kind, onSwap, onDone }: Props) {
     };
     const popIn = (t: number, dur: number) =>
       A(svg, [{ transform: "scale(0.7)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], dur, t, OUT, "both");
-    const veilOn = (dur: number) => A(el, [VEIL_OFF, VEIL_ON], dur, 0, "ease-out");
+    const veil = el.querySelector(".lm-veil");
+    const veilOn = (dur: number) => (veil ? A(veil, [{ opacity: 0 }, { opacity: 1 }], dur, 0, OUT) : undefined);
     const fadeOut = (t: number, dur: number, easing: string) => A(el, [{ opacity: 1 }, { opacity: 0 }], dur, t, easing);
 
     if (kind === "open") {
@@ -192,6 +192,7 @@ export function LogoMotion({ kind, onSwap, onDone }: Props) {
 
   return (
     <div ref={root} className="lm" data-kind={kind} aria-hidden="true">
+      {kind !== "open" && <div className="lm-veil" />}
       <div className="lm-stack">
         {/* key: nós novos a cada troca, senão a transição de cor global (tokens.css) cobriria as animações. */}
         <svg key={kind} className="lm-gem" viewBox="0 0 64 64">

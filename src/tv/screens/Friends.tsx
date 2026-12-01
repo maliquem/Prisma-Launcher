@@ -26,54 +26,16 @@ import { Typing } from "../../social/Typing";
 import { VoiceTile } from "../../social/voice/VoiceTile";
 import { toggleVoice, useVoiceCall } from "../../data/social/voice";
 import "../../social/social.css";
-import { useFocus, useFocusAction } from "../focus/Focus";
+import { useFocus } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { Keyboard, KeyboardHints } from "../ui/Keyboard";
+import { Press } from "../ui/Press";
 
 /** Respostas de um toque, na ordem do mockup. */
 export const QUICK = ["go", "in", "five", "gg", "brb"] as const;
-
-/** Algo da tela que reage ao A (e, se quiser, ao X). */
-function Pressable({
-  as: Tag = "button",
-  className,
-  label,
-  onPress,
-  onAlt,
-  children,
-  ...rest
-}: {
-  as?: "button" | "li";
-  className?: string;
-  label?: string;
-  onPress(): void;
-  onAlt?(): void;
-  children: React.ReactNode;
-  [k: `data-${string}`]: string | undefined;
-}) {
-  const ref = useRef<HTMLButtonElement & HTMLLIElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a === "confirm") onPress();
-    else if (a === "details" && onAlt) onAlt();
-    else return false;
-    return true;
-  });
-  return (
-    <Tag
-      ref={ref}
-      {...(Tag === "button" ? { type: "button" as const, tabIndex: -1 } : {})}
-      className={className}
-      aria-label={label}
-      data-f
-      {...rest}
-    >
-      {children}
-    </Tag>
-  );
-}
 
 /** Teclado por cima da tela: B fecha sem fazer nada, OK entrega o texto. */
 function KbLayer({
@@ -308,20 +270,20 @@ export function Friends({
           <span className="sub">{t("social.tv.photoDesktop")}</span>
         </header>
         <div className="lbl">{t("social.profile.name")}</div>
-        <Pressable className="tvf-field" onPress={() => setKb("name")}>
+        <Press className="tvf-field" onPress={() => setKb("name")}>
           {myName}
-        </Pressable>
+        </Press>
         <div className="lbl">{t("social.profile.status")}</div>
         <div className="quick">
           {STATUSES.map((s) => (
-            <Pressable key={s} className={cx("chip", s === myStatus && "solid")} onPress={() => setStatus(s)}>
+            <Press key={s} className={cx("tv-pill", s === myStatus && "full")} onPress={() => setStatus(s)}>
               {t(`social.status.${s}`)}
-            </Pressable>
+            </Press>
           ))}
         </div>
         {(myStatus === "busy" || myStatus === "invisible") && <small>{t(`social.status.${myStatus}Hint`)}</small>}
         <div className="lbl">{t("social.profile.note")}</div>
-        <Pressable
+        <Press
           className="tvf-field"
           data-note=""
           onPress={() => setKb("note")}
@@ -331,7 +293,7 @@ export function Friends({
           }}
         >
           {mine?.note || <span className="ph">{t("social.profile.notePh")}</span>}
-        </Pressable>
+        </Press>
       </div>
     );
   } else if (!on) {
@@ -339,9 +301,9 @@ export function Friends({
       <div className="tvf-empty">
         <h2>{t("social.first.title")}</h2>
         <p>{t("social.first.lead")}</p>
-        <Pressable className="chip solid" onPress={() => setKb("text")}>
+        <Press className="tv-pill full" onPress={() => setKb("text")}>
           {t("social.first.enable")}
-        </Pressable>
+        </Press>
       </div>
     );
   } else if (adding) {
@@ -387,9 +349,9 @@ export function Friends({
         <Typing typers={typers} size="tv" />
         <div className="quick">
           {QUICK.map((k) => (
-            <Pressable key={k} className="chip" onPress={() => send(t(`social.quick.${k}`))}>
+            <Press key={k} className="tv-pill" onPress={() => send(t(`social.quick.${k}`))}>
               {t(`social.quick.${k}`)}
-            </Pressable>
+            </Press>
           ))}
         </div>
       </>
@@ -416,7 +378,7 @@ export function Friends({
       <aside className="ta-side">
         {on && (
           <ul className="ta-list" data-sy data-pad="40">
-            <Pressable as="li" className={cx("ta-row", profile && "sel")} label={t("social.profile.edit")} onPress={() => setMode("profile")}>
+            <Press as="li" className={cx("ta-row", profile && "sel")} aria-label={t("social.profile.edit")} onPress={() => setMode("profile")}>
               <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={64} presence={myDot(myStatus)} />
               <span className="tx">
                 <b>{myName}</b>
@@ -425,15 +387,15 @@ export function Friends({
                   {mine?.note ? ` · ${mine.note}` : ""}
                 </small>
               </span>
-            </Pressable>
-            <Pressable as="li" className={cx("ta-row sm", adding && "sel")} onPress={() => setMode("add")}>
+            </Press>
+            <Press as="li" className={cx("ta-row sm", adding && "sel")} onPress={() => setMode("add")}>
               <UserPlusIcon />
               <span className="tx">
                 <b>{t("social.add.title")}</b>
               </span>
-            </Pressable>
+            </Press>
             {asks.map((f) => (
-              <Pressable
+              <Press
                 as="li"
                 key={`r-${f.nodeId}`}
                 className="ta-row req"
@@ -446,10 +408,10 @@ export function Friends({
                   <small>{t("social.notice.request")}</small>
                 </span>
                 {answerHint}
-              </Pressable>
+              </Press>
             ))}
             {invites.map((g) => (
-              <Pressable
+              <Press
                 as="li"
                 key={`g-${g.conv}`}
                 className="ta-row req"
@@ -467,12 +429,12 @@ export function Friends({
                   <small>{t("social.req.group", { name: names[g.from] ?? t("social.unknown") })}</small>
                 </span>
                 {answerHint}
-              </Pressable>
+              </Press>
             ))}
             {items.map((i, n) => (
               <Fragment key={i.id}>
                 {items[n - 1]?.sec !== i.sec && <li className="lbl ta-lbl">{lblOf[i.sec]}</li>}
-                <Pressable
+                <Press
                   as="li"
                   data-conv={i.id}
                   className={cx("ta-row", i.id === curId && "sel", i.off && "off")}
@@ -488,7 +450,7 @@ export function Friends({
                     <small>{i.sub}</small>
                   </span>
                   {unread[i.id] ? <b className="badge">{unread[i.id]}</b> : null}
-                </Pressable>
+                </Press>
               </Fragment>
             ))}
           </ul>

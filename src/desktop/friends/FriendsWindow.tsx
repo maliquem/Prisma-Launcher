@@ -66,10 +66,10 @@ function Inner() {
     <main className="friends-window" aria-label={t("nav.friends")}>
       {/* Faixa da janela sem moldura: arrasta, duplo clique maximiza; o X só esconde. */}
       <header className="win-strip" data-tauri-drag-region>
-        <span className="win-title" data-tauri-drag-region>
+        <h1 className="win-title" data-tauri-drag-region>
           <PrismaMark size={16} />
           {t("nav.friends")}
-        </span>
+        </h1>
         <WindowControls />
       </header>
       <FriendsPage onOpenConv={onOpenConv} />

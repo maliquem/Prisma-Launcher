@@ -6,13 +6,30 @@ import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { usePrisma, usePrismaOptions } from "../data/queries";
 import type { GameOption, HdrMode, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
-import { EnableGame, REPLAY_SECS, RESOLUTIONS, useHdrInfo } from "../desktop/game/PrismaBar";
-import { eqOptions, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "../desktop/game/hdrShaders";
+import {
+  autoHdrOptions,
+  autoHdrParse,
+  autoHdrValue,
+  deviceOptions,
+  eqOptions,
+  FPS_STEPS,
+  hdrModes,
+  nativeOptions,
+  nativeParse,
+  nativeValue,
+  padProfileOptions,
+  powerPlanOptions,
+  presetOptions,
+  replayRangeOptions,
+  replayResolutionOptions,
+  replaySecsOptions,
+  replayTargetOptions,
+} from "../data/prismaOptions";
+import { EnableGame, useHdrInfo } from "../desktop/game/PrismaBar";
 import Button from "../ui/Button";
 import { useControllerToggles } from "../ui/ControllersHud";
 import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
-import { FPS_STEPS } from "./HomePanel";
 import { PadSelect } from "./PadSelect";
 
 
@@ -195,16 +212,13 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
   const fpsLimit = g?.fpsLimit ?? "off";
   const fpsKind = typeof fpsLimit === "object" ? "manual" : fpsLimit;
   const fpsValue = typeof fpsLimit === "object" ? fpsLimit.manual : 60;
-  const autoHdr = g?.autoHdr == null ? "windows" : g.autoHdr ? "on" : "off";
+  const autoHdr = autoHdrValue(g?.autoHdr ?? null);
   const device = (kind: "in" | "out") => (
     <PadSelect
       label={t(kind === "in" ? "prisma.input" : "prisma.output")}
       value={(kind === "in" ? g?.audioInId : g?.audioOutId) ?? ""}
       disabled={off || !has("sound.devices")}
-      options={[
-        { value: "", label: t("prisma.deviceDefault") },
-        ...((kind === "in" ? g?.audioIn : g?.audioOut) ?? []).map((d) => ({ value: d.id, label: d.name })),
-      ]}
+      options={deviceOptions((kind === "in" ? g?.audioIn : g?.audioOut) ?? [], t("prisma.deviceDefault"))}
       onChange={(v) => void game(kind === "in" ? { audio_in: v } : { audio_out: v })}
     />
   );
@@ -260,10 +274,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           tag={live}
           value={opts?.power?.fixed ?? ""}
           disabled={!opts?.power}
-          options={[
-            { value: "", label: t("prisma.powerAuto") },
-            ...(opts?.power?.plans ?? []).map((p) => ({ value: p.id, label: p.name })),
-          ]}
+          options={powerPlanOptions(opts?.power, t("prisma.powerAuto"))}
           onChange={(v) => void change({ key: "power_plan", value: v })}
         />
       </Card>
@@ -317,12 +328,8 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           tag={launch}
           value={autoHdr}
           disabled={off || !has("hdr.auto")}
-          options={[
-            { value: "on", label: t("prisma.on") },
-            { value: "off", label: t("prisma.off") },
-            { value: "windows", label: t("prisma.autoHdrWindows") },
-          ]}
-          onChange={(v) => void game({ auto_hdr: v === "windows" ? null : v === "on" })}
+          options={autoHdrOptions(t)}
+          onChange={(v) => void game({ auto_hdr: autoHdrParse(v) })}
         />
         {hdr.caps.mode && (
           <PadSelect<HdrMode>
@@ -394,10 +401,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           label={t("overlay.padProfile")}
           value={pad?.active ?? ""}
           disabled={!pad}
-          options={[
-            ...(pad?.active === "" ? [{ value: "", label: t("prisma.padNone") }] : []),
-            ...(pad?.profiles ?? []).map((p) => ({ value: p, label: p })),
-          ]}
+          options={padProfileOptions(pad, t("prisma.padNone"))}
           onChange={(v) => void change({ key: "pad_profile", value: v })}
         />
         {padCtl.canMap && (
@@ -461,34 +465,28 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
           label={t("prisma.replayLength")}
           value={String(replay?.secs ?? 30)}
           disabled={noReplay}
-          options={REPLAY_SECS.map((s) => ({ value: String(s), label: t("prisma.secs", { n: s }) }))}
+          options={replaySecsOptions(t, replay?.secs)}
           onChange={(v) => setReplay({ secs: Number(v) })}
         />
         <PadSelect<ShareMode>
           label={t("prisma.replayTarget")}
           value={replay?.target ?? "screen"}
           disabled={noReplay}
-          options={[
-            { value: "screen", label: t("prisma.shareScreen") },
-            { value: "game", label: t("prisma.shareGame") },
-          ]}
+          options={replayTargetOptions(t)}
           onChange={(target) => setReplay({ target })}
         />
         <PadSelect<ReplayResolution>
           label={t("prisma.resolution")}
           value={replay?.resolution ?? "native"}
           disabled={noReplay}
-          options={RESOLUTIONS.map((r) => ({ value: r, label: r === "native" ? t("prisma.native") : r }))}
+          options={replayResolutionOptions(t)}
           onChange={(resolution) => setReplay({ resolution })}
         />
         <PadSelect
           label={t("prisma.range")}
           value={replay?.hdr ? "hdr" : "sdr"}
           disabled={noReplay}
-          options={[
-            { value: "hdr", label: "HDR" },
-            { value: "sdr", label: "SDR" },
-          ]}
+          options={replayRangeOptions()}
           onChange={(v) => setReplay({ hdr: v === "hdr" })}
         />
       </Card>

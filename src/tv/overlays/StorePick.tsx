@@ -2,22 +2,16 @@ import { useRef, type ReactNode } from "react";
 import { useT } from "../../data/i18n";
 import { fileName, StoreChoiceProvider, type LaunchAnswer, type LaunchAsk } from "../../desktop/grid/storeChoice";
 import { whenText } from "../../desktop/saves/parts";
-import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "../ui/HintBar";
+import { Press } from "../ui/Press";
 import { useLayer } from "./layer";
 
 function Item({ label, sub, i, onPress }: { label: string; sub?: string; i: number; onPress(): void }) {
-  const ref = useRef<HTMLLIElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onPress();
-    return true;
-  });
   return (
-    <li ref={ref} data-f role="button" style={{ "--k": i } as React.CSSProperties}>
+    <Press as="li" role="button" onPress={onPress} style={{ "--k": i } as React.CSSProperties}>
       {label}
       {sub && <span className="tv-pick-file"> {sub}</span>}
-    </li>
+    </Press>
   );
 }
 

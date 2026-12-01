@@ -272,6 +272,9 @@
   top: 236px;
   bottom: 112px;
 }
+.ov.has-banner .ov-panels {
+  bottom: 224px;
+}
 .ov-panel {
   position: absolute;
   /* folga para o item em foco crescer sem a rolagem cortar a borda dele, longe do rodapé */
@@ -1157,8 +1160,8 @@
   gap: 16px;
   padding: 14px 20px;
   border-radius: var(--ov-radius);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  border: 1px solid var(--edge);
+  background: var(--surface);
+  border: 1px solid var(--line);
   font-size: 18px;
   z-index: 6;
   animation: ov-pop var(--ov-360) var(--eso);

@@ -243,7 +243,7 @@ function Shell() {
   return (
     <PadKindProvider value={glyphKind(glyphs, kind)}>
       {open && <PushToTalk />}
-      <div className={`ov${open ? " open" : ""}`} data-in={mode} data-testid="overlay">
+      <div className={`ov${open ? " open" : ""}${banner ? " has-banner" : ""}`} data-in={mode} data-testid="overlay">
         {cur?.shot && <img className="ov-shot" src={`${assetUrl(cur.shot)}?v=${stamp}`} alt="" draggable={false} />}
         <div className="ov-scrim" onClick={close} />
         <div className="ov-stage" ref={stage} style={{ ["--k" as string]: k }}>

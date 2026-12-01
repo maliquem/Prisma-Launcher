@@ -26,7 +26,7 @@ import { useLayer } from "../overlays/layer";
 import { HintBar } from "../ui/HintBar";
 import { Keyboard, KeyboardHints } from "../ui/Keyboard";
 import { OptionRow } from "../ui/OptionRow";
-import { ActionRow, DesktopOnly, Section, useRowsScreen } from "./Settings";
+import { ActionRow, DesktopOnly, Section, useRowsScreen } from "../ui/Rows";
 
 /** Campo de texto curto: teclado na tela numa camada; OK grava, B desiste. */
 export function TextEntry({ label, initial, onDone, onClose }: { label: string; initial: string; onDone(v: string): void; onClose(): void }) {

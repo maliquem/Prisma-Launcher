@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -10,6 +10,10 @@ vi.mock("../../data/api", () => ({
   refreshAchievements: vi.fn(async () => {}),
   sessionsList: vi.fn(async () => []),
   saveCsv: vi.fn(async () => "C:\\Documentos\\Prisma Launcher\\sessoes.csv"),
+  pickExe: vi.fn(async () => null as string | null),
+  pickFolder: vi.fn(async () => null as string | null),
+  scanFolder: vi.fn(async () => [] as string[]),
+  addManualGame: vi.fn(async () => 42),
 }));
 
 import * as api from "../../data/api";
@@ -128,5 +132,53 @@ describe("Settings (tela cheia)", () => {
   test("chaves de API mandam para o desktop", () => {
     mount();
     expect(screen.getAllByText("Abra no desktop").length).toBeGreaterThan(0);
+  });
+
+  test("Saves: teto de slots vai até 1000 e Emuladores permite configurar saves", async () => {
+    const p = sampleSaves({ delay: 0 });
+    await p.setConfig({ keepDefault: 50 });
+    setSavesProvider(p);
+    const setConfig = vi.spyOn(p, "setConfig");
+    const setEmu = vi.spyOn(p, "setEmulator");
+    mount();
+    await screen.findByText("Slots por jogo");
+    for (const next of [100, 200, 500, 1000]) {
+      fireEvent.click(row("Slots por jogo"));
+      await waitFor(() => expect(setConfig).toHaveBeenCalledWith({ keepDefault: next }));
+      await waitFor(() => expect(row("Slots por jogo")).toHaveTextContent(String(next)));
+    }
+
+    // Emuladores: Dolphin aparece desligado na lista e abre EmuSavesOverlay.
+    fireEvent.click(row("Dolphin"));
+    const emuView = await screen.findByTestId("tv-emu-saves");
+    expect(emuView).toBeInTheDocument();
+    fireEvent.click(within(emuView).getByText("Saves").closest("[data-f]")!);
+    await waitFor(() => expect(setEmu).toHaveBeenCalledWith("dolphin", { saves: true, states: false }));
+  });
+
+  test("Biblioteca: adicionar jogo manual por .exe ou varredura de pasta", async () => {
+    vi.mocked(api.pickExe).mockResolvedValueOnce("D:\\Jogos\\Indie\\game.exe");
+    mount();
+    fireEvent.click(row("Adicionar jogo"));
+    const addView = await screen.findByTestId("tv-add-manual");
+    expect(addView).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Nome (opcional)").closest("[data-f]")!);
+    await waitFor(() => expect(document.querySelector(".tv-kb")).not.toBeNull());
+    fireEvent.click(screen.getByText("A", { selector: ".tv-kb button" }));
+    fireEvent.click(screen.getByText("OK", { selector: ".tv-kb button" }));
+    fireEvent.click(screen.getByText("ESCOLHER EXECUTÁVEL").closest("[data-f]")!);
+    await waitFor(() => expect(api.addManualGame).toHaveBeenCalledWith("D:\\Jogos\\Indie\\game.exe", "a"));
+    await waitFor(() => expect(addView.isConnected).toBe(false));
+
+    vi.mocked(api.pickFolder).mockResolvedValueOnce("D:\\Jogos");
+    vi.mocked(api.scanFolder).mockResolvedValueOnce(["D:\\Jogos\\A\\a.exe", "D:\\Jogos\\B\\b.exe"]);
+    fireEvent.click(row("Adicionar jogo"));
+    await screen.findByTestId("tv-add-manual");
+    fireEvent.click(screen.getByText("VARRER UMA PASTA").closest("[data-f]")!);
+    await screen.findByText("a.exe");
+    fireEvent.click(screen.getByText("a.exe").closest("[data-f]")!);
+    fireEvent.click(screen.getByText("ADICIONAR 1").closest("[data-f]")!);
+    await waitFor(() => expect(api.addManualGame).toHaveBeenCalledWith("D:\\Jogos\\A\\a.exe", null));
   });
 });

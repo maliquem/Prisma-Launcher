@@ -188,7 +188,7 @@ describe("CapturesSection", () => {
     expect(
       screen.getAllByTestId("capture-badge").map((b) => b.textContent),
     ).toEqual(["STEAM", "GAME BAR", "OFICIAL"]);
-    expect(screen.getByTestId("capture-video").textContent).toContain("▶ 1:15");
+    expect(screen.getByTestId("capture-video").textContent).toContain("1:15");
     fireEvent.click(screen.getByRole("button", { name: "MINHAS" }));
     expect(screen.getAllByTestId("capture-cell")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "OFICIAIS" }));

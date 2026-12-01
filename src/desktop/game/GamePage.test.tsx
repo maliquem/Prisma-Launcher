@@ -432,7 +432,7 @@ describe("GamePage: barra do Prisma", () => {
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { optimize: true } });
 
     fireEvent.click(within(bar).getByRole("button", { name: /MEDIDOR/ }));
-    const menu = await screen.findByRole("dialog", { name: "MEDIDOR" });
+    const menu = await screen.findByRole("region", { name: "MEDIDOR" });
     expect(menu.closest(".chip-anchor")).not.toBeNull();
     expect(api.prismaOptions).toHaveBeenCalledWith(1);
     fireEvent.click(await within(menu).findByRole("switch", { name: "Medidor ao abrir o jogo" }));
@@ -444,7 +444,7 @@ describe("GamePage: barra do Prisma", () => {
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "power_plan", value: "a" });
 
     fireEvent.click(within(bar).getByRole("button", { name: /REPLAY/ }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "MEDIDOR" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "MEDIDOR" })).toBeNull());
     fireEvent.click(await screen.findByRole("button", { name: "Salvar replay" }));
     await waitFor(() => expect(api.prismaSaveReplay).toHaveBeenCalled());
   });
@@ -455,7 +455,7 @@ describe("GamePage: barra do Prisma", () => {
     pcgw = { ...pcgw, state: "ok", data: pcgwData({ hdr: "true" }) };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
-    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    const menu = await screen.findByRole("region", { name: "HDR E SHADERS" });
     // Auto HDR ligado foge do padrão (o Windows decide): a seção leva a etiqueta.
     expect(await within(menu).findByText("ajustado")).toBeInTheDocument();
     expect(await within(menu).findByText("Tem, pelo PCGamingWiki")).toBeInTheDocument();
@@ -481,7 +481,7 @@ describe("GamePage: barra do Prisma", () => {
     };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
-    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    const menu = await screen.findByRole("region", { name: "HDR E SHADERS" });
     const mode = await within(menu).findByRole("combobox", { name: "Modo" });
     expect(within(mode).queryByRole("option", { name: /RTX/ })).toBeNull();
     fireEvent.change(mode, { target: { value: "auto10" } });
@@ -505,7 +505,7 @@ describe("GamePage: barra do Prisma", () => {
     (api.prismaSet as Mock).mockRejectedValueOnce({ code: "prisma_failed", params: { reason: "Sem placa NVIDIA" } });
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
-    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    const menu = await screen.findByRole("region", { name: "HDR E SHADERS" });
     const mode = await within(menu).findByRole("combobox", { name: "Modo" });
     expect(mode).toHaveValue("prisma");
     expect(await within(menu).findByText("ajustado")).toBeInTheDocument();
@@ -518,7 +518,7 @@ describe("GamePage: barra do Prisma", () => {
     options = { ...options, game: gameOptions() };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /HDR E SHADERS/ }));
-    const menu = await screen.findByRole("dialog", { name: "HDR E SHADERS" });
+    const menu = await screen.findByRole("region", { name: "HDR E SHADERS" });
     expect(within(menu).getByRole("button", { name: "Ajustar no Prisma" })).toBeDisabled();
     expect(within(menu).getByText("Chega numa versão nova do Prisma.")).toBeInTheDocument();
     expect(within(menu).queryByText("ajustado")).toBeNull();
@@ -530,7 +530,7 @@ describe("GamePage: barra do Prisma", () => {
     options = { ...options, exeKnown: false };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /MEDIDOR/ }));
-    const menu = await screen.findByRole("dialog", { name: "MEDIDOR" });
+    const menu = await screen.findByRole("region", { name: "MEDIDOR" });
     expect(
       await within(menu).findByText("Habilite as opções deste jogo na barra do Prisma."),
     ).toBeInTheDocument();
@@ -561,7 +561,7 @@ describe("GamePage: barra do Prisma", () => {
     options = { ...options, game: gameOptions({ eqProfiles: ["FPS", "Música"], eqProfile: "" }) };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /SOM/ }));
-    const menu = await screen.findByRole("dialog", { name: "SOM" });
+    const menu = await screen.findByRole("region", { name: "SOM" });
     fireEvent.click(await within(menu).findByRole("switch", { name: "Volume fixo do jogo" }));
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { volume: 100 } });
     fireEvent.change(within(menu).getByRole("combobox", { name: "Saída" }), { target: { value: "fone" } });
@@ -577,7 +577,7 @@ describe("GamePage: barra do Prisma", () => {
     options = { ...options, game: gameOptions() };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
-    const menu = await screen.findByRole("dialog", { name: "COMPARTILHAR" });
+    const menu = await screen.findByRole("region", { name: "COMPARTILHAR" });
     fireEvent.click(within(menu).getByRole("radio", { name: "Só o jogo" }));
     options = {
       ...options,
@@ -601,7 +601,7 @@ describe("GamePage: barra do Prisma", () => {
     options = { ...options, gameRunning: true, game: gameOptions({ recording: true, recordingTarget: "game" }) };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /REPLAY/ }));
-    const menu = await screen.findByRole("dialog", { name: "REPLAY" });
+    const menu = await screen.findByRole("region", { name: "REPLAY" });
     const stopBtn = await within(menu).findByRole("button", { name: "Parar gravação" });
     expect(stopBtn).toBeEnabled();
     const recGroup = within(menu).getByRole("radiogroup", { name: "Gravar" });
@@ -621,7 +621,7 @@ describe("GamePage: barra do Prisma", () => {
     options = { ...options, exeKnown: false, gameRunning: false, recording: true, recordingTarget: "game", game: null };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /REPLAY/ }));
-    const menu = await screen.findByRole("dialog", { name: "REPLAY" });
+    const menu = await screen.findByRole("region", { name: "REPLAY" });
     const stopBtn = await within(menu).findByRole("button", { name: "Parar gravação" });
     expect(stopBtn).toBeEnabled();
     fireEvent.click(stopBtn);

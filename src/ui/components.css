@@ -499,6 +499,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
   font: 600 13px/1 var(--font-display);
   color: var(--text);
 }

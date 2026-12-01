@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as api from "../../data/api";
@@ -14,6 +14,7 @@ import type {
   ReplayResolution,
   ShareMode,
 } from "../../data/types";
+import Button from "../../ui/Button";
 import {
   BoltIcon,
   ChevronIcon,
@@ -29,16 +30,33 @@ import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import Popover from "../../ui/Popover";
 import Segmented from "../../ui/Segmented";
 import { useToast } from "../../ui/Toast";
-import { eqOptions, hdrCaps, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "./hdrShaders";
+import {
+  autoHdrOptions,
+  autoHdrParse,
+  autoHdrValue,
+  deviceOptions,
+  eqOptions,
+  FPS_MAX,
+  FPS_MIN,
+  hasCap,
+  hdrCaps,
+  hdrModes,
+  nativeOptions,
+  nativeParse,
+  nativeValue,
+  padProfileOptions,
+  powerPlanOptions,
+  presetOptions,
+  recordingState,
+  replayRangeOptions,
+  replayResolutionOptions,
+  replaySecsOptions,
+  replayTargetOptions,
+} from "../../data/prismaOptions";
 import InvitePanel, { CopyRow } from "./InvitePanel";
 import "../../ui/fields.css";
 
 type MenuId = "meter" | "hdr" | "pad" | "sound" | "share" | "replay";
-
-const FPS_MIN = 20;
-const FPS_MAX = 1023;
-export const REPLAY_SECS = [15, 30, 60, 120] as const;
-export const RESOLUTIONS: ReplayResolution[] = ["native", "1080p", "1440p", "2160p"];
 
 /** Chave liga/desliga com a bolinha que desliza. */
 function Switch({
@@ -56,9 +74,11 @@ function Switch({
   icon?: ReactNode;
   className?: string;
 }) {
+  const isBar = className.includes("prisma-btn");
   return (
-    <button
-      type="button"
+    <Button
+      variant={isBar ? "outline" : "ghost"}
+      size={isBar ? "sm" : "md"}
       role="switch"
       aria-checked={on}
       disabled={disabled}
@@ -68,15 +88,21 @@ function Switch({
       {icon}
       <span className="pswitch-label">{label}</span>
       <span className="pswitch-knob" aria-hidden />
-    </button>
+    </Button>
   );
 }
 
-/** Linha de um menu: rótulo à esquerda, controle à direita. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** Linha de um menu: rótulo à esquerda (`label htmlFor` quando há campo), controle à direita. */
+function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
   return (
     <div className="pmenu-row">
-      <span className="pmenu-label mono">{label}</span>
+      {htmlFor ? (
+        <label className="pmenu-label mono" htmlFor={htmlFor}>
+          {label}
+        </label>
+      ) : (
+        <span className="pmenu-label mono">{label}</span>
+      )}
       {children}
     </div>
   );
@@ -197,14 +223,9 @@ export function EnableGame({
       {list === null ? (
         <>
           <span className="prisma-enable-text">{t("prisma.enableAsk")}</span>
-          <button
-            type="button"
-            className="pmenu-action"
-            disabled={busy}
-            onClick={start}
-          >
+          <Button size="sm" className="pmenu-action" disabled={busy} onClick={start}>
             {t("prisma.enable")}
-          </button>
+          </Button>
         </>
       ) : list.length === 0 ? (
         <span className="prisma-enable-text">{t("prisma.enableNone")}</span>
@@ -223,14 +244,14 @@ export function EnableGame({
               </option>
             ))}
           </select>
-          <button
-            type="button"
+          <Button
+            size="sm"
             className="pmenu-action"
             disabled={busy || !pick}
             onClick={() => enable(pick)}
           >
             {t("prisma.enable")}
-          </button>
+          </Button>
         </>
       )}
     </div>
@@ -247,6 +268,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
+  const uid = useId();
   const prisma = usePrisma().data;
   const connected = !!prisma?.connected;
   const [menu, setMenu] = useState<MenuId | null>(null);
@@ -289,7 +311,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   }, [volume]);
 
   if (!connected) return null;
-  const has = (c: string) => prisma.caps.includes(c);
+  const has = (c: string) => hasCap(prisma.caps, c);
   // O motivo de as opções do jogo estarem desligadas; nada enquanto a primeira leitura não volta.
   const gameNote = !opts
     ? null
@@ -325,12 +347,12 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
 
   const item = (id: MenuId, icon: ReactNode, label: string, body: ReactNode) => (
       <span className="chip-anchor" key={id}>
-        <button
+        <Button
           ref={anchors[id]}
-          type="button"
+          variant="outline"
+          size="sm"
           className="prisma-btn"
           aria-expanded={menu === id}
-          aria-haspopup="dialog"
           data-open={menu === id}
           onClick={() => toggle(id)}
         >
@@ -343,13 +365,13 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           >
             <ChevronIcon />
           </motion.span>
-        </button>
+        </Button>
         <Popover
           open={menu === id}
           onClose={() => setMenu(null)}
           anchorRef={anchors[id]}
         >
-          <div className="pmenu" role="dialog" aria-label={label}>
+          <div className="pmenu" role="region" aria-label={label}>
             {body}
           </div>
         </Popover>
@@ -371,7 +393,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         tone: "error",
       });
   }
-  const autoHdr = g?.autoHdr == null ? "windows" : g.autoHdr ? "on" : "off";
+  const autoHdr = autoHdrValue(g?.autoHdr ?? null);
 
   const meterBody = (
     <>
@@ -411,8 +433,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           />
         </Row>
         {fpsKind === "manual" && (
-          <Row label={t("prisma.fpsValue")}>
+          <Row label={t("prisma.fpsValue")} htmlFor={`${uid}-fps`}>
             <input
+              id={`${uid}-fps`}
               className="field field-num"
               type="number"
               min={FPS_MIN}
@@ -426,8 +449,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           </Row>
         )}
       </Gate>
-      <Row label={t("prisma.power")}>
+      <Row label={t("prisma.power")} htmlFor={`${uid}-power`}>
         <select
+          id={`${uid}-power`}
           className="field pmenu-select"
           aria-label={t("prisma.power")}
           disabled={!opts?.power}
@@ -436,10 +460,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             void change({ key: "power_plan", value: e.target.value })
           }
         >
-          <option value="">{t("prisma.powerAuto")}</option>
-          {opts?.power?.plans.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
+          {powerPlanOptions(opts?.power, t("prisma.powerAuto")).map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
             </option>
           ))}
         </select>
@@ -464,20 +487,14 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           <Segmented<"on" | "off" | "windows">
             label={t("prisma.autoHdr")}
             value={autoHdr}
-            options={[
-              { value: "on", label: t("prisma.on") },
-              { value: "off", label: t("prisma.off") },
-              { value: "windows", label: t("prisma.autoHdrWindows") },
-            ]}
-            onChange={(v) =>
-              has("hdr.auto") &&
-              void game({ auto_hdr: v === "windows" ? null : v === "on" })
-            }
+            options={autoHdrOptions(t)}
+            onChange={(v) => has("hdr.auto") && void game({ auto_hdr: autoHdrParse(v) })}
           />
         </Row>
         {hdr.caps.mode && (
-          <Row label={t("prisma.hdr.mode")}>
+          <Row label={t("prisma.hdr.mode")} htmlFor={`${uid}-hdr-mode`}>
             <select
+              id={`${uid}-hdr-mode`}
               className="field pmenu-select"
               aria-label={t("prisma.hdr.mode")}
               value={g?.hdrMode ?? "default"}
@@ -519,8 +536,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
               />
             )}
             {hdr.caps.preset && (
-              <Row label={t("prisma.shaders.preset")}>
+              <Row label={t("prisma.shaders.preset")} htmlFor={`${uid}-preset`}>
                 <select
+                  id={`${uid}-preset`}
                   className="field pmenu-select"
                   aria-label={t("prisma.shaders.preset")}
                   value={g?.shaderPreset ?? ""}
@@ -538,8 +556,8 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         </>
       )}
       {!hdr.caps.any && <p className="pmenu-note">{t(hdr.canProfile ? "prisma.hdr.why" : "prisma.needsUpdate")}</p>}
-      <button
-        type="button"
+      <Button
+        size="sm"
         className="pmenu-action"
         disabled={!hdr.canProfile}
         onClick={() => {
@@ -548,14 +566,15 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         }}
       >
         {t("prisma.hdr.adjust")}
-      </button>
+      </Button>
     </>
   );
 
   const padBody = (
     <>
-      <Row label={t("prisma.padProfile")}>
+      <Row label={t("prisma.padProfile")} htmlFor={`${uid}-pad`}>
         <select
+          id={`${uid}-pad`}
           className="field pmenu-select"
           aria-label={t("prisma.padProfile")}
           disabled={!opts?.pad}
@@ -564,18 +583,15 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             void change({ key: "pad_profile", value: e.target.value })
           }
         >
-          {opts?.pad?.active === "" && (
-            <option value="">{t("prisma.padNone")}</option>
-          )}
-          {opts?.pad?.profiles.map((p) => (
-            <option key={p} value={p}>
-              {p}
+          {padProfileOptions(opts?.pad, t("prisma.padNone")).map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
             </option>
           ))}
         </select>
       </Row>
-      <button
-        type="button"
+      <Button
+        size="sm"
         className="pmenu-action"
         disabled={!has("page.controllers")}
         onClick={() => {
@@ -584,16 +600,18 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         }}
       >
         {t("prisma.padNew")}
-      </button>
+      </Button>
     </>
   );
 
   const device = (kind: "in" | "out") => {
     const list = (kind === "in" ? g?.audioIn : g?.audioOut) ?? [];
     const label = t(kind === "in" ? "prisma.input" : "prisma.output");
+    const id = `${uid}-audio-${kind}`;
     return (
-      <Row label={label}>
+      <Row label={label} htmlFor={id}>
         <select
+          id={id}
           className="field pmenu-select"
           aria-label={label}
           disabled={!has("sound.devices")}
@@ -606,10 +624,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             )
           }
         >
-          <option value="">{t("prisma.deviceDefault")}</option>
-          {list.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
+          {deviceOptions(list, t("prisma.deviceDefault")).map((d) => (
+            <option key={d.value} value={d.value}>
+              {d.label}
             </option>
           ))}
         </select>
@@ -626,8 +643,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         disabled={!has("sound.game_volume")}
         onChange={(on) => void game({ volume: on ? 100 : null })}
       />
-      <Row label={t("prisma.volume")}>
+      <Row label={t("prisma.volume")} htmlFor={`${uid}-vol`}>
         <input
+          id={`${uid}-vol`}
           type="range"
           className="pmenu-range"
           min={0}
@@ -641,8 +659,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       </Row>
       {device("out")}
       {device("in")}
-      <Row label={t("prisma.soundEq")}>
+      <Row label={t("prisma.soundEq")} htmlFor={`${uid}-eq`}>
         <select
+          id={`${uid}-eq`}
           className="field pmenu-select"
           aria-label={t("prisma.soundEq")}
           disabled={!has("sound.eq")}
@@ -681,13 +700,13 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         </p>
       )}
       {invite.state !== "ready" && (
-        <button
-          type="button"
+        <Button
+          size="sm"
           className="pmenu-action"
           onClick={() => void change({ key: "invite_cancel" })}
         >
           {t("prisma.inviteCancel")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -698,10 +717,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         <Segmented<ShareMode>
           label={t("prisma.shareWhat")}
           value={shareWhat}
-          options={[
-            { value: "screen", label: t("prisma.shareScreen") },
-            { value: "game", label: t("prisma.shareGame") },
-          ]}
+          options={replayTargetOptions(t)}
           onChange={(v) => {
             setShareWhat(v);
             setInviting(false);
@@ -714,8 +730,8 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       ) : inviting && !shareGame ? (
         <InvitePanel />
       ) : (
-        <button
-          type="button"
+        <Button
+          size="sm"
           className="pmenu-action"
           disabled={
             shareGame
@@ -729,7 +745,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           }
         >
           {t("prisma.invite")}
-        </button>
+        </Button>
       )}
     </>
   );
@@ -739,19 +755,12 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
     replay &&
     has("replay.options") &&
     void game({ replay: { ...replay, ...patch } });
-  const recording = !!(g?.recording ?? opts?.recording);
-  const recTarget: ShareMode = recording
-    ? (g?.recordingTarget ?? opts?.recordingTarget ?? recordWhat)
-    : recordWhat;
-  const canScreenRec = has("capture.record_screen");
-  const canWindowRec = has("capture.record_window");
-  const recordCap =
-    recTarget === "game" ? "capture.record_window" : "capture.record_screen";
-  const sendRecTarget: ShareMode =
-    recording && !has(recordCap) ? (canScreenRec ? "screen" : "game") : recTarget;
-  const canRecord = recording
-    ? canScreenRec || canWindowRec
-    : has(recordCap) && (recTarget !== "game" || !!opts?.gameRunning);
+  const { recording, target: recTarget, sendTarget: sendRecTarget, canRecord } = recordingState(
+    prisma.caps,
+    opts,
+    g,
+    recordWhat,
+  );
   const replayBody = (
     <>
       <Gate ok={gameOk} note={gameNote}>
@@ -765,10 +774,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           <Segmented<string>
             label={t("prisma.replayLength")}
             value={String(replay?.secs ?? 30)}
-            options={REPLAY_SECS.map((s) => ({
-              value: String(s),
-              label: t("prisma.secs", { n: s }),
-            }))}
+            options={replaySecsOptions(t, replay?.secs)}
             onChange={(v) => setReplay({ secs: Number(v) })}
           />
         </Row>
@@ -776,15 +782,13 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           <Segmented<ShareMode>
             label={t("prisma.replayTarget")}
             value={replay?.target ?? "screen"}
-            options={[
-              { value: "screen", label: t("prisma.shareScreen") },
-              { value: "game", label: t("prisma.shareGame") },
-            ]}
+            options={replayTargetOptions(t)}
             onChange={(target) => setReplay({ target })}
           />
         </Row>
-        <Row label={t("prisma.resolution")}>
+        <Row label={t("prisma.resolution")} htmlFor={`${uid}-res`}>
           <select
+            id={`${uid}-res`}
             className="field pmenu-select"
             aria-label={t("prisma.resolution")}
             disabled={!has("replay.options")}
@@ -793,9 +797,9 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
               setReplay({ resolution: e.target.value as ReplayResolution })
             }
           >
-            {RESOLUTIONS.map((r) => (
-              <option key={r} value={r}>
-                {r === "native" ? t("prisma.native") : r}
+            {replayResolutionOptions(t).map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
               </option>
             ))}
           </select>
@@ -804,16 +808,13 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           <Segmented<"hdr" | "sdr">
             label={t("prisma.range")}
             value={replay?.hdr ? "hdr" : "sdr"}
-            options={[
-              { value: "hdr", label: "HDR" },
-              { value: "sdr", label: "SDR" },
-            ]}
+            options={replayRangeOptions()}
             onChange={(v) => setReplay({ hdr: v === "hdr" })}
           />
         </Row>
       </Gate>
-      <button
-        type="button"
+      <Button
+        size="sm"
         className="pmenu-action"
         disabled={!has("save_replay")}
         onClick={() =>
@@ -824,26 +825,23 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         }
       >
         {t("prisma.saveReplay")}
-      </button>
+      </Button>
       <Row label={t("prisma.record")}>
         <Segmented<ShareMode>
           label={t("prisma.record")}
           value={recTarget}
-          options={[
-            { value: "screen", label: t("prisma.shareScreen") },
-            { value: "game", label: t("prisma.shareGame") },
-          ]}
+          options={replayTargetOptions(t)}
           onChange={(v) => !recording && setRecordWhat(v)}
         />
       </Row>
-      <button
-        type="button"
+      <Button
+        size="sm"
         className="pmenu-action"
         disabled={!canRecord}
         onClick={() => void change({ key: "record", value: sendRecTarget })}
       >
         {t(recording ? "prisma.recordStop" : "prisma.recordStart")}
-      </button>
+      </Button>
       {!recording && recTarget === "game" && !opts?.gameRunning && (
         <p className="pmenu-note">{t("prisma.needsGame")}</p>
       )}
@@ -853,7 +851,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   return (
     <div className="prisma-bar" data-testid="prisma-bar">
       <span className="prisma-bar-title mono">
-        {t("prisma.bar")} <span className="dot-on">●</span>
+        {t("prisma.bar")} <span className="dot-on" aria-hidden />
       </span>
       {item("meter", <MeterIcon />, t("prisma.meter"), meterBody)}
       {item("hdr", <HdrIcon />, t("prisma.hdr"), hdrBody)}

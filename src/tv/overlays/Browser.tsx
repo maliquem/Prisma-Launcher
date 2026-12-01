@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { errorText } from "../../data/errors";
 import { useT } from "../../data/i18n";
@@ -6,9 +6,9 @@ import { overlayBrowser, overlayBrowserClose, overlayBrowserGo, useTvBrowserClos
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ReloadIcon } from "../../ui/icons";
 import { siteOf } from "../../ui/siteOf";
 import { useToast } from "../../ui/Toast";
-import { useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { HintBar } from "../ui/HintBar";
+import { Press } from "../ui/Press";
 import { useLayer } from "./layer";
 
 type Go = "back" | "forward" | "reload" | "focus";
@@ -21,20 +21,6 @@ function inOrder<T>(f: () => Promise<T>): Promise<T> {
   const p = queue.then(f);
   queue = p.catch(() => undefined);
   return p;
-}
-
-function BarButton({ label, onPress, children }: { label: string; onPress(): void; children: ReactNode }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onPress();
-    return true;
-  });
-  return (
-    <button ref={ref} type="button" tabIndex={-1} className="tv-pill tv-web-b" aria-label={label} data-f>
-      {children}
-    </button>
-  );
 }
 
 /**
@@ -85,22 +71,22 @@ export function TvBrowser({ url, onClose }: { url: string; onClose(): void }) {
   return createPortal(
     <div ref={ref} className="tv-ov tv-web" role="dialog" aria-label={t("tv.browser.title")}>
       <header className="tv-web-bar">
-        <BarButton label={t("overlay.back")} onPress={() => go("back")}>
+        <Press className="tv-pill tv-web-b" aria-label={t("overlay.back")} onPress={() => go("back")}>
           <ChevronLeftIcon />
-        </BarButton>
-        <BarButton label={t("overlay.forward")} onPress={() => go("forward")}>
+        </Press>
+        <Press className="tv-pill tv-web-b" aria-label={t("overlay.forward")} onPress={() => go("forward")}>
           <ChevronRightIcon />
-        </BarButton>
-        <BarButton label={t("overlay.reload")} onPress={() => go("reload")}>
+        </Press>
+        <Press className="tv-pill tv-web-b" aria-label={t("overlay.reload")} onPress={() => go("reload")}>
           <ReloadIcon />
-        </BarButton>
+        </Press>
         <div className="tv-web-addr" aria-label={t("overlay.address")}>
           <b>{site.host}</b>
           <span>{addr}</span>
         </div>
-        <BarButton label={t("tv.close")} onPress={onClose}>
+        <Press className="tv-pill tv-web-b" aria-label={t("tv.close")} onPress={onClose}>
           <CloseIcon />
-        </BarButton>
+        </Press>
       </header>
       <div ref={page} className="tv-web-page">
         <p>{t("tv.browser.sticks")}</p>

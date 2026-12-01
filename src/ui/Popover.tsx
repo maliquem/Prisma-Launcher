@@ -96,7 +96,7 @@ export default function Popover({
           data-placement={resolved}
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
-          exit={{ opacity: 0, scale: 0.99, transition: { duration: DUR.quick, ease: "easeOut" } }}
+          exit={{ opacity: 0, scale: 0.99, transition: { duration: DUR.quick, ease: EASE_SMOOTH } }}
           onKeyDown={onKeyDown}
           onBlur={(e) => {
             const to = e.relatedTarget;

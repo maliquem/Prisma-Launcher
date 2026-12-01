@@ -146,7 +146,7 @@ describe("menu", () => {
       <QueryClientProvider client={qc}>
         <LibraryProvider>
           <FocusProvider>
-            <Menu onClose={vi.fn()} onSearch={vi.fn()} onLibrary={vi.fn()} onSettings={vi.fn()} onFriends={vi.fn()} onAchievements={vi.fn()} onExit={onExit} />
+            <Menu onClose={vi.fn()} onSearch={vi.fn()} onLibrary={vi.fn()} onAddGame={vi.fn()} onSettings={vi.fn()} onFriends={vi.fn()} onAchievements={vi.fn()} onExit={onExit} />
           </FocusProvider>
         </LibraryProvider>
       </QueryClientProvider>,
@@ -172,7 +172,7 @@ describe("menu", () => {
       <QueryClientProvider client={qc}>
         <LibraryProvider>
           <FocusProvider>
-            <Menu onClose={vi.fn()} onSearch={vi.fn()} onLibrary={vi.fn()} onSettings={vi.fn()} onFriends={vi.fn()} onAchievements={vi.fn()} onExit={vi.fn()} />
+            <Menu onClose={vi.fn()} onSearch={vi.fn()} onLibrary={vi.fn()} onAddGame={vi.fn()} onSettings={vi.fn()} onFriends={vi.fn()} onAchievements={vi.fn()} onExit={vi.fn()} />
           </FocusProvider>
         </LibraryProvider>
       </QueryClientProvider>,

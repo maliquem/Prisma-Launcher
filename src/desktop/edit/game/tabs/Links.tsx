@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useT } from "../../../../data/i18n";
 import Button from "../../../../ui/Button";
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from "../../../../ui/icons";
 import { DUR, EASE_SMOOTH } from "../../../../ui/motion";
 import type { EditDraft } from "../useEditDraft";
 import { useRows } from "../useRows";
@@ -44,10 +45,10 @@ export default function Links({ draft }: { draft: EditDraft }) {
                   onChange={(e) => edit(i, { url: e.target.value })}
                 />
                 <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.links.up", { n: i + 1 })} disabled={i === 0} onClick={() => rows.move(i, i - 1)}>
-                  ↑
+                  <ChevronUpIcon />
                 </Button>
                 <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.links.down", { n: i + 1 })} disabled={i === links.length - 1} onClick={() => rows.move(i, i + 1)}>
-                  ↓
+                  <ChevronDownIcon />
                 </Button>
                 <Button
                   variant="outline"
@@ -55,7 +56,7 @@ export default function Links({ draft }: { draft: EditDraft }) {
                   aria-label={t("gameEdit.links.remove", { n: i + 1 })}
                   onClick={() => rows.remove(i)}
                 >
-                  ✕
+                  <CloseIcon />
                 </Button>
               </motion.li>
             );

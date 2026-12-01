@@ -9,12 +9,17 @@ import {
   orderSlots,
   saveOf,
   slotLimit,
+  SLOTS_MAX,
+  SLOTS_MIN,
   SOURCE_LABEL,
   steamModeOf,
   useSaveEnable,
+  useSaveGame,
   useSaves,
+  useSavesEmulator,
   useSaveSlotEdit,
   useSaveSlots,
+  type SaveEmulator,
   type SaveGame,
   type SavesOverview,
   type SaveSlot,
@@ -22,10 +27,21 @@ import {
   type SteamMode,
 } from "../../data/saves";
 import { useLibrary } from "../../desktop/LibraryContext";
-import { steamBackGames, steamBackText, useBackupNow, useCandidate, useEmuBackupNow, useLauncherOnly, usePickFolder, useRunRestore } from "../../desktop/saves/dialogs";
-import { libIds, libLookup, mb, noBridgeText, saveErrorText, StateChip, stateFromText, stateText, when, whenText } from "../../desktop/saves/parts";
+import {
+  steamBackGames,
+  steamBackText,
+  useBackupNow,
+  useCandidate,
+  useEmuBackupNow,
+  useEmuPickFolder,
+  useKeepLauncherOnly,
+  useLauncherOnly,
+  usePickFolder,
+  useRunRestore,
+} from "../../desktop/saves/dialogs";
+import { cloudText, libIds, libLookup, mb, noBridgeText, offDoneText, saveErrorText, StateChip, stateFromText, stateText, when, whenText } from "../../desktop/saves/parts";
 import AnimatedNumber from "../../ui/AnimatedNumber";
-import { PinIcon } from "../../ui/icons";
+import { GearIcon, PinIcon } from "../../ui/icons";
 import Skeleton from "../../ui/Skeleton";
 import { useToast } from "../../ui/Toast";
 import { useFocus, useFocusAction } from "../focus/Focus";
@@ -35,9 +51,21 @@ import { usePadKind } from "../input/useInput";
 import { useLayer } from "../overlays/layer";
 import type { HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
-import { Press } from "./Achievements";
+import { OptionRow } from "../ui/OptionRow";
+import { Press } from "../ui/Press";
+import { ActionRow, useRowsScreen } from "../ui/Rows";
 import { TextEntry } from "./Edit";
 import "../../desktop/saves/saves.css";
+
+const SLOT_STEPS = [SLOTS_MIN, 2, 3, 5, 10, 15, 20, 30, 50, 100, 200, 500, SLOTS_MAX];
+
+/** Passos de slots 1–1000 garantindo que o valor atual fique na volta do controle. */
+export function slotStepOptions(current: number) {
+  return [...new Set([...SLOT_STEPS, current])]
+    .filter((n) => n >= SLOTS_MIN && n <= SLOTS_MAX)
+    .sort((a, b) => a - b)
+    .map((n) => ({ value: String(n), label: String(n) }));
+}
 
 type Game = { id: number; name: string };
 
@@ -109,7 +137,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const ids = libIds(libGame);
   const running = useRunning(ids);
   const [back, showBack, closeBack] = useSteamBackDrawer();
-  const restore = useRunRestore(ids, showBack);
+  const restore = useRunRestore(ids, (files) => showBack(files));
   const [ask, setAsk] = useState<SaveSlot | null>(null);
   // O jogo abriu com a gaveta aberta: ela fecha (restaurar espera o jogo fechar).
   useEffect(() => {
@@ -117,6 +145,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   }, [running]);
   const [naming, setNaming] = useState<SaveSlot | null>(null);
   const [enabling, setEnabling] = useState(false);
+  const [config, setConfig] = useState(false);
 
   const { pushLayer, setFocus } = focus;
   useEffect(() => (root.current ? pushLayer(root.current) : undefined), [pushLayer]);
@@ -128,6 +157,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     setFocus(
       el?.querySelector<HTMLElement>(".tv-svslot:not([data-cur]):not([data-pin])") ??
         el?.querySelector<HTMLElement>(".tv-svslot:not([data-cur])") ??
+        el?.querySelector<HTMLElement>(".tv-svmsg [data-f]") ??
         el?.querySelector<HTMLElement>("[data-f]"),
     );
   }, [setFocus, shape]);
@@ -137,6 +167,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const f = focus.focused;
   const shown = slots.find((x) => x.name === f?.dataset.slot);
   useFocusAction(root, (a) => {
+    if (config) return false;
     if (a === "back") onBack();
     else if (a === "details") {
       if (ready && !busy && s) backup.run(s.name);
@@ -268,15 +299,20 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
 
   return (
     <div ref={root} className="tv-screen tv-achs" data-testid="tv-saves">
-      <div className="tv-bar tv-abar" style={naming ? HIDE : undefined}>
+      <div className="tv-bar tv-abar" style={naming || config ? HIDE : undefined}>
         <span className="tv-acrumb">
           {game.name} <b>{t("nav.saves")}</b>
         </span>
+        {s && o?.bridge === "ready" && (
+          <Press className="tv-pill sm tv-svcfg-btn" onPress={() => setConfig(true)}>
+            <GearIcon /> {t("saves.configure")}
+          </Press>
+        )}
       </div>
-      <div className="tv-svwrap" style={naming ? HIDE : undefined}>
+      <div className="tv-svwrap" style={naming || config ? HIDE : undefined}>
         {main}
       </div>
-      {!ask && !enabling && !naming && !back && <HintBar items={hints} />}
+      {!ask && !enabling && !naming && !back && !config && <HintBar items={hints} />}
       {ask && s && o && (
         <RestoreDrawer
           game={s}
@@ -303,7 +339,15 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
           }
         />
       )}
-      {back && s && <SteamBackDrawer files={back} game={s.name} onClose={closeBack} />}
+      {config && s && o?.bridge === "ready" && (
+        <GameConfigOverlay
+          game={s}
+          overview={o}
+          onClose={() => setConfig(false)}
+          onSteamBack={(files, offGame) => showBack(files, offGame)}
+        />
+      )}
+      {back && <SteamBackDrawer files={back.files} game={s?.name ?? back.off?.name ?? game.name} off={back.off} onClose={closeBack} />}
       {enabling && o && <EnableDrawer game={game} steamMode={o.config.steamMode} steamRunning={o.steamRunning} onClose={() => setEnabling(false)} />}
     </div>
   );
@@ -346,8 +390,10 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   const lib = useLibrary();
   const backup = useBackupNow();
   const send = useEmuBackupNow();
+  const [cfgEmuId, setCfgEmuId] = useState<string | null>(null);
   const ready = o?.bridge === "ready" ? o : null;
   const emus = ready?.emulators.filter((e) => e.saves) ?? [];
+  const cfgEmu = cfgEmuId ? ready?.emulators.find((e) => e.id === cfgEmuId) ?? null : null;
   const libOf = libLookup(lib.games);
 
   // Ao chegar o conteúdo, o foco vai à primeira linha; com o foco em outra camada (os slots por cima), não rouba.
@@ -367,8 +413,13 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   const fd = ready?.driveGames.find((d) => d === f?.dataset.svd);
   const busy = (g: SaveGame) => backup.pending === g.name || g.state === "up" || g.state === "nopath";
   useFocusAction(root, (a) => {
+    if (cfgEmu) return false;
     if (a === "details") {
       if (fg && !busy(fg)) backup.run(fg.name);
+      return true;
+    }
+    if (a === "view" && fe) {
+      setCfgEmuId(fe.id);
       return true;
     }
     // Y: os filtros da biblioteca não valem aqui.
@@ -383,6 +434,7 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
     hints.push(["confirm", t("tv.saves.openSlots")]);
   } else if (fe) {
     if (!send.pending) hints.push(["confirm", t("saves.emu.sendNow")]);
+    hints.push(["view", t("tv.saves.cfgEmu")]);
   } else if (f?.tagName === "BUTTON") hints.push(["confirm", t("tv.select")]);
   if (f?.dataset.g) hints.push(["view", t("tv.gameMenu")]);
   hints.push(["lbrb", t("tv.sections")], ["menu", t("tv.menu")]);
@@ -518,7 +570,8 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
           ))}
         </div>
       </div>
-      <HintBar items={hints} />
+      {!cfgEmu && <HintBar items={hints} />}
+      {cfgEmu && <EmuSavesOverlay emu={cfgEmu} onClose={() => setCfgEmuId(null)} />}
     </div>
   );
 }
@@ -574,17 +627,11 @@ function SlotDetail({ game, slot, running }: { game: SaveGame; slot: SaveSlot; r
 
 /** Uma opção da gaveta (como as do menu do jogo). */
 function Opt({ i, label, sub, onPress }: { i: number; label: string; sub?: string; onPress(): void }) {
-  const ref = useRef<HTMLLIElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onPress();
-    return true;
-  });
   return (
-    <li ref={ref} data-f style={{ "--k": i } as CSSProperties}>
+    <Press as="li" onPress={onPress} style={{ "--k": i } as CSSProperties}>
       <span className="tv-gm-l">{label}</span>
       {sub && <span className="tv-gm-v">{sub}</span>}
-    </li>
+    </Press>
   );
 }
 
@@ -674,22 +721,24 @@ function RestoreDrawer({
   );
 }
 
+export type SteamBackState = { files: SteamBack; off?: SaveGame };
+
 /**
  * O estado da gaveta do `steamBack`. Com a tela já fechada (B antes da resposta), cai num aviso que some
  * sozinho: o botão do aviso não é alcançável pelo controle.
  */
-export function useSteamBackDrawer(): [SteamBack | null, (files: SteamBack) => void, () => void] {
+export function useSteamBackDrawer(): [SteamBackState | null, (files: SteamBack, off?: SaveGame) => void, () => void] {
   const t = useT();
   const toast = useToast();
-  const [back, setBack] = useState<SteamBack | null>(null);
+  const [back, setBack] = useState<SteamBackState | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     return () => void (alive.current = false);
   }, []);
   const show = useCallback(
-    (files: SteamBack) => {
-      if (alive.current) setBack(files);
+    (files: SteamBack, off?: SaveGame) => {
+      if (alive.current) setBack({ files, off });
       else toast.show(t("saves.back.body", { files: steamBackText(files, t) }), { duration: 10000 });
     },
     [t, toast],
@@ -701,26 +750,203 @@ export function useSteamBackDrawer(): [SteamBack | null, (files: SteamBack) => v
  * O `steamBack` na TV (o botão do aviso da janela não é alcançável pelo controle): a nuvem da Steam vai trazer
  * arquivos de volta; oferece Só o Launcher. `game: null` = troca geral (`"<jogo>: <arquivo>"`).
  */
-export function SteamBackDrawer({ files, game, onClose }: { files: SteamBack; game: string | null; onClose(): void }) {
+export function SteamBackDrawer({ files, game, off, onClose }: { files: SteamBack; game: string | null; off?: SaveGame; onClose(): void }) {
   const t = useT();
   const only = useLauncherOnly();
+  const keep = useKeepLauncherOnly();
   return (
     <Drawer
       title={t("saves.back.title")}
       testId="tv-steamback"
       cancel={t("saves.back.keep")}
-      confirm={t("saves.back.switch")}
+      confirm={t(off ? "saves.back.keepOn" : "saves.back.switch")}
       onClose={onClose}
       onConfirm={() => {
-        only(steamBackGames(files, game));
+        if (off) keep(off);
+        else only(steamBackGames(files, game));
         onClose();
       }}
     >
       <p>{t("saves.back.body", { files: steamBackText(files, t) })}</p>
       <p className="sv-warn" role="note">
-        {t("saves.back.offer")}
+        {t(off ? "saves.back.offerOff" : "saves.back.offer")}
       </p>
     </Drawer>
+  );
+}
+
+/** Configuração do backup de um jogo na TV: slots 1–1000, pasta customizada, Steam Cloud e desligar backup. */
+export function GameConfigOverlay({
+  game,
+  overview,
+  onClose,
+  onSteamBack,
+}: {
+  game: SaveGame;
+  overview: SavesOverview;
+  onClose(): void;
+  onSteamBack(files: SteamBack, off?: SaveGame): void;
+}) {
+  const t = useT();
+  const toast = useToast();
+  const ref = useRef<HTMLDivElement>(null);
+  const set = useSaveGame();
+  const pick = usePickFolder();
+  useRowsScreen(ref, onClose);
+  const live = (useSaves().data?.bridge === "ready" ? useSaves().data : null)?.games.find((g) => g.name === game.name) ?? game;
+  const liveOverview = (useSaves().data?.bridge === "ready" ? useSaves().data : null) ?? overview;
+  const own = live.keep !== null;
+  const n = slotLimit(live, liveOverview.config);
+  const mode = steamModeOf(live, liveOverview.config);
+  const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+
+  return (
+    <div ref={ref} className="tv-screen tv-lines" data-testid="tv-save-config">
+      <div className="tv-rhead">
+        <h1>{t("saves.cfg.title", { game: live.name })}</h1>
+      </div>
+      <div className="tv-rbody" data-sy data-pad="140">
+        <OptionRow
+          kind="toggle"
+          label={t("saves.cfg.on")}
+          hint={t("saves.cfg.onHint")}
+          value
+          onChange={() => {
+            void set.mutateAsync({ game: live.name, on: false }).then((r) => {
+              toast.show(offDoneText(live, liveOverview, t));
+              if (r.length) onSteamBack(r, live);
+            }, fail);
+            onClose();
+          }}
+        />
+        <OptionRow
+          kind="cycle"
+          label={t("saves.cfg.slots")}
+          hint={t("saves.cfg.slotsHint")}
+          value={own ? "own" : "general"}
+          options={[
+            { value: "general", label: t("saves.cfg.slotsGeneral", { n: liveOverview.config.keepDefault }) },
+            { value: "own", label: t("saves.cfg.slotsOwn") },
+          ]}
+          onChange={(v) => void set.mutateAsync({ game: live.name, keep: v === "own" ? n : null }).catch(fail)}
+        />
+        <OptionRow
+          kind="cycle"
+          label={t("saves.cfg.slotsOwn")}
+          disabled={!own}
+          value={String(n)}
+          options={slotStepOptions(n)}
+          onChange={(v) => void set.mutateAsync({ game: live.name, keep: Number(v) }).catch(fail)}
+        />
+        <ActionRow
+          label={t("saves.cfg.path")}
+          hint={live.savePath ?? t("saves.cfg.pathNone")}
+          onPress={() => pick(live.name)}
+        />
+        {mode !== null && (
+          <OptionRow
+            kind="cycle"
+            label={t("saves.cfg.cloud")}
+            hint={`${t(`saves.mode.${mode}Hint`)} ${cloudText(live, liveOverview.config, t)}`}
+            value={live.steamMode ?? "general"}
+            options={[
+              { value: "general", label: t("saves.cfg.modeGeneral", { mode: t(`saves.mode.${liveOverview.config.steamMode}`) }) },
+              { value: "together", label: t("saves.mode.together") },
+              { value: "launcherOnly", label: t("saves.mode.launcherOnly") },
+            ]}
+            onChange={(v) =>
+              void set
+                .mutateAsync({ game: live.name, steamMode: v === "general" ? null : (v as SteamMode) })
+                .then((r) => {
+                  if (r.length) onSteamBack(r);
+                }, fail)
+            }
+          />
+        )}
+        <p className="tv-note">
+          {t("saves.cfg.sync")}:{" "}
+          {mode === "together"
+            ? t("saves.cfg.syncSteam")
+            : t(liveOverview.config.syncBeforeLaunch ? "saves.cfg.syncOn" : "saves.cfg.syncOff")}
+        </p>
+      </div>
+      <HintBar
+        items={[
+          ["confirm", t("tv.select")],
+          ["back", t("tv.back")],
+        ]}
+      />
+    </div>
+  );
+}
+
+/** Configuração de backup de saves de um emulador na TV (paridade com EmuSaves). */
+export function EmuSavesOverlay({ emu, onClose }: { emu: SaveEmulator; onClose(): void }) {
+  const t = useT();
+  const toast = useToast();
+  const ref = useRef<HTMLDivElement>(null);
+  const ov = useSaves().data;
+  const cur = (ov?.bridge === "ready" ? ov.emulators.find((x) => x.id === emu.id) : undefined) ?? emu;
+  const set = useSavesEmulator();
+  const pick = useEmuPickFolder();
+  const send = useEmuBackupNow();
+  const fail = (e: unknown) => toast.show(saveErrorText(e, t), { tone: "error" });
+  const from = stateFromText(cur, t);
+  useRowsScreen(ref, onClose);
+
+  return (
+    <div ref={ref} className="tv-screen tv-lines" data-testid="tv-emu-saves">
+      <div className="tv-rhead">
+        <h1>{cur.name}</h1>
+      </div>
+      <div className="tv-rbody" data-sy data-pad="140">
+        {!cur.dir ? (
+          <>
+            <p className="tv-note">{t("saves.emu.noDir", { emu: cur.name })}</p>
+            <ActionRow label={t("saves.emu.pickDir")} onPress={() => pick(cur.id)} />
+          </>
+        ) : (
+          <>
+            <OptionRow
+              kind="toggle"
+              label={t("saves.emu.saves")}
+              hint={t(cur.hasStates ? "saves.emu.savesHint" : "saves.emu.noStates")}
+              value={!!cur.saves}
+              onChange={(v) => set.mutate({ id: cur.id, saves: v, states: v ? cur.states : false }, { onError: fail })}
+            />
+            {cur.hasStates && (
+              <OptionRow
+                kind="toggle"
+                label={t("saves.emu.states")}
+                hint={t("saves.emu.statesHint")}
+                value={cur.states}
+                disabled={!cur.saves}
+                onChange={(v) => set.mutate({ id: cur.id, states: v }, { onError: fail })}
+              />
+            )}
+            <ActionRow label={t("saves.emu.otherFolder")} hint={cur.dir} onPress={() => pick(cur.id)} />
+            {cur.saves && (
+              <ActionRow
+                label={t("saves.emu.sendNow")}
+                hint={cur.last ? whenText(cur.last.at, t) : undefined}
+                onPress={() => !send.pending && send.run(cur)}
+              />
+            )}
+            {cur.saves && cur.states && (
+              <p className="tv-note">{t("saves.stateWarn", { emu: cur.name })}</p>
+            )}
+            {cur.saves && from && <p className="tv-note">{from}</p>}
+            <p className="tv-note">{t("saves.emu.noSlotsNote")}</p>
+          </>
+        )}
+      </div>
+      <HintBar
+        items={[
+          ["confirm", t("tv.select")],
+          ["back", t("tv.back")],
+        ]}
+      />
+    </div>
   );
 }
 

@@ -4,6 +4,7 @@ import { useT } from "../../../data/i18n";
 import { useMetadataPreview } from "../../../data/queries";
 import type { ArtKind, Link, MetadataSource, PreviewRow } from "../../../data/types";
 import Button from "../../../ui/Button";
+import { useFocusTrap } from "../../../ui/focusTrap";
 import CandidatesDialog from "../CandidatesDialog";
 import { DUR, EASE_SMOOTH } from "../../../ui/motion";
 import type { DraftPath, EditDraft } from "./useEditDraft";
@@ -70,6 +71,8 @@ export default function MetadataDownload({
   const [need, setNeed] = useState<MetadataSource[]>([]);
   const [picks, setPicks] = useState<Partial<Record<MetadataSource, string>>>({});
   const markAll = useRef(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(boxRef);
 
   function fetch(all = false, chosen = picks) {
     setError(false);
@@ -122,9 +125,18 @@ export default function MetadataDownload({
       <div
         className="ge-confirm-box ge-meta"
         role="dialog"
+        aria-modal="true"
         aria-label={t("gameEdit.meta.title")}
+        tabIndex={-1}
         ref={(el) => {
+          boxRef.current = el;
           if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>("input, button")?.focus();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && need.length === 0) {
+            e.stopPropagation();
+            onClose();
+          }
         }}
       >
         <p>{t("gameEdit.meta.title")}</p>

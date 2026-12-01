@@ -3,6 +3,7 @@ import "./components.css";
 /** Ícones de traço das abas (desktop e tela cheia) e do menu Start (viewBox 24). */
 const PATHS = {
   home: "M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z",
+  add: "M12 5v14M5 12h14",
   search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20",
   library: "M4 5h4v14H4zM10 5h4v14h-4zM16.2 5.6l3.8-.9 3 13.6-3.8.9z",
   collections: "M4 8h16v11H4zM6 5h12M8 2.5h8",

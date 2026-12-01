@@ -20,7 +20,7 @@ import { useToast } from "../ui/Toast";
 import { clock } from "./nav";
 import { PadSelect } from "./PadSelect";
 
-export const FPS_STEPS = [30, 60, 90, 120, 144, 165, 240];
+import { FPS_STEPS, hasCap, recordingState } from "../data/prismaOptions";
 
 /** Gravar com o tempo correndo enquanto grava. */
 function useTicker(on: boolean) {
@@ -58,7 +58,7 @@ export function HomePanel({
   const qc = useQueryClient();
   const prisma = usePrisma().data;
   const connected = !!prisma?.connected;
-  const has = (c: string) => !!prisma?.caps.includes(c);
+  const has = (c: string) => hasCap(prisma?.caps, c);
   const opts = usePrismaOptions(gameId, connected).data;
   const g = opts?.game ?? null;
   const [inviting, setInviting] = useState(false);
@@ -86,25 +86,16 @@ export function HomePanel({
   }
   const game = (value: GameOption) => change({ key: "game", value });
 
-  const canScreen = has("capture.record_screen");
-  const canWindow = has("capture.record_window");
-  const recording = !!(g?.recording ?? opts?.recording) || rec.since !== null;
-  const recTarget: ShareMode = recording
-    ? (g?.recordingTarget ??
-      opts?.recordingTarget ??
-      (canScreen && recordWhat === "screen" ? "screen" : canWindow ? "game" : "screen"))
-    : canScreen && canWindow
-      ? recordWhat
-      : canWindow
-        ? "game"
-        : "screen";
-  const recCap = recTarget === "game" ? "capture.record_window" : "capture.record_screen";
-  const canRecord = recording ? canScreen || canWindow : has(recCap) && (recTarget !== "game" || !!opts?.gameRunning);
+  const { recording, target: recTarget, sendTarget, canScreen, canWindow, canRecord } = recordingState(
+    prisma?.caps,
+    opts,
+    g,
+    recordWhat,
+    rec.since,
+  );
 
   async function record() {
-    const target: ShareMode =
-      recording && !has(recCap) ? (canScreen ? "screen" : "game") : recTarget;
-    const r = await change({ key: "record", value: target });
+    const r = await change({ key: "record", value: sendTarget });
     if (r?.on != null) rec.set(r.on ? (rec.since ?? Date.now()) : null);
   }
 

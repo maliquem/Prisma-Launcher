@@ -64,7 +64,7 @@ export function useLauncherOnly() {
 }
 
 /** Religa o backup de um jogo que acabou de ser desligado, já em Só o Launcher (o Prisma desliga o Steam Cloud de novo). */
-function useKeepLauncherOnly() {
+export function useKeepLauncherOnly() {
   const t = useT();
   const toast = useToast();
   const enable = useSaveEnable();

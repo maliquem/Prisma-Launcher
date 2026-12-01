@@ -606,65 +606,29 @@ mock aprovado, vale o mock (divergências na seção 4).
 
 ---
 
-## 4. Inconsistências que já existem (achados de 2026-11-17)
+## 4. Inconsistências que já existem (achados de 2026-11-17; revisado em 2026-12-01)
 
-Levantadas por busca no código; contagens aproximadas (grep, sem os testes). O Plano 13
-(`docs/superpowers/plans/2026-11-17-plano-13-telas-guia.md`) corrigiu parte delas nas telas fora do overlay:
+Levantadas por inspeção no código após Plano 13 e Parte 5 (`2026-12-01-plano-melhorias-e-integracao.md`).
 
-- **Resolvido:** `#7d8899`, `#0b0d10` e os painéis `rgb(12 19 27/…)` da TV viraram tokens (#3); foco sem substituto
-  da janela e das Configurações (#7); `HelpPopover` e `MetadataDownload` recebem o foco (#9); ✓/✎/+ da Biblioteca,
-  ✕ do visualizador de capturas, setas da TV e dos emuladores, "▶ JOGAR" e "← VOLTAR" viraram ícones (#10);
-  `--surface` sobre a primária virou `--on-primary`; erros do Social na cor de erro; escalonamento no teto
-  `STAGGER_MAX`; troca de aba da edição sem desfoque. Com aprovação: `--text-dim` a 4,5:1 e `--line-field` a 3:1
-  nos campos; mono sem caixa alta em texto técnico; um `solid` por área nas Configurações (as seções usam
-  `outline`, o editor de emulador e o fim da Boas-vindas ficam com o `solid`); pausa e pontos de 24px no destaque;
-  piso de 12px na tela do jogo e na edição.
-- **Ainda pendente:** `.pill` do Social e os seis "botões que reagem ao A" da TV como componentes próprios
-  (#8); `<button>` à mão no `PrismaBar` e `Row` sem `htmlFor`; campos de Chaves, relay, microfone e scripts fora de
-  `.field`; ✕ em `DialogFrame.tsx`, `StatusBar.tsx` e `tabs/Actions.tsx` (com ↑↓), ●/○ da barra de status, ⇧ do
-  teclado da TV; caixa alta digitada no i18n (deixar o CSS maiusculizar); raios de 6/8px do Social; animação de
-  `grid-template-rows` do Social (vem do mock aprovado, fica como exceção); altura animada do cartão de perfil de
-  emulador; download do Prisma sem Cancelar; perfil de Amigos sem "Salvo"; amigos sem `<ul>/<li>` e janela sem `h1`;
-  `"ease-out"` solto no véu da tela cheia (`LogoMotion.tsx`).
+### Resolvido (Plano 13 + Parte 5)
 
-1. **Sem escala de espaçamento e tipografia em token.** ~500 paddings/margins/gaps e ~200 `font-size` em px soltos
-   nos 16 CSS (ex.: `social.css:533` `font: 500 11px`).
-2. **Raios soltos:** além de `--radius-pill/sm/xs`, há ~17 valores diferentes (0 a 26px): `overlay.css` 14/18/20px,
-   `tv.css` 9/10/12px, `social.css` 14/26px e bolha `16px 16px 16px 5px`, `grid.css` 7px.
-3. **Cores fixas fora dos tokens:** ~110 ocorrências em 11 arquivos. Maiores: `overlay.css` (35, ex. `--glass`,
-   `--rec #ff4d5e`, e `--ac2/--ac3` repetindo a paleta prisma em hex), `tv.css` (25, ex. `:67 #7d8899`,
-   `:90 #1b2531`), `social.css` (14, ex. `--social-bad #e5484d`). As do overlay e da TV não seguem a paleta escolhida
-   nem o tema claro.
-4. **Escalas de movimento paralelas:** `overlay.css:11-29` tem 17 durações próprias (`--ov-60` a `--ov-1200`) e
-   curvas `--eso/--esi`; `social.css:11` `--social-sheen-delay`; valores literais em `TvApp.tsx:30` (220),
-   `tv/ui/SwapText.tsx:18` (380 + cubic-bezier), `LogoMotion.tsx` (`OUT`, `IN`).
-5. **`ease: "easeOut"` literal** em vez de `EASE_SMOOTH` no fechamento de `DialogFrame.tsx:81`, `ui/Toast.tsx:90` e
-   `ui/Popover.tsx:58`.
-6. **Reduced motion no `motion/react` só onde há `MotionConfig`** (`Shell.tsx`, `FriendsWindow.tsx`); a tela cheia e
-   o overlay não envolvem as próprias árvores nele (conferir). `grid.css:355` tem pulso infinito sem bloco próprio de
-   reduced motion (depende da regra global).
-7. **Foco diferente:** quase tudo usa 2px `--primary`, mas `grid.css:67` usa `--text`, `fields.css:41` usa a primária
-   a 35%, e os offsets variam (-2px a 4px, em `social.css` e `grid.css`). ~25 `outline: none`, alguns sem substituto
-   confirmado (`overlay.css:306/309/338`, `settings.css:7/129`, só alvos de foco por código, `game-edit.css:170`).
-8. **Botões feitos à mão:** ~74 `<button>` sem o componente `Button` em 33 arquivos (ex.: `overlay/BrowserPanel.tsx`,
-   `social/Conversation.tsx`, `desktop/AdvancedSearch.tsx`, `settings/Keys.tsx`, e 15 em `EmulatorsPage.tsx` usando
-   classes `btn*` direto).
-9. **Diálogos sem o padrão:** `role="dialog"` sem `aria-modal` e sem foco preso em `edit/game/HelpPopover.tsx:19`,
-   `edit/game/MetadataDownload.tsx:95`, `game/PrismaBar.tsx:338` (se forem popovers, trocar o papel; se forem modais,
-   usar `DialogFrame`). `CaptureViewer.tsx` tem armadilha própria em vez de `DialogFrame`.
-10. **Ícones de quatro origens** (`ui/icons.tsx`, `social/icons.tsx`, `tv/glyphs`, `ui/NavIcon.tsx`) mais 13 SVG
-    inline (ex.: `TopBar.tsx` 4×) e caracteres como ícone: ✕ (`StatusBar.tsx:93`, `Toast.tsx:94`,
-    `DialogFrame.tsx:93`, `CaptureViewer.tsx:156`), ✓/✎/+ (`LibraryHeader.tsx:98/110`), ✓
-    (`tv/screens/Achievements.tsx:336`).
-11. **Sombras sem token:** 26 `box-shadow` em 8 arquivos, apesar da regra "sem sombra" (fora diálogo/menu/toast).
-12. **Conquistas na TV diverge do mock aprovado nos botões:** o mock tem LB/RB = trocar jogo e Y = filtro; o código
-    (`tv/screens/Achievements.tsx:87-98`) usa LB/RB = filtro, LT/RT = trocar jogo, e Y não faz nada.
-13. **Texto da conquista secreta diverge do mock:** mock "Descrição escondida para não estragar a surpresa.", código
-    "Esta conquista é secreta até você revelar." (`pt-BR.json`).
-14. **Abertura:** o mock borra a biblioteca atrás (`blur 14px brightness .45`); o código usa véu `rgba(5,9,13,0.55)`
-    com blur 14px (`VEIL_ON` em `LogoMotion.tsx`), cor fixa fora do token.
-15. **Escalonamento das conquistas na janela** usa 20ms fixo (`achievements.css:301`) em vez de
-    `--duration-stagger` (40ms).
+- **Tokens e tema:** `#7d8899`, `#0b0d10` e painéis `rgb(12 19 27/…)` movidos para tokens; vidro de `overlay.css` (`--glass`, `--glass2`, `--edge`) convertido para `color-mix()` com `--bg`/`--surface`/`--text`; véu da abertura (`LogoMotion.tsx` / `logoMotion.css`) convertido para token `--bg`; `--surface` sobre primária → `--on-primary`; erros do Social na cor de erro; `--text-dim` 4,5:1 e `--line-field` 3:1 nos campos.
+- **Componentes e semântica:** `.pill`/`.chip` do Social e seis focáveis da TV unificados (`.tv-pill` e `src/tv/ui/Press.tsx`); `<button>`s e `Row` de `PrismaBar.tsx` convertidos para `<Button>` e `<label htmlFor>`; `Keys.tsx`, `VoiceSettings.tsx`, `SocialSettings.tsx` e `Scripts.tsx` dentro de `.field` (`Keys.tsx` usando `<Button>`); `FriendList.tsx` usando `<ul>`/`<li>` e `FriendsWindow.tsx` usando `<h1>`; `TvApp.tsx` envolvido em `<MotionConfig reducedMotion="user">` (junto a `Shell.tsx` e `OverlayWindow.tsx`); `outline: none` sem substituto removido de configurações, janela e `overlay.css`.
+- **Popovers, modais e ícones:** `HelpPopover.tsx` e `PrismaBar.tsx` sem `role="dialog"` em popovers; `MetadataDownload.tsx` com `aria-modal="true"`, `useFocusTrap` e `Escape`; literais `✕/●/○/⇧/✓/↑/↓/←/→/▶` removidos do JSX (`DialogFrame.tsx`, `StatusBar.tsx`, `CaptureViewer.tsx`, `CapturesSection.tsx`, `PrismaBar.tsx`, `tabs/Actions.tsx`, `tabs/Links.tsx`, `tv/ui/Keyboard.tsx`, `tv/screens/Achievements.tsx`, `tv/overlays/GameMenu.tsx`) via `ui/icons.tsx` e pontos CSS `.dot-on`/`.dot-off`.
+- **Movimento e Conquistas na TV:** literais `easeOut`/`"ease-out"` substituídos por `EASE_SMOOTH`/`EASE_CSS_OUT` (`DialogFrame.tsx`, `Toast.tsx`, `Popover.tsx`, `LogoMotion.tsx`); `achievements.css` usa `--duration-stagger`; `tv/screens/Achievements.tsx` alinhado ao mock (`LB`/`RB` troca jogo, `Y` filtra) e `achievements.secretDesc` alinhado em `pt-BR.json`/`en.json`.
+
+### Ainda pendente
+
+1. **Escala de espaçamento e tipografia fora de tokens:** centenas de dimensões e `font-size` em `px` distribuídos pelos `.css` (ex.: `tv.css`, `social.css`, `game.css`, `overlay.css`).
+2. **Raios fora de `--radius-*`:** valores `px` avulsos (ex.: bolhas de chat no Social, cartões de `overlay.css` e `tv.css`; exceção do cartão de menu no Social passou a `var(--radius-sm)`).
+3. **Cores fixas restantes fora de `tokens.css`:** 12 em `social.css`, 11 em `tv.css`, 4 em `grid.css`, 3 `#000` de sombra/máscara em `overlay.css` (não acompanham paleta nem tema claro).
+4. **Temporizações locais fora de `motion.ts`:** `overlay.css:11-29` (`--ov-*`, `--eso`, `--esi` do mock aprovado), `TvApp.tsx:43-44` (`220` ms em `bump`) e `tv/ui/SwapText.tsx:18` (`380` ms e `cubic-bezier(.22,1,.36,1)`).
+5. **Animação de altura e reduzido global:** `EmulatorsPage.tsx:154-161` anima `height: "auto"`; `grid.css` depende da regra global de `prefers-reduced-motion`.
+6. **Foco e `outline: none` restantes:** 15 `outline: none` em 10 `.css` (cobertos por estilo próprio em campos/grade/TV/overlay, mas com espessura/offset distintos entre áreas).
+7. **Botões HTML diretos (`<button>`):** 86 usos restantes fora de `Button.tsx` em 51 `.tsx` (ex.: `LibraryHeader.tsx`, `OverlayToggle.tsx`, `TopBar.tsx`, `FilterMenu.tsx`, `AdvancedSearch.tsx`, `Conversation.tsx`).
+8. **Armadilha própria e sombras:** `CaptureViewer.tsx` mantém foco próprio em vez de `DialogFrame`; 35 `box-shadow` em 10 `.css` (maioria `.tv-foc`/`.ov-foc` e elevações).
+9. **SVGs inline fora dos pacotes de ícone:** `TopBar.tsx` (2), `HomePanel.tsx` (2), `siteIcons.tsx` (2), `FriendsPage.tsx` (1), `CoverCard.tsx` (1), `PadSelect.tsx` (1), `AddFriend.tsx` (1), `GamePage.tsx` (1).
+10. **Texto e fluxos pontuais:** rótulos inteiramente maiúsculos em `pt-BR.json` em vez de `text-transform` no CSS; instalação do Prisma sem botão Cancelar (`SavesPage.tsx` / `SavesSettings.tsx`); `ProfileEditor.tsx` fecha ao salvar sem aviso inline `"Salvo"`; `grid-template-rows` do Social mantido como exceção do mock aprovado.
 
 ---
 

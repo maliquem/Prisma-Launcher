@@ -1,36 +1,12 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { GameDetail, GameEdit } from "../../data/types";
 import { usePcgw } from "../../data/queries";
 import { useDataRows } from "../../desktop/game/DataBlock";
 import { SiteIcon } from "../../ui/siteIcons";
 import { gameLinks, linkName, siteOf } from "../../ui/siteOf";
-import { useFocus, useFocusAction } from "../focus/Focus";
+import { useFocus } from "../focus/Focus";
 import { TvBrowser } from "../overlays/Browser";
-
-/** Placa de um link: o direcional passa de uma em uma e A abre o site no navegador do Prisma. */
-function Plate({ i, url, name, onOpen }: { i: number; url: string; name: string; onOpen(url: string): void }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const site = siteOf(url);
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm") return false;
-    onOpen(url);
-    return true;
-  });
-  return (
-    <button
-      ref={ref}
-      type="button"
-      tabIndex={-1}
-      className="tv-site"
-      style={{ "--brand": site.color } as CSSProperties}
-      aria-label={name}
-      data-f
-      data-site={i}
-    >
-      <SiteIcon site={site} />
-    </button>
-  );
-}
+import { Press } from "../ui/Press";
 
 /** Corpo do bloco Dados na TV: fileira de placas (sem links, some) e o resto de Dados só para ler (pastas não abrem o Explorer). */
 export function GameData({ game, edit }: { game: GameDetail; edit?: GameEdit }) {
@@ -47,9 +23,21 @@ export function GameData({ game, edit }: { game: GameDetail; edit?: GameEdit }) 
       {links.length > 0 && (
         <>
           <div className="tv-strip tv-sites" data-sx data-pad="96">
-            {links.map((l, i) => (
-              <Plate key={`${i}-${l.url}`} i={i} url={l.url} name={linkName(l)} onOpen={setBrowsing} />
-            ))}
+            {links.map((l, i) => {
+              const site = siteOf(l.url);
+              return (
+                <Press
+                  key={`${i}-${l.url}`}
+                  className="tv-site"
+                  style={{ "--brand": site.color } as CSSProperties}
+                  aria-label={linkName(l)}
+                  data-site={String(i)}
+                  onPress={() => setBrowsing(l.url)}
+                >
+                  <SiteIcon site={site} />
+                </Press>
+              );
+            })}
           </div>
           <div className="tv-site-name">
             {cur && (

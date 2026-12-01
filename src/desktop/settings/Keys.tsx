@@ -165,9 +165,9 @@ function KeyRow({ credKey, name, steps, url }: { credKey: string; name: string; 
       <p className="set-hint">
         <span className="mono">{t("settings.key.stepsTitle")}: </span>
         {t(steps)}{" "}
-        <button type="button" className="set-link" onClick={() => void api.openExternal(url)}>
+        <Button variant="ghost" size="sm" className="set-link" onClick={() => void api.openExternal(url)}>
           {t("settings.key.openPage")}
-        </button>
+        </Button>
       </p>
     </Opt>
   );

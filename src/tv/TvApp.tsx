@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MotionConfig } from "motion/react";
 import { prismaPadBase } from "../data/api";
 import { useT } from "../data/i18n";
 import { useSetting } from "../data/queries";
@@ -20,7 +21,7 @@ import { TvStoreChoice } from "./overlays/StorePick";
 import { Edit } from "./screens/Edit";
 import { GamePage } from "./screens/GamePage";
 import { Home, stepSection, type Section } from "./screens/Home";
-import { Settings } from "./screens/Settings";
+import { AddManualOverlay, Settings } from "./screens/Settings";
 import { Achievements } from "./screens/Achievements";
 import { Saves } from "./screens/Saves";
 import { Sessions } from "./screens/Sessions";
@@ -59,6 +60,7 @@ function Tv() {
   const closeOv = useCallback(() => setOv(null), []);
   // Telas de linhas por cima: cada uma é uma camada de foco, e ao sair o foco volta a quem a abriu.
   const [settings, setSettings] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   // Amigos: tela de cima; `conv` é a conversa que abre (aviso clicado).
   // Amigos é a aba "friends": a tela de cima; `conv` é a conversa que abre (aviso clicado).
@@ -95,6 +97,7 @@ function Tv() {
     setEditing(false);
     setGameId(null);
     setSettings(false);
+    setAdding(false);
     setAch(null);
     setSessions(null);
     setSaves(null);
@@ -111,6 +114,7 @@ function Tv() {
     setOv(null);
     setGameId(null);
     setSettings(false);
+    setAdding(false);
     setAch(null);
     setSessions(null);
     setSaves(null);
@@ -124,6 +128,7 @@ function Tv() {
       setOv(null);
       setEditing(false);
       setSettings(false);
+      setAdding(false);
       setAch(null);
       setSessions(null);
       setSaves(null);
@@ -164,7 +169,7 @@ function Tv() {
         tvSound("back");
         back();
       } else if (a === "menu" && !ov && !document.querySelector(".tv-kb")) setOv("menu");
-      else if (a === "filters" && !ov && gameId === null && !settings && !friends && !ach) setOv("filters");
+      else if (a === "filters" && !ov && gameId === null && !settings && !adding && !friends && !ach) setOv("filters");
       else if (a === "view" && !ov) {
         // Gaveta do Select: o jogo do cartão em foco (Início, Conquistas) ou o da página aberta.
         const card = focus.focused?.closest<HTMLElement>("[data-g]");
@@ -175,7 +180,7 @@ function Tv() {
         setOv("game");
       }
     },
-    [focus, ov, gameId, settings, friends, ach, sessions, saves, editing, back],
+    [focus, ov, gameId, settings, adding, friends, ach, sessions, saves, editing, back],
   );
 
   return (
@@ -190,8 +195,8 @@ function Tv() {
         />
         <main
           aria-label={t("tv.home")}
-          inert={gameId !== null || settings || friends || !!ach || saves !== null}
-          hidden={gameId !== null || settings || friends || !!ach || saves !== null}
+          inert={gameId !== null || settings || adding || friends || !!ach || saves !== null}
+          hidden={gameId !== null || settings || adding || friends || !!ach || saves !== null}
         >
           <Home onOpenGame={open} onOpenAchievements={(id) => setAch({ start: id })} onOpenSaves={setSaves} section={section} onSection={goSection} />
         </main>
@@ -217,6 +222,7 @@ function Tv() {
         {sessions !== null && <Sessions startGame={sessions} onBack={() => setSessions(null)} />}
         {saves && <Saves game={saves} onBack={() => setSaves(null)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
+        {adding && <AddManualOverlay onClose={() => setAdding(false)} />}
         {friends && (
           <Friends
             key={friendsReq.n}
@@ -234,6 +240,10 @@ function Tv() {
             onLibrary={() => {
               clearTop();
               setSection("library");
+            }}
+            onAddGame={() => {
+              clearTop();
+              setAdding(true);
             }}
             onSettings={() => {
               clearTop();
@@ -305,13 +315,15 @@ export default function TvApp() {
   usePadBase();
   useTvSounds();
   return (
-    <ToastProvider onError={playError}>
-      <OverlayBlocked />
-      <LibraryProvider>
-        <FocusProvider>
-          <Tv />
-        </FocusProvider>
-      </LibraryProvider>
-    </ToastProvider>
+    <MotionConfig reducedMotion="user">
+      <ToastProvider onError={playError}>
+        <OverlayBlocked />
+        <LibraryProvider>
+          <FocusProvider>
+            <Tv />
+          </FocusProvider>
+        </LibraryProvider>
+      </ToastProvider>
+    </MotionConfig>
   );
 }

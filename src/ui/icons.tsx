@@ -331,3 +331,8 @@ export const PcIcon = () => (
     <path d="M6 14h4M8 11v3" />
   </Svg>
 );
+export const ShiftIcon = () => (
+  <Svg>
+    <path d="M8 2.5L2.5 8.5H6v5h4v-5h3.5z" />
+  </Svg>
+);

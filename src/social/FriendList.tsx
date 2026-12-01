@@ -130,33 +130,34 @@ export function FriendList({
     const conv = directWith(convs, f.nodeId)?.id;
     const cur = !!conv && conv === selected;
     return (
-      <motion.button
-        layout="position"
-        transition={layout}
-        type="button"
-        key={f.nodeId}
-        className={cx("a-row", game && "play", !p?.online && "off")}
-        aria-current={cur ? "true" : undefined}
-        aria-disabled={!conv || undefined}
-        onClick={() => conv && onOpen(conv)}
-        {...enter()}
-      >
-        {game && <GameArt game={game} url={art(game)} className="bgart" />}
-        <Avatar
-          decorative
-          id={f.nodeId}
-          name={f.name}
-          photo={photoOf(f.avatar)}
-          size={40}
-          presence={dotOf(p)}
-          className={pulse.has(f.nodeId) ? "pulse" : undefined}
-        />
-        <span className="tx">
-          <b>{f.name}</b>
-          <small>{sub(f)}</small>
-        </span>
-        {badge(conv)}
-      </motion.button>
+      <li key={f.nodeId}>
+        <motion.button
+          layout="position"
+          transition={layout}
+          type="button"
+          className={cx("a-row", game && "play", !p?.online && "off")}
+          aria-current={cur ? "true" : undefined}
+          aria-disabled={!conv || undefined}
+          onClick={() => conv && onOpen(conv)}
+          {...enter()}
+        >
+          {game && <GameArt game={game} url={art(game)} className="bgart" />}
+          <Avatar
+            decorative
+            id={f.nodeId}
+            name={f.name}
+            photo={photoOf(f.avatar)}
+            size={40}
+            presence={dotOf(p)}
+            className={pulse.has(f.nodeId) ? "pulse" : undefined}
+          />
+          <span className="tx">
+            <b>{f.name}</b>
+            <small>{sub(f)}</small>
+          </span>
+          {badge(conv)}
+        </motion.button>
+      </li>
     );
   };
 
@@ -166,27 +167,28 @@ export function FriendList({
     const play = others.filter((m) => presence[m]?.online && presence[m]?.game).length;
     const base = t("social.conv.groupSub", { n: g.members.length, on });
     return (
-      <motion.button
-        layout="position"
-        transition={layout}
-        type="button"
-        key={g.id}
-        className="a-row"
-        aria-current={g.id === selected ? "true" : undefined}
-        onClick={() => onOpen(g.id)}
-        {...enter()}
-      >
-        <span className="stack">
-          {others.slice(0, 3).map((m) => (
-            <Avatar key={m} id={m} name={names[m] ?? "?"} photo={photoOf(avatars[m])} size={30} />
-          ))}
-        </span>
-        <span className="tx">
-          <b>{g.name}</b>
-          <small>{play ? `${base} · ${t("social.list.groupPlaying", { n: play })}` : base}</small>
-        </span>
-        {badge(g.id)}
-      </motion.button>
+      <li key={g.id}>
+        <motion.button
+          layout="position"
+          transition={layout}
+          type="button"
+          className="a-row"
+          aria-current={g.id === selected ? "true" : undefined}
+          onClick={() => onOpen(g.id)}
+          {...enter()}
+        >
+          <span className="stack">
+            {others.slice(0, 3).map((m) => (
+              <Avatar key={m} id={m} name={names[m] ?? "?"} photo={photoOf(avatars[m])} size={30} />
+            ))}
+          </span>
+          <span className="tx">
+            <b>{g.name}</b>
+            <small>{play ? `${base} · ${t("social.list.groupPlaying", { n: play })}` : base}</small>
+          </span>
+          {badge(g.id)}
+        </motion.button>
+      </li>
     );
   };
 
@@ -197,7 +199,7 @@ export function FriendList({
           <span>{label}</span>
           <span>{rows.length}</span>
         </div>
-        {rows}
+        <ul className="a-sec-list">{rows}</ul>
       </div>
     ) : null;
 

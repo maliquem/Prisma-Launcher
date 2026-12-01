@@ -248,6 +248,41 @@ describe("Saves na TV", () => {
     expect(await screen.findByText("Sincronizado")).toBeInTheDocument();
     expect(screen.getByTestId("tv-saves-tile").textContent).toMatch(/de 10 slots/);
   });
+
+  test("configuração por jogo: slots até 1000, pasta customizada, modo Steam e desligar backup", async () => {
+    use();
+    const setGame = vi.spyOn(p, "setGame");
+    vi.mocked(api.pickFolder).mockResolvedValueOnce("D:\\CustomSaves\\Elden");
+    mount(<Saves game={elden} onBack={() => {}} />);
+    await waitFor(() => expect(focus.focused?.classList.contains("tv-svslot")).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "Configurar" }));
+    const cfg = await screen.findByTestId("tv-save-config");
+
+    // Passa limite para próprio e volta 1 passo a partir de 10 passando para 1000.
+    const row = (label: string) => screen.getByText(label, { selector: ".tv-opt div" }).closest<HTMLElement>("[data-f]")!;
+    act(() => focus.setFocus(row("Slots")));
+    press("right");
+    await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { keep: 10 }));
+
+    act(() => focus.setFocus(row("Próprio")));
+    for (const next of [5, 3, 2, 1, 1000]) {
+      press("left");
+      await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { keep: next }));
+      await waitFor(() => expect(row("Próprio")).toHaveTextContent(String(next)));
+    }
+
+    fireEvent.click(row("Pasta do save"));
+    await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { savePath: "D:\\CustomSaves\\Elden" }));
+
+    act(() => focus.setFocus(row("Steam Cloud")));
+    press("left");
+    await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { steamMode: "launcherOnly" }));
+
+    fireEvent.click(row("Backup deste jogo"));
+    await waitFor(() => expect(setGame).toHaveBeenCalledWith("Elden Ring", { on: false }));
+    await waitFor(() => expect(cfg.isConnected).toBe(false));
+  });
 });
 
 describe("Aba Saves do Início", () => {

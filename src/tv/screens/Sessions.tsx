@@ -53,7 +53,7 @@ import { useLayer } from "../overlays/layer";
 import type { HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { OptionRow } from "../ui/OptionRow";
-import { Press } from "./Achievements";
+import { Press } from "../ui/Press";
 
 /** Linhas desenhadas por vez: "Tudo" pode ter milhares. */
 const PAGE = 30;

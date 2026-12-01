@@ -13,7 +13,7 @@ import { DownloadIcon, EyeOffIcon, FlagIcon, ImageIcon, ListIcon, PrismaIcon, St
 import { useErrorToast, useToast } from "../../ui/Toast";
 import { useConfirm } from "../edit/ConfirmDialog";
 import DialogFrame from "../edit/DialogFrame";
-import { hdrCaps, hdrModes, nativeOptions, nativeParse, nativeValue, presetLabel, presetOptions } from "../game/hdrShaders";
+import { deviceOptions, hdrCaps, hdrModes, nativeOptions, nativeParse, nativeValue, padProfileOptions, presetLabel, presetOptions } from "../../data/prismaOptions";
 import { useLibrary } from "../LibraryContext";
 
 /** Pedido de abrir o menu: os jogos (um, ou os marcados na Grade), o ponto e quem recebe o foco de volta. */
@@ -185,15 +185,12 @@ function usePrismaEntries(id: number): MenuEntry | null {
   const pad: MenuEntry = opts.pad && {
     label: t("menu.prisma.pad"),
     value: opts.pad.active || t("prisma.padNone"),
-    sub: [
-      opts.pad.active === "" && { label: t("prisma.padNone"), radio: true, checked: true },
-      ...opts.pad.profiles.map((p) => ({
-        label: p,
-        radio: true,
-        checked: p === opts.pad?.active,
-        onSelect: () => void set({ key: "pad_profile", value: p }),
-      })),
-    ],
+    sub: padProfileOptions(opts.pad, t("prisma.padNone")).map((o) => ({
+      label: o.label,
+      radio: true,
+      checked: o.value === opts.pad?.active,
+      ...(o.value ? { onSelect: () => void set({ key: "pad_profile", value: o.value }) } : {}),
+    })),
   };
 
   const g = opts.game;
@@ -285,15 +282,12 @@ function usePrismaEntries(id: number): MenuEntry | null {
           has("sound.devices") && {
             label: t("prisma.output"),
             value: outName ?? t("menu.prisma.windows"),
-            sub: [
-              { label: t("prisma.deviceDefault"), radio: true, checked: !g.audioOutId, onSelect: () => game({ audio_out: "" }) },
-              ...g.audioOut.map((d) => ({
-                label: d.name,
-                radio: true,
-                checked: d.id === g.audioOutId,
-                onSelect: () => game({ audio_out: d.id }),
-              })),
-            ],
+            sub: deviceOptions(g.audioOut, t("prisma.deviceDefault")).map((o) => ({
+              label: o.label,
+              radio: true,
+              checked: o.value === g.audioOutId,
+              onSelect: () => game({ audio_out: o.value }),
+            })),
           },
           check(t("prisma.gameVolume"), g.volume != null, "sound.game_volume", (on) => game({ volume: on ? 100 : null })),
         ],

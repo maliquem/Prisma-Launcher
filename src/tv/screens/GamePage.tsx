@@ -22,6 +22,7 @@ import { useFocus, useFocusAction } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { Glyph, type HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
+import { Press } from "../ui/Press";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { GameData } from "./GameData";
 import { GameOptions } from "./GameOptions";
@@ -40,42 +41,6 @@ const META_KEY: Record<MetadataState, string> = {
   pending: "data.metaPending",
   none: "data.metaNone",
 };
-
-/** Botão da página: A chama `onPress`. */
-function Btn({
-  className,
-  label,
-  inert,
-  onPress,
-  children,
-}: {
-  className: string;
-  label?: string;
-  /** Só para olhar: o foco passa, A não faz nada e a barra não mostra A. */
-  inert?: boolean;
-  onPress(): void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useFocusAction(ref, (a) => {
-    if (a !== "confirm" || inert) return false;
-    onPress();
-    return true;
-  });
-  return (
-    <button
-      ref={ref}
-      type="button"
-      tabIndex={-1}
-      className={className}
-      aria-label={label}
-      data-f
-      data-inert={inert ? "" : undefined}
-    >
-      {children}
-    </button>
-  );
-}
 
 function Block({ id, title, note, children }: { id?: string; title: string; note?: string; children: ReactNode }) {
   return (
@@ -189,10 +154,10 @@ export function GamePage({
       <div className="tv-gbg">{art && <img key={art} className="tv-lay tv-par" src={art} alt="" />}</div>
       <div className="tv-gshade" />
       <div className="tv-gtop">
-        <Btn className="tv-pill sm" onPress={onBack}>
+        <Press className="tv-pill sm" onPress={onBack}>
           <Glyph action="back" />
           {t("tv.back")}
-        </Btn>
+        </Press>
       </div>
       <div ref={col} className="tv-gcol" data-sy data-pad="140">
         <h1 className={g.art.logo ? "has-logo" : undefined}>
@@ -201,17 +166,17 @@ export function GamePage({
         <BandMeta facts={facts} last={lastSessionText(t, g.lastPlayed, g.sessions, afkMode)} installed={g.installed} />
         <div className="tv-brow">
           <div ref={play} className="tv-acts">
-            <Btn className="tv-pill big full" onPress={() => void launch(g)}>
+            <Press className="tv-pill big full" onPress={() => void launch(g)}>
               <Glyph action="confirm" />
               {g.installed ? t("tv.play") : t("tv.install")}
-            </Btn>
-            <Btn className="tv-pill big" onPress={focusOptions}>
+            </Press>
+            <Press className="tv-pill big" onPress={focusOptions}>
               <Glyph action="details" />
               {t("tv.game.options")}
-            </Btn>
-            <Btn
+            </Press>
+            <Press
               className={`tv-pill big ic${g.favorite ? " on" : ""}`}
-              label={t("page.favorite")}
+              aria-label={t("page.favorite")}
               onPress={() =>
                 fav.mutate(
                   { id: g.id, on: !g.favorite },
@@ -220,7 +185,7 @@ export function GamePage({
               }
             >
               <Star />
-            </Btn>
+            </Press>
           </div>
           <BandStats playtimeSecs={g.playtimeSecs} achievements={ach} />
         </div>
@@ -276,7 +241,7 @@ export function GamePage({
             <RaModeNote id={g.id} />
             <div className="tv-strip" data-sx data-pad="96">
               {ach.items.map((a) => (
-                <Btn
+                <Press
                   key={a.apiName}
                   className={`tv-ach${a.unlockedAt ? " got" : ""}`}
                   inert={!onAchievements}
@@ -292,13 +257,13 @@ export function GamePage({
                     <small>{a.hidden && !a.unlockedAt ? "" : a.description}</small>
                   </span>
                   {a.rarity !== null && <span className="tv-pc">{Math.round(a.rarity)}%</span>}
-                </Btn>
+                </Press>
               ))}
               {onAchievements && (
-                <Btn className="tv-ach tv-ach-all got" onPress={() => onAchievements(g.id)}>
+                <Press className="tv-ach tv-ach-all got" onPress={() => onAchievements(g.id)}>
                   <span className="tv-nm">{t("tv.game.viewAll")}</span>
                   <i aria-hidden><ChevronRightIcon size="1em" /></i>
-                </Btn>
+                </Press>
               )}
             </div>
             </>
@@ -354,10 +319,10 @@ export function GamePage({
             <b>{v}</b>
           </div>
         ))}
-        <Btn className="tv-pill tv-edit" onPress={() => onEdit(g.id)}>
+        <Press className="tv-pill tv-edit" onPress={() => onEdit(g.id)}>
           <Glyph action="filters" />
           {t("tv.game.edit")}
-        </Btn>
+        </Press>
       </aside>
       <HintBar
         items={[

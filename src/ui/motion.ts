@@ -14,6 +14,8 @@ export const DUR = {
 } as const;
 
 export const EASE_SMOOTH = [0.22, 1, 0.36, 1] as const;
+export const EASE_CSS_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+export const EASE_CSS_IN = "cubic-bezier(0.64, 0, 0.78, 0)";
 export const EASE_BOUNCE = [0.34, 1.36, 0.64, 1] as const;
 export const EASE_LINEAR = "linear" as const;
 

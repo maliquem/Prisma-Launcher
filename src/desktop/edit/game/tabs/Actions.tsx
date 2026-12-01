@@ -4,6 +4,7 @@ import { pickExe, pickFile } from "../../../../data/api";
 import { useT } from "../../../../data/i18n";
 import type { Action, Companion, LaunchSpec, Tracking } from "../../../../data/types";
 import Button from "../../../../ui/Button";
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from "../../../../ui/icons";
 import { DUR, EASE_SMOOTH } from "../../../../ui/motion";
 import { ProfileSelect } from "../../../emulators/parts";
 import { launchToForm, parseLaunchInput, type LaunchInput } from "../../launchSpec";
@@ -138,13 +139,13 @@ function MoveButtons({ i, n, label, move, remove, why }: { i: number; n: number;
   return (
     <span className="edit-inline">
       <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.list.up", { item: label })} disabled={i === 0} onClick={() => move(i, i - 1)}>
-        ↑
+        <ChevronUpIcon />
       </Button>
       <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.list.down", { item: label })} disabled={i === n - 1} onClick={() => move(i, i + 1)}>
-        ↓
+        <ChevronDownIcon />
       </Button>
       <Button variant="outline" className="edit-btn" aria-label={t("gameEdit.list.remove", { item: label })} disabled={!remove} title={remove ? undefined : why} onClick={() => remove?.(i)}>
-        ✕
+        <CloseIcon />
       </Button>
     </span>
   );
