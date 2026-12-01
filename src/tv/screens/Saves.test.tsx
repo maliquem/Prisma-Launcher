@@ -317,4 +317,16 @@ describe("Aba Saves do Início", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(overview.mock.calls.length).toBeGreaterThan(before));
   });
+
+  test("jogos do Drive (outro PC) aparecem na aba e permitem escolher a pasta", async () => {
+    use({ empty: true, driveGames: ["Silent Hill 2"] });
+    const real = p.overview.bind(p);
+    p.overview = async () => ({ ...(await real()), emulators: [] });
+    const onOpen = vi.fn();
+    mount(<SavesTab onOpen={onOpen} onLibrary={() => {}} />);
+    expect(await screen.findByText("No Google Drive")).toBeInTheDocument();
+    await waitFor(() => expect(focus.focused?.dataset.svd).toBe("Silent Hill 2"));
+    press("confirm");
+    expect(onOpen).toHaveBeenCalledWith({ id: -1, name: "Silent Hill 2" });
+  });
 });

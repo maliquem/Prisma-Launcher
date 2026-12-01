@@ -325,10 +325,33 @@ export type PrismaPage =
   | "backup"
   | "shaders";
 
+export interface PadOptions {
+  profiles: string[];
+  active: string;
+  mapping: boolean;
+  stopped: boolean;
+  bridge: boolean;
+}
+
+export interface ControllerInfo {
+  name: string;
+  link: "usb" | "bluetooth" | string;
+  battery: number | null;
+  charging: boolean;
+  wired: boolean;
+  rateHz: number | null;
+  p99Us: number | null;
+}
+
+export interface ControllersState {
+  pads: ControllerInfo[];
+  pad: PadOptions | null;
+}
+
 /** O que a barra do Prisma mostra para um jogo (`prisma_options`). */
 export interface PrismaOptions {
   power: { plans: { id: string; name: string }[]; active: string; fixed: string } | null;
-  pad: { profiles: string[]; active: string; mapping: boolean } | null;
+  pad: PadOptions | null;
   /** Este jogo está aberto. */
   gameRunning: boolean;
   /** O launcher sabe o exe do jogo; sem ele não há opções por jogo. */
@@ -391,7 +414,11 @@ export interface GameOptions {
   /** Volume guardado; `null` sem volume fixo. */
   volume: number | null;
   muted: boolean;
+  eqProfiles: string[];
+  eqProfile: string;
   shareMode: ShareMode;
+  recording: boolean;
+  recordingTarget: ShareMode | null;
   replay: ReplayOptions;
   fullscreenizer: boolean;
   optimize: boolean;
@@ -411,6 +438,7 @@ export type GameOption =
   | { audio_out: string }
   | { audio_in: string }
   | { volume: number | null }
+  | { eq_profile: string }
   | { replay: ReplayOptions }
   | { fullscreenizer: boolean }
   | { optimize: boolean };
@@ -419,6 +447,10 @@ export type GameOption =
 export type PrismaSet =
   | { key: "power_plan"; value: string }
   | { key: "pad_profile"; value: string }
+  | { key: "pad_map"; value: boolean | null }
+  | { key: "pad_stop"; value: boolean | null }
+  | { key: "pad_bridge"; value: boolean | null }
+  | { key: "keyboard"; value: boolean | null }
   | { key: "game"; value: GameOption }
   | { key: "record"; value: ShareMode }
   | { key: "invite_for_game" }

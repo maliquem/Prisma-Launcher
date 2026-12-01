@@ -29,7 +29,7 @@ import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import Popover from "../../ui/Popover";
 import Segmented from "../../ui/Segmented";
 import { useToast } from "../../ui/Toast";
-import { hdrCaps, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "./hdrShaders";
+import { eqOptions, hdrCaps, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "./hdrShaders";
 import InvitePanel, { CopyRow } from "./InvitePanel";
 import "../../ui/fields.css";
 
@@ -273,7 +273,6 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   const [shareWhat, setShareWhat] = useState<ShareMode>("screen");
   const [inviting, setInviting] = useState(false);
   const [recordWhat, setRecordWhat] = useState<ShareMode>("screen");
-  const [recording, setRecording] = useState(false);
   const hdr = useHdrInfo(gameId, g);
 
   const armed = invite?.state === "armed" || invite?.state === "creating";
@@ -642,6 +641,21 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       </Row>
       {device("out")}
       {device("in")}
+      <Row label={t("prisma.soundEq")}>
+        <select
+          className="field pmenu-select"
+          aria-label={t("prisma.soundEq")}
+          disabled={!has("sound.eq")}
+          value={g?.eqProfile ?? ""}
+          onChange={(e) => void game({ eq_profile: e.target.value })}
+        >
+          {eqOptions(g, t("prisma.eqDefault")).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </Row>
     </Gate>
   );
 
@@ -725,8 +739,17 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
     replay &&
     has("replay.options") &&
     void game({ replay: { ...replay, ...patch } });
+  const recording = !!g?.recording;
+  const recTarget: ShareMode = recording ? (g?.recordingTarget ?? recordWhat) : recordWhat;
+  const canScreenRec = has("capture.record_screen");
+  const canWindowRec = has("capture.record_window");
   const recordCap =
-    recordWhat === "game" ? "capture.record_window" : "capture.record_screen";
+    recTarget === "game" ? "capture.record_window" : "capture.record_screen";
+  const sendRecTarget: ShareMode =
+    recording && !has(recordCap) ? (canScreenRec ? "screen" : "game") : recTarget;
+  const canRecord = recording
+    ? canScreenRec || canWindowRec
+    : has(recordCap) && (recTarget !== "game" || !!opts?.gameRunning);
   const replayBody = (
     <>
       <Gate ok={gameOk} note={gameNote}>
@@ -803,29 +826,23 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       <Row label={t("prisma.record")}>
         <Segmented<ShareMode>
           label={t("prisma.record")}
-          value={recordWhat}
+          value={recTarget}
           options={[
             { value: "screen", label: t("prisma.shareScreen") },
             { value: "game", label: t("prisma.shareGame") },
           ]}
-          onChange={setRecordWhat}
+          onChange={(v) => !recording && setRecordWhat(v)}
         />
       </Row>
       <button
         type="button"
         className="pmenu-action"
-        disabled={
-          !has(recordCap) || (recordWhat === "game" && !opts?.gameRunning)
-        }
-        onClick={() =>
-          void change({ key: "record", value: recordWhat }).then(
-            (r) => r?.on != null && setRecording(r.on),
-          )
-        }
+        disabled={!canRecord}
+        onClick={() => void change({ key: "record", value: sendRecTarget })}
       >
         {t(recording ? "prisma.recordStop" : "prisma.recordStart")}
       </button>
-      {recordWhat === "game" && !opts?.gameRunning && (
+      {!recording && recTarget === "game" && !opts?.gameRunning && (
         <p className="pmenu-note">{t("prisma.needsGame")}</p>
       )}
     </>

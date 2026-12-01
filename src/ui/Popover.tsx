@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { DUR, EASE_SMOOTH } from "./motion";
 import "./components.css";
@@ -20,9 +20,23 @@ export default function Popover({
   onClose: () => void;
   anchorRef: RefObject<HTMLElement | null>;
   children: ReactNode;
-  placement?: "bottom-start" | "bottom-end" | "top-start";
+  placement?: "bottom-start" | "bottom-end" | "top-start" | "top-end";
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const [resolved, setResolved] = useState(placement);
+
+  useLayoutEffect(() => {
+    setResolved(placement);
+    if (!open || !placement.startsWith("bottom-")) return;
+    const el = ref.current;
+    const anchor = anchorRef.current;
+    if (!el || !anchor) return;
+    const er = el.getBoundingClientRect();
+    const ar = anchor.getBoundingClientRect();
+    if (er.height > 0 && er.bottom > window.innerHeight - 36 && ar.top > window.innerHeight - ar.bottom) {
+      setResolved(placement === "bottom-end" ? "top-end" : "top-start");
+    }
+  }, [open, placement, anchorRef]);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +93,7 @@ export default function Popover({
         <motion.div
           ref={ref}
           className="popover"
-          data-placement={placement}
+          data-placement={resolved}
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1, transition: { duration: DUR.fast, ease: EASE_SMOOTH } }}
           exit={{ opacity: 0, scale: 0.99, transition: { duration: DUR.quick, ease: "easeOut" } }}

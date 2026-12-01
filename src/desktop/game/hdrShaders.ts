@@ -33,6 +33,14 @@ export function presetOptions(g: Pick<GameOptions, "shaderPreset" | "shaderPrese
   return [{ value: "", label: none }, ...list.map((p) => ({ value: p, label: presetLabel(p) }))];
 }
 
+/** Lista do equalizador: "padrão do aparelho" primeiro; mantém o perfil salvo mesmo se sumiu da lista. */
+export function eqOptions(g: Pick<GameOptions, "eqProfile" | "eqProfiles"> | null | undefined, def: string) {
+  const cur = g?.eqProfile ?? "";
+  const list = g?.eqProfiles ?? [];
+  const full = !cur || list.includes(cur) ? list : [cur, ...list];
+  return [{ value: "", label: def }, ...full.map((p) => ({ value: p, label: p }))];
+}
+
 /** `null` é "detectar sozinho" (o Prisma apaga o que o hook achou). */
 export const nativeValue = (v: boolean | null) => (v === null ? "auto" : v ? "on" : "off");
 export const nativeParse = (v: string) => (v === "auto" ? null : v === "on");

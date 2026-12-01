@@ -129,23 +129,18 @@
 .sv-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: 6px 8px;
   align-items: center;
   margin: 10px 0 0;
   font: 400 12px var(--font-mono);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-2);
 }
-.sv-meta span + span::before {
-  content: "";
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  margin-right: 14px;
-  border-radius: 50%;
-  background: var(--line-field);
-  vertical-align: middle;
+.sv-meta > span {
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 .sv-path {
   display: block;

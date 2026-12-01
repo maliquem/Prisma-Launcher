@@ -10,8 +10,8 @@ use std::thread;
 use std::time::Duration;
 
 use prisma_link::{
-    AudioDevice, FpsLimit, GameInvite, HdrMode, MeterView, OptionValue, Page, ReplayOptions, Reply, Request,
-    SaveState, ShareMode, cap,
+    AudioDevice, Controller, FpsLimit, GameInvite, HdrMode, MeterView, OptionValue, Page,
+    ReplayOptions, Reply, Request, SaveState, ShareMode, StoreGame, cap,
 };
 use serde::{Deserialize, Serialize};
 
@@ -118,7 +118,11 @@ pub struct GameOptions {
     pub audio_in_id: String,
     pub volume: Option<u32>,
     pub muted: bool,
+    pub eq_profiles: Vec<String>,
+    pub eq_profile: String,
     pub share_mode: ShareMode,
+    pub recording: bool,
+    pub recording_target: Option<ShareMode>,
     pub replay: ReplayOptions,
     pub fullscreenizer: bool,
     pub optimize: bool,
@@ -140,12 +144,52 @@ pub struct PowerPlanView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PadOptions {
     pub profiles: Vec<String>,
     /// Perfil em uso; vazio com o mapeamento desligado.
     pub active: String,
     /// O controle como teclado e mouse está ligado.
     pub mapping: bool,
+    /// Parado pelo `PadStop` ou pela combinação no controle.
+    pub stopped: bool,
+    /// Ponte Xbox ligada para os controles configurados.
+    pub bridge: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControllerInfo {
+    pub name: String,
+    /// `usb` ou `bluetooth`.
+    pub link: String,
+    pub battery: Option<u32>,
+    pub charging: bool,
+    pub wired: bool,
+    pub rate_hz: Option<u32>,
+    pub p99_us: Option<u32>,
+}
+
+impl From<Controller> for ControllerInfo {
+    fn from(c: Controller) -> Self {
+        Self {
+            name: c.name,
+            link: c.link,
+            battery: c.battery,
+            charging: c.charging,
+            wired: c.wired,
+            rate_hz: c.rate_hz,
+            p99_us: c.p99_us,
+        }
+    }
+}
+
+/// Estado ao vivo dos controles conectados e do mapeamento.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControllersState {
+    pub pads: Vec<ControllerInfo>,
+    pub pad: Option<PadOptions>,
 }
 
 /// Uma mudança pedida pela barra do Prisma.
@@ -155,6 +199,14 @@ pub enum PrismaSet {
     /// Vazio volta à troca automática.
     PowerPlan(String),
     PadProfile(String),
+    /// Controle como teclado e mouse (`controllers.mapping`). `None` alterna.
+    PadMap(Option<bool>),
+    /// Pausa do mapeamento (`controllers.mapping`). `None` alterna.
+    PadStop(Option<bool>),
+    /// Ponte Xbox / ViGEm (`controllers.bridge`). `None` alterna.
+    PadBridge(Option<bool>),
+    /// Teclado na tela (`controllers.keyboard`). `None` alterna.
+    Keyboard(Option<bool>),
     /// Opção guardada pelo Prisma para o exe do jogo (medidor, HDR, volume, Fullscreenizer...).
     Game(OptionValue),
     /// Liga ou para a gravação: a tela inteira ou só a janela do jogo aberto.
@@ -162,6 +214,12 @@ pub enum PrismaSet {
     /// Convite do Compartilhar tela só do jogo, criado quando ele abrir.
     InviteForGame,
     InviteCancel,
+}
+
+impl PrismaSet {
+    pub(crate) fn needs_exe(&self) -> bool {
+        matches!(self, Self::Game(_) | Self::Record(ShareMode::Game) | Self::InviteForGame)
+    }
 }
 
 /// O estado que o Prisma devolve depois da mudança, quando devolve.
@@ -185,7 +243,11 @@ enum Cmd {
     Wake,
     /// Fecha a conexão atual (se houver) e refaz o `Hello` para ler capacidades novas; responde ao terminar.
     Reconnect(mpsc::Sender<()>),
+    /// Envia a lista atual dos jogos das lojas quando a biblioteca muda (`cap::GAMES`).
+    SyncGames,
 }
+
+type GamesCollector = Arc<dyn Fn() -> Vec<StoreGame> + Send + Sync>;
 
 pub struct PrismaBridge {
     tx: mpsc::Sender<Cmd>,
@@ -225,12 +287,22 @@ impl PrismaBridge {
         retry: Duration,
         sink: EventSink,
     ) -> Arc<PrismaBridge> {
+        Self::start_with_games(pipe, app_version, retry, sink, Arc::new(Vec::new))
+    }
+
+    pub fn start_with_games(
+        pipe: String,
+        app_version: String,
+        retry: Duration,
+        sink: EventSink,
+        games: GamesCollector,
+    ) -> Arc<PrismaBridge> {
         let timeouts = Timeouts {
             invite: INVITE_TIMEOUT,
             capture_dirs: CAPTURE_DIRS_TIMEOUT,
             ask: ASK_TIMEOUT,
         };
-        Self::start_with(pipe, app_version, retry, timeouts, sink)
+        Self::start_with(pipe, app_version, retry, timeouts, sink, games)
     }
 
     /// Só para testes de fora deste módulo: `start` com o prazo do `capture_dirs` à escolha.
@@ -246,7 +318,7 @@ impl PrismaBridge {
             capture_dirs,
             ask: ASK_TIMEOUT,
         };
-        Self::start_with(pipe, "0.1.0".into(), retry, timeouts, sink)
+        Self::start_with(pipe, "0.1.0".into(), retry, timeouts, sink, Arc::new(Vec::new))
     }
 
     /// Como `start`, com os prazos à escolha (os testes usam prazos curtos).
@@ -256,6 +328,7 @@ impl PrismaBridge {
         retry: Duration,
         timeouts: Timeouts,
         sink: EventSink,
+        games: GamesCollector,
     ) -> Arc<PrismaBridge> {
         let (tx, rx) = mpsc::channel();
         let status = Arc::new(Mutex::new(PrismaStatus::default()));
@@ -269,7 +342,12 @@ impl PrismaBridge {
         thread::Builder::new()
             .name("prisma-bridge".into())
             .spawn(move || {
-                let conn = Conn { overlay_open: &overlay, guide_hold: &hold, game: &playing };
+                let conn = Conn {
+                    overlay_open: &overlay,
+                    guide_hold: &hold,
+                    game: &playing,
+                    games: games.as_ref(),
+                };
                 run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink, conn)
             })
             .expect("não consegui criar a thread da ponte com o Prisma");
@@ -292,8 +370,15 @@ impl PrismaBridge {
             .clone()
     }
 
-    fn has(&self, c: &str) -> bool {
+    pub fn has(&self, c: &str) -> bool {
         self.status.lock().unwrap_or_else(|e| e.into_inner()).has(c)
+    }
+
+    /// Enfileira o reenvio da lista de jogos das lojas se o Prisma estiver conectado com `cap::GAMES`.
+    pub fn sync_games(&self) {
+        if self.has(cap::GAMES) {
+            let _ = self.tx.send(Cmd::SyncGames);
+        }
     }
 
     /// Repassa início e fim de jogo se o Prisma anunciou `game_events`; senão descarta.
@@ -472,7 +557,11 @@ impl PrismaBridge {
     }
 
     fn save_polling(&self, req: Request, poll: Duration, limit: Duration) -> Result<Reply, PrismaError> {
-        let needed = if matches!(req, Request::SaveDownload { .. }) { cap::SAVES_DOWNLOAD } else { cap::SAVES };
+        let needed = match req {
+            Request::SaveDownload { .. } => cap::SAVES_DOWNLOAD,
+            Request::SaveGames => cap::SAVES_GAMES,
+            _ => cap::SAVES,
+        };
         let deadline = std::time::Instant::now() + limit;
         let mut reply = self.ask_reply(needed, req)?;
         while let Reply::SaveJob { job, state: SaveState::Busy } = reply {
@@ -512,10 +601,21 @@ impl PrismaBridge {
     /// Pede ao Prisma que abra o jogo, quando a escolha dele na aba HDR do Prisma é o HDR do Prisma:
     /// só assim o HDR entra antes do jogo criar a imagem. `false` quando o Prisma não abriu (sem
     /// ele, versão antiga ou jogo com outra escolha), e então o launcher abre como sempre.
-    pub fn launch_hdr(&self, exe: &std::path::Path, args: &[String]) -> bool {
+    pub fn launch_hdr(&self, exe: &std::path::Path, args: &[String], working_dir: Option<&std::path::Path>) -> bool {
+        let working_dir = if self.has(cap::LAUNCH_HDR_WORKDIR) {
+            working_dir
+                .filter(|p| p.is_absolute() && p.is_dir())
+                .and_then(|p| {
+                    let s = p.to_string_lossy();
+                    (!s.contains('"') && !s.chars().any(char::is_control)).then(|| s.into_owned())
+                })
+        } else {
+            None
+        };
         let req = Request::LaunchGame {
             exe: exe.display().to_string(),
             args: args.to_vec(),
+            working_dir,
         };
         self.ask(cap::LAUNCH_HDR, req).is_ok()
     }
@@ -525,6 +625,37 @@ impl PrismaBridge {
         match &*self.game.lock().unwrap_or_else(|e| e.into_inner()) {
             Some((pid, e, _)) if e.eq_ignore_ascii_case(exe) => *pid,
             _ => 0,
+        }
+    }
+
+    fn pad_options(&self) -> Option<PadOptions> {
+        match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles) {
+            Ok(Reply::PadProfiles {
+                profiles,
+                active,
+                mapping,
+                stopped,
+                bridge,
+            }) => Some(PadOptions {
+                profiles,
+                active,
+                mapping,
+                stopped,
+                bridge,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Controles conectados ao vivo e estado do mapeamento.
+    pub fn controllers(&self) -> ControllersState {
+        let pads = match self.ask(cap::CONTROLLERS, Request::Controllers) {
+            Ok(Reply::Controllers { pads }) => pads.into_iter().map(ControllerInfo::from).collect(),
+            _ => Vec::new(),
+        };
+        ControllersState {
+            pads,
+            pad: self.pad_options(),
         }
     }
 
@@ -550,19 +681,7 @@ impl PrismaBridge {
             }),
             _ => None,
         };
-        let pad = match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles) {
-            Ok(Reply::PadProfiles {
-                profiles,
-                active,
-                mapping,
-                ..
-            }) => Some(PadOptions {
-                profiles,
-                active,
-                mapping,
-            }),
-            _ => None,
-        };
+        let pad = self.pad_options();
         let pid = exe.map_or(0, |e| self.pid_for(e));
         let game = exe.and_then(|exe| {
             match self.ask(
@@ -590,7 +709,11 @@ impl PrismaBridge {
                     audio_in_id,
                     volume,
                     muted,
+                    eq_profiles,
+                    eq_profile,
                     share_mode,
+                    recording,
+                    recording_target,
                     replay,
                     fullscreenizer,
                     optimize,
@@ -614,7 +737,11 @@ impl PrismaBridge {
                     audio_in_id,
                     volume,
                     muted,
+                    eq_profiles,
+                    eq_profile,
                     share_mode,
+                    recording,
+                    recording_target,
                     replay,
                     fullscreenizer,
                     optimize,
@@ -644,8 +771,12 @@ impl PrismaBridge {
             PrismaSet::PadProfile(name) => {
                 (cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })
             }
+            PrismaSet::PadMap(on) => (cap::CONTROLLERS_MAPPING, Request::PadMap { on }),
+            PrismaSet::PadStop(on) => (cap::CONTROLLERS_MAPPING, Request::PadStop { on }),
+            PrismaSet::PadBridge(on) => (cap::CONTROLLERS_BRIDGE, Request::PadBridge { on }),
+            PrismaSet::Keyboard(on) => (cap::CONTROLLERS_KEYBOARD, Request::Keyboard { on }),
             PrismaSet::Game(option) => (
-                cap::OPTIONS,
+                option_cap(&option),
                 Request::SetOption {
                     exe: exe_of()?,
                     pid,
@@ -692,6 +823,61 @@ impl PrismaBridge {
     }
 }
 
+/// Cada opção de jogo pede a própria capacidade no Prisma para opções novas não irem para uma
+/// versão que ainda não as entende.
+fn option_cap(option: &OptionValue) -> &'static str {
+    match option {
+        OptionValue::FpsLimit(_) => cap::METER_FPS_LIMIT,
+        OptionValue::AutoHdr(_) => cap::HDR_AUTO,
+        OptionValue::AudioOut(_) | OptionValue::AudioIn(_) => cap::SOUND_DEVICES,
+        OptionValue::ShareMode(_) => cap::SHARE_MODE,
+        OptionValue::Replay(_) => cap::REPLAY_OPTIONS,
+        OptionValue::Fullscreenizer(_) => cap::FULLSCREENIZER,
+        OptionValue::Optimize(_) => cap::OPTIMIZE,
+        OptionValue::Meter(_) => cap::METER_ON_LAUNCH,
+        OptionValue::HdrOnLaunch(_) => cap::HDR_ON_LAUNCH,
+        OptionValue::Volume(_) => cap::SOUND_GAME_VOLUME,
+        OptionValue::EqProfile(_) => cap::SOUND_EQ,
+        OptionValue::HdrMode(_) => cap::HDR_MODE,
+        OptionValue::NativeHdr(_) => cap::HDR_NATIVE,
+        OptionValue::Shaders(_) => cap::SHADERS,
+        OptionValue::ShaderPreset(_) => cap::SHADERS_PRESET,
+        OptionValue::Unknown(_) => cap::OPTIONS,
+    }
+}
+
+/// Margem para `{"type":"games","games":[],"first":false}` (~42 bytes).
+const GAMES_OVERHEAD: usize = 64;
+
+/// Parte `games` em lotes cujo quadro JSON completo fique abaixo de `MAX_FRAME`. Lista vazia gera um
+/// lote vazio para limpar os jogos de lojas guardados antes no Prisma.
+pub fn store_game_batches(games: &[StoreGame]) -> Vec<Vec<StoreGame>> {
+    let limit = prisma_link::MAX_FRAME as usize;
+    let mut batches: Vec<Vec<StoreGame>> = Vec::new();
+    let mut cur: Vec<StoreGame> = Vec::new();
+    let mut used = GAMES_OVERHEAD;
+    for g in games {
+        let Ok(item_len) = serde_json::to_vec(g).map(|v| v.len()) else {
+            continue;
+        };
+        if GAMES_OVERHEAD + item_len >= limit {
+            tracing::warn!(name = %g.name, "store game exceeds MAX_FRAME, skipping");
+            continue;
+        }
+        let sep = usize::from(!cur.is_empty());
+        if used + sep + item_len >= limit {
+            batches.push(std::mem::take(&mut cur));
+            used = GAMES_OVERHEAD;
+        }
+        used += usize::from(!cur.is_empty()) + item_len;
+        cur.push(g.clone());
+    }
+    if !cur.is_empty() || batches.is_empty() {
+        batches.push(cur);
+    }
+    batches
+}
+
 /// Grava o status novo e emite `PrismaChanged` se ele mudou.
 fn publish(shared: &Mutex<PrismaStatus>, sink: &EventSink, new: PrismaStatus) {
     {
@@ -735,7 +921,7 @@ fn refuse(cmd: Cmd) {
         Cmd::Reconnect(ack) => {
             let _ = ack.send(());
         }
-        Cmd::Send(_) | Cmd::Wake => {}
+        Cmd::Send(_) | Cmd::SyncGames | Cmd::Wake => {}
     }
 }
 
@@ -839,7 +1025,7 @@ fn run(
             if let Some(ack) = pending_ack.take() {
                 let _ = ack.send(());
             }
-            serve_connection(&mut client, retry, timeouts, rx, sink)
+            serve_connection(&mut client, retry, timeouts, rx, sink, conn)
         };
         tracing::info!("conexão com o Prisma encerrada");
         publish(shared, sink, PrismaStatus::default());
@@ -857,14 +1043,29 @@ struct Conn<'a> {
     overlay_open: &'a AtomicBool,
     guide_hold: &'a AtomicBool,
     game: &'a Mutex<Option<GameNow>>,
+    games: &'a (dyn Fn() -> Vec<StoreGame> + Send + Sync),
 }
 
-/// O que vale só para esta conexão: os avisos de opções (`watch`), o Guia (`controllers.guide`)
-/// e o jogo já aberto (`game_events`, para as capturas irem à pasta dele). Prisma sem as
-/// capacidades não recebe nada. `false` se a conexão caiu.
+#[cfg(windows)]
+fn send_store_games(client: &mut prisma_link::Client, timeout: Duration, games: &[StoreGame]) -> bool {
+    for (i, batch) in store_game_batches(games).into_iter().enumerate() {
+        let req = Request::Games {
+            games: batch,
+            first: i == 0,
+        };
+        if client.send(&req).is_err() || client.recv_timeout(timeout).is_err() {
+            return false;
+        }
+    }
+    true
+}
+
+/// O que vale só para esta conexão: os avisos de opções (`watch`), o Guia (`controllers.guide`),
+/// os jogos instalados das lojas (`games`) e o jogo já aberto (`game_events`, para as capturas irem
+/// à pasta dele). Prisma sem as capacidades não recebe nada. `false` se a conexão caiu.
 #[cfg(windows)]
 fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, conn: Conn) -> bool {
-    let caps = &client.capabilities().caps;
+    let caps = client.capabilities().caps.clone();
     let has = |c: &str| caps.iter().any(|x| x == c);
     let mut reqs = Vec::new();
     if has(cap::WATCH) {
@@ -874,17 +1075,23 @@ fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, conn: Conn) -
         reqs.push(guide(conn.guide_hold.load(Ordering::Relaxed), conn.overlay_open.load(Ordering::Relaxed)));
     }
     let game_events = has(cap::GAME_EVENTS);
-    // Os dois respondem `Done`.
+    // Todos respondem `Done`.
     let answered = reqs
         .iter()
         .all(|r| client.send(r).is_ok() && client.recv_timeout(timeouts.ask).is_ok());
+    if !answered {
+        return false;
+    }
+    if has(cap::GAMES) && !send_store_games(client, timeouts.ask, &(conn.games)()) {
+        return false;
+    }
     let game = conn.game.lock().unwrap_or_else(|e| e.into_inner()).clone();
     match game {
         // Sem resposta, como o `signal`.
-        Some((pid, exe, name)) if answered && game_events => {
+        Some((pid, exe, name)) if game_events => {
             client.send(&Request::GameStarted { pid, exe, name }).is_ok()
         }
-        _ => answered,
+        _ => true,
     }
 }
 
@@ -914,6 +1121,7 @@ fn serve_connection(
     timeouts: Timeouts,
     rx: &mpsc::Receiver<Cmd>,
     sink: &EventSink,
+    conn: Conn,
 ) -> Flow {
     use std::io::ErrorKind;
     use std::time::Instant;
@@ -1016,6 +1224,11 @@ fn serve_connection(
                 }
             }
             Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
+            Ok(Cmd::SyncGames) => {
+                if !send_store_games(client, timeouts.ask, &(conn.games)()) {
+                    return Flow::Retry;
+                }
+            }
             Ok(Cmd::Wake) | Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Flow::Exit,
         }
@@ -1105,6 +1318,7 @@ mod tests {
                 ask: capture_timeout,
             },
             sink,
+            Arc::new(Vec::new),
         );
         (b, events)
     }
@@ -1349,7 +1563,8 @@ mod tests {
 
     #[test]
     fn launch_hdr_only_when_prisma_opens_it() {
-        let (name, rx) = spawn_server(&["launch.hdr"], |req| match req {
+        let workdir = tempfile::tempdir().unwrap();
+        let (name, rx) = spawn_server(&["launch.hdr", "launch.hdr.working_dir"], |req| match req {
             Request::LaunchGame { exe, .. } if exe.ends_with("hdr.exe") => Some(Reply::Done),
             Request::LaunchGame { .. } => Some(Reply::Failed {
                 code: "not_supported".into(),
@@ -1360,21 +1575,50 @@ mod tests {
         let (b, _events) = bridge(&name);
         connected(&b);
         let args = vec!["-w".to_string()];
-        assert!(b.launch_hdr(std::path::Path::new(r"C:\J\hdr.exe"), &args));
+        assert!(b.launch_hdr(std::path::Path::new(r"C:\J\hdr.exe"), &args, Some(workdir.path())));
         assert_eq!(
             rx.recv_timeout(WAIT).unwrap(),
             Request::LaunchGame {
                 exe: r"C:\J\hdr.exe".into(),
-                args
+                args: args.clone(),
+                working_dir: Some(workdir.path().display().to_string()),
             }
         );
-        assert!(!b.launch_hdr(std::path::Path::new(r"C:\J\sdr.exe"), &[]));
+        // Caminho relativo ou inexistente não vai em `working_dir`.
+        assert!(b.launch_hdr(
+            std::path::Path::new(r"C:\J\hdr.exe"),
+            &[],
+            Some(std::path::Path::new("relativa")),
+        ));
+        assert_eq!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::LaunchGame {
+                exe: r"C:\J\hdr.exe".into(),
+                args: vec![],
+                working_dir: None,
+            }
+        );
+        assert!(!b.launch_hdr(std::path::Path::new(r"C:\J\sdr.exe"), &[], None));
+
+        // Sem `launch.hdr.working_dir`: não manda `working_dir`.
+        let (name, rx) = spawn_server(&["launch.hdr"], |_| Some(Reply::Done));
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert!(b.launch_hdr(std::path::Path::new(r"C:\J\hdr.exe"), &[], Some(workdir.path())));
+        assert_eq!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::LaunchGame {
+                exe: r"C:\J\hdr.exe".into(),
+                args: vec![],
+                working_dir: None,
+            }
+        );
 
         // Prisma sem a capacidade: nem pergunta.
         let (name, rx) = spawn_server(&[], |_| None);
         let (b, _events) = bridge(&name);
         connected(&b);
-        assert!(!b.launch_hdr(std::path::Path::new(r"C:\J\hdr.exe"), &[]));
+        assert!(!b.launch_hdr(std::path::Path::new(r"C:\J\hdr.exe"), &[], Some(workdir.path())));
         assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
     }
 
@@ -1389,9 +1633,9 @@ mod tests {
         let (b, _events) = bridge(&name);
         connected(&b);
         assert!(b.status().has(cap::LAUNCH_HDR), "{:?}", b.status());
-        assert!(b.launch_hdr(std::path::Path::new(&game), &[]));
+        assert!(b.launch_hdr(std::path::Path::new(&game), &[], None));
         // Fora do HDR do Prisma: o Prisma recusa e o launcher abre do jeito de sempre.
-        assert!(!b.launch_hdr(std::path::Path::new(r"C:\Windows\notepad.exe"), &[]));
+        assert!(!b.launch_hdr(std::path::Path::new(r"C:\Windows\notepad.exe"), &[], None));
     }
 
     #[test]
@@ -1418,6 +1662,8 @@ mod tests {
             "power.plan",
             "controllers.mapping",
             "options",
+            "meter.on_launch",
+            "sound.eq",
             "capture.record_window",
             "game_events",
         ];
@@ -1448,8 +1694,8 @@ mod tests {
                 audio_out_id: String::new(),
                 audio_in_id: String::new(),
                 volume: Some(40),
-                eq_profiles: vec![],
-                eq_profile: String::new(),
+                eq_profiles: vec!["FPS".into(), "Música".into()],
+                eq_profile: "FPS".into(),
                 hdr_mode: HdrMode::Prisma,
                 native_hdr: Some(true),
                 shaders: true,
@@ -1457,6 +1703,8 @@ mod tests {
                 shader_presets: vec![r"..\meu.slangp".into(), r"crt\a.slangp".into()],
                 muted: false,
                 share_mode: ShareMode::Screen,
+                recording: true,
+                recording_target: Some(ShareMode::Game),
                 replay: ReplayOptions {
                     on: true,
                     secs: 30,
@@ -1485,6 +1733,10 @@ mod tests {
             (g.hdr_mode, g.native_hdr, g.shaders, g.shader_preset.as_str(), g.shader_presets.len()),
             (HdrMode::Prisma, Some(true), true, r"crt\a.slangp", 2)
         );
+        assert_eq!(g.eq_profiles, vec!["FPS".to_string(), "Música".to_string()]);
+        assert_eq!(g.eq_profile, "FPS");
+        assert!(g.recording);
+        assert_eq!(g.recording_target, Some(ShareMode::Game));
         assert_eq!(g.fps_limit, FpsLimit::Manual(60));
         // Sem exe não há opções do jogo nem mudança nelas.
         assert_eq!(b.options(None).game, None);
@@ -1514,7 +1766,7 @@ mod tests {
 
     #[test]
     fn rtx_hdr_refused_means_prisma_needs_admin() {
-        let (name, _rx) = spawn_server(&["options"], |req| match req {
+        let (name, _rx) = spawn_server(&["hdr.mode"], |req| match req {
             Request::SetOption { option: OptionValue::HdrMode(HdrMode::Rtx), exe, .. } => Some(Reply::Failed {
                 // Sem placa NVIDIA o Prisma diz outra coisa: aí não é falta de admin.
                 code: if exe.contains("sem_nvidia") { "not_supported" } else { "failed" }.into(),
@@ -1558,10 +1810,29 @@ mod tests {
         let r = b.save_polling(Request::SaveBackup { target }, FAST, WAIT).unwrap();
         assert!(matches!(r, Reply::SaveJob { job: 4, state: SaveState::Failed { ref code, .. } } if code == "drive"));
         assert_eq!(polls.load(Ordering::SeqCst), 3);
-        // Sem `saves.download` o pedido nem sai.
+        // Sem `saves.download` nem `saves.games` os pedidos nem saem.
         let dl = Request::SaveDownload { game: "Jogo".into(), slot: "s.zip".into(), dest: "D:\\".into() };
         assert_eq!(b.save(dl), Err(PrismaError::Unavailable));
-        assert!(rx.try_iter().all(|r| !matches!(r, Request::SaveDownload { .. })));
+        assert_eq!(b.save(Request::SaveGames), Err(PrismaError::Unavailable));
+        assert!(rx.try_iter().all(|r| !matches!(r, Request::SaveDownload { .. } | Request::SaveGames)));
+
+        // Com `saves.games`: lista jogos e emuladores salvos no Drive.
+        let (name, _rx) = spawn_server(&["saves", "saves.games"], |req| match req {
+            Request::SaveGames => Some(Reply::SaveGames {
+                games: vec!["Hades II".into()],
+                emulators: vec!["PCSX2".into()],
+            }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        assert_eq!(
+            b.save(Request::SaveGames),
+            Ok(Reply::SaveGames {
+                games: vec!["Hades II".into()],
+                emulators: vec!["PCSX2".into()],
+            })
+        );
     }
 
     #[test]
@@ -1579,6 +1850,7 @@ mod tests {
                 active: a.lock().unwrap().clone(),
                 mapping: true,
                 stopped: false,
+                bridge: false,
             }),
             Request::SetPadProfile { name } => {
                 *a.lock().unwrap() = name.clone();
@@ -1644,6 +1916,10 @@ mod tests {
                 r#"{"shader_preset":"crt\\a.slangp"}"#,
                 OptionValue::ShaderPreset(r"crt\a.slangp".into()),
             ),
+            (
+                r#"{"eq_profile":"FPS"}"#,
+                OptionValue::EqProfile("FPS".into()),
+            ),
         ] {
             let s: PrismaSet =
                 serde_json::from_str(&format!(r#"{{"key":"game","value":{json}}}"#)).unwrap();
@@ -1653,6 +1929,22 @@ mod tests {
         assert_eq!(s, PrismaSet::Record(ShareMode::Game));
         let s: PrismaSet = serde_json::from_str(r#"{"key":"invite_cancel"}"#).unwrap();
         assert_eq!(s, PrismaSet::InviteCancel);
+        assert_eq!(
+            serde_json::from_str::<PrismaSet>(r#"{"key":"pad_map","value":true}"#).unwrap(),
+            PrismaSet::PadMap(Some(true))
+        );
+        assert_eq!(
+            serde_json::from_str::<PrismaSet>(r#"{"key":"pad_stop","value":null}"#).unwrap(),
+            PrismaSet::PadStop(None)
+        );
+        assert_eq!(
+            serde_json::from_str::<PrismaSet>(r#"{"key":"pad_bridge","value":false}"#).unwrap(),
+            PrismaSet::PadBridge(Some(false))
+        );
+        assert_eq!(
+            serde_json::from_str::<PrismaSet>(r#"{"key":"keyboard","value":null}"#).unwrap(),
+            PrismaSet::Keyboard(None)
+        );
     }
 
     #[test]
@@ -1856,5 +2148,195 @@ mod tests {
         on.store(true, Ordering::Relaxed);
         b.reconnect();
         assert_eq!(b.status().caps, strings(&[cap::SAVES, cap::PAGE_BACKUP]));
+    }
+
+    #[test]
+    fn option_value_requires_its_own_capability() {
+        let (name, rx) = spawn_server(&["options", "sound.eq"], |req| match req {
+            Request::SetOption { .. } => Some(Reply::Done),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let exe = Some(r"C:\Jogos\Jogo\jogo.exe");
+        assert_eq!(
+            b.set(exe, PrismaSet::Game(OptionValue::Shaders(true))),
+            Err(PrismaError::Unavailable)
+        );
+        assert_eq!(
+            b.set(exe, PrismaSet::Game(OptionValue::HdrMode(HdrMode::Auto))),
+            Err(PrismaError::Unavailable)
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(150)).is_err());
+        assert_eq!(
+            b.set(exe, PrismaSet::Game(OptionValue::EqProfile("FPS".into()))),
+            Ok(PrismaSetReply::default())
+        );
+        assert!(matches!(
+            rx.recv_timeout(WAIT).unwrap(),
+            Request::SetOption {
+                option: OptionValue::EqProfile(p),
+                ..
+            } if p == "FPS"
+        ));
+    }
+
+    #[test]
+    fn controllers_state_and_quick_toggles() {
+        let (name, rx) = spawn_server(
+            &[
+                cap::CONTROLLERS,
+                cap::CONTROLLERS_MAPPING,
+                cap::CONTROLLERS_BRIDGE,
+                cap::CONTROLLERS_KEYBOARD,
+            ],
+            |req| match req {
+                Request::Controllers => Some(Reply::Controllers {
+                    pads: vec![Controller {
+                        name: "DualSense".into(),
+                        link: "bluetooth".into(),
+                        battery: Some(67),
+                        charging: true,
+                        wired: false,
+                        rate_hz: Some(250),
+                        p99_us: Some(4100),
+                    }],
+                }),
+                Request::PadProfiles => Some(Reply::PadProfiles {
+                    profiles: vec!["Base".into()],
+                    active: "Base".into(),
+                    mapping: true,
+                    stopped: true,
+                    bridge: true,
+                }),
+                Request::PadMap { on } => Some(Reply::Toggled { on: on.unwrap_or(true) }),
+                Request::PadStop { on } => Some(Reply::Toggled { on: on.unwrap_or(false) }),
+                Request::PadBridge { on } => Some(Reply::Toggled { on: on.unwrap_or(true) }),
+                Request::Keyboard { on } => Some(Reply::Toggled { on: on.unwrap_or(true) }),
+                _ => None,
+            },
+        );
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let st = b.controllers();
+        assert_eq!(
+            st.pads,
+            vec![ControllerInfo {
+                name: "DualSense".into(),
+                link: "bluetooth".into(),
+                battery: Some(67),
+                charging: true,
+                wired: false,
+                rate_hz: Some(250),
+                p99_us: Some(4100),
+            }]
+        );
+        assert_eq!(
+            st.pad,
+            Some(PadOptions {
+                profiles: vec!["Base".into()],
+                active: "Base".into(),
+                mapping: true,
+                stopped: true,
+                bridge: true,
+            })
+        );
+        assert_eq!(b.set(None, PrismaSet::PadMap(Some(false))).unwrap().on, Some(false));
+        assert_eq!(b.set(None, PrismaSet::PadStop(Some(true))).unwrap().on, Some(true));
+        assert_eq!(b.set(None, PrismaSet::PadBridge(None)).unwrap().on, Some(true));
+        assert_eq!(b.set(None, PrismaSet::Keyboard(None)).unwrap().on, Some(true));
+        let sent: Vec<Request> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert!(sent.contains(&Request::PadMap { on: Some(false) }));
+        assert!(sent.contains(&Request::PadStop { on: Some(true) }));
+        assert!(sent.contains(&Request::PadBridge { on: None }));
+        assert!(sent.contains(&Request::Keyboard { on: None }));
+    }
+
+    #[test]
+    fn store_game_batches_respects_max_frame_and_sends_on_connect_and_sync() {
+        assert_eq!(store_game_batches(&[]), vec![Vec::<StoreGame>::new()]);
+        let sample: Vec<StoreGame> = (0..450)
+            .map(|i| StoreGame {
+                name: format!("Jogo Muito Longo {i:04}"),
+                exe: format!(r"C:\Jogos\PastaBemGrandeDoJogo_{i:04}\Binaries\Win64\GameMain_{i:04}.exe"),
+                folder: format!(r"C:\Jogos\PastaBemGrandeDoJogo_{i:04}"),
+                store: "Steam".into(),
+                size: 1_000_000 + i as u64,
+            })
+            .collect();
+        let batches = store_game_batches(&sample);
+        assert!(batches.len() >= 2, "precisa dividir em mais de um lote");
+        assert_eq!(batches.iter().map(Vec::len).sum::<usize>(), sample.len());
+        for (i, batch) in batches.iter().enumerate() {
+            let req = Request::Games {
+                games: batch.clone(),
+                first: i == 0,
+            };
+            let bytes = serde_json::to_vec(&req).unwrap();
+            assert!(bytes.len() < prisma_link::MAX_FRAME as usize);
+        }
+
+        let name = unique_name();
+        let (rx_req_tx, rx) = mpsc::channel();
+        let n = name.clone();
+        thread::spawn(move || {
+            let _ = serve(
+                &n,
+                ServerInfo {
+                    app_version: "2.0.0".into(),
+                    caps: strings(&[cap::GAMES]),
+                },
+                move |req| {
+                    let _ = rx_req_tx.send(req);
+                    Some(Reply::Done)
+                },
+            );
+        });
+        let events: Events = Arc::new(Mutex::new(Vec::new()));
+        let e = events.clone();
+        let count = Arc::new(AtomicU32::new(1));
+        let c = count.clone();
+        let b = PrismaBridge::start_with(
+            name,
+            "0.1.0".into(),
+            FAST,
+            Timeouts {
+                invite: WAIT,
+                capture_dirs: WAIT,
+                ask: WAIT,
+            },
+            Arc::new(move |ev| e.lock().unwrap().push(ev)),
+            Arc::new(move || {
+                let n = c.load(Ordering::Relaxed);
+                if n == 1 {
+                    sample[..350].to_vec()
+                } else {
+                    sample.clone()
+                }
+            }),
+        );
+        connected(&b);
+        let mut connect_batches = Vec::new();
+        while let Request::Games { games, first } = rx.recv_timeout(WAIT).unwrap() {
+            connect_batches.push((games.len(), first));
+            if connect_batches.iter().map(|(n, _)| *n).sum::<usize>() == 350 {
+                break;
+            }
+        }
+        assert!(connect_batches[0].1);
+        assert!(connect_batches.len() >= 2 && connect_batches[1..].iter().all(|(_, f)| !f));
+        count.store(2, Ordering::Relaxed);
+        b.sync_games();
+        let mut total = 0;
+        let mut sync_firsts = Vec::new();
+        while total < 450 {
+            let Request::Games { games, first } = rx.recv_timeout(WAIT).unwrap() else {
+                panic!("esperado Request::Games");
+            };
+            total += games.len();
+            sync_firsts.push(first);
+        }
+        assert!(sync_firsts[0]);
+        assert!(sync_firsts[1..].iter().all(|f| !f));
     }
 }

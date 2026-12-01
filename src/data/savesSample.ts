@@ -11,6 +11,8 @@ export interface SampleOptions {
   driveError?: boolean;
   /** Sem nenhum jogo com backup. */
   empty?: boolean;
+  /** Jogos no Drive ainda sem vínculo local. */
+  driveGames?: string[];
   /** Espera de cada pedido, em ms (o Drive de verdade leva segundos). */
   delay?: number;
 }
@@ -183,6 +185,7 @@ export function sampleSaves(o: SampleOptions = {}): SavesProvider {
         config: state.config,
         games: state.games,
         emulators: state.emus,
+        driveGames: o.driveGames ?? [],
       });
     },
     async slots(name) {

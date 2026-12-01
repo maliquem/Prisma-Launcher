@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { GameSummary } from "../../data/types";
 
 let games: GameSummary[] = [];
+let prismaStatusMock = { installed: false, connected: false, appVersion: null as string | null, caps: [] as string[], protocolMismatch: false };
+let prismaControllersMock = { pads: [] as { name: string; link: string; battery: number | null; charging: boolean; wired: boolean; rateHz: number | null; p99Us: number | null }[], pad: null };
 vi.mock("../../data/api", () => ({
   listGames: vi.fn(async () => games),
   getGame: vi.fn(async () => ({ art: {}, text: {} })),
@@ -14,6 +16,8 @@ vi.mock("../../data/api", () => ({
   listCollections: vi.fn(async () => []),
   listSmartLists: vi.fn(async () => []),
   launchGame: vi.fn(async () => {}),
+  prismaStatus: vi.fn(async () => prismaStatusMock),
+  prismaControllers: vi.fn(async () => prismaControllersMock),
 }));
 vi.mock("../../data/assets", () => ({
   assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
@@ -79,6 +83,8 @@ const card = (id: number) => document.querySelector<HTMLElement>(`.tv-card[data-
 beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
+  prismaStatusMock = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
+  prismaControllersMock = { pads: [], pad: null };
   games = [game(1, "Alpha", { lastPlayed: 100, favorite: true }), game(2, "Beta", { lastPlayed: 50 })];
 });
 
@@ -219,8 +225,21 @@ describe("Home: biblioteca em fileiras", () => {
     expect(card(35)).toBeTruthy(); // fileira 4
     expect(card(36)).toBeNull(); // fileira 5, fora da janela
     expect(document.querySelectorAll(".tv-row").length).toBe(20);
+    await waitFor(() => expect(card(29)).toBeTruthy());
     act(() => focus.setFocus(card(29)));
     await waitFor(() => expect(card(63)).toBeTruthy()); // fileira 8
     expect(card(64)).toBeNull();
+  });
+
+  test("cabeçalho da TV mostra bateria, conexão e Hz quando controllers está anunciada", async () => {
+    prismaStatusMock = { installed: true, connected: true, appVersion: "2.0", caps: ["controllers"], protocolMismatch: false };
+    prismaControllersMock = {
+      pads: [{ name: "DualSense", link: "bluetooth", battery: 80, charging: true, wired: false, rateHz: 500, p99Us: 2000 }],
+      pad: null,
+    };
+    mount();
+    const hud = await screen.findByRole("status", { name: "Controles conectados" });
+    expect(hud.textContent).toMatch(/BT · 80% · 500 Hz/);
+    expect(document.querySelector(".tv-bar .pad-chg")).not.toBeNull();
   });
 });

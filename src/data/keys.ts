@@ -35,6 +35,7 @@ export const keys = {
   pcgw: (id: number) => ["pcgw", id] as const,
   prisma: ["prisma"] as const,
   prismaOptions: ["prismaOptions"] as const,
+  prismaControllers: ["prismaControllers"] as const,
   tags: ["tags"] as const,
   collections: ["collections"] as const,
   smartLists: ["smartLists"] as const,

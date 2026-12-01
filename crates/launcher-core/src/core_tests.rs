@@ -3673,7 +3673,7 @@ fn launch_by_prisma_hdr_skips_the_shell_and_still_tracks_the_session() {
     f.core.launch_game(id, None, None).unwrap();
     // O Prisma recebeu o pedido com o exe do jogo e o launcher não abriu nada por conta própria.
     match rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap() {
-        prisma_link::Request::LaunchGame { exe: got, args } => {
+        prisma_link::Request::LaunchGame { exe: got, args, working_dir: None } => {
             assert_eq!(PathBuf::from(got), exe);
             assert!(args.is_empty());
         }
@@ -3867,6 +3867,14 @@ fn prisma_watch_and_game_dirs() {
     }
     assert!(changed().iter().all(|g| *g == id));
 
+    // `exe: ""` vem quando a gravação muda no Prisma; notifica as telas sem filtrar por exe.
+    let _ = etx.send(prisma_link::Reply::OptionsChanged { exe: String::new() });
+    let start = Instant::now();
+    while !changed().contains(&0) {
+        assert!(start.elapsed() < Duration::from_secs(5), "o aviso global não chegou");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
     // Com `capture.game_dirs` o launcher não move nada.
     let shots = f.dir.path().join("prisma");
     std::fs::create_dir_all(&shots).unwrap();
@@ -3896,4 +3904,82 @@ fn save_path_expands_pcgw_placeholders_and_stops_at_unknown_ones() {
         Some(PathBuf::from(r"C:\Program Files\Prisma\Prisma.exe"))
     );
     assert_eq!(super::command_exe(r"C:\Prisma\Prisma.exe %1"), Some(PathBuf::from(r"C:\Prisma\Prisma.exe")));
+}
+
+/// Jogos instalados das lojas alimentam `cap::GAMES` na conexão e após alterações, e `controllers` funciona sem exe.
+#[cfg(windows)]
+#[test]
+fn store_games_feed_prisma_and_controllers_toggle_without_game_id() {
+    use std::time::{Duration, Instant};
+    let name = format!(r"\\.\pipe\prisma-link-test-games-{}", std::process::id());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "2.0.0".into(),
+            caps: vec![
+                prisma_link::cap::GAMES.into(),
+                prisma_link::cap::CONTROLLERS.into(),
+                prisma_link::cap::CONTROLLERS_MAPPING.into(),
+            ],
+        };
+        let _ = prisma_link::serve(&n, info, move |req| {
+            let reply = match &req {
+                prisma_link::Request::Controllers => prisma_link::Reply::Controllers {
+                    pads: vec![prisma_link::Controller {
+                        name: "Xbox".into(),
+                        link: "usb".into(),
+                        battery: Some(100),
+                        charging: false,
+                        wired: true,
+                        rate_hz: Some(250),
+                        p99_us: None,
+                    }],
+                },
+                prisma_link::Request::PadProfiles => prisma_link::Reply::PadProfiles {
+                    profiles: vec!["Base".into()],
+                    active: "Base".into(),
+                    mapping: true,
+                    stopped: false,
+                    bridge: true,
+                },
+                prisma_link::Request::PadMap { on } => prisma_link::Reply::Toggled {
+                    on: on.unwrap_or(true),
+                },
+                _ => prisma_link::Reply::Done,
+            };
+            let _ = tx.send(req);
+            Some(reply)
+        });
+    });
+
+    let (f, _) = core_with_prisma(name);
+    // Na conexão inicial veio um lote vazio (`first: true`).
+    let first = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(first, prisma_link::Request::Games { games: vec![], first: true });
+
+    // Adiciona jogo da Steam e marca exe + tamanho: mudança na biblioteca reenvia.
+    let id = add_game(&f, "777", r"D:\Steam\Hades");
+    f.core.set_override(id, "install_size", Some("123456")).unwrap();
+    f.core.set_setting(&launch::exe_key(id), r"D:\Steam\Hades\Hades.exe").unwrap();
+    f.core.import_library();
+
+    let start = Instant::now();
+    let mut got = None;
+    while start.elapsed() < Duration::from_secs(3) {
+        if let Ok(prisma_link::Request::Games { games, first: true }) = rx.recv_timeout(Duration::from_millis(100))
+            && games.iter().any(|g| g.exe == r"D:\Steam\Hades\Hades.exe" && g.store == "Steam" && g.size == 123456)
+        {
+            got = Some(games);
+            break;
+        }
+    }
+    assert!(got.is_some(), "jogo da loja não foi enviado após import_library");
+
+    let ctrl = f.core.prisma_controllers().unwrap();
+    assert_eq!(ctrl.pads.len(), 1);
+    assert_eq!(ctrl.pads[0].rate_hz, Some(250));
+    let pad = ctrl.pad.unwrap();
+    assert!(pad.mapping && pad.bridge);
+    assert_eq!(f.core.prisma_set(0, prisma::PrismaSet::PadMap(Some(false))).unwrap().on, Some(false));
 }

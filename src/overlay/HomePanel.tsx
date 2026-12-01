@@ -12,7 +12,7 @@ import { GameArt, useGameArt } from "../social/GameArt";
 import { dotOf, photoOf, statusText } from "../social/presence";
 import "../social/social.css";
 import { fpsParse, fpsValue } from "../data/format";
-import type { GameOption, PrismaSet } from "../data/types";
+import type { GameOption, PrismaSet, ShareMode } from "../data/types";
 import InvitePanel from "../desktop/game/InvitePanel";
 import Button from "../ui/Button";
 import { MeterIcon, PrismaMark, ReplayIcon, ShareIcon, SoundIcon } from "../ui/icons";
@@ -62,6 +62,7 @@ export function HomePanel({
   const opts = usePrismaOptions(gameId, connected, true).data;
   const g = opts?.game ?? null;
   const [inviting, setInviting] = useState(false);
+  const [recordWhat, setRecordWhat] = useState<ShareMode>("screen");
   const [vol, setVol] = useState<number | null>(null);
   const beforeMute = useRef(100);
 
@@ -85,9 +86,24 @@ export function HomePanel({
   }
   const game = (value: GameOption) => change({ key: "game", value });
 
+  const canScreen = has("capture.record_screen");
+  const canWindow = has("capture.record_window");
+  const recording = !!g?.recording || rec.since !== null;
+  const recTarget: ShareMode = recording
+    ? (g?.recordingTarget ?? (canScreen && recordWhat === "screen" ? "screen" : canWindow ? "game" : "screen"))
+    : canScreen && canWindow
+      ? recordWhat
+      : canWindow
+        ? "game"
+        : "screen";
+  const recCap = recTarget === "game" ? "capture.record_window" : "capture.record_screen";
+  const canRecord = recording ? canScreen || canWindow : has(recCap) && (recTarget !== "game" || !!opts?.gameRunning);
+
   async function record() {
-    const r = await change({ key: "record", value: "screen" });
-    if (r?.on != null) rec.set(r.on ? Date.now() : null);
+    const target: ShareMode =
+      recording && !has(recCap) ? (canScreen ? "screen" : "game") : recTarget;
+    const r = await change({ key: "record", value: target });
+    if (r?.on != null) rec.set(r.on ? (rec.since ?? Date.now()) : null);
   }
 
   const volume = vol ?? g?.volume ?? 100;
@@ -106,22 +122,46 @@ export function HomePanel({
     <div className="ov-home">
       {connected ? (
         <>
-          <Button
-            className={`ov-tile rec${rec.since ? " on" : ""}`}
-            disabled={!has("capture.record_screen")}
-            onClick={() => void record()}
-          >
-            <span className="ic" aria-hidden>
-              <svg viewBox="0 0 24 24" fill={rec.since ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
-                {rec.since ? <rect x="7" y="7" width="10" height="10" rx="2" /> : <circle cx="12" cy="12" r="6" />}
-              </svg>
-            </span>
-            <span>
-              {rec.since && <RecClock since={rec.since} />}
-              <h3>{t(rec.since ? "prisma.recordStop" : "prisma.recordStart")}</h3>
-              <p>{t("overlay.recordHint")}</p>
-            </span>
-          </Button>
+          <div className={`ov-rec-wrap${canWindow ? " has-modes" : ""}`}>
+            <Button
+              className={`ov-tile rec${recording ? " on" : ""}`}
+              disabled={!canRecord}
+              onClick={() => void record()}
+            >
+              <span className="ic" aria-hidden>
+                <svg viewBox="0 0 24 24" fill={recording ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
+                  {recording ? <rect x="7" y="7" width="10" height="10" rx="2" /> : <circle cx="12" cy="12" r="6" />}
+                </svg>
+              </span>
+              <span>
+                {rec.since && <RecClock since={rec.since} />}
+                <h3>{t(recording ? "prisma.recordStop" : "prisma.recordStart")}</h3>
+                <p>
+                  {recTarget === "game"
+                    ? opts?.gameRunning
+                      ? t("overlay.recordGameHint")
+                      : t("prisma.needsGame")
+                    : t("overlay.recordHint")}
+                </p>
+              </span>
+            </Button>
+            {canWindow && (
+              <div className="ov-rec-modes" role="radiogroup" aria-label={t("prisma.record")}>
+                {(["screen", "game"] as const).map((m) => (
+                  <Button
+                    key={m}
+                    role="radio"
+                    className="ov-rec-mode"
+                    aria-checked={recTarget === m}
+                    disabled={recording || (m === "screen" && !canScreen) || (m === "game" && !opts?.gameRunning)}
+                    onClick={() => setRecordWhat(m)}
+                  >
+                    {t(m === "screen" ? "prisma.shareScreen" : "prisma.shareGame")}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
           <Button
             className="ov-tile rep"
             disabled={!has("save_replay")}

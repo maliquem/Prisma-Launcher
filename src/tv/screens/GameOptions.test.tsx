@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { GameOptions as Opts, PrismaStatus } from "../../data/types";
@@ -63,7 +63,11 @@ beforeEach(() => {
     audioInId: "",
     volume: null,
     muted: false,
+    eqProfiles: [],
+    eqProfile: "",
     shareMode: "screen",
+    recording: false,
+    recordingTarget: null,
     replay: { on: false, secs: 30, target: "screen", resolution: "native", hdr: false },
     fullscreenizer: false,
     optimize: false,
@@ -159,5 +163,21 @@ describe("GameOptions", () => {
     act(() => focus.setFocus(r));
     act(() => void focus.act("confirm"));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("overlay_games", "[7]"));
+  });
+
+  test("equalizador só aparece com sound.eq e envia eq_profile ao trocar", async () => {
+    status = { ...status, caps: ["options"] };
+    game = { ...game, eqProfiles: ["FPS", "Música"] };
+    mount();
+    await waitFor(() => expect(row("Limite de FPS").getAttribute("aria-disabled")).toBeNull());
+    expect(screen.queryByText("Equalizador")).toBeNull();
+
+    cleanup();
+    status = { ...status, caps: ["options", "sound.eq"] };
+    mount();
+    await waitFor(() => expect(row("Equalizador").getAttribute("aria-disabled")).toBeNull());
+    act(() => focus.setFocus(row("Equalizador")));
+    act(() => void focus.act("right"));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { eq_profile: "FPS" } }));
   });
 });

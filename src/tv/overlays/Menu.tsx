@@ -1,11 +1,14 @@
 import { useRef } from "react";
 import * as api from "../../data/api";
 import { useT } from "../../data/i18n";
+import { usePrisma } from "../../data/queries";
 import { useFocusAction } from "../focus/Focus";
 import { HintBar } from "../ui/HintBar";
+import { useControllerToggles } from "../../ui/ControllersHud";
 import { PrismaMark } from "../../ui/icons";
 import { useLayer } from "./layer";
 import { NavIcon, type NavIconName } from "../../ui/NavIcon";
+import { Press } from "../screens/Achievements";
 
 function Item({ icon, label, i, onPress }: { icon: NavIconName; label: string; i: number; onPress(): void }) {
   const ref = useRef<HTMLLIElement>(null);
@@ -42,6 +45,9 @@ export function Menu({
 }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
+  const prisma = usePrisma().data;
+  const padCtl = useControllerToggles(prisma?.caps ?? [], !!prisma?.connected, null);
+  const hasPads = padCtl.canMap || padCtl.canBridge || padCtl.canKeyboard;
   useLayer(ref, onClose, (a) => {
     if (a !== "menu") return false;
     onClose();
@@ -67,6 +73,74 @@ export function Menu({
           <Item icon="desktop" i={5} label={t("tv.menu.desktop")} onPress={onExit} />
           <Item icon="quit" i={6} label={t("tv.menu.quit")} onPress={() => void api.quitLauncher(false)} />
         </ul>
+        {hasPads && (
+          <>
+            <hr />
+            <div className="tv-menu-sec" role="group" aria-label={t("tv.menu.controllers")}>
+              <span className="tv-lbl">{t("tv.menu.controllers")}</span>
+              <div className="tv-menu-pads">
+                {padCtl.canMap && (
+                  <Press
+                    className="tv-menu-chip"
+                    aria-pressed={!!padCtl.pad?.mapping}
+                    aria-disabled={!padCtl.pad || undefined}
+                    onPress={() => {
+                      if (!padCtl.pad) return;
+                      void padCtl.apply({ key: "pad_map", value: !padCtl.pad.mapping });
+                    }}
+                  >
+                    <span className="tv-mc-l">{t("prisma.padMap")}</span>
+                    <b>{t(padCtl.pad?.mapping ? "prisma.on" : "prisma.off")}</b>
+                  </Press>
+                )}
+                {padCtl.canMap && (
+                  <Press
+                    className="tv-menu-chip"
+                    aria-pressed={!!padCtl.pad?.stopped}
+                    aria-disabled={!padCtl.pad?.mapping || undefined}
+                    onPress={() => {
+                      if (!padCtl.pad?.mapping) return;
+                      void padCtl.apply({ key: "pad_stop", value: !padCtl.pad.stopped });
+                    }}
+                  >
+                    <span className="tv-mc-l">{t("prisma.padStop")}</span>
+                    <b>{t(padCtl.pad?.stopped ? "prisma.on" : "prisma.off")}</b>
+                  </Press>
+                )}
+                {padCtl.canBridge && (
+                  <Press
+                    className="tv-menu-chip"
+                    aria-pressed={padCtl.bridgeOn ?? undefined}
+                    onPress={() =>
+                      void padCtl.apply({
+                        key: "pad_bridge",
+                        value: padCtl.bridgeOn == null ? null : !padCtl.bridgeOn,
+                      })
+                    }
+                  >
+                    <span className="tv-mc-l">{t("prisma.padBridge")}</span>
+                    <b>{padCtl.bridgeOn == null ? "—" : t(padCtl.bridgeOn ? "prisma.on" : "prisma.off")}</b>
+                  </Press>
+                )}
+                {padCtl.canKeyboard && (
+                  <Press
+                    className="tv-menu-chip"
+                    aria-pressed={padCtl.kbOn ?? undefined}
+                    onPress={() =>
+                      void padCtl.apply({
+                        key: "keyboard",
+                        value: padCtl.kbOn == null ? null : !padCtl.kbOn,
+                      })
+                    }
+                  >
+                    <span className="tv-mc-l">{t("prisma.keyboard")}</span>
+                    <b>{padCtl.kbOn == null ? "—" : t(padCtl.kbOn ? "prisma.on" : "prisma.off")}</b>
+                  </Press>
+                )}
+              </div>
+            </div>
+          </>
+        )}
       </nav>
       <HintBar
         items={[

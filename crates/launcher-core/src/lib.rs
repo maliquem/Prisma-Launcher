@@ -430,6 +430,82 @@ fn game_exe(db: &Db, game: &Game) -> Result<Option<String>, DbError> {
     })
 }
 
+fn is_store(source: SourceId) -> bool {
+    matches!(source, SourceId::Steam | SourceId::Epic | SourceId::Gog | SourceId::Xbox)
+}
+
+/// Lista de jogos instalados das lojas para enviar ao Prisma (`cap::GAMES`).
+fn collect_store_games(db: &Db) -> Vec<prisma_link::StoreGame> {
+    let Ok(games) = Games::list(db) else {
+        return Vec::new();
+    };
+    let sizes: std::collections::HashMap<i64, u64> = db
+        .with(|c| {
+            let mut s = c.prepare("SELECT game_id, value FROM game_overrides WHERE key = 'install_size'")?;
+            let rows = s.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+            let mut m = std::collections::HashMap::new();
+            for r in rows {
+                if let Ok((id, v)) = r
+                    && let Ok(bytes) = v.parse::<u64>()
+                {
+                    m.insert(id, bytes);
+                }
+            }
+            Ok(m)
+        })
+        .unwrap_or_default();
+    let exes: std::collections::HashMap<i64, String> = db
+        .with(|c| {
+            let mut s = c.prepare("SELECT key, value FROM settings WHERE key LIKE 'game.%.exe'")?;
+            let rows = s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            let mut m = std::collections::HashMap::new();
+            for r in rows {
+                if let Ok((k, v)) = r
+                    && let Some(id_str) = k.strip_prefix("game.").and_then(|r| r.strip_suffix(".exe"))
+                    && let Ok(id) = id_str.parse::<i64>()
+                    && !launch::is_helper(Path::new(&v))
+                {
+                    m.insert(id, v);
+                }
+            }
+            Ok(m)
+        })
+        .unwrap_or_default();
+
+    let mut out = Vec::new();
+    for g in games {
+        if !is_store(g.source) || !g.installed || g.hidden || g.store_off {
+            continue;
+        }
+        let exe = if let Some(e) = exes.get(&g.id) {
+            e.clone()
+        } else if let sources::LaunchSpec::Exe { path, .. } = &g.launch {
+            path.to_string_lossy().into_owned()
+        } else if !g.install_dir.as_os_str().is_empty() && g.install_dir.is_dir() {
+            let mut found = scan_folder(&g.install_dir);
+            found.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).map_or(0, |m| m.len())));
+            found
+                .into_iter()
+                .find(|p| !launch::is_helper(p))
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if exe.is_empty() {
+            continue;
+        }
+        out.push(prisma_link::StoreGame {
+            name: g.name,
+            exe,
+            folder: g.install_dir.to_string_lossy().into_owned(),
+            store: g.source.display_name().to_string(),
+            size: sizes.get(&g.id).copied().unwrap_or(0),
+        });
+    }
+    out
+}
+
 /// Um jogo cujo exe para o Prisma tem o nome de arquivo `exe` (o aviso `OptionsChanged` só traz o nome).
 fn game_with_exe(db: &Db, exe: &str) -> Option<i64> {
     let named = |path: &str| Path::new(path).file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(exe));
@@ -894,25 +970,28 @@ impl Core {
         ];
         let prisma = prisma_pipe.map(|pipe| {
             // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.
-            let (reg, inner, games) = (registry.clone(), sink.clone(), db.clone());
+            let (reg, inner, games, store_db) = (registry.clone(), sink.clone(), db.clone(), db.clone());
             let bridge_sink: EventSink = Arc::new(move |ev| match ev {
                 CoreEvent::PrismaChanged { mut status } => {
                     status.installed = prisma_installed(reg.as_ref(), status.connected);
                     inner(CoreEvent::PrismaChanged { status })
                 }
                 CoreEvent::PrismaExeOptionsChanged { exe } => {
-                    // Um aviso basta: a tela relê as opções de todos os jogos.
-                    if let Some(game_id) = game_with_exe(&games, &exe) {
+                    // exe vazio vale para mudanças globais (ex.: gravação ao vivo começou/parou).
+                    if exe.is_empty() {
+                        inner(CoreEvent::PrismaOptionsChanged { game_id: 0 });
+                    } else if let Some(game_id) = game_with_exe(&games, &exe) {
                         inner(CoreEvent::PrismaOptionsChanged { game_id });
                     }
                 }
                 other => inner(other),
             });
-            PrismaBridge::start(
+            PrismaBridge::start_with_games(
                 pipe,
                 env!("CARGO_PKG_VERSION").to_string(),
                 prisma::RETRY,
                 bridge_sink,
+                Arc::new(move || collect_store_games(&store_db)),
             )
         });
         // O Tracker chama isto com o próprio Mutex preso: `signal` só enfileira.
@@ -1885,6 +1964,7 @@ impl Core {
             tx.execute("UPDATE games SET modified_at = ?2 WHERE id = ?1", rusqlite::params![id, now])?;
             tx.commit()
         })?;
+        self.sync_prisma_games();
         Ok(())
     }
 
@@ -2194,6 +2274,7 @@ impl Core {
             }
         }
         self.sync_steam_stats();
+        self.sync_prisma_games();
     }
 
     /// Varre agora as pastas de ROMs pedidas, ou (sem `ids`) só as que estão na hora.
@@ -2320,7 +2401,9 @@ impl Core {
 
     pub fn set_hidden(&self, id: i64, on: bool) -> Result<(), CoreError> {
         self.game(id)?;
-        Ok(Games::set_flag(&self.db, id, Flag::Hidden, on)?)
+        Games::set_flag(&self.db, id, Flag::Hidden, on)?;
+        self.sync_prisma_games();
+        Ok(())
     }
 
     // --- Menu de botão direito ---
@@ -2459,6 +2542,7 @@ impl Core {
             // Só limpeza: arte que sobrar não aparece em lugar nenhum.
             let _ = std::fs::remove_dir_all(self.media.dir(gone));
         }
+        self.sync_prisma_games();
         Ok(())
     }
 
@@ -2477,7 +2561,9 @@ impl Core {
 
     pub fn set_store_off(&self, id: i64, off: bool) -> Result<(), CoreError> {
         self.game(id)?;
-        Ok(Entries::set_off(&self.db, id, off)?)
+        Entries::set_off(&self.db, id, off)?;
+        self.sync_prisma_games();
+        Ok(())
     }
 
     /// A loja que o Jogar da entrada abre sem perguntar; `None` volta a perguntar.
@@ -2504,6 +2590,12 @@ impl Core {
                 Some(_) => Games::clear_steam_stats(&self.db, id)?,
                 None => self.sync_steam_stats(),
             }
+        }
+        if matches!(
+            key,
+            "name" | "install_dir" | "installed" | "install_size" | "launch"
+        ) {
+            self.sync_prisma_games();
         }
         Ok(())
     }
@@ -2671,10 +2763,9 @@ impl Core {
         self.start_companions(&game, track.usable())?;
         self.steam_overlay_off(&game);
         // HDR do Prisma: o Prisma abre o jogo para entrar antes dele criar a imagem.
-        // shortcut: o Prisma abre na pasta do .exe, sem a pasta de trabalho da ação; mandar a pasta se um jogo precisar.
         let by_prisma = match &spec {
-            sources::LaunchSpec::Exe { path, args, .. } => {
-                self.prisma.as_deref().is_some_and(|b| b.launch_hdr(path, args))
+            sources::LaunchSpec::Exe { path, args, workdir } => {
+                self.prisma.as_deref().is_some_and(|b| b.launch_hdr(path, args, workdir.as_deref()))
             }
             _ => false,
         };
@@ -3316,6 +3407,7 @@ impl Core {
                 | R::SaveSlotEdit { .. }
                 | R::SaveDownload { .. }
                 | R::SaveStatus { .. }
+                | R::SaveGames
         ) {
             return Err(CoreError::InvalidArgument("not a save request".into()));
         }
@@ -3436,7 +3528,19 @@ impl Core {
         }
         Settings::set(&self.db, &launch::exe_key(game_id), exe)?;
         (self.sink)(CoreEvent::PrismaOptionsChanged { game_id });
+        self.sync_prisma_games();
         Ok(())
+    }
+
+    fn sync_prisma_games(&self) {
+        if let Some(b) = &self.prisma {
+            b.sync_games();
+        }
+    }
+
+    /// Controles conectados e estado do mapeamento no Prisma.
+    pub fn prisma_controllers(&self) -> Result<prisma::ControllersState, CoreError> {
+        Ok(self.bridge()?.controllers())
     }
 
     /// Opções da barra do Prisma para o jogo; pergunta energia, perfis e opções do jogo (até 10 s
@@ -3452,11 +3556,16 @@ impl Core {
         s: prisma::PrismaSet,
     ) -> Result<prisma::PrismaSetReply, CoreError> {
         let bridge = self.bridge()?;
-        let reply = bridge
-            .set(self.game_exe(game_id)?.as_deref(), s)
-            .map_err(CoreError::Prisma)?;
+        let exe = if s.needs_exe() || game_id > 0 {
+            self.game_exe(game_id)?
+        } else {
+            None
+        };
+        let reply = bridge.set(exe.as_deref(), s).map_err(CoreError::Prisma)?;
         // As outras telas (overlay, tela cheia, menu) releem; a que mudou já relê sozinha.
-        (self.sink)(CoreEvent::PrismaOptionsChanged { game_id });
+        if game_id > 0 {
+            (self.sink)(CoreEvent::PrismaOptionsChanged { game_id });
+        }
         Ok(reply)
     }
 
@@ -3572,6 +3681,9 @@ impl Core {
         // O modo do ausente muda o tempo jogado de todos os jogos.
         if key.starts_with(stores::SCOPE_PREFIX) || key == "sessions.afk_mode" {
             (self.sink)(CoreEvent::LibraryChanged);
+        }
+        if key.starts_with(stores::SCOPE_PREFIX) {
+            self.sync_prisma_games();
         }
         // Ligar uma fonte ou trocar o proxy pode destravar os jogos que ficaram sem metadados;
         // só mudar a posição não (a ordem vale para o que já está gravado).

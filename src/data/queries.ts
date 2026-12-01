@@ -120,6 +120,15 @@ export const usePrismaOptions = (gameId: number, enabled: boolean, poll = false)
     refetchInterval: poll ? 1500 : false,
   });
 
+/** Controles conectados e estado do mapeamento no Prisma (`controllers`, `controllers.mapping`). */
+export const usePrismaControllers = (enabled: boolean, refetchInterval: number | false = 5000) =>
+  useQuery({
+    queryKey: keys.prismaControllers,
+    queryFn: () => api.prismaControllers(),
+    enabled,
+    refetchInterval,
+  });
+
 export const useTags = () =>
   useQuery({ queryKey: keys.tags, queryFn: api.listTags });
 

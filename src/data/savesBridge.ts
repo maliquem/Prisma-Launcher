@@ -5,10 +5,12 @@
  * configuração `saves.launcher`.
  */
 import * as api from "./api";
+import { normalize } from "../desktop/library";
 import type { Emulator } from "./types";
 import {
   SaveError,
   SLOTS_DEFAULT,
+  SOURCE_LABEL,
   type SaveEmulator,
   type SaveFailCode,
   type SaveGame,
@@ -53,6 +55,8 @@ interface Local {
   /** Um pedido voltou `no_login` (o `SaveConfig` não confere o login); sai no próximo pedido que passe. */
   noLogin: boolean;
   games: Record<string, LocalGame>;
+  /** Jogos no Drive que a usuária desligou neste PC, para não voltar sozinhos. */
+  dismissedGames?: string[];
   /** Pelo preset do emulador. */
   emus: Record<string, LocalEmu>;
 }
@@ -65,6 +69,7 @@ const blank = (): Local => ({
   driveErrorAt: null,
   noLogin: false,
   games: {},
+  dismissedGames: [],
   emus: {},
 });
 
@@ -245,6 +250,27 @@ function counted(g: LocalGame, s: SaveSlot) {
   g.driveBytes += s.size;
 }
 
+function summarizeSlots(slots: SaveSlot[]) {
+  const newest = slots.find((s) => !s.beforeRestore) ?? slots[0];
+  return {
+    last: newest ? { at: newest.at, pc: newest.pc } : null,
+    slotCount: slots.filter((s) => !s.beforeRestore && !s.pinned).length,
+    driveBytes: slots.reduce((n, s) => n + s.size, 0),
+  };
+}
+
+function markDismissed(l: Local, name: string, on: boolean) {
+  const key = normalize(name);
+  const rest = (l.dismissedGames ?? []).filter((x) => normalize(x) !== key);
+  l.dismissedGames = on ? [...rest, name] : rest;
+}
+
+async function pickPcgwPath(gameId: number): Promise<string | null> {
+  const pcgw = await api.getGamePcgw?.(gameId).catch(() => null);
+  const saves = pcgw?.data?.saves ?? [];
+  return (saves.find((s) => s.system === "Windows") ?? saves[0])?.path ?? null;
+}
+
 /** Os emuladores do Launcher que o backup conhece (um por preset). */
 function knownEmus(emus: Emulator[]): Emulator[] {
   const seen = new Set<string>();
@@ -302,6 +328,7 @@ export function savesBridge(): SavesProvider {
         config: { pc: l.pc, keepDefault: l.keepDefault, syncBeforeLaunch: l.syncBeforeLaunch, steamMode: l.steamMode },
         games: [],
         emulators: [],
+        driveGames: [],
       };
       const blocked = offlineOrOld(base, st);
       if (blocked) return blocked;
@@ -343,6 +370,96 @@ export function savesBridge(): SavesProvider {
             steamMode: toMode(general.steam_mode_default),
           }
         : base.config;
+
+      const initialGameKeys = new Set(Object.keys(l.games));
+      const initialEmuSaves = Object.fromEntries(Object.entries(l.emus).map(([id, e]) => [id, e.saves]));
+      const driveGames: string[] = [];
+      if (general && st.caps.includes("saves.games")) {
+        let remote: Raw | null = null;
+        try {
+          remote = await ask({ type: "save_games" }, false);
+        } catch (e) {
+          if (e instanceof SaveError && e.code === "no_login") {
+            backupDisabled = false;
+            return { ...base, bridge: "noLogin" };
+          }
+          if (e instanceof SaveError && e.code === "disabled") {
+            backupDisabled = true;
+            return { ...base, bridge: "disabled", prismaOpen: true };
+          }
+          if (!(e instanceof SaveError)) throw e;
+        }
+        if (remote) {
+          const remoteGames = Array.isArray(remote.games) ? remote.games.map(String) : [];
+          const remoteEmus = new Set(
+            (Array.isArray(remote.emulators) ? remote.emulators : [])
+              .map((x) => String(x).trim().toLowerCase())
+              .filter(Boolean),
+          );
+          for (const emu of knownEmus(emus)) {
+            const id = emu.preset as string;
+            if (l.emus[id]?.saves != null || !remoteEmus.has(EMU_NAMES[id].toLowerCase())) continue;
+            const dirs = await api.emulatorSaveDirs(id, l.emus[id]?.dir ?? null).catch(() => null);
+            if (!dirs?.saves) continue;
+            l.emus[id] = {
+              saves: true,
+              states: false,
+              dir: l.emus[id]?.dir ?? null,
+              last: l.emus[id]?.last ?? null,
+              stateFrom: l.emus[id]?.stateFrom ?? null,
+            };
+            void ask(
+              {
+                type: "save_config",
+                target: { kind: "emulator", name: EMU_NAMES[id], saves: dirs.saves, states: "", version: dirs.version },
+                on: true,
+              },
+              false,
+            ).catch(() => {});
+          }
+          const known = new Set(Object.keys(l.games).map(normalize));
+          const dismissed = new Set((l.dismissedGames ?? []).map(normalize));
+          const unseen = remoteGames.filter((name) => !known.has(normalize(name)) && !dismissed.has(normalize(name)));
+          if (unseen.length > 0) {
+            const lib = (await api.listGames?.().catch(() => [])) ?? [];
+            const byName = new Map<string, (typeof lib)[number]>();
+            for (const item of lib) {
+              const k = normalize(item.name);
+              const prev = byName.get(k);
+              if (!prev || (!prev.installed && item.installed)) byName.set(k, item);
+            }
+            for (const name of unseen) {
+              const m = byName.get(normalize(name));
+              if (!m) {
+                driveGames.push(name);
+                continue;
+              }
+              const savePath = await pickPcgwPath(m.id);
+              let summary = { last: null as SaveStamp | null, slotCount: 0, driveBytes: 0 };
+              try {
+                const sr = await ask({ type: "save_slots", game: name }, false);
+                summary = summarizeSlots(((sr.slots as RawSlot[]) ?? []).map(slotOf));
+              } catch (e) {
+                if (e instanceof SaveError && e.code === "no_login") {
+                  backupDisabled = false;
+                  return { ...base, bridge: "noLogin" };
+                }
+              }
+              l.games[name] = {
+                gameId: m.id,
+                source: SOURCE_LABEL[m.source] ?? "PC",
+                savePath,
+                fromPcgw: savePath !== null,
+                last: summary.last,
+                slotCount: summary.slotCount,
+                driveBytes: summary.driveBytes,
+                offAt: null,
+              };
+              known.add(normalize(name));
+            }
+          }
+        }
+      }
 
       const names = Object.keys(l.games);
       const per = await Promise.all(
@@ -396,26 +513,28 @@ export function savesBridge(): SavesProvider {
 
       const changed =
         general && (config.pc !== l.pc || config.keepDefault !== l.keepDefault || config.steamMode !== l.steamMode);
-      const offChanged = names.some((n) => offAt[n] !== l.games[n].offAt);
-      if (changed || offChanged)
+      const offChanged = names.some((n) => initialGameKeys.has(n) && offAt[n] !== l.games[n].offAt);
+      const newlyAddedGames = names.filter((n) => !initialGameKeys.has(n));
+      const newlyAddedEmus = Object.keys(l.emus).filter((id) => l.emus[id]?.saves && initialEmuSaves[id] == null);
+      if (changed || offChanged || newlyAddedGames.length > 0 || newlyAddedEmus.length > 0)
         await update((x) => {
           if (general) Object.assign(x, { pc: config.pc, keepDefault: config.keepDefault, steamMode: config.steamMode });
-          for (const n of names) if (x.games[n]) x.games[n].offAt = offAt[n];
+          for (const n of names) if (x.games[n] && offAt[n] !== undefined) x.games[n].offAt = offAt[n];
+          for (const n of newlyAddedGames) if (!x.games[n]) x.games[n] = l.games[n];
+          for (const id of newlyAddedEmus) if (x.emus[id]?.saves == null) x.emus[id] = l.emus[id];
         });
-      return { ...base, bridge: "ready", prismaOpen: st.connected || general !== null, config, games, emulators };
+      return { ...base, bridge: "ready", prismaOpen: st.connected || general !== null, config, games, emulators, driveGames };
     },
 
     async slots(game) {
       const r = await ask({ type: "save_slots", game });
       const slots = ((r.slots as RawSlot[]) ?? []).map(slotOf);
+      const summary = summarizeSlots(slots);
       await update((l) => {
         l.driveErrorAt = null;
         const g = l.games[game];
         if (!g) return;
-        const newest = slots.find((s) => !s.beforeRestore) ?? slots[0];
-        g.last = newest ? { at: newest.at, pc: newest.pc } : null;
-        g.slotCount = slots.filter((s) => !s.beforeRestore && !s.pinned).length;
-        g.driveBytes = slots.reduce((n, s) => n + s.size, 0);
+        Object.assign(g, summary);
       });
       return slots;
     },
@@ -488,6 +607,7 @@ export function savesBridge(): SavesProvider {
       // Sem pasta, fica só na lista do Launcher (`nopath`); liga no Prisma quando ela escolher a pasta.
       if (n.savePath) await turnOn(target);
       await update((l) => {
+        markDismissed(l, n.name, false);
         const prev = l.games[n.name];
         l.games[n.name] = {
           gameId: n.gameId,
@@ -512,9 +632,13 @@ export function savesBridge(): SavesProvider {
         const r = await ask({ type: "save_config", target, on: false });
         back = (r.steam_back as SteamBack) ?? [];
         await finish(r, true);
-        await update((x) => void delete x.games[game]);
+        await update((x) => {
+          markDismissed(x, game, true);
+          delete x.games[game];
+        });
         return back;
       }
+      if (patch.on) await update((x) => markDismissed(x, game, false));
       // Pasta nova (ou a primeira): liga de novo, e o primeiro slot sai dela.
       if (patch.savePath !== undefined || patch.on) await turnOn(target);
       if (patch.savePath !== undefined) await update((x) => void (x.games[game] && Object.assign(x.games[game], { savePath: g.savePath, fromPcgw: false })));

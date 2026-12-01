@@ -18,7 +18,7 @@ import {
   useOverlayStick,
   type OverlayOpen,
 } from "../data/overlay";
-import { useAchievements, useGame, usePrisma, useSetting } from "../data/queries";
+import { useAchievements, useGame, usePrisma, usePrismaOptions, useSetting } from "../data/queries";
 import { useAppearance } from "../data/settings";
 import { useSocial } from "../data/social/useSocial";
 import { FilteredAchievements } from "../desktop/game/AchievementsList";
@@ -29,6 +29,7 @@ import { PadKindProvider } from "../tv/input/useInput";
 import type { Action } from "../tv/input/pad";
 import { Glyph } from "../tv/ui/Glyph";
 import Button from "../ui/Button";
+import { ControllersHud } from "../ui/ControllersHud";
 import { ToastProvider, useToast } from "../ui/Toast";
 import { BrowserPanel } from "./BrowserPanel";
 import { HomePanel } from "./HomePanel";
@@ -107,12 +108,19 @@ function Shell() {
   const stick = useRef(false);
   const k = useStageScale();
 
-  const prismaOn = !!usePrisma().data?.connected;
+  const prisma = usePrisma().data;
+  const prismaOn = !!prisma?.connected;
   const tabs = tabsFor(prismaOn);
   const gameId = cur?.gameId ?? null;
   const game = useGame(gameId).data;
   const ach = useAchievements(gameId).data;
   const sessionStart = game?.sessions.find((s) => s.endedAt === null)?.startedAt ?? null;
+  const liveGame = usePrismaOptions(gameId ?? 0, prismaOn && gameId !== null, open).data?.game;
+  const canRecState = !!prisma?.caps.includes("capture.record_state");
+  useEffect(() => {
+    if (!canRecState || !liveGame) return;
+    setRecSince((s) => (liveGame.recording ? (s ?? Date.now()) : null));
+  }, [canRecState, liveGame]);
 
   useOverlayEvents(
     (o) => {
@@ -241,6 +249,7 @@ function Shell() {
               <small>PRISMA LAUNCHER · OVERLAY</small>
             </div>
             <div className="ov-sp" />
+            <ControllersHud className="ov-pads" active={open} />
             {recSince && (
               <div className="ov-recp" role="status">
                 <i />

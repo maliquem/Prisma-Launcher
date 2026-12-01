@@ -24,8 +24,8 @@ p256 = { workspace = true }
 sha2 = { workspace = true }
 md-5 = { workspace = true }
 zip = { workspace = true }
-# shortcut: o checkout local porque 3cf1fae08c345a61e4e13ad02610ac9c7dab1bce ainda não está no GitHub; após git push no Prisma, voltar para https://github.com/maliquem/Prisma com a mesma rev.
-prisma-link = { git = "file:///K:/src/Prisma", rev = "3cf1fae08c345a61e4e13ad02610ac9c7dab1bce" }
+# shortcut: o checkout local porque 551d17660ad41c3c6e866a3dba88f7970927c38a ainda não está no GitHub; após git push no Prisma, voltar para https://github.com/maliquem/Prisma com a mesma rev.
+prisma-link = { git = "file:///K:/src/Prisma", rev = "551d17660ad41c3c6e866a3dba88f7970927c38a" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

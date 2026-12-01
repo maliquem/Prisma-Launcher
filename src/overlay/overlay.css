@@ -270,13 +270,13 @@
   left: 96px;
   right: 96px;
   top: 236px;
-  bottom: 100px;
+  bottom: 112px;
 }
 .ov-panel {
   position: absolute;
-  /* folga para o item em foco crescer sem a rolagem cortar a borda dele */
-  inset: -24px;
-  padding: 24px;
+  /* folga para o item em foco crescer sem a rolagem cortar a borda dele, longe do rodapé */
+  inset: -16px -24px;
+  padding: 16px 24px;
   overflow: auto;
   animation: ov-panelIn var(--ov-520) var(--eso) var(--ov-60) backwards;
 }
@@ -382,6 +382,47 @@
   grid-template-rows: auto minmax(0, 1fr);
   gap: 20px;
   height: 100%;
+}
+.ov-rec-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 206px;
+}
+.ov-rec-wrap .ov-tile {
+  flex: 1;
+  min-height: 0;
+}
+.ov-rec-wrap.has-modes .ov-tile h3 {
+  margin-top: 12px;
+}
+.ov-rec-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ov .ov-rec-mode {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: calc(var(--ov-radius) - 4px);
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  color: var(--text-2);
+  font: 500 14px var(--font-mono);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform var(--ov-260) var(--eso), background var(--ov-150), border-color var(--ov-150), var(--tx-color);
+}
+.ov-rec-mode[aria-checked="true"] {
+  background: color-mix(in srgb, var(--primary) 18%, var(--glass));
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  color: var(--text);
+}
+.ov-rec-mode:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .ov .ov-tile {
   position: relative;
@@ -1125,6 +1166,39 @@
 .ov-banner p {
   margin: 0;
   flex: 1;
+}
+.ov-pads {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.ov-pads .pad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  font: 500 15px/1 var(--font-mono);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ov-pads .pad-chip svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.ov-pads .pad-chg {
+  display: inline-flex;
+  color: var(--tertiary);
+}
+.ov-pads .pad-chg svg {
+  width: 14px;
+  height: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,6 +9,7 @@ import {
   orderSlots,
   saveOf,
   slotLimit,
+  SOURCE_LABEL,
   steamModeOf,
   useSaveEnable,
   useSaves,
@@ -95,10 +96,12 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const q = useSaves();
   const o = q.data;
   const s = saveOf(o, game);
-  const slotsQ = useSaveSlots(o?.bridge === "ready" && s && s.state !== "nopath" ? s.name : null);
+  const isDrive = !s && !!o?.driveGames.includes(game.name);
+  const slotsQ = useSaveSlots(o?.bridge === "ready" && (isDrive || (s && s.state !== "nopath")) ? (s?.name ?? game.name) : null);
   const slots = useMemo(() => orderSlots(slotsQ.data ?? []), [slotsQ.data]);
   const backup = useBackupNow();
   const pin = useSaveSlotEdit();
+  const enable = useSaveEnable();
   const toast = useToast();
   const pick = usePickFolder();
   const libGame = useLibrary().games.find((g) => g.id === game.id);
@@ -118,7 +121,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   const { pushLayer, setFocus } = focus;
   useEffect(() => (root.current ? pushLayer(root.current) : undefined), [pushLayer]);
   // Ao chegar (e quando os slots ou o estado mudam de forma), o foco vai ao primeiro slot que dá para restaurar.
-  const shape = `${o?.bridge}-${!!s}-${s?.state === "nopath"}-${slotsQ.isSuccess}`;
+  const shape = `${o?.bridge}-${!!s}-${isDrive}-${s?.state === "nopath"}-${slotsQ.isSuccess}`;
   useEffect(() => {
     const el = root.current;
     // O mais novo que dá para restaurar; os fixos no topo só se não houver outro.
@@ -163,6 +166,20 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
     ["back", t("tv.back")],
   ];
 
+  const linkDrive = () =>
+    void api
+      .pickFolder()
+      .then((dir) => {
+        if (!dir) return;
+        return enable.mutateAsync({
+          name: game.name,
+          gameId: libGame?.id ?? (game.id >= 0 ? game.id : null),
+          source: libGame ? (SOURCE_LABEL[libGame.source] ?? "PC") : "PC",
+          savePath: dir,
+        });
+      })
+      .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
+
   let main;
   if (q.isLoading) main = <Skeleton height={420} />;
   else if (q.isError || !o)
@@ -174,6 +191,15 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
       </Message>
     );
   else if (o.bridge !== "ready") main = <NoBridge o={o} onRetry={() => void q.refetch()} />;
+  else if (isDrive)
+    main = (
+      <Message title={t("saves.inDrive")} body={t("saves.inDriveNote", { game: game.name })}>
+        {slots.length > 0 && <p className="tv-svpc">{t("saves.inDriveSlots", { count: slots.length })}</p>}
+        <Press className="tv-pill tv-sesretry" onPress={linkDrive}>
+          {t("saves.pickFolder")}
+        </Press>
+      </Message>
+    );
   else if (!s)
     main = (
       <Message title={t("tv.saves.off")} body={t("saves.add.body")}>
@@ -325,12 +351,12 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   const libOf = libLookup(lib.games);
 
   // Ao chegar o conteúdo, o foco vai à primeira linha; com o foco em outra camada (os slots por cima), não rouba.
-  const shape = `${q.status}-${o?.bridge}-${ready?.games.length}-${emus.length}`;
+  const shape = `${q.status}-${o?.bridge}-${ready?.games.length}-${emus.length}-${ready?.driveGames.length}`;
   const { setFocus } = focus;
   useEffect(() => {
     const el = focus.focused;
     if (el?.isConnected && !root.current?.contains(el)) return;
-    if (el?.isConnected && (el.dataset.svg !== undefined || el.dataset.sve !== undefined)) return;
+    if (el?.isConnected && (el.dataset.svg !== undefined || el.dataset.sve !== undefined || el.dataset.svd !== undefined)) return;
     setFocus(root.current?.querySelector<HTMLElement>("[data-f]") ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setFocus, shape]);
@@ -338,6 +364,7 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   const f = focus.focused && root.current?.contains(focus.focused) ? focus.focused : null;
   const fg = ready?.games.find((g) => g.name === f?.dataset.svg);
   const fe = emus.find((e) => e.id === f?.dataset.sve);
+  const fd = ready?.driveGames.find((d) => d === f?.dataset.svd);
   const busy = (g: SaveGame) => backup.pending === g.name || g.state === "up" || g.state === "nopath";
   useFocusAction(root, (a) => {
     if (a === "details") {
@@ -352,6 +379,8 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   if (fg) {
     hints.push(["confirm", t("tv.saves.openSlots")]);
     if (!busy(fg)) hints.push(["details", t("saves.backupNow")]);
+  } else if (fd) {
+    hints.push(["confirm", t("tv.saves.openSlots")]);
   } else if (fe) {
     if (!send.pending) hints.push(["confirm", t("saves.emu.sendNow")]);
   } else if (f?.tagName === "BUTTON") hints.push(["confirm", t("tv.select")]);
@@ -381,7 +410,7 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
       </Message>
     );
   else if (!ready) body = <NoBridge o={o} onRetry={() => void q.refetch()} />;
-  else if (ready.games.length === 0 && emus.length === 0)
+  else if (ready.games.length === 0 && emus.length === 0 && ready.driveGames.length === 0)
     body = (
       <Message title={t("saves.none.title")} body={t("tv.saves.noneBody")}>
         <Press className="tv-pill tv-sesretry" onPress={onLibrary}>
@@ -472,6 +501,21 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
               </Fragment>
             );
           })}
+          {ready.driveGames.length > 0 && <span className="tv-lbl">{t("saves.inDrive")}</span>}
+          {ready.driveGames.map((name) => (
+            <Press
+              key={name}
+              className="tv-svslot tv-svrow"
+              data-svd={name}
+              style={{ "--k": Math.min(k++, 12) } as CSSProperties}
+              onPress={() => onOpen({ id: -1, name })}
+            >
+              <span>
+                <b>{name}</b>
+              </span>
+              <span className="tv-svpc">{t("saves.inDriveTag")}</span>
+            </Press>
+          ))}
         </div>
       </div>
       <HintBar items={hints} />

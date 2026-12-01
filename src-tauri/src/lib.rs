@@ -390,6 +390,7 @@ pub fn run() {
             commands::steam_running,
             commands::prisma_show_backup,
             commands::prisma_options,
+            commands::prisma_controllers,
             commands::prisma_exe_candidates,
             commands::prisma_set_exe,
             commands::prisma_pad_base,

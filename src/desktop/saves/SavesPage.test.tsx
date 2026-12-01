@@ -340,4 +340,18 @@ describe("emuladores", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ligar o backup" }));
     await waitFor(() => expect(set).toHaveBeenCalledWith("cemu", { saves: true, states: false }));
   });
+
+  test("jogos encontrados no Google Drive aparecem e permitem escolher a pasta neste PC", async () => {
+    use({ empty: true, driveGames: ["Silent Hill 2"] });
+    const enable = vi.spyOn(p, "enable");
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText("No Google Drive")).toBeInTheDocument();
+    expect(screen.getByText("em outro PC")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Silent Hill 2/ }));
+    expect(await screen.findByRole("heading", { name: "Silent Hill 2" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Escolher a pasta…" }));
+    await waitFor(() =>
+      expect(enable).toHaveBeenCalledWith({ name: "Silent Hill 2", gameId: null, source: "PC", savePath: "D:\Emus\DuckStation" }),
+    );
+  });
 });

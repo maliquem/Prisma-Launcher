@@ -215,7 +215,11 @@ function gameOptions(p: Partial<GameOptions> = {}): GameOptions {
     audioInId: "",
     volume: null,
     muted: false,
+    eqProfiles: [],
+    eqProfile: "",
     shareMode: "screen",
+    recording: false,
+    recordingTarget: null,
     replay: { on: false, secs: 30, target: "screen", resolution: "native", hdr: false },
     fullscreenizer: false,
     optimize: false,
@@ -552,9 +556,9 @@ describe("GamePage: barra do Prisma", () => {
     expect(within(bar).queryByRole("button", { name: "Habilitar" })).toBeNull();
   });
 
-  it("Som: volume fixo do jogo e aparelho de saída", async () => {
-    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "sound.game_volume", "sound.devices"], protocolMismatch: false };
-    options = { ...options, game: gameOptions() };
+  it("Som: volume fixo do jogo, aparelho de saída e equalizador", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "sound.game_volume", "sound.devices", "sound.eq"], protocolMismatch: false };
+    options = { ...options, game: gameOptions({ eqProfiles: ["FPS", "Música"], eqProfile: "" }) };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /SOM/ }));
     const menu = await screen.findByRole("dialog", { name: "SOM" });
@@ -562,6 +566,10 @@ describe("GamePage: barra do Prisma", () => {
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { volume: 100 } });
     fireEvent.change(within(menu).getByRole("combobox", { name: "Saída" }), { target: { value: "fone" } });
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { audio_out: "fone" } });
+    const eq = within(menu).getByRole("combobox", { name: "Equalizador" });
+    expect(within(eq).getAllByRole("option").map((o) => o.textContent)).toEqual(["Padrão do aparelho", "FPS", "Música"]);
+    fireEvent.change(eq, { target: { value: "FPS" } });
+    expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "game", value: { eq_profile: "FPS" } });
   });
 
   it("Compartilhar só o jogo arma o convite e mostra a espera", async () => {
@@ -580,6 +588,26 @@ describe("GamePage: barra do Prisma", () => {
     expect(await within(menu).findByText("Esperando o jogo abrir para criar o convite.")).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole("button", { name: "Cancelar convite" }));
     expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "invite_cancel" });
+  });
+
+  it("Replay: estado de gravação ao vivo vem do Prisma e troca o botão sem estado local", async () => {
+    prisma = {
+      installed: true,
+      connected: true,
+      appVersion: "2.5.0",
+      caps: ["options", "capture.record_screen", "capture.record_window", "capture.record_state"],
+      protocolMismatch: false,
+    };
+    options = { ...options, gameRunning: true, game: gameOptions({ recording: true, recordingTarget: "game" }) };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /REPLAY/ }));
+    const menu = await screen.findByRole("dialog", { name: "REPLAY" });
+    const stopBtn = await within(menu).findByRole("button", { name: "Parar gravação" });
+    expect(stopBtn).toBeEnabled();
+    const recGroup = within(menu).getByRole("radiogroup", { name: "Gravar" });
+    expect(within(recGroup).getByRole("radio", { name: "Só o jogo" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(stopBtn);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "record", value: "game" }));
   });
 
   it("Controle: Novo perfil abre a tela Controles do Prisma", async () => {

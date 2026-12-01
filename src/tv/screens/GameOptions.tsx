@@ -8,7 +8,7 @@ import { useGame, usePrisma, usePrismaOptions } from "../../data/queries";
 import { fpsParse, fpsValue } from "../../data/format";
 import type { GameOption, GameOptions as Opts, HdrMode, PrismaOptions } from "../../data/types";
 import { enableGameOptions, useHdrInfo } from "../../desktop/game/PrismaBar";
-import { nativeOptions, nativeParse, nativeValue, presetOptions, hdrModes } from "../../desktop/game/hdrShaders";
+import { eqOptions, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "../../desktop/game/hdrShaders";
 import { useToast } from "../../ui/Toast";
 import { buttonNames } from "../glyphs";
 import { usePadKind } from "../input/useInput";
@@ -22,7 +22,7 @@ const VOLUMES = ["none", "40", "60", "80", "100"];
 const hdrValue = (v: boolean | null) => (v === null ? "win" : v ? "on" : "off");
 
 /** Valores enquanto o Prisma não responde ou não está ligado; as linhas ficam desativadas. */
-const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "hdrMode" | "nativeHdr" | "shaders" | "shaderPreset" | "shaderPresets" | "fullscreenizer" | "optimize" | "volume" | "audioOut" | "audioOutId"> = {
+const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "hdrMode" | "nativeHdr" | "shaders" | "shaderPreset" | "shaderPresets" | "fullscreenizer" | "optimize" | "volume" | "audioOut" | "audioOutId" | "eqProfile" | "eqProfiles"> = {
   meter: "off",
   fpsLimit: "off",
   autoHdr: null,
@@ -37,6 +37,8 @@ const EMPTY: Pick<Opts, "meter" | "fpsLimit" | "autoHdr" | "hdrOnLaunch" | "hdrM
   volume: null,
   audioOut: [],
   audioOutId: "",
+  eqProfile: "",
+  eqProfiles: [],
 };
 
 /** Linha só de leitura: o que o launcher sabe mas não muda daqui. O foco passa direto. */
@@ -134,6 +136,7 @@ export function GameOptions({ gameId }: { gameId: number }) {
     }
   }
   const connected = !!prisma?.connected;
+  const has = (c: string) => !!prisma?.caps.includes(c);
   const opts = usePrismaOptions(gameId, connected).data;
   const g = opts?.game ?? null;
   const v = g ?? EMPTY;
@@ -266,6 +269,16 @@ export function GameOptions({ gameId }: { gameId: number }) {
           value={v.audioOutId}
           options={v.audioOut.map((d) => ({ value: d.id, label: d.name }))}
           onChange={(x) => void set({ audio_out: x }, { audioOutId: x })}
+        />
+      )}
+      {has("sound.eq") && (
+        <OptionRow
+          kind="cycle"
+          label={t("prisma.soundEq")}
+          disabled={off}
+          value={v.eqProfile}
+          options={eqOptions(v, t("prisma.eqDefault"))}
+          onChange={(x) => void set({ eq_profile: x }, { eqProfile: x })}
         />
       )}
       <div className="tv-opts-head">

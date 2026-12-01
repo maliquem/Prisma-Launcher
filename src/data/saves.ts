@@ -7,8 +7,19 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keys } from "./keys";
+import type { SourceId } from "./types";
 import { normalize } from "../desktop/library";
 import { savesBridge } from "./savesBridge";
+
+/** Nome legível da fonte para o campo `source` do backup de saves. */
+export const SOURCE_LABEL: Partial<Record<SourceId, string>> = {
+  steam: "Steam",
+  gog: "GOG",
+  epic: "Epic",
+  xbox: "Xbox",
+  manual: "PC",
+  recomp: "Recomp",
+};
 
 /** Como o Prisma está para o backup: sem Prisma, sem conta do Google, função Backup desligada no Prisma, ou pronto. */
 export type SavesBridge = "noPrisma" | "noLogin" | "disabled" | "ready";
@@ -144,6 +155,8 @@ export interface SavesOverview {
   config: SaveConfig;
   games: SaveGame[];
   emulators: SaveEmulator[];
+  /** Jogos encontrados no Drive (`SaveGames`) ainda não configurados neste PC. */
+  driveGames: string[];
 }
 
 /** O modo que vale para o jogo; `null` fora da Steam. */

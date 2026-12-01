@@ -33,6 +33,7 @@ import type {
   PlayAction,
   PcgwView,
   PrismaInvite,
+  ControllersState,
   PrismaOptions,
   PrismaSet,
   PrismaSetReply,
@@ -189,7 +190,8 @@ export const steamRunning = () => invoke<boolean>("steam_running");
 export const prismaShowBackup = () => invoke<void>("prisma_show_backup");
 export const prismaOptions = (gameId: number) =>
   invoke<PrismaOptions>("prisma_options", { gameId });
-export const prismaSet = (gameId: number, change: PrismaSet) =>
+export const prismaControllers = () => invoke<ControllersState>("prisma_controllers");
+export const prismaSet = (gameId: number | null, change: PrismaSet) =>
   invoke<PrismaSetReply>("prisma_set", { gameId, change });
 export const prismaExeCandidates = (gameId: number) =>
   invoke<string[]>("prisma_exe_candidates", { gameId });

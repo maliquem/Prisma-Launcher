@@ -15,6 +15,7 @@ import { NavIcon } from "../../ui/NavIcon";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { PrismaMark } from "../../ui/icons";
+import { ControllersHud } from "../../ui/ControllersHud";
 import { SwapText } from "../ui/SwapText";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { Overview as AchOverview } from "./Achievements";
@@ -380,6 +381,7 @@ export function Home({
           </div>
           <Glyph action="rb" pressable />
         </div>
+        <ControllersHud className="tv-pads" />
       </header>
       {!empty && !full && <Hero id={heroId} onOpen={onOpenGame} />}
       {ach && <AchOverview onOpen={onOpenAchievements} />}

@@ -30,6 +30,9 @@ const summary = (id: number, name: string, favorite = false) =>
   }) as GameSummary;
 const games = [summary(1, "Alpha", true), summary(2, "Breath of Fire"), summary(3, "Celeste")];
 
+let prismaStatusMock = { installed: false, connected: false, appVersion: null as string | null, caps: [] as string[], protocolMismatch: false };
+let prismaControllersMock = { pads: [], pad: null as { profiles: string[]; active: string; mapping: boolean; stopped: boolean; bridge: boolean } | null };
+
 vi.mock("../../data/api", () => ({
   listGames: vi.fn(async () => games),
   getGame: vi.fn(async (id: number) => ({ ...games[id - 1], text: {}, art: {}, sessionCount: 0 })),
@@ -42,11 +45,14 @@ vi.mock("../../data/api", () => ({
   listSmartLists: vi.fn(async () => []),
   launchGame: vi.fn(async () => {}),
   quitLauncher: vi.fn(async () => {}),
-  prismaStatus: vi.fn(async () => ({ installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false })),
+  prismaStatus: vi.fn(async () => prismaStatusMock),
+  prismaControllers: vi.fn(async () => prismaControllersMock),
+  prismaSet: vi.fn(async () => ({ on: true, level: null })),
   prismaPadBase: vi.fn(async () => {}),
 }));
 vi.mock("../../data/assets", () => ({ assetUrl: () => undefined }));
 
+import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
 import { LibraryProvider } from "../../desktop/LibraryContext";
 import { FocusProvider } from "../focus/Focus";
@@ -70,6 +76,8 @@ function mountApp() {
 beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
+  prismaStatusMock = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
+  prismaControllersMock = { pads: [], pad: null };
   // Caixas falsas: cartões lado a lado numa fileira; o resto no alto da tela.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const g = this.dataset.g ? Number(this.dataset.g) : 0;
@@ -145,5 +153,41 @@ describe("menu", () => {
     );
     fireEvent.click(screen.getByText("Voltar ao desktop"));
     expect(onExit).toHaveBeenCalled();
+  });
+
+  test("menu: alternâncias rápidas de controle aparecem por cap e enviam prismaSet", async () => {
+    prismaStatusMock = {
+      installed: true,
+      connected: true,
+      appVersion: "2.0",
+      caps: ["controllers.mapping", "controllers.bridge", "controllers.keyboard"],
+      protocolMismatch: false,
+    };
+    prismaControllersMock = {
+      pads: [],
+      pad: { profiles: ["Base"], active: "Base", mapping: true, stopped: false, bridge: true },
+    };
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LibraryProvider>
+          <FocusProvider>
+            <Menu onClose={vi.fn()} onSearch={vi.fn()} onLibrary={vi.fn()} onSettings={vi.fn()} onFriends={vi.fn()} onAchievements={vi.fn()} onExit={vi.fn()} />
+          </FocusProvider>
+        </LibraryProvider>
+      </QueryClientProvider>,
+    );
+    const mapBtn = await screen.findByRole("button", { name: /Controle como mouse\/teclado/ });
+    await waitFor(() => expect(mapBtn.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(mapBtn);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(null, { key: "pad_map", value: false }));
+    fireEvent.click(screen.getByRole("button", { name: /Pausar mapeamento/ }));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(null, { key: "pad_stop", value: true }));
+    const bridgeBtn = screen.getByRole("button", { name: /Ponte Xbox/ });
+    expect(bridgeBtn.textContent).toContain("Ligado");
+    fireEvent.click(bridgeBtn);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(null, { key: "pad_bridge", value: false }));
+    fireEvent.click(screen.getByRole("button", { name: /Teclado na tela/ }));
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(null, { key: "keyboard", value: null }));
   });
 });

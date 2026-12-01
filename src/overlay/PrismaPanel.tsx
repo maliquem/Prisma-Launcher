@@ -7,8 +7,9 @@ import { keys } from "../data/keys";
 import { usePrisma, usePrismaOptions } from "../data/queries";
 import type { GameOption, HdrMode, PrismaSet, ReplayResolution, ShareMode } from "../data/types";
 import { EnableGame, REPLAY_SECS, RESOLUTIONS, useHdrInfo } from "../desktop/game/PrismaBar";
-import { hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "../desktop/game/hdrShaders";
+import { eqOptions, hdrModes, nativeOptions, nativeParse, nativeValue, presetOptions } from "../desktop/game/hdrShaders";
 import Button from "../ui/Button";
+import { useControllerToggles } from "../ui/ControllersHud";
 import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
 import { FPS_STEPS } from "./HomePanel";
@@ -155,6 +156,8 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
   const opts = usePrismaOptions(gameId, connected, true).data;
   const g = opts?.game ?? null;
   const hdr = useHdrInfo(gameId, g);
+  const padCtl = useControllerToggles(prisma?.caps ?? [], connected, gameId);
+  const pad = padCtl.pad ?? opts?.pad ?? null;
   const [volume, setVolume] = useState<number | null>(null);
 
   useEffect(() => {
@@ -169,7 +172,10 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
   const gameNote = !opts ? null : !has("options") ? t("prisma.needsUpdate") : !opts.exeKnown ? t("prisma.needsExe") : null;
   const off = !g;
 
-  const refresh = () => void qc.invalidateQueries({ queryKey: keys.prismaOptions });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: keys.prismaOptions });
+    void qc.invalidateQueries({ queryKey: keys.prismaControllers });
+  };
   async function change(c: PrismaSet) {
     try {
       return await api.prismaSet(gameId, c);
@@ -287,6 +293,13 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
         </div>
         {device("out")}
         {device("in")}
+        <PadSelect
+          label={t("prisma.soundEq")}
+          value={g?.eqProfile ?? ""}
+          disabled={off || !has("sound.eq")}
+          options={eqOptions(g, t("prisma.eqDefault"))}
+          onChange={(v) => void game({ eq_profile: v })}
+        />
       </Card>
 
       {/* O HDR só entra quando o jogo abre de novo; os shaders mudam com ele aberto. Fecha a 1ª fileira; o
@@ -379,14 +392,62 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
         />
         <PadSelect
           label={t("overlay.padProfile")}
-          value={opts?.pad?.active ?? ""}
-          disabled={!opts?.pad}
+          value={pad?.active ?? ""}
+          disabled={!pad}
           options={[
-            ...(opts?.pad?.active === "" ? [{ value: "", label: t("prisma.padNone") }] : []),
-            ...(opts?.pad?.profiles ?? []).map((p) => ({ value: p, label: p })),
+            ...(pad?.active === "" ? [{ value: "", label: t("prisma.padNone") }] : []),
+            ...(pad?.profiles ?? []).map((p) => ({ value: p, label: p })),
           ]}
           onChange={(v) => void change({ key: "pad_profile", value: v })}
         />
+        {padCtl.canMap && (
+          <>
+            <SwitchRow
+              label={t("prisma.padMap")}
+              on={!!pad?.mapping}
+              disabled={!pad}
+              onChange={(on) => void padCtl.apply({ key: "pad_map", value: on })}
+            />
+            <SwitchRow
+              label={t("prisma.padStop")}
+              on={!!pad?.stopped}
+              disabled={!pad?.mapping}
+              onChange={(on) => void padCtl.apply({ key: "pad_stop", value: on })}
+            />
+          </>
+        )}
+        {padCtl.canBridge && (
+          <Button
+            className="ovp-row"
+            onClick={() =>
+              void padCtl.apply({
+                key: "pad_bridge",
+                value: padCtl.bridgeOn == null ? null : !padCtl.bridgeOn,
+              })
+            }
+          >
+            <span className="ovp-t">{t("prisma.padBridge")}</span>
+            <span className="ovp-info-v">
+              {padCtl.bridgeOn == null ? t("prisma.toggle") : t(padCtl.bridgeOn ? "prisma.on" : "prisma.off")}
+            </span>
+          </Button>
+        )}
+        {padCtl.canKeyboard && (
+          <Button
+            className="ovp-row"
+            onClick={() =>
+              void padCtl.apply({
+                key: "keyboard",
+                value: padCtl.kbOn == null ? null : !padCtl.kbOn,
+              })
+            }
+          >
+            <span className="ovp-t">{t("prisma.keyboard")}</span>
+            <span className="ovp-info-v">
+              {padCtl.kbOn == null ? t("prisma.toggle") : t(padCtl.kbOn ? "prisma.on" : "prisma.off")}
+            </span>
+          </Button>
+        )}
       </Card>
 
       <Card n="05" title={t("overlay.secReplay")} wide>

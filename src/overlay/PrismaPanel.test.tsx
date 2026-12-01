@@ -5,10 +5,12 @@ import type { GameOptions, PrismaStatus } from "../data/types";
 
 let status: PrismaStatus;
 let game: Partial<GameOptions>;
+let controllers = { pads: [], pad: null as { profiles: string[]; active: string; mapping: boolean; stopped: boolean; bridge: boolean } | null };
 vi.mock("../data/api", () => ({
   prismaStatus: vi.fn(async () => status),
-  prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: true, exeKnown: true, game })),
-  prismaSet: vi.fn(async () => ({ on: null, level: null })),
+  prismaOptions: vi.fn(async () => ({ power: null, pad: controllers.pad, gameRunning: true, exeKnown: true, game })),
+  prismaControllers: vi.fn(async () => controllers),
+  prismaSet: vi.fn(async () => ({ on: true, level: null })),
   prismaOpenPage: vi.fn(async () => {}),
 }));
 
@@ -31,6 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
   status = { installed: true, connected: true, appVersion: "1", caps: ["options", "hdr.on_launch", "page.game_profile", "shaders"], protocolMismatch: false };
+  controllers = { pads: [], pad: null };
   game = {
     meter: "off",
     fpsLimit: "off",
@@ -43,6 +46,8 @@ beforeEach(() => {
     shaderPresets: [],
     audioOut: [],
     audioIn: [],
+    eqProfiles: [],
+    eqProfile: "",
   };
 });
 
@@ -84,5 +89,41 @@ describe("PrismaPanel: HDR e shaders", () => {
     expect(card("HDR e shaders").textContent).toMatch(/versão nova do Prisma/);
     // Sem as capacidades novas, nem o modo nem os shaders aparecem.
     expect(card("HDR e shaders").textContent).not.toMatch(/Preset|Modo/);
+  });
+
+  test("equalizador e alternâncias de controle aparecem só com cada capacidade anunciada", async () => {
+    status = {
+      ...status,
+      caps: ["options", "sound.eq", "controllers.mapping", "controllers.bridge", "controllers.keyboard"],
+    };
+    game = { ...game, eqProfiles: ["FPS"], eqProfile: "" };
+    controllers = {
+      pads: [],
+      pad: { profiles: ["Base"], active: "Base", mapping: true, stopped: false, bridge: true },
+    };
+    mount();
+    const sound = await screen.findByRole("region", { name: "Som" });
+    const eqBtn = (await screen.findByRole("button", { name: /^Equalizador/ })) as HTMLButtonElement;
+    expect(sound.contains(eqBtn)).toBe(true);
+    await waitFor(() => expect(eqBtn.disabled).toBe(false));
+    fireEvent.click(eqBtn);
+    fireEvent.click(await screen.findByRole("option", { name: "FPS" }));
+    expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { eq_profile: "FPS" } });
+
+    const img = card("Imagem e controle");
+    const mapSw = await waitFor(() => screen.getByRole("switch", { name: "Controle como mouse/teclado" }));
+    const stopSw = screen.getByRole("switch", { name: "Pausar mapeamento" });
+    expect(img.contains(mapSw)).toBe(true);
+    expect(stopSw).toBeEnabled();
+    fireEvent.click(mapSw);
+    expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "pad_map", value: false });
+    fireEvent.click(stopSw);
+    expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "pad_stop", value: true });
+    const bridgeBtn = screen.getByRole("button", { name: /Ponte Xbox/ });
+    expect(bridgeBtn.textContent).toContain("Ligado");
+    fireEvent.click(bridgeBtn);
+    expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "pad_bridge", value: false });
+    fireEvent.click(screen.getByRole("button", { name: /Teclado na tela/ }));
+    expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "keyboard", value: null });
   });
 });

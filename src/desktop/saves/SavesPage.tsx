@@ -9,6 +9,7 @@ import {
   slotLimit,
   steamModeOf,
   useSaves,
+  useSaveEnable,
   useSaveGame,
   useSaveSlots,
   type SaveEmulator,
@@ -31,7 +32,7 @@ import "../../ui/fields.css";
 import "../sessions/sessions.css";
 import "./saves.css";
 
-type Sel = { kind: "game" | "emu"; name: string };
+type Sel = { kind: "game" | "emu" | "drive"; name: string };
 
 /** Aba Saves (mock 2026-11-28, direção A): os jogos e emuladores à esquerda, o cofre do escolhido à direita. */
 /** `initialId`: jogo pedido pelo menu do jogo. Com backup, abre já nele; sem, abre o diálogo de ligar. */
@@ -70,8 +71,22 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
 
   const libOf = libLookup(lib.games);
   const emus = o.emulators.filter((e) => e.saves);
-  const alive = picked && (picked.kind === "game" ? o.games.some((g) => g.name === picked.name) : emus.some((e) => e.id === picked.name));
-  const sel: Sel | null = alive ? picked : (o.games[0] ? { kind: "game", name: o.games[0].name } : emus[0] ? { kind: "emu", name: emus[0].id } : null);
+  const alive =
+    picked &&
+    (picked.kind === "game"
+      ? o.games.some((g) => g.name === picked.name)
+      : picked.kind === "emu"
+        ? emus.some((e) => e.id === picked.name)
+        : o.driveGames.includes(picked.name));
+  const sel: Sel | null = alive
+    ? picked
+    : o.games[0]
+      ? { kind: "game", name: o.games[0].name }
+      : emus[0]
+        ? { kind: "emu", name: emus[0].id }
+        : o.driveGames[0]
+          ? { kind: "drive", name: o.driveGames[0] }
+          : null;
   const wanted = normalize(query.trim());
   const hit = (name: string) => !wanted || normalize(name).includes(wanted);
   const add = (
@@ -85,7 +100,7 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
     </>
   );
 
-  if (o.games.length === 0 && emus.length === 0) {
+  if (o.games.length === 0 && emus.length === 0 && o.driveGames.length === 0) {
     return (
       <div className="sess-page sv-page">
         <Banner o={o} />
@@ -104,6 +119,7 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
 
   const game = sel?.kind === "game" ? o.games.find((g) => g.name === sel.name) : undefined;
   const emu = sel?.kind === "emu" ? o.emulators.find((e) => e.id === sel.name) : undefined;
+  const driveGame = sel?.kind === "drive" ? sel.name : undefined;
   let i = 0;
   return (
     <div className="sess-page sv-page">
@@ -130,25 +146,29 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
           }}
         />
         <div className="sess-games-scroll">
-          <h2 className="sess-label mono">{t("saves.pcGames")}</h2>
-          <ul>
-            {o.games.filter((g) => hit(g.name)).map((g) => (
-              <li key={g.name} style={{ "--i": i++ } as CSSProperties}>
-                <button
-                  type="button"
-                  className="sess-row sv-row"
-                  aria-pressed={game?.name === g.name}
-                  onClick={() => setPicked({ kind: "game", name: g.name })}
-                >
-                  <GameIcon game={libOf(g)} name={g.name} />
-                  <strong title={g.name}>{g.name}</strong>
-                  <span className="sv-s2">
-                    <StateChip state={g.state} text={stateText(g, t)} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {o.games.length > 0 && (
+            <>
+              <h2 className="sess-label mono">{t("saves.pcGames")}</h2>
+              <ul>
+                {o.games.filter((g) => hit(g.name)).map((g) => (
+                  <li key={g.name} style={{ "--i": i++ } as CSSProperties}>
+                    <button
+                      type="button"
+                      className="sess-row sv-row"
+                      aria-pressed={game?.name === g.name}
+                      onClick={() => setPicked({ kind: "game", name: g.name })}
+                    >
+                      <GameIcon game={libOf(g)} name={g.name} />
+                      <strong title={g.name}>{g.name}</strong>
+                      <span className="sv-s2">
+                        <StateChip state={g.state} text={stateText(g, t)} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {emus.length > 0 && (
             <>
               <h2 className="sess-label mono">{t("saves.emulators")}</h2>
@@ -170,6 +190,27 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
               </ul>
             </>
           )}
+          {o.driveGames.length > 0 && (
+            <>
+              <h2 className="sess-label mono">{t("saves.inDrive")}</h2>
+              <ul>
+                {o.driveGames.filter(hit).map((name) => (
+                  <li key={name} style={{ "--i": i++ } as CSSProperties}>
+                    <button
+                      type="button"
+                      className="sess-row sv-row"
+                      aria-pressed={driveGame === name}
+                      onClick={() => setPicked({ kind: "drive", name })}
+                    >
+                      <GameIcon name={name} />
+                      <strong title={name}>{name}</strong>
+                      <span className="sv-s2">{t("saves.inDriveTag")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {wanted && i === 0 && <p className="sess-dim">{t("sessions.noMatch")}</p>}
         </div>
         <div>
@@ -182,6 +223,8 @@ export default function SavesPage({ onEmulators, initialId = null }: { onEmulato
         <GameDetail key={game.name} game={game} o={o} lib={libOf(game)} />
       ) : emu ? (
         <EmuDetail key={emu.id} emu={emu} onEmulators={onEmulators} />
+      ) : driveGame ? (
+        <DriveDetail key={driveGame} name={driveGame} o={o} onEnabled={(n) => setPicked({ kind: "game", name: n })} />
       ) : null}
       {add}
     </div>
@@ -271,7 +314,7 @@ function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: 
   const ids = libIds(lib);
   const running = useRunning(ids);
   const toast = useToast();
-  const slotsQ = useSaveSlots(game.state === "nopath" ? null : game.name);
+  const slotsQ = useSaveSlots(game.state === "nopath" && !game.last && !game.slotCount ? null : game.name);
   const [restore, restoreDialog] = useRestore(ids);
   const backup = useBackupNow();
   const pick = usePickFolder();
@@ -337,24 +380,40 @@ function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: 
       )}
 
       {game.state === "nopath" ? (
-        <div className="sv-empty sv-empty-in">
-          <h2>{t("saves.nopath.title")}</h2>
-          <p>{t("saves.nopath.body", { game: game.name })}</p>
-          <div className="sv-acts">
-            <Button onClick={() => pick(game.name)}>{t("saves.pickFolder")}</Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                void set.mutateAsync({ game: game.name, on: false }).then((r) => {
-                  toast.show(offDoneText(game, o, t));
-                  back(r, game.name, game);
-                }, fail);
-              }}
-            >
-              {t("saves.nopath.off")}
-            </Button>
+        <>
+          <div className="sv-empty sv-empty-in">
+            <h2>{t("saves.nopath.title")}</h2>
+            <p>{t("saves.nopath.body", { game: game.name })}</p>
+            <div className="sv-acts">
+              <Button onClick={() => pick(game.name)}>{t("saves.pickFolder")}</Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  void set.mutateAsync({ game: game.name, on: false }).then((r) => {
+                    toast.show(offDoneText(game, o, t));
+                    back(r, game.name, game);
+                  }, fail);
+                }}
+              >
+                {t("saves.nopath.off")}
+              </Button>
+            </div>
           </div>
-        </div>
+          {slots.length > 0 && (
+            <SlotsTable
+              gameName={game.name}
+              slots={slots}
+              o={o}
+              local={local}
+              remoteAt={game.remote?.at}
+              flash={flash}
+              running={running}
+              onDownload={download}
+              onEdit={setEditing}
+              onRestore={(s) => restore(game, s, n, steamModeOf(game, o.config) === "together")}
+            />
+          )}
+        </>
       ) : (
         <>
           <StatusLine game={game} t={t} />
@@ -405,95 +464,182 @@ function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: 
           ) : slotsQ.isError ? (
             <LoadError error={slotsQ.error} onRetry={() => void slotsQ.refetch()} />
           ) : (
-            <table className="sv-slots">
-              <thead>
-                <tr>
-                  <th>{t("saves.col.when")}</th>
-                  <th>{t("saves.col.pc")}</th>
-                  <th>{t("saves.col.size")}</th>
-                  <th>
-                    <span className="sr-only">{t("saves.col.tag")}</span>
-                  </th>
-                  <th>
-                    <span className="sr-only">{t("saves.col.actions")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {slots.map((s, k) => {
-                  const w = when(s.at, t);
-                  const newer = !s.sameAsLocal && !s.beforeRestore && (local ? s.at > local.at : s.at === game.remote?.at);
-                  return (
-                    <tr key={s.name} data-before={s.beforeRestore || undefined} data-flash={flash === s.name || undefined} style={{ "--i": k } as CSSProperties}>
-                      <td className="sv-w">
-                        {s.label ? (
-                          <>
-                            <b>{s.label}</b>
-                            <small>
-                              {w.day}, {w.time}
-                            </small>
-                          </>
-                        ) : (
-                          <>
-                            {w.day}
-                            <small>{w.time}</small>
-                          </>
-                        )}
-                      </td>
-                      <td>
-                        <span className="sv-pc">
-                          <PcIcon /> {s.pc}
-                        </span>
-                      </td>
-                      <td className="sv-n">.zip · {mb(s.size)}</td>
-                      <td>
-                        <span className="sv-tags">
-                          {s.pinned && (
-                            <span className="sv-tag" data-k="pin">
-                              <PinIcon filled /> {t("saves.tag.pinned")}
-                            </span>
-                          )}
-                          {s.sameAsLocal ? (
-                            <span className="sv-tag" data-k="cur">{t("saves.tag.cur")}</span>
-                          ) : s.beforeRestore ? (
-                            <span className="sv-tag" data-k="bef">{t("saves.tag.before")}</span>
-                          ) : newer ? (
-                            <span className="sv-tag" data-k="newer">{t("saves.tag.newer")}</span>
-                          ) : null}
-                        </span>
-                      </td>
-                      <td className="sv-a">
-                        <Button variant="ghost" size="sm" onClick={() => setEditing(s)} aria-label={t("saves.slot.editLabel", { when: whenText(s.at, t) })}>
-                          {t("saves.slot.edit")}
-                        </Button>
-                        {o.canDownload && (
-                          <Button variant="icon" size="sm" onClick={() => download(game.name, s.name)} aria-label={t("saves.download.label", { when: whenText(s.at, t) })} title={t("saves.download")}>
-                            <DownloadIcon />
-                          </Button>
-                        )}
-                        {!s.sameAsLocal && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={running}
-                            title={running ? t("saves.restore.close") : undefined}
-                            onClick={() => restore(game, s, n, steamModeOf(game, o.config) === "together")}
-                          >
-                            {t("saves.restore")}
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <SlotsTable
+              gameName={game.name}
+              slots={slots}
+              o={o}
+              local={local}
+              remoteAt={game.remote?.at}
+              flash={flash}
+              running={running}
+              onDownload={download}
+              onEdit={setEditing}
+              onRestore={(s) => restore(game, s, n, steamModeOf(game, o.config) === "together")}
+            />
           )}
         </>
       )}
       {restoreDialog}
       <AnimatePresence>{config && <GameConfigDialog game={game} overview={o} onClose={() => setConfig(false)} />}</AnimatePresence>
       <AnimatePresence>{editing && <SlotDialog game={game} slot={editing} limit={n} onClose={() => setEditing(null)} />}</AnimatePresence>
+    </section>
+  );
+}
+
+function SlotsTable({
+  gameName,
+  slots,
+  o,
+  local,
+  remoteAt,
+  flash,
+  running,
+  onDownload,
+  onEdit,
+  onRestore,
+}: {
+  gameName: string;
+  slots: SaveSlot[];
+  o: SavesOverview;
+  local?: SaveSlot;
+  remoteAt?: number;
+  flash?: string | null;
+  running?: boolean;
+  onDownload(game: string, slot: string): void;
+  onEdit?: (slot: SaveSlot) => void;
+  onRestore?: (slot: SaveSlot) => void;
+}) {
+  const t = useT();
+  return (
+    <table className="sv-slots">
+      <thead>
+        <tr>
+          <th>{t("saves.col.when")}</th>
+          <th>{t("saves.col.pc")}</th>
+          <th>{t("saves.col.size")}</th>
+          <th>
+            <span className="sr-only">{t("saves.col.tag")}</span>
+          </th>
+          <th>
+            <span className="sr-only">{t("saves.col.actions")}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {slots.map((s, k) => {
+          const w = when(s.at, t);
+          const newer = !s.sameAsLocal && !s.beforeRestore && (local ? s.at > local.at : s.at === remoteAt);
+          return (
+            <tr key={s.name} data-before={s.beforeRestore || undefined} data-flash={flash === s.name || undefined} style={{ "--i": k } as CSSProperties}>
+              <td className="sv-w">
+                {s.label ? (
+                  <>
+                    <b>{s.label}</b>
+                    <small>
+                      {w.day}, {w.time}
+                    </small>
+                  </>
+                ) : (
+                  <>
+                    {w.day}
+                    <small>{w.time}</small>
+                  </>
+                )}
+              </td>
+              <td>
+                <span className="sv-pc">
+                  <PcIcon /> {s.pc}
+                </span>
+              </td>
+              <td className="sv-n">.zip · {mb(s.size)}</td>
+              <td>
+                <span className="sv-tags">
+                  {s.pinned && (
+                    <span className="sv-tag" data-k="pin">
+                      <PinIcon filled /> {t("saves.tag.pinned")}
+                    </span>
+                  )}
+                  {s.sameAsLocal ? (
+                    <span className="sv-tag" data-k="cur">{t("saves.tag.cur")}</span>
+                  ) : s.beforeRestore ? (
+                    <span className="sv-tag" data-k="bef">{t("saves.tag.before")}</span>
+                  ) : newer ? (
+                    <span className="sv-tag" data-k="newer">{t("saves.tag.newer")}</span>
+                  ) : null}
+                </span>
+              </td>
+              <td className="sv-a">
+                {onEdit && (
+                  <Button variant="ghost" size="sm" onClick={() => onEdit(s)} aria-label={t("saves.slot.editLabel", { when: whenText(s.at, t) })}>
+                    {t("saves.slot.edit")}
+                  </Button>
+                )}
+                {o.canDownload && (
+                  <Button variant="icon" size="sm" onClick={() => onDownload(gameName, s.name)} aria-label={t("saves.download.label", { when: whenText(s.at, t) })} title={t("saves.download")}>
+                    <DownloadIcon />
+                  </Button>
+                )}
+                {onRestore && !s.sameAsLocal && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={running}
+                    title={running ? t("saves.restore.close") : undefined}
+                    onClick={() => onRestore(s)}
+                  >
+                    {t("saves.restore")}
+                  </Button>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function DriveDetail({ name, o, onEnabled }: { name: string; o: SavesOverview; onEnabled(name: string): void }) {
+  const t = useT();
+  const toast = useToast();
+  const slotsQ = useSaveSlots(name);
+  const enable = useSaveEnable();
+  const download = useDownloadSlot();
+  const slots = useMemo(() => orderSlots(slotsQ.data ?? []), [slotsQ.data]);
+  const link = () =>
+    void api
+      .pickFolder()
+      .then(async (dir) => {
+        if (!dir) return;
+        await enable.mutateAsync({ name, gameId: null, source: "PC", savePath: dir });
+        onEnabled(name);
+      })
+      .catch((e) => toast.show(saveErrorText(e, t), { tone: "error" }));
+
+  return (
+    <section className="sess-main sv-main" aria-label={name}>
+      <header className="sv-head">
+        <div>
+          <h2>{name}</h2>
+          <p className="sv-meta">
+            <span>{t("saves.inDriveTag")}</span>
+          </p>
+        </div>
+        <div className="sv-acts">
+          <Button disabled={enable.isPending} onClick={link}>
+            {t("saves.pickFolder")}
+          </Button>
+        </div>
+      </header>
+      <p className="sv-note">{t("saves.inDriveNote", { game: name })}</p>
+      {!o.canDownload && <p className="sv-note">{t("saves.download.old", { v: o.prismaVersion })}</p>}
+      {slotsQ.isLoading ? (
+        <Skeleton height={240} />
+      ) : slotsQ.isError ? (
+        <LoadError error={slotsQ.error} onRetry={() => void slotsQ.refetch()} />
+      ) : (
+        <SlotsTable gameName={name} slots={slots} o={o} onDownload={download} />
+      )}
     </section>
   );
 }

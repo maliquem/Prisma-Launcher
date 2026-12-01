@@ -7,7 +7,9 @@ use launcher_core::emulators::{Emulator, RomFolder};
 use launcher_core::captures::Capture;
 use launcher_core::library::{Collection, SmartList};
 use launcher_core::metadata::{ArtCandidate, ArtKind, Candidate};
-use launcher_core::prisma::{PrismaOptions, PrismaSet, PrismaSetReply, PrismaStatus};
+use launcher_core::prisma::{
+    ControllersState, PrismaOptions, PrismaSet, PrismaSetReply, PrismaStatus,
+};
 use launcher_core::game_menu::{GameFolder, GameMenuInfo, PcgwPathKind};
 use launcher_core::library::SessionRow;
 use launcher_core::{CoreError, GameDetail, Page, SessionEvents};
@@ -912,16 +914,27 @@ pub async fn prisma_options(state: State<'_, AppState>, game_id: i64) -> CmdResu
     )
 }
 
+/// Estado ao vivo dos controles no Prisma (`controllers`, `controllers.mapping`).
+#[tauri::command]
+pub async fn prisma_controllers(state: State<'_, AppState>) -> CmdResult<ControllersState> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_controllers())
+            .await
+            .map_err(join_error)??,
+    )
+}
+
 /// Uma mudança da barra do Prisma; o HDR pode levar uns segundos.
 #[tauri::command]
 pub async fn prisma_set(
     state: State<'_, AppState>,
-    game_id: i64,
+    game_id: Option<i64>,
     change: PrismaSet,
 ) -> CmdResult<PrismaSetReply> {
     let core = state.core.clone();
     Ok(
-        tauri::async_runtime::spawn_blocking(move || core.prisma_set(game_id, change))
+        tauri::async_runtime::spawn_blocking(move || core.prisma_set(game_id.unwrap_or(0), change))
             .await
             .map_err(join_error)??,
     )

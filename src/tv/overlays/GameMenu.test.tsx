@@ -206,7 +206,8 @@ describe("gaveta do Select", () => {
       game: {
         meter: "off", fpsLimit: "off", hdr: null, autoHdr: null, autoHdrWindows: false, hdrOnLaunch: false,
         hdrMode: "default", nativeHdr: null, shaders: false, shaderPreset: "", shaderPresets: [],
-        audioOut: [], audioIn: [], audioOutId: "", audioInId: "", volume: null, muted: false, shareMode: "screen",
+        audioOut: [], audioIn: [], audioOutId: "", audioInId: "", volume: null, muted: false, eqProfiles: [], eqProfile: "", shareMode: "screen",
+        recording: false, recordingTarget: null,
         replay: { on: false, secs: 30, target: "screen", resolution: "native", hdr: false },
         fullscreenizer: false, optimize: false, invite: null,
       },

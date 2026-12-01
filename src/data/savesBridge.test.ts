@@ -6,6 +6,8 @@ const h = vi.hoisted(() => ({
   status: { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"], protocolMismatch: false },
   savesDir: "C:\\Emu\\memcards" as string | null,
   statesDir: "C:\\Emu\\savestates" as string | null,
+  library: [{ id: 3, name: "Elden Ring", source: "steam", installed: true }] as Array<{ id: number; name: string; source: string; installed: boolean }>,
+  pcgw: new Map<number, string | null>([[3, "%APPDATA%\\EldenRing"]]),
   reply: (_req: Record<string, unknown>): Record<string, unknown> => ({ type: "failed", code: "failed", reason: "sem roteiro" }),
 }));
 vi.mock("./api", () => ({
@@ -17,6 +19,11 @@ vi.mock("./api", () => ({
   listEmulators: vi.fn(async () => [{ id: 1, name: "DuckStation", preset: "duckstation", exe: "C:\\Emu\\duck.exe", profiles: [] }]),
   emulatorSaveDirs: vi.fn(async () => ({ saves: h.savesDir, states: h.statesDir, version: "0.1-7465", files: [] })),
   steamRunning: vi.fn(async () => false),
+  listGames: vi.fn(async () => h.library),
+  getGamePcgw: vi.fn(async (id: number) => {
+    const path = h.pcgw.get(id);
+    return path ? { data: { saves: [{ system: "Windows", path }] } } : null;
+  }),
   getGame: vi.fn(async (id: number) => ({ id, source: "steam", sourceId: "1245620", installDir: "D:\\Elden" })),
   openSaveFolder: vi.fn(async () => {}),
   prismaOpenPage: vi.fn(async () => {}),
@@ -35,6 +42,8 @@ beforeEach(() => {
   h.settings.clear();
   h.savesDir = "C:\\Emu\\memcards";
   h.statesDir = "C:\\Emu\\savestates";
+  h.library = [{ id: 3, name: "Elden Ring", source: "steam", installed: true }];
+  h.pcgw = new Map([[3, "%APPDATA%\\EldenRing"]]);
   h.status = { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"], protocolMismatch: false };
   // Com login, ligar um jogo devolve o trabalho do Enable (`job` diferente de 0).
   h.reply = (req) =>
@@ -280,5 +289,52 @@ describe("pedidos", () => {
     expect(sent().filter((r) => r.type === "save_config" && r.target)).toEqual([]);
     h.reply = () => GENERAL;
     expect((await p.overview()).emulators[0]).toMatchObject({ saves: false, states: false });
+  });
+});
+
+describe("descoberta multi-PC (saves.games)", () => {
+  test("sem a cap saves.games não envia save_games; com ela casa biblioteca, PCGW, emulador e respeita exclusão", async () => {
+    const p = savesBridge();
+    await p.overview();
+    expect(sent().some((r) => r.type === "save_games")).toBe(false);
+
+    h.status = { installed: true, connected: true, appVersion: "2.5.0", caps: ["saves", "saves.download", "saves.games"], protocolMismatch: false };
+    h.library = [
+      { id: 3, name: "Elden Ring", source: "steam", installed: true },
+      { id: 8, name: "Noita", source: "gog", installed: true },
+    ];
+    h.pcgw = new Map([[3, "%APPDATA%\\EldenRing"], [8, null]]);
+    const slot = { name: "a.zip", taken_at: 100, pc: "OUTRO", size: 512, pinned: false, before_restore: false };
+    h.reply = (req) => {
+      if (req.type === "save_games") return { type: "save_games", games: ["Elden Ring", "Noita", "Silent Hill 2"], emulators: ["DuckStation"] };
+      if (req.type === "save_slots") return { type: "save_slots", slots: [slot] };
+      return GENERAL;
+    };
+
+    const o = await p.overview();
+    expect(sent().some((r) => r.type === "save_games")).toBe(true);
+    // Jogos instalados na biblioteca entram já com resumo (e com PCGW ou nopath sem PCGW); não instalados vão em driveGames.
+    expect(o.games.map((g) => [g.name, g.state, g.slotCount])).toEqual([
+      ["Elden Ring", "ok", 1],
+      ["Noita", "nopath", 1],
+    ]);
+    expect(o.driveGames).toEqual(["Silent Hill 2"]);
+    expect(o.emulators[0]).toMatchObject({ id: "duckstation", saves: true, states: false });
+    // Nunca dispara Enable silencioso durante a descoberta.
+    expect(sent().some((r) => r.type === "save_config" && r.on === true && (r.target as Record<string, unknown>).kind === "game")).toBe(false);
+
+    // Desligar Noita marca como dispensado e ele não volta no próximo overview.
+    await p.setGame("Noita", { on: false });
+    const afterOff = await p.overview();
+    expect(afterOff.games.map((g) => g.name)).toEqual(["Elden Ring"]);
+  });
+
+  test("descoberta não sobrescreve emulador já desligado à mão", async () => {
+    const p = savesBridge();
+    await p.setEmulator("duckstation", { saves: false });
+    h.status = { installed: true, connected: true, appVersion: "2.5.0", caps: ["saves", "saves.games"], protocolMismatch: false };
+    h.reply = (req) => (req.type === "save_games" ? { type: "save_games", games: [], emulators: ["DuckStation"] } : GENERAL);
+    const o = await p.overview();
+    expect(o.emulators[0].saves).toBe(false);
   });
 });

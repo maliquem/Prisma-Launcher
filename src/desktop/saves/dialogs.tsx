@@ -9,6 +9,7 @@ import {
   cleanLabel,
   downloadSlot,
   LABEL_MAX,
+  SOURCE_LABEL,
   slotLimit,
   steamModeOf,
   useSaveBackup,
@@ -30,7 +31,7 @@ import Button from "../../ui/Button";
 import Segmented from "../../ui/Segmented";
 import { useToast } from "../../ui/Toast";
 import DialogFrame from "../edit/DialogFrame";
-import type { GameSummary, SourceId } from "../../data/types";
+import type { GameSummary } from "../../data/types";
 import { useLibrary } from "../LibraryContext";
 import { normalize } from "../library";
 import { Check } from "../settings/layout";
@@ -511,15 +512,6 @@ export function StateWarning({ emu, short }: { emu: Pick<SaveEmulator, "name" | 
     </p>
   );
 }
-
-const SOURCE_LABEL: Partial<Record<SourceId, string>> = {
-  steam: "Steam",
-  gog: "GOG",
-  epic: "Epic",
-  xbox: "Xbox",
-  manual: "PC",
-  recomp: "Recomp",
-};
 
 /** Jogos de PC da biblioteca ainda sem backup. */
 export function useCandidates(o: SavesOverview | undefined): GameSummary[] {
