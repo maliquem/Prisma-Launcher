@@ -1,9 +1,9 @@
 # Plano: melhorias, pendências e integração Prisma × Prisma Launcher
 
 Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
-Estado (2026-12-01): decisões D1–D4 tomadas; Parte 1 concluída (`Prisma` `3cf1fae` sobre `bed30e3`; `Prisma Launcher` em `plano-4-interface`, base `a3ba73a`).
+Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 aberta em sessão nova. Base: `plano-4-interface` (`a3ba73a`) + `K:\src\Prisma` `master` (`aed6b64`).
 Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
-Próximo passo: abrir sessão nova para a Parte 2 (seção 2).
+Próximo passo: concluir Parte 2 (seção 2) → abrir sessão nova para a Parte 3 (seção 3).
 
 ## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
 
@@ -11,7 +11,7 @@ Próximo passo: abrir sessão nova para a Parte 2 (seção 2).
 - D2 (grupos no Social): criar UI para convidar/remover membro em grupo já criado (reaproveitando `social_invite_group`/`social_remove_from_group` com regra de dono).
 - D3 (bandeja, Plano 20): implementar o menu de `2026-11-21-plano-20-menu-bandeja.md` (10 recentes com ícone + Favoritos + Lojas, mantendo ações úteis atuais).
 - D4 (voz e idiomas): cancelamento de ruído e eco (NS + AEC) na voz entra agora na Parte 4; os 3 idiomas extras (ES, RU, ZH-CN) ficam para depois.
-- Conexão Social (medido 2026-12-01): `crates/social/src/route.rs` já detecta 9 VPNs (ZeroTier, Tailscale, Radmin, Hamachi, WireGuard, NetBird, OpenVPN, SoftEther), prioriza direto/VPN antes do relé e permite bloquear redes por caixa em `SocialSettings.tsx`; `crates/social/src/node.rs` já aceita 1 relay próprio `https://` (`RelayChoice::Custom`). Em aberto para Parte 4: múltiplos relays/fallback, mostrar nome da VPN (`Via`) na UI e descoberta sem n0 (só ZeroTier/LAN).
+- Conexão Social (decisão dela, 2026-12-01): `crates/social/src/route.rs` já detecta 9 VPNs (ZeroTier, Tailscale, Radmin, Hamachi, WireGuard, NetBird, OpenVPN, SoftEther), prioriza direto/VPN antes do relé e bloqueia redes em `SocialSettings.tsx`; `crates/social/src/node.rs` aceita 1 relay `https://`. Aprovados os 3 itens para a Parte 4: múltiplos relays/fallback, descoberta sem n0 (só ZeroTier/LAN via mDNS ou IP salvo) e mostrar nome da rede/VPN (`Via`) na UI.
 - Fluxo por parte: ler este arquivo → executar só a parte atribuída → `/analise` + testes na fila → atualizar o estado da parte e o topo → encerrar para abrir a sessão nova da parte seguinte.
 
 ## 1. Parte 1 — Quebras imediatas da ponte Prisma × Launcher (`Prisma` + `Prisma Launcher`)
@@ -27,6 +27,7 @@ Próximo passo: abrir sessão nova para a Parte 2 (seção 2).
 
 ## 2. Parte 2 — Aproveitar recursos já expostos no `prisma-link` (`Prisma` + `Prisma Launcher`)
 
+- Estado: em andamento (sessão nova aberta em 2026-12-01).
 - `cap::GAMES` (`Request::Games`): enviar lista de jogos instalados das lojas a partir de `launcher-core` em lotes `< MAX_FRAME` após scan/mudança da biblioteca para alimentar `K:\src\Prisma\src\games.rs`.
 - `cap::SOUND_EQ`: ler `eq_profiles` e `eq_profile` em `crates/launcher-core/src/prisma.rs:586` (hoje descartados por `..`), expor em `GameOptions` e na UI (Desktop `PrismaBar`, Overlay `PrismaPanel`, TV `GameOptions`).
 - Estado de gravação ao vivo: adicionar `recording: bool` (e alvo) em `Reply::Options` no `prisma-link`/`Prisma/src/link.rs`; remover `useState(false)` local em `src/desktop/game/PrismaBar.tsx:276` e liberar gravação só do jogo (`cap::RECORD_WINDOW`) em `src/overlay/HomePanel.tsx:89`.
@@ -58,7 +59,7 @@ Próximo passo: abrir sessão nova para a Parte 2 (seção 2).
 - Push-to-Talk global: tirar dependência de foco de janela em `src/social/voice/usePushToTalk.ts:10` usando hook/atalho global no Rust para funcionar com o jogo em foco.
 - Cancelamento de ruído e eco na voz (D4): implementar supressão de ruído (NS, ex.: `nnnoiseless` / RNNoise) e cancelamento de eco (AEC, ex.: `aec3` em Rust puro ou processamento WASAPI) compiláveis em MSVC, com opção nas Configurações de Voz.
 - Social UI (`docs/design/GUIA_DESIGN.md:532-533`): banner offline "Sem conexão / Tentar agora" e arte do jogo do próprio usuário no tile de voz.
-- Conexão Social (relays e VPNs): expor `Via` (Direto / nome da VPN como ZeroTier / Relé) no status do amigo e aplicar o que ela decidir sobre múltiplos relays de fallback e descoberta sem n0.
+- Conexão Social (relays e VPNs, decisão dela 2026-12-01): aceitar lista de relays/fallback (além de 1 URL em `social.relay`), adicionar descoberta sem `n0` (modo só ZeroTier/LAN via mDNS/descoberta local ou endereço/IP salvo do par) e expor o nome da rede/VPN (`Via`: Direto/LAN, nome da VPN como ZeroTier, ou Relé) na UI de status do amigo.
 - Verificação: `cargo test` (fila), `npm test`, conferência visual das telas de grupo/voz por subagente, teste manual de PTT sem foco e áudio com ruído/eco.
 
 ## 5. Parte 5 — Paridade TV × Desktop × Overlay e Guia de Design (`Prisma Launcher`)
