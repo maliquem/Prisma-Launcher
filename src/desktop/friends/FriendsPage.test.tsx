@@ -30,6 +30,11 @@ const api = vi.hoisted(() => ({
   socialSettingsGet: vi.fn(async () => ({ status: "busy", note: "em reunião" })),
   socialSettingsSet: vi.fn(async () => {}),
   socialOpenFriends: vi.fn(async () => {}),
+  socialReconnect: vi.fn(async () => true),
+  socialInviteGroup: vi.fn(async () => {}),
+  socialRemoveFromGroup: vi.fn(async () => {}),
+  socialPeerAddrs: vi.fn(async (): Promise<string[]> => []),
+  socialSetPeerAddrs: vi.fn(async () => {}),
   socialRemove: vi.fn(async () => {}),
   socialBlock: vi.fn(async () => {}),
   socialLeaveGroup: vi.fn(async () => {}),
@@ -72,7 +77,16 @@ function wrap(ui: ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetSocialState();
-  api.socialStatus.mockResolvedValue({ enabled: true, nodeId: "me", name: "Jael" });
+  api.socialStatus.mockResolvedValue({
+    enabled: true,
+    online: true,
+    nodeId: "me",
+    name: "Jael",
+    maxGroup: 8,
+    myGame: null,
+    localOnly: false,
+    localAddrs: ["10.254.0.10:51234"],
+  });
   api.socialFriends.mockResolvedValue([
     friend("ana", "Ana"),
     friend("bia", "Bia", 100),
@@ -215,5 +229,56 @@ describe("página Amigos", () => {
     expect(convFromHash("")).toBeNull();
     expect(convFromHash("#conv=<script>")).toBeNull();
     expect(convFromHash("#conv=" + "a".repeat(129))).toBeNull();
+  });
+
+  it("offline_net_banner_shows_and_retries", async () => {
+    const { qc } = wrap(<FriendsPage />);
+    await screen.findByText("Ana");
+    act(() => handleSocialEvent(qc, { type: "netStatus", online: false }));
+    expect(await screen.findByText("No connection to the social network.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try now" }));
+    await waitFor(() => expect(api.socialReconnect).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText("No connection to the social network.")).toBeNull());
+  });
+
+  it("group_members_dialog_invites_and_owner_removes", async () => {
+    api.socialConversations.mockResolvedValue([
+      { id: "g1", kind: "group", name: "Turma", owner: "me", members: ["me", "ana"] },
+    ]);
+    wrap(<FriendsPage />);
+    fireEvent.click(await screen.findByText("Turma"));
+    fireEvent.click(await screen.findByRole("button", { name: "Members (2)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turma members" });
+    expect(within(dialog).getByText("Owner")).toBeTruthy();
+    // Convidar Bia e Leo (ainda fora do grupo).
+    const inviteBtns = within(dialog).getAllByRole("button", { name: "Invite" });
+    fireEvent.click(inviteBtns[0]);
+    await waitFor(() => expect(api.socialInviteGroup).toHaveBeenCalledWith("g1", "bia"));
+    // Remover Ana (como dono): pede confirmação antes.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Ana from group" }));
+    const confirm = await screen.findByRole("dialog", { name: "Remove from group?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.socialRemoveFromGroup).toHaveBeenCalledWith("g1", "ana"));
+  });
+
+  it("dm_shows_via_and_saves_peer_addrs", async () => {
+    api.socialPresence.mockResolvedValue({
+      ana: { ...on("Hades"), via: "ZeroTier" },
+      leo: on(),
+    });
+    api.socialPeerAddrs.mockResolvedValue(["10.254.0.9:5000"]);
+    wrap(<FriendsPage />);
+    expect((await screen.findAllByText(/Via: ZeroTier/)).length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByText("Ana"));
+    fireEvent.click(await screen.findByRole("button", { name: "More options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Direct addresses (IP)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ana's addresses" });
+    const box = within(dialog).getByRole("textbox");
+    await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("10.254.0.9:5000"));
+    fireEvent.change(box, { target: { value: "10.254.0.12:51234\n192.168.1.50:51234" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.socialSetPeerAddrs).toHaveBeenCalledWith("ana", ["10.254.0.12:51234", "192.168.1.50:51234"]),
+    );
   });
 });

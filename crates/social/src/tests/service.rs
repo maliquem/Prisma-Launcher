@@ -794,3 +794,80 @@ async fn bad_avatar_is_invalid_avatar() {
     let e = a.social.set_avatar(Some(b64(b"GIF89a....."))).await.unwrap_err();
     assert!(matches!(e, crate::SocialError::InvalidAvatar));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn group_create_and_invite_reject_above_max_and_owner_cannot_remove_self() {
+    let w = World::new();
+    let a = w.peer("Ana").await;
+    let mut others = Vec::new();
+    for i in 0..crate::MAX_GROUP {
+        let p = w.peer(&format!("P{i}")).await;
+        friends(&w, &a, &p).await;
+        others.push(p);
+    }
+    let ids8: Vec<String> = others.iter().map(|p| p.id()).collect();
+    let err = a.social.create_group("Lotado", &ids8).await.unwrap_err();
+    assert!(matches!(err, crate::SocialError::GroupFull));
+
+    let g = a.social.create_group("Turma", &ids8[..crate::MAX_GROUP - 1]).await.unwrap();
+    for p in &others[..crate::MAX_GROUP - 1] {
+        until("convite chega", || {
+            p.events.lock().unwrap().iter().any(|e| matches!(e, SocialEvent::GroupInvite { conv, .. } if conv == &g.id))
+        })
+        .await;
+        p.social.answer_group(&g.id, true).await.unwrap();
+    }
+    until("grupo com 8", || {
+        a.social.store().conversation(&g.id).ok().flatten().is_some_and(|c| c.members.len() == crate::MAX_GROUP)
+    })
+    .await;
+
+    let full = a.social.invite_to_group(&g.id, &others[crate::MAX_GROUP - 1].id()).await.unwrap_err();
+    assert!(matches!(full, crate::SocialError::GroupFull));
+
+    let self_rm = a.social.remove_from_group(&g.id, &a.id()).await.unwrap_err();
+    assert!(matches!(self_rm, crate::SocialError::NotOwner));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_pending_invites_drops_old_game() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let p = fake(false);
+    a.social.set_prisma(p);
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "42".into()))).await.unwrap();
+    a.social.cancel_pending_invites(Some("99"));
+    a.social.invite_link_arrived("42", "prisma://parear/K7M2-QX9P".into()).await;
+    assert!(!a.saw(|e| matches!(e, SocialEvent::InviteReady { .. })));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn peer_addrs_persist_and_connect_without_code_directory() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    // Adiciona via link com IP direto embutido (zero uso de PkarrDirectory/n0).
+    let link = b.social.my_link();
+    assert!(link.to_string().contains("ip=") || b.social.local_addrs().is_empty());
+    let sock = *b.social.node().addr().ip_addrs().next().unwrap();
+    let manual = crate::link::FriendLink {
+        node_id: b.id().parse().unwrap(),
+        relay: None,
+        name: "Bia".into(),
+        addrs: vec![sock],
+    };
+    a.social.add_by_link(&manual).await.unwrap();
+    until("pedido por IP direto chega sem directory", || b.state_of(&a) == Some(FriendState::RequestReceived)).await;
+    assert_eq!(a.social.peer_addrs(&b.id()).unwrap(), vec![sock]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn presence_exposes_via_route_label_for_online_friend() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    until("presença com rede Via", || presence_of(&b, &a).is_some_and(|p| p.online && p.via.is_some())).await;
+    let via = presence_of(&b, &a).unwrap().via.unwrap();
+    assert!(matches!(via.as_str(), "lan" | "direct" | "ZeroTier" | "Tailscale" | "WireGuard"), "{via}");
+}

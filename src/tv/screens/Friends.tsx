@@ -20,7 +20,7 @@ import { GameArt, useGameArt } from "../../social/GameArt";
 import { Eq, UserPlusIcon } from "../../social/icons";
 import { directWith, groupFriends } from "../../social/FriendList";
 import { MessageList } from "../../social/MessageList";
-import { dotOf, myDot, photoOf, statusText } from "../../social/presence";
+import { dotOf, myDot, photoOf, statusText, viaLabel } from "../../social/presence";
 import { NAME_MAX, NOTE_MAX, STATUSES } from "../../social/ProfileEditor";
 import { Typing } from "../../social/Typing";
 import { VoiceTile } from "../../social/voice/VoiceTile";
@@ -182,7 +182,9 @@ export function Friends({
       const c = directWith(convs, f.nodeId);
       if (!c) return [];
       const p = pres[f.nodeId];
-      const sub = p?.online ? statusText(p, t("social.list.online"), t) : t("social.list.offline");
+      const via = p?.online ? viaLabel(p.via, t) : null;
+      const baseSub = p?.online ? statusText(p, t("social.list.online"), t) : t("social.list.offline");
+      const sub = via ? `${baseSub} · ${t("social.via.short", { via })}` : baseSub;
       const sec: Sec = !p?.online ? "offline" : p.game ? "playing" : "online";
       return [
         { id: c.id, name: f.name, av: f.nodeId, photo: photoOf(f.avatar), dot: dotOf(p), sub, off: !p?.online, game: p?.game ?? null, sec },
@@ -365,17 +367,20 @@ export function Friends({
         </header>
         {inCall && (
           <div className="tv-voice">
-            {call.members.map((m, i) => (
-              <VoiceTile
-                key={m.nodeId}
-                member={m}
-                me={i === 0}
-                name={names[m.nodeId] ?? t("social.unknown")}
-                size={88}
-                game={pres[m.nodeId]?.game ?? undefined}
-                artUrl={art(pres[m.nodeId]?.game)}
-              />
-            ))}
+            {call.members.map((m, i) => {
+              const tileGame = i === 0 ? (status.data?.myGame ?? undefined) : (pres[m.nodeId]?.game ?? undefined);
+              return (
+                <VoiceTile
+                  key={m.nodeId}
+                  member={m}
+                  me={i === 0}
+                  name={names[m.nodeId] ?? t("social.unknown")}
+                  size={88}
+                  game={tileGame}
+                  artUrl={art(tileGame)}
+                />
+              );
+            })}
           </div>
         )}
         <MessageList key={`m-${cur.id}`} conv={cur.id} me={me} names={names} size="tv" />

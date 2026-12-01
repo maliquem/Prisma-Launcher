@@ -1,6 +1,7 @@
 //! Parte social do launcher (Plano 10): amigos, presença, mensagens e voz, sobre o iroh.
 
 pub mod code;
+pub mod discovery;
 pub mod identity;
 pub mod link;
 pub mod node;
@@ -15,7 +16,7 @@ pub mod voice;
 mod tests;
 
 pub use identity::Identity;
-pub use service::{Social, SocialConfig, SocialEvent};
+pub use service::{MAX_GROUP, Social, SocialConfig, SocialEvent};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SocialError {
@@ -33,6 +34,8 @@ pub enum SocialError {
     Expired,
     #[error("mensagem longa demais")]
     TooLong,
+    #[error("grupo com o máximo de membros")]
+    GroupFull,
     #[error("imagem inválida")]
     InvalidAvatar,
     #[error("conversa não encontrada")]

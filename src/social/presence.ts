@@ -24,6 +24,15 @@ export function statusText(p: PresenceView, online: string, t: typeof T): string
   return p.note ? `${base} · ${p.note}` : base;
 }
 
+/** Rótulo da rede/VPN ativa da conexão com o amigo (`Via`). */
+export function viaLabel(via: string | null | undefined, t: typeof T): string | null {
+  if (!via) return null;
+  if (via === "lan") return t("social.via.lan");
+  if (via === "direct") return t("social.via.direct");
+  if (via === "relay") return t("social.via.relay");
+  return via;
+}
+
 /** A foto do amigo como data URL (ou nenhuma). */
 export const photoOf = (avatar: Friend["avatar"] | undefined): string | null =>
   avatar ? `data:image/png;base64,${avatar}` : null;

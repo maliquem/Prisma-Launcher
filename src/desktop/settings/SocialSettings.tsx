@@ -22,74 +22,99 @@ export function isRelayUrl(v: string): boolean {
   }
 }
 
+/** Lista de URLs de relay separadas por vírgula, quebra de linha ou ponto e vírgula. */
+export function parseRelayList(raw: string): string[] | null {
+  const parts = raw
+    .split(/[\n\r,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!parts.length || parts.some((p) => !isRelayUrl(p))) return null;
+  return [...new Set(parts)];
+}
+
 /** Tipos de aviso, na ordem da tela (desktop e tela cheia). */
 export const NOTICE_TYPES: NoticeType[] = ["message", "friendRequest", "invite", "group", "online"];
 
 export { useSocialSave } from "../../data/social/queries";
 
-/** Relay do Social (em Avançado): padrão ou próprio, só https, com o aviso fixo. */
+/** Relay do Social (em Avançado): padrão, relés próprios com fallback ou modo só ZeroTier/LAN. */
 export function RelaySettings() {
   const t = useT();
   const save = useSocialSave();
+  const status = useSocialStatus().data;
   const s = useSocialSettings().data;
-  const [custom, setCustom] = useState(false);
+  const [mode, setMode] = useState<"default" | "custom" | "local">("default");
   const [url, setUrl] = useState("");
   const [err, setErr] = useState("");
 
   // Só quando o valor gravado muda: recarregar outra opção não desfaz o que está sendo editado.
   const relay = s?.relay;
+  const localOnly = s?.localOnly;
   useEffect(() => {
-    if (relay === undefined) return;
-    setCustom(!!relay);
+    if (localOnly === undefined && relay === undefined) return;
+    setMode(localOnly ? "local" : relay ? "custom" : "default");
     setUrl(relay ?? "");
-  }, [relay]);
+  }, [relay, localOnly]);
 
   if (!s) return null;
-  const put = (relay: string) => {
+  const put = (patch: { relay?: string; localOnly?: boolean }) => {
     setErr("");
-    save({ relay }).catch((e) => setErr(errorText(e)));
+    save(patch).catch((e) => setErr(errorText(e)));
   };
   const saveRelay = () => {
-    if (!isRelayUrl(url)) {
+    const urls = parseRelayList(url);
+    if (!urls) {
       setErr(t("social.set.relayBad"));
       return;
     }
-    put(url.trim());
+    put({ relay: urls.join("\n"), localOnly: false });
   };
 
   return (
     <Group title={t("settings.grp.relay")}>
       <Choice
         label={t("social.set.relay")}
-        value={custom ? "custom" : "default"}
+        value={mode}
         options={[
           { value: "default", label: t("social.set.relay.default") },
           { value: "custom", label: t("social.set.relay.custom") },
+          { value: "local", label: t("social.set.relay.local") },
         ]}
         onChange={(v) => {
           setErr("");
-          setCustom(v === "custom");
-          if (v === "default" && s.relay) put("");
+          const next = v as "default" | "custom" | "local";
+          setMode(next);
+          if (next === "default") put({ relay: "", localOnly: false });
+          else if (next === "local") put({ localOnly: true });
         }}
-        hint={<span className="set-warn">{t("social.set.relayWarn")}</span>}
+        hint={
+          <span className="set-warn">
+            {t(mode === "local" ? "social.set.relayLocalHint" : "social.set.relayWarn")}
+          </span>
+        }
       />
-      {custom && (
-        <Row data-sub name={t("social.set.relayUrl")} htmlFor="social-relay">
-          <input
+      {mode === "custom" && (
+        <Row data-sub name={t("social.set.relayUrl")} htmlFor="social-relay" hint={t("social.set.relayMultiHint")}>
+          <textarea
             id="social-relay"
-            className="field set-url"
-            type="url"
+            className="field set-url-area"
+            rows={3}
             spellCheck={false}
-            placeholder="https://"
+            placeholder={"https://relay1.exemplo.com\nhttps://relay2.exemplo.com"}
             aria-invalid={err === t("social.set.relayBad") || undefined}
             aria-describedby={err ? "social-relay-err" : undefined}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && saveRelay()}
+            onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === "Enter" && saveRelay()}
           />
           <Button variant="outline" className="edit-btn" disabled={!url.trim()} onClick={saveRelay}>
             {t("common.save")}
           </Button>
+        </Row>
+      )}
+      {mode === "local" && !!status?.localAddrs?.length && (
+        <Row data-sub name={t("social.set.localAddrs")} hint={t("social.set.localAddrsHint")}>
+          <code className="set-addrs">{status.localAddrs.join(", ")}</code>
         </Row>
       )}
       {err && (

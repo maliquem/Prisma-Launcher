@@ -213,9 +213,11 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
     <Section n={7} title={t("settings.social")}>
       {!on && <p className="tv-note">{t("social.set.off")}</p>}
       <p className="tv-note">
-        {t("social.set.relayCurrent", { relay: s.relay || t("social.set.relay.default") })}
+        {t("social.set.relayCurrent", {
+          relay: s.localOnly ? t("social.set.relay.local") : s.relay || t("social.set.relay.default"),
+        })}
         <br />
-        {t("social.set.relayWarn")}
+        {t(s.localOnly ? "social.set.relayLocalHint" : "social.set.relayWarn")}
       </p>
       <DesktopOnly what={t("social.set.relay")} />
       <p className="tv-note">

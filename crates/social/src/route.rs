@@ -38,17 +38,34 @@ fn vendor(name_desc: &str) -> Option<&'static str> {
     VPNS.iter().find(|(k, _)| t.contains(k)).map(|(_, v)| *v)
 }
 
-/// As placas de rede: (nome e descrição juntos, endereços com os bits da máscara).
-fn cards() -> Vec<(String, Vec<(IpAddr, u8)>)> {
-    netdev::get_interfaces()
-        .into_iter()
-        .map(|n| {
-            let text = format!("{} {} {}", n.name, n.friendly_name.unwrap_or_default(), n.description.unwrap_or_default());
-            let v4 = n.ipv4.iter().map(|a| (IpAddr::V4(a.addr()), a.prefix_len()));
-            let v6 = n.ipv6.iter().map(|a| (IpAddr::V6(a.addr()), a.prefix_len()));
-            (text, v4.chain(v6).collect())
-        })
-        .collect()
+type NetCards = Arc<Vec<(String, Vec<(IpAddr, u8)>)>>;
+
+static CARDS_CACHE: Mutex<Option<(Instant, NetCards)>> = Mutex::new(None);
+
+/// As placas de rede (em cache por 5 s para não sobrecarregar o SO no vigia de 500 ms).
+fn cards() -> NetCards {
+    let mut c = CARDS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, v)) = c.as_ref().filter(|(t, _)| t.elapsed() < Duration::from_secs(5)) {
+        return v.clone();
+    }
+    let v: NetCards = Arc::new(
+        netdev::get_interfaces()
+            .into_iter()
+            .map(|n| {
+                let text = format!("{} {} {}", n.name, n.friendly_name.unwrap_or_default(), n.description.unwrap_or_default());
+                let v4 = n.ipv4.iter().map(|a| (IpAddr::V4(a.addr()), a.prefix_len()));
+                let v6 = n.ipv6.iter().map(|a| (IpAddr::V6(a.addr()), a.prefix_len()));
+                (text, v4.chain(v6).collect())
+            })
+            .collect(),
+    );
+    *c = Some((Instant::now(), v.clone()));
+    v
+}
+
+/// Descarta o cache de interfaces (ex.: botão "Tentar agora" ou mudança de rede).
+pub fn refresh_interfaces() {
+    *CARDS_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 type VpnAddrs = Arc<Vec<(IpAddr, u8, &'static str)>>;
@@ -57,16 +74,16 @@ type VpnAddrs = Arc<Vec<(IpAddr, u8, &'static str)>>;
 /// porque o seletor roda a cada evento de caminho e a VPN pode ligar no meio.
 fn vpn_addrs() -> VpnAddrs {
     static CACHE: Mutex<Option<(Instant, VpnAddrs)>> = Mutex::new(None);
-    let mut c = CACHE.lock().unwrap();
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, v)) = c.as_ref().filter(|(t, _)| t.elapsed() < Duration::from_secs(10)) {
         return v.clone();
     }
     let v: VpnAddrs = Arc::new(
         cards()
-            .into_iter()
-            .filter_map(|(text, a)| Some((vendor(&text)?, a)))
+            .iter()
+            .filter_map(|(text, a)| Some((vendor(text)?, a)))
             // O link-local (fe80::/64, 169.254/16) toda placa tem: casaria com a rede local.
-            .flat_map(|(v, a)| a.into_iter().filter(|(ip, _)| !link_local(*ip)).map(move |(ip, bits)| (ip, bits, v)))
+            .flat_map(|(v, a)| a.iter().copied().filter(|(ip, _)| !link_local(*ip)).map(move |(ip, bits)| (ip, bits, v)))
             .collect(),
     );
     *c = Some((Instant::now(), v.clone()));
@@ -147,6 +164,16 @@ impl Via {
         }
     }
 
+    /// Rótulo estável para a interface mostrar qual caminho está ativo (`lan`, `direct`, nome da VPN ou `relay`).
+    pub fn label(self) -> &'static str {
+        match self {
+            Via::Lan => "lan",
+            Via::Internet => "direct",
+            Via::Vpn(v) => v,
+            Via::Relay => "relay",
+        }
+    }
+
     fn of(t: &FourTuple) -> Via {
         match t {
             FourTuple::Ip { remote, local } => Via::ip(remote.ip(), *local),
@@ -159,13 +186,48 @@ impl Via {
 /// As redes que a tela mostra: direto, cada VPN instalada neste PC e o relé.
 pub fn networks() -> Vec<&'static str> {
     let mut v = vec![DIRECT];
-    for (text, _) in cards() {
-        if let Some(x) = vendor(&text).filter(|x| !v.contains(x)) {
+    for (text, _) in cards().iter() {
+        if let Some(x) = vendor(text).filter(|x| !v.contains(x)) {
             v.push(x);
         }
     }
     v.push(RELAY);
     v
+}
+
+/// IP utilizável para anunciar no link ou descobrir na LAN/VPN (ignora loopback, APIPA e multicast).
+pub fn is_usable_addr(ip: IpAddr) -> bool {
+    !ip.is_loopback() && !link_local(ip) && !ip.is_multicast()
+}
+
+/// IPs locais ordenados para troca direta: VPNs primeiro, depois LAN utilizável.
+pub fn usable_ips() -> Vec<IpAddr> {
+    let mut vpns = Vec::new();
+    let mut other = Vec::new();
+    for (text, addrs) in cards().iter() {
+        let is_vpn = vendor(text).is_some();
+        for &(ip, _) in addrs {
+            if !is_usable_addr(ip) {
+                continue;
+            }
+            let target = if is_vpn { &mut vpns } else { &mut other };
+            if !target.contains(&ip) {
+                target.push(ip);
+            }
+        }
+    }
+    vpns.extend(other);
+    vpns
+}
+
+/// Há ao menos uma interface ativa com IP roteável/LAN/VPN neste PC.
+pub fn has_network() -> bool {
+    cards().iter().flat_map(|(_, a)| a).any(|&(ip, _)| is_usable_addr(ip))
+}
+
+/// Todas as redes disponíveis deste PC estão bloqueadas na lista `deny`.
+pub fn all_blocked(deny: &[String]) -> bool {
+    !deny.is_empty() && networks().into_iter().all(|k| !allowed(deny, k))
 }
 
 /// Limpa uma lista de redes bloqueadas (minha ou de um amigo): sem controle nem vírgula (é o
@@ -190,6 +252,18 @@ pub fn allowed(deny: &[String], key: &str) -> bool {
     !deny.iter().any(|d| d.eq_ignore_ascii_case(key))
 }
 
+/// Este endereço de transporte (`Ip` ou `Relay`) usa uma rede permitida por `deny`?
+pub fn transport_allowed(addr: &TransportAddr, deny: &[String]) -> bool {
+    if deny.is_empty() {
+        return true;
+    }
+    match addr {
+        TransportAddr::Ip(sock) => allowed(deny, Via::ip(sock.ip(), None).key()),
+        TransportAddr::Relay(_) => allowed(deny, RELAY),
+        _ => true,
+    }
+}
+
 // ---------- O seletor ----------
 
 /// Seletor de caminho do iroh que só escolhe redes permitidas. Entre elas, o mesmo do iroh: IP
@@ -208,15 +282,15 @@ impl Picker {
     }
 
     pub fn mine(&self) -> Vec<String> {
-        self.mine.lock().unwrap().clone()
+        self.mine.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn set_mine(&self, v: Vec<String>) {
-        *self.mine.lock().unwrap() = v;
+        *self.mine.lock().unwrap_or_else(|e| e.into_inner()) = v;
     }
 
     pub fn set_peer(&self, peer: EndpointId, v: Vec<String>) {
-        let mut p = self.peers.lock().unwrap();
+        let mut p = self.peers.lock().unwrap_or_else(|e| e.into_inner());
         if v.is_empty() {
             p.remove(&peer);
         } else {
@@ -227,7 +301,7 @@ impl Picker {
     /// As minhas somadas às do amigo.
     pub fn deny_for(&self, peer: Option<&EndpointId>) -> Vec<String> {
         let mut v = self.mine();
-        if let Some(p) = peer.and_then(|p| self.peers.lock().unwrap().get(p).cloned()) {
+        if let Some(p) = peer.and_then(|p| self.peers.lock().unwrap_or_else(|e| e.into_inner()).get(p).cloned()) {
             v.extend(p.into_iter().filter(|k| allowed(&v, k)).collect::<Vec<_>>());
         }
         v
@@ -290,12 +364,12 @@ impl PathSelector for Picker {
 
 /// A conexão está agora numa rede da lista.
 pub fn off_net(conn: &Connection, deny: &[String]) -> bool {
-    selected(conn).is_some_and(|v| !allowed(deny, v.key()))
+    via(conn).is_some_and(|v| !allowed(deny, v.key()))
 }
 
 /// A conexão está agora no relé.
 pub fn on_relay(conn: &Connection) -> bool {
-    selected(conn) == Some(Via::Relay)
+    via(conn) == Some(Via::Relay)
 }
 
 /// A lista nova liberou alguma rede da velha.
@@ -319,7 +393,7 @@ fn via_at(remote: &TransportAddr, local: &iroh::endpoint::LocalTransportAddr) ->
 }
 
 /// A rede do caminho escolhido agora (o meu, de envio).
-fn selected(conn: &Connection) -> Option<Via> {
+pub fn via(conn: &Connection) -> Option<Via> {
     let paths = conn.paths();
     let p = paths.iter().find(|p| p.is_selected())?;
     via_at(p.remote_addr(), p.local_addr())
@@ -333,7 +407,7 @@ pub async fn gate(conn: &Connection, deny: &[String], wait: Duration) -> bool {
     }
     let until = Instant::now() + wait;
     loop {
-        if selected(conn).is_some_and(|v| allowed(deny, v.key())) {
+        if via(conn).is_some_and(|v| allowed(deny, v.key())) {
             return true;
         }
         if Instant::now() >= until || conn.close_reason().is_some() {
@@ -370,11 +444,11 @@ pub async fn guard(conn: Connection, deny: impl Fn() -> Vec<String>) {
             conn.close(CLOSE_NET.into(), b"rede fora");
             return;
         }
-        match selected(&conn) {
-            Some(via) if !allowed(&d, via.key()) => {
+        match via(&conn) {
+            Some(v) if !allowed(&d, v.key()) => {
                 bad += 1;
                 if bad >= 4 {
-                    tracing::info!("conexão fechada: ficou na rede bloqueada {}", via.key());
+                    tracing::info!("conexão fechada: ficou na rede bloqueada {}", v.key());
                     conn.close(CLOSE_NET.into(), b"rede fora");
                     return;
                 }
@@ -459,5 +533,19 @@ mod tests {
     fn networks_has_direct_first_and_relay_last() {
         let n = networks();
         assert_eq!((n.first(), n.last()), (Some(&DIRECT), Some(&RELAY)));
+    }
+
+    #[test]
+    fn via_label_and_usable_addr_filters() {
+        assert_eq!(Via::Lan.label(), "lan");
+        assert_eq!(Via::Internet.label(), "direct");
+        assert_eq!(Via::Relay.label(), "relay");
+        assert_eq!(Via::Vpn("ZeroTier").label(), "ZeroTier");
+        assert!(!is_usable_addr("127.0.0.1".parse().unwrap()));
+        assert!(!is_usable_addr("169.254.1.2".parse().unwrap()));
+        assert!(!is_usable_addr("fe80::1".parse().unwrap()));
+        assert!(is_usable_addr("10.254.64.127".parse().unwrap()));
+        let all: Vec<String> = networks().into_iter().map(String::from).collect();
+        assert!(all_blocked(&all));
     }
 }

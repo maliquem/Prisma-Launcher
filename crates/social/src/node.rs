@@ -2,12 +2,14 @@
 //! `Gate` que decide, quadro a quadro, o que entra.
 
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use iroh::address_lookup::memory::MemoryLookup;
 use iroh::endpoint::{Connection, QuicTransportConfig, presets};
-use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey, TransportAddr};
+use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, SecretKey, TransportAddr};
 use tokio::sync::mpsc;
 use url::Url;
 
@@ -29,10 +31,29 @@ pub enum RelayChoice {
     /// Os relés públicos da n0 (padrão).
     #[default]
     N0,
-    /// Um relé próprio; todo o grupo de amigos precisa usar o mesmo.
-    Custom(Url),
-    /// Sem relé nem descoberta: só para testes locais.
+    /// Lista de relés próprios (fallback automático entre eles); o grupo usa os mesmos.
+    Custom(Vec<Url>),
+    /// Sem relé nem servidores n0 (modo só ZeroTier/LAN e testes locais).
     Disabled,
+}
+
+/// Faz o parse de uma lista de URLs `https://` separadas por vírgula, quebra de linha ou `;`.
+pub fn parse_relays(raw: &str) -> Result<Vec<Url>, String> {
+    let mut out = Vec::new();
+    for part in raw.split([',', '\n', '\r', ';']) {
+        let s = part.trim();
+        if s.is_empty() {
+            continue;
+        }
+        let u = Url::parse(s).map_err(|e| e.to_string())?;
+        if u.scheme() != "https" || u.host_str().is_none_or(str::is_empty) {
+            return Err("relay deve usar https://".into());
+        }
+        if !out.contains(&u) {
+            out.push(u);
+        }
+    }
+    Ok(out)
 }
 
 pub struct NodeConfig {
@@ -96,6 +117,9 @@ pub type DatagramSink = Arc<dyn Fn(EndpointId, &[u8]) + Send + Sync>;
 
 struct Inner {
     ep: Endpoint,
+    lookup: MemoryLookup,
+    known: Mutex<HashMap<EndpointId, EndpointAddr>>,
+    local_only: bool,
     gate: Arc<dyn Gate>,
     picker: Arc<Picker>,
     inbox: mpsc::Sender<(EndpointId, Frame)>,
@@ -124,15 +148,21 @@ impl Node {
         inbox: mpsc::Sender<(EndpointId, Frame)>,
     ) -> Result<Node, SocialError> {
         let transport = QuicTransportConfig::builder().keep_alive_interval(Duration::from_secs(5)).build();
+        let lookup = MemoryLookup::new();
+        let local_only = matches!(cfg.relay, RelayChoice::Disabled);
         let b = match &cfg.relay {
             RelayChoice::N0 => Endpoint::builder(presets::N0),
-            RelayChoice::Custom(u) => Endpoint::builder(presets::N0).relay_mode(RelayMode::Custom(
-                iroh::RelayUrl::from(u.clone()).into(),
-            )),
-            RelayChoice::Disabled => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
+            RelayChoice::Custom(urls) if !urls.is_empty() => {
+                let map: RelayMap = urls.iter().cloned().map(iroh::RelayUrl::from).collect();
+                Endpoint::builder(presets::N0).relay_mode(RelayMode::Custom(map))
+            }
+            RelayChoice::Custom(_) | RelayChoice::Disabled => {
+                Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
+            }
         };
         let picker = Picker::new(route::clean_deny(&cfg.nets_off));
         let ep = b
+            .address_lookup(lookup.clone())
             .path_selector(picker.clone())
             .secret_key(cfg.secret)
             .alpns(vec![ALPN.to_vec()])
@@ -142,6 +172,9 @@ impl Node {
             .map_err(|e| SocialError::Net(e.to_string()))?;
         let inner = Arc::new(Inner {
             ep,
+            lookup,
+            known: Mutex::default(),
+            local_only,
             gate,
             picker,
             inbox,
@@ -202,10 +235,11 @@ impl Node {
         let slot = self.inner.slot(to.id);
         let mut guard = slot.lock().await;
         for attempt in 0..2 {
+            let dial = filter_addr(to, &self.inner.picker.deny_for(Some(&to.id)));
             let conn = match guard.as_ref().filter(|c| c.close_reason().is_none()) {
                 Some(c) => c.clone(),
                 None => {
-                    let c = tokio::time::timeout(CONNECT_WAIT, self.inner.ep.connect(to.clone(), ALPN))
+                    let c = tokio::time::timeout(CONNECT_WAIT, self.inner.ep.connect(dial.clone(), ALPN))
                         .await
                         .map_err(|_| SocialError::Net("sem resposta".into()))?
                         .map_err(|e| SocialError::Net(e.to_string()))?;
@@ -260,23 +294,134 @@ impl Node {
         })
     }
 
+    /// A rede/VPN ativa desta conexão (`lan`, `direct`, `ZeroTier`, `relay`...).
+    pub fn via(&self, peer: &EndpointId) -> Option<String> {
+        let conn = self.conn(peer)?;
+        route::via(&conn).map(|v| v.label().to_string())
+    }
+
+    /// Registra endereço no resolvedor local em memória (mDNS, link de amigo ou IP salvo).
+    pub fn learn_addr(&self, addr: &EndpointAddr) {
+        if !addr.is_empty() {
+            self.inner.record_known(addr);
+        }
+    }
+
+    /// Porta UDP IPv4 onde o nó escuta conexões diretas.
+    pub fn local_port(&self) -> u16 {
+        self.inner
+            .ep
+            .bound_sockets()
+            .into_iter()
+            .find(|a| a.is_ipv4())
+            .map_or(0, |a| a.port())
+    }
+
+    /// Endereços locais utilizáveis (VPNs e LAN) com a respectiva porta UDP.
+    pub fn local_addrs(&self) -> Vec<SocketAddr> {
+        let bound = self.inner.ep.bound_sockets();
+        let v4_port = bound.iter().find(|a| a.is_ipv4()).map(|a| a.port());
+        let v6_port = bound.iter().find(|a| a.is_ipv6()).map(|a| a.port());
+        let mut out = Vec::new();
+        for ip in route::usable_ips() {
+            let port = if ip.is_ipv4() { v4_port } else { v6_port };
+            if let Some(p) = port.filter(|&p| p != 0) {
+                let sock = SocketAddr::new(ip, p);
+                if !out.contains(&sock) {
+                    out.push(sock);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn has_relay(&self) -> bool {
+        self.inner.ep.addr().relay_urls().next().is_some()
+    }
+
+    pub fn is_online(&self) -> bool {
+        if !route::has_network() || route::all_blocked(&self.nets_off()) {
+            return false;
+        }
+        if self.inner.local_only {
+            return true;
+        }
+        self.has_relay() || !self.inner.live.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
+
+    pub async fn network_change(&self) {
+        route::refresh_interfaces();
+        self.inner.ep.network_change().await;
+    }
+
     /// A conexão viva com o amigo, se houver (a voz manda datagramas por ela).
     pub fn conn(&self, peer: &EndpointId) -> Option<Connection> {
-        self.inner.live.lock().unwrap().get(peer).filter(|c| c.close_reason().is_none()).cloned()
+        self.inner.live.lock().unwrap_or_else(|e| e.into_inner()).get(peer).filter(|c| c.close_reason().is_none()).cloned()
     }
 
     pub fn disconnect(&self, peer: &EndpointId) {
         if let Some(c) = self.conn(peer) {
             c.close(0u32.into(), b"tchau");
         }
-        self.inner.live.lock().unwrap().remove(peer);
+        self.inner.live.lock().unwrap_or_else(|e| e.into_inner()).remove(peer);
     }
 
     /// Troca as minhas redes bloqueadas; vale já nas conexões abertas.
     pub fn set_nets_off(&self, v: &[String]) {
         let before = self.deny_now(None);
         self.inner.picker.set_mine(route::clean_deny(v));
-        self.drop_off_net(before);
+        self.inner.sync_all_lookups();
+        let _ = self.drop_off_net(before);
+    }
+
+    /// Troca as redes bloqueadas: avisa amigos conectados em rotas que vão cair antes de fechar
+    /// a conexão (evita o cache de caminhos do `iroh` reabrir na rota recém-bloqueada), aplica o
+    /// filtro e devolve `(fechados, já_avisados)`.
+    pub(crate) async fn set_nets_off_notify(
+        &self,
+        v: &[String],
+        notify_peers: &std::collections::HashSet<EndpointId>,
+        notice: &Frame,
+    ) -> (Vec<EndpointId>, std::collections::HashSet<EndpointId>) {
+        let before = self.deny_now(None);
+        let clean = route::clean_deny(v);
+        self.inner.picker.set_mine(clean);
+        self.inner.sync_all_lookups();
+
+        let mut closing = Vec::new();
+        for (peer, conn, old) in before {
+            let now = self.inner.picker.deny_for(Some(&peer));
+            if route::off_net(&conn, &now) || (route::freed(&old, &now) && route::on_relay(&conn)) {
+                closing.push((peer, conn));
+            }
+        }
+
+        let mut jobs = tokio::task::JoinSet::new();
+        for (peer, conn) in &closing {
+            if notify_peers.contains(peer) {
+                let (peer, conn, f) = (*peer, conn.clone(), notice.clone());
+                jobs.spawn(async move {
+                    let ok = tokio::time::timeout(Duration::from_millis(300), send_on(&conn, &f))
+                        .await
+                        .is_ok_and(|r| r.is_ok());
+                    (peer, ok)
+                });
+            }
+        }
+        let mut notified = std::collections::HashSet::new();
+        for (peer, ok) in jobs.join_all().await {
+            if ok {
+                notified.insert(peer);
+            }
+        }
+
+        let mut closed_peers = Vec::with_capacity(closing.len());
+        for (peer, conn) in closing {
+            conn.close(route::CLOSE_NET.into(), b"rede fora");
+            let _ = tokio::time::timeout(Duration::from_millis(400), conn.closed()).await;
+            closed_peers.push(peer);
+        }
+        (closed_peers, notified)
     }
 
     pub fn nets_off(&self) -> Vec<String> {
@@ -287,12 +432,13 @@ impl Node {
     pub fn set_peer_nets_off(&self, peer: EndpointId, v: &[String]) {
         let before = self.deny_now(Some(&peer));
         self.inner.picker.set_peer(peer, route::clean_deny(v));
-        self.drop_off_net(before);
+        self.inner.sync_lookup(&peer);
+        let _ = self.drop_off_net(before);
     }
 
     /// As conexões vivas (todas ou só a do amigo), com as redes que valiam nelas até agora.
     fn deny_now(&self, only: Option<&EndpointId>) -> Vec<(EndpointId, Connection, Vec<String>)> {
-        let live = self.inner.live.lock().unwrap();
+        let live = self.inner.live.lock().unwrap_or_else(|e| e.into_inner());
         let mine = live.iter().filter(|(p, _)| only.is_none_or(|o| o == *p));
         mine.map(|(p, c)| (*p, c.clone(), self.inner.picker.deny_for(Some(p)))).collect()
     }
@@ -300,13 +446,16 @@ impl Node {
     /// Depois de trocar uma lista: o iroh só reescolhe o caminho quando um abre ou cai, então fecha a
     /// conexão que ficou numa rede bloqueada, ou que está no relé quando uma rede foi liberada. O
     /// próximo envio abre outra pelo caminho certo.
-    fn drop_off_net(&self, before: Vec<(EndpointId, Connection, Vec<String>)>) {
+    fn drop_off_net(&self, before: Vec<(EndpointId, Connection, Vec<String>)>) -> Vec<Connection> {
+        let mut out = Vec::new();
         for (peer, conn, old) in before {
             let now = self.inner.picker.deny_for(Some(&peer));
             if route::off_net(&conn, &now) || (route::freed(&old, &now) && route::on_relay(&conn)) {
                 conn.close(route::CLOSE_NET.into(), b"rede fora");
+                out.push(conn);
             }
         }
+        out
     }
 
     /// As redes que valem com o amigo: as minhas e as dele (para os testes).
@@ -318,7 +467,7 @@ impl Node {
     /// Quantas entradas os mapas por par têm (para os testes).
     #[cfg(test)]
     pub(crate) fn tracked(&self) -> (usize, usize) {
-        (self.inner.conns.lock().unwrap().len(), self.inner.live.lock().unwrap().len())
+        (self.inner.conns.lock().unwrap_or_else(|e| e.into_inner()).len(), self.inner.live.lock().unwrap_or_else(|e| e.into_inner()).len())
     }
 
     /// Quantas conexões este nó abriu (para os testes conferirem o reuso).
@@ -329,7 +478,7 @@ impl Node {
 
     /// Liga (ou desliga, com `None`) quem recebe os datagramas.
     pub fn on_datagram(&self, sink: Option<DatagramSink>) {
-        *self.inner.dgram_sink.lock().unwrap() = sink;
+        *self.inner.dgram_sink.lock().unwrap_or_else(|e| e.into_inner()) = sink;
     }
 
     /// Manda um datagrama pela conexão viva com o amigo; sem conexão, não manda.
@@ -360,17 +509,74 @@ async fn send_on(conn: &Connection, f: &Frame) -> Result<(), SocialError> {
     s.finish().map_err(|e| SocialError::Net(e.to_string()))
 }
 
+fn filter_addr(addr: &EndpointAddr, deny: &[String]) -> EndpointAddr {
+    if deny.is_empty() {
+        return addr.clone();
+    }
+    EndpointAddr {
+        id: addr.id,
+        addrs: addr.addrs.iter().filter(|t| route::transport_allowed(t, deny)).cloned().collect(),
+    }
+}
+
 impl Inner {
     fn slot(&self, peer: EndpointId) -> Slot {
-        self.conns.lock().unwrap().entry(peer).or_default().clone()
+        self.conns.lock().unwrap_or_else(|e| e.into_inner()).entry(peer).or_default().clone()
+    }
+
+    fn record_known(&self, addr: &EndpointAddr) {
+        let mut k = self.known.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = k.entry(addr.id).or_insert_with(|| EndpointAddr::new(addr.id));
+        entry.addrs.extend(addr.addrs.iter().cloned());
+        let merged = entry.clone();
+        drop(k);
+        let filtered = filter_addr(&merged, &self.picker.deny_for(Some(&addr.id)));
+        if filtered.is_empty() {
+            self.lookup.remove_endpoint_info(addr.id);
+        } else {
+            self.lookup.set_endpoint_info(filtered);
+        }
+    }
+
+    fn sync_lookup(&self, peer: &EndpointId) {
+        let raw = self.known.lock().unwrap_or_else(|e| e.into_inner()).get(peer).cloned();
+        match raw.map(|a| filter_addr(&a, &self.picker.deny_for(Some(peer)))) {
+            Some(f) if !f.is_empty() => {
+                self.lookup.set_endpoint_info(f);
+            }
+            _ => {
+                self.lookup.remove_endpoint_info(*peer);
+            }
+        }
+    }
+
+    fn sync_all_lookups(&self) {
+        let peers: Vec<_> = self.known.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
+        for p in peers {
+            self.sync_lookup(&p);
+        }
     }
 
     /// Guarda a conexão nova como a viva e liga a voz e a vigia das redes nela. A velha do mesmo lado (o par religou, ou a gente) fecha; a do outro
     /// lado fica, porque na ligação simultânea os dois lados fechariam uma conexão diferente cada.
     fn adopt(self: &Arc<Self>, peer: EndpointId, conn: &Connection) {
-        let old = self.live.lock().unwrap().insert(peer, conn.clone());
+        let old = self.live.lock().unwrap_or_else(|e| e.into_inner()).insert(peer, conn.clone());
         if let Some(old) = old.filter(|o| o.stable_id() != conn.stable_id() && o.side() == conn.side()) {
             old.close(0u32.into(), b"trocada");
+        }
+        // Aprende IPs diretos da conexão recém-aberta no MemoryLookup para futuras reconexões.
+        let mut info = EndpointAddr::new(peer);
+        let mut learned = false;
+        for p in conn.paths().iter() {
+            if let TransportAddr::Ip(sock) = p.remote_addr()
+                && route::is_usable_addr(sock.ip())
+            {
+                info = info.with_ip_addr(*sock);
+                learned = true;
+            }
+        }
+        if learned {
+            self.record_known(&info);
         }
         self.clone().spawn_datagrams(peer, conn.clone());
         let picker = self.picker.clone();
@@ -380,12 +586,12 @@ impl Inner {
     /// A conexão acabou: tira dos mapas o que ainda aponta para ela (desconhecidos não acumulam).
     fn forget(&self, peer: EndpointId, conn: &Connection) {
         let same = |c: &Connection| c.stable_id() == conn.stable_id();
-        let mut live = self.live.lock().unwrap();
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
         if live.get(&peer).is_some_and(same) {
             live.remove(&peer);
         }
         drop(live);
-        let mut conns = self.conns.lock().unwrap();
+        let mut conns = self.conns.lock().unwrap_or_else(|e| e.into_inner());
         // Slot ocupado é um envio em andamento: fica, e ele mesmo troca a conexão.
         let idle = conns.get(&peer).is_some_and(|s| s.try_lock().is_ok_and(|g| g.as_ref().is_none_or(same)));
         if idle {
@@ -398,7 +604,7 @@ impl Inner {
             while let Ok(d) = conn.read_datagram().await {
                 #[cfg(test)]
                 self.dgram_recv.fetch_add(1, Ordering::Relaxed);
-                let sink = self.dgram_sink.lock().unwrap().clone();
+                let sink = self.dgram_sink.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 if let Some(f) = sink {
                     f(peer, &d);
                 }
@@ -462,5 +668,34 @@ impl Inner {
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_relays_accepts_multiple_and_rejects_bad() {
+        assert_eq!(parse_relays("").unwrap(), Vec::<Url>::new());
+        let list = parse_relays("https://a.example.com, https://b.example.com/\nhttps://a.example.com; ").unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(parse_relays("http://a.example.com").is_err());
+        assert!(parse_relays("https://").is_err());
+        assert!(parse_relays("https://a.example.com, ruim").is_err());
+    }
+
+    #[test]
+    fn filter_addr_strips_denied_transports() {
+        let id = SecretKey::generate().public();
+        let lan: SocketAddr = "192.168.1.10:5000".parse().unwrap();
+        let relay: iroh::RelayUrl = "https://relay.example.com".parse().unwrap();
+        let addr = EndpointAddr::new(id).with_ip_addr(lan).with_relay_url(relay.clone());
+        let no_relay = filter_addr(&addr, &["rele".into()]);
+        assert_eq!(no_relay.ip_addrs().copied().collect::<Vec<_>>(), vec![lan]);
+        assert!(no_relay.relay_urls().next().is_none());
+        let no_direct = filter_addr(&addr, &["direto".into()]);
+        assert!(no_direct.ip_addrs().next().is_none());
+        assert_eq!(no_direct.relay_urls().cloned().collect::<Vec<_>>(), vec![relay]);
     }
 }

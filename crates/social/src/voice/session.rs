@@ -2,7 +2,7 @@
 //! 100 ms que manda os níveis, tira quem sumiu e dá o sinal de vida.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 
 use super::call::Call;
 use super::device::{AudioFactory, AudioIn, AudioOut, CpalAudio, OnError};
+use super::dsp::{DspConfig, VoiceDsp};
 use crate::SocialError;
 use crate::proto::Frame;
 use crate::service::{Social, SocialEvent, VoiceLevel, VoiceMember};
@@ -41,6 +42,7 @@ pub struct Hub {
     audio: Mutex<Arc<dyn AudioFactory>>,
     limit: AtomicUsize,
     volumes: Mutex<HashMap<EndpointId, f32>>,
+    dsp_bits: Arc<AtomicU8>,
 }
 
 impl Default for Hub {
@@ -50,22 +52,31 @@ impl Default for Hub {
             audio: Mutex::new(Arc::new(CpalAudio::default())),
             limit: AtomicUsize::new(MAX_CALL),
             volumes: Mutex::default(),
+            dsp_bits: Arc::new(AtomicU8::new(DspConfig::default().bits())),
         }
     }
 }
 
 impl Social {
+    /// Atualiza supressão de ruído (NS) e cancelamento de eco (AEC), inclusive com a chamada já aberta.
+    pub fn set_voice_dsp(&self, cfg: DspConfig) {
+        self.voice.dsp_bits.store(cfg.bits(), Ordering::Relaxed);
+    }
+
+    pub fn voice_dsp(&self) -> DspConfig {
+        DspConfig::from_bits(self.voice.dsp_bits.load(Ordering::Relaxed))
+    }
     fn call(&self) -> Option<Arc<Mutex<Call>>> {
-        self.voice.session.lock().unwrap().as_ref().map(|s| s.call.clone())
+        self.voice.session.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| s.call.clone())
     }
 
     fn call_in(&self, conv: &str) -> Option<Arc<Mutex<Call>>> {
-        self.call().filter(|c| c.lock().unwrap().conv == conv)
+        self.call().filter(|c| c.lock().unwrap_or_else(|e| e.into_inner()).conv == conv)
     }
 
     /// Troca os dispositivos (vale na próxima chamada) ou, nos testes, põe os falsos.
     pub fn set_audio(&self, f: Arc<dyn AudioFactory>) {
-        *self.voice.audio.lock().unwrap() = f;
+        *self.voice.audio.lock().unwrap_or_else(|e| e.into_inner()) = f;
     }
 
     /// Limite de pessoas por chamada (8; os testes baixam).
@@ -74,7 +85,7 @@ impl Social {
     }
 
     pub fn voice_conv(&self) -> Option<String> {
-        self.call().map(|c| c.lock().unwrap().conv.clone())
+        self.call().map(|c| c.lock().unwrap_or_else(|e| e.into_inner()).conv.clone())
     }
 
     /// Entra na voz da conversa (sai da anterior, se houver) e chama os outros membros.
@@ -87,7 +98,7 @@ impl Social {
         }
         self.voice_leave().await;
         let call = Arc::new(Mutex::new(Call::new(conv).map_err(|e| SocialError::Voice(e.to_string()))?));
-        let audio = self.voice.audio.lock().unwrap().clone();
+        let audio = self.voice.audio.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let weak = Arc::downgrade(self);
         let rt = tokio::runtime::Handle::current();
 
@@ -113,11 +124,13 @@ impl Social {
         let mut input = audio.input(on_in_error);
         let mut output = audio.output(on_out_error);
 
+        let (mut dsp_in, dsp_out) = VoiceDsp::pair(self.voice.dsp_bits.clone());
         let (c, node) = (call.clone(), self.node().clone());
         let mic = input.start(Box::new(move |frame| {
+            let processed = dsp_in.process(frame);
             let (pkt, peers) = {
-                let mut c = c.lock().unwrap();
-                (c.mic(frame), c.peers())
+                let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+                (c.mic(processed), c.peers())
             };
             if let Some(p) = pkt {
                 for id in peers {
@@ -127,19 +140,22 @@ impl Social {
         }));
         if let Err(e) = mic {
             tracing::warn!("sem microfone: {e}");
-            call.lock().unwrap().muted = true;
+            call.lock().unwrap_or_else(|e| e.into_inner()).muted = true;
             self.fire(SocialEvent::VoiceError { code: "device".into() });
         }
         let c = call.clone();
-        if let Err(e) = output.start(Box::new(move |out| c.lock().unwrap().mix(out))) {
+        if let Err(e) = output.start(Box::new(move |out| {
+            c.lock().unwrap_or_else(|e| e.into_inner()).mix(out);
+            dsp_out.render(out);
+        })) {
             tracing::warn!("sem saída: {e}");
             self.fire(SocialEvent::VoiceError { code: "output".into() });
         }
 
         let (c, clock) = (call.clone(), self.clock());
-        self.node().on_datagram(Some(Arc::new(move |peer, data| c.lock().unwrap().datagram(&peer, data, clock.now()))));
+        self.node().on_datagram(Some(Arc::new(move |peer, data| c.lock().unwrap_or_else(|e| e.into_inner()).datagram(&peer, data, clock.now()))));
         let tick = tokio::spawn(tick_loop(weak));
-        *self.voice.session.lock().unwrap() = Some(Session { call, input, output, tick });
+        *self.voice.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(Session { call, input, output, tick });
 
         self.fire_roster();
         self.set_voice(Some(conv.to_string())).await;
@@ -155,10 +171,10 @@ impl Social {
 
     /// Sai da voz e avisa os outros.
     pub async fn voice_leave(&self) {
-        let Some(session) = self.voice.session.lock().unwrap().take() else { return };
+        let Some(session) = self.voice.session.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
         self.node().on_datagram(None);
         let (conv, peers) = {
-            let c = session.call.lock().unwrap();
+            let c = session.call.lock().unwrap_or_else(|e| e.into_inner());
             (c.conv.clone(), c.peers())
         };
         drop(session);
@@ -171,7 +187,7 @@ impl Social {
     pub async fn voice_mute(self: &Arc<Self>, muted: bool) {
         let Some(c) = self.call() else { return };
         let conv = {
-            let mut c = c.lock().unwrap();
+            let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
             c.muted = muted || c.deaf;
             c.conv.clone()
         };
@@ -183,7 +199,7 @@ impl Social {
     pub async fn voice_deafen(self: &Arc<Self>, deaf: bool) {
         let Some(c) = self.call() else { return };
         let muted = {
-            let mut c = c.lock().unwrap();
+            let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
             c.deaf = deaf;
             c.muted || deaf
         };
@@ -194,9 +210,9 @@ impl Social {
     pub fn voice_set_volume(&self, node: &str, v: f32) {
         let Ok(id) = node.parse::<EndpointId>() else { return };
         let v = v.clamp(0.0, 2.0);
-        self.voice.volumes.lock().unwrap().insert(id, v);
+        self.voice.volumes.lock().unwrap_or_else(|e| e.into_inner()).insert(id, v);
         if let Some(c) = self.call() {
-            c.lock().unwrap().set_volume(&id, v);
+            c.lock().unwrap_or_else(|e| e.into_inner()).set_volume(&id, v);
         }
     }
 
@@ -206,7 +222,7 @@ impl Social {
     }
 
     fn volume_of(&self, id: &EndpointId) -> f32 {
-        self.voice.volumes.lock().unwrap().get(id).copied().unwrap_or(1.0)
+        self.voice.volumes.lock().unwrap_or_else(|e| e.into_inner()).get(id).copied().unwrap_or(1.0)
     }
 
     /// Os quadros `Voice*` que chegam.
@@ -216,7 +232,7 @@ impl Social {
             Frame::VoiceJoin { conv } => {
                 let Some(c) = self.call_in(&conv) else { return };
                 let reply = {
-                    let mut c = c.lock().unwrap();
+                    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
                     if !c.has(&peer) && c.len() >= self.voice.limit.load(Ordering::Relaxed) {
                         Frame::VoiceFull { conv }
                     } else {
@@ -233,19 +249,19 @@ impl Social {
             }
             Frame::VoiceRoster { conv, .. } => {
                 let Some(c) = self.call_in(&conv) else { return };
-                let _ = c.lock().unwrap().add(peer, now, self.volume_of(&peer));
+                let _ = c.lock().unwrap_or_else(|e| e.into_inner()).add(peer, now, self.volume_of(&peer));
                 self.fire_roster();
             }
             Frame::VoiceFull { conv } => {
                 // Só quem acabou de chegar e ninguém aceitou sai; os que já estão na chamada ficam.
-                if self.call_in(&conv).is_some_and(|c| c.lock().unwrap().is_alone()) {
+                if self.call_in(&conv).is_some_and(|c| c.lock().unwrap_or_else(|e| e.into_inner()).is_alone()) {
                     self.voice_leave().await;
                     self.fire(SocialEvent::VoiceError { code: "full".into() });
                 }
             }
             Frame::VoiceLeave { conv } => {
                 if let Some(c) = self.call_in(&conv)
-                    && c.lock().unwrap().remove(&peer)
+                    && c.lock().unwrap_or_else(|e| e.into_inner()).remove(&peer)
                 {
                     self.fire_roster();
                 }
@@ -253,7 +269,7 @@ impl Social {
             Frame::VoiceMute { conv, muted } => {
                 let Some(c) = self.call_in(&conv) else { return };
                 let changed = {
-                    let mut c = c.lock().unwrap();
+                    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
                     if c.has(&peer) {
                         c.set_muted_of(&peer, muted, now)
                     } else if c.len() < self.voice.limit.load(Ordering::Relaxed) {
@@ -278,7 +294,7 @@ impl Social {
     fn beat(self: &Arc<Self>, conv: &str) {
         let Some(c) = self.call_in(conv) else { return };
         let (muted, peers) = {
-            let c = c.lock().unwrap();
+            let c = c.lock().unwrap_or_else(|e| e.into_inner());
             (c.muted, c.peers())
         };
         let f = Frame::VoiceMute { conv: conv.to_string(), muted };
@@ -293,10 +309,16 @@ impl Social {
     fn fire_roster(&self) {
         let Some(c) = self.call() else { return };
         let (conv, me_muted, roster) = {
-            let c = c.lock().unwrap();
+            let c = c.lock().unwrap_or_else(|e| e.into_inner());
             (c.conv.clone(), c.muted, c.roster())
         };
-        let mut members = vec![VoiceMember { node_id: self.node_id(), muted: me_muted, path: None, rtt_ms: None }];
+        let mut members = vec![VoiceMember {
+            node_id: self.node_id(),
+            muted: me_muted,
+            path: None,
+            rtt_ms: None,
+            via: None,
+        }];
         for (id, muted) in roster {
             let p = self.node().path(&id);
             members.push(VoiceMember {
@@ -304,6 +326,7 @@ impl Social {
                 muted,
                 path: p.map(|p| p.0),
                 rtt_ms: p.map(|p| p.1.as_millis() as u32),
+                via: self.node().via(&id),
             });
         }
         self.fire(SocialEvent::VoiceRoster { conv, members });
@@ -312,7 +335,7 @@ impl Social {
     async fn tick(self: &Arc<Self>, n: u32) {
         let Some(c) = self.call() else { return };
         let (conv, gone, levels) = {
-            let mut c = c.lock().unwrap();
+            let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
             let gone = c.prune(self.clock().now());
             (c.conv.clone(), gone, c.levels())
         };

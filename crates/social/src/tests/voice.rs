@@ -37,6 +37,8 @@ fn tone(secs: f32) -> Vec<f32> {
 async fn audio_reaches_all_members() {
     let (_w, a, b, c, g) = group3().await;
     let (fa, fb, fc) = (fake(&a), fake(&b), fake(&c));
+    // Teste de transporte usa senoide estacionária de 440 Hz; sem desligar o NS ele trata como zumbido contínuo.
+    a.social.set_voice_dsp(crate::voice::dsp::DspConfig { ns: false, aec: false });
     b.social.voice_join(&g).await.unwrap();
     c.social.voice_join(&g).await.unwrap();
     a.social.voice_join(&g).await.unwrap();
@@ -60,6 +62,8 @@ async fn muted_sends_nothing() {
     let (_w, a, b, _c, g) = group3().await;
     let fa = fake(&a);
     fake(&b);
+    // Teste de transporte usa senoide estacionária de 440 Hz; sem desligar o NS ele trata como zumbido contínuo.
+    a.social.set_voice_dsp(crate::voice::dsp::DspConfig { ns: false, aec: false });
     b.social.voice_join(&g).await.unwrap();
     a.social.voice_join(&g).await.unwrap();
     until("roster de 2", || roster_len(&a) == 2).await;
@@ -80,6 +84,8 @@ async fn ninth_member_is_refused() {
         p.social.set_voice_limit(2);
     }
     a.social.voice_join(&g).await.unwrap();
+    // Teste de transporte usa senoide estacionária de 440 Hz; sem desligar o NS ele trata como zumbido contínuo.
+    a.social.set_voice_dsp(crate::voice::dsp::DspConfig { ns: false, aec: false });
     b.social.voice_join(&g).await.unwrap();
     until("A e B juntos", || roster_len(&a) == 2 && roster_len(&b) == 2).await;
     // O VoiceJoin que B mandou a C ao entrar abre conexão nova e pode chegar depois: espera assentar.

@@ -1,4 +1,4 @@
-//! Voz em malha: captura, Opus, jitter e mistura. Sem cancelamento de eco nesta versão (ver `dsp`).
+//! Voz em malha: captura, Opus, jitter, cancelamento de eco e supressão de ruído (`dsp`).
 
 /// 48 kHz mono, quadros de 20 ms.
 pub const RATE: u32 = 48_000;

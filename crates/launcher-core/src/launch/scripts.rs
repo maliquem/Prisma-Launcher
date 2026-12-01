@@ -1,6 +1,6 @@
 //! Scripts do usuário (PowerShell) em volta do lançamento.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -33,8 +33,16 @@ pub trait ScriptRunner: Send + Sync {
     fn run(&self, body: &str, env: &[(String, String)], timeout: Duration) -> ScriptRun;
 }
 
-/// `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -`, com o corpo pela entrada padrão.
+/// `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand`, com UTF-16LE em base64.
 pub struct PowerShellRunner;
+
+fn encoded_command(body: &str) -> String {
+    let mut bytes = Vec::with_capacity(body.len() * 2);
+    for unit in body.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    crate::stores::base64(&bytes)
+}
 
 /// Depois que o PowerShell sai, quanto esperar o fim da saída: um filho que herdou o pipe
 /// (`Start-Process`, daemon) o segura aberto.
@@ -64,10 +72,11 @@ fn drain(r: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
 
 impl ScriptRunner for PowerShellRunner {
     fn run(&self, body: &str, env: &[(String, String)], timeout: Duration) -> ScriptRun {
+        let encoded = encoded_command(body);
         let mut cmd = Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "-"])
+        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded])
             .envs(env.iter().map(|(k, v)| (k, v)))
-            .stdin(Stdio::piped())
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
@@ -79,10 +88,6 @@ impl ScriptRunner for PowerShellRunner {
             Ok(c) => c,
             Err(e) => return ScriptRun { code: None, output: e.to_string(), timed_out: false },
         };
-        if let Some(mut stdin) = child.stdin.take() {
-            // Com `-Command -` um bloco de várias linhas só fecha com uma linha vazia no fim.
-            let _ = stdin.write_all(format!("{body}\n\n").as_bytes());
-        }
         let out = drain(child.stdout.take());
         let err = drain(child.stderr.take());
         let start = Instant::now();
@@ -164,6 +169,20 @@ mod drain_tests {
     }
 }
 
+#[cfg(test)]
+mod encoding_tests {
+    use super::*;
+
+    #[test]
+    fn encodes_multiline_utf16le_base64() {
+        let script = "if ($true) {\n\n  Write-Output \"olá\"\n}";
+        let b64 = encoded_command(script);
+        // UTF-16LE de "if" começa com 'i',0x00,'f',0x00 = "aQBm" em base64 e mantém múltiplo de 4.
+        assert!(b64.starts_with("aQBm"), "{b64}");
+        assert_eq!(b64.len() % 4, 0, "{b64}");
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -172,8 +191,9 @@ mod tests {
     #[ignore = "abre o powershell.exe de verdade"]
     fn powershell_reads_body_env_and_exit_code() {
         let env = [("PRISMA_STAGE".to_string(), "pre".to_string())];
-        let r = PowerShellRunner.run("Write-Output $env:PRISMA_STAGE\nexit 3", &env, PRE_TIMEOUT);
+        let body = "if ($true) {\n\n    Write-Output \"$env:PRISMA_STAGE-olá\"\n}\nexit 3";
+        let r = PowerShellRunner.run(body, &env, PRE_TIMEOUT);
         assert_eq!(r.code, Some(3));
-        assert!(r.output.contains("pre"), "{r:?}");
+        assert!(r.output.contains("pre-"), "{r:?}");
     }
 }

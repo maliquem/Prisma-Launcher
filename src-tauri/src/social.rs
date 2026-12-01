@@ -9,13 +9,13 @@ use launcher_core::Core;
 use launcher_core::prisma::PrismaSet;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use social::code::{FriendCode, PkarrDirectory};
+use social::code::{CodeDirectory, FriendCode, NoDirectory, PkarrDirectory};
 use social::link::{FriendLink, qr_svg};
-use social::node::RelayChoice;
+use social::node::{RelayChoice, parse_relays};
 use social::service::{PresenceView, PrismaInvites};
 use social::voice::device::CpalAudio;
 use social::store::{Conversation, Friend, MessageRow, Store};
-use social::{Identity, Social, SocialConfig, SocialError, SocialEvent};
+use social::{Identity, MAX_GROUP, Social, SocialConfig, SocialError, SocialEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::error::CommandError;
@@ -39,11 +39,26 @@ pub struct SocialHub {
     game: Mutex<Option<i64>>,
     /// Link de amigo que chegou antes de a interface ouvir (abertura pelo QR); ela pega uma vez.
     pending_link: Mutex<Option<String>>,
+    /// Polling de convite armado no Prisma; abortada ao cancelar, trocar ou fechar o jogo.
+    invite_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// Polling global da tecla PTT (`GetAsyncKeyState`) enquanto em chamada de voz.
+    ptt_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// Usuário com foco num campo de texto do launcher: PTT não abre o mic ao digitar lá dentro.
+    ptt_typing: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl SocialHub {
     fn get(&self) -> CmdResult<Arc<Social>> {
-        self.social.lock().unwrap().clone().ok_or_else(|| err("social_disabled", ""))
+        self.social.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| err("social_disabled", ""))
+    }
+
+    pub fn cancel_invite(&self) {
+        if let Some(h) = self.invite_task.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            h.abort();
+        }
+        if let Ok(s) = self.get() {
+            s.cancel_pending_invites(None);
+        }
     }
 }
 
@@ -61,6 +76,7 @@ impl From<SocialError> for CommandError {
             SocialError::BadCode => "social_bad_code",
             SocialError::Expired => "social_expired",
             SocialError::TooLong => "social_too_long",
+            SocialError::GroupFull => "social_group_full",
             SocialError::InvalidAvatar => "social_bad_avatar",
             SocialError::NotFound => "not_found",
             SocialError::NotOwner => "social_not_owner",
@@ -77,10 +93,16 @@ pub enum Add {
     Link(FriendLink),
 }
 
-/// O que a pessoa colou: o código curto (`XXXX-XXXX`) ou o link do QR.
+/// O que a pessoa colou: código curto (`XXXX-XXXX`), link do QR ou `<nodeId>@<ip:porta>`.
 pub fn parse_add_input(s: &str) -> Result<Add, CommandError> {
     let s = s.trim();
     if let Some(link) = FriendLink::parse(s) {
+        return Ok(Add::Link(link));
+    }
+    if let Some((id_part, ip_part)) = s.split_once('@')
+        && ip_part.trim().parse::<std::net::SocketAddr>().is_ok()
+        && let Some(link) = FriendLink::parse(&format!("prisma-launcher://amigo/{}?ip={}", id_part.trim(), ip_part.trim()))
+    {
         return Ok(Add::Link(link));
     }
     FriendCode::parse(s).map(Add::Code).map_err(|_| err("social_bad_code", s))
@@ -93,9 +115,15 @@ fn setting(core: &Core, key: &str) -> Option<String> {
 }
 
 fn relay_choice(core: &Core) -> RelayChoice {
+    if setting(core, "social.local_only").as_deref() == Some("1") {
+        return RelayChoice::Disabled;
+    }
     match setting(core, "social.relay").as_deref().map(str::trim) {
         None | Some("") => RelayChoice::N0,
-        Some(url) => url.parse().map(RelayChoice::Custom).unwrap_or(RelayChoice::N0),
+        Some(raw) => match parse_relays(raw) {
+            Ok(urls) if !urls.is_empty() => RelayChoice::Custom(urls),
+            _ => RelayChoice::N0,
+        },
     }
 }
 
@@ -104,7 +132,7 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
     let state = app.state::<AppState>();
     let (core, hub) = (state.core.clone(), state.social.clone());
     let _one = hub.switching.lock().await;
-    if let Some(s) = hub.social.lock().unwrap().clone() {
+    if let Some(s) = hub.social.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Ok(s);
     }
     let (db, clock, creds) = core.social_parts();
@@ -117,13 +145,19 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
         status: parse_status(setting(&core, "social.status").as_deref()),
         note: setting(&core, "social.note"),
         avatar: setting(&core, "social.avatar").filter(|a| !a.is_empty()),
+        local_discovery: true,
+    };
+    let dir: Arc<dyn CodeDirectory> = if cfg.relay == RelayChoice::Disabled {
+        Arc::new(NoDirectory)
+    } else {
+        Arc::new(PkarrDirectory)
     };
     let emit_app = app.clone();
     let social = Social::start(
         cfg,
         identity,
         Store::new(db),
-        Arc::new(PkarrDirectory),
+        dir,
         clock,
         Arc::new(move |e: SocialEvent| {
             let _ = emit_app.emit("social-event", e);
@@ -132,19 +166,22 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
     .await?;
     social.set_prisma(Arc::new(TauriPrisma { core: core.clone(), hub: hub.clone() }));
     apply_voice_settings(&core, &social);
-    let game = *hub.game.lock().unwrap();
+    let game = *hub.game.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(id) = game {
         social.set_activity(game_name(&core, id)).await;
     }
-    *hub.social.lock().unwrap() = Some(social.clone());
+    *hub.social.lock().unwrap_or_else(|e| e.into_inner()) = Some(social.clone());
     // A janela dos avisos sobe escondida já agora: um evento emitido logo depois de criá-la se perderia.
     let _ = ensure_notice_window(app);
+    let _ = app.emit("social-status-changed", ());
     Ok(social)
 }
 
 async fn stop(hub: &SocialHub) {
     let _one = hub.switching.lock().await;
-    let s = hub.social.lock().unwrap().take();
+    hub.cancel_invite();
+    stop_ptt(hub);
+    let s = hub.social.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(s) = s {
         s.shutdown().await;
     }
@@ -167,11 +204,18 @@ fn game_name(core: &Core, id: i64) -> Option<String> {
     core.game_detail(id).ok().map(|d| d.game.name)
 }
 
-/// Jogo abriu ou fechou: a presença acompanha.
+/// Jogo abriu ou fechou: a presença acompanha e um convite pendente do jogo antigo cai.
 pub fn on_session(app: &AppHandle, game: Option<i64>) {
     let state = app.state::<AppState>();
     let (core, hub) = (state.core.clone(), state.social.clone());
-    *hub.game.lock().unwrap() = game;
+    let changed = {
+        let mut g = hub.game.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut *g, game) != game
+    };
+    if changed {
+        hub.cancel_invite();
+        let _ = app.emit("social-status-changed", ());
+    }
     let Ok(s) = hub.get() else { return };
     tauri::async_runtime::spawn(async move {
         let name = game.and_then(|id| game_name(&core, id));
@@ -200,33 +244,64 @@ impl PrismaInvites for TauriPrisma {
     /// `game_key` é o id do jogo na biblioteca. Arma o convite e espera o link nas opções.
     async fn arm_for_game(&self, game_key: &str) -> Result<(), String> {
         let id: i64 = game_key.parse().map_err(|_| "jogo inválido".to_string())?;
+        if let Some(old) = self.hub.invite_task.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            old.abort();
+        }
+        if let Ok(s) = self.hub.get() {
+            s.cancel_pending_invites(Some(game_key));
+        }
         let core = self.core.clone();
         tauri::async_runtime::spawn_blocking(move || core.prisma_set(id, PrismaSet::InviteForGame))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
         let (core, hub, game) = (self.core.clone(), self.hub.clone(), game_key.to_string());
-        tauri::async_runtime::spawn(async move {
+        let handle = tauri::async_runtime::spawn(async move {
             let t = tokio::time::Instant::now();
             while t.elapsed() < INVITE_WAIT {
                 tokio::time::sleep(Duration::from_secs(3)).await;
-                let c = core.clone();
-                let opts = tauri::async_runtime::spawn_blocking(move || c.prisma_options(id)).await;
-                let link = opts
-                    .ok()
-                    .and_then(Result::ok)
-                    .and_then(|o| o.game)
-                    .and_then(|g| g.invite)
-                    .map(|i| i.link)
-                    .filter(|l| !l.is_empty());
-                if let Some(link) = link {
+                if *hub.game.lock().unwrap_or_else(|e| e.into_inner()) != Some(id) {
                     if let Ok(s) = hub.get() {
-                        s.invite_link_arrived(&game, link).await;
+                        s.cancel_pending_invites(None);
                     }
                     return;
                 }
+                let c = core.clone();
+                let Ok(Ok(opts)) = tauri::async_runtime::spawn_blocking(move || c.prisma_options(id)).await else {
+                    continue;
+                };
+                match opts.game.and_then(|g| g.invite) {
+                    Some(i) if i.state != launcher_core::InviteState::Failed && !i.link.is_empty() => {
+                        if let Ok(s) = hub.get() {
+                            s.invite_link_arrived(&game, i.link).await;
+                        }
+                        return;
+                    }
+                    Some(i) if i.state == launcher_core::InviteState::Failed => {
+                        if let Ok(s) = hub.get() {
+                            s.cancel_pending_invites(None);
+                        }
+                        return;
+                    }
+                    None => {
+                        if let Ok(s) = hub.get() {
+                            s.cancel_pending_invites(None);
+                        }
+                        return;
+                    }
+                    _ => {}
+                }
             }
         });
+        if let Some(old) = self
+            .hub
+            .invite_task
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(handle)
+        {
+            old.abort();
+        }
         Ok(())
     }
 }
@@ -366,17 +441,35 @@ pub fn notice_target(main_focused: bool, main_visible: bool) -> Target {
 #[serde(rename_all = "camelCase")]
 pub struct SocialStatus {
     enabled: bool,
+    online: bool,
     node_id: Option<String>,
     name: String,
+    max_group: usize,
+    my_game: Option<String>,
+    local_only: bool,
+    local_addrs: Vec<String>,
 }
 
 #[tauri::command]
 pub async fn social_status(state: State<'_, AppState>) -> CmdResult<SocialStatus> {
-    let s = state.social.social.lock().unwrap().clone();
+    let s = state.social.social.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let game = *state.social.game.lock().unwrap_or_else(|e| e.into_inner());
+    let my_game = game.and_then(|id| game_name(&state.core, id));
     Ok(SocialStatus {
         enabled: s.is_some(),
-        node_id: s.map(|s| s.node_id()),
+        online: s.as_ref().is_some_and(|s| s.is_online()),
+        node_id: s.as_ref().map(|s| s.node_id()),
         name: setting(&state.core, "social.name").unwrap_or_default(),
+        max_group: MAX_GROUP,
+        my_game,
+        local_only: s.as_ref().map_or_else(
+            || setting(&state.core, "social.local_only").as_deref() == Some("1"),
+            |s| s.is_local_only(),
+        ),
+        local_addrs: s
+            .as_ref()
+            .map(|s| s.local_addrs().into_iter().map(|a| a.to_string()).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -399,6 +492,7 @@ pub async fn social_disable(app: AppHandle, state: State<'_, AppState>) -> CmdRe
     state.core.set_setting("social.enabled", "0")?;
     crate::tray::refresh(&app);
     stop(&state.social).await;
+    let _ = app.emit("social-status-changed", ());
     Ok(())
 }
 
@@ -409,14 +503,51 @@ pub struct MyCode {
     expires_at: i64,
     link: String,
     qr_svg: String,
+    local_only: bool,
 }
 
 #[tauri::command]
 pub async fn social_my_code(state: State<'_, AppState>) -> CmdResult<MyCode> {
     let s = state.social.get()?;
-    let (code, expires_at) = s.my_code().await?;
     let link = s.my_link().to_string();
-    Ok(MyCode { code: code.to_string(), expires_at, qr_svg: qr_svg(&link), link })
+    if s.is_local_only() {
+        return Ok(MyCode {
+            code: String::new(),
+            expires_at: 0,
+            qr_svg: qr_svg(&link),
+            link,
+            local_only: true,
+        });
+    }
+    let (code, expires_at) = s.my_code().await?;
+    Ok(MyCode { code: code.to_string(), expires_at, qr_svg: qr_svg(&link), link, local_only: false })
+}
+
+#[tauri::command]
+pub async fn social_reconnect(state: State<'_, AppState>) -> CmdResult<bool> {
+    Ok(state.social.get()?.reconnect_now().await)
+}
+
+#[tauri::command]
+pub async fn social_peer_addrs(state: State<'_, AppState>, node_id: String) -> CmdResult<Vec<String>> {
+    let addrs = state.social.get()?.peer_addrs(&node_id)?;
+    Ok(addrs.into_iter().map(|a| a.to_string()).collect())
+}
+
+#[tauri::command]
+pub async fn social_set_peer_addrs(
+    state: State<'_, AppState>,
+    node_id: String,
+    addrs: Vec<String>,
+) -> CmdResult<Vec<String>> {
+    let parsed = addrs
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse::<std::net::SocketAddr>().map_err(|_| err("invalid_argument", "addr")))
+        .collect::<CmdResult<Vec<_>>>()?;
+    state.social.get()?.set_peer_addrs(&node_id, parsed.clone()).await?;
+    Ok(parsed.into_iter().map(|a| a.to_string()).collect())
 }
 
 #[tauri::command]
@@ -513,7 +644,7 @@ pub async fn social_leave_group(state: State<'_, AppState>, conv: String) -> Cmd
 #[tauri::command]
 pub async fn social_invite_prisma(state: State<'_, AppState>, conv: String) -> CmdResult<()> {
     let s = state.social.get()?;
-    let game = *state.social.game.lock().unwrap();
+    let game = *state.social.game.lock().unwrap_or_else(|e| e.into_inner());
     let game = game.and_then(|id| game_name(&state.core, id).map(|n| (n, id.to_string())));
     Ok(s.invite_prisma(&conv, game).await?)
 }
@@ -563,8 +694,10 @@ pub async fn social_notice_open(app: AppHandle, target: serde_json::Value) -> Cm
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SocialSettings {
-    /// Vazio: os relays públicos do n0.
+    /// Vazio: relays públicos do n0. Lista separada por vírgula/quebra de linha: fallback de relays próprios.
     relay: Option<String>,
+    /// Modo somente ZeroTier/LAN (sem servidores nem descoberta n0).
+    local_only: Option<bool>,
     /// Redes bloqueadas (`direto`, `rele` ou o nome da VPN).
     nets_off: Option<Vec<String>>,
     /// Só na leitura: as redes deste PC (direto, as VPNs instaladas e o relé).
@@ -585,6 +718,10 @@ pub struct SocialSettings {
     speaker: Option<String>,
     /// Tecla do aperte-para-falar (`KeyboardEvent.code`); vazio: voz contínua.
     ptt_key: Option<String>,
+    /// Supressão de ruído (NS) no microfone.
+    noise_suppress: Option<bool>,
+    /// Cancelamento de eco (AEC) no microfone.
+    echo_cancel: Option<bool>,
     /// Volume de cada amigo na voz (0 a 2), por NodeId.
     volumes: Option<HashMap<String, f32>>,
     /// Mostrar quem fala por cima dos jogos (desligado) e em que canto (`tl`, `tr`, `bl`, `br`).
@@ -601,13 +738,60 @@ fn audio_of(core: &Core) -> CpalAudio {
     CpalAudio { input: pick("social.voice.mic"), output: pick("social.voice.speaker") }
 }
 
-/// Dispositivos e volumes gravados valem para o serviço que acabou de subir.
+/// Dispositivos, DSP (NS + AEC) e volumes gravados valem para o serviço que acabou de subir.
 fn apply_voice_settings(core: &Core, s: &Social) {
     s.set_audio(Arc::new(audio_of(core)));
+    s.set_voice_dsp(dsp_config(core));
     for f in s.friends().unwrap_or_default() {
         if let Some(v) = setting(core, &vol_key(&f.node_id)).and_then(|v| v.parse().ok()) {
             s.voice_set_volume(&f.node_id, v);
         }
+    }
+}
+
+fn dsp_config(core: &Core) -> social::voice::dsp::DspConfig {
+    let flag = |k: &str| setting(core, k).map_or(true, |v| v == "1");
+    social::voice::dsp::DspConfig { ns: flag("social.voice.ns"), aec: flag("social.voice.aec") }
+}
+
+fn stop_ptt(hub: &SocialHub) {
+    if let Some(h) = hub.ptt_task.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        h.abort();
+    }
+}
+
+fn sync_ptt(hub: &Arc<SocialHub>, core: &Core) {
+    stop_ptt(hub);
+    let Ok(s) = hub.get() else { return };
+    if s.voice_conv().is_none() {
+        return;
+    }
+    let key = setting(core, "social.voice.ptt").unwrap_or_default();
+    let Some(vk) = launcher_core::sys::ptt::code_to_vk(key.trim()) else {
+        return;
+    };
+    let hub_ref = hub.clone();
+    let typing = hub.ptt_typing.clone();
+    let handle = tauri::async_runtime::spawn(async move {
+        use std::sync::atomic::Ordering;
+        let open0 = !typing.load(Ordering::Relaxed) && launcher_core::sys::ptt::is_vk_down(vk);
+        s.voice_mute(!open0).await;
+        let mut tracker = launcher_core::sys::ptt::PttTracker::new(open0);
+        loop {
+            tokio::time::sleep(Duration::from_millis(16)).await;
+            let Ok(s) = hub_ref.get() else { return };
+            if s.voice_conv().is_none() {
+                return;
+            }
+            let down = launcher_core::sys::ptt::is_vk_down(vk);
+            let is_typing = typing.load(Ordering::Relaxed);
+            if let Some(muted) = tracker.step(down, is_typing) {
+                s.voice_mute(muted).await;
+            }
+        }
+    });
+    if let Some(old) = hub.ptt_task.lock().unwrap_or_else(|e| e.into_inner()).replace(handle) {
+        old.abort();
     }
 }
 
@@ -661,7 +845,7 @@ pub fn spawn_idle_watch(app: &AppHandle) {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
             let hub = app.state::<AppState>().social.clone();
-            let in_game = hub.game.lock().unwrap().is_some();
+            let in_game = hub.game.lock().unwrap_or_else(|e| e.into_inner()).is_some();
             if let Ok(s) = hub.get() {
                 s.set_idle(is_idle(launcher_core::sys::input::idle_secs(), in_game)).await;
             }
@@ -716,7 +900,7 @@ pub async fn social_open_friends(
     let link = link.filter(|l| FriendLink::parse(l).is_some());
     let has_link = link.is_some();
     if let Some(l) = link {
-        *state.social.pending_link.lock().unwrap() = Some(l);
+        *state.social.pending_link.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
     }
     // Id de conversa é hex; qualquer outra coisa não entra na URL.
     let conv = conv.filter(|c| !c.is_empty() && c.len() <= 128 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'));
@@ -777,6 +961,7 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
     let flag = |k: &str, default: bool| setting(core, k).map_or(default, |v| v == "1");
     Ok(SocialSettings {
         relay: Some(setting(core, "social.relay").unwrap_or_default()),
+        local_only: Some(flag("social.local_only", false)),
         nets_off: Some(social::route::parse_deny(&setting(core, "social.nets_off").unwrap_or_default())),
         networks: Some(social::route::networks().into_iter().map(String::from).collect()),
         show_game: Some(flag("social.show_game", true)),
@@ -789,6 +974,8 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
         mic: Some(setting(core, "social.voice.mic").unwrap_or_default()),
         speaker: Some(setting(core, "social.voice.speaker").unwrap_or_default()),
         ptt_key: Some(setting(core, "social.voice.ptt").unwrap_or_default()),
+        noise_suppress: Some(flag("social.voice.ns", true)),
+        echo_cancel: Some(flag("social.voice.aec", true)),
         hud: Some(flag("social.voice.hud", false)),
         hud_corner: Some(setting(core, "social.voice.hud_corner").unwrap_or_else(|| "tl".into())),
         volumes: Some(
@@ -822,7 +1009,7 @@ pub fn set_status_from_tray(app: &AppHandle, status: &str) {
 pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, settings: SocialSettings) -> CmdResult<()> {
     let core = &state.core;
     let b = |v: bool| if v { "1" } else { "0" };
-    let live = state.social.social.lock().unwrap().clone();
+    let live = state.social.social.lock().unwrap_or_else(|e| e.into_inner()).clone();
     // Foto ruim recusa o pedido inteiro antes de gravar nome e status.
     if settings.avatar.as_deref().is_some_and(|a| !a.is_empty() && social::service::decode_avatar(a).is_none()) {
         return Err(err("social_bad_avatar", "avatar"));
@@ -882,7 +1069,30 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
         }
     }
     if let Some(v) = settings.ptt_key {
-        core.set_setting("social.voice.ptt", v.trim())?;
+        let was = setting(core, "social.voice.ptt").unwrap_or_default();
+        let next = v.trim().to_string();
+        core.set_setting("social.voice.ptt", &next)?;
+        if live.as_ref().is_some_and(|s| s.voice_conv().is_some()) {
+            if next.is_empty() && !was.is_empty() {
+                stop_ptt(&state.social);
+                if let Some(s) = &live {
+                    s.voice_mute(false).await;
+                }
+            } else {
+                sync_ptt(&state.social, core);
+            }
+        }
+    }
+    if settings.noise_suppress.is_some() || settings.echo_cancel.is_some() {
+        if let Some(v) = settings.noise_suppress {
+            core.set_setting("social.voice.ns", b(v))?;
+        }
+        if let Some(v) = settings.echo_cancel {
+            core.set_setting("social.voice.aec", b(v))?;
+        }
+        if let Some(s) = &live {
+            s.set_voice_dsp(dsp_config(core));
+        }
     }
     if settings.hud.is_some() || settings.hud_corner.is_some() {
         if let Some(v) = settings.hud {
@@ -908,20 +1118,28 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
             s.set_nets_off(&v).await;
         }
     }
-    if let Some(relay) = settings.relay {
-        let relay = relay.trim().to_string();
-        // O iroh só fala com relay por TLS; o mesmo parse da subida, senão ela cairia calada nos relays públicos.
-        if !relay.is_empty() && (!relay.starts_with("https://") || relay.parse::<tauri::Url>().is_err()) {
-            return Err(err("invalid_argument", "relay"));
+    let mut restart = false;
+    if let Some(v) = settings.local_only {
+        let was = setting(core, "social.local_only").as_deref() == Some("1");
+        if was != v {
+            core.set_setting("social.local_only", b(v))?;
+            restart = true;
         }
-        if setting(core, "social.relay").unwrap_or_default() != relay {
-            core.set_setting("social.relay", &relay)?;
-            // O relay vale na subida do nó: reinicia se estiver ligado.
-            if live.is_some() {
-                stop(&state.social).await;
-                start(&app).await?;
+    }
+    if let Some(relay) = settings.relay {
+        let urls = parse_relays(&relay).map_err(|_| err("invalid_argument", "relay"))?;
+        let norm: String = urls.iter().map(|u| u.as_str()).collect::<Vec<_>>().join(", ");
+        if setting(core, "social.relay").unwrap_or_default() != norm {
+            core.set_setting("social.relay", &norm)?;
+            if setting(core, "social.local_only").as_deref() != Some("1") {
+                restart = true;
             }
         }
+    }
+    if restart && live.is_some() {
+        // Relay e modo local valem na subida do nó: reinicia uma vez se estiver ligado.
+        stop(&state.social).await;
+        start(&app).await?;
     }
     Ok(())
 }
@@ -932,14 +1150,21 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
 pub async fn social_voice_join(app: AppHandle, state: State<'_, AppState>, conv: String) -> CmdResult<()> {
     state.social.get()?.voice_join(&conv).await?;
     sync_voice_hud(&app, &state.core, true);
+    sync_ptt(&state.social, &state.core);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn social_voice_leave(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    stop_ptt(&state.social);
     state.social.get()?.voice_leave().await;
     close_voice_hud(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn social_ptt_typing(state: State<'_, AppState>, typing: bool) {
+    state.social.ptt_typing.store(typing, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -964,11 +1189,12 @@ pub struct AudioDevices {
 }
 
 #[tauri::command]
-pub async fn social_audio_devices() -> CmdResult<AudioDevices> {
+pub async fn social_audio_devices(state: State<'_, AppState>) -> CmdResult<AudioDevices> {
     let (inputs, outputs) = tauri::async_runtime::spawn_blocking(social::voice::device::list_devices)
         .await
         .map_err(|e| err("io", &e.to_string()))?;
-    Ok(AudioDevices { inputs, outputs, echo_cancel: social::voice::dsp::has_echo_cancel() })
+    let echo_cancel = social::voice::dsp::has_echo_cancel() && dsp_config(&state.core).aec;
+    Ok(AudioDevices { inputs, outputs, echo_cancel })
 }
 
 /// Link `prisma-launcher://amigo/...` chegou (QR ou segunda instância): mostra a janela e deixa
@@ -978,7 +1204,7 @@ pub fn open_link(app: &AppHandle, url: &str) {
         return;
     }
     if let Some(state) = app.try_state::<AppState>() {
-        *state.social.pending_link.lock().unwrap() = Some(url.to_string());
+        *state.social.pending_link.lock().unwrap_or_else(|e| e.into_inner()) = Some(url.to_string());
     }
     crate::tray::show_main(app);
     let _ = app.emit("social-open-link", ());
@@ -987,7 +1213,7 @@ pub fn open_link(app: &AppHandle, url: &str) {
 /// O link de amigo que espera a interface, devolvido uma vez.
 #[tauri::command]
 pub fn social_take_link(state: State<'_, AppState>) -> Option<String> {
-    state.social.pending_link.lock().unwrap().take()
+    state.social.pending_link.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 #[cfg(test)]

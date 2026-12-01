@@ -11,6 +11,7 @@ data-encoding = "2"
 url = "2"
 # As placas de rede, para reconhecer as VPNs (o iroh já traz).
 netdev = { version = "0.46", default-features = false }
+mdns-sd = { version = "0.22.0", default-features = false, features = ["async"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 blake3 = { workspace = true }
 serde = { workspace = true }
@@ -22,9 +23,10 @@ rusqlite = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-util"] }
 cpal = { version = "0.18", optional = true }
 opus = { version = "0.4", optional = true }
+sonora = { version = "0.3", optional = true }
 
 [features]
-voz = ["dep:cpal", "dep:opus"]
+voz = ["dep:cpal", "dep:opus", "dep:sonora"]
 
 [dev-dependencies]
 tempfile = { workspace = true }

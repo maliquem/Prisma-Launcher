@@ -107,7 +107,23 @@ svg.si {
 /* ---------- página Amigos (desktop, janela e aba Social do overlay) ---------- */
 .social-page { display: grid; grid-template-columns: var(--side-w, 300px) auto minmax(0, 1fr); height: 100%; min-height: 0; }
 .social-page.a { grid-template-rows: minmax(0, 1fr); container: fr / inline-size; position: relative; }
+.social-page.a:has(> .net) { grid-template-rows: auto minmax(0, 1fr); }
 .social-page.social-first { grid-template-columns: 1fr; place-items: center; overflow: auto; }
+.net {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tertiary) 35%, transparent);
+  background: color-mix(in srgb, var(--tertiary) 12%, var(--bg));
+  color: var(--text);
+  font-size: 13px;
+  animation: soc-down var(--duration-fast) var(--ease-smooth-out) both;
+}
+.net svg.si { color: var(--tertiary); flex: none; }
+.net > span { flex: 1; min-width: 0; }
+@keyframes soc-down { from { opacity: 0; transform: translateY(-6px); } }
 .side-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); --under: var(--bg); }
 .a-side-in { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .a-me {
@@ -389,6 +405,7 @@ svg.si {
 .code .qr { width: 96px; height: 96px; padding: 6px; background: #fff; border-radius: 3px; flex: none; }
 .code .qr svg { width: 100%; height: 100%; display: block; }
 .code .bx { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.code .lbl { text-wrap: balance; }
 .code .big { font: 500 20px var(--font-mono); letter-spacing: 0.04em; }
 .code small { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
 .tmr { width: 14px; height: 14px; flex: none; }
@@ -425,6 +442,27 @@ svg.si {
 .grp-l input { flex: none; width: 16px; height: 16px; accent-color: var(--primary); }
 /* Nome comprido quebra (guia: reticências só em nome de jogo ou arquivo). A fotinha também é um span e fica fora. */
 .grp-l label > span:not(.av) { min-width: 0; overflow-wrap: anywhere; }
+.grp-mgr { display: flex; flex-direction: column; gap: 12px; }
+.grp-sec { display: flex; flex-direction: column; gap: 6px; }
+.grp-ml {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px;
+  max-height: min(168px, 24vh); overflow: auto; scrollbar-width: thin;
+}
+.grp-mr {
+  display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 4px;
+  background: var(--surface-2); --under: var(--surface-2);
+}
+.grp-mi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.grp-mn { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.grp-mn b { font-weight: 500; overflow-wrap: anywhere; }
+.grp-ms { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.grp-tag {
+  padding: 1px 6px; border-radius: var(--radius-pill); font: 500 11px var(--font-mono);
+  background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary);
+}
+.peer-ip { display: flex; flex-direction: column; gap: 10px; }
+.peer-ip p { margin: 0; color: var(--text-2); line-height: 1.45; }
+.peer-ip-in { width: 100%; min-height: 92px; padding: 10px 12px; font: 400 13px/1.5 var(--font-mono); resize: vertical; }
 
 /* ---------- entrada da página: tudo sobe em escada ---------- */
 .entering [data-in] { animation: soc-up var(--duration-slow) var(--ease-smooth-out) both; animation-delay: calc(min(var(--i, 0), 10) * var(--duration-stagger)); }
@@ -530,7 +568,9 @@ html.notice-window, html.notice-window body { background: transparent; }
 .ta-head h2 { font: 300 56px/1.05 var(--font-display); letter-spacing: -0.025em; margin: 0; }
 .ta-head .sub { font-size: 22px; color: var(--text-2); margin-top: 8px; display: flex; gap: 12px; align-items: center; }
 .ta-head .lbl.live { display: flex; gap: 10px; align-items: center; color: var(--secondary); margin-bottom: 8px; }
-.tv-voice { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; align-content: start; padding-top: 24px; flex: none; }
+.tv-voice { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; align-content: start; padding-top: 16px; flex: none; }
+.tv-voice .vt { aspect-ratio: 16 / 10; padding: 12px; }
+.ta-chat:has(> .tv-voice) .ta-head { min-height: 132px; padding: 20px 40px 16px; }
 .tv-voice .vt b { font-size: 24px; }
 .tv-voice .vt .cn { font-size: 18px; }
 .ta .chip {
@@ -588,6 +628,13 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
   .social-page > .list-resizer { display: none; }
   .first-run { padding: 24px 20px; }
   .add-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px), (max-height: 480px) {
+  .a-head, .a-head.has-art { min-height: 0; padding: 10px 16px; gap: 6px 12px; }
+  .a-head h2 { font-size: 20px; }
+  .a-voice { padding: 10px 16px; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .vt { aspect-ratio: auto; min-height: 112px; padding: 10px 8px; }
+  .vdock { padding: 8px 12px; gap: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

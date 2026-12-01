@@ -100,9 +100,9 @@ pub struct FakeMic {
 
 impl FakeMic {
     pub fn push(&self, samples: &[f32]) {
-        let mut sink = self.sink.lock().unwrap();
+        let mut sink = self.sink.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(f) = sink.as_mut() {
-            self.framer.lock().unwrap().push(samples, |q| f(q));
+            self.framer.lock().unwrap_or_else(|e| e.into_inner()).push(samples, |q| f(q));
         }
     }
 }
@@ -121,19 +121,19 @@ impl FakeIn {
         Self { samples: Vec::new(), mic }
     }
     pub fn pending(&self) -> usize {
-        self.mic.framer.lock().unwrap().pending()
+        self.mic.framer.lock().unwrap_or_else(|e| e.into_inner()).pending()
     }
 }
 
 impl AudioIn for FakeIn {
     fn start(&mut self, on_frame: OnFrame) -> Result<(), VoiceError> {
-        *self.mic.sink.lock().unwrap() = Some(on_frame);
+        *self.mic.sink.lock().unwrap_or_else(|e| e.into_inner()) = Some(on_frame);
         let s = std::mem::take(&mut self.samples);
         self.mic.push(&s);
         Ok(())
     }
     fn stop(&mut self) {
-        *self.mic.sink.lock().unwrap() = None;
+        *self.mic.sink.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
@@ -146,10 +146,10 @@ pub struct FakeSpeaker {
 
 impl FakeSpeaker {
     pub fn pump(&self, n: usize) {
-        if let Some(p) = self.pull.lock().unwrap().as_mut() {
+        if let Some(p) = self.pull.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             let mut buf = vec![0.0; n];
             p(&mut buf);
-            self.heard.lock().unwrap().extend_from_slice(&buf);
+            self.heard.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&buf);
         }
     }
 }
@@ -170,11 +170,11 @@ impl FakeOut {
 
 impl AudioOut for FakeOut {
     fn start(&mut self, pull: Pull) -> Result<(), VoiceError> {
-        *self.speaker.pull.lock().unwrap() = Some(pull);
+        *self.speaker.pull.lock().unwrap_or_else(|e| e.into_inner()) = Some(pull);
         Ok(())
     }
     fn stop(&mut self) {
-        *self.speaker.pull.lock().unwrap() = None;
+        *self.speaker.pull.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
@@ -276,7 +276,7 @@ impl Running {
 fn error_sink(on_error: &Arc<Mutex<Option<OnError>>>) -> impl FnMut(cpal::Error) + Send + 'static {
     let on_error = on_error.clone();
     move |e| {
-        if let Some(f) = on_error.lock().unwrap().as_mut() {
+        if let Some(f) = on_error.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             f(VoiceError::Device(e.to_string()));
         }
     }
@@ -294,7 +294,7 @@ impl CpalIn {
     }
     /// Microfone sumiu no meio da chamada: quem chama vira isso num evento.
     pub fn on_error(&mut self, f: OnError) {
-        *self.on_error.lock().unwrap() = Some(f);
+        *self.on_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
     }
 }
 
@@ -362,7 +362,7 @@ impl CpalOut {
         Self { device, on_error: Arc::default(), run: None }
     }
     pub fn on_error(&mut self, f: OnError) {
-        *self.on_error.lock().unwrap() = Some(f);
+        *self.on_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
     }
 }
 

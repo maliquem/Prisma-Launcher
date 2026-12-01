@@ -7,6 +7,7 @@ pub mod install;
 pub mod locale;
 pub mod pad_mouse;
 pub mod processes;
+pub mod ptt;
 pub mod registry;
 pub mod shell;
 pub mod size;

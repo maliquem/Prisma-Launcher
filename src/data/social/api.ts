@@ -22,6 +22,10 @@ export const socialEnable = (name: string) => invoke<void>("social_enable", { na
 export const socialDisable = () => invoke<void>("social_disable");
 
 export const socialMyCode = () => invoke<MyCode>("social_my_code");
+export const socialReconnect = () => invoke<boolean>("social_reconnect");
+export const socialPeerAddrs = (nodeId: string) => invoke<string[]>("social_peer_addrs", { nodeId });
+export const socialSetPeerAddrs = (nodeId: string, addrs: string[]) =>
+  invoke<string[]>("social_set_peer_addrs", { nodeId, addrs });
 /** Código curto (`7k3m-q9px`) ou link `prisma-launcher://amigo/...`. */
 export const socialAdd = (input: string) => invoke<void>("social_add", { input });
 /**
@@ -87,6 +91,7 @@ export const socialVoiceJoin = (conv: string) => invoke<void>("social_voice_join
 export const socialVoiceLeave = () => invoke<void>("social_voice_leave");
 export const socialVoiceMute = (muted: boolean) => invoke<void>("social_voice_mute", { muted });
 export const socialVoiceDeafen = (deaf: boolean) => invoke<void>("social_voice_deafen", { deaf });
+export const socialPttTyping = (typing: boolean) => invoke<void>("social_ptt_typing", { typing });
 export const socialAudioDevices = () => invoke<AudioDevices>("social_audio_devices");
 
 let padSent = 0;

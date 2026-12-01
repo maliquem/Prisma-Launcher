@@ -29,7 +29,7 @@ pub mod stores;
 pub mod sys;
 
 pub use logging::init_logging;
-pub use prisma_link::{Page, Request as PrismaRequest};
+pub use prisma_link::{InviteState, Page, Request as PrismaRequest};
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -2366,20 +2366,27 @@ impl Core {
             if pending.is_empty() {
                 return done;
             }
-            let mut stored = 0;
-            for (game_id, kind, provider, path) in pending {
-                let Some(kind) = ArtKind::parse(&kind) else {
-                    continue;
-                };
-                let palette = std::fs::read(&path)
-                    .ok()
-                    .and_then(|bytes| media::extract(&bytes));
-                match MediaStore::set_palette(&self.db, game_id, kind, &provider, palette.as_ref())
-                {
-                    Ok(()) => stored += 1,
-                    Err(e) => tracing::warn!("palette backfill: game {game_id} failed: {e}"),
+            let updates: Vec<(i64, ArtKind, String, Option<media::Palette>)> = pending
+                .into_iter()
+                .filter_map(|(game_id, kind, provider, path)| {
+                    let kind = ArtKind::parse(&kind)?;
+                    let palette = std::fs::read(&path)
+                        .ok()
+                        .and_then(|bytes| media::extract(&bytes));
+                    Some((game_id, kind, provider, palette))
+                })
+                .collect();
+            let refs: Vec<(i64, ArtKind, &str, Option<&media::Palette>)> = updates
+                .iter()
+                .map(|(id, kind, prov, pal)| (*id, *kind, prov.as_str(), pal.as_ref()))
+                .collect();
+            let stored = match MediaStore::set_palettes(&self.db, &refs) {
+                Ok(n) => n,
+                Err(e) => {
+                    tracing::warn!("palette backfill: batch failed: {e}");
+                    return done;
                 }
-            }
+            };
             if stored == 0 {
                 return done;
             }

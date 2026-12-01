@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { keys } from "../keys";
 import * as api from "./api";
 import type { SocialSettings } from "./types";
-import { setSelf } from "./events";
+import { setSelf, seedNetOnline } from "./events";
 
 const k = keys.social;
 
@@ -12,7 +12,11 @@ const k = keys.social;
 export function useSocialStatus() {
   const q = useQuery({ queryKey: k.status, queryFn: api.socialStatus });
   const me = q.data?.nodeId ?? null;
+  const online = q.data?.online;
   useEffect(() => setSelf(me), [me]);
+  useEffect(() => {
+    if (online !== undefined) seedNetOnline(online);
+  }, [online]);
   return q;
 }
 

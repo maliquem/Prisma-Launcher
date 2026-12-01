@@ -92,6 +92,25 @@ let remoteConv: string | null = null;
 
 export type GroupInviteIn = { conv: string; name: string; from: string };
 const groupInvites = cell<GroupInviteIn[]>([]);
+const netOnline = cell(true);
+let netSeeded = false;
+
+/** Seed inicial vindo de `socialStatus`; eventos `netStatus` posteriores sobrescrevem. */
+export function seedNetOnline(v: boolean): void {
+  if (!netSeeded) {
+    netSeeded = true;
+    netOnline.set(v);
+  }
+}
+
+export function setNetOnline(v: boolean): void {
+  netSeeded = true;
+  netOnline.set(v);
+}
+
+export function useNetOnline(): boolean {
+  return useSyncExternalStore(netOnline.subscribe, netOnline.get, netOnline.get);
+}
 
 /** Meu NodeId: mensagens minhas não contam como não lidas. */
 export function setSelf(id: string | null): void {
@@ -160,6 +179,7 @@ export function shareSocialState(qc: QueryClient): () => void {
     on("social-shared-ask", push),
     on<string>("social-invite-drop", dropGroupInvite),
     on("social-settings-changed", () => void qc.invalidateQueries({ queryKey: keys.social.all })),
+    on("social-status-changed", () => void qc.invalidateQueries({ queryKey: keys.social.status })),
   ];
   return () => stops.forEach((s) => s());
 }
@@ -173,6 +193,7 @@ export function mirrorSocialState(qc: QueryClient): () => void {
       groupInvites.set(s.invites);
     }, () => send("social-shared-ask")),
     on("social-settings-changed", () => void qc.invalidateQueries({ queryKey: keys.social.all })),
+    on("social-status-changed", () => void qc.invalidateQueries({ queryKey: keys.social.status })),
   ];
   return () => {
     mirror = false;
@@ -184,6 +205,8 @@ export function mirrorSocialState(qc: QueryClient): () => void {
 export function resetSocialState(): void {
   unread.set({});
   groupInvites.set([]);
+  netOnline.set(true);
+  netSeeded = false;
   self = null;
   openConv = null;
   remoteConv = null;
@@ -228,6 +251,10 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       break;
     case "inviteReady":
       inv(k.messages(e.conv));
+      break;
+    case "netStatus":
+      setNetOnline(e.online);
+      inv(k.status);
       break;
     case "conversationsChanged":
       inv(k.conversations);

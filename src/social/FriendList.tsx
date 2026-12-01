@@ -10,7 +10,7 @@ import { DUR, EASE_SMOOTH } from "../ui/motion";
 import { Avatar } from "./Avatar";
 import { GameArt, useGameArt } from "./GameArt";
 import { PencilIcon, UserPlusIcon, UsersIcon } from "./icons";
-import { dotOf, myDot, photoOf, playedFor, statusText } from "./presence";
+import { dotOf, myDot, photoOf, playedFor, statusText, viaLabel } from "./presence";
 import { RequestsButton } from "./Requests";
 
 type Presence = Record<string, PresenceView>;
@@ -114,11 +114,13 @@ export function FriendList({
 
   const sub = (f: Friend) => {
     const p = presence[f.nodeId];
+    const via = p?.online ? viaLabel(p.via, t) : null;
+    const withVia = (s: string) => (via ? `${s} · ${t("social.via.short", { via })}` : s);
     if (p?.online && p.game) {
       const time = playedFor(p.since, now);
-      return `${t("social.list.playing", { game: p.game })}${time ? ` · ${time}` : ""}`;
+      return withVia(`${t("social.list.playing", { game: p.game })}${time ? ` · ${time}` : ""}`);
     }
-    if (p?.online) return statusText(p, t("social.list.inLauncher"), t);
+    if (p?.online) return withVia(statusText(p, t("social.list.inLauncher"), t));
     return f.lastSeen ? t("social.list.seen", { when: formatRelativeDay(f.lastSeen, now) }) : t("social.list.offline");
   };
 

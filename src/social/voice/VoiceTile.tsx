@@ -4,13 +4,19 @@ import type { VoiceMember } from "../../data/social/types";
 import { Avatar } from "../Avatar";
 import { GameArt } from "../GameArt";
 import { MicOffIcon } from "../icons";
+import { viaLabel } from "../presence";
 import { useVoiceLevels } from "./useVoiceLevels";
 
-/** "Direto · 18 ms", "Relay · 64 ms", "Você" ou "Conectando". */
+/** "ZeroTier · 18 ms", "LAN · 3 ms", "Direto · 18 ms", "Relé · 64 ms", "Você" ou "Conectando". */
 export function connLabel(m: VoiceMember, me: boolean, t: ReturnType<typeof useT>): string {
   if (me) return t("social.voice.you");
   if (!m.path) return t("social.voice.connecting");
-  return t(m.path === "relay" ? "social.voice.relay" : "social.voice.direct", { ms: m.rttMs ?? 0 });
+  const ms = m.rttMs ?? 0;
+  if (m.path === "relay") return t("social.voice.relay", { ms });
+  if (m.via && m.via !== "direct") {
+    return t("social.voice.via", { via: viaLabel(m.via, t) ?? m.via, ms });
+  }
+  return t("social.voice.direct", { ms });
 }
 
 type Props = {

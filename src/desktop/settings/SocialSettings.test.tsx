@@ -3,15 +3,27 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("../../data/social/api", () => ({
-  socialStatus: vi.fn(async () => ({ enabled: true, nodeId: "me", name: "Eu" })),
+  socialStatus: vi.fn(async () => ({
+    enabled: true,
+    online: true,
+    nodeId: "me",
+    name: "Eu",
+    maxGroup: 8,
+    myGame: null,
+    localOnly: false,
+    localAddrs: ["10.254.0.5:51234"],
+  })),
   socialSettingsGet: vi.fn(async () => ({
     relay: "",
+    localOnly: false,
     showGame: true,
     name: "Eu",
     notify: {},
     dnd: false,
     networks: ["direto", "ZeroTier", "rele"],
     netsOff: ["Hamachi"],
+    noiseSuppress: true,
+    echoCancel: true,
   })),
   socialSettingsSet: vi.fn(async () => {}),
   socialDisable: vi.fn(async () => {}),
@@ -21,7 +33,7 @@ vi.mock("../../data/social/api", () => ({
 
 import * as api from "../../data/social/api";
 import { setLang } from "../../data/i18n";
-import SocialSettings, { isRelayUrl, netList, RelaySettings, toggleNet } from "./SocialSettings";
+import SocialSettings, { isRelayUrl, netList, parseRelayList, RelaySettings, toggleNet } from "./SocialSettings";
 
 function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -45,6 +57,10 @@ describe("configurações do social", () => {
     expect(isRelayUrl("https://relay.example.com")).toBe(true);
     expect(isRelayUrl("http://relay.example.com")).toBe(false);
     expect(isRelayUrl("relay.example.com")).toBe(false);
+    expect(parseRelayList("https://a.example.com, https://b.example.com\nhttps://a.example.com")).toEqual([
+      "https://a.example.com",
+      "https://b.example.com",
+    ]);
     mount();
     fireEvent.click(await screen.findByRole("radio", { name: "Próprio" }));
     const input = screen.getByLabelText("Endereço do relay");
@@ -52,11 +68,31 @@ describe("configurações do social", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(screen.getByText(/https:\/\//)).toBeTruthy();
     expect(api.socialSettingsSet).not.toHaveBeenCalled();
-    fireEvent.change(input, { target: { value: "https://relay.example.com" } });
+    fireEvent.change(input, { target: { value: "https://relay.example.com\nhttps://backup.example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() =>
-      expect(api.socialSettingsSet).toHaveBeenCalledWith({ relay: "https://relay.example.com" }),
+      expect(api.socialSettingsSet).toHaveBeenCalledWith({
+        relay: "https://relay.example.com\nhttps://backup.example.com",
+        localOnly: false,
+      }),
     );
+  });
+
+  test("local_only_relay_mode_saves_and_shows_local_addrs", async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("radio", { name: "Só ZeroTier / LAN (sem servidores n0)" }));
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ localOnly: true }));
+    expect(screen.getByText("10.254.0.5:51234")).toBeTruthy();
+  });
+
+  test("voice_dsp_toggles_save_aec_and_ns", async () => {
+    mount();
+    const aec = await screen.findByRole("checkbox", { name: "Cancelamento de eco (AEC)" });
+    const ns = screen.getByRole("checkbox", { name: "Supressão de ruído" });
+    fireEvent.click(aec);
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ echoCancel: false }));
+    fireEvent.click(ns);
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ noiseSuppress: false }));
   });
 
   test("relay_warning_always_visible", async () => {

@@ -12,7 +12,19 @@ const api = vi.hoisted(() => ({
   socialVoiceLeave: vi.fn(async () => {}),
   socialVoiceMute: vi.fn(async () => {}),
   socialVoiceDeafen: vi.fn(async () => {}),
+  socialPttTyping: vi.fn(async () => {}),
   socialAudioDevices: vi.fn(async () => ({ inputs: [], outputs: [], echoCancel: true })),
+  socialSettingsGet: vi.fn(async () => ({ echoCancel: true, noiseSuppress: true })),
+  socialStatus: vi.fn(async () => ({
+    enabled: true,
+    online: true,
+    nodeId: "me",
+    name: "Eu",
+    maxGroup: 8,
+    myGame: null,
+    localOnly: false,
+    localAddrs: [],
+  })),
   socialInvitePrisma: vi.fn(async () => {}),
 }));
 vi.mock("../../data/social/api", () => api);
@@ -82,41 +94,23 @@ describe("voz", () => {
     expect(renders).toBe(before);
   });
 
-  it("push_to_talk_toggles_mute", async () => {
-    function P() {
-      usePushToTalk("KeyV");
-      return <input aria-label="caixa" />;
-    }
-    render(<P />);
-    fireEvent.keyDown(window, { code: "KeyV" });
-    expect(api.socialVoiceMute).not.toHaveBeenCalled(); // fora da chamada, nada
-    await roster([mem("me", null, null), mem("b")]);
-    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(true); // começa mudo
-    fireEvent.keyDown(window, { code: "KeyV" });
-    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(false);
-    const n = api.socialVoiceMute.mock.calls.length;
-    fireEvent.keyDown(window, { code: "KeyV", repeat: true });
-    fireEvent.keyDown(window, { code: "KeyB" });
-    expect(api.socialVoiceMute.mock.calls.length).toBe(n);
-    fireEvent.keyUp(window, { code: "KeyV" });
-    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(true);
-    fireEvent.keyDown(screen.getByLabelText("caixa"), { code: "KeyV" }); // digitando: não abre o microfone
-    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(true);
-  });
-
-  it("push_to_talk_closes_on_blur_and_reopens_when_turned_off", async () => {
+  it("push_to_talk_tracks_launcher_typing_and_clears_on_blur", async () => {
     function P({ k }: { k: string | null }) {
       usePushToTalk(k);
-      return null;
+      return <input aria-label="caixa" />;
     }
     const { rerender } = render(<P k="KeyV" />);
+    expect(api.socialPttTyping).not.toHaveBeenCalled(); // fora da chamada, nada
     await roster([mem("me", null, null), mem("b")]);
-    fireEvent.keyDown(window, { code: "KeyV" });
-    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(false);
-    fireEvent.blur(window); // Alt+Tab para o jogo com a tecla apertada
-    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(true);
-    rerender(<P k={null} />); // tirou o aperte-para-falar no meio da chamada
-    expect(api.socialVoiceMute).toHaveBeenLastCalledWith(false);
+    expect(api.socialPttTyping).toHaveBeenLastCalledWith(false);
+    const input = screen.getByLabelText("caixa");
+    input.focus();
+    fireEvent.focusIn(input);
+    expect(api.socialPttTyping).toHaveBeenLastCalledWith(true);
+    fireEvent.blur(window); // Alt+Tab para o jogo: libera PTT global
+    expect(api.socialPttTyping).toHaveBeenLastCalledWith(false);
+    rerender(<P k={null} />);
+    expect(api.socialPttTyping).toHaveBeenLastCalledWith(false);
   });
 
   it("no_aec_shows_headphone_hint", async () => {
@@ -126,5 +120,20 @@ describe("voz", () => {
     expect(await screen.findByText(t("social.voice.headphones"))).toBeTruthy();
     expect(screen.getByText(t("social.voice.count", { n: 2, max: 8 }))).toBeTruthy();
     expect(screen.getByText("Bia")).toBeTruthy();
+  });
+
+  it("tile_shows_vpn_via_and_pane_shows_own_game_art", async () => {
+    await roster([
+      mem("me", null, null),
+      { ...mem("z", "direct", 12), via: "ZeroTier" },
+      { ...mem("l", "direct", 3), via: "lan" },
+    ]);
+    const { container } = wrap(
+      <VoicePane conv="g" title="Turma" names={{ me: "Eu", z: "Zé", l: "Léo" }} myGame="Chrono Trigger" onChat={() => {}} />,
+    );
+    expect(await screen.findByText("ZeroTier · 12 ms")).toBeTruthy();
+    expect(screen.getByText(`${t("social.via.lan")} · 3 ms`)).toBeTruthy();
+    const myTile = container.querySelector('[data-key="me"]');
+    expect(myTile?.querySelector(".bgart")).toBeTruthy();
   });
 });

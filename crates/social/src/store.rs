@@ -1,8 +1,9 @@
 //! Amigos, conversas e mensagens no banco do launcher (tabelas `social_*`, migração V11).
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
-use launcher_core::library::{Db, DbError};
+use launcher_core::library::{Db, DbError, Settings};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
@@ -159,10 +160,31 @@ impl Store {
         })
     }
 
+    /// Endereços IP:porta salvos para este par (descoberta direta em LAN/VPN sem n0).
+    pub fn peer_addrs(&self, node_id: &str) -> Result<Vec<SocketAddr>, DbError> {
+        let Some(raw) = Settings::get(&self.db, &format!("social.peer_addrs.{node_id}"))? else {
+            return Ok(Vec::new());
+        };
+        Ok(raw.split(',').filter_map(|s| s.trim().parse::<SocketAddr>().ok()).collect())
+    }
+
+    pub fn set_peer_addrs(&self, node_id: &str, addrs: &[SocketAddr]) -> Result<(), DbError> {
+        let mut uniq: Vec<SocketAddr> = Vec::new();
+        for &a in addrs {
+            if !uniq.contains(&a) {
+                uniq.push(a);
+            }
+        }
+        let val: String = uniq.iter().map(SocketAddr::to_string).collect::<Vec<_>>().join(",");
+        Settings::set(&self.db, &format!("social.peer_addrs.{node_id}"), &val)
+    }
+
     /// Apaga o amigo e o que ainda seria (re)enviado a ele ('sent' sem recibo também).
     pub fn remove_friend(&self, node_id: &str) -> Result<(), DbError> {
+        let key = format!("social.peer_addrs.{node_id}");
         self.db.with(|c| {
             let tx = c.unchecked_transaction()?;
+            tx.execute("DELETE FROM settings WHERE key = ?1", [&key])?;
             tx.execute("DELETE FROM social_delivery WHERE peer = ?1 AND state IN ('queued', 'sent')", [node_id])?;
             tx.execute("DELETE FROM social_friends WHERE node_id = ?1", [node_id])?;
             tx.commit()
@@ -554,6 +576,18 @@ mod tests {
         };
         s.upsert_conversation(&c).unwrap();
         assert_eq!(s.conversations().unwrap(), vec![c]);
+    }
+
+    #[test]
+    fn peer_addrs_roundtrip_and_clear_on_remove() {
+        let (_d, s) = store();
+        s.upsert_friend(&friend("A")).unwrap();
+        let a1: SocketAddr = "10.254.64.10:42000".parse().unwrap();
+        let a2: SocketAddr = "192.168.1.50:42000".parse().unwrap();
+        s.set_peer_addrs("A", &[a1, a2, a1]).unwrap();
+        assert_eq!(s.peer_addrs("A").unwrap(), vec![a1, a2]);
+        s.remove_friend("A").unwrap();
+        assert!(s.peer_addrs("A").unwrap().is_empty());
     }
 }
 

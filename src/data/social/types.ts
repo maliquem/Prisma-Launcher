@@ -23,6 +23,8 @@ export interface PresenceView {
   game: string | null;
   since: number | null;
   voice: string | null;
+  /** Rede/VPN ativa da conexão (`lan`, `direct`, nome da VPN ou `relay`). */
+  via?: string | null;
 }
 
 export type ConvKind = "direct" | "group";
@@ -63,6 +65,7 @@ export type SocialEvent =
   | { type: "delivery"; id: string; peer: string; state: Delivery }
   | { type: "conversationsChanged" }
   | { type: "inviteReady"; conv: string; msgId: string }
+  | { type: "netStatus"; online: boolean }
   | { type: "error"; code: string }
   | { type: "voiceRoster"; conv: string; members: VoiceMember[] }
   | { type: "voiceLevels"; levels: VoiceLevel[] }
@@ -74,6 +77,7 @@ export interface VoiceMember {
   muted: boolean;
   path: "direct" | "relay" | null;
   rttMs: number | null;
+  via?: string | null;
 }
 
 export type HudCorner = "tl" | "tr" | "bl" | "br";
@@ -93,8 +97,13 @@ export interface AudioDevices {
 
 export interface SocialStatus {
   enabled: boolean;
+  online: boolean;
   nodeId: string | null;
   name: string;
+  maxGroup: number;
+  myGame: string | null;
+  localOnly: boolean;
+  localAddrs: string[];
 }
 
 export interface MyCode {
@@ -102,12 +111,14 @@ export interface MyCode {
   expiresAt: number;
   link: string;
   qrSvg: string;
+  localOnly?: boolean;
 }
 
 export type NoticeType = "message" | "friendRequest" | "invite" | "group" | "online";
 
 export interface SocialSettings {
   relay?: string | null;
+  localOnly?: boolean | null;
   /** Redes bloqueadas: `direto`, `rele` ou o nome da VPN. */
   netsOff?: string[] | null;
   /** Só leitura: direto, as VPNs deste PC e o relé, na ordem em que são tentadas. */
@@ -126,6 +137,8 @@ export interface SocialSettings {
   speaker?: string | null;
   /** `KeyboardEvent.code` do aperte-para-falar; vazio é voz contínua. */
   pttKey?: string | null;
+  noiseSuppress?: boolean | null;
+  echoCancel?: boolean | null;
   /** Volume de cada amigo (0 a 2), por NodeId. */
   volumes?: Record<string, number> | null;
   /** Indicador de quem fala por cima dos jogos e o canto (`tl`, `tr`, `bl`, `br`). */

@@ -77,6 +77,20 @@ pub trait CodeDirectory: Send + Sync {
     async fn resolve(&self, code: &FriendCode) -> Result<EndpointAddr, CodeError>;
 }
 
+/// Diretório vazio para o modo local/VPN sem n0: não publica nem consulta servidores públicos.
+pub struct NoDirectory;
+
+#[async_trait]
+impl CodeDirectory for NoDirectory {
+    async fn publish(&self, _: &FriendCode, _: &EndpointAddr, _: Duration) -> Result<(), CodeError> {
+        Err(CodeError::Net("modo local/VPN sem n0".into()))
+    }
+
+    async fn resolve(&self, _: &FriendCode) -> Result<EndpointAddr, CodeError> {
+        Err(CodeError::Net("modo local/VPN sem n0".into()))
+    }
+}
+
 /// Diretório em memória para os testes.
 #[cfg(test)]
 pub(crate) mod memory {
@@ -105,12 +119,12 @@ pub(crate) mod memory {
     impl CodeDirectory for MemoryDirectory {
         async fn publish(&self, code: &FriendCode, addr: &EndpointAddr, valid_for: Duration) -> Result<(), CodeError> {
             let until = self.clock.now() + valid_for.as_secs() as i64;
-            self.map.lock().unwrap().insert(code.clone(), (addr.clone(), until));
+            self.map.lock().unwrap_or_else(|e| e.into_inner()).insert(code.clone(), (addr.clone(), until));
             Ok(())
         }
 
         async fn resolve(&self, code: &FriendCode) -> Result<EndpointAddr, CodeError> {
-            let (addr, until) = self.map.lock().unwrap().get(code).cloned().ok_or(CodeError::NotFound)?;
+            let (addr, until) = self.map.lock().unwrap_or_else(|e| e.into_inner()).get(code).cloned().ok_or(CodeError::NotFound)?;
             if until < self.clock.now() {
                 return Err(CodeError::Expired);
             }

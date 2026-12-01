@@ -1049,12 +1049,15 @@ pub async fn prisma_set(
     game_id: Option<i64>,
     change: PrismaSet,
 ) -> CmdResult<PrismaSetReply> {
+    let cancel_invite = matches!(change, PrismaSet::InviteCancel);
     let core = state.core.clone();
-    Ok(
-        tauri::async_runtime::spawn_blocking(move || core.prisma_set(game_id.unwrap_or(0), change))
-            .await
-            .map_err(join_error)??,
-    )
+    let res = tauri::async_runtime::spawn_blocking(move || core.prisma_set(game_id.unwrap_or(0), change))
+        .await
+        .map_err(join_error)??;
+    if cancel_invite {
+        state.social.cancel_invite();
+    }
+    Ok(res)
 }
 
 /// Tela cheia aberta ou fechada: segura ou devolve o perfil Base do controle no Prisma.

@@ -2,6 +2,7 @@
 //! mudou por `SocialEvent`.
 
 use std::collections::{HashMap, HashSet};
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use tokio::task::JoinHandle;
 
 use crate::SocialError;
 use crate::code::{CODE_TTL, CodeDirectory, FriendCode};
+use crate::discovery::Discovery;
 use crate::identity::Identity;
 use crate::link::FriendLink;
 use crate::node::{Bucket, Gate, Node, NodeConfig, PathKind, RelayChoice};
@@ -46,6 +48,7 @@ pub struct PresenceView {
     pub since: Option<i64>,
     pub voice: Option<String>,
     pub note: Option<String>,
+    pub via: Option<String>,
 }
 
 impl PresenceView {
@@ -85,6 +88,10 @@ pub enum SocialEvent {
         since: Option<i64>,
         voice: Option<String>,
         note: Option<String>,
+        via: Option<String>,
+    },
+    NetStatus {
+        online: bool,
     },
     Typing { conv: String, node_id: String },
     Message { conv: String, id: String, author: String },
@@ -107,6 +114,7 @@ pub struct VoiceMember {
     pub muted: bool,
     pub path: Option<PathKind>,
     pub rtt_ms: Option<u32>,
+    pub via: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -130,6 +138,8 @@ pub struct SocialConfig {
     pub note: Option<String>,
     /// Minha foto, PNG em base64.
     pub avatar: Option<String>,
+    /// Anuncia e descobre pares locais por mDNS (LAN / ZeroTier com multicast). Desligado em testes unitários.
+    pub local_discovery: bool,
 }
 
 struct State {
@@ -158,6 +168,9 @@ struct State {
     pending_invites: Vec<(String, String, String, i64)>,
     /// Convites de grupo que mandei: a resposta do convidado ainda não está na lista.
     sent_invites: HashSet<(String, EndpointId)>,
+    /// Pares cuja conexão fechou por bloqueio de rede: avisamos ao liberar uma rede.
+    net_dropped: HashSet<EndpointId>,
+    last_online: bool,
 }
 
 struct GroupInviteIn {
@@ -175,6 +188,7 @@ pub struct Social {
     emit: Emit,
     relay: RelayChoice,
     state: Mutex<State>,
+    discovery: Mutex<Option<Discovery>>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     prisma: Mutex<Option<Arc<dyn PrismaInvites>>>,
     #[cfg(feature = "voz")]
@@ -268,6 +282,7 @@ impl Social {
         let (tx, rx) = mpsc::channel(256);
         let gate = Arc::new(SocialGate { store: store.clone(), clock: clock.clone() });
         let node = Node::start(NodeConfig { secret: identity.secret, relay: cfg.relay.clone(), nets_off: cfg.nets_off }, gate, tx).await?;
+        let init_online = node.is_online();
         let social = Arc::new(Social {
             node,
             store,
@@ -275,6 +290,7 @@ impl Social {
             clock,
             emit,
             relay: cfg.relay,
+            discovery: Mutex::default(),
             state: Mutex::new(State {
                 name: cfg.me_name,
                 show_game: cfg.show_game,
@@ -292,12 +308,36 @@ impl Social {
                 group_invites: HashMap::new(),
                 pending_invites: Vec::new(),
                 sent_invites: HashSet::new(),
+                net_dropped: HashSet::new(),
+                last_online: init_online,
             }),
             tasks: Mutex::default(),
             prisma: Mutex::default(),
             #[cfg(feature = "voz")]
             voice: Default::default(),
         });
+        if cfg.local_discovery {
+            let weak = Arc::downgrade(&social);
+            let me_id = social.node.id();
+            let port = social.node.local_port();
+            *social.discovery.lock().unwrap_or_else(|e| e.into_inner()) = Discovery::start(me_id, port, move |addr| {
+                let Some(s) = weak.upgrade() else { return };
+                let peer = addr.id;
+                s.learn_addr(addr.clone());
+                if s.store.friend(&peer.to_string()).ok().flatten().is_some_and(|f| matches!(f.state, FriendState::Friend | FriendState::RequestSent))
+                    && !s.node.is_connected(&peer)
+                {
+                    tokio::spawn(async move {
+                        let f = match s.store.friend(&peer.to_string()).ok().flatten().map(|x| x.state) {
+                            Some(FriendState::Friend) => s.my_presence(),
+                            Some(FriendState::RequestSent) => Frame::FriendRequest { name: s.name(), relay: s.relay_hint() },
+                            _ => return,
+                        };
+                        let _ = s.node.send(&addr, &f).await;
+                    });
+                }
+            });
+        }
         let weak = Arc::downgrade(&social);
         let inbox = tokio::spawn(per_peer(rx, move |peer, frame| {
             let weak = weak.clone();
@@ -321,10 +361,10 @@ impl Social {
             loop {
                 tokio::time::sleep(WATCH_EVERY).await;
                 let Some(s) = weak.upgrade() else { break };
-                s.watch_disconnects();
+                s.watch_tick();
             }
         });
-        social.tasks.lock().unwrap().extend([inbox, reconnect, watch]);
+        social.tasks.lock().unwrap_or_else(|e| e.into_inner()).extend([inbox, reconnect, watch]);
         Ok(social)
     }
 
@@ -341,18 +381,18 @@ impl Social {
     }
 
     fn name(&self) -> String {
-        self.state.lock().unwrap().name.clone()
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).name.clone()
     }
 
     /// Nome novo: vai aos amigos na presença.
     pub async fn set_name(&self, name: &str) {
-        self.state.lock().unwrap().name = name.to_string();
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).name = name.to_string();
         self.broadcast_presence().await;
     }
 
     pub async fn set_status(&self, status: Status, note: Option<String>) {
         {
-            let mut st = self.state.lock().unwrap();
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             st.status = status;
             st.note = clean_note(note);
         }
@@ -362,7 +402,7 @@ impl Social {
     /// Parado há 10 min (ou voltou): Disponível vira Ausente e volta.
     pub async fn set_idle(&self, idle: bool) {
         {
-            let mut st = self.state.lock().unwrap();
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.idle == idle {
                 return;
             }
@@ -377,7 +417,7 @@ impl Social {
             return Err(SocialError::InvalidAvatar);
         }
         {
-            let mut st = self.state.lock().unwrap();
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             st.avatar = png_b64;
             st.avatar_ver += 1;
         }
@@ -392,7 +432,7 @@ impl Social {
     /// Manda a foto (vazia = sem foto) a quem ainda não recebeu a de agora.
     async fn send_avatar(&self, peer: EndpointId) {
         let (f, ver) = {
-            let st = self.state.lock().unwrap();
+            let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.avatar_sent.get(&peer) == Some(&st.avatar_ver) {
                 return;
             }
@@ -400,7 +440,7 @@ impl Social {
         };
         if self.send_to(peer, &f).await.is_ok() {
             // Só marca se a foto não trocou enquanto esta ia.
-            let mut st = self.state.lock().unwrap();
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.avatar_ver == ver {
                 st.avatar_sent.insert(peer, ver);
             }
@@ -409,7 +449,7 @@ impl Social {
 
     /// Esquece que a foto já foi a ele (amizade desfeita ou refeita).
     fn forget_avatar(&self, peer: &EndpointId) {
-        self.state.lock().unwrap().avatar_sent.remove(peer);
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).avatar_sent.remove(peer);
     }
 
     fn relay_hint(&self) -> Option<String> {
@@ -422,19 +462,82 @@ impl Social {
         if addr.is_empty() {
             return;
         }
-        self.state.lock().unwrap().addrs.insert(addr.id, addr);
+        self.node.learn_addr(&addr);
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).addrs.insert(addr.id, addr);
     }
 
     fn addr_of(&self, id: EndpointId) -> EndpointAddr {
-        if let Some(a) = self.state.lock().unwrap().addrs.get(&id) {
-            return a.clone();
-        }
-        let relay = self.store.friend(&id.to_string()).ok().flatten().and_then(|f| f.relay);
-        let mut addr = EndpointAddr::new(id);
-        if let Some(r) = relay.and_then(|r| r.parse::<RelayUrl>().ok()) {
+        let mut addr = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .addrs
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| EndpointAddr::new(id));
+        if addr.relay_urls().next().is_none()
+            && let Some(r) = self
+                .store
+                .friend(&id.to_string())
+                .ok()
+                .flatten()
+                .and_then(|f| f.relay)
+                .and_then(|r| r.parse::<RelayUrl>().ok())
+        {
             addr = addr.with_relay_url(r);
         }
+        if let Ok(saved) = self.store.peer_addrs(&id.to_string()) {
+            for sock in saved {
+                if !addr.ip_addrs().any(|a| *a == sock) {
+                    addr = addr.with_ip_addr(sock);
+                }
+            }
+        }
         addr
+    }
+
+    pub fn is_local_only(&self) -> bool {
+        self.relay == RelayChoice::Disabled
+    }
+
+    pub fn is_online(&self) -> bool {
+        self.node.is_online()
+    }
+
+    pub fn local_addrs(&self) -> Vec<SocketAddr> {
+        self.node.local_addrs()
+    }
+
+    pub fn peer_addrs(&self, node: &str) -> Result<Vec<SocketAddr>, SocialError> {
+        let _ = parse_id(node)?;
+        Ok(self.store.peer_addrs(node)?)
+    }
+
+    pub async fn set_peer_addrs(self: &Arc<Self>, node: &str, addrs: Vec<SocketAddr>) -> Result<(), SocialError> {
+        let id = parse_id(node)?;
+        if self.store.friend(node)?.is_none() {
+            return Err(SocialError::NotFriend);
+        }
+        self.store.set_peer_addrs(node, &addrs)?;
+        let mut updated = EndpointAddr::new(id);
+        for a in addrs {
+            updated = updated.with_ip_addr(a);
+        }
+        self.learn_addr(updated);
+        let addr = self.addr_of(id);
+        let f = self.my_presence();
+        let node = self.node.clone();
+        tokio::spawn(async move {
+            let _ = node.send(&addr, &f).await;
+        });
+        Ok(())
+    }
+
+    pub async fn reconnect_now(self: &Arc<Self>) -> bool {
+        self.node.network_change().await;
+        self.reconnect_all().await;
+        self.watch_tick();
+        self.is_online()
     }
 
     pub(crate) async fn send_to(&self, id: EndpointId, f: &Frame) -> Result<(), SocialError> {
@@ -467,6 +570,7 @@ impl Social {
             node_id: self.node.id(),
             relay: self.relay_hint().and_then(|r| r.parse().ok()),
             name: self.name(),
+            addrs: self.node.local_addrs().into_iter().take(4).collect(),
         }
     }
 
@@ -485,6 +589,9 @@ impl Social {
         if let Some(r) = &link.relay {
             addr = addr.with_relay_url(RelayUrl::from(r.clone()));
         }
+        for a in &link.addrs {
+            addr = addr.with_ip_addr(*a);
+        }
         self.request(addr, link.name.clone()).await
     }
 
@@ -494,6 +601,10 @@ impl Social {
         }
         let id = addr.id.to_string();
         let relay = addr.relay_urls().next().map(|r| r.to_string());
+        let saved_ips: Vec<SocketAddr> = addr.ip_addrs().copied().collect();
+        if !saved_ips.is_empty() {
+            let _ = self.store.set_peer_addrs(&id, &saved_ips);
+        }
         self.learn_addr(addr.clone());
         let existing = self.store.friend(&id)?;
         let state = match existing.as_ref().map(|f| f.state) {
@@ -575,7 +686,8 @@ impl Social {
     pub async fn shutdown(&self) {
         #[cfg(feature = "voz")]
         self.voice_leave().await;
-        for t in self.tasks.lock().unwrap().drain(..) {
+        drop(self.discovery.lock().unwrap_or_else(|e| e.into_inner()).take());
+        for t in self.tasks.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
             t.abort();
         }
         self.node.shutdown().await;
@@ -653,9 +765,17 @@ impl Social {
                 }
                 let game = game.map(|g| clean_name(&g));
                 let voice = voice.filter(|v| clean_id(v));
-                let view = PresenceView { online: true, status, game, since, voice, note: clean_note(note) };
+                let view = PresenceView {
+                    online: true,
+                    status,
+                    game,
+                    since,
+                    voice,
+                    note: clean_note(note),
+                    via: self.node.via(&peer),
+                };
                 let was_online = {
-                    let mut st = self.state.lock().unwrap();
+                    let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     st.presence.insert(peer, view.clone()).is_some_and(|p| p.online)
                 };
                 self.fire_presence(peer, &view);
@@ -720,7 +840,7 @@ impl Social {
                 let name = clean_name(&name);
                 let owner = Some(owner).filter(|o| !o.is_empty());
                 {
-                    let mut st = self.state.lock().unwrap();
+                    let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     // Um amigo com defeito (ou de má-fé) não enche a memória de convites.
                     if st.group_invites.len() >= MAX_GROUP_INVITES && !st.group_invites.contains_key(&conv) {
                         return Ok(());
@@ -797,13 +917,16 @@ impl Social {
     // ---------- Presença ----------
 
     fn my_presence(&self) -> Frame {
-        let st = self.state.lock().unwrap();
+        self.my_presence_with(self.node.nets_off())
+    }
+
+    fn my_presence_with(&self, nets_off: Vec<String>) -> Frame {
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let (game, since) = match (&st.activity, st.show_game) {
             (Some((g, t)), true) => (Some(g.clone()), Some(*t)),
             _ => (None, None),
         };
         let status = if st.status == Status::Online && st.idle { Status::Away } else { st.status };
-        let nets_off = self.node.nets_off();
         // Invisível não conta nada além de "estou aqui" (quem recebe mostra offline).
         if status == Status::Invisible {
             return Frame::Presence { status, game: None, since: None, voice: None, note: None, name: Some(st.name.clone()), nets_off };
@@ -842,30 +965,46 @@ impl Social {
     /// O Tauri chama ao abrir e ao fechar um jogo.
     pub async fn set_activity(&self, game: Option<String>) {
         let now = self.clock.now();
-        self.state.lock().unwrap().activity = game.map(|g| (g, now));
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).activity = game.map(|g| (g, now));
         self.broadcast_presence().await;
     }
 
     pub async fn set_show_game(&self, show: bool) {
-        self.state.lock().unwrap().show_game = show;
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).show_game = show;
         self.broadcast_presence().await;
     }
 
     /// Troca as redes bloqueadas e conta aos amigos, para o caminho dos dois lados sair delas.
     pub async fn set_nets_off(&self, nets: &[String]) {
-        // A troca pode fechar a conexão com quem estava na rede bloqueada: ele também tem que saber.
-        let was: Vec<_> = self.friend_ids().into_iter().filter(|id| self.node.is_connected(id)).collect();
-        self.node.set_nets_off(nets);
-        self.send_all(was, &self.my_presence()).await;
+        let prev = self.node.nets_off();
+        let clean = crate::route::clean_deny(nets);
+        let freed = crate::route::freed(&prev, &clean);
+        let notice = self.my_presence_with(clean.clone());
+        let was: HashSet<_> = self.friend_ids().into_iter().filter(|id| self.node.is_connected(id)).collect();
+        let (closed, notified) = self.node.set_nets_off_notify(&clean, &was, &notice).await;
+        let to_send: Vec<EndpointId> = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut targets: HashSet<_> = was.into_iter().filter(|id| !notified.contains(id)).collect();
+            if freed {
+                targets.extend(st.net_dropped.drain().filter(|id| !notified.contains(id)));
+            }
+            for id in closed {
+                st.net_dropped.insert(id);
+            }
+            targets.into_iter().collect()
+        };
+        if !to_send.is_empty() {
+            self.send_all(to_send, &notice).await;
+        }
     }
 
     pub async fn set_voice(&self, conv: Option<String>) {
-        self.state.lock().unwrap().voice = conv;
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).voice = conv;
         self.broadcast_presence().await;
     }
 
     pub fn presence(&self) -> Vec<(String, PresenceView)> {
-        self.state.lock().unwrap().presence.iter().map(|(k, v)| (k.to_string(), v.public())).collect()
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).presence.iter().map(|(k, v)| (k.to_string(), v.public())).collect()
     }
 
     /// Tenta achar os amigos offline mandando a presença; quem responder entra online.
@@ -914,14 +1053,41 @@ impl Social {
         }
     }
 
-    /// Quem estava online e perdeu a conexão vira offline, com a hora em que foi visto.
-    fn watch_disconnects(&self) {
-        let gone: Vec<EndpointId> = {
-            let st = self.state.lock().unwrap();
-            st.presence.iter().filter(|(id, p)| p.online && !self.node.is_connected(id)).map(|(id, _)| *id).collect()
+    /// Confere quem desconectou, mudanças na rota (`Via`) dos conectados e estado geral de rede.
+    fn watch_tick(&self) {
+        let (gone, route_changed): (Vec<EndpointId>, Vec<(EndpointId, PresenceView)>) = {
+            let mut gone = Vec::new();
+            let mut changed = Vec::new();
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            for (&id, p) in st.presence.iter_mut() {
+                if !p.online {
+                    continue;
+                }
+                if !self.node.is_connected(&id) {
+                    gone.push(id);
+                    continue;
+                }
+                let via = self.node.via(&id);
+                if p.via != via {
+                    p.via = via;
+                    changed.push((id, p.clone()));
+                }
+            }
+            (gone, changed)
         };
         for id in gone {
             self.set_offline(id);
+        }
+        for (id, view) in route_changed {
+            self.fire_presence(id, &view);
+        }
+        let online = self.is_online();
+        let net_changed = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            std::mem::replace(&mut st.last_online, online) != online
+        };
+        if net_changed {
+            self.fire(SocialEvent::NetStatus { online });
         }
     }
 
@@ -932,7 +1098,7 @@ impl Social {
             f.last_seen = Some(self.clock.now());
             let _ = self.store.upsert_friend(&f);
         }
-        self.state.lock().unwrap().presence.insert(id, view.clone());
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).presence.insert(id, view.clone());
         self.fire_presence(id, &view);
     }
 
@@ -946,6 +1112,7 @@ impl Social {
             since: v.since,
             voice: v.voice,
             note: v.note,
+            via: v.via,
         });
     }
 
@@ -953,7 +1120,7 @@ impl Social {
     pub async fn typing(&self, conv: &str) {
         let now = self.clock.now();
         {
-            let mut st = self.state.lock().unwrap();
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             // Invisível não denuncia que está aqui.
             if st.status == Status::Invisible {
                 return;
@@ -1018,6 +1185,15 @@ impl Social {
     /// Cria o grupo comigo como dono e convida os amigos dados.
     pub async fn create_group(&self, name: &str, members: &[String]) -> Result<Conversation, SocialError> {
         let me = self.node_id();
+        let mut unique = Vec::new();
+        for m in members {
+            if m != &me && !unique.contains(m) {
+                unique.push(m.clone());
+            }
+        }
+        if 1 + unique.len() > MAX_GROUP {
+            return Err(SocialError::GroupFull);
+        }
         let c = Conversation {
             id: new_msg_id(&me),
             kind: ConvKind::Group,
@@ -1027,7 +1203,7 @@ impl Social {
         };
         self.store.upsert_conversation(&c)?;
         self.fire(SocialEvent::ConversationsChanged);
-        for m in members {
+        for m in &unique {
             let _ = self.invite_to_group(&c.id, m).await;
         }
         Ok(c)
@@ -1042,18 +1218,21 @@ impl Social {
         if !self.store.friend(friend)?.is_some_and(|f| f.state == FriendState::Friend) {
             return Err(SocialError::NotFriend);
         }
+        if c.members.iter().any(|m| m == friend) {
+            return Ok(());
+        }
         if c.members.len() >= MAX_GROUP {
-            return Err(SocialError::TooLong);
+            return Err(SocialError::GroupFull);
         }
         let peer = parse_id(friend)?;
-        self.state.lock().unwrap().sent_invites.insert((c.id.clone(), peer));
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).sent_invites.insert((c.id.clone(), peer));
         let f = Frame::GroupInvite { conv: c.id, name: c.name, owner: c.owner.unwrap_or_default(), members: c.members };
         self.send_to(peer, &f).await
     }
 
     /// Aceita (fica com a lista de quem convidou e se anuncia a ele) ou recusa.
     pub async fn answer_group(&self, conv: &str, accept: bool) -> Result<(), SocialError> {
-        let Some(inv) = self.state.lock().unwrap().group_invites.remove(conv) else {
+        let Some(inv) = self.state.lock().unwrap_or_else(|e| e.into_inner()).group_invites.remove(conv) else {
             return Err(SocialError::Expired);
         };
         if !accept {
@@ -1077,7 +1256,7 @@ impl Social {
     /// Só o dono remove. O removido recebe a lista sem ele e apaga o grupo.
     pub async fn remove_from_group(&self, conv: &str, node: &str) -> Result<(), SocialError> {
         let mut c = self.group(conv)?;
-        if c.owner.as_deref() != Some(self.node_id().as_str()) {
+        if c.owner.as_deref() != Some(self.node_id().as_str()) || node == self.node_id() {
             return Err(SocialError::NotOwner);
         }
         c.members.retain(|m| m != node);
@@ -1118,7 +1297,7 @@ impl Social {
             return Ok(());
         };
         let from = peer.to_string();
-        let invited = self.state.lock().unwrap().sent_invites.remove(&(conv.clone(), peer));
+        let invited = self.state.lock().unwrap_or_else(|e| e.into_inner()).sent_invites.remove(&(conv.clone(), peer));
         if !c.members.contains(&from) && !invited {
             return Ok(());
         }
@@ -1193,7 +1372,7 @@ impl Social {
     // ---------- Convites do Prisma ----------
 
     pub fn set_prisma(&self, p: Arc<dyn PrismaInvites>) {
-        *self.prisma.lock().unwrap() = Some(p);
+        *self.prisma.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
     }
 
     fn prisma_failed(&self, why: String) -> SocialError {
@@ -1207,7 +1386,7 @@ impl Social {
         if !self.is_member(conv, &self.node.id()) {
             return Err(SocialError::NotFound);
         }
-        let Some(prisma) = self.prisma.lock().unwrap().clone() else {
+        let Some(prisma) = self.prisma.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
             return Err(self.prisma_failed("não instalado".into()));
         };
         match game {
@@ -1227,18 +1406,27 @@ impl Social {
                     kind: MsgKind::Invite { link: String::new(), game: Some(name) },
                 };
                 self.store.insert_message(&m, &[])?;
-                self.state.lock().unwrap().pending_invites.push((exe, m.conv.clone(), m.id.clone(), m.at));
+                self.state.lock().unwrap_or_else(|e| e.into_inner()).pending_invites.push((exe, m.conv.clone(), m.id.clone(), m.at));
                 self.fire(SocialEvent::Message { conv: m.conv, id: m.id, author: m.author });
             }
         }
         Ok(())
     }
 
+    /// Descarta convites locais ainda sem link (p. ex. ao cancelar ou trocar de jogo), mantendo `keep_game` se dado.
+    pub fn cancel_pending_invites(&self, keep_game: Option<&str>) {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pending_invites
+            .retain(|(g, ..)| keep_game == Some(g.as_str()));
+    }
+
     /// O link do convite do jogo `game` chegou: os cartões locais desse jogo ganham o link e saem para a conversa.
     pub async fn invite_link_arrived(self: &Arc<Self>, game: &str, link: String) {
         let now = self.clock.now();
         let ready: Vec<_> = {
-            let mut st = self.state.lock().unwrap();
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             // Passado o prazo, o Tauri desistiu de esperar o link: o cartão não sai mais.
             st.pending_invites.retain(|(.., at)| now - at <= INVITE_WAIT);
             let (ready, rest) = std::mem::take(&mut st.pending_invites).into_iter().partition(|(g, ..)| g == game);

@@ -1,7 +1,8 @@
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useT } from "../../data/i18n";
-import { setOpenConversation } from "../../data/social/events";
+import { socialReconnect } from "../../data/social/api";
+import { setNetOnline, setOpenConversation, useNetOnline } from "../../data/social/events";
 import { clearOpenRequest, useOpenRequest } from "../../data/social/notices";
 import {
   useConversations,
@@ -14,11 +15,13 @@ import { AddFriend, CodeCard, PasteBox } from "../../social/AddFriend";
 import { Conversation, convTitle } from "../../social/Conversation";
 import { FirstRun } from "../../social/FirstRun";
 import { FriendList } from "../../social/FriendList";
+import { AlertIcon } from "../../social/icons";
 import { NewGroup } from "../../social/NewGroup";
 import { ProfileEditor } from "../../social/ProfileEditor";
 import { Requests } from "../../social/Requests";
 import { VoiceDock } from "../../social/voice/VoiceDock";
 import { VoicePane } from "../../social/voice/VoicePane";
+import Button from "../../ui/Button";
 import LoadError from "../../ui/LoadError";
 import ResizeHandle, { useResizableWidth } from "../../ui/ResizeHandle";
 import Skeleton from "../../ui/Skeleton";
@@ -76,6 +79,8 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
   const [dialog, setDialog] = useState<Dialog>(null);
   const [entering, setEntering] = useState(true);
   const side = useResizableWidth({ key: "ui.friends_side_width", def: 300, min: 240, max: 480 });
+  const netOnline = useNetOnline();
+  const [retrying, setRetrying] = useState(false);
 
   // Conta a entrada só quando a lista chega, para a escada aparecer nas linhas de verdade, não no esqueleto.
   const ready = !!status.data && !friends.isPending;
@@ -116,11 +121,13 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
   }
 
   const me = {
+    enabled: status.data.enabled,
     nodeId: status.data.nodeId,
     name: status.data.name,
     status: mine?.status,
     note: mine?.note,
     avatar: mine?.avatar,
+    myGame: status.data.myGame,
   };
   const list = friends.data ?? [];
   const pres = presence.data ?? {};
@@ -136,6 +143,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
 
   let body;
   let view: string = right.kind;
+
   if (conv && right.kind === "voice") {
     body = (
       <VoicePane
@@ -143,6 +151,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
         title={convTitle(conv, me.nodeId, names, t("social.unknown"))}
         names={names}
         presence={pres}
+        myGame={me.myGame}
         onChat={() => setRight({ kind: "conv", id: conv.id })}
       />
     );
@@ -172,11 +181,33 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
     body = <p className="a-pick">{t("social.page.pick")}</p>;
   }
 
+  const retryNet = async () => {
+    setRetrying(true);
+    try {
+      const ok = await socialReconnect();
+      setNetOnline(ok);
+      void status.refetch();
+    } catch {
+      /* mantém aviso offline */
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   return (
     <div
       className={`social-page a${entering ? " entering" : ""}`}
       style={{ "--side-w": `${side.width}px` } as CSSProperties}
     >
+      {me.enabled && !netOnline && (
+        <div className="net" role="status">
+          <AlertIcon />
+          <span>{t("social.net.offline")}</span>
+          <Button size="sm" variant="ghost" disabled={retrying} onClick={() => void retryNet()}>
+            {retrying ? t("social.net.retrying") : t("social.net.retry")}
+          </Button>
+        </div>
+      )}
       <div className="a-side side-col">
         <FriendList
           me={me}

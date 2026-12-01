@@ -457,6 +457,9 @@ pub fn run() {
             social::social_enable,
             social::social_disable,
             social::social_my_code,
+            social::social_reconnect,
+            social::social_peer_addrs,
+            social::social_set_peer_addrs,
             social::social_add,
             social::social_answer,
             social::social_remove,
@@ -487,6 +490,7 @@ pub fn run() {
             social::social_voice_leave,
             social::social_voice_mute,
             social::social_voice_deafen,
+            social::social_ptt_typing,
             social::social_audio_devices,
         ])
         .build(tauri::generate_context!())

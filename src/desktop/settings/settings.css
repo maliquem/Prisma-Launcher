@@ -402,6 +402,18 @@
 .set-url {
   width: 300px;
 }
+.set-url-area {
+  width: 340px;
+  min-height: 76px;
+  padding: 8px 12px;
+  font: 400 12px/1.45 var(--font-mono);
+  resize: vertical;
+}
+.set-addrs {
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
 /* Fontes de metadados: lista numerada, cada linha com caixa, nome e as setas. */
 .set-src {
   display: flex;

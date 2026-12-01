@@ -384,17 +384,35 @@ impl MediaStore {
         provider: &str,
         palette: Option<&Palette>,
     ) -> Result<(), DbError> {
+        Self::set_palettes(db, &[(game_id, kind, provider, palette)]).map(|_| ())
+    }
+
+    /// Grava várias paletas numa única transação SQLite.
+    pub fn set_palettes(
+        db: &Db,
+        updates: &[(i64, ArtKind, &str, Option<&Palette>)],
+    ) -> Result<usize, DbError> {
+        if updates.is_empty() {
+            return Ok(0);
+        }
         db.with(|c| {
-            c.execute(
-                "UPDATE media SET palette = ?4 WHERE game_id = ?1 AND kind = ?2 AND provider = ?3",
-                params![
-                    game_id,
-                    kind.as_str(),
-                    provider,
-                    palette_column(kind, palette)
-                ],
-            )
-            .map(|_| ())
+            let tx = c.unchecked_transaction()?;
+            let mut n = 0usize;
+            {
+                let mut stmt = tx.prepare_cached(
+                    "UPDATE media SET palette = ?4 WHERE game_id = ?1 AND kind = ?2 AND provider = ?3",
+                )?;
+                for &(game_id, kind, provider, palette) in updates {
+                    n += stmt.execute(params![
+                        game_id,
+                        kind.as_str(),
+                        provider,
+                        palette_column(kind, palette),
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(n)
         })
     }
 }
@@ -809,5 +827,55 @@ mod tests {
         let ov = Games::overrides(&db, id).unwrap();
         assert_eq!(ov["name"], "Meu nome");
         assert!(ov.contains_key("art.hidden.logo"));
+    }
+
+    #[test]
+    fn set_palettes_updates_batch_in_one_transaction() {
+        let (db, id) = game();
+        let cover_pal = Palette(vec!["#112233".into(), "#445566".into()]);
+        for (kind, prov) in [
+            (ArtKind::Cover, "steam"),
+            (ArtKind::Background, "steam"),
+            (ArtKind::Cover, "igdb"),
+        ] {
+            MediaStore::save(
+                &db,
+                id,
+                kind,
+                prov,
+                &StoredMedia { path: PathBuf::from("x.png"), thumb_path: None, hash: "h".into(), palette: None },
+            )
+            .unwrap();
+        }
+        // `save` grava `'[]'` quando `palette` é `None`; `backfill` só pega linhas antigas (`palette IS NULL`).
+        db.with(|c| c.execute("UPDATE media SET palette = NULL", []).map(|_| ())).unwrap();
+        assert_eq!(MediaStore::pending_palettes(&db, 50).unwrap().len(), 3);
+        let n = MediaStore::set_palettes(
+            &db,
+            &[
+                (id, ArtKind::Cover, "steam", Some(&cover_pal)),
+                (id, ArtKind::Background, "steam", None),
+                (id, ArtKind::Cover, "igdb", None),
+            ],
+        )
+        .unwrap();
+        assert_eq!(n, 3);
+        assert!(MediaStore::pending_palettes(&db, 50).unwrap().is_empty());
+        let pal = |kind: ArtKind, prov: &str| {
+            db.with(|c| {
+                c.query_row(
+                    "SELECT palette FROM media WHERE game_id = ?1 AND kind = ?2 AND provider = ?3",
+                    params![id, kind.as_str(), prov],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            pal(ArtKind::Cover, "steam").as_deref(),
+            Some("[\"#112233\",\"#445566\"]")
+        );
+        assert_eq!(pal(ArtKind::Background, "steam").as_deref(), Some("[]"));
+        assert_eq!(pal(ArtKind::Cover, "igdb").as_deref(), Some("[]"));
     }
 }

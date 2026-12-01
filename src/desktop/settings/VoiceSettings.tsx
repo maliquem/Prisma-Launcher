@@ -61,7 +61,7 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
         dev?.inputs ?? [],
         s.mic ?? "",
         "mic",
-        dev && !dev.echoCancel ? t("social.voice.headphones") : undefined,
+        (dev && !dev.echoCancel) || s.echoCancel === false ? t("social.voice.headphones") : undefined,
       )}
       {device("social-speaker", t("social.set.voiceSpeaker"), dev?.outputs ?? [], s.speaker ?? "", "speaker")}
       <Choice
@@ -89,6 +89,18 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
           </Button>
         </Row>
       )}
+      <Check
+        label={t("social.set.voiceAec")}
+        checked={s.echoCancel ?? true}
+        onChange={(v) => save({ echoCancel: v }).catch(fail)}
+        hint={t("social.set.voiceAecHint")}
+      />
+      <Check
+        label={t("social.set.voiceNs")}
+        checked={s.noiseSuppress ?? true}
+        onChange={(v) => save({ noiseSuppress: v }).catch(fail)}
+        hint={t("social.set.voiceNsHint")}
+      />
       <Check label={t("social.set.voiceHud")} checked={!!s.hud} onChange={(v) => save({ hud: v }).catch(fail)} />
       {s.hud && (
         <Choice

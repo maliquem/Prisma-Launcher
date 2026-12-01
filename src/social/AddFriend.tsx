@@ -4,7 +4,7 @@ import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { socialAdd } from "../data/social/api";
-import { useMyCode } from "../data/social/queries";
+import { useMyCode, useSocialStatus } from "../data/social/queries";
 import Button from "../ui/Button";
 import { CheckIcon, CopyIcon } from "./icons";
 import { useNow } from "./presence";
@@ -22,8 +22,10 @@ export function countdown(expiresAt: number, nowMs: number): string {
 export function CodeCard() {
   const t = useT();
   const code = useMyCode();
+  const status = useSocialStatus().data;
   const now = useNow(1000);
   const [copied, setCopied] = useState(false);
+  const localOnly = code.data?.localOnly ?? status?.localOnly ?? false;
   const left = code.data ? Math.max(0, code.data.expiresAt - now / 1000) : 0;
   // Circunferência do anel de raio 5: 31,4.
   const ring = 31.4 * (1 - Math.min(1, left / CODE_TTL_S));
@@ -44,16 +46,22 @@ export function CodeCard() {
       {/* O SVG do QR vem do nosso backend (crate qrcode), não de fora. */}
       <span className="qr" aria-hidden dangerouslySetInnerHTML={{ __html: code.data?.qrSvg ?? "" }} />
       <div className="bx">
-        <span className="lbl">{t("social.add.yourCode")}</span>
-        <b className="big">{code.data?.code ?? "····-····"}</b>
-        {code.data && (
-          <small>
-            <svg className="tmr" viewBox="0 0 12 12" aria-hidden>
-              <circle className="bgc" cx="6" cy="6" r="5" />
-              <circle className="fg" cx="6" cy="6" r="5" style={{ strokeDashoffset: ring }} />
-            </svg>
-            {t("social.add.expires", { time: countdown(code.data.expiresAt, now) })}
-          </small>
+        <span className="lbl">{t(localOnly ? "social.add.localBadge" : "social.add.yourCode")}</span>
+        {localOnly ? (
+          <small>{t("social.add.localQrNote")}</small>
+        ) : (
+          <>
+            <b className="big">{code.data?.code ?? "····-····"}</b>
+            {code.data && (
+              <small>
+                <svg className="tmr" viewBox="0 0 12 12" aria-hidden>
+                  <circle className="bgc" cx="6" cy="6" r="5" />
+                  <circle className="fg" cx="6" cy="6" r="5" style={{ strokeDashoffset: ring }} />
+                </svg>
+                {t("social.add.expires", { time: countdown(code.data.expiresAt, now) })}
+              </small>
+            )}
+          </>
         )}
         <Button
           size="sm"
@@ -130,6 +138,8 @@ export function PasteBox({ initial = "", solid = false }: { initial?: string; so
 /** Corpo do diálogo Adicionar amigo: o texto, meu código à esquerda e o campo à direita. */
 export function AddFriend({ initial = "" }: { initial?: string }) {
   const t = useT();
+  const status = useSocialStatus().data;
+  const localOnly = status?.localOnly ?? false;
   return (
     <div className="addf">
       <p>{t("social.add.lead")}</p>
@@ -139,7 +149,10 @@ export function AddFriend({ initial = "" }: { initial?: string }) {
         </div>
         <div>
           <PasteBox initial={initial} solid />
-          <p className="hint">{t("social.add.relayHint")}</p>
+          <p className="hint">{t(localOnly ? "social.add.localHint" : "social.add.relayHint")}</p>
+          {localOnly && !!status?.localAddrs?.length && (
+            <p className="hint mono">{t("social.add.myAddrs", { addrs: status.localAddrs.slice(0, 3).join(", ") })}</p>
+          )}
         </div>
       </div>
     </div>

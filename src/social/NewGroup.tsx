@@ -5,13 +5,10 @@ import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import { socialCreateGroup } from "../data/social/api";
 import type { Friend, PresenceView } from "../data/social/types";
+import { useSocialStatus } from "../data/social/queries";
 import Button from "../ui/Button";
 import { Avatar } from "./Avatar";
 import { dotOf, photoOf } from "./presence";
-
-// shortcut: o limite de 8 (malha de voz) só vale aqui na tela; o crate ainda não recusa grupos maiores. Levar ao crate no Plano 10B.
-/** Até 8 pessoas por grupo, contando comigo. */
-export const MAX_GROUP = 8;
 
 type Props = {
   friends: Friend[];
@@ -25,10 +22,11 @@ export function NewGroup({ friends, presence = {}, onCreated, onCancel }: Props)
   const t = useT();
   const qc = useQueryClient();
   const nameId = useId();
+  const maxGroup = useSocialStatus().data?.maxGroup ?? 8;
   const [name, setName] = useState("");
   const [pick, setPick] = useState<string[]>([]);
   const list = friends.filter((f) => f.state === "friend");
-  const full = pick.length >= MAX_GROUP - 1;
+  const full = pick.length >= maxGroup - 1;
   const create = useMutation({
     mutationFn: () => socialCreateGroup(name.trim(), pick),
     onSuccess: (conv) => {
@@ -54,7 +52,7 @@ export function NewGroup({ friends, presence = {}, onCreated, onCancel }: Props)
       <div className="sfield">
         <input id={nameId} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
       </div>
-      <span className="flabel">{t("social.group.who", { n: pick.length, max: MAX_GROUP - 1 })}</span>
+      <span className="flabel">{t("social.group.who", { n: pick.length, max: maxGroup - 1 })}</span>
       {list.length ? (
         <ul className="grp-l">
           {list.map((f) => (

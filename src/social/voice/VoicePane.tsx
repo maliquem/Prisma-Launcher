@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { useT } from "../../data/i18n";
 import { socialInvitePrisma } from "../../data/social/api";
-import { useAudioDevices } from "../../data/social/queries";
+import { useAudioDevices, useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import type { PresenceView } from "../../data/social/types";
 import {
   MAX_CALL,
@@ -26,15 +26,21 @@ type Props = {
   onChat(): void;
   /** Presença dos amigos: quem está jogando ganha a arte do jogo no quadro. */
   presence?: Record<string, PresenceView>;
+  /** Nome do jogo que eu mesmo estou jogando agora (fallback lê do status). */
+  myGame?: string | null;
 };
 
 /** A chamada aberta: "Em voz" com o cronômetro, quadros de quem está nela e os botões embaixo. */
-export function VoicePane({ conv, title, names, onChat, presence = {} }: Props) {
+export function VoicePane({ conv, title, names, onChat, presence = {}, myGame }: Props) {
   const t = useT();
   const call = useVoiceCall();
   const deaf = useVoiceDeaf();
   const err = useVoiceError();
-  const aec = useAudioDevices().data?.echoCancel ?? true;
+  const devAec = useAudioDevices().data?.echoCancel ?? true;
+  const setAec = useSocialSettings().data?.echoCancel ?? true;
+  const aec = devAec && setAec;
+  const statusGame = useSocialStatus().data?.myGame ?? null;
+  const ownGame = myGame === undefined ? statusGame : myGame;
   const art = useGameArt();
   const here = call?.conv === conv ? call : null;
   const members = here?.members ?? [];
@@ -84,7 +90,7 @@ export function VoicePane({ conv, title, names, onChat, presence = {} }: Props) 
       <div className="a-voice">
         {members.map((m, i) => {
           const p = presence[m.nodeId];
-          const game = p?.online ? p.game : null;
+          const game = i === 0 ? ownGame : p?.online ? p.game : null;
           return (
             <div key={m.nodeId} className="vt-in" data-in style={{ "--i": i } as CSSProperties}>
               <VoiceTile
