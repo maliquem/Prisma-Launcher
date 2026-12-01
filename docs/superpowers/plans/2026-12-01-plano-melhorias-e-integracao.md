@@ -12,6 +12,7 @@ Próximo passo: concluir Parte 2 (seção 2) → abrir sessão nova para a Parte
 - D3 (bandeja, Plano 20): implementar o menu de `2026-11-21-plano-20-menu-bandeja.md` (10 recentes com ícone + Favoritos + Lojas, mantendo ações úteis atuais).
 - D4 (voz e idiomas): cancelamento de ruído e eco (NS + AEC) na voz entra agora na Parte 4; os 3 idiomas extras (ES, RU, ZH-CN) ficam para depois.
 - Conexão Social (decisão dela, 2026-12-01): `crates/social/src/route.rs` já detecta 9 VPNs (ZeroTier, Tailscale, Radmin, Hamachi, WireGuard, NetBird, OpenVPN, SoftEther), prioriza direto/VPN antes do relé e bloqueia redes em `SocialSettings.tsx`; `crates/social/src/node.rs` aceita 1 relay `https://`. Aprovados os 3 itens para a Parte 4: múltiplos relays/fallback, descoberta sem n0 (só ZeroTier/LAN via mDNS ou IP salvo) e mostrar nome da rede/VPN (`Via`) na UI.
+- Alinhamento com o Prisma (decisão dela, 2026-12-01): toda mudança em `K:\src\Prisma` e no contrato `prisma-link` é alinhada e coordenada com a sessão `Prisma Principal` (`dddb751a-e7db-47e3-a6cc-3c35cc16527c`); sessões do Launcher não editam `K:\src\Prisma` sem alinhamento prévio.
 - Fluxo por parte: ler este arquivo → executar só a parte atribuída → `/analise` + testes na fila → atualizar o estado da parte e o topo → encerrar para abrir a sessão nova da parte seguinte.
 
 ## 1. Parte 1 — Quebras imediatas da ponte Prisma × Launcher (`Prisma` + `Prisma Launcher`)
@@ -85,7 +86,7 @@ Próximo passo: concluir Parte 2 (seção 2) → abrir sessão nova para a Parte
 - Bloqueios externos pré-release (dependem da usuária):
   - Gerar chave de assinatura e preencher `plugins.updater.pubkey` (`src-tauri/tauri.conf.json:58`, `docs/RELEASE.md`).
   - Publicar `proxy/igdb-worker` e preencher `IGDB_PROXY_URL` (`crates/launcher-core/src/lib.rs:494`).
-  - Definir relay de produção do Social (`n0` pago vs relay próprio) e publicar redirecionador `prismashare.github.io/c/#` (Prisma Fase 1).
+  - Definir relay de produção do Social (`n0` pago vs relay próprio) e publicar redirecionador `prismashare.github.io/c/#` (criar org `prismashare` no GitHub + rodar `tools/publish-share-page.ps1`, Prisma Fase 1).
   - Atualizar `recomp.json` nos repos externos de BoF4 e WA2 (Plano 14 Task 7).
 - Executar roteiros manuais pendentes (Gamepad IDs reais, contas reais Epic/GOG/Steam, envio real HLTB, Social 2 PCs, instalador NSIS + auto-update) e, só após merge, push e aprovação da build pela usuária, limpar worktrees antigos (`.claude/worktrees/exciting-matsumoto-d5cda8`, `.claude/worktrees/prisma-launcher-planos-15-18-facded`).
 
