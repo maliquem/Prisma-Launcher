@@ -1,9 +1,9 @@
 # Plano: melhorias, pendências e integração Prisma × Prisma Launcher
 
 Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
-Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 aberta em sessão nova. Base: `plano-4-interface` (`a3ba73a`) + `K:\src\Prisma` `master` (`aed6b64`).
+Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`).
 Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
-Próximo passo: concluir Parte 2 (seção 2) → abrir sessão nova para a Parte 3 (seção 3).
+Próximo passo: abrir sessão nova para a Parte 3 (seção 3).
 
 ## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
 
@@ -28,7 +28,7 @@ Próximo passo: concluir Parte 2 (seção 2) → abrir sessão nova para a Parte
 
 ## 2. Parte 2 — Aproveitar recursos já expostos no `prisma-link` (`Prisma` + `Prisma Launcher`)
 
-- Estado: em andamento (sessão nova aberta em 2026-12-01).
+- Estado: concluída em 2026-12-01 (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403`; `prisma-link` apontando via `# shortcut:` para `file:///K:/src/Prisma` na rev `551d176` até o `git push` do Prisma; verificado com `cargo test --workspace` [910 ok, 0 falhas, 4 ignorados], `npx tsc --noEmit`, `npm test` [116 arquivos / 993 testes] e inspeção visual em Desktop, Overlay e TV em PT-BR e EN).
 - `cap::GAMES` (`Request::Games`): enviar lista de jogos instalados das lojas a partir de `launcher-core` em lotes `< MAX_FRAME` após scan/mudança da biblioteca para alimentar `K:\src\Prisma\src\games.rs`.
 - `cap::SOUND_EQ`: ler `eq_profiles` e `eq_profile` em `crates/launcher-core/src/prisma.rs:586` (hoje descartados por `..`), expor em `GameOptions` e na UI (Desktop `PrismaBar`, Overlay `PrismaPanel`, TV `GameOptions`).
 - Estado de gravação ao vivo: adicionar `recording: bool` (e alvo) em `Reply::Options` no `prisma-link`/`Prisma/src/link.rs`; remover `useState(false)` local em `src/desktop/game/PrismaBar.tsx:276` e liberar gravação só do jogo (`cap::RECORD_WINDOW`) em `src/overlay/HomePanel.tsx:89`.
