@@ -205,7 +205,7 @@ function Loading() {
   );
 }
 
-/** Sem Prisma ou sem conta: explica e leva ao Prisma. O Launcher nunca pede senha. */
+/** Sem Prisma, função desligada ou sem conta: explica e leva ao Prisma. O Launcher nunca pede senha. */
 function NoBridge({ o }: { o: SavesOverview }) {
   const t = useT();
   const toast = useToast();
@@ -221,8 +221,8 @@ function NoBridge({ o }: { o: SavesOverview }) {
           </Button>
         </Empty>
       ) : (
-        <Empty title={t("saves.noLogin.title")} body={t("saves.noLogin.body")}>
-          <Button onClick={() => void openSavesPrisma().catch(fail)}><ExternalIcon /> {t("saves.noLogin.open")}</Button>
+        <Empty title={text.title} body={text.body}>
+          <Button onClick={() => void openSavesPrisma().catch(fail)}><ExternalIcon /> {text.action}</Button>
         </Empty>
       )}
     </div>

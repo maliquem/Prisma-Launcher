@@ -128,9 +128,27 @@ type RawSlot = {
   pinned?: boolean;
 };
 
-const CODES: readonly SaveFailCode[] = ["no_login", "drive", "not_found", "steam_open", "invalid", "failed", "not_supported", "busy"];
+const CODES: readonly SaveFailCode[] = [
+  "no_login",
+  "drive",
+  "not_found",
+  "steam_open",
+  "invalid",
+  "failed",
+  "not_supported",
+  "busy",
+  "disabled",
+];
 const failure = (code: unknown, reason: unknown) =>
   new SaveError(CODES.includes(code as SaveFailCode) ? (code as SaveFailCode) : "failed", String(reason ?? code));
+
+/** Versões >= 2.4.0 alinham `caps` com `funcs_off`: sem `saves` aqui significa Backup desligado, não Prisma antigo. */
+function hasFuncsOff(version: string | null | undefined): boolean {
+  const m = /^v?(\d+)\.(\d+)/.exec(version ?? "");
+  if (!m) return false;
+  const maj = Number(m[1]);
+  return maj > 2 || (maj === 2 && Number(m[2]) >= 4);
+}
 
 /** Os pedidos que o Prisma só atende com a conta do Google. */
 const NEED_LOGIN = new Set(["save_backup", "save_sync", "save_slots", "save_restore", "save_slot_edit", "save_download"]);
@@ -234,6 +252,30 @@ function knownEmus(emus: Emulator[]): Emulator[] {
 }
 
 export function savesBridge(): SavesProvider {
+  let backupDisabled = false;
+  const offlineOrOld = (
+    base: SavesOverview,
+    st: Awaited<ReturnType<typeof api.prismaStatus>>,
+  ): SavesOverview | null => {
+    if (!st.installed) {
+      backupDisabled = false;
+      return { ...base, bridge: "noPrisma", oldPrisma: null };
+    }
+    if (!st.connected || st.caps.includes("saves")) return null;
+    if (!st.protocolMismatch && hasFuncsOff(st.appVersion)) {
+      backupDisabled = true;
+      return { ...base, bridge: "disabled", prismaOpen: true, prismaVersion: st.appVersion ?? "", oldPrisma: null };
+    }
+    backupDisabled = false;
+    return {
+      ...base,
+      bridge: "noPrisma",
+      prismaOpen: true,
+      prismaVersion: st.appVersion ?? "",
+      oldPrisma: { version: st.appVersion ?? "", mismatch: !!st.protocolMismatch },
+    };
+  };
+
   return {
     async overview(): Promise<SavesOverview> {
       const [st, l, emus, steamRunning] = await Promise.all([
@@ -243,19 +285,20 @@ export function savesBridge(): SavesProvider {
         api.steamRunning().catch(() => false),
       ]);
       const used = Object.keys(l.games).length > 0 || Object.values(l.emus).some((e) => e.saves);
-      const base = {
+      const base: SavesOverview = {
+        bridge: "ready",
         prismaOpen: st.connected,
         driveErrorAt: l.driveErrorAt,
         steamRunning,
         canDownload: st.caps.includes("saves.download"),
         prismaVersion: st.appVersion ?? "",
-        oldPrisma: st.connected && !st.caps.includes("saves") ? { version: st.appVersion ?? "", mismatch: !!st.protocolMismatch } : null,
+        oldPrisma: null,
         config: { pc: l.pc, keepDefault: l.keepDefault, syncBeforeLaunch: l.syncBeforeLaunch, steamMode: l.steamMode },
         games: [],
         emulators: [],
       };
-      // Prisma antigo, sem o backup: o mesmo aviso de baixar (a versão nova).
-      if (!st.installed || (st.connected && !st.caps.includes("saves"))) return { ...base, bridge: "noPrisma" };
+      const blocked = offlineOrOld(base, st);
+      if (blocked) return blocked;
       // Fechado e sem nada ligado: não abre o Prisma só para mostrar a tela vazia (o Jogar também lê este resumo).
       // shortcut: o `SaveConfig` não confere o login; a falta dele aparece no primeiro pedido que precisa (ou ao ligar um jogo).
       let general: Raw | null = null;
@@ -263,11 +306,23 @@ export function savesBridge(): SavesProvider {
         try {
           general = await ask({ type: "save_config" });
         } catch (e) {
-          if (e instanceof SaveError && e.code === "no_login") return { ...base, bridge: "noLogin" };
+          if (e instanceof SaveError && e.code === "no_login") {
+            backupDisabled = false;
+            return { ...base, bridge: "noLogin" };
+          }
+          if (e instanceof SaveError && e.code === "disabled") {
+            backupDisabled = true;
+            return { ...base, bridge: "disabled" };
+          }
           if (e instanceof SaveError) throw e;
+          // Pode ter acabado de abrir em --background com a função Backup desligada (sem cap::SAVES) ou sem suporte.
+          const after = await api.prismaStatus().catch(() => null);
+          const afterBlocked = after ? offlineOrOld(base, after) : null;
+          if (afterBlocked) return afterBlocked;
           // Não abriu (ou caiu): a lista daqui com o aviso de Prisma fechado.
         }
       }
+      backupDisabled = false;
       // Faltou o login antes: confere de novo (sem login o Prisma responde na hora, sem ir ao Drive).
       if (general && l.noLogin) {
         const probe = await ask({ type: "save_slots", game: Object.keys(l.games)[0] ?? "" }, false).catch((e: unknown) => e);
@@ -408,6 +463,10 @@ export function savesBridge(): SavesProvider {
 
     async setConfig(patch) {
       if (patch.syncBeforeLaunch !== undefined) await update((l) => void (l.syncBeforeLaunch = patch.syncBeforeLaunch as boolean));
+      if (patch.pc !== undefined) {
+        const r = await ask({ type: "save_config", pc: patch.pc });
+        await update((l) => void (l.pc = String(r.pc || patch.pc)));
+      }
       if (patch.keepDefault !== undefined) {
         const r = await ask({ type: "save_config", keep: patch.keepDefault });
         await finish(r);
@@ -504,8 +563,12 @@ export function savesBridge(): SavesProvider {
     },
 
     async openPrisma() {
-      // shortcut: o prisma-link não tem a página Backup; com o Prisma já aberto, a janela vem na página em que estava.
-      await api.prismaShowBackup();
+      const st = await api.prismaStatus().catch(() => null);
+      if (!backupDisabled && st?.connected && st.caps.includes("page.backup")) {
+        await api.prismaOpenPage("backup");
+      } else {
+        await api.prismaShowBackup();
+      }
     },
 
     async openFolder(game) {

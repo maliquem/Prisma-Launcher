@@ -9,8 +9,8 @@ import { keys } from "./keys";
 import { normalize } from "../desktop/library";
 import { savesBridge } from "./savesBridge";
 
-/** Como o Prisma está para o backup: sem Prisma, sem conta do Google, ou pronto. */
-export type SavesBridge = "noPrisma" | "noLogin" | "ready";
+/** Como o Prisma está para o backup: sem Prisma, sem conta do Google, função Backup desligada no Prisma, ou pronto. */
+export type SavesBridge = "noPrisma" | "noLogin" | "disabled" | "ready";
 
 /** Estado de um jogo com backup, na lista e no chip (bolinha + texto). */
 export type SaveState = "ok" | "newer" | "conflict" | "up" | "nopath";
@@ -150,7 +150,7 @@ export const steamModeOf = (g: Pick<SaveGame, "source" | "steamMode">, c: Pick<S
   g.source === "Steam" ? (g.steamMode ?? c.steamMode) : null;
 
 /** Códigos do `Failed{code, reason}` (`prisma_link::fail`). */
-export type SaveFailCode = "no_login" | "drive" | "not_found" | "steam_open" | "invalid" | "failed" | "not_supported" | "busy";
+export type SaveFailCode = "no_login" | "drive" | "not_found" | "steam_open" | "invalid" | "failed" | "not_supported" | "busy" | "disabled";
 
 /** Falha de um pedido de saves. O `reason` do Prisma é detalhe em português, só para o log: a tela usa o `code`. */
 export class SaveError extends Error {

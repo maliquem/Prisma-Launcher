@@ -18,6 +18,8 @@ vi.mock("./api", () => ({
   steamRunning: vi.fn(async () => false),
   getGame: vi.fn(async (id: number) => ({ id, source: "steam", sourceId: "1245620", installDir: "D:\\Elden" })),
   openSaveFolder: vi.fn(async () => {}),
+  prismaOpenPage: vi.fn(async () => {}),
+  prismaShowBackup: vi.fn(async () => {}),
 }));
 
 import * as api from "./api";
@@ -74,6 +76,40 @@ describe("resumo", () => {
     expect((await savesBridge().overview()).oldPrisma).toEqual({ version: "2.0", mismatch: true });
     h.status = { installed: true, connected: false, appVersion: "2.0", caps: [], protocolMismatch: false };
     expect((await savesBridge().overview()).oldPrisma).toBeNull();
+  });
+
+  test("Backup desligado no Prisma (sem cap saves em >= 2.4.0 ou código disabled): retorna disabled e abre o Prisma", async () => {
+    const p = savesBridge();
+    h.status = { installed: true, connected: true, appVersion: "2.4.0", caps: ["options"], protocolMismatch: false };
+    expect(await p.overview()).toMatchObject({ bridge: "disabled", oldPrisma: null });
+    await p.openPrisma();
+    expect(api.prismaShowBackup).toHaveBeenCalledTimes(1);
+
+    // Backup ligado no Hello antigo, mas desligado depois nas configurações do Prisma: SaveConfig responde disabled.
+    h.status = { installed: true, connected: true, appVersion: "2.4.0", caps: ["saves", "page.backup"], protocolMismatch: false };
+    h.reply = () => ({ type: "failed", code: "disabled", reason: "Backup desligado" });
+    expect(await p.overview()).toMatchObject({ bridge: "disabled", oldPrisma: null });
+    await p.openPrisma();
+    expect(api.prismaShowBackup).toHaveBeenCalledTimes(2);
+    expect(api.prismaOpenPage).not.toHaveBeenCalled();
+
+    // Prisma fechado + jogo salvo antes: abriu em background sem `saves` → detecta disabled após reconexão.
+    await p.enable({ ...ELDEN, savePath: null });
+    h.status = { installed: true, connected: false, appVersion: null as unknown as string, caps: [], protocolMismatch: false };
+    vi.mocked(api.prismaStatus)
+      .mockResolvedValueOnce(h.status)
+      .mockResolvedValueOnce({ installed: true, connected: true, appVersion: "2.4.0", caps: ["options"], protocolMismatch: false });
+    h.reply = () => {
+      throw { code: "prisma_unavailable", params: {} };
+    };
+    expect(await p.overview()).toMatchObject({ bridge: "disabled", prismaOpen: true });
+
+    // Sem login (Backup ligado): openPrisma abre direto a página Backup via ponte.
+    h.status = { installed: true, connected: true, appVersion: "2.4.0", caps: ["saves", "page.backup"], protocolMismatch: false };
+    h.reply = () => ({ type: "failed", code: "no_login", reason: "sem login" });
+    expect(await p.overview()).toMatchObject({ bridge: "noLogin" });
+    await p.openPrisma();
+    expect(api.prismaOpenPage).toHaveBeenCalledWith("backup");
   });
 
   test("sem conta do Google: ligar falha com no_login, o resumo mostra noLogin até o login voltar", async () => {
@@ -187,8 +223,10 @@ describe("pedidos", () => {
     expect(sent().at(-1)).toEqual({ type: "save_slot_edit", game: "Elden Ring", slot: "a.zip", label: "", pinned: undefined });
     await p.setConfig({ keepDefault: 15, syncBeforeLaunch: false });
     expect(sent().at(-1)).toEqual({ type: "save_config", keep: 15 });
-    h.reply = () => GENERAL;
-    expect((await p.overview()).config.syncBeforeLaunch).toBe(false);
+    h.reply = () => ({ ...GENERAL, pc: "NOTEBOOK" });
+    await p.setConfig({ pc: "NOTEBOOK" });
+    expect(sent().at(-1)).toEqual({ type: "save_config", pc: "NOTEBOOK" });
+    expect((await p.overview()).config).toMatchObject({ pc: "NOTEBOOK", syncBeforeLaunch: false });
   });
 
   test("baixar o .zip devolve o caminho", async () => {

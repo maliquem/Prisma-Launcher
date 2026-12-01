@@ -283,7 +283,7 @@ export function Saves({ game, onBack }: { game: Game; onBack(): void }) {
   );
 }
 
-/** Sem o Prisma pronto (não instalado, sem login, versão velha): o que fazer, com o botão. */
+/** Sem o Prisma pronto (não instalado, sem login, função Backup desligada ou versão velha): o que fazer, com o botão. */
 function NoBridge({ o }: { o: SavesOverview }) {
   const t = useT();
   const toast = useToast();

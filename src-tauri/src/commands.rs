@@ -808,6 +808,8 @@ fn parse_page(name: &str) -> Result<Page, CoreError> {
         "nvidia" => Ok(Page::Nvidia),
         "capture" => Ok(Page::Capture),
         "controllers" => Ok(Page::Controllers),
+        "backup" => Ok(Page::Backup),
+        "shaders" => Ok(Page::Shaders),
         other => Err(CoreError::InvalidArgument(format!(
             "unknown prisma page: {other}"
         ))),
@@ -1106,6 +1108,8 @@ mod tests {
         assert!(matches!(parse_page("nvidia"), Ok(Page::Nvidia)));
         assert!(matches!(parse_page("capture"), Ok(Page::Capture)));
         assert!(matches!(parse_page("controllers"), Ok(Page::Controllers)));
+        assert!(matches!(parse_page("backup"), Ok(Page::Backup)));
+        assert!(matches!(parse_page("shaders"), Ok(Page::Shaders)));
         let e = parse_page("x").unwrap_err();
         assert_eq!(e.code(), "invalid_argument");
     }

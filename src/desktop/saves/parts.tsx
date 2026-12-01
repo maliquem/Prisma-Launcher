@@ -33,9 +33,10 @@ export const mb = (bytes: number) => formatBytes(bytes);
 export const saveErrorText = (e: unknown, t: Translate) =>
   e instanceof SaveError ? t(`saves.fail.${e.code}`) : errorText(e, t);
 
-/** O aviso sem o backup: sem Prisma, Prisma sem o backup (ou de outro protocolo, contrato 5.5.5) ou sem conta. */
+/** O aviso sem o backup: sem Prisma, função desligada, Prisma sem o backup (ou de outro protocolo, contrato 5.5.5) ou sem conta. */
 export function noBridgeText(o: Pick<SavesOverview, "bridge" | "oldPrisma">, t: Translate): { title: string; body: string; action: string } {
   if (o.bridge === "noLogin") return { title: t("saves.noLogin.title"), body: t("saves.noLogin.body"), action: t("saves.noLogin.open") };
+  if (o.bridge === "disabled") return { title: t("saves.disabled.title"), body: t("saves.disabled.body"), action: t("saves.disabled.open") };
   const old = o.oldPrisma;
   if (!old) return { title: t("saves.noPrisma.title"), body: t("saves.noPrisma.body"), action: t("saves.noPrisma.download") };
   return {

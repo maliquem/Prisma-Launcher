@@ -247,6 +247,15 @@ describe("aba Saves", () => {
     mount(<SavesPage onEmulators={() => {}} />);
     expect(await screen.findByText("Entre no Google Drive pelo Prisma")).toBeInTheDocument();
   });
+
+  test("Backup desligado no Prisma: avisa e oferece abrir o Prisma", async () => {
+    use({ bridge: "disabled" });
+    const open = vi.spyOn(p, "openPrisma");
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText("O Backup está desligado no Prisma")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir o Prisma" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe("emuladores", () => {

@@ -321,7 +321,9 @@ export type PrismaPage =
   | "hdr"
   | "nvidia"
   | "capture"
-  | "controllers";
+  | "controllers"
+  | "backup"
+  | "shaders";
 
 /** O que a barra do Prisma mostra para um jogo (`prisma_options`). */
 export interface PrismaOptions {

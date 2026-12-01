@@ -303,4 +303,14 @@ describe("Aba Saves do Início", () => {
     press("confirm");
     await waitFor(() => expect(api.downloadPrisma).toHaveBeenCalled());
   });
+
+  test("Backup desligado no Prisma: explica e o botão abre o Prisma", async () => {
+    use({ bridge: "disabled" });
+    const open = vi.spyOn(p, "openPrisma");
+    mount(<SavesTab onOpen={() => {}} onLibrary={() => {}} />);
+    expect(await screen.findByText("O Backup está desligado no Prisma")).toBeInTheDocument();
+    await waitFor(() => expect(focus.focused?.textContent).toBe("Abrir o Prisma"));
+    press("confirm");
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+  });
 });

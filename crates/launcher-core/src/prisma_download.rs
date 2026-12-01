@@ -1,4 +1,4 @@
-//! Baixa o `Prisma.exe` do último release v1.x, confere SHA-256 e assinatura e só então abre.
+//! Baixa o `Prisma.exe` do último release, confere SHA-256 e assinatura e só então abre.
 //! A instalação é a boas-vindas do próprio Prisma.
 
 use std::path::{Path, PathBuf};
@@ -16,8 +16,6 @@ const REPO: &str = "maliquem/Prisma";
 const ASSET: &str = "Prisma.exe";
 /// Teto do download na memória: o Prisma tem poucos MB; muito acima disso não é ele.
 const MAX_EXE: u64 = 256 << 20;
-/// A ponte é prisma-link v1: outro major não conversa com o launcher.
-const MAJOR: &str = "1";
 
 /// Chave pública do Prisma (x‖y, 64 bytes), a mesma que o atualizador dele usa.
 pub const PRISMA_KEY: &[u8; 64] = include_bytes!("../../../res/prisma-update-key.pub");
@@ -27,20 +25,19 @@ pub const PRISMA_KEY: &[u8; 64] = include_bytes!("../../../res/prisma-update-key
 pub enum DownloadOutcome {
     /// Conferido e aberto.
     Opened { version: String },
-    /// O último release não é v1.x.
+    /// A tag do último release não traz uma versão X.Y.Z reconhecida.
     Incompatible { tag: String },
     /// Hash, assinatura ou cabeçalho do exe não conferem: nada foi aberto e o arquivo sumiu.
     BadSignature,
     Failed { message: String },
 }
 
-/// `v1.2.3` (ou `v1.2.3-beta`) → `1.2.3`; outro major ou formato → `None`.
+/// `v2.4.0` (ou `v2.4.0-beta`) → `2.4.0`; outro formato → `None`.
 pub fn version_of(tag: &str) -> Option<String> {
     let v = tag.strip_prefix('v').unwrap_or(tag);
     let core = v.split('-').next()?;
     let parts: Vec<&str> = core.split('.').collect();
     let ok = parts.len() == 3
-        && parts[0] == MAJOR
         && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
     ok.then(|| v.to_string())
 }
@@ -283,20 +280,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn other_major_is_incompatible_and_downloads_nothing() {
+    async fn v2_4_0_release_is_accepted_and_opened() {
         let (sk, key) = keypair();
-        let s = server("v2.0.0", EXE, sign(&sk, EXE, "2.0.0")).await;
+        let s = server("v2.4.0", EXE, sign(&sk, EXE, "2.4.0")).await;
         let (out, shell, dir) = run(&s, &key).await;
-        assert_eq!(out, DownloadOutcome::Incompatible { tag: "v2.0.0".into() });
+        assert_eq!(out, DownloadOutcome::Opened { version: "2.4.0".into() });
+        assert_eq!(files(dir.path()), ["Prisma.exe"]);
+        assert!(matches!(
+            shell.calls().as_slice(),
+            [ShellCall::Spawn { exe, .. }] if exe == &dir.path().join("Prisma.exe")
+        ));
+    }
+
+    #[tokio::test]
+    async fn invalid_tag_is_incompatible_and_downloads_nothing() {
+        let (sk, key) = keypair();
+        let s = server("nightly", EXE, sign(&sk, EXE, "2.4.0")).await;
+        let (out, shell, dir) = run(&s, &key).await;
+        assert_eq!(out, DownloadOutcome::Incompatible { tag: "nightly".into() });
         assert!(files(dir.path()).is_empty());
         assert!(shell.calls().is_empty());
     }
 
     #[test]
-    fn version_accepts_only_v1() {
+    fn version_parses_semver_tags() {
         assert_eq!(version_of("v1.2.3").as_deref(), Some("1.2.3"));
         assert_eq!(version_of("v1.2.3-beta").as_deref(), Some("1.2.3-beta"));
-        assert_eq!(version_of("v2.0.0"), None);
+        assert_eq!(version_of("v2.4.0").as_deref(), Some("2.4.0"));
+        assert_eq!(version_of("2.4.0-rc1").as_deref(), Some("2.4.0-rc1"));
         assert_eq!(version_of("v1.2"), None);
         assert_eq!(version_of("latest"), None);
     }

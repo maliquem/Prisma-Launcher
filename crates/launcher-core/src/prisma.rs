@@ -344,6 +344,8 @@ impl PrismaBridge {
             Page::Nvidia => cap::PAGE_NVIDIA,
             Page::Capture => cap::PAGE_CAPTURE,
             Page::Controllers => cap::PAGE_CONTROLLERS,
+            Page::Backup => cap::PAGE_BACKUP,
+            Page::Shaders => cap::PAGE_SHADERS,
             Page::Unknown => return Err(PrismaError::Unavailable),
         };
         if self.has(needed) {

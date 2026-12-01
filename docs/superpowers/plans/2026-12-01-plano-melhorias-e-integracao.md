@@ -1,0 +1,93 @@
+# Plano: melhorias, pendências e integração Prisma × Prisma Launcher
+
+Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
+Estado (2026-12-01): decisões D1–D4 tomadas; Parte 1 concluída (`Prisma` `3cf1fae` sobre `bed30e3`; `Prisma Launcher` em `plano-4-interface`, base `a3ba73a`).
+Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
+Próximo passo: abrir sessão nova para a Parte 2 (seção 2).
+
+## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
+
+- D1 (`pc` em Saves): nome do PC editável no `prisma-link` (`SaveConfig { pc? }`), gravado no Prisma e refletido no Launcher.
+- D2 (grupos no Social): criar UI para convidar/remover membro em grupo já criado (reaproveitando `social_invite_group`/`social_remove_from_group` com regra de dono).
+- D3 (bandeja, Plano 20): implementar o menu de `2026-11-21-plano-20-menu-bandeja.md` (10 recentes com ícone + Favoritos + Lojas, mantendo ações úteis atuais).
+- D4 (voz e idiomas): cancelamento de ruído e eco (NS + AEC) na voz entra agora na Parte 4; os 3 idiomas extras (ES, RU, ZH-CN) ficam para depois.
+- Conexão Social (medido 2026-12-01): `crates/social/src/route.rs` já detecta 9 VPNs (ZeroTier, Tailscale, Radmin, Hamachi, WireGuard, NetBird, OpenVPN, SoftEther), prioriza direto/VPN antes do relé e permite bloquear redes por caixa em `SocialSettings.tsx`; `crates/social/src/node.rs` já aceita 1 relay próprio `https://` (`RelayChoice::Custom`). Em aberto para Parte 4: múltiplos relays/fallback, mostrar nome da VPN (`Via`) na UI e descoberta sem n0 (só ZeroTier/LAN).
+- Fluxo por parte: ler este arquivo → executar só a parte atribuída → `/analise` + testes na fila → atualizar o estado da parte e o topo → encerrar para abrir a sessão nova da parte seguinte.
+
+## 1. Parte 1 — Quebras imediatas da ponte Prisma × Launcher (`Prisma` + `Prisma Launcher`)
+
+- Estado: concluída em 2026-12-01 (`Prisma` `bed30e3`, `3cf1fae`; `Prisma Launcher` em `plano-4-interface`; conferida com `cargo test`, `npm test` e capturas visuais desktop/TV em PT-BR e EN).
+- Instalador do Prisma: remover trava `MAJOR = "1"` em `crates/launcher-core/src/prisma_download.rs:20,38-46` (Prisma já está em `v2.4.0`; manter ECDSA P-256 + SHA-256 + `MZ`; compatibilidade segue em `PROTOCOL = 1` do `Hello`). Teste unitário com tag `v2.4.0`.
+- `funcs_off` real (Prisma `aed6b64`): em `K:\src\Prisma\crates\prisma-link\src\lib.rs`, adicionar `fail::DISABLED` (separado de `fail::NOT_SUPPORTED` = Steam não achada); em `K:\src\Prisma\src\link.rs`, alinhar `caps_with` com `funcs_off` e responder `fail::DISABLED` quando Backup estiver desligado.
+- Aba Saves no Launcher: tratar `disabled` (e ausência de `cap::SAVES` por função desligada) em `src/data/savesBridge.ts:264-268`, `src/desktop/saves/parts.tsx` e `src/tv/screens/Saves.tsx` com aviso claro + botão para abrir o Prisma.
+- Nome do PC em Saves (D1): adicionar `pc: Option<String>` em `Request::SaveConfig` (`prisma-link`), persistir em `K:\src\Prisma\src\backup\saves.rs` e ligar `savesBridge.ts:409-419` (Desktop `SavesSettings.tsx:70` e TV `Settings.tsx:169`).
+- Páginas na ponte: ligar `Page::GameProfile` → `Page::Games` e adicionar `Page::Backup` e `Page::Shaders` em `prisma-link` e `K:\src\Prisma\src\link.rs:467-483`; remover shortcut de `savesBridge.ts:507`.
+- Atualizar `rev` de `prisma-link` em `crates/launcher-core/Cargo.toml:27` após commit no Prisma.
+- Verificação: `cargo test` nos dois repos (pela fila), `npm test`, teste com Backup desligado no Prisma e mock de release `v2.4.0`.
+
+## 2. Parte 2 — Aproveitar recursos já expostos no `prisma-link` (`Prisma` + `Prisma Launcher`)
+
+- `cap::GAMES` (`Request::Games`): enviar lista de jogos instalados das lojas a partir de `launcher-core` em lotes `< MAX_FRAME` após scan/mudança da biblioteca para alimentar `K:\src\Prisma\src\games.rs`.
+- `cap::SOUND_EQ`: ler `eq_profiles` e `eq_profile` em `crates/launcher-core/src/prisma.rs:586` (hoje descartados por `..`), expor em `GameOptions` e na UI (Desktop `PrismaBar`, Overlay `PrismaPanel`, TV `GameOptions`).
+- Estado de gravação ao vivo: adicionar `recording: bool` (e alvo) em `Reply::Options` no `prisma-link`/`Prisma/src/link.rs`; remover `useState(false)` local em `src/desktop/game/PrismaBar.tsx:276` e liberar gravação só do jogo (`cap::RECORD_WINDOW`) em `src/overlay/HomePanel.tsx:89`.
+- Descoberta multi-PC de saves: adicionar `Request::SaveGames` / `Reply::SaveGames` em `prisma-link` + `K:\src\Prisma\src\backup\saves.rs` listando jogos/emuladores já presentes no Drive para um 2º PC descobrir sem religar um por um.
+- Controles ao vivo (`cap::CONTROLLERS`, `PadBridge`, `PadMap`, `PadStop`, `Keyboard`): mostrar bateria/conexão/Hz no cabeçalho da TV e do Overlay e expor alternâncias rápidas.
+- `LaunchGame` com `working_dir` opcional (`crates/launcher-core/src/lib.rs:2674`) e checagem de cap específica por `OptionValue` em `crates/launcher-core/src/prisma.rs:635-642`.
+- Verificação: testes de protocolo em `prisma-link`, `cargo test` (fila), `npm test`.
+
+## 3. Parte 3 — Orquestração de saves no Rust e fim do polling da ponte (`Prisma Launcher`)
+
+- Mover orquestração de `saves.launcher` de `src/data/savesBridge.ts` / `src/desktop/grid/useLaunch.ts` para `crates/launcher-core` (ligada a `Core::launch_game` e `launch/tracker.rs`):
+  - Resolve atalho a frio `prisma-launcher://play/<id>` sem sync/backup (`src-tauri/src/commands.rs:591`).
+  - Resolve `openedOutside` em jogos agrupados de múltiplas lojas (`src/desktop/grid/useLaunch.ts:73-77`).
+  - Resolve `steam_appid` quando Steam é loja secundária da entrada (`src/data/savesBridge.ts:197`).
+  - Elimina corridas de gravação multi-WebView em `settings["saves.launcher"]`.
+- Remover `src/data/savesSample.ts` do bundle de produção (manter só em testes se ainda usado).
+- Eliminar polling de 1,5 s com 3 RPCs sequenciais (`src/data/queries.ts:115-121`, `crates/launcher-core/src/prisma.rs:521-621`): usar `Request::Watch` + `Reply::OptionsChanged` + `rev`, cacheando `PowerPlans`/`PadProfiles` até mudança/reconexão.
+- Trocar scan linear de `Games::list` em `game_with_exe` (`crates/launcher-core/src/lib.rs:434-441`) por índice exe → `game_id[]` e estreitar invalidação em `src/data/events.ts:114-116` para `[...keys.prismaOptions, gameId]`.
+- Evitar bloqueio de `LauncherGuide`/`GameStarted` na thread única de `prisma-bridge` durante chamadas lentas (`SaveSlots`, `ShareInvite`): transformar `SaveSlots` em `SaveJob` assíncrono no Prisma ou usar timeout/canal separado sem derrubar o pipe principal.
+- Verificação: testes unitários em `launcher-core` cobrindo launch a frio, jogo agrupado Steam secundária e reconexão do pipe; `npm test`.
+
+## 4. Parte 4 — Auditoria pendente (27/11), confiabilidade e Social/Voz (`Prisma Launcher`)
+
+- Fechar os 3 itens abertos de `docs/auditoria-2026-11-27/ponytail-audit.md`:
+  - #5: trocar `powershell.exe -Command -` em `crates/launcher-core/src/launch/scripts.rs:67-85` por `-EncodedCommand` (UTF-16LE base64) ou `.ps1` temporário (`-File`) + teste real de bloco com linha em branco.
+  - #8 (D2): criar UI de gestão de membros em grupo já criado (convidar amigos e remover membro se dono), conectando `social_invite_group`/`social_remove_from_group` (`src-tauri/src/social.rs:493-505`, `src/data/social/api.ts:58-62`) com checklist do `GUIA_DESIGN.md`.
+  - #17: envolver `backfill_palettes` (`crates/launcher-core/src/lib.rs:2151-2163`) em transação única SQLite.
+- Social/Rust: trocar `.lock().unwrap()` em `src-tauri/src/social.rs`, `crates/social/src/route.rs` e demais arquivos de `crates/social/` por `.unwrap_or_else(|e| e.into_inner())`; abortar task de polling `TauriPrisma::arm_for_game` (`src-tauri/src/social.rs:201-230`) ao cancelar/trocar convite ou fechar jogo; mover limite de 8 membros de `src/social/NewGroup.tsx:12` para `crates/social`.
+- Push-to-Talk global: tirar dependência de foco de janela em `src/social/voice/usePushToTalk.ts:10` usando hook/atalho global no Rust para funcionar com o jogo em foco.
+- Cancelamento de ruído e eco na voz (D4): implementar supressão de ruído (NS, ex.: `nnnoiseless` / RNNoise) e cancelamento de eco (AEC, ex.: `aec3` em Rust puro ou processamento WASAPI) compiláveis em MSVC, com opção nas Configurações de Voz.
+- Social UI (`docs/design/GUIA_DESIGN.md:532-533`): banner offline "Sem conexão / Tentar agora" e arte do jogo do próprio usuário no tile de voz.
+- Conexão Social (relays e VPNs): expor `Via` (Direto / nome da VPN como ZeroTier / Relé) no status do amigo e aplicar o que ela decidir sobre múltiplos relays de fallback e descoberta sem n0.
+- Verificação: `cargo test` (fila), `npm test`, conferência visual das telas de grupo/voz por subagente, teste manual de PTT sem foco e áudio com ruído/eco.
+
+## 5. Parte 5 — Paridade TV × Desktop × Overlay e Guia de Design (`Prisma Launcher`)
+
+- Extrair módulo compartilhado `src/data/prismaOptions.ts` (`FPS`, volumes, modos HDR, EQ, mapeamento de caps e dispositivo padrão) consumido por `PrismaBar.tsx`, `PrismaPanel.tsx` e `tv/screens/GameOptions.tsx`.
+- TV `src/tv/screens/GameOptions.tsx`: incluir `{ value: "", label: t("prisma.deviceDefault") }` na Saída de Áudio (`:261-270`) e adicionar Entrada de Áudio, Equalizador, Plano de Energia, Perfil de Controle e Replay/Salvar Replay.
+- TV `src/tv/screens/Saves.tsx` e `Settings.tsx`: alinhar teto de slots `1–1000` (`Settings.tsx:127`), adicionar configuração por jogo (slots, pasta, modo Steam, desligar), seção de Emuladores (`EmuSaves`) e adicionar jogo manual.
+- Fechar itens realmente abertos de `docs/design/GUIA_DESIGN.md` §4 (`.pill` no Social, 6 focáveis da TV, `<button>` em `PrismaBar.tsx`, `Row` sem `htmlFor`, literais `✕/●/○/⇧`, `LogoMotion.tsx`, `Achievements.tsx`) e limpar os já resolvidos (`overlay.css`).
+- Verificação: `npx tsc`, `npm test` (inclui `transitions.test.ts` e `i18n.test.ts`) + conferência visual por subagente (`flash`/`flash_lite`) em PT/EN, janela 1024×640 e grande, TV e Overlay.
+
+## 6. Parte 6 — Polimento de UX, Emuladores, Bandeja e Integração Futura (`Prisma Launcher`)
+
+- Atalho do overlay ao vivo: registrar/trocar atalho sem exigir reinício em `src-tauri/src/overlay.rs:627`.
+- Persistir ordenação escolhida na biblioteca (`src/desktop/TopBar.tsx:16`).
+- Dolphin Wii saves: estender `crates/launcher-core/src/emulators/saves.rs:115` além de `GC` para cobrir `Wii\title` com exclusões seguras.
+- Bandeja (D3, `2026-11-21-plano-20-menu-bandeja.md`): implementar em `src-tauri/src/tray.rs` os 10 recentes com ícone (`IconMenuItem`), submenu Favoritos e submenu Lojas (mantendo Abrir, Tela cheia, Status no Social, Configurações e Sair).
+- Roadmap do Prisma (Fases 4 e 5 em `K:\src\Prisma\docs\PLANO_ROADMAP.md`): criar spec curta de integração quando `cap::FILES` (arquivos P2P no Social) e notificações de Lembretes (convivência com Overlay/TV) estiverem fechados no Prisma.
+- Verificação: `cargo test` (fila), `npx tsc`, `npm test`.
+
+## 7. Parte 7 — Higiene de planos/docs, pré-release e roteiros manuais
+
+- Reconciliar docs pela skill `documento`: atualizar `2026-11-16-roteiro-planos.md`, `plano-11-overlay-design.md` (Guia segurar 1 s / `Shift+Tab`), `docs/guide/GUIA.md`/`GUIDE.md` (limites de slots, bandeja, grupos e voz) e registrar no índice os recursos sem plano (Saves, Portátil/Mídia, uBOL, TV Browser, Social VPN/Vitrine). Rodar `python -I ~/.claude/scripts/indice-docs.py gerar`.
+- Bloqueios externos pré-release (dependem da usuária):
+  - Gerar chave de assinatura e preencher `plugins.updater.pubkey` (`src-tauri/tauri.conf.json:58`, `docs/RELEASE.md`).
+  - Publicar `proxy/igdb-worker` e preencher `IGDB_PROXY_URL` (`crates/launcher-core/src/lib.rs:494`).
+  - Definir relay de produção do Social (`n0` pago vs relay próprio) e publicar redirecionador `prismashare.github.io/c/#` (Prisma Fase 1).
+  - Atualizar `recomp.json` nos repos externos de BoF4 e WA2 (Plano 14 Task 7).
+- Executar roteiros manuais pendentes (Gamepad IDs reais, contas reais Epic/GOG/Steam, envio real HLTB, Social 2 PCs, instalador NSIS + auto-update) e, só após merge, push e aprovação da build pela usuária, limpar worktrees antigos (`.claude/worktrees/exciting-matsumoto-d5cda8`, `.claude/worktrees/prisma-launcher-planos-15-18-facded`).
+
+## Para depois (fora desta leva, decisão dela 2026-12-01)
+
+- Idiomas extras `es.json`, `ru.json` e `zh-CN.json` em `src/data/i18n/` (espelhando o Prisma).
