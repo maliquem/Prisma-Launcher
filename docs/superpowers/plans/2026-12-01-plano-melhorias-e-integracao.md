@@ -1,9 +1,9 @@
 # Plano: melhorias, pendências e integração Prisma × Prisma Launcher
 
 Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
-Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`).
+Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 aberta em sessão nova.
 Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
-Próximo passo: abrir sessão nova para a Parte 3 (seção 3).
+Próximo passo: concluir Parte 3 (seção 3) → abrir sessão nova para a Parte 4 (seção 4).
 
 ## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
 
@@ -39,6 +39,7 @@ Próximo passo: abrir sessão nova para a Parte 3 (seção 3).
 
 ## 3. Parte 3 — Orquestração de saves no Rust e fim do polling da ponte (`Prisma Launcher`)
 
+- Estado: em andamento (sessão nova aberta em 2026-12-01).
 - Mover orquestração de `saves.launcher` de `src/data/savesBridge.ts` / `src/desktop/grid/useLaunch.ts` para `crates/launcher-core` (ligada a `Core::launch_game` e `launch/tracker.rs`):
   - Resolve atalho a frio `prisma-launcher://play/<id>` sem sync/backup (`src-tauri/src/commands.rs:591`).
   - Resolve `openedOutside` em jogos agrupados de múltiplas lojas (`src/desktop/grid/useLaunch.ts:73-77`).
