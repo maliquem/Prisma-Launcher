@@ -65,6 +65,7 @@ export type SocialEvent =
   | { type: "delivery"; id: string; peer: string; state: Delivery }
   | { type: "conversationsChanged" }
   | { type: "inviteReady"; conv: string; msgId: string }
+  | { type: "inviteCanceled"; conv: string; msgId: string }
   | { type: "netStatus"; online: boolean }
   | { type: "error"; code: string }
   | { type: "voiceRoster"; conv: string; members: VoiceMember[] }

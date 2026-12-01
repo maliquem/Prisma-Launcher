@@ -115,3 +115,27 @@ async fn levels_are_throttled() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(count(), after, "parou de mandar níveis ao sair");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn speech_with_dsp_enabled_reaches_member() {
+    let (_w, a, b, _c, g) = group3().await;
+    let (fa, fb) = (fake(&a), fake(&b));
+    a.social.set_voice_dsp(crate::voice::dsp::DspConfig { ns: true, aec: true });
+    b.social.voice_join(&g).await.unwrap();
+    a.social.voice_join(&g).await.unwrap();
+    until("roster de 2", || roster_len(&a) == 2 && roster_len(&b) == 2).await;
+    let speech: Vec<f32> = (0..48_000)
+        .map(|i| {
+            let t = i as f32 / 48_000.0;
+            let pitch = 140.0 + 40.0 * (2.0 * std::f32::consts::PI * 1.5 * t).sin();
+            let env = 0.55 + 0.45 * (2.0 * std::f32::consts::PI * 5.0 * t).sin();
+            env * (0.35 * (2.0 * std::f32::consts::PI * pitch * t).sin() + 0.25 * (2.0 * std::f32::consts::PI * pitch * 3.1 * t).sin())
+        })
+        .collect();
+    fa.mic.push(&speech);
+    until("voz com NS+AEC chega", || b.social.node().datagrams().1 >= 40).await;
+    fb.speaker.pump(48_000);
+    let heard = fb.speaker.heard.lock().unwrap();
+    let rms = (heard.iter().map(|s| s * s).sum::<f32>() / heard.len().max(1) as f32).sqrt();
+    assert!(rms > 0.03, "rms={rms}");
+}

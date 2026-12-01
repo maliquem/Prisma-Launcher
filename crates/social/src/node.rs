@@ -307,6 +307,24 @@ impl Node {
         }
     }
 
+    /// Substitui os IPs conhecidos de `peer` pelos `addrs` dados (preservando eventual URL de relé já aprendida).
+    pub fn set_peer_ips(&self, peer: EndpointId, addrs: &[SocketAddr]) {
+        let mut info = {
+            let k = self.inner.known.lock().unwrap_or_else(|e| e.into_inner());
+            let mut next = EndpointAddr::new(peer);
+            if let Some(prev) = k.get(&peer) {
+                for r in prev.relay_urls() {
+                    next = next.with_relay_url(r.clone());
+                }
+            }
+            next
+        };
+        for a in addrs {
+            info = info.with_ip_addr(*a);
+        }
+        self.inner.replace_known(info);
+    }
+
     /// Porta UDP IPv4 onde o nó escuta conexões diretas.
     pub fn local_port(&self) -> u16 {
         self.inner
@@ -340,7 +358,8 @@ impl Node {
     }
 
     pub fn is_online(&self) -> bool {
-        if !route::has_network() || route::all_blocked(&self.nets_off()) {
+        let deny = effective_deny(&self.nets_off(), self.inner.local_only);
+        if !route::has_network() || route::all_blocked(&deny) {
             return false;
         }
         if self.inner.local_only {
@@ -476,6 +495,18 @@ impl Node {
         self.inner.opened.load(Ordering::Relaxed)
     }
 
+    /// IPs conhecidos em cache local para o par (para testes verificarem substituição/limpeza).
+    #[cfg(test)]
+    pub(crate) fn resolved_ips(&self, peer: &EndpointId) -> Vec<SocketAddr> {
+        self.inner
+            .known
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(peer)
+            .map(|a| a.ip_addrs().copied().collect())
+            .unwrap_or_default()
+    }
+
     /// Liga (ou desliga, com `None`) quem recebe os datagramas.
     pub fn on_datagram(&self, sink: Option<DatagramSink>) {
         *self.inner.dgram_sink.lock().unwrap_or_else(|e| e.into_inner()) = sink;
@@ -509,6 +540,14 @@ async fn send_on(conn: &Connection, f: &Frame) -> Result<(), SocialError> {
     s.finish().map_err(|e| SocialError::Net(e.to_string()))
 }
 
+fn effective_deny(deny: &[String], local_only: bool) -> Vec<String> {
+    let mut out = deny.to_vec();
+    if local_only && !out.iter().any(|d| d.eq_ignore_ascii_case(route::RELAY)) {
+        out.push(route::RELAY.to_string());
+    }
+    out
+}
+
 fn filter_addr(addr: &EndpointAddr, deny: &[String]) -> EndpointAddr {
     if deny.is_empty() {
         return addr.clone();
@@ -536,6 +575,18 @@ impl Inner {
         } else {
             self.lookup.set_endpoint_info(filtered);
         }
+    }
+
+    fn replace_known(&self, addr: EndpointAddr) {
+        {
+            let mut k = self.known.lock().unwrap_or_else(|e| e.into_inner());
+            if addr.is_empty() {
+                k.remove(&addr.id);
+            } else {
+                k.insert(addr.id, addr.clone());
+            }
+        }
+        self.sync_lookup(&addr.id);
     }
 
     fn sync_lookup(&self, peer: &EndpointId) {
@@ -697,5 +748,18 @@ mod tests {
         let no_direct = filter_addr(&addr, &["direto".into()]);
         assert!(no_direct.ip_addrs().next().is_none());
         assert_eq!(no_direct.relay_urls().cloned().collect::<Vec<_>>(), vec![relay]);
+    }
+
+    #[test]
+    fn local_only_effective_deny_blocks_relay() {
+        let local_nets: Vec<String> = route::networks()
+            .into_iter()
+            .filter(|n| *n != route::RELAY)
+            .map(str::to_string)
+            .collect();
+        // Com relé ligado, ainda sobra `rele` fora da lista de bloqueadas.
+        assert!(!route::all_blocked(&effective_deny(&local_nets, false)));
+        // Em modo só LAN/VPN, `rele` não existe: bloquear todas as redes locais derruba `all_blocked`.
+        assert!(route::all_blocked(&effective_deny(&local_nets, true)));
     }
 }

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { keys } from "../keys";
 import * as api from "./api";
 import type { SocialSettings } from "./types";
-import { setSelf, seedNetOnline } from "./events";
+import { resetNetOnline, seedNetOnline, setSelf } from "./events";
 
 const k = keys.social;
 
@@ -12,11 +12,16 @@ const k = keys.social;
 export function useSocialStatus() {
   const q = useQuery({ queryKey: k.status, queryFn: api.socialStatus });
   const me = q.data?.nodeId ?? null;
+  const enabled = q.data?.enabled;
   const online = q.data?.online;
   useEffect(() => setSelf(me), [me]);
   useEffect(() => {
-    if (online !== undefined) seedNetOnline(online);
-  }, [online]);
+    if (enabled === false) {
+      resetNetOnline();
+    } else if (enabled && online !== undefined) {
+      seedNetOnline(online);
+    }
+  }, [enabled, online]);
   return q;
 }
 

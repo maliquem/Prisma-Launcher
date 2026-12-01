@@ -98,6 +98,7 @@ pub enum SocialEvent {
     Delivery { id: String, peer: String, state: Delivery },
     ConversationsChanged,
     InviteReady { conv: String, msg_id: String },
+    InviteCanceled { conv: String, msg_id: String },
     Error { code: String },
     /// Quem está na chamada (eu primeiro); vazio quando saio.
     VoiceRoster { conv: String, members: Vec<VoiceMember> },
@@ -466,7 +467,7 @@ impl Social {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).addrs.insert(addr.id, addr);
     }
 
-    fn addr_of(&self, id: EndpointId) -> EndpointAddr {
+    pub(crate) fn addr_of(&self, id: EndpointId) -> EndpointAddr {
         let mut addr = self
             .state
             .lock()
@@ -519,11 +520,24 @@ impl Social {
             return Err(SocialError::NotFriend);
         }
         self.store.set_peer_addrs(node, &addrs)?;
-        let mut updated = EndpointAddr::new(id);
-        for a in addrs {
-            updated = updated.with_ip_addr(a);
+        self.node.set_peer_ips(id, &addrs);
+        {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut next = EndpointAddr::new(id);
+            if let Some(prev) = st.addrs.get(&id) {
+                for r in prev.relay_urls() {
+                    next = next.with_relay_url(r.clone());
+                }
+            }
+            for a in &addrs {
+                next = next.with_ip_addr(*a);
+            }
+            if next.is_empty() {
+                st.addrs.remove(&id);
+            } else {
+                st.addrs.insert(id, next);
+            }
         }
-        self.learn_addr(updated);
         let addr = self.addr_of(id);
         let f = self.my_presence();
         let node = self.node.clone();
@@ -1221,13 +1235,26 @@ impl Social {
         if c.members.iter().any(|m| m == friend) {
             return Ok(());
         }
-        if c.members.len() >= MAX_GROUP {
-            return Err(SocialError::GroupFull);
-        }
         let peer = parse_id(friend)?;
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).sent_invites.insert((c.id.clone(), peer));
+        {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let pending = st
+                .sent_invites
+                .iter()
+                .filter(|(id, p)| id == &c.id && !c.members.iter().any(|m| m == &p.to_string()))
+                .count();
+            if !st.sent_invites.contains(&(c.id.clone(), peer)) && c.members.len() + pending >= MAX_GROUP {
+                return Err(SocialError::GroupFull);
+            }
+            st.sent_invites.insert((c.id.clone(), peer));
+        }
+        let conv_id = c.id.clone();
         let f = Frame::GroupInvite { conv: c.id, name: c.name, owner: c.owner.unwrap_or_default(), members: c.members };
-        self.send_to(peer, &f).await
+        let res = self.send_to(peer, &f).await;
+        if res.is_err() {
+            self.state.lock().unwrap_or_else(|e| e.into_inner()).sent_invites.remove(&(conv_id, peer));
+        }
+        res
     }
 
     /// Aceita (fica com a lista de quem convidou e se anuncia a ele) ou recusa.
@@ -1311,6 +1338,8 @@ impl Social {
         new.sort();
         new.dedup();
         if new.len() > MAX_GROUP {
+            let f = Frame::GroupMembers { conv: conv.clone(), members: c.members };
+            let _ = self.send_to(peer, &f).await;
             return Ok(());
         }
         if !new.contains(&self.node_id()) {
@@ -1415,11 +1444,18 @@ impl Social {
 
     /// Descarta convites locais ainda sem link (p. ex. ao cancelar ou trocar de jogo), mantendo `keep_game` se dado.
     pub fn cancel_pending_invites(&self, keep_game: Option<&str>) {
-        self.state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .pending_invites
-            .retain(|(g, ..)| keep_game == Some(g.as_str()));
+        let dropped: Vec<_> = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let (keep, drop) = std::mem::take(&mut st.pending_invites)
+                .into_iter()
+                .partition(|(g, ..)| keep_game == Some(g.as_str()));
+            st.pending_invites = keep;
+            drop
+        };
+        for (_, conv, msg_id, _) in dropped {
+            let _ = self.store.delete_message(&msg_id);
+            self.fire(SocialEvent::InviteCanceled { conv, msg_id });
+        }
     }
 
     /// O link do convite do jogo `game` chegou: os cartões locais desse jogo ganham o link e saem para a conversa.

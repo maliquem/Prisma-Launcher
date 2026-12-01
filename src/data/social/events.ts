@@ -108,6 +108,11 @@ export function setNetOnline(v: boolean): void {
   netOnline.set(v);
 }
 
+export function resetNetOnline(): void {
+  netSeeded = false;
+  netOnline.set(true);
+}
+
 export function useNetOnline(): boolean {
   return useSyncExternalStore(netOnline.subscribe, netOnline.get, netOnline.get);
 }
@@ -251,6 +256,10 @@ export function handleSocialEvent(qc: QueryClient, e: SocialEvent): void {
       break;
     case "inviteReady":
       inv(k.messages(e.conv));
+      break;
+    case "inviteCanceled":
+      inv(k.messages(e.conv));
+      inv(k.conversations);
       break;
     case "netStatus":
       setNetOnline(e.online);

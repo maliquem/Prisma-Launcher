@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
@@ -26,6 +26,13 @@ export function GroupMembers({ conv, me, friends, names, presence = {}, maxGroup
   const qc = useQueryClient();
   const [confirm, confirmDialog] = useConfirm();
   const [invited, setInvited] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    setInvited((s) => {
+      if (s.size === 0) return s;
+      const next = new Set([...s].filter((id) => !conv.members.includes(id)));
+      return next.size === s.size ? s : next;
+    });
+  }, [conv.members]);
   const isOwner = conv.owner === me;
   const full = conv.members.length >= maxGroup;
   const candidates = friends.filter((f) => f.state === "friend" && !conv.members.includes(f.nodeId));
@@ -39,7 +46,13 @@ export function GroupMembers({ conv, me, friends, names, presence = {}, maxGroup
 
   const remove = useMutation({
     mutationFn: (nodeId: string) => socialRemoveFromGroup(conv.id, nodeId),
-    onSuccess: () => {
+    onSuccess: (_, nodeId) => {
+      setInvited((s) => {
+        if (!s.has(nodeId)) return s;
+        const next = new Set(s);
+        next.delete(nodeId);
+        return next;
+      });
       void qc.invalidateQueries({ queryKey: keys.social.conversations });
     },
   });

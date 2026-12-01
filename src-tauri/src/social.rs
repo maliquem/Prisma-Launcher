@@ -1,7 +1,8 @@
 //! Ligação da parte social (crate `social`) com o Tauri: comandos, eventos para todas as
 //! janelas, link do QR, janela de avisos e os convites do Prisma.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,10 +42,12 @@ pub struct SocialHub {
     pending_link: Mutex<Option<String>>,
     /// Polling de convite armado no Prisma; abortada ao cancelar, trocar ou fechar o jogo.
     invite_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// Geração do convite armado, para não spawnar polling depois de cancelado durante um `.await`.
+    invite_gen: AtomicU64,
     /// Polling global da tecla PTT (`GetAsyncKeyState`) enquanto em chamada de voz.
     ptt_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
-    /// Usuário com foco num campo de texto do launcher: PTT não abre o mic ao digitar lá dentro.
-    ptt_typing: Arc<std::sync::atomic::AtomicBool>,
+    /// Janelas com foco num campo de texto do launcher: PTT não abre o mic ao digitar lá dentro.
+    ptt_typing: Arc<Mutex<HashSet<String>>>,
 }
 
 impl SocialHub {
@@ -53,12 +56,17 @@ impl SocialHub {
     }
 
     pub fn cancel_invite(&self) {
+        self.invite_gen.fetch_add(1, Ordering::SeqCst);
         if let Some(h) = self.invite_task.lock().unwrap_or_else(|e| e.into_inner()).take() {
             h.abort();
         }
         if let Ok(s) = self.get() {
             s.cancel_pending_invites(None);
         }
+    }
+
+    pub fn clear_ptt_typing(&self, label: &str) {
+        self.ptt_typing.lock().unwrap_or_else(|e| e.into_inner()).remove(label);
     }
 }
 
@@ -244,6 +252,7 @@ impl PrismaInvites for TauriPrisma {
     /// `game_key` é o id do jogo na biblioteca. Arma o convite e espera o link nas opções.
     async fn arm_for_game(&self, game_key: &str) -> Result<(), String> {
         let id: i64 = game_key.parse().map_err(|_| "jogo inválido".to_string())?;
+        let epoch = self.hub.invite_gen.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(old) = self.hub.invite_task.lock().unwrap_or_else(|e| e.into_inner()).take() {
             old.abort();
         }
@@ -255,12 +264,15 @@ impl PrismaInvites for TauriPrisma {
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
+        if self.hub.invite_gen.load(Ordering::SeqCst) != epoch {
+            return Err("convite cancelado".into());
+        }
         let (core, hub, game) = (self.core.clone(), self.hub.clone(), game_key.to_string());
         let handle = tauri::async_runtime::spawn(async move {
             let t = tokio::time::Instant::now();
             while t.elapsed() < INVITE_WAIT {
                 tokio::time::sleep(Duration::from_secs(3)).await;
-                if *hub.game.lock().unwrap_or_else(|e| e.into_inner()) != Some(id) {
+                if hub.invite_gen.load(Ordering::SeqCst) != epoch || *hub.game.lock().unwrap_or_else(|e| e.into_inner()) != Some(id) {
                     if let Ok(s) = hub.get() {
                         s.cancel_pending_invites(None);
                     }
@@ -272,7 +284,9 @@ impl PrismaInvites for TauriPrisma {
                 };
                 match opts.game.and_then(|g| g.invite) {
                     Some(i) if i.state != launcher_core::InviteState::Failed && !i.link.is_empty() => {
-                        if let Ok(s) = hub.get() {
+                        if hub.invite_gen.load(Ordering::SeqCst) == epoch
+                            && let Ok(s) = hub.get()
+                        {
                             s.invite_link_arrived(&game, i.link).await;
                         }
                         return;
@@ -293,14 +307,19 @@ impl PrismaInvites for TauriPrisma {
                 }
             }
         });
-        if let Some(old) = self
-            .hub
-            .invite_task
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .replace(handle)
-        {
+        let stale = {
+            let mut slot = self.hub.invite_task.lock().unwrap_or_else(|e| e.into_inner());
+            if self.hub.invite_gen.load(Ordering::SeqCst) != epoch {
+                Some(handle)
+            } else {
+                slot.replace(handle)
+            }
+        };
+        if let Some(old) = stale {
             old.abort();
+        }
+        if self.hub.invite_gen.load(Ordering::SeqCst) != epoch {
+            return Err("convite cancelado".into());
         }
         Ok(())
     }
@@ -760,10 +779,22 @@ fn stop_ptt(hub: &SocialHub) {
     }
 }
 
+fn ptt_is_typing(typing: &Mutex<HashSet<String>>) -> bool {
+    !typing.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+}
+
+fn validate_ptt_key(raw: &str) -> CmdResult<String> {
+    let next = raw.trim().to_string();
+    if !next.is_empty() && launcher_core::sys::ptt::code_to_vk(&next).is_none() {
+        return Err(err("invalid_argument", &next));
+    }
+    Ok(next)
+}
+
 fn sync_ptt(hub: &Arc<SocialHub>, core: &Core) {
     stop_ptt(hub);
     let Ok(s) = hub.get() else { return };
-    if s.voice_conv().is_none() {
+    if !s.in_call() {
         return;
     }
     let key = setting(core, "social.voice.ptt").unwrap_or_default();
@@ -773,18 +804,17 @@ fn sync_ptt(hub: &Arc<SocialHub>, core: &Core) {
     let hub_ref = hub.clone();
     let typing = hub.ptt_typing.clone();
     let handle = tauri::async_runtime::spawn(async move {
-        use std::sync::atomic::Ordering;
-        let open0 = !typing.load(Ordering::Relaxed) && launcher_core::sys::ptt::is_vk_down(vk);
+        let open0 = !ptt_is_typing(&typing) && launcher_core::sys::ptt::is_vk_down(vk);
         s.voice_mute(!open0).await;
         let mut tracker = launcher_core::sys::ptt::PttTracker::new(open0);
         loop {
             tokio::time::sleep(Duration::from_millis(16)).await;
             let Ok(s) = hub_ref.get() else { return };
-            if s.voice_conv().is_none() {
+            if !s.in_call() {
                 return;
             }
             let down = launcher_core::sys::ptt::is_vk_down(vk);
-            let is_typing = typing.load(Ordering::Relaxed);
+            let is_typing = ptt_is_typing(&typing);
             if let Some(muted) = tracker.step(down, is_typing) {
                 s.voice_mute(muted).await;
             }
@@ -935,12 +965,22 @@ pub async fn social_open_friends(
         Some((_, _, w, h)) => b = b.center().inner_size(w, h),
         None => b = b.center(),
     }
-    if let Err(x) = b.build() {
-        // Dois cliques seguidos: a outra chamada já criou a janela; só traz para a frente.
-        return match app.get_webview_window(FRIENDS_WINDOW) {
-            Some(w) => front(w, conv),
-            None => Err(e(x)),
-        };
+    match b.build() {
+        Ok(w) => {
+            let app_h = app.clone();
+            w.on_window_event(move |ev| {
+                if matches!(ev, tauri::WindowEvent::Destroyed) {
+                    app_h.state::<AppState>().social.clear_ptt_typing(FRIENDS_WINDOW);
+                }
+            });
+        }
+        Err(x) => {
+            // Dois cliques seguidos: a outra chamada já criou a janela; só traz para a frente.
+            return match app.get_webview_window(FRIENDS_WINDOW) {
+                Some(w) => front(w, conv),
+                None => Err(e(x)),
+            };
+        }
     }
     crate::tray::apply_saved_palette_icon(&app);
     Ok(())
@@ -1070,9 +1110,9 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
     }
     if let Some(v) = settings.ptt_key {
         let was = setting(core, "social.voice.ptt").unwrap_or_default();
-        let next = v.trim().to_string();
+        let next = validate_ptt_key(&v)?;
         core.set_setting("social.voice.ptt", &next)?;
-        if live.as_ref().is_some_and(|s| s.voice_conv().is_some()) {
+        if live.as_ref().is_some_and(|s| s.in_call()) {
             if next.is_empty() && !was.is_empty() {
                 stop_ptt(&state.social);
                 if let Some(s) = &live {
@@ -1101,7 +1141,7 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
         if let Some(v) = settings.hud_corner {
             core.set_setting("social.voice.hud_corner", v.trim())?;
         }
-        let in_call = live.as_ref().is_some_and(|s| s.voice_conv().is_some());
+        let in_call = live.as_ref().is_some_and(|s| s.in_call());
         sync_voice_hud(&app, core, in_call);
     }
     for (node, v) in settings.volumes.unwrap_or_default() {
@@ -1163,8 +1203,14 @@ pub async fn social_voice_leave(app: AppHandle, state: State<'_, AppState>) -> C
 }
 
 #[tauri::command]
-pub fn social_ptt_typing(state: State<'_, AppState>, typing: bool) {
-    state.social.ptt_typing.store(typing, std::sync::atomic::Ordering::Relaxed);
+pub fn social_ptt_typing(window: tauri::Window, state: State<'_, AppState>, typing: bool) {
+    let mut set = state.social.ptt_typing.lock().unwrap_or_else(|e| e.into_inner());
+    let label = window.label().to_string();
+    if typing {
+        set.insert(label);
+    } else {
+        set.remove(&label);
+    }
 }
 
 #[tauri::command]
@@ -1260,7 +1306,18 @@ mod tests {
         assert!(matches!(super::parse_add_input(" 7k3m-q9px "), Ok(Add::Code(_))));
         let link = format!("prisma-launcher://amigo/{id}?nome=Ana");
         assert!(matches!(super::parse_add_input(&link), Ok(Add::Link(_))));
+        let direct = format!("{id}@192.168.1.50:41234");
+        assert!(matches!(super::parse_add_input(&direct), Ok(Add::Link(_))));
+        assert!(super::parse_add_input(&format!("{id}@invalido")).is_err());
         assert!(super::parse_add_input("lixo qualquer").is_err());
         assert!(super::parse_add_input("https://exemplo.com/amigo").is_err());
+    }
+
+    #[test]
+    fn ptt_key_validation() {
+        assert_eq!(validate_ptt_key(" KeyV ").unwrap(), "KeyV");
+        assert_eq!(validate_ptt_key("  ").unwrap(), "");
+        assert_eq!(validate_ptt_key("Mouse2").unwrap_err().code, "invalid_argument");
+        assert_eq!(validate_ptt_key("TeclaDesconhecida").unwrap_err().code, "invalid_argument");
     }
 }

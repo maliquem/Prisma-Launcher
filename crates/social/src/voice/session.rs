@@ -88,6 +88,10 @@ impl Social {
         self.call().map(|c| c.lock().unwrap_or_else(|e| e.into_inner()).conv.clone())
     }
 
+    pub fn in_call(&self) -> bool {
+        self.call().is_some()
+    }
+
     /// Entra na voz da conversa (sai da anterior, se houver) e chama os outros membros.
     pub async fn voice_join(self: &Arc<Self>, conv: &str) -> Result<(), SocialError> {
         if self.call_in(conv).is_some() {

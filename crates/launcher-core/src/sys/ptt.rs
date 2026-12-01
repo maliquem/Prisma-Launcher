@@ -78,9 +78,6 @@ pub fn code_to_vk(code: &str) -> Option<u16> {
         "BracketRight" => 0xDD,
         "Quote" => 0xDE,
         "IntlBackslash" => 0xE2,
-        "Mouse2" => 0x04,
-        "Mouse3" | "XButton1" => 0x05,
-        "Mouse4" | "XButton2" => 0x06,
         _ => return None,
     })
 }

@@ -32,7 +32,7 @@ const api = vi.hoisted(() => ({
   socialOpenFriends: vi.fn(async () => {}),
   socialReconnect: vi.fn(async () => true),
   socialInviteGroup: vi.fn(async () => {}),
-  socialRemoveFromGroup: vi.fn(async () => {}),
+  socialRemoveFromGroup: vi.fn(async (_conv?: string, _node?: string) => {}),
   socialPeerAddrs: vi.fn(async (): Promise<string[]> => []),
   socialSetPeerAddrs: vi.fn(async () => {}),
   socialRemove: vi.fn(async () => {}),
@@ -280,5 +280,44 @@ describe("página Amigos", () => {
     await waitFor(() =>
       expect(api.socialSetPeerAddrs).toHaveBeenCalledWith("ana", ["10.254.0.12:51234", "192.168.1.50:51234"]),
     );
+  });
+
+  it("disabled_social_does_not_latch_offline_and_seeds_once_enabled", async () => {
+    api.socialStatus.mockResolvedValue({ enabled: false, online: false, nodeId: null, name: "" });
+    const { qc } = wrap(<FriendsPage />);
+    expect(await screen.findByText("Play together with your friends")).toBeTruthy();
+    expect(screen.queryByText("No connection to the social network.")).toBeNull();
+    // Mesmo depois de ficar habilitado e offline, o banner aparece corretamente.
+    api.socialStatus.mockResolvedValue({ enabled: true, online: false, nodeId: "me", name: "Eu" });
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["social", "status"] });
+    });
+    expect(await screen.findByText("No connection to the social network.")).toBeTruthy();
+  });
+
+  it("group_members_reinvite_clears_when_removed", async () => {
+    let convs = [{ id: "g1", kind: "group" as const, name: "Turma", owner: "me", members: ["me", "ana"] }];
+    api.socialConversations.mockImplementation(async () => convs);
+    api.socialRemoveFromGroup.mockImplementation(async (_conv?: string, node?: string) => {
+      convs = [{ ...convs[0], members: convs[0].members.filter((m) => m !== node) }];
+    });
+    const { qc } = wrap(<FriendsPage />);
+    fireEvent.click(await screen.findByText("Turma"));
+    fireEvent.click(await screen.findByRole("button", { name: "Members (2)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turma members" });
+    // Convida Bia, depois Bia entra no grupo e é removida: pode ser convidada de novo (não fica presa em "Convidado").
+    const [biaInvite] = within(dialog).getAllByRole("button", { name: "Invite" });
+    fireEvent.click(biaInvite);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Invited" })).toBeTruthy());
+    convs = [{ ...convs[0], members: ["me", "ana", "bia"] }];
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["social", "conversations"] });
+    });
+    const removeBia = await within(dialog).findByRole("button", { name: "Remove Bia from group" });
+    fireEvent.click(removeBia);
+    const confirm = await screen.findByRole("dialog", { name: "Remove from group?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(within(dialog).queryByRole("button", { name: "Invited" })).toBeNull());
+    expect(within(dialog).getAllByRole("button", { name: "Invite" }).length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -268,6 +268,16 @@ impl Store {
         })
     }
 
+    /// Apaga uma mensagem ainda local (p. ex. convite pendente descartado antes de ter link).
+    pub fn delete_message(&self, id: &str) -> Result<(), DbError> {
+        self.db.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            tx.execute("DELETE FROM social_delivery WHERE msg_id = ?1", [id])?;
+            tx.execute("DELETE FROM social_messages WHERE id = ?1", [id])?;
+            tx.commit()
+        })
+    }
+
     /// Guarda a mensagem e o estado por destinatário. `false` se o id já existia (chegou repetida).
     pub fn insert_message(&self, m: &Message, recipients: &[(String, Delivery)]) -> Result<bool, DbError> {
         let (kind, link, game) = match &m.kind {

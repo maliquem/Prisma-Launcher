@@ -21,6 +21,7 @@ import {
 import { useAchievements, useGame, usePrisma, usePrismaOptions, useSetting } from "../data/queries";
 import { useAppearance } from "../data/settings";
 import { useSocial } from "../data/social/useSocial";
+import { PushToTalk } from "../social/voice/usePushToTalk";
 import { FilteredAchievements } from "../desktop/game/AchievementsList";
 import CapturesSection from "../desktop/game/CapturesSection";
 import FriendsPage from "../desktop/friends/FriendsPage";
@@ -241,6 +242,7 @@ function Shell() {
 
   return (
     <PadKindProvider value={glyphKind(glyphs, kind)}>
+      {open && <PushToTalk />}
       <div className={`ov${open ? " open" : ""}`} data-in={mode} data-testid="overlay">
         {cur?.shot && <img className="ov-shot" src={`${assetUrl(cur.shot)}?v=${stamp}`} alt="" draggable={false} />}
         <div className="ov-scrim" onClick={close} />

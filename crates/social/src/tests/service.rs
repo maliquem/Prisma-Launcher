@@ -871,3 +871,66 @@ async fn presence_exposes_via_route_label_for_online_friend() {
     let via = presence_of(&b, &a).unwrap().via.unwrap();
     assert!(matches!(via.as_str(), "lan" | "direct" | "ZeroTier" | "Tailscale" | "WireGuard"), "{via}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn group_pending_invites_count_toward_limit_and_allow_resend() {
+    let w = World::new();
+    let a = w.peer("Ana").await;
+    let mut others = Vec::new();
+    for i in 0..crate::MAX_GROUP {
+        let p = w.peer(&format!("P{i}")).await;
+        friends(&w, &a, &p).await;
+        others.push(p);
+    }
+    let first = &others[0];
+    let g = a.social.create_group("Turma", &[first.id()]).await.unwrap();
+    // Aceita só o primeiro membro (total 2); convida mais 6 pendentes até bater 8.
+    until("convite 0 chega", || {
+        first.events.lock().unwrap().iter().any(|e| matches!(e, SocialEvent::GroupInvite { conv, .. } if conv == &g.id))
+    })
+    .await;
+    first.social.answer_group(&g.id, true).await.unwrap();
+    for p in &others[1..crate::MAX_GROUP - 1] {
+        a.social.invite_to_group(&g.id, &p.id()).await.unwrap();
+    }
+    // Reenviar ao mesmo pendente ainda é idempotente.
+    a.social.invite_to_group(&g.id, &others[1].id()).await.unwrap();
+    // Um nono membro contando os pendentes é bloqueado.
+    let overflow = a.social.invite_to_group(&g.id, &others[crate::MAX_GROUP - 1].id()).await.unwrap_err();
+    assert!(matches!(overflow, crate::SocialError::GroupFull));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn set_peer_addrs_replaces_and_clears_old_ips() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    let bid: iroh::EndpointId = b.id().parse().unwrap();
+    let old: std::net::SocketAddr = "198.51.100.10:41001".parse().unwrap();
+    let next: std::net::SocketAddr = "198.51.100.20:41002".parse().unwrap();
+    a.social.set_peer_addrs(&b.id(), vec![old]).await.unwrap();
+    assert_eq!(a.social.peer_addrs(&b.id()).unwrap(), vec![old]);
+    a.social.set_peer_addrs(&b.id(), vec![next]).await.unwrap();
+    assert_eq!(a.social.peer_addrs(&b.id()).unwrap(), vec![next]);
+    assert_eq!(a.social.addr_of(bid).ip_addrs().copied().collect::<Vec<_>>(), vec![next]);
+    assert_eq!(a.social.node().resolved_ips(&bid), vec![next]);
+    a.social.set_peer_addrs(&b.id(), vec![]).await.unwrap();
+    assert!(a.social.peer_addrs(&b.id()).unwrap().is_empty());
+    assert!(a.social.addr_of(bid).ip_addrs().next().is_none());
+    assert!(a.social.node().resolved_ips(&bid).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_pending_invites_deletes_orphan_message() {
+    let w = World::new();
+    let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
+    friends(&w, &a, &b).await;
+    a.social.set_prisma(fake(false));
+    let conv = crate::store::direct_conv_id(&a.id(), &b.id());
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "42".into()))).await.unwrap();
+    assert_eq!(a.social.messages(&conv, None, 20).unwrap().len(), 1);
+    a.social.cancel_pending_invites(Some("99"));
+    assert!(a.social.messages(&conv, None, 20).unwrap().is_empty());
+    assert!(a.saw(|e| matches!(e, SocialEvent::InviteCanceled { .. })));
+    assert!(!a.saw(|e| matches!(e, SocialEvent::InviteReady { .. })));
+}

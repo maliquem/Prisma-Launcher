@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement } from "react";
-import { handleSocialEvent, resetTypers, useTypers } from "./events";
+import { handleSocialEvent, resetNetOnline, resetSocialState, resetTypers, seedNetOnline, setNetOnline, useNetOnline, useTypers } from "./events";
 import { pickRoot, rootLoader } from "../../windows";
 import { NoticeWindow } from "../../social/notify/NoticeWindow";
 import { VoiceHudWindow } from "../../social/voice/VoiceHudWindow";
@@ -68,6 +68,28 @@ describe("handleSocialEvent", () => {
     expect(invalidated({ type: "inviteReady", conv: "c1", msgId: "m" })).toEqual([
       ["social", "messages", "c1"],
     ]);
+    expect(invalidated({ type: "inviteCanceled", conv: "c1", msgId: "m" })).toEqual([
+      ["social", "messages", "c1"],
+      ["social", "conversations"],
+    ]);
+  });
+
+  it("reset_net_online_allows_reseeding", () => {
+    resetSocialState();
+    const { result } = renderHook(() => useNetOnline());
+    expect(result.current).toBe(true);
+    act(() => seedNetOnline(false));
+    expect(result.current).toBe(false);
+    // Enquanto `seeded` vale, outro `seedNetOnline(true)` não sobrescreve.
+    act(() => seedNetOnline(true));
+    expect(result.current).toBe(false);
+    // Desligar o social reseta e permite novo seed quando religar.
+    act(() => resetNetOnline());
+    expect(result.current).toBe(true);
+    act(() => seedNetOnline(false));
+    expect(result.current).toBe(false);
+    act(() => setNetOnline(true));
+    expect(result.current).toBe(true);
   });
 
   it.each<[SocialEvent, unknown[][]]>([
