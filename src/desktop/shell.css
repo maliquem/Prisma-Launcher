@@ -237,6 +237,7 @@ body,
   background: var(--secondary);
 }
 .dot-off {
+  box-sizing: border-box;
   border: 1.5px solid currentColor;
 }
 

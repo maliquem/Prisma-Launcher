@@ -604,6 +604,10 @@
   font-size: 21px;
   background: color-mix(in srgb, var(--bg) 60%, transparent);
 }
+.tv-svcfg-btn {
+  margin-left: auto;
+  padding: 0 24px;
+}
 .tv-pill.big {
   height: 72px;
   font-size: 23px;
@@ -1784,6 +1788,7 @@
   background: var(--primary);
 }
 .tv-gm-v .dot-off {
+  box-sizing: border-box;
   border: 2px solid var(--text-dim);
 }
 .tv-gmenu li.danger {

@@ -51,6 +51,20 @@ describe("linha de opção", () => {
     expect(screen.getByRole("button")).toHaveTextContent("off");
   });
 
+  test("cycle com 1 opção igual ao valor atual não dispara onChange", () => {
+    const onChange = vi.fn();
+    render(
+      <FocusProvider>
+        <Grab />
+        <OptionRow kind="cycle" label="Único" value="a" options={[{ value: "a", label: "A" }]} onChange={onChange} />
+      </FocusProvider>,
+    );
+    focusRow();
+    send("right");
+    send("left");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test("disabled não grava", () => {
     const onChange = vi.fn();
     render(

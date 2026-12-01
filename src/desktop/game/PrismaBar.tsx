@@ -624,7 +624,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
             )
           }
         >
-          {deviceOptions(list, t("prisma.deviceDefault")).map((d) => (
+          {deviceOptions(list, t("prisma.deviceDefault"), (kind === "in" ? g?.audioInId : g?.audioOutId) ?? "").map((d) => (
             <option key={d.value} value={d.value}>
               {d.label}
             </option>

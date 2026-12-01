@@ -334,9 +334,9 @@ export function GameOptions({ gameId }: { gameId: number }) {
         <OptionRow
           kind="cycle"
           label={t("tv.opt.audioOut")}
-          disabled={off}
+          disabled={off || !has("sound.devices")}
           value={v.audioOutId}
-          options={deviceOptions(v.audioOut, t("prisma.deviceDefault"))}
+          options={deviceOptions(v.audioOut, t("prisma.deviceDefault"), v.audioOutId)}
           onChange={(x) => void set({ audio_out: x }, { audioOutId: x })}
         />
       )}
@@ -344,9 +344,9 @@ export function GameOptions({ gameId }: { gameId: number }) {
         <OptionRow
           kind="cycle"
           label={t("tv.opt.audioIn")}
-          disabled={off}
+          disabled={off || !has("sound.devices")}
           value={v.audioInId}
-          options={deviceOptions(v.audioIn, t("prisma.deviceDefault"))}
+          options={deviceOptions(v.audioIn, t("prisma.deviceDefault"), v.audioInId)}
           onChange={(x) => void set({ audio_in: x }, { audioInId: x })}
         />
       )}

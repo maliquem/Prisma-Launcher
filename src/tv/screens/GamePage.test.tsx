@@ -354,6 +354,7 @@ describe("GamePage", () => {
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
     act(() => void focus.act("confirm"));
     pick = await screen.findByTestId("tv-save-keep");
+    await waitFor(() => expect(focus.focused?.textContent).toMatch(/^Este PC/));
     act(() => focus.setFocus(within(pick).getByText(/^NOTEBOOK/)));
     act(() => void focus.act("confirm"));
     await waitFor(() =>

@@ -78,7 +78,7 @@ describe("prismaOptions", () => {
     expect(nativeOptions(t).map((o) => o.value)).toEqual(["auto", "on", "off"]);
   });
 
-  test("deviceOptions garante '' na cabeça sem duplicar", () => {
+  test("deviceOptions garante '' na cabeça sem duplicar e preserva dispositivo desconectado", () => {
     expect(
       deviceOptions(
         [
@@ -89,6 +89,13 @@ describe("prismaOptions", () => {
       ),
     ).toEqual([
       { value: "", label: "Padrão do Windows" },
+      { value: "spk1", label: "Alto-falante" },
+    ]);
+    expect(
+      deviceOptions([{ id: "spk1", name: "Alto-falante", default: false }], "Padrão do Windows", "usb-old"),
+    ).toEqual([
+      { value: "", label: "Padrão do Windows" },
+      { value: "usb-old", label: "usb-old" },
       { value: "spk1", label: "Alto-falante" },
     ]);
   });

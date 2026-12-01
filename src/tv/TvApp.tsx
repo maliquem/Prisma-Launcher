@@ -23,8 +23,9 @@ import { GamePage } from "./screens/GamePage";
 import { Home, stepSection, type Section } from "./screens/Home";
 import { AddManualOverlay, Settings } from "./screens/Settings";
 import { Achievements } from "./screens/Achievements";
-import { Saves } from "./screens/Saves";
+import { EmuSavesOverlay, Saves } from "./screens/Saves";
 import { Sessions } from "./screens/Sessions";
+import type { SaveEmulator } from "../data/saves";
 import { clearOpenRequest, useOpenRequest } from "../data/social/notices";
 import { ToastProvider } from "../ui/Toast";
 import { useRecoveredNotice } from "../ui/useRecoveredNotice";
@@ -89,6 +90,8 @@ function Tv() {
   const [sessions, setSessions] = useState<number | null>(null);
   // Saves de um jogo, abertos pela página dele ou pela aba Saves do Início (B volta a quem abriu).
   const [saves, setSaves] = useState<{ id: number; name: string } | null>(null);
+  // Configuração de um emulador aberta pela aba Saves do Início (tela cheia acima do Início).
+  const [emuCfg, setEmuCfg] = useState<SaveEmulator | null>(null);
   const openReq = useOpenRequest();
   useEffect(() => {
     if (!openReq) return;
@@ -101,6 +104,7 @@ function Tv() {
     setAch(null);
     setSessions(null);
     setSaves(null);
+    setEmuCfg(null);
     const target = openReq.target;
     openFriends(target?.kind === "conv" ? target.conv : null, target?.kind === "add" ? target.link : undefined);
     clearOpenRequest();
@@ -118,6 +122,7 @@ function Tv() {
     setAch(null);
     setSessions(null);
     setSaves(null);
+    setEmuCfg(null);
     if (friends) setSection(before.current);
   }, [friends]);
   const open = useCallback(
@@ -132,6 +137,7 @@ function Tv() {
       setAch(null);
       setSessions(null);
       setSaves(null);
+      setEmuCfg(null);
       if (friends) setSection(before.current);
       setGameId(id);
     },
@@ -169,7 +175,7 @@ function Tv() {
         tvSound("back");
         back();
       } else if (a === "menu" && !ov && !document.querySelector(".tv-kb")) setOv("menu");
-      else if (a === "filters" && !ov && gameId === null && !settings && !adding && !friends && !ach) setOv("filters");
+      else if (a === "filters" && !ov && gameId === null && !settings && !adding && !friends && !ach && !emuCfg) setOv("filters");
       else if (a === "view" && !ov) {
         // Gaveta do Select: o jogo do cartão em foco (Início, Conquistas) ou o da página aberta.
         const card = focus.focused?.closest<HTMLElement>("[data-g]");
@@ -180,7 +186,7 @@ function Tv() {
         setOv("game");
       }
     },
-    [focus, ov, gameId, settings, adding, friends, ach, sessions, saves, editing, back],
+    [focus, ov, gameId, settings, adding, friends, ach, sessions, saves, emuCfg, editing, back],
   );
 
   return (
@@ -195,10 +201,17 @@ function Tv() {
         />
         <main
           aria-label={t("tv.home")}
-          inert={gameId !== null || settings || adding || friends || !!ach || saves !== null}
-          hidden={gameId !== null || settings || adding || friends || !!ach || saves !== null}
+          inert={gameId !== null || settings || adding || friends || !!ach || saves !== null || !!emuCfg}
+          hidden={gameId !== null || settings || adding || friends || !!ach || saves !== null || !!emuCfg}
         >
-          <Home onOpenGame={open} onOpenAchievements={(id) => setAch({ start: id })} onOpenSaves={setSaves} section={section} onSection={goSection} />
+          <Home
+            onOpenGame={open}
+            onOpenAchievements={(id) => setAch({ start: id })}
+            onOpenSaves={setSaves}
+            onOpenEmu={setEmuCfg}
+            section={section}
+            onSection={goSection}
+          />
         </main>
         {gameId !== null && (
           <div
@@ -221,6 +234,7 @@ function Tv() {
         {ach && <Achievements startGame={ach.start} onBack={() => setAch(null)} />}
         {sessions !== null && <Sessions startGame={sessions} onBack={() => setSessions(null)} />}
         {saves && <Saves game={saves} onBack={() => setSaves(null)} />}
+        {emuCfg && <EmuSavesOverlay emu={emuCfg} onClose={() => setEmuCfg(null)} />}
         {settings && <Settings onBack={() => setSettings(false)} />}
         {adding && <AddManualOverlay onClose={() => setAdding(false)} />}
         {friends && (

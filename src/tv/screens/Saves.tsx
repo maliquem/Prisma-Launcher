@@ -59,10 +59,10 @@ import "../../desktop/saves/saves.css";
 
 const SLOT_STEPS = [SLOTS_MIN, 2, 3, 5, 10, 15, 20, 30, 50, 100, 200, 500, SLOTS_MAX];
 
-/** Passos de slots 1–1000 garantindo que o valor atual fique na volta do controle. */
+/** Passos de slots 1–1000 garantindo que o valor atual (mesmo > 1000) fique na volta do controle. */
 export function slotStepOptions(current: number) {
   return [...new Set([...SLOT_STEPS, current])]
-    .filter((n) => n >= SLOTS_MIN && n <= SLOTS_MAX)
+    .filter((n) => n >= SLOTS_MIN && (n <= SLOTS_MAX || n === current))
     .sort((a, b) => a - b)
     .map((n) => ({ value: String(n), label: String(n) }));
 }
@@ -381,7 +381,15 @@ function NoBridge({ o, onRetry }: { o: SavesOverview; onRetry: () => void }) {
  * A aba Saves do Início: o resumo à esquerda e os jogos e emuladores com backup à direita. A abre os slots
  * do jogo (B volta à aba) ou envia o emulador; X faz o backup do jogo em foco. Vazia, leva à Biblioteca.
  */
-export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLibrary(): void }) {
+export function SavesTab({
+  onOpen,
+  onOpenEmu,
+  onLibrary,
+}: {
+  onOpen(game: Game): void;
+  onOpenEmu?(emu: SaveEmulator): void;
+  onLibrary(): void;
+}) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const focus = useFocus();
@@ -390,10 +398,8 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   const lib = useLibrary();
   const backup = useBackupNow();
   const send = useEmuBackupNow();
-  const [cfgEmuId, setCfgEmuId] = useState<string | null>(null);
   const ready = o?.bridge === "ready" ? o : null;
   const emus = ready?.emulators.filter((e) => e.saves) ?? [];
-  const cfgEmu = cfgEmuId ? ready?.emulators.find((e) => e.id === cfgEmuId) ?? null : null;
   const libOf = libLookup(lib.games);
 
   // Ao chegar o conteúdo, o foco vai à primeira linha; com o foco em outra camada (os slots por cima), não rouba.
@@ -413,13 +419,12 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
   const fd = ready?.driveGames.find((d) => d === f?.dataset.svd);
   const busy = (g: SaveGame) => backup.pending === g.name || g.state === "up" || g.state === "nopath";
   useFocusAction(root, (a) => {
-    if (cfgEmu) return false;
     if (a === "details") {
       if (fg && !busy(fg)) backup.run(fg.name);
       return true;
     }
     if (a === "view" && fe) {
-      setCfgEmuId(fe.id);
+      onOpenEmu?.(fe);
       return true;
     }
     // Y: os filtros da biblioteca não valem aqui.
@@ -570,8 +575,7 @@ export function SavesTab({ onOpen, onLibrary }: { onOpen(game: Game): void; onLi
           ))}
         </div>
       </div>
-      {!cfgEmu && <HintBar items={hints} />}
-      {cfgEmu && <EmuSavesOverlay emu={cfgEmu} onClose={() => setCfgEmuId(null)} />}
+      <HintBar items={hints} />
     </div>
   );
 }

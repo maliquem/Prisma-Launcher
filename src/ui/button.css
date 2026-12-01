@@ -37,13 +37,6 @@
   cursor: default;
   opacity: 0.5;
 }
-.btn-solid:disabled,
-.btn-solid[aria-disabled="true"] {
-  background: var(--surface-2);
-  color: var(--text-dim);
-  border-color: var(--line);
-  opacity: 1;
-}
 
 .btn-sm {
   height: 32px;

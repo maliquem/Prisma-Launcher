@@ -141,4 +141,14 @@ describe("HomePanel: gravação", () => {
     fireEvent.click(stopBtn);
     await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "record", value: "game" }));
   });
+
+  test("saída de áudio inclui Padrão do Windows ('') no início", async () => {
+    status = { ...status, caps: ["options", "sound.devices"] };
+    game = { ...game, audioOut: [{ id: "spk1", name: "Caixa", default: false }], audioOutId: "" };
+    mount(null);
+    await waitFor(() =>
+      expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Padrão do Windows", "Caixa"]),
+    );
+    expect(screen.getAllByRole("radio")[0]).toHaveAttribute("aria-checked", "true");
+  });
 });

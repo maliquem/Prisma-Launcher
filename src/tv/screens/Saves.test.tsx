@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -29,7 +29,7 @@ import { setSavesProvider, type SavesProvider } from "../../data/saves";
 import { sampleSaves } from "../../test/savesSample";
 import { ToastProvider } from "../../ui/Toast";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
-import { Saves, SavesTab, SavesTile } from "./Saves";
+import { EmuSavesOverlay, Saves, SavesTab, SavesTile, slotStepOptions } from "./Saves";
 
 let focus: FocusApi;
 function Grab() {
@@ -363,5 +363,42 @@ describe("Aba Saves do Início", () => {
     await waitFor(() => expect(focus.focused?.dataset.svd).toBe("Silent Hill 2"));
     press("confirm");
     expect(onOpen).toHaveBeenCalledWith({ id: -1, name: "Silent Hill 2" });
+  });
+
+  test("Select num emulador chama onOpenEmu; EmuSavesOverlay sem pasta pede pasta; slotStepOptions preserva > 1000", async () => {
+    expect(slotStepOptions(1500).map((o) => o.value)).toContain("1500");
+
+    use();
+    const onOpenEmu = vi.fn();
+    mount(<SavesTab onOpen={() => {}} onOpenEmu={onOpenEmu} onLibrary={() => {}} />);
+    await waitFor(() => expect(document.querySelector('[data-sve="duckstation"]')).not.toBeNull());
+    act(() => focus.setFocus(document.querySelector<HTMLElement>('[data-sve="duckstation"]')));
+    press("view");
+    expect(onOpenEmu).toHaveBeenCalledWith(expect.objectContaining({ id: "duckstation", name: "DuckStation" }));
+
+    vi.mocked(api.pickFolder).mockResolvedValueOnce("D:\\Emus\\Cemu\\saves");
+    const setEmu = vi.spyOn(p, "setEmulator");
+    cleanup();
+    mount(
+      <EmuSavesOverlay
+        emu={{
+          id: "cemu",
+          name: "Cemu",
+          version: "2.0",
+          saves: false,
+          states: false,
+          hasStates: false,
+          dir: "",
+          last: null,
+          stateFrom: null,
+          files: [],
+        }}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText(/O Launcher não achou uma pasta de saves do Cemu/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Escolher a pasta…").closest("[data-f]")!);
+    await waitFor(() => expect(api.pickFolder).toHaveBeenCalled());
+    await waitFor(() => expect(setEmu).toHaveBeenCalledWith("cemu", { dir: "D:\\Emus\\Cemu\\saves" }));
   });
 });

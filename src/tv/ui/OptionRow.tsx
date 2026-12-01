@@ -17,8 +17,9 @@ export function OptionRow(p: OptionRowProps) {
 
   const step = (d: 1 | -1) => {
     if (p.kind !== "cycle" || p.options.length === 0) return;
-    const i = p.options.findIndex((o) => o.value === p.value);
     const n = p.options.length;
+    if (n === 1 && p.options[0].value === p.value) return;
+    const i = p.options.findIndex((o) => o.value === p.value);
     p.onChange(p.options[(((i < 0 ? 0 : i) + d) % n + n) % n].value);
   };
   const handle = (a: Action): boolean => {

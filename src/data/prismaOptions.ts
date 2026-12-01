@@ -12,8 +12,6 @@ import type {
 export const FPS_MIN = 20;
 export const FPS_MAX = 1023;
 export const FPS_STEPS = [30, 60, 90, 120, 144, 165, 240];
-export const TV_FPS_STEPS = ["off", "auto", "30", "60", "120", "144"] as const;
-export const VOLUME_STEPS = ["none", "40", "60", "80", "100"] as const;
 export const REPLAY_SECS = [15, 30, 60, 120] as const;
 export const RESOLUTIONS: ReplayResolution[] = ["native", "1080p", "1440p", "2160p"];
 const HDR_MODES: HdrMode[] = ["default", "off", "auto", "auto10", "rtx", "prisma"];
@@ -87,15 +85,18 @@ export const autoHdrOptions = (t: (k: string) => string): OptionItem<"off" | "wi
   { value: "on", label: t("prisma.on") },
 ];
 
-/** Garante a entrada `""` ("Padrão do Windows") na cabeça da lista, sem duplicar se já vier. */
+/** Garante `""` ("Padrão do Windows") na cabeça e preserva dispositivo salvo se desconectado. */
 export function deviceOptions(
   devices: readonly AudioDevice[] | null | undefined,
   defaultLabel: string,
+  currentId?: string,
 ): OptionItem[] {
-  return [
-    { value: "", label: defaultLabel },
-    ...(devices ?? []).filter((d) => d.id !== "").map((d) => ({ value: d.id, label: d.name })),
-  ];
+  const list = (devices ?? []).filter((d) => d.id !== "");
+  const out: OptionItem[] = [{ value: "", label: defaultLabel }];
+  if (currentId && currentId !== "" && !list.some((d) => d.id === currentId)) {
+    out.push({ value: currentId, label: currentId });
+  }
+  return [...out, ...list.map((d) => ({ value: d.id, label: d.name }))];
 }
 
 export function powerPlanOptions(power: PrismaOptions["power"] | null | undefined, autoLabel: string): OptionItem[] {

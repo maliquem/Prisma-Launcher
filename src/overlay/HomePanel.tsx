@@ -20,7 +20,7 @@ import { useToast } from "../ui/Toast";
 import { clock } from "./nav";
 import { PadSelect } from "./PadSelect";
 
-import { FPS_STEPS, hasCap, recordingState } from "../data/prismaOptions";
+import { deviceOptions, FPS_STEPS, hasCap, recordingState } from "../data/prismaOptions";
 
 /** Gravar com o tempo correndo enquanto grava. */
 function useTicker(on: boolean) {
@@ -253,17 +253,20 @@ export function HomePanel({
                 </div>
               </div>
               <div className="ov-devs" role="radiogroup" aria-label={t("prisma.output")}>
-                {(g?.audioOut ?? []).map((d) => (
+                {(has("sound.devices") || (g?.audioOut?.length ?? 0) > 0
+                  ? deviceOptions(g?.audioOut, t("prisma.deviceDefault"), g?.audioOutId)
+                  : []
+                ).map((d) => (
                   <Button
-                    key={d.id}
+                    key={d.value}
                     role="radio"
                     className="ov-dev"
-                    aria-checked={g?.audioOutId === d.id}
+                    aria-checked={(g?.audioOutId ?? "") === d.value}
                     disabled={!has("sound.devices")}
-                    onClick={() => void game({ audio_out: d.id })}
+                    onClick={() => void game({ audio_out: d.value })}
                   >
                     <span className="rd" aria-hidden />
-                    {d.name}
+                    {d.label}
                   </Button>
                 ))}
               </div>

@@ -4,6 +4,7 @@ import { formatPlaytime } from "../../data/format";
 import { useT } from "../../data/i18n";
 import { useAfkMode, useCaptures, useCollections, useGame } from "../../data/queries";
 import type { GameSummary, SmartList } from "../../data/types";
+import type { SaveEmulator } from "../../data/saves";
 import { storeNames } from "../../desktop/grid/storeChoice";
 import { useLaunch } from "../../desktop/grid/useLaunch";
 import { useLibrary } from "../../desktop/LibraryContext";
@@ -229,6 +230,7 @@ export function Home({
   onOpenGame,
   onOpenAchievements,
   onOpenSaves,
+  onOpenEmu,
   section: shown,
   onSection,
 }: {
@@ -236,6 +238,8 @@ export function Home({
   onOpenAchievements(id: number): void;
   /** A aba Saves abre os slots de um jogo por cima. */
   onOpenSaves?(game: { id: number; name: string }): void;
+  /** A aba Saves abre a configuração de um emulador em tela cheia acima do Início. */
+  onOpenEmu?(emu: SaveEmulator): void;
   /** Quem controla a seção (o TvApp, que abre Amigos na aba "friends"). */
   section?: Section;
   onSection?(s: Section): void;
@@ -374,7 +378,7 @@ export function Home({
       {!empty && !full && <Hero id={heroId} onOpen={onOpenGame} />}
       {ach && <AchOverview onOpen={onOpenAchievements} />}
       {section === "sessions" && <Sessions />}
-      {section === "saves" && <SavesTab onOpen={(g) => onOpenSaves?.(g)} onLibrary={() => setSection("library")} />}
+      {section === "saves" && <SavesTab onOpen={(g) => onOpenSaves?.(g)} onOpenEmu={onOpenEmu} onLibrary={() => setSection("library")} />}
       {/* Escondidas nas Sessões e nos Saves: a caixa das fileiras ficaria por cima delas para o mouse. */}
       <div className="tv-rows" data-sy="start" data-pad="0" hidden={ownBar}>
         {empty && (

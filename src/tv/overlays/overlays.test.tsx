@@ -155,6 +155,22 @@ describe("menu", () => {
     expect(onExit).toHaveBeenCalled();
   });
 
+  test("menu: Adicionar jogo chama onAddGame", () => {
+    const onAddGame = vi.fn();
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <LibraryProvider>
+          <FocusProvider>
+            <Menu onClose={vi.fn()} onSearch={vi.fn()} onLibrary={vi.fn()} onAddGame={onAddGame} onSettings={vi.fn()} onFriends={vi.fn()} onAchievements={vi.fn()} onExit={vi.fn()} />
+          </FocusProvider>
+        </LibraryProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText("Adicionar jogo"));
+    expect(onAddGame).toHaveBeenCalled();
+  });
+
   test("menu: alternâncias rápidas de controle aparecem por cap e enviam prismaSet", async () => {
     prismaStatusMock = {
       installed: true,

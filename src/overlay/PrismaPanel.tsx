@@ -218,7 +218,11 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
       label={t(kind === "in" ? "prisma.input" : "prisma.output")}
       value={(kind === "in" ? g?.audioInId : g?.audioOutId) ?? ""}
       disabled={off || !has("sound.devices")}
-      options={deviceOptions((kind === "in" ? g?.audioIn : g?.audioOut) ?? [], t("prisma.deviceDefault"))}
+      options={deviceOptions(
+        (kind === "in" ? g?.audioIn : g?.audioOut) ?? [],
+        t("prisma.deviceDefault"),
+        (kind === "in" ? g?.audioInId : g?.audioOutId) ?? "",
+      )}
       onChange={(v) => void game(kind === "in" ? { audio_in: v } : { audio_out: v })}
     />
   );

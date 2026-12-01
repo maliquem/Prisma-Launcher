@@ -213,6 +213,13 @@ describe("GameOptions", () => {
     act(() => focus.setFocus(row("Entrada de áudio")));
     act(() => void focus.act("right"));
     await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "game", value: { audio_in: "mic" } }));
+
+    // Sem sound.devices, linhas mostradas pelos aparelhos ficam desabilitadas.
+    cleanup();
+    status = { ...status, caps: ["options"] };
+    mount();
+    await waitFor(() => expect(row("Saída de áudio")).toHaveAttribute("aria-disabled", "true"));
+    expect(row("Entrada de áudio")).toHaveAttribute("aria-disabled", "true");
   });
 
   test("plano de energia e perfil do controle enviam prismaSet", async () => {

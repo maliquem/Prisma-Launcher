@@ -27,7 +27,6 @@ export default function MetadataCounter({ ready, total }: { ready: number; total
         size="sm"
         className="status-link status-counter"
         aria-expanded={open}
-        aria-haspopup="dialog"
         title={t("queue.open")}
         onClick={() => setOpen((o) => !o)}
       >
