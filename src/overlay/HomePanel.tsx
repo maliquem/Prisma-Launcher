@@ -59,7 +59,7 @@ export function HomePanel({
   const prisma = usePrisma().data;
   const connected = !!prisma?.connected;
   const has = (c: string) => !!prisma?.caps.includes(c);
-  const opts = usePrismaOptions(gameId, connected, true).data;
+  const opts = usePrismaOptions(gameId, connected).data;
   const g = opts?.game ?? null;
   const [inviting, setInviting] = useState(false);
   const [recordWhat, setRecordWhat] = useState<ShareMode>("screen");

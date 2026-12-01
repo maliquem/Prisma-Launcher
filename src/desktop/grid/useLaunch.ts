@@ -1,28 +1,16 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import * as api from "../../data/api";
-import { errorText } from "../../data/errors";
-import { listenSessionEnded } from "../../data/events";
+import { listenSavesBackupFailed } from "../../data/events";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
-import {
-  backupEmuSave,
-  backupSave,
-  launchSave,
-  restoreSave,
-  saveOf,
-  savesQuery,
-  syncEmuSave,
-  syncSave,
-  useSaves,
-  type SavesOverview,
-} from "../../data/saves";
-import type { ActionRef } from "../../data/types";
+import { SaveError, type SaveFailCode } from "../../data/saves";
+import { toSaveError } from "../../data/savesBridge";
+import type { ActionRef, LaunchOutcome, LaunchSaveNotices, SaveConflict, SaveKeepChoice } from "../../data/types";
 import { useToast } from "../../ui/Toast";
 import { socialShowMain } from "../../data/social/api";
-import { launchEmuSave, launchStateWarning } from "../saves/EmuSaves";
-import { saveErrorText } from "../saves/parts";
-import { discsOf, storePlan, storesOf, useStoreChoice, type Entry, type SaveKeep } from "./storeChoice";
+import { saveErrorText, stateFromText, type Translate } from "../saves/parts";
+import { discsOf, storePlan, storesOf, useStoreChoice, type Entry } from "./storeChoice";
 
 // Lançamentos em voo, por entrada (o id da linha principal, mesmo abrindo outra loja). Compartilhado por todos os pontos de lançamento (página, faixa
 // "continuar jogando", Ctrl+Enter na Grade): um segundo pedido do mesmo jogo antes da resposta
@@ -45,56 +33,68 @@ export function useLaunching(id: number | null): boolean {
   return useSyncExternalStore(subscribe, get, get);
 }
 
-// Jogos abertos pelo Launcher com backup: o id da loja aberta (o da sessão) → o jogo e o emulador a guardar ao fechar.
-// shortcut: fica só na memória; fechar o Launcher com o jogo aberto cai no caminho de "aberto fora" (pede o resumo
-// ao Prisma se não estiver em cache), e jogo com rastreio "Nenhum" nunca manda `sessionEnded`. Guardar no núcleo se incomodar.
-type OnClose = { game?: string; emu?: string };
-const backupOnClose = new Map<number, OnClose>();
-
 /** Só para testes: esquece os lançamentos em voo. */
 export function resetLaunches(): void {
   inFlight.clear();
-  backupOnClose.clear();
   notify();
 }
 
+const SAVE_CODES: ReadonlySet<string> = new Set([
+  "no_login", "drive", "not_found", "steam_open", "invalid", "failed", "not_supported", "busy", "disabled",
+]);
+
+function backupFailToError(code: string, reason: string): unknown {
+  return SAVE_CODES.has(code) ? new SaveError(code as SaveFailCode, reason) : { code, params: { reason } };
+}
+
+/** Mostra avisos pós-sync de um lançamento e invalida o resumo se houve sync. */
+export function showLaunchNotices(
+  n: Pick<LaunchSaveNotices, "downloadedFrom" | "emuState" | "warnings" | "syncRan">,
+  t: Translate,
+  toast: ReturnType<typeof useToast>,
+  qc: QueryClient,
+): void {
+  if (n.downloadedFrom) toast.show(t("saves.sync.downloaded", { pc: n.downloadedFrom }));
+  for (const w of n.warnings) toast.show(saveErrorText(backupFailToError(w.code, w.reason), t), { tone: "error" });
+  const emuWarn = n.emuState ? stateFromText(n.emuState, t) : null;
+  if (emuWarn) toast.show(emuWarn, { duration: 10000 });
+  if (n.syncRan) void qc.invalidateQueries({ queryKey: keys.savesAll });
+}
+
+/** Resolve um conflito "Qual save manter?" pendente (de UI ou atalho a frio). */
+export async function resolveLaunchConflict(
+  c: SaveConflict,
+  choose: ReturnType<typeof useStoreChoice>,
+  t: Translate,
+  toast: ReturnType<typeof useToast>,
+  qc: QueryClient,
+  call: (keep: SaveKeepChoice) => Promise<LaunchOutcome | void>,
+): Promise<void> {
+  await socialShowMain().catch(() => {});
+  const pick = await choose({ name: c.displayName, mode: "save", localChangedAt: c.localChangedAt, slot: c.slot });
+  if (!pick) return;
+  const keep: SaveKeepChoice =
+    pick === "local" ? { kind: "local", game: c.gameName } : { kind: "remote", game: c.gameName, slot: c.slot.name };
+  const next = await call(keep);
+  if (next?.status === "launched") showLaunchNotices(next, t, toast, qc);
+}
+
 /**
- * Um jogo com backup fechou (`sessionEnded`): pede o backup dele e o do emulador. Vale também para o jogo aberto fora
- * do Launcher (sem o sync de antes). Fica montado na janela e na TV.
+ * Ouve falhas do backup automático ao fechar (`savesBackupFailed`, emitido pelo núcleo) e mostra o aviso.
+ * Fica montado na janela e na TV.
  */
 export function useBackupOnClose(): void {
   const toast = useToast();
   const t = useT();
-  const qc = useQueryClient();
   const now = useRef({ toast, t });
   now.current = { toast, t };
-  useEffect(() => {
-    /** Aberto fora do Launcher: o que tem backup, pelo resumo (em cache, ou pedido agora). */
-    async function openedOutside(id: number): Promise<OnClose | null> {
-      const o = qc.getQueryData<SavesOverview>(keys.saves) ?? (await qc.fetchQuery(savesQuery).catch(() => undefined));
-      if (o?.bridge !== "ready") return null;
-      const g = o.games.find((x) => x.gameId === id && x.state !== "nopath");
-      if (g) return { game: g.name };
-      if (!o.emulators.some((e) => e.saves)) return null;
-      const e = await launchEmuSave((await api.getGame(id)).launch, o);
-      return e ? { emu: e.id } : null;
-    }
-    return listenSessionEnded((id) => {
-      const known = backupOnClose.get(id);
-      backupOnClose.delete(id);
-      void (async () => {
-        const c = known ?? (await openedOutside(id).catch(() => null));
-        if (!c) return;
-        try {
-          await Promise.all([c.game && backupSave(c.game), c.emu && backupEmuSave(c.emu)]);
-        } catch (err) {
-          now.current.toast.show(saveErrorText(err, now.current.t), { tone: "error" });
-        } finally {
-          void qc.invalidateQueries({ queryKey: keys.savesAll });
-        }
-      })();
-    });
-  }, [qc]);
+  useEffect(
+    () =>
+      listenSavesBackupFailed(({ code, reason }) => {
+        now.current.toast.show(saveErrorText(backupFailToError(code, reason), now.current.t), { tone: "error" });
+      }),
+    [],
+  );
 }
 
 /**
@@ -102,14 +102,13 @@ export function useBackupOnClose(): void {
  * erro num aviso. A promessa termina com a resposta (nunca rejeita). Um lançamento por entrada de
  * cada vez: repetir antes da resposta não abre de novo. Com `action`, roda a ação da própria entrada.
  * Jogo de vários discos: pergunta em qual começar (Esc desiste).
+ * Sync de saves antes de abrir, conflito e backup ao fechar rodam no núcleo (`launch_game_with_saves` / `Tracker`).
  */
 export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> {
   const toast = useToast();
   const t = useT();
   const choose = useStoreChoice();
   const qc = useQueryClient();
-  // Lido já ao montar: com o retrato em cache, o Jogar de um jogo sem backup abre sem esperar.
-  useSaves();
   return useCallback(
     async (game: Entry, action?: ActionRef) => {
       const running = inFlight.get(game.id);
@@ -131,38 +130,31 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
         if (disc === null || inFlight.has(game.id)) return;
       }
       const source = storesOf(game).find((s) => s.id === id)?.source ?? game.source;
-      const o = kind === "launch" ? (qc.getQueryData<SavesOverview>(keys.saves) ?? (await qc.fetchQuery(savesQuery).catch(() => undefined))) : undefined;
-      // Só espera no jogo de emulador: com o resumo em cache, o Jogar dos outros abre sem esperar.
-      const emu = kind === "launch" && id === game.id && game.launch?.kind === "emulator" ? await launchEmuSave(game.launch, o) : null;
       if (inFlight.has(game.id)) return inFlight.get(game.id);
-      // O sync de antes fica fora do modo junto com a Steam; o backup ao fechar vale para todo jogo com pasta.
-      const save = launchSave(o, game);
-      const kept = o?.bridge === "ready" ? saveOf(o, game) : undefined;
-      const onClose: OnClose = { game: kept && kept.state !== "nopath" ? kept.name : undefined, emu: emu?.id };
-      const start = () =>
-        kind === "install"
-          ? api.installGame(id).then(() => {
-              toast.show(t("page.installing", { store: t(`source.${source}`) }));
-            })
+      const callLaunch = (saveKeep?: SaveKeepChoice) =>
+        saveKeep !== undefined
+          ? api.launchGame(id, action ?? null, disc, saveKeep)
           : disc !== null
             ? api.launchGame(id, action ?? null, disc)
             : action === undefined
               ? api.launchGame(id)
               : api.launchGame(id, action);
-      // `launch_game` roda o script "antes" e os companheiros; a falha do script vira o toast de erro.
+      // `launch_game` sincroniza saves, roda o script "antes" e os companheiros e agenda o backup ao fechar.
       const p = (async () => {
-        if (save && o?.config.syncBeforeLaunch && !(await syncFirst(save.name))) return;
-        // A falha do sync do emulador não trava: avisa e abre com os arquivos daqui.
-        if (emu && o?.config.syncBeforeLaunch)
-          await syncEmuSave(emu.id).catch((e: unknown) => void toast.show(saveErrorText(e, t), { tone: "error" }));
-        // Não segura a abertura: o aviso chega junto com o emulador (depois do sync, que pode trazer o state novo).
-        if (kind === "launch" && id === game.id)
-          void launchStateWarning(game.launch, t).then((m) => m && toast.show(m, { duration: 10000 }));
-        await start();
-        if (onClose.game || onClose.emu) backupOnClose.set(id, onClose);
+        if (kind === "install") {
+          await api.installGame(id);
+          toast.show(t("page.installing", { store: t(`source.${source}`) }));
+          return;
+        }
+        const res = await callLaunch();
+        if (res?.status === "conflict") {
+          await resolveLaunchConflict(res, choose, t, toast, qc, (k) => callLaunch(k));
+        } else if (res?.status === "launched") {
+          showLaunchNotices(res, t, toast, qc);
+        }
       })()
         .catch((e: unknown) => {
-          toast.show(errorText(e), { tone: "error" });
+          toast.show(saveErrorText(toSaveError(e), t), { tone: "error" });
         })
         .finally(() => {
           inFlight.delete(game.id);
@@ -171,30 +163,6 @@ export function useLaunch(): (game: Entry, action?: ActionRef) => Promise<void> 
       inFlight.set(game.id, p);
       notify();
       return p;
-
-      /**
-       * `SaveSync` antes de abrir: `false` = a pessoa desistiu em "Qual save manter?". A falha não trava: avisa e abre,
-       * menos a do restore do outro PC (abriria com o save que ela não quis).
-       */
-      async function syncFirst(name: string): Promise<boolean> {
-        let keep: SaveKeep | null = null;
-        try {
-          const r = await syncSave(name);
-          if (r.kind === "downloaded") toast.show(t("saves.sync.downloaded", { pc: r.slot.pc }));
-          if (r.kind !== "ask") return true;
-          // Aberto pela bandeja ou pelo atalho, a janela pode estar escondida.
-          await socialShowMain().catch(() => {});
-          keep = await choose({ name: game.name, mode: "save", localChangedAt: r.localChangedAt, slot: r.slot });
-          if (!keep) return false;
-          await (keep === "local" ? backupSave(name) : restoreSave(name, r.slot.name));
-        } catch (e) {
-          toast.show(saveErrorText(e, t), { tone: "error" });
-          return keep !== "remote";
-        } finally {
-          void qc.invalidateQueries({ queryKey: keys.savesAll });
-        }
-        return true;
-      }
     },
     [toast, t, choose, qc],
   );

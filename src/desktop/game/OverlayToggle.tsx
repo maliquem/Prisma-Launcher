@@ -47,7 +47,7 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
       await ov.set(on);
       if (fsz) {
         await api.prismaSet(gameId, { key: "game", value: { fullscreenizer: true } });
-        void qc.invalidateQueries({ queryKey: keys.prismaOptions });
+        void qc.invalidateQueries({ queryKey: [...keys.prismaOptions, gameId] });
       }
       if (on && !(await markOnce(OVERLAY_WARNED_KEY, gameId))) toast.show(t("overlay.warnWindow"));
     } catch (e) {

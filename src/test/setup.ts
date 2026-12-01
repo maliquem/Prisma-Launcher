@@ -9,6 +9,6 @@ afterEach(() => {
 // O Jogar lê o backup de saves antes de abrir: sem jogos com backup e sem espera, ele abre na hora, como antes.
 // Importado aqui dentro para respeitar os `vi.mock` de cada arquivo de teste.
 beforeEach(async () => {
-  const [{ setSavesProvider }, { sampleSaves }] = await Promise.all([import("../data/saves"), import("../data/savesSample")]);
+  const [{ setSavesProvider }, { sampleSaves }] = await Promise.all([import("../data/saves"), import("./savesSample")]);
   setSavesProvider(sampleSaves({ empty: true, delay: 0 }));
 });

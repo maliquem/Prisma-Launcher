@@ -1,10 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getLibraryActivity, listGames } from "./api";
 import { refreshMark, seedRefreshing, setRefreshing, updateActivity } from "./activity";
 import { keys } from "./keys";
 import { setRunning } from "./running";
-import type { CoreEvent, PrismaStatus } from "./types";
+import type { CoreEvent, LaunchSaveNotices, PrismaStatus, SaveConflict } from "./types";
 
 /** Janela em que os pedidos de reler a lista inteira viram um só. */
 export const GAMES_BATCH_MS = 500;
@@ -36,12 +37,28 @@ export function listenSessionChanged(qc: QueryClient): () => void {
   return () => void off.then((f) => f());
 }
 
-/** Um jogo aberto fechou (`sessionEnded`, com o id da loja): o backup de saves ao fechar ouve isto. */
-export function listenSessionEnded(cb: (gameId: number) => void): () => void {
+/** O overlay não roda `startCoreEvents`: escuta eventos do núcleo (`prismaChanged`, `prismaOptionsChanged`, saves) sem polling. */
+export function listenOverlayCoreEvents(qc: QueryClient): () => void {
+  const off = listen<CoreEvent>("core-event", ({ payload: e }) => handleCoreEvent(qc, e)).catch(() => () => {});
+  return () => void off.then((f) => f());
+}
+
+/** Falha do backup de saves ao fechar o jogo no núcleo: o aviso na tela ouve isto. */
+export function listenSavesBackupFailed(cb: (err: { code: string; reason: string }) => void): () => void {
   const off = listen<CoreEvent>("core-event", ({ payload: e }) => {
-    if (e.type === "sessionEnded") cb(e.gameId);
+    if (e.type === "savesBackupFailed") cb({ code: e.code, reason: e.reason });
   }).catch(() => () => {});
   return () => void off.then((f) => f());
+}
+
+/** Conflito pendente deixado por um atalho a frio antes da WebView montar. */
+export function takeLaunchConflict(): Promise<SaveConflict | null> {
+  return invoke<SaveConflict | null>("take_launch_conflict").catch(() => null);
+}
+
+/** Avisos de sync deixados por um atalho a frio antes da WebView montar. */
+export function takeLaunchNotices(): Promise<LaunchSaveNotices | null> {
+  return invoke<LaunchSaveNotices | null>("take_launch_notices").catch(() => null);
 }
 
 /** Aplica um evento do núcleo: invalida as consultas afetadas e atualiza a atividade. */
@@ -111,9 +128,17 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
     case "prismaChanged":
       inv(keys.prisma);
       break;
+    case "savesChanged":
+      inv(keys.savesAll);
+      break;
     case "prismaOptionsChanged":
-      // Todas as telas (barra, menu, TV) leem a mesma resposta do Prisma: relê para todas.
-      inv(keys.prismaOptions);
+      if (e.gameId) {
+        inv([...keys.prismaOptions, e.gameId]);
+      } else {
+        // exe == "": mudança global (energia, perfil de controle, gravação ao vivo).
+        inv(keys.prismaOptions);
+        inv(keys.prismaControllers);
+      }
       break;
     case "refreshStarted":
       setRefreshing(true);

@@ -17,7 +17,7 @@ import { setLang } from "../../data/i18n";
 import { ToastProvider } from "../../ui/Toast";
 import { FocusProvider } from "../focus/Focus";
 import { setSavesProvider } from "../../data/saves";
-import { sampleSaves } from "../../data/savesSample";
+import { sampleSaves } from "../../test/savesSample";
 import { Settings } from "./Settings";
 
 const row = (label: string) => screen.getByText(label).closest<HTMLElement>("[data-f]")!;

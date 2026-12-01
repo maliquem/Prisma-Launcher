@@ -153,7 +153,7 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
   const qc = useQueryClient();
   const prisma = usePrisma().data;
   const connected = !!prisma?.connected;
-  const opts = usePrismaOptions(gameId, connected, true).data;
+  const opts = usePrismaOptions(gameId, connected).data;
   const g = opts?.game ?? null;
   const hdr = useHdrInfo(gameId, g);
   const padCtl = useControllerToggles(prisma?.caps ?? [], connected, gameId);

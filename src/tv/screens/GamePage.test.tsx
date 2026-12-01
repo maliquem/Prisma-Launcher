@@ -63,8 +63,6 @@ vi.mock("../../data/assets", () => ({
 import * as api from "../../data/api";
 import * as overlay from "../../data/overlay";
 import { setLang } from "../../data/i18n";
-import { setSavesProvider } from "../../data/saves";
-import { sampleSaves } from "../../data/savesSample";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
 import { TvStoreChoice } from "../overlays/StorePick";
 import { GamePage } from "./GamePage";
@@ -321,9 +319,27 @@ describe("GamePage", () => {
   });
 
   test("saves nos dois PCs: a gaveta pergunta qual manter; B desiste, o outro PC restaura e abre", async () => {
-    const saves = sampleSaves({ delay: 0 });
-    setSavesProvider(saves);
-    const restore = vi.spyOn(saves, "restore");
+    const conflict = {
+      status: "conflict" as const,
+      gameId: 7,
+      gameName: "Hollow Knight: Silksong",
+      displayName: "Hollow Knight: Silksong",
+      localChangedAt: 300,
+      slot: {
+        name: "2026-12-01 - NOTEBOOK.zip",
+        at: 200,
+        pc: "NOTEBOOK",
+        size: 100,
+        beforeRestore: false,
+        sameAsLocal: false,
+        label: null,
+        pinned: false,
+      },
+    };
+    vi.mocked(api.launchGame)
+      .mockResolvedValueOnce(conflict)
+      .mockResolvedValueOnce(conflict)
+      .mockResolvedValueOnce({ status: "launched", downloadedFrom: null, emuState: null, warnings: [], syncRan: true });
     detail = { ...detail, name: "Hollow Knight: Silksong" };
     mount();
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
@@ -333,14 +349,19 @@ describe("GamePage", () => {
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/^Este PC/));
     act(() => void focus.act("back"));
     await waitFor(() => expect(screen.queryByTestId("tv-save-keep")).toBeNull());
-    expect(api.launchGame).not.toHaveBeenCalled();
+    expect(api.launchGame).toHaveBeenCalledTimes(1);
 
     await waitFor(() => expect(focus.focused?.textContent).toMatch(/Jogar/));
     act(() => void focus.act("confirm"));
     pick = await screen.findByTestId("tv-save-keep");
     act(() => focus.setFocus(within(pick).getByText(/^NOTEBOOK/)));
     act(() => void focus.act("confirm"));
-    await waitFor(() => expect(api.launchGame).toHaveBeenCalledWith(7));
-    expect(restore).toHaveBeenCalledWith("Hollow Knight: Silksong", expect.stringMatching(/NOTEBOOK\.zip$/));
+    await waitFor(() =>
+      expect(api.launchGame).toHaveBeenLastCalledWith(7, null, null, {
+        kind: "remote",
+        game: "Hollow Knight: Silksong",
+        slot: "2026-12-01 - NOTEBOOK.zip",
+      }),
+    );
   });
 });

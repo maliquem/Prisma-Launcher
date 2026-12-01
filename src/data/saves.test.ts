@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { cleanLabel, orderSlots, saveOf, slotLimit, steamModeOf, trimSlots, type SaveSlot } from "./saves";
-import { sampleSaves } from "./savesSample";
+import { sampleSaves } from "../test/savesSample";
 
 const slot = (at: number, before = false): SaveSlot => ({
   name: `s${at}.zip`,

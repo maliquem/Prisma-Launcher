@@ -109,15 +109,15 @@ export const usePrisma = () =>
   useQuery({ queryKey: keys.prisma, queryFn: api.prismaStatus });
 
 /**
- * Opções da barra do Prisma para o jogo; só pergunta conectado (cada pergunta pode levar alguns
- * segundos). `poll` relê a cada 1,5 s, para o que muda no Prisma aparecer aqui.
+ * Opções da barra do Prisma para o jogo; atualiza via `watch` (`prismaOptionsChanged`).
+ * `refetchInterval` fica desligado por padrão (só usado como último recurso ou enquanto aguarda convite).
  */
-export const usePrismaOptions = (gameId: number, enabled: boolean, poll = false) =>
+export const usePrismaOptions = (gameId: number, enabled: boolean, refetchInterval: number | false = false) =>
   useQuery({
     queryKey: [...keys.prismaOptions, gameId],
     queryFn: () => api.prismaOptions(gameId),
     enabled,
-    refetchInterval: poll ? 1500 : false,
+    refetchInterval,
   });
 
 /** Controles conectados e estado do mapeamento no Prisma (`controllers`, `controllers.mapping`). */

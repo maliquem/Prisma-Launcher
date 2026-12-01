@@ -255,6 +255,9 @@ fn join_error(e: tauri::Error) -> CoreError {
 
 /// Jogos com `launch_game` em andamento (script "antes" + início do exe).
 static LAUNCHING: std::sync::Mutex<std::collections::BTreeSet<i64>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+/// Conflito/avisos pendentes de um atalho a frio antes da WebView subir.
+static PENDING_CONFLICT: std::sync::Mutex<Option<launcher_core::saves::SaveConflict>> = std::sync::Mutex::new(None);
+static PENDING_NOTICES: std::sync::Mutex<Option<launcher_core::saves::LaunchSaveNotices>> = std::sync::Mutex::new(None);
 
 #[tauri::command]
 pub async fn launch_game(
@@ -263,26 +266,51 @@ pub async fn launch_game(
     id: i64,
     action: Option<launcher_core::edit::ActionRef>,
     disc: Option<usize>,
-) -> CmdResult<()> {
+    save_keep: Option<launcher_core::saves::SaveKeep>,
+) -> CmdResult<launcher_core::saves::LaunchOutcome> {
+    use tauri::Emitter;
     // Duplo clique: o mesmo jogo não roda o script nem o exe duas vezes.
-    if state.core.running_games().iter().any(|g| g.0 == id) || !LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).insert(id) {
-        return Ok(());
+    if state.core.running_games().iter().any(|g| g.0 == id)
+        || !LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).insert(id)
+    {
+        return Ok(launcher_core::saves::LaunchOutcome::Launched(Default::default()));
     }
-    // Os scripts "antes de iniciar" podem levar até 60 s: fora da thread principal.
+    // Os scripts "antes de iniciar" e o sync de saves podem levar tempo: fora da thread principal.
     let core = state.core.clone();
-    let done = tauri::async_runtime::spawn_blocking(move || core.launch_game(id, action, disc)).await;
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        core.launch_game_with_saves(id, action, disc, save_keep)
+    })
+    .await;
     LAUNCHING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-    if let Err(e) = done.map_err(join_error).and_then(|r| r) {
-        // Pedido de fora da janela (bandeja, atalho): ela volta para o erro aparecer.
+    let outcome = match done.map_err(join_error).and_then(|r| r) {
+        Ok(o) => o,
+        Err(e) => {
+            // Pedido de fora da janela (bandeja, atalho): ela volta para o erro aparecer.
+            tray::show_main(&app);
+            return Err(e.into());
+        }
+    };
+    if matches!(outcome, launcher_core::saves::LaunchOutcome::Conflict(_)) {
         tray::show_main(&app);
-        return Err(e.into());
+        return Ok(outcome);
     }
     // Padrão "true": só um valor explícito diferente mantém a janela aberta.
     let on_launch = state.core.get_setting("tray.on_launch").ok().flatten();
     if on_launch.as_deref().unwrap_or("true") == "true" {
         tray::hide_for_launch(&app);
     }
-    Ok(())
+    let _ = app.emit("launch-done", ());
+    Ok(outcome)
+}
+
+#[tauri::command]
+pub fn take_launch_conflict() -> Option<launcher_core::saves::SaveConflict> {
+    PENDING_CONFLICT.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+#[tauri::command]
+pub fn take_launch_notices() -> Option<launcher_core::saves::LaunchSaveNotices> {
+    PENDING_NOTICES.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 /// Cancela o "Calcular" em andamento; o novo pedido zera a marca.
@@ -582,20 +610,34 @@ pub async fn create_desktop_shortcut(app: AppHandle, state: State<'_, AppState>,
 }
 
 /// `prisma-launcher://play/<id>` (o atalho da área de trabalho): abre o jogo como o Jogar. Com a interface no ar
-/// (`ui`), vai pelo caminho da bandeja (`tray-play`: loja, disco e o sync de saves antes de abrir).
+/// (`ui`), vai pelo caminho da bandeja (`tray-play`); a frio, sincroniza saves, abre e agenda o backup no núcleo.
 pub fn play_link(app: &AppHandle, url: &str, ui: bool) {
+    use launcher_core::saves::LaunchOutcome;
     use tauri::{Emitter, Manager};
     let Some(id) = launcher_core::game_menu::parse_play_link(url) else { return };
     if ui {
         let _ = app.emit("tray-play", id);
         return;
     }
-    // shortcut: a frio a interface ainda não ouve; o jogo abre sem o sync de saves nem o backup ao fechar.
-    // Guardar o pedido até a interface subir se isso pesar.
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = launch_game(app.clone(), app.state::<AppState>(), id, None, None).await {
-            tracing::warn!(id, "atalho não abriu o jogo: {e:?}");
+        match launch_game(app.clone(), app.state::<AppState>(), id, None, None, None).await {
+            Ok(LaunchOutcome::Conflict(conflict)) => {
+                *PENDING_CONFLICT.lock().unwrap_or_else(|e| e.into_inner()) = Some(conflict.clone());
+                let _ = app.emit("launch-conflict", conflict);
+            }
+            Ok(LaunchOutcome::Launched(notices)) => {
+                if notices.downloaded_from.is_some()
+                    || notices.emu_state.is_some()
+                    || !notices.warnings.is_empty()
+                {
+                    *PENDING_NOTICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(notices.clone());
+                    let _ = app.emit("launch-notices", notices);
+                }
+            }
+            Err(e) => {
+                tracing::warn!(id, "atalho não abriu o jogo: {e:?}");
+            }
         }
     });
 }
@@ -859,48 +901,115 @@ pub async fn prisma_save_replay(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_save_replay()?)
 }
 
-/// Um pedido `Save*` do prisma-link, como JSON (`{"type":"save_sync", ...}`); responde o `Reply` dele. Os
-/// trabalhos levam de segundos a minutos (o Drive), por isso roda fora do executor async.
 #[tauri::command]
-pub async fn prisma_save(
-    state: State<'_, AppState>,
-    request: serde_json::Value,
-    start: bool,
-) -> CmdResult<serde_json::Value> {
-    let req: launcher_core::PrismaRequest = serde_json::from_value(request)
-        .map_err(|e| CommandError::from(CoreError::InvalidArgument(e.to_string())))?;
+pub async fn saves_overview(state: State<'_, AppState>) -> CmdResult<launcher_core::saves::SavesOverview> {
     let core = state.core.clone();
-    let reply = tauri::async_runtime::spawn_blocking(move || core.prisma_save(req, start))
-        .await
-        .map_err(join_error)??;
-    Ok(serde_json::to_value(reply).unwrap_or_default())
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().overview()).await.map_err(join_error)??)
 }
 
 #[tauri::command]
-pub async fn emulator_save_dirs(
-    state: State<'_, AppState>,
-    preset: String,
-    saves_dir: Option<String>,
-) -> CmdResult<launcher_core::emulators::saves::EmuSaveDirs> {
+pub async fn saves_slots(state: State<'_, AppState>, game: String) -> CmdResult<Vec<launcher_core::saves::SaveSlot>> {
     let core = state.core.clone();
-    Ok(tauri::async_runtime::spawn_blocking(move || core.emulator_save_dirs(&preset, saves_dir.as_deref()))
-        .await
-        .map_err(join_error)??)
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().slots(&game)).await.map_err(join_error)??)
 }
 
 #[tauri::command]
-pub async fn prisma_show_backup(state: State<'_, AppState>) -> CmdResult<()> {
-    Ok(state.core.prisma_show_backup()?)
+pub async fn saves_backup(state: State<'_, AppState>, game: String) -> CmdResult<Option<launcher_core::saves::SaveSlot>> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().backup(&game)).await.map_err(join_error)??)
 }
 
 #[tauri::command]
-pub async fn steam_running(state: State<'_, AppState>) -> CmdResult<bool> {
-    Ok(state.core.steam_running())
+pub async fn saves_restore(
+    state: State<'_, AppState>,
+    game: String,
+    slot: String,
+) -> CmdResult<launcher_core::saves::SaveRestoreOut> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().restore(&game, &slot)).await.map_err(join_error)??)
 }
 
 #[tauri::command]
-pub async fn open_save_folder(state: State<'_, AppState>, path: String, install_dir: String) -> CmdResult<()> {
-    Ok(state.core.open_save_folder(&path, &install_dir)?)
+pub async fn saves_set_slot(
+    state: State<'_, AppState>,
+    game: String,
+    slot: String,
+    patch: launcher_core::saves::SetSlotPatch,
+) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().set_slot(&game, &slot, patch)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_sync(state: State<'_, AppState>, game: String) -> CmdResult<launcher_core::saves::SaveSyncAnswer> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().sync(&game)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_download(state: State<'_, AppState>, game: String, slot: String, dest: String) -> CmdResult<String> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().download(&game, &slot, &dest)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_set_config(
+    state: State<'_, AppState>,
+    patch: launcher_core::saves::SetConfigPatch,
+) -> CmdResult<Vec<String>> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().set_config(patch)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_enable(
+    state: State<'_, AppState>,
+    game: launcher_core::saves::EnableSaveInput,
+) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().enable(game)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_set_game(
+    state: State<'_, AppState>,
+    game: String,
+    patch: launcher_core::saves::SetGamePatch,
+) -> CmdResult<Vec<String>> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().set_game(&game, patch)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_set_emulator(
+    state: State<'_, AppState>,
+    id: String,
+    patch: launcher_core::saves::SetEmulatorPatch,
+) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().set_emulator(&id, patch)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_backup_emulator(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().backup_emulator(&id)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_sync_emulator(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || core.saves().sync_emulator(&id)).await.map_err(join_error)??)
+}
+
+#[tauri::command]
+pub async fn saves_open_prisma(state: State<'_, AppState>) -> CmdResult<()> {
+    Ok(state.core.saves().open_prisma()?)
+}
+
+#[tauri::command]
+pub async fn saves_open_folder(state: State<'_, AppState>, game: String) -> CmdResult<()> {
+    Ok(state.core.saves().open_folder(&game)?)
 }
 
 /// Pergunta energia e perfis ao Prisma (até 10 s cada), por isso roda fora do executor async.

@@ -426,6 +426,7 @@ export interface GameOptions {
   replay: ReplayOptions;
   fullscreenizer: boolean;
   optimize: boolean;
+  rev?: number;
   invite: GameInvite | null;
 }
 
@@ -504,10 +505,40 @@ export type CoreEvent =
   | { type: "achievementsFinished"; updated: number; failed: number }
   | { type: "capturesUpdated"; gameId: number }
   | { type: "prismaDownloadProgress"; got: number; total: number }
+  | { type: "savesChanged" }
+  | { type: "savesBackupFailed"; code: string; reason: string }
   | { type: "pcgwChanged"; gameId: number }
   | { type: "storesStarted" }
   | { type: "storesFinished"; added: number }
   | { type: "storeFailed"; store: SourceId; code: string };
+
+export type SaveKeepChoice =
+  | { kind: "local"; game: string }
+  | { kind: "remote"; game: string; slot: string };
+
+export interface SaveConflict {
+  gameId: number;
+  gameName: string;
+  displayName: string;
+  localChangedAt: number;
+  slot: import("./saves").SaveSlot;
+}
+
+export interface SaveWarning {
+  code: string;
+  reason: string;
+}
+
+export interface LaunchSaveNotices {
+  downloadedFrom: string | null;
+  emuState: import("./saves").SaveEmulator | null;
+  warnings: SaveWarning[];
+  syncRan: boolean;
+}
+
+export type LaunchOutcome =
+  | ({ status: "launched" } & LaunchSaveNotices)
+  | ({ status: "conflict" } & SaveConflict);
 
 /** Estado de uma loja (`store_status`): Steam, Epic e GOG. `login` = entra pela janela do Prisma. */
 export interface StoreStatus {

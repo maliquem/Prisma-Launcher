@@ -26,7 +26,7 @@ import * as api from "../../data/api";
 import { setLang } from "../../data/i18n";
 import { setRunning } from "../../data/running";
 import { setSavesProvider, type SavesProvider } from "../../data/saves";
-import { sampleSaves } from "../../data/savesSample";
+import { sampleSaves } from "../../test/savesSample";
 import { ToastProvider } from "../../ui/Toast";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
 import { Saves, SavesTab, SavesTile } from "./Saves";

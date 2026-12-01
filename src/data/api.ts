@@ -39,7 +39,8 @@ import type {
   PrismaSetReply,
   PrismaPage,
   PrismaStatus,
-  EmuSaveDirs,
+  LaunchOutcome,
+  SaveKeepChoice,
   ScriptRun,
   SmartList,
   Emulator,
@@ -73,8 +74,12 @@ export const requeueGamesMetadata = (ids: number[]) => invoke<number>("requeue_g
 export const getLibraryActivity = () =>
   invoke<LibraryActivity>("library_activity");
 /** `disc`: num jogo de vários discos, o índice do disco em que começar (sem ele, o disco 1). */
-export const launchGame = (id: number, action: ActionRef | null = null, disc: number | null = null) =>
-  invoke<void>("launch_game", { id, action, disc });
+export const launchGame = (
+  id: number,
+  action: ActionRef | null = null,
+  disc: number | null = null,
+  saveKeep: SaveKeepChoice | null = null,
+) => invoke<LaunchOutcome | void>("launch_game", { id, action, disc, saveKeep });
 export const setFavorite = (id: number, on: boolean) =>
   invoke<void>("set_favorite", { id, on });
 export const setHidden = (id: number, on: boolean) =>
@@ -176,18 +181,30 @@ export const prismaOpenPage = (page: PrismaPage) =>
 export const prismaShareInvite = () =>
   invoke<PrismaInvite>("prisma_share_invite");
 export const prismaSaveReplay = () => invoke<void>("prisma_save_replay");
-/** Um pedido `Save*` do prisma-link (JSON com `type`); responde o `Reply` dele, com o trabalho terminado.
- * `start`: sem conexão, abre o Prisma em segundo plano antes. */
-export const prismaSave = (request: { type: string } & Record<string, unknown>, start: boolean) =>
-  invoke<{ type: string } & Record<string, unknown>>("prisma_save", { request, start });
-/** Pastas de save e save state do emulador com o `preset`, a versão do exe e os arquivos delas. */
-export const emulatorSaveDirs = (preset: string, savesDir: string | null) =>
-  invoke<EmuSaveDirs>("emulator_save_dirs", { preset, savesDir });
-/** Abre no Explorer a pasta do save (forma do PCGamingWiki: `%APPDATA%`, `<path-to-game>`). */
-export const openSaveFolder = (path: string, installDir: string) => invoke<void>("open_save_folder", { path, installDir });
-export const steamRunning = () => invoke<boolean>("steam_running");
-/** Abre o Prisma na página Backup (o login do Google); aberto, traz a janela dele à frente. */
-export const prismaShowBackup = () => invoke<void>("prisma_show_backup");
+export const savesOverview = () => invoke<import("./saves").SavesOverview>("saves_overview");
+export const savesSlots = (game: string) => invoke<import("./saves").SaveSlot[]>("saves_slots", { game });
+export const savesBackup = (game: string) => invoke<import("./saves").SaveSlot | null>("saves_backup", { game });
+export const savesRestore = (game: string, slot: string) =>
+  invoke<{ before: import("./saves").SaveSlot; steamBack: import("./saves").SteamBack }>("saves_restore", { game, slot });
+export const savesSetSlot = (game: string, slot: string, patch: { label?: string | null; pinned?: boolean }) =>
+  invoke<void>("saves_set_slot", { game, slot, patch });
+export const savesSync = (game: string) => invoke<import("./saves").SaveSyncAnswer>("saves_sync", { game });
+export const savesDownload = (game: string, slot: string, dest: string) =>
+  invoke<string>("saves_download", { game, slot, dest });
+export const savesSetConfig = (patch: Partial<import("./saves").SaveConfig>) =>
+  invoke<import("./saves").SteamBack>("saves_set_config", { patch });
+export const savesEnable = (game: { name: string; gameId: number | null; source: string; savePath: string | null }) =>
+  invoke<void>("saves_enable", { game });
+export const savesSetGame = (
+  game: string,
+  patch: { on?: boolean; keep?: number | null; savePath?: string; steamMode?: import("./saves").SteamMode | null },
+) => invoke<import("./saves").SteamBack>("saves_set_game", { game, patch });
+export const savesSetEmulator = (id: string, patch: { saves?: boolean; states?: boolean; dir?: string | null }) =>
+  invoke<void>("saves_set_emulator", { id, patch });
+export const savesBackupEmulator = (id: string) => invoke<void>("saves_backup_emulator", { id });
+export const savesSyncEmulator = (id: string) => invoke<void>("saves_sync_emulator", { id });
+export const savesOpenPrisma = () => invoke<void>("saves_open_prisma");
+export const savesOpenFolder = (game: string) => invoke<void>("saves_open_folder", { game });
 export const prismaOptions = (gameId: number) =>
   invoke<PrismaOptions>("prisma_options", { gameId });
 export const prismaControllers = () => invoke<ControllersState>("prisma_controllers");

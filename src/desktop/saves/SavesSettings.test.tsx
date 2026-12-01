@@ -16,7 +16,7 @@ vi.mock("../LibraryContext", () => ({
 
 import { setLang } from "../../data/i18n";
 import { SaveError, setSavesProvider, type SavesProvider } from "../../data/saves";
-import { sampleSaves } from "../../data/savesSample";
+import { sampleSaves } from "../../test/savesSample";
 import { ToastProvider } from "../../ui/Toast";
 import SavesSettings from "./SavesSettings";
 

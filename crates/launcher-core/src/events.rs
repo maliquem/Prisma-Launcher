@@ -101,6 +101,13 @@ pub enum CoreEvent {
         got: u64,
         total: u64,
     },
+    /// Estado de `saves.launcher` mudou fora de uma mutação da própria tela (sync ao abrir, backup ao fechar).
+    SavesChanged,
+    /// Backup automático ao fechar o jogo falhou.
+    SavesBackupFailed {
+        code: String,
+        reason: String,
+    },
 }
 
 pub type EventSink = Arc<dyn Fn(CoreEvent) + Send + Sync>;

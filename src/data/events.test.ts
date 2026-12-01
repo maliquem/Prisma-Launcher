@@ -61,7 +61,8 @@ describe("handleCoreEvent: invalidações", () => {
     ],
     [{ type: "capturesUpdated", gameId: 4 }, [["captures", 4]]],
     [{ type: "prismaChanged", status }, [["prisma"]]],
-    [{ type: "prismaOptionsChanged", gameId: 4 }, [["prismaOptions"]]],
+    [{ type: "prismaOptionsChanged", gameId: 4 }, [["prismaOptions", 4]]],
+    [{ type: "prismaOptionsChanged", gameId: 0 }, [["prismaOptions"], ["prismaControllers"]]],
   ])("%j", (e, expected) => {
     expect(invalidated(e)).toEqual(expected);
   });

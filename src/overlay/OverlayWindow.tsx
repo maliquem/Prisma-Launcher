@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../data/api";
 import { assetUrl } from "../data/assets";
 import { errorText } from "../data/errors";
-import { listenSessionChanged } from "../data/events";
+import { listenOverlayCoreEvents, listenSessionChanged } from "../data/events";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
 import {
@@ -115,7 +115,7 @@ function Shell() {
   const game = useGame(gameId).data;
   const ach = useAchievements(gameId).data;
   const sessionStart = game?.sessions.find((s) => s.endedAt === null)?.startedAt ?? null;
-  const opts = usePrismaOptions(gameId ?? 0, prismaOn && gameId !== null, open).data;
+  const opts = usePrismaOptions(gameId ?? 0, prismaOn && gameId !== null).data;
   const canRecState = !!prisma?.caps.includes("capture.record_state");
   const liveRec = opts?.game?.recording ?? opts?.recording;
   useEffect(() => {
@@ -147,8 +147,9 @@ function Shell() {
     if (on) setFoc(null);
   });
 
-  // O AFK abre e fecha com o overlay aberto: o cartão Sessão relê.
+  // O AFK abre e fecha e as opções do Prisma mudam com o overlay aberto: ouve sem polling.
   useEffect(() => listenSessionChanged(qc), [qc]);
+  useEffect(() => listenOverlayCoreEvents(qc), [qc]);
 
   // Faixa do overlay da Steam: uma vez por jogo da Steam. Com "em todos os jogos" ele já está
   // desligado de vez e a faixa (que fala do desligar por jogo) não vale.

@@ -27,6 +27,8 @@ impl From<CoreError> for CommandError {
             CoreError::Invalid { field, message } => json!({ "field": field, "message": message }),
             CoreError::NoEmulator { platform } => json!({ "platform": platform }),
             CoreError::Script(run) => json!({ "output": run.output, "code": run.code, "timedOut": run.timed_out }),
+            CoreError::Save { code, reason } => json!({ "saveCode": code, "reason": reason }),
+            CoreError::SaveConflict(c) => json!(c),
             other => json!({ "message": other.to_string() }),
         };
         CommandError {

@@ -131,11 +131,31 @@ impl Track {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CloseBackup {
+    pub game: Option<String>,
+    pub emu: Option<String>,
+}
+
+impl CloseBackup {
+    pub fn is_empty(&self) -> bool {
+        self.game.is_none() && self.emu.is_none()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndedSession {
+    pub game_id: i64,
+    pub ran: bool,
+    pub backup: Option<CloseBackup>,
+}
+
 struct Watched {
     game_id: i64,
     name: String,
     track: Track,
     state: State,
+    backup: Option<CloseBackup>,
 }
 
 /// Acompanha jogos abertos e grava as sessões. `tick` faz uma verificação.
@@ -147,8 +167,8 @@ pub struct Tracker {
     signals: GameSignalSink,
     input: Arc<dyn InputProbe>,
     watched: Vec<Watched>,
-    /// Jogos que saíram do acompanhamento desde o último `take_ended`: `(id, houve sessão)`.
-    ended: Vec<(i64, bool)>,
+    /// Jogos que saíram do acompanhamento desde o último `take_ended`.
+    ended: Vec<EndedSession>,
     exe_updated: bool,
 }
 
@@ -202,11 +222,23 @@ impl Tracker {
     /// vazio ou pasta ampla demais para identificar o processo; `true` se o jogo está sendo
     /// acompanhado (inclusive se já estava).
     pub fn watch(&mut self, game: &Game, track: Track) -> bool {
+        self.watch_with_backup(game, track, None)
+    }
+
+    pub fn watch_with_backup(
+        &mut self,
+        game: &Game,
+        track: Track,
+        backup: Option<CloseBackup>,
+    ) -> bool {
         if !track.usable() {
             tracing::warn!(game = game.id, ?track, "processo sem rastreio; o tempo de jogo não será contado");
             return false;
         }
-        if self.watched.iter().any(|w| w.game_id == game.id) {
+        if let Some(existing) = self.watched.iter_mut().find(|w| w.game_id == game.id) {
+            if backup.is_some() {
+                existing.backup = backup;
+            }
             return true;
         }
         self.watched.push(Watched {
@@ -216,6 +248,7 @@ impl Tracker {
             state: State::Waiting {
                 since: self.clock.now(),
             },
+            backup,
         });
         true
     }
@@ -247,8 +280,10 @@ impl Tracker {
     /// que o processo foi visto (o launcher está saindo). Aberturas ainda esperando o
     /// processo são descartadas sem evento.
     pub fn close_all(&mut self) {
-        for w in self.watched.drain(..) {
-            self.ended.push((w.game_id, matches!(w.state, State::Running { .. })));
+        for mut w in self.watched.drain(..) {
+            let ran = matches!(w.state, State::Running { .. });
+            let backup = if ran { w.backup.take() } else { None };
+            self.ended.push(EndedSession { game_id: w.game_id, ran, backup });
             if let State::Running {
                 session_id,
                 started_at,
@@ -319,7 +354,7 @@ impl Tracker {
                         true
                     } else if now - *since >= START_TIMEOUT_SECS {
                         sink(CoreEvent::LaunchTimedOut { game_id: w.game_id });
-                        ended.push((w.game_id, false));
+                        ended.push(EndedSession { game_id: w.game_id, ran: false, backup: None });
                         false
                     } else {
                         true
@@ -393,7 +428,7 @@ impl Tracker {
                             seconds: *last_seen - *started_at,
                         });
                         signals(GameSignal::Stopped { pid: *pid });
-                        ended.push((w.game_id, true));
+                        ended.push(EndedSession { game_id: w.game_id, ran: true, backup: w.backup.take() });
                         false
                     } else {
                         true
@@ -408,7 +443,7 @@ impl Tracker {
     }
 
     /// Os jogos que pararam de ser acompanhados desde a última chamada.
-    pub fn take_ended(&mut self) -> Vec<(i64, bool)> {
+    pub fn take_ended(&mut self) -> Vec<EndedSession> {
         std::mem::take(&mut self.ended)
     }
 
@@ -573,7 +608,7 @@ mod tests {
         f.run_to(20);
         f.game_running(false);
         f.run_to(30);
-        assert_eq!(f.tracker.take_ended(), [(f.game.id, true)]);
+        assert_eq!(f.tracker.take_ended(), [EndedSession { game_id: f.game.id, ran: true, backup: None }]);
         assert!(f.tracker.take_ended().is_empty());
     }
 

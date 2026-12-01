@@ -4055,3 +4055,335 @@ fn grouped_hidden_entry_and_tracker_exe_sync_prisma_games() {
     f.core.tick();
     assert!(wait_for(&|gs| gs.iter().any(|g| g.exe == r"D:\Steam\DuoA\DuoA.exe")));
 }
+
+#[cfg(windows)]
+#[test]
+fn exe_index_notifies_all_matching_games_and_invalidates_on_changes() {
+    use std::time::{Duration, Instant};
+    let name = format!(r"\\.\pipe\prisma-link-test-exe-idx-{}", std::process::id());
+    let (etx, erx) = std::sync::mpsc::channel();
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "1.12.0".into(),
+            caps: vec!["watch".into()],
+        };
+        let _ = prisma_link::serve_events(&n, info, &erx, |_| None, || {});
+    });
+    let (f, _) = core_with_prisma(name);
+    let g1 = add_game(&f, "101", "C:/G/one");
+    let g2 = add_game(&f, "102", "C:/G/two");
+    let g3_dir = f.dir.path().join("manual_exe");
+    std::fs::create_dir_all(&g3_dir).unwrap();
+    let exe3 = g3_dir.join("shared.exe");
+    std::fs::write(&exe3, b"exe").unwrap();
+    f.core.set_setting(&launch::exe_key(g1), r"C:\G\one\SHARED.EXE").unwrap();
+    f.core.set_override(
+        g2,
+        "launch",
+        Some(&serde_json::to_string(&sources::LaunchSpec::Exe {
+            path: PathBuf::from(r"D:\Alt\shared.exe"),
+            args: vec![],
+            workdir: None,
+        }).unwrap()),
+    ).unwrap();
+    let g3 = f.core.add_manual_game(&exe3, Some("Manual".into())).unwrap();
+
+    let wait_ids = |want: Vec<i64>| {
+        let start = Instant::now();
+        loop {
+            let got: std::collections::BTreeSet<i64> = f
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|e| match e {
+                    CoreEvent::PrismaOptionsChanged { game_id } if *game_id > 0 => Some(*game_id),
+                    _ => None,
+                })
+                .collect();
+            if want.iter().all(|id| got.contains(id)) {
+                return got;
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "faltaram jogos no exe_index: got={got:?}");
+            let _ = etx.send(prisma_link::Reply::OptionsChanged { exe: "shared.exe".into() });
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    };
+    let got = wait_ids(vec![g1, g2, g3]);
+    assert_eq!(got, [g1, g2, g3].into_iter().collect());
+
+    // Limpa eventos e muda o exe do g1: o índice deve invalidar e notificar só g2 e g3.
+    f.events.lock().unwrap().clear();
+    f.core.set_setting(&launch::exe_key(g1), r"C:\G\one\other.exe").unwrap();
+    let start = Instant::now();
+    loop {
+        let _ = etx.send(prisma_link::Reply::OptionsChanged { exe: "shared.exe".into() });
+        std::thread::sleep(Duration::from_millis(40));
+        let got: Vec<i64> = f
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                CoreEvent::PrismaOptionsChanged { game_id } if *game_id > 0 => Some(*game_id),
+                _ => None,
+            })
+            .collect();
+        if got.contains(&g2) && got.contains(&g3) {
+            assert!(!got.contains(&g1), "g1 não deveria mais aparecer para shared.exe");
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "mudança no exe_key não invalidou o índice");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outside_and_races() {
+    use prisma_link::{Reply, Request, SaveSlot, SaveState, SaveTarget, cap};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    let name = format!(r"\\.\pipe\prisma-link-test-saves-core-{}", std::process::id());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let conflict_mode = Arc::new(AtomicBool::new(true));
+    let fail_restore = Arc::new(AtomicBool::new(false));
+    let cm = conflict_mode.clone();
+    let fr = fail_restore.clone();
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "2.4.0".into(),
+            caps: vec![cap::SAVES.into(), cap::SAVES_GAMES.into()],
+        };
+        let _ = prisma_link::serve(&n, info, move |req| {
+            let _ = tx.send(req.clone());
+            match req {
+                Request::SaveConfig { target, on, pc, steam_mode, .. } => {
+                    let job = if on == Some(true) || steam_mode.is_some() { 1 } else { 0 };
+                    let _ = target;
+                    Some(Reply::SaveConfig {
+                        pc: pc.unwrap_or_else(|| "PC-MAIN".into()),
+                        keep_default: 10,
+                        on: on.unwrap_or(true),
+                        keep: None,
+                        steam_mode_default: prisma_link::SteamMode::Together,
+                        steam_mode: None,
+                        steam_cloud_off: false,
+                        job,
+                        steam_back: vec![],
+                    })
+                }
+                Request::SaveStatus { job: 1 } => Some(Reply::SaveJob {
+                    job: 1,
+                    state: SaveState::Done {
+                        slot: None,
+                        files: 0,
+                        states: 0,
+                        path: None,
+                        state_from: None,
+                        steam_back: vec![],
+                    },
+                }),
+                Request::SaveSync { .. } => {
+                    let state = if cm.load(Ordering::Relaxed) {
+                        SaveState::Ask {
+                            local_changed: 300,
+                            slot: SaveSlot {
+                                name: "nb.zip".into(),
+                                taken_at: 200,
+                                pc: "NOTEBOOK".into(),
+                                size: 42,
+                                ..Default::default()
+                            },
+                        }
+                    } else {
+                        SaveState::Done {
+                            slot: Some(SaveSlot {
+                                name: "nb2.zip".into(),
+                                taken_at: 400,
+                                pc: "NOTEBOOK".into(),
+                                size: 50,
+                                ..Default::default()
+                            }),
+                            files: 1,
+                            states: 0,
+                            path: None,
+                            state_from: None,
+                            steam_back: vec![],
+                        }
+                    };
+                    Some(Reply::SaveJob { job: 2, state })
+                }
+                Request::SaveRestore { .. } => Some(Reply::SaveJob {
+                    job: 3,
+                    state: if fr.load(Ordering::Relaxed) {
+                        SaveState::Failed {
+                            code: "drive".into(),
+                            reason: "sem rede".into(),
+                        }
+                    } else {
+                        SaveState::Done {
+                            slot: Some(SaveSlot {
+                                name: "before.zip".into(),
+                                taken_at: 450,
+                                pc: "PC-MAIN".into(),
+                                size: 10,
+                                before_restore: true,
+                                ..Default::default()
+                            }),
+                            files: 1,
+                            states: 0,
+                            path: None,
+                            state_from: None,
+                            steam_back: vec![],
+                        }
+                    },
+                }),
+                Request::SaveSlots { .. } => Some(Reply::SaveSlots { slots: vec![] }),
+                Request::SaveGames => Some(Reply::SaveGames { games: vec![], emulators: vec![] }),
+                Request::SaveBackup { .. } => Some(Reply::SaveJob {
+                    job: 4,
+                    state: SaveState::Done {
+                        slot: Some(SaveSlot {
+                            name: "after.zip".into(),
+                            taken_at: 500,
+                            pc: "PC-MAIN".into(),
+                            size: 88,
+                            ..Default::default()
+                        }),
+                        files: 1,
+                        states: 0,
+                        path: None,
+                        state_from: None,
+                        steam_back: vec![],
+                    },
+                }),
+                _ => None,
+            }
+        });
+    });
+
+    let (f, exe_path) = core_with_prisma(name);
+    let game_dir = exe_path.parent().unwrap().to_path_buf();
+    // Entrada agrupada: GOG principal (com install_dir real) + Steam secundária (steam_appid 1245620).
+    let gog = Games::reconcile(
+        &f.core.db,
+        f.clock.as_ref(),
+        SourceId::Gog,
+        &[ImportedGame {
+            source: SourceId::Gog,
+            source_id: "gog-9".into(),
+            name: "Grouped Save Game".into(),
+            install_dir: game_dir.clone(),
+            launch: sources::LaunchSpec::Exe { path: exe_path.clone(), args: vec![], workdir: None },
+        }],
+    ).unwrap().added[0];
+    let steam = add_game(&f, "1245620", "");
+    f.core.join_games(gog, steam).unwrap();
+
+    // 1) enable passa steam_appid da loja secundária Steam e resolve install_dir da principal.
+    f.core.saves().enable(crate::saves::EnableSaveInput {
+        name: "Grouped Save Game".into(),
+        game_id: Some(gog),
+        source: "GOG".into(),
+        save_path: Some(r"%APPDATA%\Grouped".into()),
+    }).unwrap();
+    let cfg_req = std::iter::from_fn(|| rx.try_recv().ok())
+        .find(|r| matches!(r, Request::SaveConfig { target: Some(SaveTarget::Game(_)), on: Some(true), .. }))
+        .expect("deveria ter enviado SaveConfig");
+    match cfg_req {
+        Request::SaveConfig { target: Some(SaveTarget::Game(sg)), .. } => {
+            assert_eq!(sg.steam_appid, 1245620);
+            assert_eq!(sg.install_dir, game_dir.to_string_lossy());
+        }
+        other => panic!("unexpected req: {other:?}"),
+    }
+
+    // 2) Atalho a frio (`Core::launch_game`) bate em SaveSync -> conflito (`save_conflict`), e restore com erro aborta.
+    assert_eq!(code(f.core.launch_game(gog, None, None)), "save_conflict");
+    assert!(f.shell.calls().is_empty());
+
+    fail_restore.store(true, Ordering::Relaxed);
+    let err = f.core.launch_game_with_saves(
+        gog,
+        None,
+        None,
+        Some(crate::saves::SaveKeep::Remote {
+            game: "Grouped Save Game".into(),
+            slot: "nb.zip".into(),
+        }),
+    );
+    assert_eq!(code(err), "save_failed");
+    assert!(f.shell.calls().is_empty());
+
+    // 3) Sync baixou do outro PC -> launch_game_with_saves lança e agenda backup ao fechar via Tracker.
+    conflict_mode.store(false, Ordering::Relaxed);
+    let out = f.core.launch_game_with_saves(gog, None, None, None).unwrap();
+    match out {
+        crate::saves::LaunchOutcome::Launched(notices) => {
+            assert_eq!(notices.downloaded_from.as_deref(), Some("NOTEBOOK"));
+        }
+        other => panic!("esperava Launched: {other:?}"),
+    }
+    assert_eq!(f.shell.calls().len(), 1);
+    while rx.try_recv().is_ok() {}
+
+    // Processo abre e depois fecha -> Tracker + after_sessions dispara SaveBackup em segundo plano.
+    f.procs.set(vec![(55, exe_path)]);
+    f.core.tick();
+    f.procs.set(vec![]);
+    f.clock.advance(launch::END_GRACE_SECS + 1);
+    f.core.tick();
+
+    let start = Instant::now();
+    loop {
+        let got_backup = rx.try_iter().any(|r| matches!(r, Request::SaveBackup { .. }));
+        if got_backup {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "backup ao fechar não rodou no núcleo");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // 4) openedOutside numa loja secundária (`steam`) agrupada encontra o backup da entrada e mantém `steam_appid`.
+    while rx.try_recv().is_ok() {}
+    f.core.saves().run_close_backup(steam, None);
+    let grouped_backup = rx.recv_timeout(Duration::from_secs(2)).expect("backup openedOutside agrupado");
+    match grouped_backup {
+        Request::SaveBackup { target: SaveTarget::Game(sg) } => {
+            assert_eq!(sg.name, "Grouped Save Game");
+            assert_eq!(sg.steam_appid, 1245620);
+        }
+        other => panic!("esperava SaveBackup com steam_appid: {other:?}"),
+    }
+
+    // 5) Concorrência em `saves.launcher`: atualizações simultâneas não se sobrescrevem.
+    let core_ref = &f.core;
+    std::thread::scope(|s| {
+        for idx in 0..6 {
+            s.spawn(move || {
+                let _ = core_ref.saves().set_emulator(
+                    &format!("emu_{idx}"),
+                    crate::saves::SetEmulatorPatch {
+                        saves: Some(false),
+                        states: None,
+                        dir: None,
+                    },
+                );
+                let _ = core_ref.saves().enable(crate::saves::EnableSaveInput {
+                    name: format!("Concurrent {idx}"),
+                    game_id: None,
+                    source: "PC".into(),
+                    save_path: None,
+                });
+            });
+        }
+    });
+    let ov = f.core.saves().overview().unwrap();
+    for idx in 0..6 {
+        assert!(ov.games.iter().any(|g| g.name == format!("Concurrent {idx}")), "corrida apagou Concurrent {idx}");
+    }
+}
+

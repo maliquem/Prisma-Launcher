@@ -22,6 +22,7 @@ pub mod platform;
 pub mod prisma;
 pub mod prisma_download;
 pub mod report;
+pub mod saves;
 pub mod sources;
 pub mod storage;
 pub mod stores;
@@ -133,6 +134,10 @@ pub enum CoreError {
     NoEmulator { platform: String },
     #[error("{0}")]
     Session(SessionError),
+    #[error("save failed ({code}): {reason}")]
+    Save { code: String, reason: String },
+    #[error("save conflict on {}", .0.game_name)]
+    SaveConflict(saves::SaveConflict),
 }
 
 impl CoreError {
@@ -159,6 +164,8 @@ impl CoreError {
             CoreError::Session(SessionError::InFuture) => "session_in_future",
             CoreError::Session(SessionError::Open) => "session_open",
             CoreError::Session(SessionError::NotFound) => "not_found",
+            CoreError::Save { .. } => "save_failed",
+            CoreError::SaveConflict(_) => "save_conflict",
         }
     }
 
@@ -378,6 +385,8 @@ pub struct Core {
     prisma: Option<Arc<PrismaBridge>>,
     /// Desperta o coletor em segundo plano de `collect_store_games` (`cap::GAMES`).
     prisma_games_tx: Option<std::sync::mpsc::Sender<()>>,
+    /// Índice `exe (minúsculas) -> game_id[]` compartilhado com os avisos `watch` do Prisma.
+    exe_index: Arc<ExeIndex>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// A próxima passada de fundo busca todos (botão, login de loja).
     ach_all_wanted: std::sync::atomic::AtomicBool,
@@ -400,6 +409,8 @@ pub struct Core {
     pcgw: metadata::PcgwClient,
     /// Jogos com a consulta ao PCGamingWiki em andamento: uma por jogo.
     pcgw_busy: Mutex<HashSet<i64>>,
+    saves: Arc<saves::Saves>,
+    close_backup_tx: std::sync::mpsc::Sender<(i64, Option<launch::CloseBackup>)>,
 }
 
 /// O que a seção "Melhorias e problemas" lê: o guardado do PCGamingWiki, sem rede.
@@ -417,7 +428,7 @@ pub struct PcgwView {
 }
 
 /// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
-const PRISMA_PROTOCOL_KEY: &str = r"Software\Classes\prisma\shell\open\command";
+pub(crate) const PRISMA_PROTOCOL_KEY: &str = r"Software\Classes\prisma\shell\open\command";
 
 /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
 fn game_exe(db: &Db, game: &Game) -> Result<Option<String>, DbError> {
@@ -518,18 +529,77 @@ fn collect_store_games(db: &Db) -> Vec<prisma_link::StoreGame> {
     out
 }
 
-/// Um jogo cujo exe para o Prisma tem o nome de arquivo `exe` (o aviso `OptionsChanged` só traz o nome).
-fn game_with_exe(db: &Db, exe: &str) -> Option<i64> {
-    let named = |path: &str| Path::new(path).file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(exe));
-    Games::list(db)
-        .unwrap_or_default()
-        .iter()
-        .find(|g| game_exe(db, g).ok().flatten().is_some_and(|p| named(&p)))
-        .map(|g| g.id)
+/// Índice `exe (nome do arquivo em minúsculas) -> game_id[]`, invalidado quando biblioteca/overrides/exe mudam.
+#[derive(Default)]
+struct ExeIndex {
+    dirty: std::sync::atomic::AtomicBool,
+    map: Mutex<HashMap<String, Vec<i64>>>,
+}
+
+impl ExeIndex {
+    fn new() -> Self {
+        Self {
+            dirty: std::sync::atomic::AtomicBool::new(true),
+            map: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn invalidate(&self) {
+        self.dirty.store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    fn games_for(&self, db: &Db, exe: &str) -> Vec<i64> {
+        let key = exe.to_ascii_lowercase();
+        if key.is_empty() {
+            return Vec::new();
+        }
+        let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        if self.dirty.load(std::sync::atomic::Ordering::Acquire) {
+            // Limpa a marca antes da leitura: gravações simultâneas remarcarão sem perder invalidação.
+            self.dirty.store(false, std::sync::atomic::Ordering::Release);
+            *map = build_exe_index(db);
+        }
+        map.get(&key).cloned().unwrap_or_default()
+    }
+}
+
+fn build_exe_index(db: &Db) -> HashMap<String, Vec<i64>> {
+    let rows: Vec<(i64, String, Option<String>)> = db
+        .with(|c| {
+            let mut s = c.prepare(
+                "SELECT g.id, COALESCE(o.value, g.launch), s.value \
+                 FROM games g \
+                 LEFT JOIN game_overrides o ON o.game_id = g.id AND o.key = 'launch' \
+                 LEFT JOIN settings s ON s.key = 'game.' || g.id || '.exe'",
+            )?;
+            let mapped = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            Ok(mapped.filter_map(Result::ok).collect())
+        })
+        .unwrap_or_default();
+    let mut index: HashMap<String, Vec<i64>> = HashMap::new();
+    for (id, launch_json, seen_exe) in rows {
+        let exe = seen_exe
+            .filter(|e| !launch::is_helper(Path::new(e)))
+            .or_else(|| match serde_json::from_str::<sources::LaunchSpec>(&launch_json).ok()? {
+                sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
+                _ => None,
+            });
+        let Some(exe) = exe else { continue };
+        let Some(name) = Path::new(&exe).file_name() else { continue };
+        index
+            .entry(name.to_string_lossy().to_ascii_lowercase())
+            .or_default()
+            .push(id);
+    }
+    for ids in index.values_mut() {
+        ids.sort_unstable();
+        ids.dedup();
+    }
+    index
 }
 
 /// O exe de um comando do registro (`"C:\Prisma\Prisma.exe" "%1"`).
-fn command_exe(cmd: &str) -> Option<PathBuf> {
+pub(crate) fn command_exe(cmd: &str) -> Option<PathBuf> {
     let cmd = cmd.trim();
     let exe = match cmd.strip_prefix('"') {
         Some(rest) => rest.split('"').next()?,
@@ -540,7 +610,7 @@ fn command_exe(cmd: &str) -> Option<PathBuf> {
 
 /// Caminho do save na forma do PCGamingWiki com `%VAR%`, `<path-to-game>` e `<username>` trocados; o resto
 /// (`<user-id>`, `<Steam-folder>`) fica e a pasta aberta é a de antes dele.
-fn expand_save_path(path: &str, install_dir: &str, var: impl Fn(&str) -> Option<String>) -> PathBuf {
+pub(crate) fn expand_save_path(path: &str, install_dir: &str, var: impl Fn(&str) -> Option<String>) -> PathBuf {
     let mut out = path.replace("<path-to-game>", install_dir);
     if let Some(user) = var("USERNAME") {
         out = out.replace("<username>", &user);
@@ -981,13 +1051,15 @@ impl Core {
             recomps.clone(),
         ];
         let cached_games: Arc<Mutex<Vec<prisma_link::StoreGame>>> = Arc::new(Mutex::new(Vec::new()));
+        let exe_index = Arc::new(ExeIndex::new());
         let prisma = prisma_pipe.map(|pipe| {
             // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.
-            let (reg, inner, games, cache) = (
+            let (reg, inner, games, cache, exes) = (
                 registry.clone(),
                 sink.clone(),
                 db.clone(),
                 cached_games.clone(),
+                exe_index.clone(),
             );
             let bridge_sink: EventSink = Arc::new(move |ev| match ev {
                 CoreEvent::PrismaChanged { mut status } => {
@@ -998,8 +1070,10 @@ impl Core {
                     // exe vazio vale para mudanças globais (ex.: gravação ao vivo começou/parou).
                     if exe.is_empty() {
                         inner(CoreEvent::PrismaOptionsChanged { game_id: 0 });
-                    } else if let Some(game_id) = game_with_exe(&games, &exe) {
-                        inner(CoreEvent::PrismaOptionsChanged { game_id });
+                    } else {
+                        for game_id in exes.games_for(&games, &exe) {
+                            inner(CoreEvent::PrismaOptionsChanged { game_id });
+                        }
                     }
                 }
                 other => inner(other),
@@ -1046,6 +1120,24 @@ impl Core {
             None => Arc::new(|_| {}),
         };
         let tracker = Tracker::new(db.clone(), processes.clone(), clock.clone(), sink.clone(), signals, input);
+        let saves = saves::Saves::new(
+            db.clone(),
+            clock.clone(),
+            registry.clone(),
+            processes.clone(),
+            prisma.clone(),
+            sink.clone(),
+        );
+        let (close_backup_tx, close_backup_rx) =
+            std::sync::mpsc::channel::<(i64, Option<launch::CloseBackup>)>();
+        let worker_saves = saves.clone();
+        let _ = std::thread::Builder::new()
+            .name("saves-close-backup".into())
+            .spawn(move || {
+                while let Ok((game_id, target)) = close_backup_rx.recv() {
+                    worker_saves.run_close_backup(game_id, target);
+                }
+            });
         let core = Core {
             db,
             clock,
@@ -1075,6 +1167,7 @@ impl Core {
             user_registry,
             prisma,
             prisma_games_tx,
+            exe_index,
             achievement_sources,
             ach_all_wanted: Default::default(),
             stores: store_list,
@@ -1087,6 +1180,8 @@ impl Core {
             http: shared_http,
             pcgw: metadata::PcgwClient::new(Arc::new(Http::new(Duration::from_secs(1))), metadata::PCGW_BASE_URL),
             pcgw_busy: Mutex::new(HashSet::new()),
+            saves,
+            close_backup_tx,
         };
         // Companheiros de uma execução anterior: as sessões dela já foram fechadas acima.
         core.close_companions(None);
@@ -2331,6 +2426,7 @@ impl Core {
         if ok {
             self.mark_roms_scanned(&marks)?;
         }
+        self.exe_index.invalidate();
         Ok(())
     }
 
@@ -2454,11 +2550,7 @@ impl Core {
 
     /// As linhas da entrada de `id` (ela e as outras lojas), com as edições, a principal primeiro.
     fn entry_rows(&self, id: i64) -> Result<Vec<Game>, CoreError> {
-        let main = self.game(id)?;
-        let main_id = main.group_id.unwrap_or(main.id);
-        let mut rows = vec![Games::get(&self.db, main_id)?.ok_or(CoreError::NotFound { id })?];
-        rows.extend(Games::members_of(&self.db, main_id)?);
-        Ok(rows)
+        saves::entry_rows(&self.db, id)
     }
 
     /// Onde fica a pasta `kind` do jogo, se ela existe. Instalação e saves (`saves` dentro dela, como nos
@@ -2694,6 +2786,7 @@ impl Core {
             .collect();
         found.push(entry);
         Games::reconcile(&self.db, self.clock.as_ref(), SourceId::Manual, &found)?;
+        self.sync_prisma_games();
         Games::by_source(&self.db, SourceId::Manual)?
             .into_iter()
             .find(|g| g.source_id == source_id)
@@ -2776,24 +2869,42 @@ impl Core {
         Ok((action, chosen))
     }
 
-    /// Abre o jogo pela ação pedida (sem ela, a padrão de `play_actions`) e passa a
-    /// acompanhar o processo do jeito que a ação manda. Grava a ação em `actions.last`.
-    /// `disc`: num jogo de vários discos, o índice do disco em que começar (sem ele, o disco 1).
-    pub fn launch_game(&self, id: i64, action: Option<edit::ActionRef>, disc: Option<usize>) -> Result<(), CoreError> {
+    /// Fachada para backup de saves na nuvem via Prisma.
+    pub fn saves(&self) -> &saves::Saves {
+        &self.saves
+    }
+
+    /// Abre o jogo pela ação pedida (sem ela, a padrão de `play_actions`), sincroniza saves antes
+    /// quando aplicável e passa a acompanhar o processo e agendar o backup ao fechar.
+    pub fn launch_game_with_saves(
+        &self,
+        id: i64,
+        action: Option<edit::ActionRef>,
+        disc: Option<usize>,
+        keep: Option<saves::SaveKeep>,
+    ) -> Result<saves::LaunchOutcome, CoreError> {
         let game = self.game(id)?;
         let (action, chosen) = self.chosen_action(id, action)?;
-        let (spec, track) = match &chosen {
+        let (base_spec, track) = match &chosen {
             None => (game.launch.clone(), launch::Track::Folder(game.install_dir.clone())),
             Some(a) => action_launch(&game, a),
         };
-        let (spec, track) = match spec {
+        let (spec, track) = match &base_spec {
             sources::LaunchSpec::Emulator { rom, profile, platform, discs } => {
                 let extra = chosen.as_ref().map(|a| a.args.clone()).unwrap_or_default();
-                let (spec, emu_track) = self.emulator_command(&rom, &discs, disc.unwrap_or(0), profile, &platform, &extra)?;
+                let (spec, emu_track) = self.emulator_command(rom, discs, disc.unwrap_or(0), *profile, platform, &extra)?;
                 (spec.clone(), emulator_track(chosen.as_ref(), &spec, emu_track))
             }
-            other => (other, track),
+            other => (other.clone(), track),
         };
+        let (prep, close_backup) = self.saves.prepare_launch(&game, &base_spec, keep.as_ref())?;
+        let notices = match prep {
+            Ok(n) => n,
+            Err(conflict) => return Ok(saves::LaunchOutcome::Conflict(conflict)),
+        };
+        if notices.sync_ran {
+            (self.sink)(CoreEvent::SavesChanged);
+        }
         let exe = match &spec {
             sources::LaunchSpec::Exe { path, .. } => Some(path.as_path()),
             _ => None,
@@ -2829,11 +2940,22 @@ impl Core {
         self.run_in_background(&game, Stage::PostStart);
         Games::set_override(&self.db, id, "actions.last", Some(&String::from(action)))?;
         // Rastreio Nenhum ou pasta ampla demais: o jogo abre sem contar o tempo (o Tracker avisa no log).
+        let backup = (!close_backup.is_empty()).then_some(close_backup);
         self.tracker
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .watch(&game, track);
-        Ok(())
+            .watch_with_backup(&game, track, backup);
+        Ok(saves::LaunchOutcome::Launched(notices))
+    }
+
+    /// Abre o jogo pela ação pedida (sem ela, a padrão de `play_actions`) e passa a
+    /// acompanhar o processo do jeito que a ação manda. Grava a ação em `actions.last`.
+    /// `disc`: num jogo de vários discos, o índice do disco em que começar (sem ele, o disco 1).
+    pub fn launch_game(&self, id: i64, action: Option<edit::ActionRef>, disc: Option<usize>) -> Result<(), CoreError> {
+        match self.launch_game_with_saves(id, action, disc, None)? {
+            saves::LaunchOutcome::Launched(_) => Ok(()),
+            saves::LaunchOutcome::Conflict(c) => Err(CoreError::SaveConflict(c)),
+        }
     }
 
     /// Overlay do launcher (Plano 11): com a Steam fechada, desliga o da Steam neste jogo e anota.
@@ -3275,13 +3397,17 @@ impl Core {
         }
     }
 
-    /// Fim do acompanhamento: "depois de sair" (só se houve sessão) e fechamento dos companheiros.
-    fn after_sessions(&self, ended: Vec<(i64, bool)>) {
-        for (id, ran) in ended {
-            if ran && let Ok(game) = self.game(id) {
-                self.run_in_background(&game, Stage::PostExit);
+    /// Fim do acompanhamento: "depois de sair" (só se houve sessão), backup de saves e companheiros.
+    fn after_sessions(&self, ended: Vec<launch::EndedSession>) {
+        for s in ended {
+            if s.ran {
+                if let Ok(game) = self.game(s.game_id) {
+                    self.run_in_background(&game, Stage::PostExit);
+                }
+                self.saves
+                    .enqueue_close_backup(s.game_id, s.backup, &self.close_backup_tx);
             }
-            self.close_companions(Some(id));
+            self.close_companions(Some(s.game_id));
         }
     }
 
@@ -3473,37 +3599,12 @@ impl Core {
     /// tentativa por minuto: Prisma que não conecta não segura cada pedido; quem chega durante a tentativa espera
     /// o mesmo prazo dela.
     fn start_prisma(&self, bridge: &PrismaBridge) {
-        static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-        let started = {
-            let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-            match *last {
-                Some(t) if t.elapsed() < Duration::from_secs(60) => Some(t),
-                _ => {
-                    *last = Some(std::time::Instant::now());
-                    None
-                }
-            }
-        };
-        let deadline = match started {
-            Some(t) => t + Duration::from_secs(20),
-            None => {
-                let Some(exe) = self.prisma_exe() else { return };
-                if let Err(e) = std::process::Command::new(&exe).arg("--background").spawn() {
-                    tracing::warn!("abrir o Prisma ({}): {e}", exe.display());
-                    return;
-                }
-                bridge.wake();
-                std::time::Instant::now() + Duration::from_secs(20)
-            }
-        };
-        while !bridge.status().connected && std::time::Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(250));
-        }
+        saves::start_prisma_bg(self.registry.as_ref(), bridge);
     }
 
     /// O exe do Prisma instalado (o comando do protocolo `prisma:` no registro).
     fn prisma_exe(&self) -> Option<PathBuf> {
-        self.registry.string(Hive::CurrentUser, PRISMA_PROTOCOL_KEY, "").and_then(|c| command_exe(&c))
+        saves::prisma_exe_of(self.registry.as_ref())
     }
 
     /// Mostra o Prisma na página Backup (login do Google). Já aberto, a segunda cópia só traz a janela dele à frente.
@@ -3520,19 +3621,7 @@ impl Core {
         preset: &str,
         saves_dir: Option<&str>,
     ) -> Result<emulators::saves::EmuSaveDirs, CoreError> {
-        let emus = emulators::Emulators::list(&self.db)?;
-        let Some(emu) = emus.iter().find(|e| e.preset.as_deref() == Some(preset) && !e.exe.trim().is_empty()) else {
-            return Ok(Default::default());
-        };
-        let dirs = emulators::cheevos::Dirs::from_env();
-        let (saves, states) = emulators::saves::save_dirs(emu, &dirs);
-        let saves = saves_dir.filter(|d| !d.trim().is_empty()).map(PathBuf::from).or(saves);
-        Ok(emulators::saves::EmuSaveDirs {
-            files: emulators::saves::list_files(saves.as_deref(), states.as_deref()),
-            saves: saves.map(|p| p.to_string_lossy().into_owned()),
-            states: states.map(|p| p.to_string_lossy().into_owned()),
-            version: emulators::saves::exe_version(Path::new(emu.exe.trim())).unwrap_or_default(),
-        })
+        saves::emulator_save_dirs_of(&self.db, preset, saves_dir)
     }
 
     /// Abre no Explorer a pasta do save na forma portável do PCGamingWiki (`%APPDATA%\X`, `<path-to-game>`,
@@ -3584,6 +3673,7 @@ impl Core {
     }
 
     fn sync_prisma_games(&self) {
+        self.exe_index.invalidate();
         if let Some(tx) = &self.prisma_games_tx {
             let _ = tx.send(());
         }
@@ -3728,6 +3818,9 @@ impl Core {
             self.expire_full_achievement_pass()?;
         }
         Settings::set(&self.db, key, value)?;
+        if key.starts_with("game.") && key.ends_with(".exe") {
+            self.exe_index.invalidate();
+        }
         // A escolha "só instalados" ou "todos" de uma loja muda o que a biblioteca mostra.
         // O modo do ausente muda o tempo jogado de todos os jogos.
         if key.starts_with(stores::SCOPE_PREFIX) || key == "sessions.afk_mode" {

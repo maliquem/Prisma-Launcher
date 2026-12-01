@@ -2,12 +2,13 @@
 //! conectar a cada `retry`, acompanha as capacidades anunciadas, emite
 //! `CoreEvent::PrismaChanged` a cada mudança e repassa início e fim de jogo.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use prisma_link::{
     AudioDevice, Controller, FpsLimit, GameInvite, HdrMode, MeterView, OptionValue, Page,
@@ -28,6 +29,8 @@ const INVITE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_DIRS_TIMEOUT: Duration = Duration::from_secs(5);
 /// Pedidos de opção (HDR, energia, volume...): o HDR do Windows pode levar uns segundos.
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
+/// Pedidos síncronos legados de saves (`SaveSlots`/`SaveGames` sem `saves.async`): falam com o Drive na thread do pipe.
+const SAVE_LEGACY_TIMEOUT: Duration = Duration::from_secs(30);
 /// De quanto em quanto a ponte lê os avisos do Prisma (`watch`): com o pipe cheio ele para de mandar.
 const EVENTS_POLL: Duration = Duration::from_millis(250);
 /// De quanto em quanto um trabalho de saves é conferido (`SaveStatus`; o contrato pede ~0,5 s).
@@ -41,6 +44,7 @@ struct Timeouts {
     invite: Duration,
     capture_dirs: Duration,
     ask: Duration,
+    slow_ask: Duration,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -130,6 +134,7 @@ pub struct GameOptions {
     pub replay: ReplayOptions,
     pub fullscreenizer: bool,
     pub optimize: bool,
+    pub rev: u64,
     pub invite: Option<GameInvite>,
 }
 
@@ -238,24 +243,125 @@ type CaptureDirsResult = Result<(PathBuf, PathBuf), PrismaError>;
 type AskResult = Result<Reply, PrismaError>;
 
 enum Cmd {
-    Send(Request),
     Invite(mpsc::Sender<InviteResult>),
     CaptureDirs(mpsc::Sender<CaptureDirsResult>),
-    /// Pedido que sempre tem resposta (protocolo 1.0 em diante): a primeira que chegar.
+    /// Pedido rápido com resposta única (protocolo 1.0 em diante).
     Ask(Request, mpsc::Sender<AskResult>),
-    /// Desconectado: tenta o pipe agora, sem esperar o `retry` (o Prisma acabou de abrir).
-    Wake,
-    /// Fecha a conexão atual (se houver) e refaz o `Hello` para ler capacidades novas; responde ao terminar.
-    Reconnect(mpsc::Sender<()>),
-    /// Envia a lista atual dos jogos das lojas quando a biblioteca muda (`cap::GAMES`).
-    SyncGames,
+    /// Pedido lento (`SaveSlots`/`SaveGames` legado sem `saves.async`): vai na fila lenta com prazo maior.
+    SlowAsk(Request, mpsc::Sender<AskResult>),
+}
+
+#[derive(Default)]
+struct OptionsCache {
+    epoch: u64,
+    power: Option<PowerOptions>,
+    pad: Option<PadOptions>,
+}
+
+impl OptionsCache {
+    fn invalidate_all(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.power = None;
+        self.pad = None;
+    }
+
+    fn invalidate_power(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.power = None;
+    }
+
+    fn invalidate_pad(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.pad = None;
+    }
+}
+
+#[derive(Default)]
+struct MailboxInner {
+    closed: bool,
+    wake: bool,
+    guide_dirty: bool,
+    sync_games_dirty: bool,
+    reconnect: VecDeque<mpsc::Sender<()>>,
+    /// Sinais sem resposta (`Wait::Nothing`: `GameStarted`/`Stopped`, `OpenPage`, `SaveReplay`).
+    urgent: VecDeque<Request>,
+    normal: VecDeque<Cmd>,
+    slow: VecDeque<Cmd>,
+}
+
+#[derive(Default)]
+struct Mailbox {
+    mu: Mutex<MailboxInner>,
+    cv: Condvar,
+}
+
+impl Mailbox {
+    fn close(&self) {
+        self.mu.lock().unwrap_or_else(|e| e.into_inner()).closed = true;
+        self.cv.notify_all();
+    }
+
+    fn wake(&self) {
+        self.mu.lock().unwrap_or_else(|e| e.into_inner()).wake = true;
+        self.cv.notify_one();
+    }
+
+    fn reconnect(&self, ack: mpsc::Sender<()>) {
+        self.mu
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .reconnect
+            .push_back(ack);
+        self.cv.notify_one();
+    }
+
+    fn mark_guide(&self) {
+        self.mu.lock().unwrap_or_else(|e| e.into_inner()).guide_dirty = true;
+        self.cv.notify_one();
+    }
+
+    fn mark_sync_games(&self) {
+        self.mu
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .sync_games_dirty = true;
+        self.cv.notify_one();
+    }
+
+    fn push_urgent(&self, req: Request) {
+        self.mu
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .urgent
+            .push_back(req);
+        self.cv.notify_one();
+    }
+
+    fn push_normal(&self, cmd: Cmd) {
+        self.mu
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .normal
+            .push_back(cmd);
+        self.cv.notify_one();
+    }
+
+    fn push_slow(&self, cmd: Cmd) {
+        self.mu
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .slow
+            .push_back(cmd);
+        self.cv.notify_one();
+    }
 }
 
 type GamesCollector = Arc<dyn Fn() -> Vec<StoreGame> + Send + Sync>;
 
 pub struct PrismaBridge {
-    tx: mpsc::Sender<Cmd>,
+    mailbox: Arc<Mailbox>,
     status: Arc<Mutex<PrismaStatus>>,
+    cache: Arc<Mutex<OptionsCache>>,
     timeouts: Timeouts,
     /// pid, exe e nome do jogo aberto pelo launcher, dos sinais de início e fim; repassado ao
     /// Prisma a cada conexão (`game_events`).
@@ -266,6 +372,12 @@ pub struct PrismaBridge {
     overlay_open: Arc<AtomicBool>,
     /// Há jogo do launcher com o overlay ligado: só então segurar o Guia é do launcher.
     guide_hold: Arc<AtomicBool>,
+}
+
+impl Drop for PrismaBridge {
+    fn drop(&mut self) {
+        self.mailbox.close();
+    }
 }
 
 /// pid, exe e nome do jogo aberto pelo launcher.
@@ -305,6 +417,7 @@ impl PrismaBridge {
             invite: INVITE_TIMEOUT,
             capture_dirs: CAPTURE_DIRS_TIMEOUT,
             ask: ASK_TIMEOUT,
+            slow_ask: SAVE_LEGACY_TIMEOUT,
         };
         Self::start_with(pipe, app_version, retry, timeouts, sink, games)
     }
@@ -321,6 +434,7 @@ impl PrismaBridge {
             invite: INVITE_TIMEOUT,
             capture_dirs,
             ask: ASK_TIMEOUT,
+            slow_ask: SAVE_LEGACY_TIMEOUT,
         };
         Self::start_with(pipe, "0.1.0".into(), retry, timeouts, sink, Arc::new(Vec::new))
     }
@@ -334,9 +448,12 @@ impl PrismaBridge {
         sink: EventSink,
         games: GamesCollector,
     ) -> Arc<PrismaBridge> {
-        let (tx, rx) = mpsc::channel();
+        let mailbox = Arc::new(Mailbox::default());
+        let mb = mailbox.clone();
         let status = Arc::new(Mutex::new(PrismaStatus::default()));
         let shared = status.clone();
+        let cache = Arc::new(Mutex::new(OptionsCache::default()));
+        let shared_cache = cache.clone();
         let overlay_open = Arc::new(AtomicBool::new(false));
         let overlay = overlay_open.clone();
         let guide_hold = Arc::new(AtomicBool::new(false));
@@ -352,12 +469,23 @@ impl PrismaBridge {
                     game: &playing,
                     games: games.as_ref(),
                 };
-                run(&pipe, &app_version, retry, timeouts, &rx, &shared, &sink, conn)
+                run(
+                    &pipe,
+                    &app_version,
+                    retry,
+                    timeouts,
+                    &mb,
+                    &shared,
+                    &shared_cache,
+                    &sink,
+                    conn,
+                )
             })
             .expect("não consegui criar a thread da ponte com o Prisma");
         Arc::new(PrismaBridge {
-            tx,
+            mailbox,
             status,
+            cache,
             timeouts,
             game,
             pad_before: Mutex::new(None),
@@ -381,7 +509,7 @@ impl PrismaBridge {
     /// Enfileira o reenvio da lista de jogos das lojas se o Prisma estiver conectado com `cap::GAMES`.
     pub fn sync_games(&self) {
         if self.has(cap::GAMES) {
-            let _ = self.tx.send(Cmd::SyncGames);
+            self.mailbox.mark_sync_games();
         }
     }
 
@@ -411,16 +539,15 @@ impl PrismaBridge {
             },
             GameSignal::Stopped { pid } => Request::GameStopped { pid },
         };
-        let _ = self.tx.send(Cmd::Send(req));
+        self.mailbox.push_urgent(req);
     }
 
     fn send(&self, needed: &str, req: Request) -> Result<(), PrismaError> {
         if !self.has(needed) {
             return Err(PrismaError::Unavailable);
         }
-        self.tx
-            .send(Cmd::Send(req))
-            .map_err(|_| PrismaError::Unavailable)
+        self.mailbox.push_urgent(req);
+        Ok(())
     }
 
     pub fn open_page(&self, page: Page) -> Result<(), PrismaError> {
@@ -452,9 +579,7 @@ impl PrismaBridge {
             return Err(PrismaError::Unavailable);
         }
         let (otx, orx) = mpsc::channel();
-        self.tx
-            .send(Cmd::Invite(otx))
-            .map_err(|_| PrismaError::Unavailable)?;
+        self.mailbox.push_slow(Cmd::Invite(otx));
         match orx.recv_timeout(self.timeouts.invite) {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
@@ -470,9 +595,7 @@ impl PrismaBridge {
             return Err(PrismaError::Unavailable);
         }
         let (otx, orx) = mpsc::channel();
-        self.tx
-            .send(Cmd::CaptureDirs(otx))
-            .map_err(|_| PrismaError::Unavailable)?;
+        self.mailbox.push_normal(Cmd::CaptureDirs(otx));
         match orx.recv_timeout(self.timeouts.capture_dirs) {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
@@ -497,10 +620,7 @@ impl PrismaBridge {
 
     fn send_guide(&self) {
         if self.has(cap::CONTROLLERS_GUIDE) {
-            let req = guide(self.guide_hold.load(Ordering::Relaxed), self.overlay_open.load(Ordering::Relaxed));
-            // O `Done` é lido pela thread e descartado: ninguém espera por ele.
-            let (otx, _) = mpsc::channel();
-            let _ = self.tx.send(Cmd::Ask(req, otx));
+            self.mailbox.mark_guide();
         }
     }
 
@@ -520,6 +640,7 @@ impl PrismaBridge {
             };
             // Só esquece o perfil de antes depois de voltar a ele: com timeout, tenta de novo.
             self.ask(cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })?;
+            self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_pad();
             *before = None;
             return Ok(());
         }
@@ -537,37 +658,45 @@ impl PrismaBridge {
                 name: PAD_BASE.into(),
             },
         )?;
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_pad();
         before.get_or_insert(active);
         Ok(())
     }
 
     /// Desconectado: tenta o pipe agora (o Prisma acabou de ser aberto).
     pub fn wake(&self) {
-        let _ = self.tx.send(Cmd::Wake);
+        self.mailbox.wake();
     }
 
     /// Fecha a conexão atual (se houver) e refaz o `Hello` para ler capacidades atualizadas do Prisma.
     pub fn reconnect(&self) {
         let (tx, rx) = mpsc::channel();
-        if self.tx.send(Cmd::Reconnect(tx)).is_ok() {
-            let _ = rx.recv_timeout(self.timeouts.ask + Duration::from_secs(1));
-        }
+        self.mailbox.reconnect(tx);
+        let _ = rx.recv_timeout(self.timeouts.ask + Duration::from_secs(1));
     }
 
-    /// Pedido de saves (`saves`; `SaveDownload` pede `saves.download`). Um trabalho (`SaveJob` em `busy`) é
-    /// acompanhado com `SaveStatus` até terminar; volta a resposta final, `Failed` e `failed` incluídos.
+    /// Pedido de saves (`saves`; `SaveDownload` pede `saves.download`; `SaveGames`, `saves.games`).
+    /// Trabalhos (`SaveJob` em `busy`) são acompanhados com `SaveStatus`; pedidos legados síncronos
+    /// (`SaveSlots`/`SaveGames` sem `saves.async`) vão na fila lenta com prazo maior para não
+    /// derrubar o pipe nem atrasar `LauncherGuide` / `GameStarted`.
     pub fn save(&self, req: Request) -> Result<Reply, PrismaError> {
         self.save_polling(req, SAVE_POLL, SAVE_JOB_LIMIT)
     }
 
     fn save_polling(&self, req: Request, poll: Duration, limit: Duration) -> Result<Reply, PrismaError> {
-        let needed = match req {
+        let needed = match &req {
             Request::SaveDownload { .. } => cap::SAVES_DOWNLOAD,
             Request::SaveGames => cap::SAVES_GAMES,
             _ => cap::SAVES,
         };
         let deadline = std::time::Instant::now() + limit;
-        let mut reply = self.ask_reply(needed, req)?;
+        // Quando o Prisma publicar `cap::SAVES_ASYNC`, `SaveSlots`/`SaveGames` passam a virar jobs rápidos aqui.
+        let slow = matches!(req, Request::SaveSlots { .. } | Request::SaveGames);
+        let mut reply = if slow {
+            self.ask_reply_slow(needed, req)?
+        } else {
+            self.ask_reply(needed, req)?
+        };
         while let Reply::SaveJob { job, state: SaveState::Busy } = reply {
             if std::time::Instant::now() >= deadline {
                 return Err(PrismaError::Failed("timeout".into()));
@@ -588,14 +717,31 @@ impl PrismaBridge {
 
     /// Como `ask`, mas devolve o `Reply::Failed` inteiro, com o código.
     fn ask_reply(&self, needed: &str, req: Request) -> Result<Reply, PrismaError> {
+        self.ask_queued(needed, req, false, self.timeouts.ask)
+    }
+
+    fn ask_reply_slow(&self, needed: &str, req: Request) -> Result<Reply, PrismaError> {
+        self.ask_queued(needed, req, true, self.timeouts.slow_ask)
+    }
+
+    fn ask_queued(
+        &self,
+        needed: &str,
+        req: Request,
+        slow: bool,
+        timeout: Duration,
+    ) -> Result<Reply, PrismaError> {
         if !self.has(needed) {
             return Err(PrismaError::Unavailable);
         }
         let (otx, orx) = mpsc::channel();
-        self.tx
-            .send(Cmd::Ask(req, otx))
-            .map_err(|_| PrismaError::Unavailable)?;
-        match orx.recv_timeout(self.timeouts.ask + Duration::from_secs(1)) {
+        let cmd = if slow { Cmd::SlowAsk(req, otx) } else { Cmd::Ask(req, otx) };
+        if slow {
+            self.mailbox.push_slow(cmd);
+        } else {
+            self.mailbox.push_normal(cmd);
+        }
+        match orx.recv_timeout(timeout + Duration::from_secs(1)) {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) => Err(PrismaError::Failed("timeout".into())),
             Err(RecvTimeoutError::Disconnected) => Err(PrismaError::Unavailable),
@@ -632,8 +778,49 @@ impl PrismaBridge {
         }
     }
 
+    fn power_options(&self) -> Option<PowerOptions> {
+        let watch = self.has(cap::WATCH);
+        let epoch = if watch {
+            let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(p) = c.power.clone() {
+                return Some(p);
+            }
+            c.epoch
+        } else {
+            0
+        };
+        let power = match self.ask(cap::POWER_PLAN, Request::PowerPlans) {
+            Ok(Reply::PowerPlans { plans, active, fixed, .. }) => Some(PowerOptions {
+                plans: plans
+                    .into_iter()
+                    .map(|p| PowerPlanView { id: p.id, name: p.name })
+                    .collect(),
+                active,
+                fixed,
+            }),
+            _ => None,
+        };
+        if watch && let Some(ref p) = power {
+            let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if c.epoch == epoch && self.has(cap::WATCH) {
+                c.power = Some(p.clone());
+            }
+        }
+        power
+    }
+
     fn pad_options(&self) -> Option<PadOptions> {
-        match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles) {
+        let watch = self.has(cap::WATCH);
+        let epoch = if watch {
+            let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(p) = c.pad.clone() {
+                return Some(p);
+            }
+            c.epoch
+        } else {
+            0
+        };
+        let pad = match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles) {
             Ok(Reply::PadProfiles {
                 profiles,
                 active,
@@ -648,7 +835,14 @@ impl PrismaBridge {
                 bridge,
             }),
             _ => None,
+        };
+        if watch && let Some(ref p) = pad {
+            let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if c.epoch == epoch && self.has(cap::WATCH) {
+                c.pad = Some(p.clone());
+            }
         }
+        pad
     }
 
     /// Controles conectados ao vivo e estado do mapeamento.
@@ -666,25 +860,7 @@ impl PrismaBridge {
     /// O que dá para mudar daqui para o jogo `exe`, com energia, perfis do controle e as opções
     /// do jogo já perguntados ao Prisma. Uma pergunta que falha só tira aquela parte da barra.
     pub fn options(&self, exe: Option<&str>) -> PrismaOptions {
-        let power = match self.ask(cap::POWER_PLAN, Request::PowerPlans) {
-            Ok(Reply::PowerPlans {
-                plans,
-                active,
-                fixed,
-                ..
-            }) => Some(PowerOptions {
-                plans: plans
-                    .into_iter()
-                    .map(|p| PowerPlanView {
-                        id: p.id,
-                        name: p.name,
-                    })
-                    .collect(),
-                active,
-                fixed,
-            }),
-            _ => None,
-        };
+        let power = self.power_options();
         let pad = self.pad_options();
         let pid = exe.map_or(0, |e| self.pid_for(e));
         let game = exe.and_then(|exe| {
@@ -721,8 +897,8 @@ impl PrismaBridge {
                     replay,
                     fullscreenizer,
                     optimize,
+                    rev,
                     invite,
-                    ..
                 }) => Some(GameOptions {
                     meter,
                     fps_limit,
@@ -749,6 +925,7 @@ impl PrismaBridge {
                     replay,
                     fullscreenizer,
                     optimize,
+                    rev,
                     invite,
                 }),
                 _ => None,
@@ -843,6 +1020,14 @@ impl PrismaBridge {
                 Request::ShareInviteCancel { exe: exe_of()? },
             ),
         };
+        let is_power = matches!(&req, Request::SetPowerPlan { .. });
+        let is_pad = matches!(
+            &req,
+            Request::SetPadProfile { .. }
+                | Request::PadMap { .. }
+                | Request::PadStop { .. }
+                | Request::PadBridge { .. }
+        );
         let reply = match self.ask_reply(needed, req)? {
             // O Prisma só diz "Não consegui gravar a escolha."; com RTX é o driver NVIDIA pedindo admin.
             Reply::Failed { code, .. } if rtx && code == prisma_link::fail::FAILED => {
@@ -851,6 +1036,11 @@ impl PrismaBridge {
             Reply::Failed { reason, .. } => return Err(PrismaError::Failed(reason)),
             r => r,
         };
+        if is_power {
+            self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_power();
+        } else if is_pad {
+            self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_pad();
+        }
         Ok(match reply {
             Reply::Toggled { on } => PrismaSetReply {
                 on: Some(on),
@@ -948,6 +1138,131 @@ enum Flow {
     Exit,
 }
 
+enum Work {
+    Urgent(Request),
+    Guide,
+    SyncGames,
+    Normal(Cmd),
+    Slow(Cmd),
+}
+
+enum NextWork {
+    Work(Work),
+    Reconnect(mpsc::Sender<()>),
+    Timeout,
+    Exit,
+}
+
+impl Mailbox {
+    fn clear_disconnected(m: &mut MailboxInner) {
+        m.guide_dirty = false;
+        m.sync_games_dirty = false;
+        m.urgent.clear();
+        while let Some(c) = m.normal.pop_front() {
+            refuse(c);
+        }
+        while let Some(c) = m.slow.pop_front() {
+            refuse(c);
+        }
+    }
+
+    fn wait_idle(&self, retry: Duration) -> Flow {
+        let deadline = Instant::now() + retry;
+        let mut m = self.mu.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            Self::clear_disconnected(&mut m);
+            let woke = std::mem::take(&mut m.wake);
+            if m.closed {
+                return Flow::Exit;
+            }
+            if let Some(ack) = m.reconnect.pop_front() {
+                return Flow::Reconnect(ack);
+            }
+            if woke {
+                return Flow::Retry;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Flow::Retry;
+            }
+            m = self
+                .cv
+                .wait_timeout(m, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+
+    fn wait_mute(&self, timeout: Duration) -> Option<Flow> {
+        let mut m = self.mu.lock().unwrap_or_else(|e| e.into_inner());
+        let check = |m: &mut MailboxInner| {
+            m.wake = false;
+            Self::clear_disconnected(m);
+            if m.closed {
+                return Some(Flow::Exit);
+            }
+            m.reconnect.pop_front().map(Flow::Reconnect)
+        };
+        if let Some(f) = check(&mut m) {
+            return Some(f);
+        }
+        let (mut m, _) = self
+            .cv
+            .wait_timeout(m, timeout)
+            .unwrap_or_else(|e| e.into_inner());
+        check(&mut m)
+    }
+
+    fn next_work(&self, timeout: Duration) -> NextWork {
+        let pop = |m: &mut MailboxInner| -> Option<NextWork> {
+            m.wake = false;
+            if m.closed {
+                return Some(NextWork::Exit);
+            }
+            if let Some(ack) = m.reconnect.pop_front() {
+                return Some(NextWork::Reconnect(ack));
+            }
+            if let Some(req) = m.urgent.pop_front() {
+                return Some(NextWork::Work(Work::Urgent(req)));
+            }
+            if std::mem::take(&mut m.guide_dirty) {
+                return Some(NextWork::Work(Work::Guide));
+            }
+            if std::mem::take(&mut m.sync_games_dirty) {
+                return Some(NextWork::Work(Work::SyncGames));
+            }
+            if let Some(cmd) = m.normal.pop_front() {
+                return Some(NextWork::Work(Work::Normal(cmd)));
+            }
+            if let Some(cmd) = m.slow.pop_front() {
+                return Some(NextWork::Work(Work::Slow(cmd)));
+            }
+            None
+        };
+        let mut m = self.mu.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = pop(&mut m) {
+            return n;
+        }
+        let (mut m, _) = self
+            .cv
+            .wait_timeout(m, timeout)
+            .unwrap_or_else(|e| e.into_inner());
+        pop(&mut m).unwrap_or(NextWork::Timeout)
+    }
+
+    /// Drena sinais sem resposta (`Wait::Nothing`) ou aborto (`Reconnect`/`Exit`) durante uma espera no pipe.
+    fn take_during_wait(&self) -> (Vec<Request>, Option<Flow>) {
+        let mut m = self.mu.lock().unwrap_or_else(|e| e.into_inner());
+        let urgent = m.urgent.drain(..).collect();
+        let abort = if m.closed {
+            Some(Flow::Exit)
+        } else {
+            m.reconnect.pop_front().map(Flow::Reconnect)
+        };
+        (urgent, abort)
+    }
+}
+
 /// Responde um comando quando não há conexão.
 fn refuse(cmd: Cmd) {
     match cmd {
@@ -957,29 +1272,16 @@ fn refuse(cmd: Cmd) {
         Cmd::CaptureDirs(reply) => {
             let _ = reply.send(Err(PrismaError::Unavailable));
         }
-        Cmd::Ask(_, reply) => {
+        Cmd::Ask(_, reply) | Cmd::SlowAsk(_, reply) => {
             let _ = reply.send(Err(PrismaError::Unavailable));
         }
-        Cmd::Reconnect(ack) => {
-            let _ = ack.send(());
-        }
-        Cmd::Send(_) | Cmd::SyncGames | Cmd::Wake => {}
     }
 }
 
 /// Espera `retry` sem conexão, recusando os comandos que chegarem. `Flow::Exit` quando a
 /// ponte foi solta e a thread deve terminar.
-fn idle(retry: Duration, rx: &mpsc::Receiver<Cmd>) -> Flow {
-    let deadline = std::time::Instant::now() + retry;
-    loop {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        match rx.recv_timeout(left) {
-            Ok(Cmd::Wake) | Err(RecvTimeoutError::Timeout) => return Flow::Retry,
-            Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
-            Ok(cmd) => refuse(cmd),
-            Err(RecvTimeoutError::Disconnected) => return Flow::Exit,
-        }
-    }
+fn idle(retry: Duration, mailbox: &Mailbox) -> Flow {
+    mailbox.wait_idle(retry)
 }
 
 #[cfg(not(windows))]
@@ -988,13 +1290,14 @@ fn run(
     _app_version: &str,
     retry: Duration,
     _timeouts: Timeouts,
-    rx: &mpsc::Receiver<Cmd>,
+    mailbox: &Mailbox,
     _shared: &Mutex<PrismaStatus>,
+    _cache: &Mutex<OptionsCache>,
     _sink: &EventSink,
     _conn: Conn,
 ) {
     loop {
-        match idle(retry, rx) {
+        match idle(retry, mailbox) {
             Flow::Retry => continue,
             Flow::Reconnect(ack) => {
                 let _ = ack.send(());
@@ -1010,8 +1313,9 @@ fn run(
     app_version: &str,
     retry: Duration,
     timeouts: Timeouts,
-    rx: &mpsc::Receiver<Cmd>,
+    mailbox: &Mailbox,
     shared: &Mutex<PrismaStatus>,
+    cache: &Mutex<OptionsCache>,
     sink: &EventSink,
     conn: Conn,
 ) {
@@ -1033,7 +1337,7 @@ fn run(
                 if let Some(ack) = pending_ack.take() {
                     let _ = ack.send(());
                 }
-                match idle(retry, rx) {
+                match idle(retry, mailbox) {
                     Flow::Retry => continue,
                     Flow::Reconnect(ack) => {
                         pending_ack = Some(ack);
@@ -1046,6 +1350,7 @@ fn run(
         let caps = client.capabilities();
         let mismatch = caps.protocol != prisma_link::PROTOCOL;
         tracing::info!(version = %caps.app_version, protocol = caps.protocol, caps = ?caps.caps, "conectado ao Prisma");
+        cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_all();
         publish(
             shared,
             sink,
@@ -1065,7 +1370,7 @@ fn run(
         // Depois do `publish`: um `set_overlay_open` ou `signal` de antes dele só mudou o estado
         // lido aqui; um de depois também vai pela fila (repetir é inofensivo no Prisma).
         let next = if mismatch {
-            mute(&mut client, retry, rx)
+            mute(&mut client, retry, mailbox)
         } else if !subscribe(&mut client, timeouts, conn) {
             if let Some(ack) = pending_ack.take() {
                 let _ = ack.send(());
@@ -1075,9 +1380,10 @@ fn run(
             if let Some(ack) = pending_ack.take() {
                 let _ = ack.send(());
             }
-            serve_connection(&mut client, retry, timeouts, rx, sink, conn)
+            serve_connection(&mut client, retry, timeouts, mailbox, sink, cache, conn)
         };
         tracing::info!("conexão com o Prisma encerrada");
+        cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_all();
         publish(shared, sink, PrismaStatus::default());
         match next {
             Flow::Retry => {}
@@ -1148,16 +1454,75 @@ fn subscribe(client: &mut prisma_link::Client, timeouts: Timeouts, conn: Conn) -
 /// Prisma de outro protocolo: segura a conexão sem mandar nada (todo pedido é recusado) até ela cair.
 /// `Flow::Exit` quando a ponte foi solta.
 #[cfg(windows)]
-fn mute(client: &mut prisma_link::Client, retry: Duration, rx: &mpsc::Receiver<Cmd>) -> Flow {
+fn mute(client: &mut prisma_link::Client, retry: Duration, mailbox: &Mailbox) -> Flow {
     loop {
         if client.events().is_err() {
             return Flow::Retry;
         }
-        match rx.recv_timeout(retry.min(EVENTS_POLL)) {
-            Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
-            Ok(cmd) => refuse(cmd),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return Flow::Exit,
+        if let Some(flow) = mailbox.wait_mute(retry.min(EVENTS_POLL)) {
+            return flow;
+        }
+    }
+}
+
+#[cfg(windows)]
+fn flush_events(
+    client: &mut prisma_link::Client,
+    sink: &EventSink,
+    cache: &Mutex<OptionsCache>,
+) -> Result<(), Flow> {
+    let events = client.events().map_err(|_| Flow::Retry)?;
+    for ev in events {
+        if let Reply::OptionsChanged { exe } = ev {
+            // exe vazio indica mudança global (Planos de energia / Perfis de controle / Gravação).
+            if exe.is_empty() {
+                cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_all();
+            }
+            sink(CoreEvent::PrismaExeOptionsChanged { exe });
+        }
+    }
+    Ok(())
+}
+
+/// Espera resposta em fatias de `EVENTS_POLL` para seguir encaminhando sinais urgentes (`Wait::Nothing`),
+/// avisos `watch` e pedidos de `Reconnect`/`Exit` sem travar durante chamadas lentas.
+#[cfg(windows)]
+fn recv_reply(
+    client: &mut prisma_link::Client,
+    mailbox: &Mailbox,
+    sink: &EventSink,
+    cache: &Mutex<OptionsCache>,
+    timeout: Duration,
+    mut accept: impl FnMut(&Reply) -> bool,
+) -> Result<Option<Reply>, Flow> {
+    use std::io::ErrorKind;
+
+    let deadline = Instant::now() + timeout;
+    loop {
+        flush_events(client, sink, cache)?;
+        let (urgent, abort) = mailbox.take_during_wait();
+        for req in urgent {
+            if client.send(&req).is_err() {
+                return Err(Flow::Retry);
+            }
+        }
+        if let Some(flow) = abort {
+            return Err(flow);
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        match client.recv_timeout(left.min(EVENTS_POLL)) {
+            Ok(r) => {
+                let _ = flush_events(client, sink, cache);
+                if accept(&r) {
+                    return Ok(Some(r));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::TimedOut => {
+                if Instant::now() >= deadline {
+                    return Ok(None);
+                }
+            }
+            Err(_) => return Err(Flow::Retry),
         }
     }
 }
@@ -1169,119 +1534,137 @@ fn serve_connection(
     client: &mut prisma_link::Client,
     retry: Duration,
     timeouts: Timeouts,
-    rx: &mpsc::Receiver<Cmd>,
+    mailbox: &Mailbox,
     sink: &EventSink,
+    cache: &Mutex<OptionsCache>,
     conn: Conn,
 ) -> Flow {
-    use std::io::ErrorKind;
-    use std::time::Instant;
     let has_games = client.capabilities().has(cap::GAMES);
+    let has_guide = client.capabilities().has(cap::CONTROLLERS_GUIDE);
 
     loop {
         // Também confere a conexão: erro aqui é o Prisma que fechou.
-        match client.events() {
-            Ok(events) => {
-                for ev in events {
-                    if let Reply::OptionsChanged { exe } = ev {
-                        sink(CoreEvent::PrismaExeOptionsChanged { exe });
-                    }
-                }
-            }
-            Err(_) => return Flow::Retry,
+        if let Err(flow) = flush_events(client, sink, cache) {
+            return flow;
         }
-        match rx.recv_timeout(retry.min(EVENTS_POLL)) {
-            Ok(Cmd::Send(req)) => {
+        match mailbox.next_work(retry.min(EVENTS_POLL)) {
+            NextWork::Exit => return Flow::Exit,
+            NextWork::Reconnect(ack) => return Flow::Reconnect(ack),
+            NextWork::Timeout => {}
+            NextWork::Work(Work::Urgent(req)) => {
                 if client.send(&req).is_err() {
                     return Flow::Retry;
                 }
             }
-            Ok(Cmd::Invite(reply)) => {
-                if client
-                    .send(&Request::ShareInvite { minutes: None })
-                    .is_err()
-                {
-                    let _ = reply.send(Err(PrismaError::Unavailable));
-                    return Flow::Retry;
-                }
-                let deadline = Instant::now() + timeouts.invite;
-                loop {
-                    let left = deadline.saturating_duration_since(Instant::now());
-                    match client.recv_timeout(left) {
-                        Ok(Reply::ShareInviteCode { code, link }) => {
-                            let _ = reply.send(Ok((code, link)));
-                            break;
-                        }
-                        Ok(Reply::ShareInviteFailed { reason }) => {
-                            let _ = reply.send(Err(PrismaError::Failed(reason)));
-                            break;
-                        }
-                        Ok(_) => continue,
-                        // Sem resposta no prazo: larga a conexão (pode chegar atrasada
-                        // e embaralhar a próxima conversa) e volta a tentar.
-                        Err(e) if e.kind() == ErrorKind::TimedOut => {
-                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
-                            return Flow::Retry;
-                        }
-                        Err(_) => {
-                            let _ = reply.send(Err(PrismaError::Unavailable));
-                            return Flow::Retry;
-                        }
+            NextWork::Work(Work::Guide) => {
+                if has_guide {
+                    let req = guide(
+                        conn.guide_hold.load(Ordering::Relaxed),
+                        conn.overlay_open.load(Ordering::Relaxed),
+                    );
+                    if client.send(&req).is_err() {
+                        return Flow::Retry;
+                    }
+                    match recv_reply(client, mailbox, sink, cache, timeouts.ask, |_| true) {
+                        Ok(Some(_)) => {}
+                        Ok(None) => return Flow::Retry,
+                        Err(flow) => return flow,
                     }
                 }
             }
-            Ok(Cmd::CaptureDirs(reply)) => {
-                if client.send(&Request::CaptureDirs).is_err() {
-                    let _ = reply.send(Err(PrismaError::Unavailable));
-                    return Flow::Retry;
-                }
-                match client.recv_timeout(timeouts.capture_dirs) {
-                    Ok(Reply::CaptureDirs { shots, replays }) => {
-                        let _ = reply.send(Ok((PathBuf::from(shots), PathBuf::from(replays))));
-                    }
-                    // O `Client` já pula `Reply::Unknown`; qualquer outra resposta é
-                    // inesperada (o Prisma responde na hora, não há o que esperar).
-                    Ok(_) => {
-                        let _ = reply.send(Err(PrismaError::Failed("unexpected reply".into())));
-                    }
-                    // Sem resposta no prazo: larga a conexão, como no convite.
-                    Err(e) if e.kind() == ErrorKind::TimedOut => {
-                        let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
-                        return Flow::Retry;
-                    }
-                    Err(_) => {
-                        let _ = reply.send(Err(PrismaError::Unavailable));
-                        return Flow::Retry;
-                    }
-                }
-            }
-            Ok(Cmd::Ask(req, reply)) => {
-                if client.send(&req).is_err() {
-                    let _ = reply.send(Err(PrismaError::Unavailable));
-                    return Flow::Retry;
-                }
-                match client.recv_timeout(timeouts.ask) {
-                    Ok(r) => {
-                        let _ = reply.send(Ok(r));
-                    }
-                    // Sem resposta no prazo: larga a conexão, como no convite.
-                    Err(e) if e.kind() == ErrorKind::TimedOut => {
-                        let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
-                        return Flow::Retry;
-                    }
-                    Err(_) => {
-                        let _ = reply.send(Err(PrismaError::Unavailable));
-                        return Flow::Retry;
-                    }
-                }
-            }
-            Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
-            Ok(Cmd::SyncGames) => {
+            NextWork::Work(Work::SyncGames) => {
                 if has_games && !send_store_games(client, timeouts.ask, &(conn.games)()) {
                     return Flow::Retry;
                 }
             }
-            Ok(Cmd::Wake) | Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return Flow::Exit,
+            NextWork::Work(Work::Normal(cmd) | Work::Slow(cmd)) => match cmd {
+                Cmd::Invite(reply) => {
+                    if client.send(&Request::ShareInvite { minutes: None }).is_err() {
+                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        return Flow::Retry;
+                    }
+                    let got = recv_reply(client, mailbox, sink, cache, timeouts.invite, |r| {
+                        matches!(r, Reply::ShareInviteCode { .. } | Reply::ShareInviteFailed { .. })
+                    });
+                    match got {
+                        Ok(Some(Reply::ShareInviteCode { code, link })) => {
+                            let _ = reply.send(Ok((code, link)));
+                        }
+                        Ok(Some(Reply::ShareInviteFailed { reason })) => {
+                            let _ = reply.send(Err(PrismaError::Failed(reason)));
+                        }
+                        Ok(Some(_)) => {}
+                        Ok(None) => {
+                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            return Flow::Retry;
+                        }
+                        Err(flow) => {
+                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            return flow;
+                        }
+                    }
+                }
+                Cmd::CaptureDirs(reply) => {
+                    if client.send(&Request::CaptureDirs).is_err() {
+                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        return Flow::Retry;
+                    }
+                    match recv_reply(client, mailbox, sink, cache, timeouts.capture_dirs, |_| true) {
+                        Ok(Some(Reply::CaptureDirs { shots, replays })) => {
+                            let _ = reply.send(Ok((PathBuf::from(shots), PathBuf::from(replays))));
+                        }
+                        Ok(Some(_)) => {
+                            let _ = reply.send(Err(PrismaError::Failed("unexpected reply".into())));
+                        }
+                        Ok(None) => {
+                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            return Flow::Retry;
+                        }
+                        Err(flow) => {
+                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            return flow;
+                        }
+                    }
+                }
+                Cmd::Ask(req, reply) => {
+                    if client.send(&req).is_err() {
+                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        return Flow::Retry;
+                    }
+                    match recv_reply(client, mailbox, sink, cache, timeouts.ask, |_| true) {
+                        Ok(Some(r)) => {
+                            let _ = reply.send(Ok(r));
+                        }
+                        Ok(None) => {
+                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            return Flow::Retry;
+                        }
+                        Err(flow) => {
+                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            return flow;
+                        }
+                    }
+                }
+                Cmd::SlowAsk(req, reply) => {
+                    if client.send(&req).is_err() {
+                        let _ = reply.send(Err(PrismaError::Unavailable));
+                        return Flow::Retry;
+                    }
+                    match recv_reply(client, mailbox, sink, cache, timeouts.slow_ask, |_| true) {
+                        Ok(Some(r)) => {
+                            let _ = reply.send(Ok(r));
+                        }
+                        Ok(None) => {
+                            let _ = reply.send(Err(PrismaError::Failed("timeout".into())));
+                            return Flow::Retry;
+                        }
+                        Err(flow) => {
+                            let _ = reply.send(Err(PrismaError::Unavailable));
+                            return flow;
+                        }
+                    }
+                }
+            },
         }
     }
 }
@@ -1367,6 +1750,7 @@ mod tests {
                 invite: invite_timeout,
                 capture_dirs: capture_timeout,
                 ask: capture_timeout,
+                slow_ask: SAVE_LEGACY_TIMEOUT,
             },
             sink,
             Arc::new(Vec::new),
@@ -2355,6 +2739,7 @@ mod tests {
                 invite: WAIT,
                 capture_dirs: WAIT,
                 ask: WAIT,
+                slow_ask: SAVE_LEGACY_TIMEOUT,
             },
             Arc::new(move |ev| e.lock().unwrap().push(ev)),
             Arc::new(move || {
@@ -2456,5 +2841,157 @@ mod tests {
         let sent: Vec<Request> = rx.try_iter().collect();
         assert!(!sent.iter().any(|r| matches!(r, Request::Games { .. })));
         assert!(sent.contains(&Request::RecordWindow { pid: 0 }));
+    }
+
+    #[test]
+    fn power_and_pad_cached_under_watch_until_global_change_set_or_reconnect() {
+        let name = unique_name();
+        let (etx, erx) = mpsc::channel();
+        let power_calls = Arc::new(AtomicU32::new(0));
+        let pad_calls = Arc::new(AtomicU32::new(0));
+        let opt_calls = Arc::new(AtomicU32::new(0));
+        let (pw, pd, op) = (power_calls.clone(), pad_calls.clone(), opt_calls.clone());
+
+        let n = name.clone();
+        thread::spawn(move || {
+            let info = ServerInfo {
+                app_version: "0.16.0".into(),
+                caps: strings(&[cap::WATCH, cap::POWER_PLAN, cap::CONTROLLERS_MAPPING, cap::OPTIONS]),
+            };
+            let _ = prisma_link::serve_events(&n, info, &erx, move |req| match req {
+                Request::PowerPlans => {
+                    let n = pw.fetch_add(1, Ordering::Relaxed) + 1;
+                    Some(Reply::PowerPlans {
+                        plans: vec![prisma_link::PowerPlan { id: format!("p{n}"), name: "Alto".into() }],
+                        active: format!("p{n}"),
+                        fixed: String::new(),
+                        auto: false,
+                    })
+                }
+                Request::PadProfiles => {
+                    let n = pd.fetch_add(1, Ordering::Relaxed) + 1;
+                    Some(Reply::PadProfiles {
+                        profiles: vec![format!("Perfil {n}")],
+                        active: format!("Perfil {n}"),
+                        mapping: true,
+                        stopped: false,
+                        bridge: false,
+                    })
+                }
+                Request::Options { .. } => {
+                    let r = op.fetch_add(1, Ordering::Relaxed) as u64 + 1;
+                    Some(Reply::Options {
+                        meter: MeterView::Off,
+                        fps_limit: FpsLimit::Off,
+                        hdr: None,
+                        auto_hdr: None,
+                        auto_hdr_windows: false,
+                        hdr_on_launch: false,
+                        hdr_mode: HdrMode::Prisma,
+                        native_hdr: None,
+                        shaders: false,
+                        shader_preset: String::new(),
+                        shader_presets: vec![],
+                        audio_out: vec![],
+                        audio_in: vec![],
+                        audio_out_id: String::new(),
+                        audio_in_id: String::new(),
+                        volume: None,
+                        muted: false,
+                        eq_profiles: vec![],
+                        eq_profile: String::new(),
+                        share_mode: ShareMode::Screen,
+                        recording: false,
+                        recording_target: None,
+                        replay: ReplayOptions {
+                            on: false,
+                            secs: 30,
+                            target: ShareMode::Screen,
+                            resolution: prisma_link::ReplayResolution::Native,
+                            hdr: false,
+                        },
+                        fullscreenizer: false,
+                        optimize: true,
+                        rev: r,
+                        invite: None,
+                    })
+                }
+                Request::SetPowerPlan { .. } | Request::SetPadProfile { .. } => Some(Reply::Done),
+                _ => None,
+            }, || {});
+        });
+        let (b, events) = bridge(&name);
+        connected(&b);
+
+        let exe = Some(r"C:\J\a.exe");
+        let o1 = b.options(exe);
+        assert_eq!(o1.game.as_ref().unwrap().rev, 1);
+        let o2 = b.options(exe);
+        assert_eq!(o2.game.as_ref().unwrap().rev, 2);
+        assert_eq!((power_calls.load(Ordering::Relaxed), pad_calls.load(Ordering::Relaxed), opt_calls.load(Ordering::Relaxed)), (1, 1, 2));
+
+        // Mudança por jogo não limpa o cache global de energia/controle.
+        wait_until("aviso do jogo", || {
+            let _ = etx.send(Reply::OptionsChanged { exe: "a.exe".into() });
+            events.lock().unwrap().iter().any(|e| matches!(e, CoreEvent::PrismaExeOptionsChanged { exe } if exe == "a.exe"))
+        });
+        let _ = b.options(exe);
+        assert_eq!((power_calls.load(Ordering::Relaxed), pad_calls.load(Ordering::Relaxed)), (1, 1));
+
+        // exe == "" limpa ambos.
+        wait_until("aviso global", || {
+            let _ = etx.send(Reply::OptionsChanged { exe: String::new() });
+            events.lock().unwrap().iter().any(|e| matches!(e, CoreEvent::PrismaExeOptionsChanged { exe } if exe.is_empty()))
+        });
+        let _ = b.options(exe);
+        assert_eq!((power_calls.load(Ordering::Relaxed), pad_calls.load(Ordering::Relaxed)), (2, 2));
+
+        // Mudança via set invalida só o respectivo cache.
+        b.set(exe, PrismaSet::PowerPlan("p9".into())).unwrap();
+        let _ = b.options(exe);
+        assert_eq!((power_calls.load(Ordering::Relaxed), pad_calls.load(Ordering::Relaxed)), (3, 2));
+        b.set(exe, PrismaSet::PadProfile("P".into())).unwrap();
+        let _ = b.options(exe);
+        assert_eq!((power_calls.load(Ordering::Relaxed), pad_calls.load(Ordering::Relaxed)), (3, 3));
+
+        // Reconexão invalida ambos.
+        b.reconnect();
+        connected(&b);
+        let _ = b.options(exe);
+        assert_eq!((power_calls.load(Ordering::Relaxed), pad_calls.load(Ordering::Relaxed)), (4, 4));
+    }
+
+    #[test]
+    fn urgent_guide_and_signals_are_not_starved_and_slow_saves_do_not_drop_pipe() {
+        let ask = Duration::from_millis(120);
+        let slow_ask = Duration::from_millis(600);
+        let events: Events = Arc::new(Mutex::new(Vec::new()));
+        let ev = events.clone();
+        let sink: EventSink = Arc::new(move |e| ev.lock().unwrap().push(e));
+        let (name_rx, req_rx) = spawn_server(&[cap::SAVES, cap::CONTROLLERS_GUIDE, cap::GAME_EVENTS], move |req| match req {
+            Request::SaveSlots { .. } => {
+                thread::sleep(Duration::from_millis(240));
+                Some(Reply::SaveSlots { slots: vec![] })
+            }
+            Request::LauncherGuide { .. } => Some(Reply::Done),
+            _ => None,
+        });
+        let b = PrismaBridge::start_with(
+            name_rx,
+            "0.1.0".into(),
+            FAST,
+            Timeouts { invite: slow_ask, capture_dirs: ask, ask, slow_ask },
+            sink,
+            Arc::new(Vec::new),
+        );
+        connected(&b);
+        assert!(matches!(b.save(Request::SaveSlots { game: "Elden".into() }), Ok(Reply::SaveSlots { .. })));
+        assert!(b.status().connected, "chamada lenta de SaveSlots não pode derrubar a conexão");
+
+        b.signal(GameSignal::Started { pid: 9, exe: r"C:\g\j.exe".into(), name: "J".into() });
+        b.set_overlay_open(true);
+        let reqs: Vec<Request> = (0..6).filter_map(|_| req_rx.recv_timeout(WAIT).ok()).collect();
+        assert!(reqs.iter().any(|r| matches!(r, Request::GameStarted { pid: 9, .. })));
+        assert!(reqs.iter().any(|r| matches!(r, Request::LauncherGuide { overlay_open: true, .. })));
     }
 }

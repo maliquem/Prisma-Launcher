@@ -2,8 +2,8 @@
  * Provedor de exemplo do backup de saves: os jogos, emuladores e slots do mock 2026-11-28, em memória.
  * shortcut: some quando a ponte do prisma-link (S2) entrar no lugar, por `setSavesProvider`.
  */
-import type { SaveEmulator, SaveGame, SaveSlot, SavesBridge, SavesOverview, SavesProvider } from "./saves";
-import { SaveError, SLOTS_DEFAULT, steamModeOf, trimSlots, type SaveConfig } from "./saves";
+import type { SaveEmulator, SaveGame, SaveSlot, SavesBridge, SavesOverview, SavesProvider } from "../data/saves";
+import { SaveError, SLOTS_DEFAULT, steamModeOf, trimSlots, type SaveConfig } from "../data/saves";
 
 export interface SampleOptions {
   bridge?: SavesBridge;

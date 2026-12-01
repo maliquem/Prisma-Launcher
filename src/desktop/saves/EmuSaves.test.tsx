@@ -9,7 +9,7 @@ vi.mock("../../data/api", () => ({
 
 import { setLang, t } from "../../data/i18n";
 import { setSavesProvider } from "../../data/saves";
-import { sampleSaves } from "../../data/savesSample";
+import { sampleSaves } from "../../test/savesSample";
 import { launchStateWarning } from "./EmuSaves";
 
 beforeEach(() => setLang("pt-BR"));

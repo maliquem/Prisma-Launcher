@@ -254,7 +254,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   const opts = usePrismaOptions(
     gameId,
     connected,
-    menu !== null || waitingInvite,
+    waitingInvite || (menu !== null && !prisma?.caps.includes("watch")) ? 1500 : false,
   ).data;
   const g = opts?.game ?? null;
   const invite = g?.invite ?? null;
