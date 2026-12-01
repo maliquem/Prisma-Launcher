@@ -1,9 +1,9 @@
 # Plano: melhorias, pendências e integração Prisma × Prisma Launcher
 
 Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
-Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 aberta em sessão nova.
+Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 concluída (`Prisma Launcher` `f75da3d`, `85ab2a2` em `plano-4-interface`); Parte 5 aberta para sessão nova.
 Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
-Próximo passo: concluir Parte 4 (seção 4) → abrir sessão nova para a Parte 5 (seção 5).
+Próximo passo: abrir sessão nova para a Parte 5 (seção 5).
 
 ## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
 
@@ -53,7 +53,7 @@ Próximo passo: concluir Parte 4 (seção 4) → abrir sessão nova para a Parte
 
 ## 4. Parte 4 — Auditoria pendente (27/11), confiabilidade e Social/Voz (`Prisma Launcher`)
 
-- Estado: em andamento (sessão nova aberta em 2026-12-01).
+- Estado: concluída em 2026-12-01 (`f75da3d`, `85ab2a2` em `plano-4-interface`; revisada com `/analise`; verificado com `cargo test -p social --features voz` [125 ok], `cargo test -p launcher-core --lib` [645 ok, 3 ignorados + `powershell_reads_body_env_and_exit_code` 1 ok], `cargo test -p prisma-launcher` [43 ok], `npx tsc --noEmit`, `npm test` [977 ok], `vite build` e inspeção visual em Desktop/TV PT-BR e EN; pendente só teste manual de PTT sem foco e áudio com ruído/eco em chamada real entre 2 PCs).
 - Fechar os 3 itens abertos de `docs/auditoria-2026-11-27/ponytail-audit.md`:
   - #5: trocar `powershell.exe -Command -` em `crates/launcher-core/src/launch/scripts.rs:67-85` por `-EncodedCommand` (UTF-16LE base64) ou `.ps1` temporário (`-File`) + teste real de bloco com linha em branco.
   - #8 (D2): criar UI de gestão de membros em grupo já criado (convidar amigos e remover membro se dono), conectando `social_invite_group`/`social_remove_from_group` (`src-tauri/src/social.rs:493-505`, `src/data/social/api.ts:58-62`) com checklist do `GUIA_DESIGN.md`.
