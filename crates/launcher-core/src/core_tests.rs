@@ -3983,3 +3983,75 @@ fn store_games_feed_prisma_and_controllers_toggle_without_game_id() {
     assert!(pad.mapping && pad.bridge);
     assert_eq!(f.core.prisma_set(0, prisma::PrismaSet::PadMap(Some(false))).unwrap().on, Some(false));
 }
+
+#[cfg(windows)]
+#[test]
+fn grouped_hidden_entry_and_tracker_exe_sync_prisma_games() {
+    use std::time::{Duration, Instant};
+    let name = format!(r"\\.\pipe\prisma-link-test-sync-rules-{}", std::process::id());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "2.0.0".into(),
+            caps: vec![prisma_link::cap::GAMES.into()],
+        };
+        let _ = prisma_link::serve(&n, info, move |req| {
+            let _ = tx.send(req);
+            Some(prisma_link::Reply::Done)
+        });
+    });
+
+    let (f, _) = core_with_prisma(name);
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(3)).unwrap(),
+        prisma_link::Request::Games { games: vec![], first: true }
+    );
+
+    let games_in = [("10", r"D:\Steam\DuoA"), ("20", r"D:\Steam\DuoB"), ("30", r"D:\Steam\Solo")].map(|(sid, dir)| {
+        ImportedGame {
+            source: SourceId::Steam,
+            source_id: sid.into(),
+            name: format!("Game {sid}"),
+            install_dir: PathBuf::from(dir),
+            launch: sources::LaunchSpec::Uri {
+                uri: format!("steam://rungameid/{sid}"),
+            },
+        }
+    });
+    let added = Games::reconcile(&f.core.db, f.clock.as_ref(), SourceId::Steam, &games_in).unwrap().added;
+    let (a, b, c) = (added[0], added[1], added[2]);
+    f.core.set_setting(&launch::exe_key(b), r"D:\Steam\DuoB\Duo.exe").unwrap();
+    f.core.set_setting(&launch::exe_key(c), r"D:\Steam\Solo\Solo.exe").unwrap();
+
+    // Entrada agrupada e oculta esconde todas as lojas do grupo na lista enviada ao Prisma.
+    f.core.set_hidden(a, true).unwrap();
+    f.core.join_games(a, b).unwrap();
+    let wait_for = |pred: &dyn Fn(&[prisma_link::StoreGame]) -> bool| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            if let Ok(prisma_link::Request::Games { games, first: true }) =
+                rx.recv_timeout(Duration::from_millis(100))
+                && pred(&games)
+            {
+                return true;
+            }
+        }
+        false
+    };
+    assert!(wait_for(&|gs| {
+        gs.iter().any(|g| g.exe.ends_with("Solo.exe")) && !gs.iter().any(|g| g.exe.ends_with("Duo.exe"))
+    }));
+
+    // Separar tira da entrada oculta; o exe descoberto pelo Tracker em seguida também sincroniza.
+    f.core.separate_game(b).unwrap();
+    assert!(wait_for(&|gs| {
+        gs.iter().any(|g| g.exe.ends_with("Duo.exe")) && gs.iter().any(|g| g.exe.ends_with("Solo.exe"))
+    }));
+
+    f.core.set_hidden(a, false).unwrap();
+    f.core.launch_game(a, None, None).unwrap();
+    f.procs.set(vec![(42, PathBuf::from(r"D:\Steam\DuoA\DuoA.exe"))]);
+    f.core.tick();
+    assert!(wait_for(&|gs| gs.iter().any(|g| g.exe == r"D:\Steam\DuoA\DuoA.exe")));
+}

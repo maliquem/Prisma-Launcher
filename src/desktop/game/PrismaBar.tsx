@@ -739,8 +739,10 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
     replay &&
     has("replay.options") &&
     void game({ replay: { ...replay, ...patch } });
-  const recording = !!g?.recording;
-  const recTarget: ShareMode = recording ? (g?.recordingTarget ?? recordWhat) : recordWhat;
+  const recording = !!(g?.recording ?? opts?.recording);
+  const recTarget: ShareMode = recording
+    ? (g?.recordingTarget ?? opts?.recordingTarget ?? recordWhat)
+    : recordWhat;
   const canScreenRec = has("capture.record_screen");
   const canWindowRec = has("capture.record_window");
   const recordCap =

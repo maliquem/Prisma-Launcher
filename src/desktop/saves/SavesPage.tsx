@@ -407,10 +407,7 @@ function GameDetail({ game, o, lib }: { game: SaveGame; o: SavesOverview; lib?: 
               local={local}
               remoteAt={game.remote?.at}
               flash={flash}
-              running={running}
               onDownload={download}
-              onEdit={setEditing}
-              onRestore={(s) => restore(game, s, n, steamModeOf(game, o.config) === "together")}
             />
           )}
         </>

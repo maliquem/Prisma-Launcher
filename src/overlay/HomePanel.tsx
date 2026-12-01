@@ -88,9 +88,11 @@ export function HomePanel({
 
   const canScreen = has("capture.record_screen");
   const canWindow = has("capture.record_window");
-  const recording = !!g?.recording || rec.since !== null;
+  const recording = !!(g?.recording ?? opts?.recording) || rec.since !== null;
   const recTarget: ShareMode = recording
-    ? (g?.recordingTarget ?? (canScreen && recordWhat === "screen" ? "screen" : canWindow ? "game" : "screen"))
+    ? (g?.recordingTarget ??
+      opts?.recordingTarget ??
+      (canScreen && recordWhat === "screen" ? "screen" : canWindow ? "game" : "screen"))
     : canScreen && canWindow
       ? recordWhat
       : canWindow

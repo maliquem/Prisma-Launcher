@@ -88,6 +88,10 @@ pub struct PrismaOptions {
     pub game_running: bool,
     /// O launcher sabe o exe do jogo; sem ele não há opções por jogo.
     pub exe_known: bool,
+    /// Estado global de gravação ao vivo (mesmo sem exe do jogo).
+    pub recording: bool,
+    /// Alvo da gravação ao vivo (`screen` ou `game`).
+    pub recording_target: Option<ShareMode>,
     /// Estado das opções do jogo, quando o Prisma tem `options`.
     pub game: Option<GameOptions>,
 }
@@ -218,7 +222,7 @@ pub enum PrismaSet {
 
 impl PrismaSet {
     pub(crate) fn needs_exe(&self) -> bool {
-        matches!(self, Self::Game(_) | Self::Record(ShareMode::Game) | Self::InviteForGame)
+        matches!(self, Self::Game(_) | Self::InviteForGame)
     }
 }
 
@@ -750,11 +754,33 @@ impl PrismaBridge {
                 _ => None,
             }
         });
+        let (recording, recording_target) = if let Some(g) = &game {
+            (g.recording, g.recording_target)
+        } else if self.has(cap::RECORD_STATE) {
+            match self.ask(
+                cap::OPTIONS,
+                Request::Options {
+                    exe: String::new(),
+                    pid: 0,
+                },
+            ) {
+                Ok(Reply::Options {
+                    recording,
+                    recording_target,
+                    ..
+                }) => (recording, recording_target),
+                _ => (false, None),
+            }
+        } else {
+            (false, None)
+        };
         PrismaOptions {
             power,
             pad,
             game_running: pid != 0,
             exe_known: exe.is_some(),
+            recording,
+            recording_target,
             game,
         }
     }
@@ -784,7 +810,23 @@ impl PrismaBridge {
                 },
             ),
             PrismaSet::Record(ShareMode::Screen) => (cap::RECORD_SCREEN, Request::RecordScreen),
-            PrismaSet::Record(ShareMode::Game) if pid == 0 => return Err(PrismaError::NoGame),
+            PrismaSet::Record(ShareMode::Game) if pid == 0 => {
+                let live_rec = self.has(cap::RECORD_STATE)
+                    && matches!(
+                        self.ask(
+                            cap::OPTIONS,
+                            Request::Options {
+                                exe: exe.unwrap_or("").into(),
+                                pid: 0,
+                            },
+                        ),
+                        Ok(Reply::Options { recording: true, .. })
+                    );
+                if !live_rec {
+                    return Err(PrismaError::NoGame);
+                }
+                (cap::RECORD_WINDOW, Request::RecordWindow { pid: 0 })
+            }
             PrismaSet::Record(ShareMode::Game) => {
                 (cap::RECORD_WINDOW, Request::RecordWindow { pid })
             }
@@ -977,7 +1019,15 @@ fn run(
 
     let mut pending_ack: Option<mpsc::Sender<()>> = None;
     loop {
-        let mut client = match Client::connect(pipe, app_version) {
+        let mut client = match Client::connect(pipe, app_version).or_else(|e| {
+            // O servidor pode estar entre DisconnectNamedPipe e ConnectNamedPipe logo após droparmos o pipe.
+            if pending_ack.is_some() {
+                thread::sleep(Duration::from_millis(25));
+                Client::connect(pipe, app_version)
+            } else {
+                Err(e)
+            }
+        }) {
             Ok(c) => c,
             Err(_) => {
                 if let Some(ack) = pending_ack.take() {
@@ -1125,6 +1175,7 @@ fn serve_connection(
 ) -> Flow {
     use std::io::ErrorKind;
     use std::time::Instant;
+    let has_games = client.capabilities().has(cap::GAMES);
 
     loop {
         // Também confere a conexão: erro aqui é o Prisma que fechou.
@@ -1225,7 +1276,7 @@ fn serve_connection(
             }
             Ok(Cmd::Reconnect(ack)) => return Flow::Reconnect(ack),
             Ok(Cmd::SyncGames) => {
-                if !send_store_games(client, timeouts.ask, &(conn.games)()) {
+                if has_games && !send_store_games(client, timeouts.ask, &(conn.games)()) {
                     return Flow::Retry;
                 }
             }
@@ -2338,5 +2389,72 @@ mod tests {
         }
         assert!(sync_firsts[0]);
         assert!(sync_firsts[1..].iter().all(|f| !f));
+    }
+
+    #[test]
+    fn record_state_without_exe_and_sync_games_ignored_without_cap() {
+        use std::sync::atomic::AtomicBool;
+        let caps = ["options", "capture.record_window", "capture.record_state"];
+        let rec_on = Arc::new(AtomicBool::new(false));
+        let rec_srv = rec_on.clone();
+        let (name, rx) = spawn_server(&caps, move |req| match req {
+            Request::Options { .. } => {
+                let on = rec_srv.load(Ordering::Relaxed);
+                Some(Reply::Options {
+                    meter: MeterView::Compact,
+                    fps_limit: FpsLimit::Off,
+                    hdr: None,
+                    auto_hdr: None,
+                    auto_hdr_windows: false,
+                    hdr_on_launch: false,
+                    hdr_mode: HdrMode::Prisma,
+                    native_hdr: None,
+                    shaders: false,
+                    shader_preset: String::new(),
+                    shader_presets: vec![],
+                    audio_out: vec![],
+                    audio_in: vec![],
+                    audio_out_id: String::new(),
+                    audio_in_id: String::new(),
+                    volume: None,
+                    muted: false,
+                    eq_profiles: vec![],
+                    eq_profile: String::new(),
+                    share_mode: ShareMode::Game,
+                    recording: on,
+                    recording_target: on.then_some(ShareMode::Game),
+                    replay: ReplayOptions {
+                        on: false,
+                        secs: 30,
+                        target: ShareMode::Screen,
+                        resolution: prisma_link::ReplayResolution::Native,
+                        hdr: false,
+                    },
+                    fullscreenizer: false,
+                    optimize: false,
+                    rev: 0,
+                    invite: None,
+                })
+            }
+            Request::RecordWindow { pid: 0 } => Some(Reply::Toggled { on: false }),
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+
+        // Sem `cap::GAMES`, `sync_games` não deve enviar nem travar a conexão.
+        b.sync_games();
+        let off = b.options(None);
+        assert!(!off.recording && off.recording_target.is_none());
+        assert_eq!(b.set(None, PrismaSet::Record(ShareMode::Game)), Err(PrismaError::NoGame));
+
+        rec_on.store(true, Ordering::Relaxed);
+        let on = b.options(None);
+        assert!(on.recording && on.recording_target == Some(ShareMode::Game));
+        assert_eq!(b.set(None, PrismaSet::Record(ShareMode::Game)).unwrap().on, Some(false));
+
+        let sent: Vec<Request> = rx.try_iter().collect();
+        assert!(!sent.iter().any(|r| matches!(r, Request::Games { .. })));
+        assert!(sent.contains(&Request::RecordWindow { pid: 0 }));
     }
 }

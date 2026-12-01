@@ -122,4 +122,23 @@ describe("HomePanel: gravação", () => {
     );
     expect(screen.getByText("Abra o jogo para gravar só ele.")).toBeInTheDocument();
   });
+
+  test("sem exeKnown ainda mostra gravação ao vivo pelo estado global e permite parar", async () => {
+    gameRunning = false;
+    status = { ...status, caps: ["options", "capture.record_window", "capture.record_state"] };
+    vi.mocked(api.prismaOptions).mockResolvedValueOnce({
+      power: null,
+      pad: null,
+      gameRunning: false,
+      exeKnown: false,
+      recording: true,
+      recordingTarget: "game",
+      game: null,
+    });
+    mount(null);
+    const stopBtn = await screen.findByRole("button", { name: /Parar gravação/ });
+    expect(stopBtn).toBeEnabled();
+    fireEvent.click(stopBtn);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "record", value: "game" }));
+  });
 });

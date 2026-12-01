@@ -56,7 +56,7 @@ export function useControllerToggles(caps: readonly string[], connected: boolean
   const canMap = has("controllers.mapping");
   const canBridge = has("controllers.bridge");
   const canKeyboard = has("controllers.keyboard");
-  const ctrl = usePrismaControllers(connected && (has("controllers") || canMap), connected ? 5000 : false).data;
+  const ctrl = usePrismaControllers(connected && (has("controllers") || canMap || canBridge), connected ? 5000 : false).data;
   const [bridgeOverride, setBridgeOverride] = useState<boolean | null>(null);
   const [kbOn, setKbOn] = useState<boolean | null>(null);
 
@@ -67,9 +67,10 @@ export function useControllerToggles(caps: readonly string[], connected: boolean
     }
   }, [connected]);
 
+  const padBridge = ctrl?.pad?.bridge;
   useEffect(() => {
-    if (ctrl?.pad !== undefined) setBridgeOverride(null);
-  }, [ctrl?.pad?.bridge, ctrl?.pad]);
+    if (padBridge !== undefined) setBridgeOverride(null);
+  }, [padBridge]);
 
   const bridgeOn = bridgeOverride ?? ctrl?.pad?.bridge ?? null;
 

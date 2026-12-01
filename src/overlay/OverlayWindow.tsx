@@ -115,12 +115,13 @@ function Shell() {
   const game = useGame(gameId).data;
   const ach = useAchievements(gameId).data;
   const sessionStart = game?.sessions.find((s) => s.endedAt === null)?.startedAt ?? null;
-  const liveGame = usePrismaOptions(gameId ?? 0, prismaOn && gameId !== null, open).data?.game;
+  const opts = usePrismaOptions(gameId ?? 0, prismaOn && gameId !== null, open).data;
   const canRecState = !!prisma?.caps.includes("capture.record_state");
+  const liveRec = opts?.game?.recording ?? opts?.recording;
   useEffect(() => {
-    if (!canRecState || !liveGame) return;
-    setRecSince((s) => (liveGame.recording ? (s ?? Date.now()) : null));
-  }, [canRecState, liveGame]);
+    if (!canRecState || liveRec === undefined) return;
+    setRecSince((s) => (liveRec ? (s ?? Date.now()) : null));
+  }, [canRecState, liveRec]);
 
   useOverlayEvents(
     (o) => {

@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
   status: { installed: true, connected: true, appVersion: "1", caps: ["saves", "saves.download"], protocolMismatch: false },
   savesDir: "C:\\Emu\\memcards" as string | null,
   statesDir: "C:\\Emu\\savestates" as string | null,
-  library: [{ id: 3, name: "Elden Ring", source: "steam", installed: true }] as Array<{ id: number; name: string; source: string; installed: boolean }>,
+  library: [{ id: 3, name: "Elden Ring", source: "steam", installed: true }] as Array<{ id: number; name: string; source: string; installed: boolean; hidden?: boolean }>,
   pcgw: new Map<number, string | null>([[3, "%APPDATA%\\EldenRing"]]),
   reply: (_req: Record<string, unknown>): Record<string, unknown> => ({ type: "failed", code: "failed", reason: "sem roteiro" }),
 }));
@@ -302,26 +302,36 @@ describe("descoberta multi-PC (saves.games)", () => {
     h.library = [
       { id: 3, name: "Elden Ring", source: "steam", installed: true },
       { id: 8, name: "Noita", source: "gog", installed: true },
+      { id: 9, name: "Hades II", source: "steam", installed: false },
+      { id: 10, name: "Celeste", source: "steam", installed: true, hidden: true },
     ];
     h.pcgw = new Map([[3, "%APPDATA%\\EldenRing"], [8, null]]);
     const slot = { name: "a.zip", taken_at: 100, pc: "OUTRO", size: 512, pinned: false, before_restore: false };
     h.reply = (req) => {
-      if (req.type === "save_games") return { type: "save_games", games: ["Elden Ring", "Noita", "Silent Hill 2"], emulators: ["DuckStation"] };
+      if (req.type === "save_games") return { type: "save_games", games: ["Elden Ring", "Noita", "Hades II", "Celeste", "Silent Hill 2"], emulators: ["DuckStation"] };
       if (req.type === "save_slots") return { type: "save_slots", slots: [slot] };
+      if (req.type === "save_sync") return { type: "save_job", job: 5, state: "done", slot };
+      if (req.type === "save_config") return { ...GENERAL, job: req.on ? 9 : 0 };
       return GENERAL;
     };
 
     const o = await p.overview();
     expect(sent().some((r) => r.type === "save_games")).toBe(true);
-    // Jogos instalados na biblioteca entram já com resumo (e com PCGW ou nopath sem PCGW); não instalados vão em driveGames.
+    // Só jogos instalados e visíveis casam; não instalados ou ocultos ficam em driveGames.
     expect(o.games.map((g) => [g.name, g.state, g.slotCount])).toEqual([
       ["Elden Ring", "ok", 1],
       ["Noita", "nopath", 1],
     ]);
-    expect(o.driveGames).toEqual(["Silent Hill 2"]);
+    expect(o.driveGames).toEqual(["Hades II", "Celeste", "Silent Hill 2"]);
     expect(o.emulators[0]).toMatchObject({ id: "duckstation", saves: true, states: false });
     // Nunca dispara Enable silencioso durante a descoberta.
     expect(sent().some((r) => r.type === "save_config" && r.on === true && (r.target as Record<string, unknown>).kind === "game")).toBe(false);
+
+    // Após sync resolvido, o bridge ativa `on: true` no Prisma para alinhar o Steam Cloud neste PC.
+    await p.sync("Elden Ring");
+    expect(
+      sent().some((r) => r.type === "save_config" && r.on === true && (r.target as Record<string, unknown>).name === "Elden Ring"),
+    ).toBe(true);
 
     // Desligar Noita marca como dispensado e ele não volta no próximo overview.
     await p.setGame("Noita", { on: false });
@@ -329,10 +339,17 @@ describe("descoberta multi-PC (saves.games)", () => {
     expect(afterOff.games.map((g) => g.name)).toEqual(["Elden Ring"]);
   });
 
-  test("descoberta não sobrescreve emulador já desligado à mão", async () => {
-    const p = savesBridge();
-    await p.setEmulator("duckstation", { saves: false });
+  test("descoberta não sobrescreve emulador já desligado à mão nem grava se save_config falhar", async () => {
     h.status = { installed: true, connected: true, appVersion: "2.5.0", caps: ["saves", "saves.games"], protocolMismatch: false };
+    h.reply = (req) => {
+      if (req.type === "save_games") return { type: "save_games", games: [], emulators: ["DuckStation"] };
+      if (req.type === "save_config" && req.on) return { type: "failed", code: "unavailable", reason: "fechado" };
+      return GENERAL;
+    };
+    const p = savesBridge();
+    expect((await p.overview()).emulators[0].saves).toBeNull();
+
+    await p.setEmulator("duckstation", { saves: false });
     h.reply = (req) => (req.type === "save_games" ? { type: "save_games", games: [], emulators: ["DuckStation"] } : GENERAL);
     const o = await p.overview();
     expect(o.emulators[0].saves).toBe(false);

@@ -610,6 +610,24 @@ describe("GamePage: barra do Prisma", () => {
     await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "record", value: "game" }));
   });
 
+  it("Replay: sem exeKnown ainda lê options.recording e permite parar gravação do jogo", async () => {
+    prisma = {
+      installed: true,
+      connected: true,
+      appVersion: "2.5.0",
+      caps: ["options", "capture.record_window", "capture.record_state"],
+      protocolMismatch: false,
+    };
+    options = { ...options, exeKnown: false, gameRunning: false, recording: true, recordingTarget: "game", game: null };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /REPLAY/ }));
+    const menu = await screen.findByRole("dialog", { name: "REPLAY" });
+    const stopBtn = await within(menu).findByRole("button", { name: "Parar gravação" });
+    expect(stopBtn).toBeEnabled();
+    fireEvent.click(stopBtn);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(1, { key: "record", value: "game" }));
+  });
+
   it("Controle: Novo perfil abre a tela Controles do Prisma", async () => {
     prisma = { installed: true, connected: true, appVersion: "1.0", caps: ["page.controllers"], protocolMismatch: false };
     renderPage();

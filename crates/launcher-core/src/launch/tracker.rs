@@ -34,10 +34,17 @@ pub fn exe_key(game_id: i64) -> String {
     format!("game.{game_id}.exe")
 }
 
-fn remember_exe(db: &Db, game_id: i64, exe: &Path) {
-    if let Err(e) = Settings::set(db, &exe_key(game_id), &exe.to_string_lossy()) {
-        tracing::warn!("saving exe of game {game_id}: {e}");
+fn remember_exe(db: &Db, game_id: i64, exe: &Path) -> bool {
+    let key = exe_key(game_id);
+    let next = exe.to_string_lossy();
+    if Settings::get(db, &key).ok().flatten().as_deref() == Some(next.as_ref()) {
+        return false;
     }
+    if let Err(e) = Settings::set(db, &key, &next) {
+        tracing::warn!("saving exe of game {game_id}: {e}");
+        return false;
+    }
+    true
 }
 
 /// O que fazer com o trecho ausente da sessão neste tick.
@@ -142,6 +149,7 @@ pub struct Tracker {
     watched: Vec<Watched>,
     /// Jogos que saíram do acompanhamento desde o último `take_ended`: `(id, houve sessão)`.
     ended: Vec<(i64, bool)>,
+    exe_updated: bool,
 }
 
 /// O exe pertence à pasta se estiver dentro dela, comparando por componentes
@@ -186,6 +194,7 @@ impl Tracker {
             input,
             watched: Vec::new(),
             ended: Vec::new(),
+            exe_updated: false,
         }
     }
 
@@ -267,6 +276,7 @@ impl Tracker {
         let sink = self.sink.clone();
         let signals = self.signals.clone();
         let mut ended = Vec::new();
+        let mut exe_updated = false;
         // Configurações e entrada só com sessão aberta: sem jogo rodando o tick não lê nada disso.
         let (afk_limit, background, idle, front) = if self.is_active() {
             let (limit, background) = afk_settings(&db);
@@ -295,7 +305,9 @@ impl Tracker {
                                     last_front: now,
                                 };
                                 sink(CoreEvent::SessionStarted { game_id: w.game_id });
-                                remember_exe(&db, w.game_id, exe);
+                                if remember_exe(&db, w.game_id, exe) {
+                                    exe_updated = true;
+                                }
                                 signals(GameSignal::Started {
                                     pid: *pid,
                                     exe: exe.clone(),
@@ -331,7 +343,9 @@ impl Tracker {
                         if let (false, Some((new_pid, new_exe))) = (alive, matched) {
                             signals(GameSignal::Stopped { pid: *pid });
                             *pid = *new_pid;
-                            remember_exe(&db, w.game_id, new_exe);
+                            if remember_exe(&db, w.game_id, new_exe) {
+                                exe_updated = true;
+                            }
                             signals(GameSignal::Started {
                                 pid: *new_pid,
                                 exe: new_exe.clone(),
@@ -388,11 +402,19 @@ impl Tracker {
             }
         });
         self.ended.extend(ended);
+        if exe_updated {
+            self.exe_updated = true;
+        }
     }
 
     /// Os jogos que pararam de ser acompanhados desde a última chamada.
     pub fn take_ended(&mut self) -> Vec<(i64, bool)> {
         std::mem::take(&mut self.ended)
+    }
+
+    /// Algum `game.<id>.exe` mudou desde a última chamada (alimenta `cap::GAMES`).
+    pub fn take_exe_updated(&mut self) -> bool {
+        std::mem::take(&mut self.exe_updated)
     }
 }
 

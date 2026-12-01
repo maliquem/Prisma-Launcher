@@ -376,6 +376,8 @@ pub struct Core {
     steam_was_running: std::sync::atomic::AtomicBool,
     user_registry: Arc<dyn overlay::gamebar::UserRegistry>,
     prisma: Option<Arc<PrismaBridge>>,
+    /// Desperta o coletor em segundo plano de `collect_store_games` (`cap::GAMES`).
+    prisma_games_tx: Option<std::sync::mpsc::Sender<()>>,
     achievement_sources: Vec<Arc<dyn AchievementSource>>,
     /// A próxima passada de fundo busca todos (botão, login de loja).
     ach_all_wanted: std::sync::atomic::AtomicBool,
@@ -472,9 +474,19 @@ fn collect_store_games(db: &Db) -> Vec<prisma_link::StoreGame> {
         })
         .unwrap_or_default();
 
+    let hidden_groups: HashSet<i64> = games
+        .iter()
+        .filter(|g| g.hidden)
+        .map(|g| g.group_id.unwrap_or(g.id))
+        .collect();
     let mut out = Vec::new();
     for g in games {
-        if !is_store(g.source) || !g.installed || g.hidden || g.store_off {
+        if !is_store(g.source)
+            || !g.installed
+            || g.hidden
+            || g.store_off
+            || hidden_groups.contains(&g.group_id.unwrap_or(g.id))
+        {
             continue;
         }
         let exe = if let Some(e) = exes.get(&g.id) {
@@ -968,9 +980,15 @@ impl Core {
             Arc::new(sources::xbox::XboxSource::new(registry.clone())),
             recomps.clone(),
         ];
+        let cached_games: Arc<Mutex<Vec<prisma_link::StoreGame>>> = Arc::new(Mutex::new(Vec::new()));
         let prisma = prisma_pipe.map(|pipe| {
             // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.
-            let (reg, inner, games, store_db) = (registry.clone(), sink.clone(), db.clone(), db.clone());
+            let (reg, inner, games, cache) = (
+                registry.clone(),
+                sink.clone(),
+                db.clone(),
+                cached_games.clone(),
+            );
             let bridge_sink: EventSink = Arc::new(move |ev| match ev {
                 CoreEvent::PrismaChanged { mut status } => {
                     status.installed = prisma_installed(reg.as_ref(), status.connected);
@@ -991,8 +1009,33 @@ impl Core {
                 env!("CARGO_PKG_VERSION").to_string(),
                 prisma::RETRY,
                 bridge_sink,
-                Arc::new(move || collect_store_games(&store_db)),
+                Arc::new(move || cache.lock().unwrap_or_else(|e| e.into_inner()).clone()),
             )
+        });
+        // Coalesce `sync_prisma_games()` e evita varrer pastas na thread do pipe.
+        let prisma_games_tx = prisma.as_ref().and_then(|bridge| {
+            let (tx, rx) = std::sync::mpsc::channel::<()>();
+            let (worker_db, worker_cache, worker_bridge) =
+                (db.clone(), cached_games.clone(), bridge.clone());
+            std::thread::Builder::new()
+                .name("prisma-games-sync".into())
+                .spawn(move || {
+                    let mut last: Vec<prisma_link::StoreGame> = Vec::new();
+                    while rx.recv().is_ok() {
+                        while rx.try_recv().is_ok() {}
+                        let next = collect_store_games(&worker_db);
+                        if next != last {
+                            *worker_cache.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
+                            last = next;
+                            worker_bridge.sync_games();
+                        }
+                    }
+                })
+                .ok()
+                .map(|_| {
+                    let _ = tx.send(());
+                    tx
+                })
         });
         // O Tracker chama isto com o próprio Mutex preso: `signal` só enfileira.
         let signals: launch::GameSignalSink = match &prisma {
@@ -1031,6 +1074,7 @@ impl Core {
             steam_global_journal,
             user_registry,
             prisma,
+            prisma_games_tx,
             achievement_sources,
             ach_all_wanted: Default::default(),
             stores: store_list,
@@ -2550,13 +2594,17 @@ impl Core {
     pub fn join_games(&self, into: i64, other: i64) -> Result<(), CoreError> {
         self.game(into)?;
         self.game(other)?;
-        Ok(Entries::join(&self.db, into, other)?)
+        Entries::join(&self.db, into, other)?;
+        self.sync_prisma_games();
+        Ok(())
     }
 
     /// Tira a loja `id` da entrada; ela volta a ser um jogo sozinho, com tudo o que era dela.
     pub fn separate_game(&self, id: i64) -> Result<(), CoreError> {
         self.game(id)?;
-        Ok(Entries::separate(&self.db, id)?)
+        Entries::separate(&self.db, id)?;
+        self.sync_prisma_games();
+        Ok(())
     }
 
     pub fn set_store_off(&self, id: i64, off: bool) -> Result<(), CoreError> {
@@ -3171,11 +3219,14 @@ impl Core {
         if let Err(e) = self.sync_steam_global() {
             tracing::warn!(erro = %e, "overlay geral da Steam: não seguiu a opção");
         }
-        let ended = {
+        let (ended, exe_updated) = {
             let mut t = self.tracker.lock().unwrap_or_else(|e| e.into_inner());
             t.tick();
-            t.take_ended()
+            (t.take_ended(), t.take_exe_updated())
         };
+        if exe_updated {
+            self.sync_prisma_games();
+        }
         self.after_sessions(ended);
     }
 
@@ -3533,8 +3584,8 @@ impl Core {
     }
 
     fn sync_prisma_games(&self) {
-        if let Some(b) = &self.prisma {
-            b.sync_games();
+        if let Some(tx) = &self.prisma_games_tx {
+            let _ = tx.send(());
         }
     }
 

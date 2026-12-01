@@ -356,6 +356,10 @@ export interface PrismaOptions {
   gameRunning: boolean;
   /** O launcher sabe o exe do jogo; sem ele não há opções por jogo. */
   exeKnown: boolean;
+  /** Estado global de gravação ao vivo (mesmo sem exe do jogo). */
+  recording?: boolean;
+  /** Alvo da gravação ao vivo (`screen` ou `game`). */
+  recordingTarget?: ShareMode | null;
   game: GameOptions | null;
 }
 

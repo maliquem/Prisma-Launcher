@@ -354,4 +354,23 @@ describe("emuladores", () => {
       expect(enable).toHaveBeenCalledWith({ name: "Silent Hill 2", gameId: null, source: "PC", savePath: "D:\Emus\DuckStation" }),
     );
   });
+
+  test("jogo em nopath mostra os slots sem Restaurar nem Nomear (só Baixar)", async () => {
+    use();
+    const origOverview = p.overview.bind(p);
+    vi.spyOn(p, "overview").mockImplementation(async () => {
+      const o = await origOverview();
+      o.games = [{ ...o.games[0], state: "nopath", savePath: null, slotCount: 1 }];
+      return o;
+    });
+    vi.spyOn(p, "slots").mockResolvedValue([
+      { name: "slot-1", at: 1_700_000_000, pc: "NOTEBOOK", size: 2048, beforeRestore: false, sameAsLocal: false, label: null, pinned: false },
+    ]);
+    mount(<SavesPage onEmulators={() => {}} />);
+    expect(await screen.findByText("Falta a pasta do save")).toBeInTheDocument();
+    expect(await screen.findByText("NOTEBOOK")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restaurar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nomear" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Baixar/ })).toBeInTheDocument();
+  });
 });
