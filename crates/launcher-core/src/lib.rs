@@ -3374,6 +3374,27 @@ impl Core {
         sources::detect_stores(self.registry.as_ref(), &self.epic_dir)
     }
 
+    /// Clientes de lojas instalados neste PC, para abrir pelo menu da bandeja.
+    pub fn store_clients(&self) -> Vec<sources::StoreClient> {
+        sources::detect_clients(self.registry.as_ref(), &self.epic_dir)
+    }
+
+    /// Abre o cliente da loja `id` (steam, gog, epic, xbox, ea, ubisoft, battlenet).
+    pub fn open_store_client(&self, id: &str) -> Result<(), CoreError> {
+        let client = self
+            .store_clients()
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| CoreError::InvalidArgument(format!("loja indisponível: {id}")))?;
+        match client.launch {
+            sources::ClientLaunch::Exe(exe) => self
+                .shell
+                .spawn(&exe, &[], exe.parent())
+                .map_err(CoreError::Launch),
+            sources::ClientLaunch::Uri(uri) => self.shell.open_uri(&uri).map_err(CoreError::Launch),
+        }
+    }
+
     /// Baixa o Prisma do release oficial, confere a assinatura e abre o instalador dele.
     /// Emite `PrismaDownloadProgress` a cada pedaço.
     pub async fn download_prisma(&self) -> prisma_download::DownloadOutcome {

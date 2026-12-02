@@ -419,8 +419,8 @@ fn tray_after(app: &AppHandle, done: Result<(), CoreError>) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub async fn set_favorite(state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
-    Ok(state.core.set_favorite(id, on)?)
+pub async fn set_favorite(app: AppHandle, state: State<'_, AppState>, id: i64, on: bool) -> CmdResult<()> {
+    tray_after(&app, state.core.set_favorite(id, on))
 }
 
 #[tauri::command]
@@ -768,6 +768,12 @@ pub async fn set_setting(app: AppHandle, state: State<'_, AppState>, key: String
     }
     if key == tray::PALETTE_KEY {
         tray::apply_palette_icon(&app, &value);
+    }
+    if key == launcher_core::overlay::GAMES_KEY || key == launcher_core::overlay::EVERYWHERE_KEY {
+        state.core.prisma_guide_refresh();
+        crate::overlay::update_shortcut(&app);
+    } else if key == crate::overlay::SHORTCUT_KEY {
+        crate::overlay::update_shortcut(&app);
     }
     // Alcance de volta a "todos": a fila busca já os jogos que tinham ficado de fora.
     // Na boas-vindas nada pesado roda antes do resumo; o fim dela já busca os metadados.

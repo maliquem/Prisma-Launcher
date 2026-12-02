@@ -1,6 +1,6 @@
 # Plano 20: menu de botão direito no ícone da bandeja
 
-Status: **só plano, para outro dia** (pedido em 2026-11-21). Executor sugerido: filha Sonnet 5.5 alto.
+Status: **implementado na Parte 6** (2026-12-01, decisão D3; ver `2026-12-01-plano-melhorias-e-integracao.md` §6; manuais PT/EN ficam para a Parte 7 conforme o plano).
 
 **Objetivo:** o botão direito no ícone da bandeja abre um menu no estilo do Playnite, que hoje só tem "Abrir" e
 "Sair". O menu deixa jogar os últimos jogos e os favoritos, ir para a tela cheia e abrir as lojas sem abrir a janela.
@@ -61,16 +61,9 @@ Ideias a mais, que a usuária decide antes de implementar:
 
 ## Tarefas
 
-1. **Modelo do menu:** uma função pura `tray_model(games, lang) -> Vec<TrayItem>` em `tray.rs` ou num `tray_menu.rs`
-   novo, com testes que cobrem:
-   - a ordem dos últimos jogos e o limite de 10;
-   - ocultos e nunca jogados fora;
-   - favoritos em ordem alfabética, com limite e o item desativado quando estão vazios;
-   - os textos PT/EN.
-2. **Montar o menu Tauri:** passar o modelo para `Menu`, `Submenu`, `IconMenuItem` e `PredefinedMenuItem::separator`.
-   O `on_menu_event` usa ids `play:<id>`, `store:<loja>`, `open`, `fullscreen` e `quit`.
-3. **Refazer o menu** nos eventos listados nas regras.
-4. **Lojas ▸:** abrir o exe do cliente detectado.
-5. **Manuais PT/EN:** a seção da bandeja muda no mesmo commit.
-6. **Conferência:** testes Rust pela fila com `-j 2`, mais `tsc` e vitest, se algo no front mudar. Depois, testar com
-   as mãos: abrir um jogo pela bandeja, entrar na tela cheia pela bandeja e conferir que o menu mudou depois de jogar.
+1. **Modelo do menu (concluída):** `menu_nodes` em `src-tauri/src/tray.rs` com testes cobrindo até 10 recentes (ocultos, desinstalados e nunca jogados fora), escaping de `&`, `Favoritos` alfabético até 20 e desativado quando vazio, submenu `Lojas`, alternância `Tela cheia`/`Sair da tela cheia`, `Status no Social`, `Configurações`, `Sair` e textos PT/EN.
+2. **Montar o menu Tauri (concluída):** `build_item`/`build_menu` usa `IconMenuItem` (32×32 RGBA via `launcher_core::media::icon_rgba`, sem quebrar se faltar/falhar), `MenuItem`, `CheckMenuItem`, `Submenu` e `PredefinedMenuItem::separator`; `on_menu` trata `play:<id>`, `store:<loja>`, `open`, `fullscreen` (`enter-fullscreen`/`exit-fullscreen` + `src/data/screenMode.tsx`), `status:<st>`, `settings` e `quit`.
+3. **Refazer o menu (concluída):** `tray::refresh` roda nos eventos de sessão/biblioteca, troca de idioma (`set_setting`), `set_favorite`, `set_hidden`, editar/juntar/separar jogo, status social e hover no ícone (`TrayIconEvent::Enter`).
+4. **Lojas ▸ (concluída):** `crates/launcher-core/src/sources/clients.rs` (`detect_clients`, `Core::store_clients`, `Core::open_store_client`) detecta Steam, GOG Galaxy, Epic Games, Xbox, EA App, Ubisoft Connect e Battle.net e abre o cliente detectado.
+5. **Manuais PT/EN (pendente da Parte 7):** atualização da seção da bandeja em `docs/guide/GUIA.md` e `docs/guide/GUIDE.md` agrupada na Parte 7 de `2026-12-01-plano-melhorias-e-integracao.md`.
+6. **Conferência:** testes Rust e front pela fila na Parte 6.

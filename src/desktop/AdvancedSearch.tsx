@@ -154,7 +154,7 @@ export default function AdvancedSearch() {
         <Segmented<string>
           label={t("advanced.order")}
           value={sortValue(lib.state.sort)}
-          onChange={(v) => lib.setSort(parseSort(v))}
+          onChange={(v) => lib.setSort(parseSort(v), false)}
           options={ORDERS.map((v) => ({ value: v, label: t(`advanced.sort_${v}`) }))}
         />
       </div>

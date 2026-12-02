@@ -191,3 +191,43 @@ pub(crate) fn jpeg_of_width(img: &DynamicImage, width: u32) -> Option<Vec<u8>> {
         .ok()?;
     Some(out)
 }
+
+/// Decodifica um ícone e ajusta para `size`×`size` RGBA (centralizado preservando proporção), para a bandeja.
+pub fn icon_rgba(path: &Path, size: u32) -> Option<(Vec<u8>, u32, u32)> {
+    if size == 0 {
+        return None;
+    }
+    let img = image::open(path).ok()?;
+    if img.width() == 0 || img.height() == 0 {
+        return None;
+    }
+    let resized = img.resize(size, size, FilterType::Triangle).into_rgba8();
+    if resized.width() == size && resized.height() == size {
+        return Some((resized.into_raw(), size, size));
+    }
+    let mut canvas = image::RgbaImage::new(size, size);
+    let x = ((size - resized.width()) / 2) as i64;
+    let y = ((size - resized.height()) / 2) as i64;
+    image::imageops::overlay(&mut canvas, &resized, x, y);
+    Some((canvas.into_raw(), size, size))
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::icon_rgba;
+    use image::{ImageBuffer, Rgba};
+
+    #[test]
+    fn resizes_non_square_icon_into_centered_rgba_and_ignores_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("icon.png");
+        let img = ImageBuffer::from_pixel(64, 32, Rgba([255u8, 10, 20, 255]));
+        img.save(&png).unwrap();
+
+        let (rgba, w, h) = icon_rgba(&png, 32).unwrap();
+        assert_eq!((w, h), (32, 32));
+        assert_eq!(rgba.len(), 32 * 32 * 4);
+        assert_eq!(icon_rgba(&dir.path().join("missing.png"), 32), None);
+        assert_eq!(icon_rgba(&png, 0), None);
+    }
+}

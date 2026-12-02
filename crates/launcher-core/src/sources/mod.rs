@@ -146,6 +146,7 @@ pub fn detect_stores(reg: &dyn crate::sys::registry::RegistryReader, epic_dir: &
     }
 }
 
+pub mod clients;
 pub mod epic;
 pub mod gog;
 pub mod import;
@@ -154,6 +155,8 @@ pub mod recomp;
 pub mod steam;
 pub mod vdf;
 pub mod xbox;
+
+pub use clients::{ClientLaunch, StoreClient, detect_clients};
 
 #[cfg(test)]
 mod detect_tests {

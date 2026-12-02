@@ -4475,3 +4475,142 @@ fn saves_orchestration_covers_secondary_steam_conflict_cold_launch_grouped_outsi
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn dolphin_emu_backup_and_sync_stage_only_gc_and_safe_wii_title() {
+    use prisma_link::{Reply, Request, SaveState, SaveTarget, cap};
+
+    let name = format!(r"\\.\pipe\prisma-link-test-dolphin-{}", std::process::id());
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<String>>();
+    let n = name.clone();
+    std::thread::spawn(move || {
+        let info = prisma_link::ServerInfo {
+            app_version: "2.4.0".into(),
+            caps: vec![cap::SAVES.into(), cap::SAVES_GAMES.into()],
+        };
+        let _ = prisma_link::serve(&n, info, move |req| match req {
+            Request::SaveConfig { pc, .. } => Some(Reply::SaveConfig {
+                pc: pc.unwrap_or_else(|| "PC-MAIN".into()),
+                keep_default: 10,
+                on: true,
+                keep: None,
+                steam_mode_default: prisma_link::SteamMode::Together,
+                steam_mode: None,
+                steam_cloud_off: false,
+                job: 1,
+                steam_back: vec![],
+            }),
+            Request::SaveStatus { job: 1 } => Some(Reply::SaveJob {
+                job: 1,
+                state: SaveState::Done {
+                    slot: None,
+                    files: 0,
+                    states: 0,
+                    path: None,
+                    state_from: None,
+                    steam_back: vec![],
+                    slots: None,
+                    games: None,
+                    emulators: None,
+                },
+            }),
+            Request::SaveBackup { target: SaveTarget::Emulator(emu) } => {
+                let files: Vec<String> = crate::emulators::saves::collect_dolphin_saves(Path::new(&emu.saves))
+                    .into_iter()
+                    .map(|p| p.to_string_lossy().replace('/', "\\"))
+                    .collect();
+                let _ = tx.send(files);
+                Some(Reply::SaveJob {
+                    job: 2,
+                    state: SaveState::Done {
+                        slot: None,
+                        files: 2,
+                        states: 0,
+                        path: None,
+                        state_from: None,
+                        steam_back: vec![],
+                        slots: None,
+                        games: None,
+                        emulators: None,
+                    },
+                })
+            }
+            Request::SaveSync { target: SaveTarget::Emulator(emu) } => {
+                // Simula um arquivo Wii novo baixado do Drive e um caminho proibido (que não deve sair para o disco).
+                let stage = Path::new(&emu.saves);
+                let ok_dst = stage.join(r"Wii\title\00010000\524d4745\data\remote.bin");
+                std::fs::create_dir_all(ok_dst.parent().unwrap()).unwrap();
+                std::fs::write(&ok_dst, b"from-drive").unwrap();
+                let bad_dst = stage.join(r"Wii\title\00000001\00000002\data\evil.bin");
+                std::fs::create_dir_all(bad_dst.parent().unwrap()).unwrap();
+                std::fs::write(&bad_dst, b"blocked").unwrap();
+                Some(Reply::SaveJob {
+                    job: 3,
+                    state: SaveState::Done {
+                        slot: None,
+                        files: 1,
+                        states: 0,
+                        path: None,
+                        state_from: None,
+                        steam_back: vec![],
+                        slots: None,
+                        games: None,
+                        emulators: None,
+                    },
+                })
+            }
+            _ => None,
+        });
+    });
+
+    let (f, _) = core_with_prisma(name);
+    let emu_dir = f.dir.path().join("DolphinEmu");
+    let user = emu_dir.join("User");
+    std::fs::create_dir_all(&emu_dir).unwrap();
+    std::fs::write(emu_dir.join("Dolphin.exe"), b"").unwrap();
+    std::fs::write(emu_dir.join("portable.txt"), "").unwrap();
+    for rel in [
+        r"GC\MemoryCardA.USA.raw",
+        r"Wii\title\00010000\524d4745\data\banner.bin",
+        r"Wii\title\00000001\00000002\data\sys.bin",
+        r"Wii\title\00010001\48415858\content\00000000.app",
+        r"Cache\shader.bin",
+        r"StateSaves\RMGE01.s01",
+    ] {
+        let p = user.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"data").unwrap();
+    }
+    let dolphin = crate::emulators::presets::build("dolphin", &emu_dir.join("Dolphin.exe")).unwrap();
+    crate::emulators::Emulators::save(&f.core.db, &dolphin).unwrap();
+
+    f.core
+        .saves()
+        .set_emulator(
+            "dolphin",
+            crate::saves::SetEmulatorPatch {
+                saves: Some(true),
+                states: Some(false),
+                dir: None,
+            },
+        )
+        .unwrap();
+    f.core.saves().backup_emulator("dolphin").unwrap();
+    let staged = rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        staged,
+        [
+            r"GC\MemoryCardA.USA.raw",
+            r"Wii\title\00010000\524d4745\data\banner.bin",
+        ]
+    );
+
+    f.core.saves().sync_emulator("dolphin").unwrap();
+    assert_eq!(
+        std::fs::read(user.join(r"Wii\title\00010000\524d4745\data\remote.bin")).unwrap(),
+        b"from-drive"
+    );
+    assert!(!user.join(r"Wii\title\00000001\00000002\data\evil.bin").exists());
+}
+
+

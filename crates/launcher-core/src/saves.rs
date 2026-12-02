@@ -474,7 +474,7 @@ pub(crate) fn emulator_save_dirs_of(
         .map(PathBuf::from)
         .or(saves);
     Ok(EmuSaveDirs {
-        files: emulators::saves::list_files(saves.as_deref(), states.as_deref()),
+        files: emulators::saves::list_files_for(Some(preset), saves.as_deref(), states.as_deref()),
         saves: saves.map(|p| p.to_string_lossy().into_owned()),
         states: states.map(|p| p.to_string_lossy().into_owned()),
         version: emulators::saves::exe_version(Path::new(emu.exe.trim())).unwrap_or_default(),
@@ -1750,8 +1750,9 @@ impl Saves {
 
     pub fn backup_emulator(&self, id: &str) -> Result<(), CoreError> {
         let l = self.load_local();
-        let target = self.emu_target(&l, id)?;
-        let r = self.ask_save(Request::SaveBackup { target }, true)?;
+        let r = self.with_emu_target(&l, id, false, |target| {
+            self.ask_save(Request::SaveBackup { target }, true)
+        })?;
         let state_from = match r {
             Reply::SaveJob {
                 state: SaveState::Done { state_from, .. },
@@ -1778,8 +1779,9 @@ impl Saves {
 
     pub fn sync_emulator(&self, id: &str) -> Result<(), CoreError> {
         let l = self.load_local();
-        let target = self.emu_target(&l, id)?;
-        let r = self.ask_save(Request::SaveSync { target }, true)?;
+        let r = self.with_emu_target(&l, id, true, |target| {
+            self.ask_save(Request::SaveSync { target }, true)
+        })?;
         let state_from = match r {
             Reply::SaveJob {
                 state: SaveState::Done { state_from, .. },
@@ -1798,6 +1800,36 @@ impl Saves {
             })?;
         }
         Ok(())
+    }
+
+    /// Para o Dolphin apontando para a pasta `User`, prepara uma cópia temporária só com `GC` e
+    /// `Wii\title` filtrados para o Prisma não varrer `Cache`/`Load`/`StateSaves`/`00000001`/`content`.
+    fn with_emu_target<R>(
+        &self,
+        l: &Local,
+        preset: &str,
+        sync_back: bool,
+        run: impl FnOnce(SaveTarget) -> Result<R, CoreError>,
+    ) -> Result<R, CoreError> {
+        let target = self.emu_target(l, preset)?;
+        let SaveTarget::Emulator(mut emu) = target else {
+            return run(target);
+        };
+        if preset != "dolphin" || emu.saves.is_empty() {
+            return run(SaveTarget::Emulator(emu));
+        }
+        let user_dir = PathBuf::from(&emu.saves);
+        if !emulators::saves::is_dolphin_user_dir(&user_dir) {
+            return run(SaveTarget::Emulator(emu));
+        }
+        let stage = StageDir::new()?;
+        let baseline = stage_dolphin_saves(&user_dir, stage.path())?;
+        emu.saves = stage.path().to_string_lossy().into_owned();
+        let res = run(SaveTarget::Emulator(emu))?;
+        if sync_back {
+            sync_dolphin_back(stage.path(), &user_dir, &baseline)?;
+        }
+        Ok(res)
     }
 
     pub fn open_prisma(&self) -> Result<(), CoreError> {
@@ -2150,4 +2182,99 @@ fn mark_dismissed(l: &mut Local, name: &str, on: bool) {
     if on {
         l.dismissed_games.push(name.to_owned());
     }
+}
+
+type FileStamp = (u64, std::time::SystemTime);
+
+struct StageDir(PathBuf);
+
+impl StageDir {
+    fn new() -> Result<Self, CoreError> {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("prisma-dolphin-stage-{}-{id}", std::process::id()));
+        if dir.exists() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        std::fs::create_dir_all(&dir).map_err(CoreError::Io)?;
+        Ok(Self(dir))
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for StageDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn stage_dolphin_saves(user_dir: &Path, stage_dir: &Path) -> Result<HashMap<PathBuf, FileStamp>, CoreError> {
+    let mut baseline = HashMap::new();
+    for rel in emulators::saves::collect_dolphin_saves(user_dir) {
+        let src = user_dir.join(&rel);
+        let Ok(meta) = std::fs::symlink_metadata(&src) else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        let Ok(mtime) = meta.modified() else { continue };
+        let dst = stage_dir.join(&rel);
+        if let Some(p) = dst.parent() {
+            std::fs::create_dir_all(p).map_err(CoreError::Io)?;
+        }
+        std::fs::copy(&src, &dst).map_err(CoreError::Io)?;
+        if let Ok(f) = std::fs::File::options().write(true).open(&dst) {
+            let _ = f.set_modified(mtime);
+        }
+        baseline.insert(rel, (meta.len(), mtime));
+    }
+    Ok(baseline)
+}
+
+fn has_reparse_ancestor(root: &Path, rel: &Path) -> bool {
+    if root.exists() && emulators::saves::is_reparse_or_symlink(root) {
+        return true;
+    }
+    let mut cur = root.to_path_buf();
+    for c in rel.components() {
+        cur.push(c);
+        if cur.exists() && emulators::saves::is_reparse_or_symlink(&cur) {
+            return true;
+        }
+    }
+    false
+}
+
+fn sync_dolphin_back(
+    stage_dir: &Path,
+    user_dir: &Path,
+    baseline: &HashMap<PathBuf, FileStamp>,
+) -> Result<(), CoreError> {
+    for rel in emulators::saves::collect_dolphin_saves(stage_dir) {
+        let src = stage_dir.join(&rel);
+        let Ok(meta) = std::fs::symlink_metadata(&src) else { continue };
+        let Ok(mtime) = meta.modified() else { continue };
+        if baseline.get(&rel) == Some(&(meta.len(), mtime)) {
+            continue;
+        }
+        if has_reparse_ancestor(user_dir, &rel) {
+            continue;
+        }
+        let dst = user_dir.join(&rel);
+        if let Some(p) = dst.parent() {
+            std::fs::create_dir_all(p).map_err(CoreError::Io)?;
+        }
+        let tmp = dst.with_extension("prisma-sync.tmp");
+        std::fs::copy(&src, &tmp).map_err(CoreError::Io)?;
+        if let Ok(f) = std::fs::File::options().write(true).open(&tmp) {
+            let _ = f.set_modified(mtime);
+        }
+        std::fs::rename(&tmp, &dst).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            CoreError::Io(e)
+        })?;
+    }
+    Ok(())
 }

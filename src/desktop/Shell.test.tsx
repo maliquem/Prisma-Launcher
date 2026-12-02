@@ -287,7 +287,7 @@ describe("Shell", () => {
     expect(await screen.findByRole("heading", { level: 1, name: /^Biblioteca/ })).toHaveTextContent("3 jogos");
   });
 
-  it("chip Ordem abre as oito ordens e aplica a escolhida", async () => {
+  it("chip Ordem abre as oito ordens, aplica e persiste a escolhida", async () => {
     renderShell();
     const chip = await screen.findByRole("button", { name: /^Ordem/ });
     expect(chip).toHaveTextContent("último jogado ↓");
@@ -296,7 +296,40 @@ describe("Shell", () => {
     expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(8);
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "nome ↑" }));
     expect(chip).toHaveTextContent("nome ↑");
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("ui.library_sort", "name_asc"));
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("restaura ui.library_sort, cai com segurança para a padrão quando inválido e mantém na troca com Recentes", async () => {
+    store.set("ui.library_sort", "invalido");
+    const first = renderShell();
+    expect(await screen.findByRole("button", { name: /^Ordem/ })).toHaveTextContent("último jogado ↓");
+    first.unmount();
+
+    store.set("ui.library_sort", "name_asc");
+    renderShell();
+    const chip = await screen.findByRole("button", { name: /^Ordem/ });
+    await waitFor(() => expect(chip).toHaveTextContent("nome ↑"));
+
+    const nav = screen.getByRole("navigation", { name: "Navegação" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Recentes" }));
+    expect(chip).toHaveTextContent("último jogado ↓");
+    expect(within(nav).getByRole("button", { name: "Recentes" })).toHaveAttribute("aria-current", "page");
+    expect(store.get("ui.library_sort")).toBe("name_asc");
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Biblioteca" }));
+    expect(chip).toHaveTextContent("nome ↑");
+  });
+
+  it("falha ao gravar ui.library_sort volta ao valor anterior e avisa", async () => {
+    vi.mocked(api.setSetting).mockRejectedValueOnce({ code: "db", params: {} });
+    renderShell();
+    const chip = await screen.findByRole("button", { name: /^Ordem/ });
+    fireEvent.click(chip);
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "nome ↑" }));
+    expect(await screen.findByText("Erro no banco de dados da biblioteca.")).toBeInTheDocument();
+    await waitFor(() => expect(chip).toHaveTextContent("último jogado ↓"));
   });
 
   it("menu Ordem: foco no item marcado e as setas andam pelos itens", async () => {

@@ -11,7 +11,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::library::{Db, DbError, Games};
 use crate::metadata::{ArtKind, OrderKind, SourceOrder};
 
-pub use cache::{MediaCache, StoredMedia};
+pub use cache::{MediaCache, StoredMedia, icon_rgba};
 pub(crate) use cache::{jpeg_of_width, make_thumb};
 pub use palette::{MIN_CHROMA, Palette, extract};
 

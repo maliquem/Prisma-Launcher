@@ -15,12 +15,14 @@ import { useSave } from "./settings/useSave";
 import type { GameSummary, SmartList } from "../data/types";
 import type { EditOpen } from "./edit/game/GameEditDialog";
 import {
+  DEFAULT_SORT,
   emptyFilters,
   filterCounts,
   initialLibraryState,
   parseSort,
   recentlyPlayed,
   rulesToFilters,
+  sortValue,
   visibleGames,
   type FilterCounts,
   type Filters,
@@ -31,6 +33,8 @@ import {
 } from "./library";
 
 export const MODE_KEY = "ui.library_mode";
+/** Ordenação escolhida na biblioteca (`sortValue`, ex.: `name_asc`). */
+export const SORT_KEY = "ui.library_sort";
 /** Ids (JSON) das listas inteligentes marcadas no dropdown Listas. */
 export const LISTS_KEY = "ui.library_lists";
 
@@ -61,9 +65,11 @@ export interface LibraryApi {
 
   mode: LibraryMode;
   setMode: (m: LibraryMode) => void;
+  /** Ordem preferida da biblioteca (persistida em `SORT_KEY`), independente de vistas temporárias como Recentes. */
+  savedSort: Sort;
 
   setSearch: (s: string) => void;
-  setSort: (s: Sort) => void;
+  setSort: (s: Sort, persist?: boolean) => void;
   toggleFlag: (f: FlagFilter) => void;
   clearFilters: () => void;
   /** Muda os filtros a partir dos atuais (menu de filtros). */
@@ -151,9 +157,11 @@ export function LibraryProvider({
 }) {
   const gamesQuery = useGames();
   const modeSetting = useSetting(MODE_KEY, "grid");
+  const sortSetting = useSetting(SORT_KEY, sortValue(DEFAULT_SORT));
   const save = useSave();
 
-  const [state, setState] = useState<LibraryState>(initialLibraryState);
+  const [rawState, setState] = useState<LibraryState>(initialLibraryState);
+  const [sortOverride, setSortOverride] = useState<Sort | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   const games = useMemo(() => gamesQuery.data ?? [], [gamesQuery.data]);
@@ -169,11 +177,14 @@ export function LibraryProvider({
     [marked],
   );
   const mode: LibraryMode = modeSetting.value === "detail" ? "detail" : "grid";
+  const savedSort = useMemo(() => parseSort(sortSetting.value), [sortSetting.value]);
+  const sort = sortOverride ?? savedSort;
+  const state = useMemo<LibraryState>(() => ({ ...rawState, sort }), [rawState, sort]);
 
   // Na Busca avançada a busca é sobre a biblioteca toda, sem as listas marcadas.
   // A busca adiada: a caixa responde na hora e a grade alcança quando der.
   const search = useDeferredValue(state.search);
-  const { sort, filters, advanced } = state;
+  const { filters, advanced } = state;
   const visible = useMemo(
     () => visibleGames(games, { search, sort, filters }, advanced ? [] : markedRules),
     [games, search, sort, filters, advanced, markedRules],
@@ -198,6 +209,18 @@ export function LibraryProvider({
     [save, mode],
   );
 
+  const setSort = useCallback(
+    (next: Sort, persist = true) => {
+      if (persist) {
+        setSortOverride(null);
+        save(SORT_KEY, sortValue(next), sortValue(savedSort));
+      } else {
+        setSortOverride(sortValue(next) === sortValue(savedSort) ? null : next);
+      }
+    },
+    [save, savedSort],
+  );
+
   const setMarked = useCallback(
     (ids: number[]) => save(LISTS_KEY, JSON.stringify(ids), markedSetting.value),
     [save, markedSetting.value],
@@ -206,30 +229,35 @@ export function LibraryProvider({
     (id: number) => {
       const ids = marked.map((l) => l.id);
       const on = !ids.includes(id);
-      setMarked(on ? [...ids, id] : ids.filter((x) => x !== id));
+      const nextIds = on ? [...ids, id] : ids.filter((x) => x !== id);
+      setMarked(nextIds);
       const list = lists.find((l) => l.id === id);
-      if (on && list) setState((s) => ({ ...s, sort: parseSort(list.sort) }));
+      if (on && list) setSortOverride(parseSort(list.sort));
+      else if (!on && nextIds.length === 0) setSortOverride(null);
     },
     [marked, lists, setMarked],
   );
   const openAdvanced = useCallback((list?: SmartList) => {
+    if (list) setSortOverride(parseSort(list.sort));
     setState((s) => {
       const base = { ...s, advanced: true, pageOpen: false, editingList: list?.id ?? null };
       if (!list) return base;
       const r = rulesToFilters(parseJson<Rules>(list.rules, { v: 1 }));
-      return { ...base, ...r, sort: parseSort(list.sort) };
+      return { ...base, ...r };
     });
   }, []);
   const closeAdvanced = useCallback(
     (markId?: number) => {
+      const ids = marked.map((l) => l.id);
+      const nextIds = markId !== undefined && !ids.includes(markId) ? [...ids, markId] : ids;
+      if (markId === undefined && nextIds.length === 0) setSortOverride(null);
       // Ao sair de uma lista (editada ou recém-salva), as regras dela não ficam nos filtros rápidos.
       setState((s) =>
         s.editingList === null && markId === undefined
           ? { ...s, advanced: false }
           : { ...s, advanced: false, editingList: null, search: "", filters: emptyFilters() },
       );
-      const ids = marked.map((l) => l.id);
-      if (markId !== undefined && !ids.includes(markId)) setMarked([...ids, markId]);
+      if (markId !== undefined && !ids.includes(markId)) setMarked(nextIds);
     },
     [marked, setMarked],
   );
@@ -250,8 +278,9 @@ export function LibraryProvider({
       state,
       mode,
       setMode,
+      savedSort,
       setSearch: (search) => setState((s) => ({ ...s, search })),
-      setSort: (sort) => setState((s) => ({ ...s, sort })),
+      setSort,
       toggleFlag: (flag) => patchFilters((f) => ({ ...f, [flag]: !f[flag] })),
       clearFilters: () => patchFilters(emptyFilters),
       patchFilters,
@@ -287,6 +316,8 @@ export function LibraryProvider({
       state,
       mode,
       setMode,
+      savedSort,
+      setSort,
       closePage,
       patchFilters,
       lists,

@@ -3,7 +3,7 @@ import { useT } from "../data/i18n";
 import { useScreenMode } from "../data/screenMode";
 import { GameColorScope } from "../data/theme";
 import { useChromePalette, useLibrary } from "./LibraryContext";
-import { activeNav, DEFAULT_SORT, navTarget, type NavItem } from "./library";
+import { activeNav, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
 import { GearIcon, PlusIcon, PrismaMark } from "../ui/icons";
 import { NavIcon } from "../ui/NavIcon";
@@ -13,8 +13,6 @@ import { DUR, EASE_SMOOTH } from "../ui/motion";
 import WindowControls from "../ui/WindowControls";
 
 const NAV: NavItem[] = ["library", "recent", "favorites"];
-// shortcut: a ordem não é gravada, então a "ordem salva" é a padrão; trocar quando houver preferência de ordem.
-const SAVED_SORT = DEFAULT_SORT;
 
 
 function SearchIcon() {
@@ -53,7 +51,7 @@ export default function TopBar({
   const palette = useChromePalette();
   const screen = useScreenMode();
 
-  const current = page !== "library" ? null : activeNav(lib.state, SAVED_SORT);
+  const current = page !== "library" ? null : activeNav(lib.state, lib.savedSort);
 
   /** Todo botão que leva a outra tela sai da atual: Configurações, Busca avançada e página do jogo. */
   function leave() {
@@ -64,10 +62,10 @@ export default function TopBar({
 
   function go(item: NavItem) {
     leave();
-    const target = navTarget(item, SAVED_SORT, lib.state.sort);
+    const target = navTarget(item, lib.savedSort, lib.state.sort);
     lib.clearFilters();
     if (target.filters.favorites) lib.toggleFlag("favorites");
-    lib.setSort(target.sort);
+    lib.setSort(target.sort, false);
   }
 
   return (

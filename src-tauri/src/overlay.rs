@@ -45,8 +45,6 @@ struct Inner {
     open: Option<Open>,
     /// Jogos em que o overlay não abriu por estarem em tela cheia exclusiva (aviso ao fechar).
     blocked: HashSet<i64>,
-    /// O atalho de teclado preso agora (só enquanto roda um jogo com o overlay).
-    shortcut: Option<tauri_plugin_global_shortcut::Shortcut>,
     /// Conta as aberturas: o mouse do controle de uma abertura antiga para sozinho.
     session: u64,
     /// O navegador está aberto pela tela cheia (link de Dados), não pelo overlay.
@@ -56,7 +54,10 @@ struct Inner {
 }
 
 #[derive(Default)]
-pub struct OverlayState(Mutex<Inner>);
+pub struct OverlayState {
+    inner: Mutex<Inner>,
+    shortcut: Mutex<Option<tauri_plugin_global_shortcut::Shortcut>>,
+}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -115,7 +116,11 @@ async fn browser_profile(app: &AppHandle, local: &Path) -> (PathBuf, Option<Path
 }
 
 fn inner(app: &AppHandle) -> std::sync::MutexGuard<'_, Inner> {
-    app.state::<OverlayState>().inner().0.lock().unwrap_or_else(|e| e.into_inner())
+    app.state::<OverlayState>().inner().inner.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn shortcut_lock(app: &AppHandle) -> std::sync::MutexGuard<'_, Option<tauri_plugin_global_shortcut::Shortcut>> {
+    app.state::<OverlayState>().inner().shortcut.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Cada mudança do Guia (de `GuideHeld`): segurar 1 s abre; com o overlay aberto, apertar fecha.
@@ -537,8 +542,10 @@ pub async fn overlay_everywhere(state: tauri::State<'_, AppState>) -> CmdResult<
 }
 
 #[tauri::command]
-pub async fn set_overlay_everywhere(state: tauri::State<'_, AppState>, on: bool) -> CmdResult<()> {
-    Ok(state.core.set_overlay_everywhere(on)?)
+pub async fn set_overlay_everywhere(app: AppHandle, state: tauri::State<'_, AppState>, on: bool) -> CmdResult<()> {
+    state.core.set_overlay_everywhere(on)?;
+    update_shortcut(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -622,33 +629,113 @@ fn shortcut(core: &launcher_core::Core) -> tauri_plugin_global_shortcut::Shortcu
         .unwrap_or(Shortcut::new(Some(Modifiers::SHIFT), Code::Tab))
 }
 
-/// O atalho registrado só enquanto roda um jogo com o overlay ligado: o atalho do Windows prende
-/// a tecla em todo programa, então fora disso ela volta a ser de quem estiver em foco.
-/// shortcut: ligar o overlay no meio da sessão só vale para o atalho na próxima; o Guia vale já.
-fn update_shortcut(app: &AppHandle) {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt;
-    let Some(s) = app.try_state::<AppState>() else { return };
-    let want = s
-        .core
-        .running_games()
+trait ShortcutBackend {
+    fn register(&mut self, sc: tauri_plugin_global_shortcut::Shortcut) -> Result<(), String>;
+    fn unregister(&mut self, sc: tauri_plugin_global_shortcut::Shortcut) -> Result<(), String>;
+}
+
+struct TauriShortcuts<'a>(&'a AppHandle);
+
+impl ShortcutBackend for TauriShortcuts<'_> {
+    fn register(&mut self, sc: tauri_plugin_global_shortcut::Shortcut) -> Result<(), String> {
+        use tauri_plugin_global_shortcut::GlobalShortcutExt;
+        self.0.global_shortcut().register(sc).map_err(|e| e.to_string())
+    }
+
+    fn unregister(&mut self, sc: tauri_plugin_global_shortcut::Shortcut) -> Result<(), String> {
+        use tauri_plugin_global_shortcut::GlobalShortcutExt;
+        self.0.global_shortcut().unregister(sc).map_err(|e| e.to_string())
+    }
+}
+
+fn desired_shortcut(core: &launcher_core::Core) -> Option<tauri_plugin_global_shortcut::Shortcut> {
+    core.running_games()
         .iter()
-        .any(|(id, _)| s.core.overlay_on(*id))
-        .then(|| shortcut(&s.core));
-    let mut i = inner(app);
-    if want == i.shortcut {
+        .any(|(id, _)| core.overlay_on(*id))
+        .then(|| shortcut(core))
+}
+
+/// Sincroniza `current` para `want`: registra o novo antes de soltar o antigo para não perder o
+/// atalho ativo se o novo falhar.
+fn sync_shortcut_with(
+    current: &mut Option<tauri_plugin_global_shortcut::Shortcut>,
+    want: Option<tauri_plugin_global_shortcut::Shortcut>,
+    backend: &mut impl ShortcutBackend,
+) {
+    if *current == want {
         return;
     }
-    if let Some(old) = i.shortcut.take()
-        && let Err(e) = app.global_shortcut().unregister(old)
-    {
-        tracing::warn!("overlay: soltar o atalho {}: {e}", old.into_string());
-    }
-    if let Some(new) = want {
-        match app.global_shortcut().register(new) {
-            Ok(()) => i.shortcut = Some(new),
-            Err(e) => tracing::warn!("overlay: atalho {}: {e}", new.into_string()),
+    match (*current, want) {
+        (Some(old), Some(new)) => {
+            if let Err(e) = backend.register(new) {
+                tracing::warn!("overlay: atalho {}: {e}", new.into_string());
+                return;
+            }
+            if let Err(e) = backend.unregister(old) {
+                tracing::warn!("overlay: soltar o atalho {}: {e}", old.into_string());
+            }
+            *current = Some(new);
         }
+        (None, Some(new)) => match backend.register(new) {
+            Ok(()) => *current = Some(new),
+            Err(e) => tracing::warn!("overlay: atalho {}: {e}", new.into_string()),
+        },
+        (Some(old), None) => {
+            *current = None;
+            if let Err(e) = backend.unregister(old) {
+                tracing::warn!("overlay: soltar o atalho {}: {e}", old.into_string());
+            }
+        }
+        (None, None) => {}
     }
+}
+
+fn set_shortcut_with(
+    current: &mut Option<tauri_plugin_global_shortcut::Shortcut>,
+    want_active: bool,
+    sc: tauri_plugin_global_shortcut::Shortcut,
+    backend: &mut impl ShortcutBackend,
+    save: impl FnOnce() -> CmdResult<()>,
+) -> CmdResult<String> {
+    let taken = || CommandError { code: "overlay_shortcut_taken".into(), params: json!({}) };
+    if want_active {
+        if *current == Some(sc) {
+            save()?;
+            return Ok(sc.into_string());
+        }
+        backend.register(sc).map_err(|_| taken())?;
+        if let Err(e) = save() {
+            if let Err(ue) = backend.unregister(sc) {
+                tracing::warn!("overlay: desfazer atalho {}: {ue}", sc.into_string());
+            }
+            return Err(e);
+        }
+        if let Some(old) = *current
+            && let Err(e) = backend.unregister(old)
+        {
+            tracing::warn!("overlay: soltar o atalho {}: {e}", old.into_string());
+        }
+        *current = Some(sc);
+    } else {
+        sync_shortcut_with(current, None, backend);
+        backend.register(sc).map_err(|_| taken())?;
+        if let Err(e) = backend.unregister(sc) {
+            tracing::warn!("overlay: soltar o teste do atalho: {e}");
+        }
+        save()?;
+    }
+    Ok(sc.into_string())
+}
+
+/// O atalho registrado só enquanto roda um jogo com o overlay ligado: o atalho do Windows prende
+/// a tecla em todo programa, então fora disso ela volta a ser de quem estiver em foco. Atualiza
+/// ao vivo quando sessão, opção do overlay ou atalho mudam.
+pub(crate) fn update_shortcut(app: &AppHandle) {
+    let Some(s) = app.try_state::<AppState>() else { return };
+    let want = desired_shortcut(&s.core);
+    let mut cur = shortcut_lock(app);
+    let mut backend = TauriShortcuts(app);
+    sync_shortcut_with(&mut cur, want, &mut backend);
 }
 
 /// Atalho de teclado do overlay, para a tela (Configurações › Overlay e boas-vindas).
@@ -658,22 +745,21 @@ pub async fn overlay_shortcut(state: tauri::State<'_, AppState>) -> CmdResult<St
 }
 
 /// Troca o atalho do overlay. Recusa o que não é atalho (`overlay_shortcut_bad`) e o que outro
-/// programa já prendeu (`overlay_shortcut_taken`): prende e solta na hora para saber.
+/// programa já prendeu (`overlay_shortcut_taken`): registra/troca ao vivo sem reiniciar.
 #[tauri::command]
 pub async fn set_overlay_shortcut(app: AppHandle, state: tauri::State<'_, AppState>, keys: String) -> CmdResult<String> {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt;
-    let fail = |code: &str| CommandError { code: code.into(), params: json!({}) };
-    let sc = parse_shortcut(&keys).ok_or_else(|| fail("overlay_shortcut_bad"))?;
-    let ours = inner(&app).shortcut == Some(sc);
-    if !ours {
-        app.global_shortcut().register(sc).map_err(|_| fail("overlay_shortcut_taken"))?;
-        if let Err(e) = app.global_shortcut().unregister(sc) {
-            tracing::warn!("overlay: soltar o teste do atalho: {e}");
-        }
-    }
-    state.core.set_setting(SHORTCUT_KEY, &sc.into_string())?;
-    update_shortcut(&app);
-    Ok(sc.into_string())
+    let bad = || CommandError { code: "overlay_shortcut_bad".into(), params: json!({}) };
+    let sc = parse_shortcut(&keys).ok_or_else(bad)?;
+    let want_active = state
+        .core
+        .running_games()
+        .iter()
+        .any(|(id, _)| state.core.overlay_on(*id));
+    let mut cur = shortcut_lock(&app);
+    let mut backend = TauriShortcuts(&app);
+    set_shortcut_with(&mut cur, want_active, sc, &mut backend, || {
+        Ok(state.core.set_setting(SHORTCUT_KEY, &sc.into_string())?)
+    })
 }
 
 /// O atalho como a tela manda ("shift+control+KeyA"); sem modificador não vale (roubaria a tecla do jogo).
@@ -694,17 +780,193 @@ pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg(test)]
 mod tests {
-    use super::{browser_url, parse_shortcut, route, Route};
+    use super::{
+        browser_url, parse_shortcut, route, set_shortcut_with, shortcut, sync_shortcut_with, Route,
+        ShortcutBackend, SHORTCUT_KEY,
+    };
+    use std::collections::HashSet;
+    use std::sync::Arc;
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+
+    #[derive(Default)]
+    struct FakeShortcuts {
+        active: HashSet<Shortcut>,
+        fail_reg: HashSet<Shortcut>,
+        fail_unreg: HashSet<Shortcut>,
+        ops: Vec<(&'static str, Shortcut)>,
+    }
+
+    impl ShortcutBackend for FakeShortcuts {
+        fn register(&mut self, sc: Shortcut) -> Result<(), String> {
+            self.ops.push(("reg", sc));
+            if self.fail_reg.contains(&sc) || self.active.contains(&sc) {
+                return Err("taken".into());
+            }
+            self.active.insert(sc);
+            Ok(())
+        }
+
+        fn unregister(&mut self, sc: Shortcut) -> Result<(), String> {
+            self.ops.push(("unreg", sc));
+            if self.fail_unreg.contains(&sc) {
+                return Err("busy".into());
+            }
+            if !self.active.remove(&sc) {
+                return Err("not registered".into());
+            }
+            Ok(())
+        }
+    }
 
     #[test]
     fn atalho_do_overlay_pede_modificador_e_volta_igual() {
-        use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
         assert_eq!(parse_shortcut("shift+Tab"), Some(Shortcut::new(Some(Modifiers::SHIFT), Code::Tab)));
         let sc = parse_shortcut("shift+control+alt+super+KeyA").expect("formato da tela");
         assert_eq!(parse_shortcut(&sc.into_string()), Some(sc));
         assert_eq!(parse_shortcut("KeyA"), None);
         assert_eq!(parse_shortcut("shift+nada"), None);
     }
+
+    #[test]
+    fn sync_shortcut_registers_swaps_and_keeps_old_on_register_failure() {
+        let a = Shortcut::new(Some(Modifiers::SHIFT), Code::Tab);
+        let b = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+        let c = Shortcut::new(Some(Modifiers::ALT), Code::F10);
+        let mut bk = FakeShortcuts::default();
+        let mut cur = None;
+
+        // Liga no meio da sessão: registra imediatamente.
+        sync_shortcut_with(&mut cur, Some(a), &mut bk);
+        assert_eq!(cur, Some(a));
+        assert!(bk.active.contains(&a));
+
+        // Falha ao registrar b: preserva a ativo.
+        bk.fail_reg.insert(b);
+        sync_shortcut_with(&mut cur, Some(b), &mut bk);
+        assert_eq!(cur, Some(a));
+        assert!(bk.active.contains(&a) && !bk.active.contains(&b));
+
+        // Troca com sucesso: registra b antes de soltar a.
+        bk.fail_reg.remove(&b);
+        bk.ops.clear();
+        sync_shortcut_with(&mut cur, Some(b), &mut bk);
+        assert_eq!(cur, Some(b));
+        assert_eq!(bk.ops, vec![("reg", b), ("unreg", a)]);
+        assert!(!bk.active.contains(&a) && bk.active.contains(&b));
+
+        // Falha ao remover b durante nova troca para c não impede c de ficar ativo.
+        bk.fail_unreg.insert(b);
+        sync_shortcut_with(&mut cur, Some(c), &mut bk);
+        assert_eq!(cur, Some(c));
+        assert!(bk.active.contains(&c));
+
+        // Desliga no fim da sessão/overlay mesmo se unregister falhar: limpa cur para permitir novo registro.
+        bk.fail_unreg.insert(c);
+        sync_shortcut_with(&mut cur, None, &mut bk);
+        assert_eq!(cur, None);
+    }
+
+    #[test]
+    fn set_shortcut_live_handles_taken_and_save_rollback() {
+        let a = Shortcut::new(Some(Modifiers::SHIFT), Code::Tab);
+        let b = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+        let taken = Shortcut::new(Some(Modifiers::ALT), Code::KeyP);
+        let mut bk = FakeShortcuts::default();
+        bk.fail_reg.insert(taken);
+        let mut cur = Some(a);
+        bk.active.insert(a);
+
+        // Atalho preso por outro programa: recusa sem gravar e sem derrubar a.
+        let mut saved = None;
+        let err = set_shortcut_with(&mut cur, true, taken, &mut bk, || {
+            saved = Some(taken);
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(err.code, "overlay_shortcut_taken");
+        assert_eq!(saved, None);
+        assert_eq!(cur, Some(a));
+        assert!(bk.active.contains(&a));
+
+        // Falha ao gravar no banco: desfaz registro de b e mantém a ativo.
+        let err = set_shortcut_with(&mut cur, true, b, &mut bk, || {
+            Err(crate::error::CommandError { code: "db".into(), params: serde_json::json!({}) })
+        })
+        .unwrap_err();
+        assert_eq!(err.code, "db");
+        assert_eq!(cur, Some(a));
+        assert!(bk.active.contains(&a) && !bk.active.contains(&b));
+
+        // Troca ao vivo bem-sucedida: grava, ativa b e solta a.
+        let out = set_shortcut_with(&mut cur, true, b, &mut bk, || {
+            saved = Some(b);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(out, b.into_string());
+        assert_eq!(saved, Some(b));
+        assert_eq!(cur, Some(b));
+        assert!(bk.active.contains(&b) && !bk.active.contains(&a));
+
+        // Fora de sessão (idle): testa b, solta em seguida e grava sem manter preso.
+        sync_shortcut_with(&mut cur, None, &mut bk);
+        assert!(bk.active.is_empty());
+        let out = set_shortcut_with(&mut cur, false, a, &mut bk, || {
+            saved = Some(a);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(out, a.into_string());
+        assert_eq!(cur, None);
+        assert!(bk.active.is_empty());
+    }
+
+    #[test]
+    fn core_overlay_settings_and_shortcut_persist_and_sync_live() {
+        let base = std::env::temp_dir().join(format!("prisma-overlay-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let paths = launcher_core::paths::Paths {
+            db: base.join("library.db"),
+            media: base.join("media"),
+            logs: base.join("logs"),
+            data: base.clone(),
+        };
+        let core = launcher_core::Core::new(paths, Arc::new(|_| {})).unwrap();
+        let default_sc = Shortcut::new(Some(Modifiers::SHIFT), Code::Tab);
+        assert_eq!(shortcut(&core), default_sc);
+        assert!(!core.overlay_on(7));
+
+        let custom = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyK);
+        let mut bk = FakeShortcuts::default();
+        let mut cur = None;
+
+        // Simula jogo 7 rodando e liga overlay_games ao vivo.
+        core.set_setting(launcher_core::overlay::GAMES_KEY, "[7]").unwrap();
+        assert!(core.overlay_on(7));
+        sync_shortcut_with(&mut cur, core.overlay_on(7).then(|| shortcut(&core)), &mut bk);
+        assert_eq!(cur, Some(default_sc));
+
+        // Troca atalho ao vivo gravando em Core.
+        set_shortcut_with(&mut cur, core.overlay_on(7), custom, &mut bk, || {
+            Ok(core.set_setting(SHORTCUT_KEY, &custom.into_string())?)
+        })
+        .unwrap();
+        assert_eq!(shortcut(&core), custom);
+        assert_eq!(cur, Some(custom));
+        assert!(bk.active.contains(&custom) && !bk.active.contains(&default_sc));
+
+        // Desliga overlay_games e liga overlay_everywhere: desliga depois liga sem reiniciar.
+        core.set_setting(launcher_core::overlay::GAMES_KEY, "[]").unwrap();
+        sync_shortcut_with(&mut cur, core.overlay_on(7).then(|| shortcut(&core)), &mut bk);
+        assert_eq!(cur, None);
+        core.set_overlay_everywhere(true).unwrap();
+        sync_shortcut_with(&mut cur, core.overlay_on(7).then(|| shortcut(&core)), &mut bk);
+        assert_eq!(cur, Some(custom));
+
+        drop(core);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     use launcher_core::sys::pad_mouse::Out;
 
     #[test]

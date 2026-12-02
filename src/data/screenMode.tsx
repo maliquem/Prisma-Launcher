@@ -82,13 +82,15 @@ export function ScreenModeProvider({ children }: { children: ReactNode }) {
       // Ao abrir já em tela cheia quem toca é a abertura, não a transição.
       if (alive && (arg || setting === "1")) void change("tv", false);
     });
-    // Segunda instância aberta com `--fullscreen`.
-    const off = listen("enter-fullscreen", () => void enter()).catch(() => undefined);
+    // Segunda instância aberta com `--fullscreen` ou comando da bandeja para entrar/sair da tela cheia.
+    const offEnter = listen("enter-fullscreen", () => void enter()).catch(() => undefined);
+    const offExit = listen("exit-fullscreen", () => void exit()).catch(() => undefined);
     return () => {
       alive = false;
-      void off.then((f) => f?.());
+      void offEnter.then((f) => f?.());
+      void offExit.then((f) => f?.());
     };
-  }, [enter, change]);
+  }, [enter, exit, change]);
 
   // Botão Guia segurado com o launcher em foco: 1 s abre a tela cheia e 1 s nela volta ao desktop.
   useEffect(() => {

@@ -32,6 +32,125 @@ pub struct EmuSaveFile {
 
 /// Até quantos arquivos de cada pasta a tela lista.
 const MAX_FILES: usize = 200;
+const MAX_WALK_DEPTH: usize = 12;
+const MAX_DOLPHIN_FILES: usize = 4096;
+
+/// `true` se o caminho é link simbólico, junção ou não pode ser lido com segurança.
+pub fn is_reparse_or_symlink(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return true;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Pasta `User` do Dolphin (contém `GC` e/ou `Wii`).
+pub fn is_dolphin_user_dir(dir: &Path) -> bool {
+    dir.join("GC").is_dir() || dir.join("Wii").is_dir()
+}
+
+/// Filtro seguro para saves do Dolphin relativos à pasta `User`: inclui apenas `GC\...` e
+/// `Wii\title\...`, excluindo títulos de sistema (`00000001`), binários (`content`), caches,
+/// `StateSaves`, arquivos temporários e caminhos não normalizados.
+pub fn is_dolphin_save_rel(rel: &Path) -> bool {
+    use std::path::Component;
+    let mut parts: Vec<String> = Vec::new();
+    for c in rel.components() {
+        let Component::Normal(s) = c else { return false };
+        parts.push(s.to_string_lossy().to_ascii_lowercase());
+    }
+    if parts.len() < 2 {
+        return false;
+    }
+    let name = parts.last().map(String::as_str).unwrap_or("");
+    if matches!(name, "thumbs.db" | ".ds_store" | "desktop.ini" | "title.tmd" | "title.cert")
+        || name.ends_with(".tmp")
+        || name.ends_with(".part")
+        || name.ends_with(".prisma-baixando")
+    {
+        return false;
+    }
+    match parts[0].as_str() {
+        "gc" => true,
+        "wii" => {
+            parts.len() >= 5
+                && parts[1] == "title"
+                && parts[2] != "00000001"
+                && parts[4] != "content"
+                && parts[4] != "tmp"
+        }
+        _ => false,
+    }
+}
+
+/// Coleta caminhos relativos seguros de saves do Dolphin (`GC` e `Wii\title`) sob `root`, sem seguir
+/// links simbólicos ou junções.
+pub fn collect_dolphin_saves(root: &Path) -> Vec<PathBuf> {
+    if !root.is_dir() || is_reparse_or_symlink(root) {
+        return Vec::new();
+    }
+    let mut roots: Vec<(PathBuf, PathBuf, usize)> = Vec::new();
+    let gc = root.join("GC");
+    if gc.is_dir() && !is_reparse_or_symlink(&gc) {
+        roots.push((gc, PathBuf::from("GC"), 1));
+    }
+    let wii = root.join("Wii");
+    let title = wii.join("title");
+    if wii.is_dir() && !is_reparse_or_symlink(&wii) && title.is_dir() && !is_reparse_or_symlink(&title) {
+        roots.push((title, PathBuf::from("Wii").join("title"), 2));
+    }
+    let mut out = Vec::new();
+    while let Some((dir, rel_dir, depth)) = roots.pop() {
+        if depth > MAX_WALK_DEPTH || out.len() >= MAX_DOLPHIN_FILES {
+            continue;
+        }
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            if out.len() >= MAX_DOLPHIN_FILES {
+                break;
+            }
+            let abs = e.path();
+            if is_reparse_or_symlink(&abs) {
+                continue;
+            }
+            let rel = rel_dir.join(e.file_name());
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                if depth < MAX_WALK_DEPTH && !dolphin_skip_dir(&rel) {
+                    roots.push((abs, rel, depth + 1));
+                }
+            } else if ft.is_file() && is_dolphin_save_rel(&rel) {
+                out.push(rel);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn dolphin_skip_dir(rel: &Path) -> bool {
+    let parts: Vec<String> = rel
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(s) => Some(s.to_string_lossy().to_ascii_lowercase()),
+            _ => None,
+        })
+        .collect();
+    parts.first().is_some_and(|p| p == "wii")
+        && parts.get(1).is_some_and(|p| p == "title")
+        && (parts.get(2).is_some_and(|p| p == "00000001")
+            || parts.get(4).is_some_and(|p| p == "content" || p == "tmp"))
+}
 
 /// Onde cada emulador guarda saves e states: o modo portátil (marcador ao lado do exe), a pasta padrão e, quando
 /// o emulador tem, a chave da config que muda a pasta (caminho relativo vale a partir da pasta de dados).
@@ -112,12 +231,14 @@ pub fn save_dirs(emu: &Emulator, dirs: &Dirs) -> (Option<PathBuf>, Option<PathBu
             )
         }
         // A pasta antiga (`Documentos`) continua valendo se existe; a nova é `%APPDATA%`.
-        // shortcut: só os memory cards do GameCube (`GC`); os saves do Wii ficam na NAND (`Wii\title`) e o
-        // `UserConfigPath` do registro não é lido; apontar a pasta à mão nesses casos.
+        // Inclui `GC` e `Wii\title` via `User` com exclusões seguras em `is_dolphin_save_rel`.
+        // shortcut: `UserConfigPath` do registro do Dolphin não é lido; apontar a pasta à mão se mudou.
         Some("dolphin") => {
             let old = under(&dirs.documents, "Dolphin Emulator").filter(|d| d.is_dir());
             let default = old.or_else(|| under(&dirs.app_data, "Dolphin Emulator"));
-            both(data("portable.txt", "User", default), "GC", Some("StateSaves"))
+            let base = data("portable.txt", "User", default);
+            let states = base.as_ref().map(|b| b.join("StateSaves"));
+            (base, states)
         }
         // Sem `installed.txt` é portátil (`memstick` ao lado do exe); com ele, o caminho escrito ou `Documentos\PPSSPP`.
         Some("ppsspp") => {
@@ -200,23 +321,54 @@ fn bml_value(text: &str, parent: &str, key: &str) -> Option<String> {
 
 /// Os arquivos das duas pastas, os mais novos primeiro.
 pub fn list_files(saves: Option<&Path>, states: Option<&Path>) -> Vec<EmuSaveFile> {
+    list_files_for(None, saves, states)
+}
+
+/// Como `list_files`, aplicando regras específicas do preset (no Dolphin, coleta `GC` e
+/// `Wii\title` com exclusões seguras quando `saves` aponta para a pasta `User`).
+pub fn list_files_for(preset: Option<&str>, saves: Option<&Path>, states: Option<&Path>) -> Vec<EmuSaveFile> {
     let mut out = Vec::new();
-    for (dir, kind) in [(saves, "save"), (states, "state")] {
-        let Some(Ok(rd)) = dir.map(std::fs::read_dir) else { continue };
-        let mut files: Vec<_> = rd
-            .flatten()
-            .filter_map(|e| {
-                let meta = e.metadata().ok().filter(|m| m.is_file())?;
+    if preset == Some("dolphin")
+        && let Some(root) = saves.filter(|p| is_dolphin_user_dir(p))
+    {
+        let mut files: Vec<_> = collect_dolphin_saves(root)
+            .into_iter()
+            .filter_map(|rel| {
+                let meta = std::fs::symlink_metadata(root.join(&rel)).ok().filter(|m| m.is_file())?;
                 let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
-                Some(EmuSaveFile { name: e.file_name().to_string_lossy().into_owned(), kind, changed_at: at })
+                Some(EmuSaveFile { name: rel.to_string_lossy().into_owned(), kind: "save", changed_at: at })
             })
             .collect();
-        files.sort_by(|a, b| b.changed_at.cmp(&a.changed_at));
+        files.sort_by(|a, b| b.changed_at.cmp(&a.changed_at).then_with(|| a.name.cmp(&b.name)));
         files.truncate(MAX_FILES);
         out.extend(files);
+        if let Some(st) = states {
+            out.extend(list_top_files(st, "state"));
+        }
+    } else {
+        for (dir, kind) in [(saves, "save"), (states, "state")] {
+            if let Some(d) = dir {
+                out.extend(list_top_files(d, kind));
+            }
+        }
     }
-    out.sort_by(|a, b| b.changed_at.cmp(&a.changed_at));
+    out.sort_by(|a, b| b.changed_at.cmp(&a.changed_at).then_with(|| a.name.cmp(&b.name)));
     out
+}
+
+fn list_top_files(dir: &Path, kind: &'static str) -> Vec<EmuSaveFile> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut files: Vec<_> = rd
+        .flatten()
+        .filter_map(|e| {
+            let meta = e.metadata().ok().filter(|m| m.is_file())?;
+            let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            Some(EmuSaveFile { name: e.file_name().to_string_lossy().into_owned(), kind, changed_at: at })
+        })
+        .collect();
+    files.sort_by(|a, b| b.changed_at.cmp(&a.changed_at));
+    files.truncate(MAX_FILES);
+    files
 }
 
 /// Versão do exe (`FileVersion` fixa do recurso), sem os `.0` do fim; `None` sem recurso de versão.
@@ -386,5 +538,121 @@ mod tests {
         assert_eq!(version_text([2, 0, 3, 0]), "2.0.3");
         assert_eq!(version_text([1, 0, 0, 0]), "1.0");
         assert_eq!(version_text([1, 21, 0, 7]), "1.21.0.7");
+    }
+
+    #[test]
+    fn dolphin_covers_gc_and_wii_title_with_safe_exclusions() {
+        let t = tempfile::tempdir().unwrap();
+        let exe = t.path().join("Dolphin.exe");
+        let docs = t.path().join("Docs");
+        let app = t.path().join("AppData");
+        let old_user = docs.join("Dolphin Emulator");
+        let new_user = app.join("Dolphin Emulator");
+        std::fs::create_dir_all(&new_user).unwrap();
+        let dirs = Dirs {
+            documents: Some(docs.clone()),
+            app_data: Some(app.clone()),
+            ..Default::default()
+        };
+        assert_eq!(
+            save_dirs(&emu("dolphin", &exe), &dirs),
+            (Some(new_user.clone()), Some(new_user.join("StateSaves")))
+        );
+        std::fs::create_dir_all(&old_user).unwrap();
+        assert_eq!(
+            save_dirs(&emu("dolphin", &exe), &dirs),
+            (Some(old_user.clone()), Some(old_user.join("StateSaves")))
+        );
+
+        std::fs::write(t.path().join("portable.txt"), "").unwrap();
+        let user = t.path().join("User");
+        assert_eq!(
+            save_dirs(&emu("dolphin", &exe), &dirs),
+            (Some(user.clone()), Some(user.join("StateSaves")))
+        );
+
+        let put = |rel: &str| {
+            let p = user.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, b"save").unwrap();
+        };
+        // Incluídos: GC e Wii\title de jogos/canais de usuário.
+        put(r"GC\MemoryCardA.USA.raw");
+        put(r"GC\USA\Card A\01-GALE.gci");
+        put(r"Wii\title\00010000\524d4745\data\banner.bin");
+        put(r"Wii\title\00010002\48414341\data\RFL_DB.dat");
+        // Excluídos seguros: sistema Wii, binários content, caches, StateSaves, sys/shared e temporários.
+        put(r"Wii\title\00000001\00000002\data\setting.txt");
+        put(r"Wii\title\00010001\48415858\content\00000000.app");
+        put(r"Wii\title\00010001\48415858\content\title.tmd");
+        put(r"Wii\title\00010000\524d4745\tmp\scratch.bin");
+        put(r"Wii\title\00010000\524d4745\data\save.tmp");
+        put(r"Wii\title\00010000\524d4745\data\Thumbs.db");
+        put(r"Wii\sys\uid.sys");
+        put(r"Wii\shared1\content.map");
+        put(r"StateSaves\RMGE01.s01");
+        put(r"Cache\shaders.cache");
+        put(r"Load\Textures\RMGE01\tex.png");
+        put(r"Config\Dolphin.ini");
+        put(r"loose.txt");
+
+        let collected: Vec<String> = collect_dolphin_saves(&user)
+            .into_iter()
+            .map(|p| p.to_string_lossy().replace('/', "\\"))
+            .collect();
+        assert_eq!(
+            collected,
+            [
+                r"GC\MemoryCardA.USA.raw",
+                r"GC\USA\Card A\01-GALE.gci",
+                r"Wii\title\00010000\524d4745\data\banner.bin",
+                r"Wii\title\00010002\48414341\data\RFL_DB.dat",
+            ]
+        );
+
+        let listed = list_files_for(Some("dolphin"), Some(&user), Some(&user.join("StateSaves")));
+        let mut save_names: Vec<_> = listed.iter().filter(|f| f.kind == "save").map(|f| f.name.as_str()).collect();
+        save_names.sort();
+        assert_eq!(
+            save_names,
+            [
+                r"GC\MemoryCardA.USA.raw",
+                r"GC\USA\Card A\01-GALE.gci",
+                r"Wii\title\00010000\524d4745\data\banner.bin",
+                r"Wii\title\00010002\48414341\data\RFL_DB.dat",
+            ]
+        );
+        let state_names: Vec<_> = listed.iter().filter(|f| f.kind == "state").map(|f| f.name.as_str()).collect();
+        assert_eq!(state_names, ["RMGE01.s01"]);
+
+        assert!(!is_dolphin_save_rel(Path::new(r"..\outside.bin")));
+        assert!(!is_dolphin_save_rel(Path::new(r"Wii\title\00000001\00000002\data\a")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn dolphin_skips_junction_inside_wii_title() {
+        let t = tempfile::tempdir().unwrap();
+        let user = t.path().join("User");
+        let outside = t.path().join("outside");
+        std::fs::create_dir_all(user.join(r"Wii\title\00010000\524d4745\data")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(user.join(r"Wii\title\00010000\524d4745\data\ok.bin"), b"1").unwrap();
+        std::fs::write(outside.join("secret.bin"), b"2").unwrap();
+        let junc = user.join(r"Wii\title\00010000\linked");
+        let linked = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&junc)
+            .arg(&outside)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        let got: Vec<String> = collect_dolphin_saves(&user)
+            .into_iter()
+            .map(|p| p.to_string_lossy().replace('/', "\\"))
+            .collect();
+        assert_eq!(got, [r"Wii\title\00010000\524d4745\data\ok.bin"]);
+        if linked {
+            let _ = std::fs::remove_dir(&junc);
+        }
     }
 }
