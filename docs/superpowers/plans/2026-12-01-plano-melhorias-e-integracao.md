@@ -1,9 +1,9 @@
 # Plano: melhorias, pendências e integração Prisma × Prisma Launcher
 
 Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
-Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 concluída (`Prisma Launcher` `f75da3d`, `85ab2a2` em `plano-4-interface`); Parte 5 concluída (`Prisma Launcher` `7ba006e`, `a39fbae` em `plano-4-interface`); Parte 6 aberta.
+Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 concluída (`Prisma Launcher` `f75da3d`, `85ab2a2` em `plano-4-interface`); Parte 5 concluída (`Prisma Launcher` `7ba006e`, `a39fbae` em `plano-4-interface`); Parte 6 aberta em sessão nova.
 Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
-Próximo passo: abrir sessão nova para a Parte 6 (seção 6).
+Próximo passo: concluir Parte 6 (seção 6) → abrir sessão nova para a Parte 7 (seção 7).
 
 ## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
 
@@ -76,6 +76,7 @@ Próximo passo: abrir sessão nova para a Parte 6 (seção 6).
 
 ## 6. Parte 6 — Polimento de UX, Emuladores, Bandeja e Integração Futura (`Prisma Launcher`)
 
+- Estado: em andamento (sessão nova aberta em 2026-12-01).
 - Atalho do overlay ao vivo: registrar/trocar atalho sem exigir reinício em `src-tauri/src/overlay.rs:627`.
 - Persistir ordenação escolhida na biblioteca (`src/desktop/TopBar.tsx:16`).
 - Dolphin Wii saves: estender `crates/launcher-core/src/emulators/saves.rs:115` além de `GC` para cobrir `Wii\title` com exclusões seguras.
