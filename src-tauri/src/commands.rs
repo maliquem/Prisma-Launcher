@@ -410,6 +410,12 @@ pub async fn hide_to_tray(
     Ok(())
 }
 
+/// Atualiza o menu da bandeja após troca de tela cheia no frontend.
+#[tauri::command]
+pub async fn tray_refresh(app: AppHandle) {
+    tray::refresh(&app);
+}
+
 /// Mudança nos jogos que o núcleo não avisa por evento: o menu da bandeja relê os recentes (aberto
 /// pelo teclado, o mouse não passa pelo ícone).
 fn tray_after(app: &AppHandle, done: Result<(), CoreError>) -> CmdResult<()> {

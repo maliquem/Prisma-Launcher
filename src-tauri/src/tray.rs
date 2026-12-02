@@ -265,7 +265,6 @@ fn on_menu(app: &AppHandle, id: &str) {
         "fullscreen" => {
             let exit = is_fullscreen(app);
             show_main(app);
-            STALE.store(true, Ordering::SeqCst);
             let _ = app.emit(if exit { "exit-fullscreen" } else { "enter-fullscreen" }, ());
         }
         "settings" => {

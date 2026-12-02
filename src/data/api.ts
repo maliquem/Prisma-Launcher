@@ -135,6 +135,7 @@ export const quitLauncher = (remember: boolean) =>
 /** Diálogo do X: esconde a janela na bandeja. */
 export const hideToTray = (remember: boolean) =>
   invoke<void>("hide_to_tray", { remember });
+export const trayRefresh = () => invoke<void>("tray_refresh");
 
 export const tagGame = (id: number, name: string) =>
   invoke<void>("tag_game", { id, name });

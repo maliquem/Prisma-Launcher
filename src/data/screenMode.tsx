@@ -41,6 +41,7 @@ export const useScreenMode = () => useContext(Ctx);
 async function setFullscreen(on: boolean) {
   try {
     await getCurrentWindow().setFullscreen(on);
+    await api.trayRefresh();
   } catch {
     // Fora do Tauri (vite no navegador) não há janela: o modo muda mesmo assim.
   }

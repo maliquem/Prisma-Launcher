@@ -732,8 +732,8 @@ fn set_shortcut_with(
 /// ao vivo quando sessão, opção do overlay ou atalho mudam.
 pub(crate) fn update_shortcut(app: &AppHandle) {
     let Some(s) = app.try_state::<AppState>() else { return };
-    let want = desired_shortcut(&s.core);
     let mut cur = shortcut_lock(app);
+    let want = desired_shortcut(&s.core);
     let mut backend = TauriShortcuts(app);
     sync_shortcut_with(&mut cur, want, &mut backend);
 }
@@ -750,12 +750,8 @@ pub async fn overlay_shortcut(state: tauri::State<'_, AppState>) -> CmdResult<St
 pub async fn set_overlay_shortcut(app: AppHandle, state: tauri::State<'_, AppState>, keys: String) -> CmdResult<String> {
     let bad = || CommandError { code: "overlay_shortcut_bad".into(), params: json!({}) };
     let sc = parse_shortcut(&keys).ok_or_else(bad)?;
-    let want_active = state
-        .core
-        .running_games()
-        .iter()
-        .any(|(id, _)| state.core.overlay_on(*id));
     let mut cur = shortcut_lock(&app);
+    let want_active = desired_shortcut(&state.core).is_some();
     let mut backend = TauriShortcuts(&app);
     set_shortcut_with(&mut cur, want_active, sc, &mut backend, || {
         Ok(state.core.set_setting(SHORTCUT_KEY, &sc.into_string())?)

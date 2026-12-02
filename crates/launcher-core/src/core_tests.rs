@@ -4515,6 +4515,8 @@ fn dolphin_emu_backup_and_sync_stage_only_gc_and_safe_wii_title() {
                 },
             }),
             Request::SaveBackup { target: SaveTarget::Emulator(emu) } => {
+                assert!(!Path::new(&emu.saves).join("Config").exists(), "Config vazou para staging");
+                assert!(!Path::new(&emu.saves).join("Cache").exists(), "Cache vazou para staging");
                 let files: Vec<String> = crate::emulators::saves::collect_dolphin_saves(Path::new(&emu.saves))
                     .into_iter()
                     .map(|p| p.to_string_lossy().replace('/', "\\"))
@@ -4611,6 +4613,21 @@ fn dolphin_emu_backup_and_sync_stage_only_gc_and_safe_wii_title() {
         b"from-drive"
     );
     assert!(!user.join(r"Wii\title\00000001\00000002\data\evil.bin").exists());
-}
 
+    // Pasta User nova (só Config/Cache, sem GC nem Wii ainda) ainda passa pelo filtro de staging.
+    std::fs::remove_dir_all(&user).unwrap();
+    for rel in [r"Config\Dolphin.ini", r"Cache\shader.bin"] {
+        let p = user.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"cfg").unwrap();
+    }
+    f.core.saves().backup_emulator("dolphin").unwrap();
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap().is_empty());
+    f.core.saves().sync_emulator("dolphin").unwrap();
+    assert_eq!(
+        std::fs::read(user.join(r"Wii\title\00010000\524d4745\data\remote.bin")).unwrap(),
+        b"from-drive"
+    );
+    assert!(!user.join(r"Wii\title\00000001\00000002\data\evil.bin").exists());
+}
 

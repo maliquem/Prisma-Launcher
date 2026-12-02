@@ -314,6 +314,7 @@ pub fn run() {
             commands::cancel_measure_install_size,
             commands::quit_launcher,
             commands::hide_to_tray,
+            commands::tray_refresh,
             commands::set_favorite,
             commands::set_hidden,
             commands::join_games,

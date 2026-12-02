@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const api = vi.hoisted(() => ({
   startFullscreen: vi.fn(async () => false),
   getSetting: vi.fn(async (_k: string): Promise<string | null> => null),
+  trayRefresh: vi.fn(async () => {}),
 }));
 const win = vi.hoisted(() => ({ setFullscreen: vi.fn(async (_on: boolean) => {}) }));
 vi.mock("./api", () => api);
@@ -40,6 +41,7 @@ describe("modo de tela", () => {
     mount();
     await waitFor(() => expect(sm.mode).toBe("tv"));
     expect(win.setFullscreen).toHaveBeenCalledWith(true);
+    expect(api.trayRefresh).toHaveBeenCalledTimes(1);
   });
 
   test("abre em tv pela configuração", async () => {

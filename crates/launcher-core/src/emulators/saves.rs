@@ -35,28 +35,41 @@ const MAX_FILES: usize = 200;
 const MAX_WALK_DEPTH: usize = 12;
 const MAX_DOLPHIN_FILES: usize = 4096;
 
-/// `true` se o caminho é link simbólico, junção ou não pode ser lido com segurança.
-pub fn is_reparse_or_symlink(path: &Path) -> bool {
-    let Ok(meta) = std::fs::symlink_metadata(path) else {
-        return true;
-    };
+fn check_reparse(path: &Path) -> Result<bool, std::io::Error> {
+    let meta = std::fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() {
-        return true;
+        return Ok(true);
     }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
         if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
+            return Ok(true);
         }
     }
-    false
+    Ok(false)
 }
 
-/// Pasta `User` do Dolphin (contém `GC` e/ou `Wii`).
+/// `true` se o caminho é link simbólico, junção ou não pode ser lido com segurança.
+pub fn is_reparse_or_symlink(path: &Path) -> bool {
+    check_reparse(path).unwrap_or(true)
+}
+
+/// Como `is_reparse_or_symlink`, tratando caminho inexistente (`NotFound`) como seguro para criação.
+pub fn is_existing_reparse_or_symlink(path: &Path) -> bool {
+    match check_reparse(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => true,
+    }
+}
+
+/// Pasta `User` do Dolphin (contém `GC`, `Wii` ou subpastas padrão como `Config`/`Cache`/`Load`/`StateSaves`).
 pub fn is_dolphin_user_dir(dir: &Path) -> bool {
-    dir.join("GC").is_dir() || dir.join("Wii").is_dir()
+    ["GC", "Wii", "Config", "Cache", "Load", "StateSaves"]
+        .iter()
+        .any(|sub| dir.join(sub).is_dir())
 }
 
 /// Filtro seguro para saves do Dolphin relativos à pasta `User`: inclui apenas `GC\...` e
@@ -627,6 +640,14 @@ mod tests {
 
         assert!(!is_dolphin_save_rel(Path::new(r"..\outside.bin")));
         assert!(!is_dolphin_save_rel(Path::new(r"Wii\title\00000001\00000002\data\a")));
+
+        // Pasta User recém-criada só com Config/Cache (sem GC nem Wii) ainda é reconhecida como User.
+        let fresh = t.path().join("FreshUser");
+        std::fs::create_dir_all(fresh.join("Config")).unwrap();
+        std::fs::create_dir_all(fresh.join("Cache")).unwrap();
+        std::fs::write(fresh.join("portable-note.txt"), b"x").unwrap();
+        assert!(is_dolphin_user_dir(&fresh));
+        assert!(list_files_for(Some("dolphin"), Some(&fresh), None).is_empty());
     }
 
     #[cfg(windows)]

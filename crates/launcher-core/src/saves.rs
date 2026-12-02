@@ -1818,8 +1818,13 @@ impl Saves {
         if preset != "dolphin" || emu.saves.is_empty() {
             return run(SaveTarget::Emulator(emu));
         }
+        let custom = l
+            .emus
+            .get(preset)
+            .and_then(|x| x.dir.as_deref())
+            .is_some_and(|d| !d.trim().is_empty());
         let user_dir = PathBuf::from(&emu.saves);
-        if !emulators::saves::is_dolphin_user_dir(&user_dir) {
+        if custom && !emulators::saves::is_dolphin_user_dir(&user_dir) {
             return run(SaveTarget::Emulator(emu));
         }
         let stage = StageDir::new()?;
@@ -2234,13 +2239,13 @@ fn stage_dolphin_saves(user_dir: &Path, stage_dir: &Path) -> Result<HashMap<Path
 }
 
 fn has_reparse_ancestor(root: &Path, rel: &Path) -> bool {
-    if root.exists() && emulators::saves::is_reparse_or_symlink(root) {
+    if emulators::saves::is_existing_reparse_or_symlink(root) {
         return true;
     }
     let mut cur = root.to_path_buf();
     for c in rel.components() {
         cur.push(c);
-        if cur.exists() && emulators::saves::is_reparse_or_symlink(&cur) {
+        if emulators::saves::is_existing_reparse_or_symlink(&cur) {
             return true;
         }
     }
