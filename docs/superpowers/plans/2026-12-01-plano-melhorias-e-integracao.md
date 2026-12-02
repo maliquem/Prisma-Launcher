@@ -1,9 +1,9 @@
 # Plano: melhorias, pendências e integração Prisma × Prisma Launcher
 
 Serve para: corrigir quebras da ponte com o Prisma, fechar pendências da auditoria/planos e elevar paridade e arquitetura em 7 partes independentes.
-Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 concluída (`Prisma Launcher` `f75da3d`, `85ab2a2` em `plano-4-interface`); Parte 5 concluída (`Prisma Launcher` `7ba006e`, `a39fbae` em `plano-4-interface`); Parte 6 aberta em sessão nova.
+Estado (2026-12-01): decisões D1–D4 e rede Social tomadas; Parte 1 concluída (`Prisma` `3cf1fae`; `Prisma Launcher` `ed0a30a`); Parte 2 concluída (`Prisma` `7b816b8`, `551d176`; `Prisma Launcher` `66adbde`, `da59403` em `plano-4-interface`); Parte 3 concluída (`Prisma` `9d0f253`, `e9ba9be`; `Prisma Launcher` `5c104a8`, `00a6fcb` em `plano-4-interface`); Parte 4 concluída (`Prisma Launcher` `f75da3d`, `85ab2a2` em `plano-4-interface`); Parte 5 concluída (`Prisma Launcher` `7ba006e`, `a39fbae` em `plano-4-interface`); Parte 6 concluída (`Prisma Launcher` `13b03f3`, `10ef5f4` em `plano-4-interface`).
 Regra de execução (decisão dela, 2026-12-01): cada parte (1 a 7) roda em uma sessão nova aberta via skill `conversations` (`CreateConversation`, `projectId` do projeto, prompt apontando para este arquivo + seção da parte).
-Próximo passo: concluir Parte 6 (seção 6) → abrir sessão nova para a Parte 7 (seção 7).
+Próximo passo: abrir sessão nova para a Parte 7 (seção 7).
 
 ## 0. Decisões tomadas (decisão dela, 2026-12-01) e fluxo entre sessões
 
@@ -76,13 +76,13 @@ Próximo passo: concluir Parte 6 (seção 6) → abrir sessão nova para a Parte
 
 ## 6. Parte 6 — Polimento de UX, Emuladores, Bandeja e Integração Futura (`Prisma Launcher`)
 
-- Estado: em andamento (sessão nova aberta em 2026-12-01).
-- Atalho do overlay ao vivo: registrar/trocar atalho sem exigir reinício em `src-tauri/src/overlay.rs:627`.
-- Persistir ordenação escolhida na biblioteca (`src/desktop/TopBar.tsx:16`).
-- Dolphin Wii saves: estender `crates/launcher-core/src/emulators/saves.rs:115` além de `GC` para cobrir `Wii\title` com exclusões seguras.
-- Bandeja (D3, `2026-11-21-plano-20-menu-bandeja.md`): implementar em `src-tauri/src/tray.rs` os 10 recentes com ícone (`IconMenuItem`), submenu Favoritos e submenu Lojas (mantendo Abrir, Tela cheia, Status no Social, Configurações e Sair).
-- Roadmap do Prisma (Fases 4 e 5 em `K:\src\Prisma\docs\PLANO_ROADMAP.md`): criar spec curta de integração quando `cap::FILES` (arquivos P2P no Social) e notificações de Lembretes (convivência com Overlay/TV) estiverem fechados no Prisma.
-- Verificação: `cargo test` (fila), `npx tsc`, `npm test`.
+- Estado: concluída (2026-12-01; `Prisma Launcher` `13b03f3`, `10ef5f4` em `plano-4-interface`).
+- Atalho do overlay ao vivo (concluído): `src-tauri/src/overlay.rs` (`sync_shortcut_with`, `set_shortcut_with`, `update_shortcut` + trava antes de ler `desired_shortcut`) e `src-tauri/src/commands.rs:set_setting` aplicam/removem o atalho global ao vivo sem reinício, mantendo o antigo se falhar.
+- Persistência da ordenação (concluído): `src/desktop/LibraryContext.tsx` (`ui.library_sort`, fallback seguro em `parseSort` para `DEFAULT_SORT`), `src/desktop/TopBar.tsx` e `src/desktop/AdvancedSearch.tsx` mantêm ordenação escolhida separada dos overrides temporários (*Recentes*/listas).
+- Dolphin Wii saves (concluído): `crates/launcher-core/src/emulators/saves.rs` (`is_dolphin_user_dir`, `is_dolphin_save_rel`, `collect_dolphin_saves`, `is_existing_reparse_or_symlink`) + staging/filtro em `crates/launcher-core/src/saves.rs` (`StageDir`, `sync_dolphin_back`) cobrem `GC` e `Wii\title` excluindo `00000001`, `content`, `tmp`, `Cache`/`Config`/`Load`/`StateSaves`, temporários e junções/symlinks.
+- Bandeja D3 (concluído; `docs/superpowers/plans/2026-11-21-plano-20-menu-bandeja.md` atualizado): `src-tauri/src/tray.rs` monta até 10 recentes com `IconMenuItem` 32×32 (`crates/launcher-core/src/media/cache.rs:icon_rgba`), submenus `Favoritos` e `Lojas` (`crates/launcher-core/src/sources/clients.rs`), alternância de tela cheia (`tray_refresh` após `setFullscreen`), `Abrir`, `Status no Social`, `Configurações` e `Sair`. Manuais PT/EN permanecem na Parte 7.
+- Spec curta Fases 4 e 5 (concluída): `docs/superpowers/specs/2026-12-01-integracao-prisma-fases-4-5.md` documenta contratos verificados no Prisma (`3a4b2fb`, só leitura), encaixe futuro de `cap::FILES`, convivência dos popups de Lembretes com TV/Overlay e os 4 ganchos pendentes para envio via `ai-memory` a `maliquem-prisma`.
+- Verificação (após correções da revisão `analise`): `cargo test --workspace -- --test-threads=4` via fila (`launcher-core`: 776 ok / 4 ignorados; `prisma-launcher`: 47 ok; `social`: 125 ok; sem `-test-threads=4`, `-p social` teve timeouts pontuais de 5 s em testes locais de rede), `npx tsc --noEmit` (ok), `npm test` (116 arquivos / 997 testes ok) e `npm run build` (503 ms via Vite/tsc). Conferência interativa da bandeja/lojas/atalho global no Windows e envio dos ganchos via `ai-memory` ficam para teste manual da usuária / próxima etapa.
 
 ## 7. Parte 7 — Higiene de planos/docs, pré-release e roteiros manuais
 
