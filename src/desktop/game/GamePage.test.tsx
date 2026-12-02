@@ -1150,3 +1150,34 @@ describe("GamePage: jogo de vários discos", () => {
     expect(screen.queryByTestId("disc-pick")).toBeNull();
   });
 });
+
+describe("GamePage: OverlayToggle", () => {
+  it("usa o componente Button no interruptor e nos botões de ação para manter o estilo da barra", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["options", "fullscreenizer"], protocolMismatch: false };
+    options = { power: null, pad: null, gameRunning: false, exeKnown: true, game: gameOptions({ fullscreenizer: false }) };
+    vi.mocked(api.setSetting).mockImplementationOnce(async (k, v) => {
+      store.set(k, v);
+    });
+
+    renderPage();
+    const box = await screen.findByTestId("overlay-toggle");
+    const sw = within(box).getByRole("switch", { name: "Overlay do launcher" });
+    expect(sw).toHaveClass("btn", "btn-outline", "btn-sm", "prisma-btn", "prisma-switch");
+    expect(sw).toHaveAttribute("aria-checked", "false");
+
+    const bothBtn = await within(box).findByRole("button", { name: "Ligar os dois" });
+    expect(bothBtn).toHaveClass("btn", "btn-solid", "btn-sm", "pmenu-action");
+
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "true"));
+
+    const steamBtn = await within(box).findByRole("button", { name: "Reiniciar a Steam e desligar" });
+    expect(steamBtn).toHaveClass("btn", "btn-solid", "btn-sm", "pmenu-action");
+
+    fireEvent.click(steamBtn);
+    const confirmBtn = await within(box).findByRole("button", { name: "Confirmar: reiniciar a Steam" });
+    const cancelBtn = within(box).getByRole("button", { name: "Cancelar" });
+    expect(confirmBtn).toHaveClass("btn", "btn-solid", "btn-sm", "pmenu-action");
+    expect(cancelBtn).toHaveClass("btn", "btn-solid", "btn-sm", "pmenu-action");
+  });
+});

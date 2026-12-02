@@ -7,6 +7,7 @@ import { keys } from "../../data/keys";
 import { markOnce, OVERLAY_WARNED_KEY, steamRestartOverlayOff, useOverlayGame } from "../../data/overlay";
 import { useGame, usePrisma, usePrismaOptions, useSetting } from "../../data/queries";
 import { buttonNames, glyphKind, GLYPHS_KEY } from "../../tv/glyphs";
+import Button from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 
 /**
@@ -57,8 +58,9 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
 
   return (
     <div className="prisma-bar overlay-bar" data-testid="overlay-toggle">
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="sm"
         role="switch"
         aria-checked={ov.on}
         disabled={ov.everywhere}
@@ -72,13 +74,13 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
       >
         <span className="pswitch-label">{t("overlay.gameToggle")}</span>
         <span className="pswitch-knob" aria-hidden />
-      </button>
+      </Button>
       {canFsz && (
         <>
           <span className="pmenu-note">{t("overlay.warnFullscreenizer")}</span>
-          <button type="button" className="pmenu-action" onClick={() => void set(true, true)}>
+          <Button size="sm" className="pmenu-action" onClick={() => void set(true, true)}>
             {t("overlay.bothOn")}
-          </button>
+          </Button>
         </>
       )}
       {ov.on && ov.dx9 && <span className="pmenu-note">{t("overlay.warnDx9")}</span>}
@@ -86,24 +88,24 @@ export default function OverlayToggle({ gameId }: { gameId: number }) {
         (armed ? (
           <>
             <span className="pmenu-note">{t("overlay.steamRestart.ask")}</span>
-            <button type="button" className="pmenu-action" disabled={busy} onClick={() => void restartSteam()}>
+            <Button size="sm" className="pmenu-action" disabled={busy} onClick={() => void restartSteam()}>
               {t(busy ? "overlay.steamRestart.busy" : "overlay.steamRestart.confirm")}
-            </button>
+            </Button>
             {!busy && (
-              <button type="button" className="pmenu-action" onClick={() => setArmed(false)}>
+              <Button size="sm" className="pmenu-action" onClick={() => setArmed(false)}>
                 {t("common.cancel")}
-              </button>
+              </Button>
             )}
           </>
         ) : (
-          <button
-            type="button"
+          <Button
+            size="sm"
             className="pmenu-action"
             title={t("overlay.steamRestart.hint")}
             onClick={() => setArmed(true)}
           >
             {t("overlay.steamRestart.button")}
-          </button>
+          </Button>
         ))}
     </div>
   );
