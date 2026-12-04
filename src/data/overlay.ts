@@ -188,7 +188,7 @@ const GAMES_QK = ["overlay-games"] as const;
 export function useOverlayGame(gameId: number) {
   const qc = useQueryClient();
   const ids = useQuery({ queryKey: GAMES_QK, queryFn: overlayGames }).data ?? [];
-  const everywhere = useQuery({ queryKey: EVERYWHERE_QK, queryFn: overlayEverywhere }).data ?? false;
+  const everywhere = useQuery({ queryKey: EVERYWHERE_QK, queryFn: overlayEverywhere, staleTime: 30_000 }).data ?? false;
   const api = useQuery({ queryKey: ["graphics-api", gameId], queryFn: () => graphicsApi(gameId) }).data ?? null;
   async function set(on: boolean) {
     await setOverlayGame(gameId, on);

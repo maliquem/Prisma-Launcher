@@ -92,6 +92,7 @@ function CoverCardBase({
             src={assetUrl(game.coverThumb)}
             alt=""
             loading="lazy"
+            decoding="async"
             draggable={false}
             onError={() => setBroken(true)}
           />

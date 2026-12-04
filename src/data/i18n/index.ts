@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
 import type { Lang } from "../types";
-import en from "./en.json";
-import ptBR from "./pt-BR.json";
 
 type Dict = Record<string, string>;
 
-const dicts: Record<Lang, Dict> = { "pt-BR": ptBR, en };
+const dicts: Partial<Record<Lang, Dict>> = {};
+const loaders: Record<Lang, () => Promise<{ default: Dict }>> = {
+  "pt-BR": () => import("./pt-BR.json"),
+  en: () => import("./en.json"),
+};
 
 export const LANGS: readonly Lang[] = ["pt-BR", "en"];
 
@@ -23,11 +25,23 @@ let current: Lang = detectLang(
 );
 const listeners = new Set<() => void>();
 
+/** Carrega o JSON do idioma pedido sob demanda (apenas o idioma ativo entra na abertura). */
+export async function loadLang(lang: Lang): Promise<void> {
+  if (dicts[lang]) return;
+  const mod = await loaders[lang]();
+  dicts[lang] = mod.default;
+  if (current === lang) listeners.forEach((l) => l());
+}
+
 export function getLang(): Lang {
   return current;
 }
 
 export function setLang(lang: Lang): void {
+  if (!dicts[lang]) {
+    void loadLang(lang).then(() => setLang(lang));
+    return;
+  }
   if (lang === current) return;
   current = lang;
   if (typeof document !== "undefined") {
@@ -49,7 +63,8 @@ export function t(
   key: string,
   params?: Record<string, string | number>,
 ): string {
-  const raw = (params?.count === 1 ? dicts[current][`${key}_one`] : undefined) ?? dicts[current][key];
+  const dict = dicts[current];
+  const raw = (params?.count === 1 ? dict?.[`${key}_one`] : undefined) ?? dict?.[key];
   if (raw === undefined) {
     if (import.meta.env.DEV) {
       console.warn(`[i18n] chave ausente (${current}): ${key}`);
@@ -68,8 +83,8 @@ export function useT(): typeof t {
   return t;
 }
 
-export const dictionaries = dicts;
+export const dictionaries = dicts as Record<Lang, Dict>;
 
 export function hasKey(key: string): boolean {
-  return key in dicts[current];
+  return key in (dicts[current] ?? {});
 }

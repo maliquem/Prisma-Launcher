@@ -26,6 +26,7 @@ export const useGame = (id: number | null, opts: { keepPrevious?: boolean } = {}
     queryKey: keys.game(id ?? -1),
     queryFn: () => api.getGame(id as number),
     enabled: id !== null,
+    staleTime: 5_000,
     placeholderData: opts.keepPrevious ? keepPreviousData : undefined,
   });
 
@@ -44,6 +45,7 @@ export const useAchievements = (id: number | null) =>
     queryKey: keys.achievements(id ?? -1),
     queryFn: () => api.getAchievements(id as number),
     enabled: id !== null,
+    staleTime: 30_000,
   });
 
 /** Qual jogo do RetroAchievements é este; só roda quando a página precisa (`enabled`). */
@@ -96,6 +98,7 @@ export const usePcgw = (id: number | null) =>
     queryKey: keys.pcgw(id ?? -1),
     queryFn: () => api.getGamePcgw(id as number),
     enabled: id !== null,
+    staleTime: 30_000,
   });
 
 export const useCaptures = (id: number | null) =>
@@ -103,10 +106,11 @@ export const useCaptures = (id: number | null) =>
     queryKey: keys.captures(id ?? -1),
     queryFn: () => api.getCaptures(id as number),
     enabled: id !== null,
+    staleTime: 10_000,
   });
 
 export const usePrisma = () =>
-  useQuery({ queryKey: keys.prisma, queryFn: api.prismaStatus });
+  useQuery({ queryKey: keys.prisma, queryFn: api.prismaStatus, staleTime: 30_000 });
 
 /**
  * Opções da barra do Prisma para o jogo; atualiza via `watch` (`prismaOptionsChanged`).

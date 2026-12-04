@@ -108,6 +108,16 @@ export interface LibraryApi {
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null);
+const SearchContext = createContext<readonly [string, (s: string) => void] | null>(null);
+
+/** Texto ao vivo da busca e setter estável: digitar só re-renderiza quem lê a busca ao vivo. */
+export function useLibrarySearch(): readonly [string, (s: string) => void] {
+  const sc = useContext(SearchContext);
+  const lc = useContext(LibraryContext);
+  if (sc) return sc;
+  if (!lc) throw new Error("useLibrarySearch fora do LibraryProvider");
+  return [lc.state.search, lc.setSearch] as const;
+}
 
 /** Jogo cuja cor as barras usam: no Detalhe, o selecionado; na Grade, o da página aberta. */
 export function useChromeGame(): GameSummary | null {
@@ -161,6 +171,7 @@ export function LibraryProvider({
   const save = useSave();
 
   const [rawState, setState] = useState<LibraryState>(initialLibraryState);
+  const [liveSearch, setLiveSearch] = useState("");
   const [sortOverride, setSortOverride] = useState<Sort | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -177,13 +188,14 @@ export function LibraryProvider({
     [marked],
   );
   const mode: LibraryMode = modeSetting.value === "detail" ? "detail" : "grid";
+  // A busca adiada: a caixa responde na hora sem re-renderizar todos os consumidores de useLibrary().
+  const deferredSearch = useDeferredValue(liveSearch);
   const savedSort = useMemo(() => parseSort(sortSetting.value), [sortSetting.value]);
   const sort = sortOverride ?? savedSort;
-  const state = useMemo<LibraryState>(() => ({ ...rawState, sort }), [rawState, sort]);
+  const state = useMemo<LibraryState>(() => ({ ...rawState, sort, search: deferredSearch }), [rawState, sort, deferredSearch]);
 
   // Na Busca avançada a busca é sobre a biblioteca toda, sem as listas marcadas.
-  // A busca adiada: a caixa responde na hora e a grade alcança quando der.
-  const search = useDeferredValue(state.search);
+  const search = deferredSearch;
   const { filters, advanced } = state;
   const visible = useMemo(
     () => visibleGames(games, { search, sort, filters }, advanced ? [] : markedRules),
@@ -252,11 +264,13 @@ export function LibraryProvider({
       const nextIds = markId !== undefined && !ids.includes(markId) ? [...ids, markId] : ids;
       if (markId === undefined && nextIds.length === 0) setSortOverride(null);
       // Ao sair de uma lista (editada ou recém-salva), as regras dela não ficam nos filtros rápidos.
-      setState((s) =>
-        s.editingList === null && markId === undefined
-          ? { ...s, advanced: false }
-          : { ...s, advanced: false, editingList: null, search: "", filters: emptyFilters() },
-      );
+      let clearSearch = false;
+      setState((s) => {
+        if (s.editingList === null && markId === undefined) return { ...s, advanced: false };
+        clearSearch = true;
+        return { ...s, advanced: false, editingList: null, search: "", filters: emptyFilters() };
+      });
+      if (clearSearch) setLiveSearch("");
       if (markId !== undefined && !ids.includes(markId)) setMarked(nextIds);
     },
     [marked, setMarked],
@@ -279,7 +293,7 @@ export function LibraryProvider({
       mode,
       setMode,
       savedSort,
-      setSearch: (search) => setState((s) => ({ ...s, search })),
+      setSearch: setLiveSearch,
       setSort,
       toggleFlag: (flag) => patchFilters((f) => ({ ...f, [flag]: !f[flag] })),
       clearFilters: () => patchFilters(emptyFilters),
@@ -337,7 +351,11 @@ export function LibraryProvider({
 
   );
 
+  const searchCtx = useMemo(() => [liveSearch, setLiveSearch] as const, [liveSearch]);
+
   return (
-    <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>
+    <SearchContext.Provider value={searchCtx}>
+      <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>
+    </SearchContext.Provider>
   );
 }

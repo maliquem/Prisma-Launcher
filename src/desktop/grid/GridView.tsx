@@ -114,6 +114,7 @@ export default function GridView() {
 
   const contentWidth = useContentWidth(scrollRef);
   const [coverSize, setCoverSize] = useCoverSize();
+  const showContinue = !lib.state.advanced && lib.continueGames.length > 0;
   const layout = useMemo(() => gridLayout(contentWidth, coverSize), [contentWidth, coverSize]);
   const { cols } = layout;
   const rows = Math.ceil(visible.length / cols);
@@ -127,8 +128,9 @@ export default function GridView() {
     scrollMargin,
   });
   useLayoutEffect(() => {
-    setScrollMargin(rowsRef.current?.offsetTop ?? 0);
-  });
+    const next = rowsRef.current?.offsetTop ?? 0;
+    setScrollMargin((prev) => (prev === next ? prev : next));
+  }, [contentWidth, showContinue, visible.length === 0]);
   useEffect(() => {
     if (contentWidth > 0 && visible.length > 0) stagger.current = false;
   }, [contentWidth, visible.length]);
@@ -145,37 +147,41 @@ export default function GridView() {
   // Seleção múltipla: Ctrl+clique marca ou desmarca, Shift+clique marca do selecionado até a capa, Esc limpa.
   const [marked, setMarked] = useState<ReadonlySet<number>>(() => new Set());
   const openMenu = useOpenGameMenu();
+  const cardCtx = useRef({ selectedId, selectedIndex, visible, marked });
+  cardCtx.current = { selectedId, selectedIndex, visible, marked };
   const onCardClick = useCallback(
     (id: number, e: MouseEvent) => {
+      const cur = cardCtx.current;
       if (e.ctrlKey || e.metaKey) {
         setMarked((m) => {
           const n = new Set(m);
-          if (n.size === 0 && selectedId !== null && selectedId !== id) n.add(selectedId);
+          if (n.size === 0 && cur.selectedId !== null && cur.selectedId !== id) n.add(cur.selectedId);
           if (n.has(id)) n.delete(id);
           else n.add(id);
           return n;
         });
         select(id);
-      } else if (e.shiftKey && selectedIndex >= 0) {
-        const to = visible.findIndex((g) => g.id === id);
-        const [a, b] = to < selectedIndex ? [to, selectedIndex] : [selectedIndex, to];
-        setMarked(new Set(visible.slice(a, b + 1).map((g) => g.id)));
+      } else if (e.shiftKey && cur.selectedIndex >= 0) {
+        const to = cur.visible.findIndex((g) => g.id === id);
+        const [a, b] = to < cur.selectedIndex ? [to, cur.selectedIndex] : [cur.selectedIndex, to];
+        setMarked(new Set(cur.visible.slice(a, b + 1).map((g) => g.id)));
       } else {
         setMarked(new Set());
         openPage(id);
       }
     },
-    [selectedId, selectedIndex, visible, select, openPage],
+    [select, openPage],
   );
   const onCardMenu = useCallback(
     (id: number, e: MouseEvent) => {
       e.preventDefault();
+      const cur = cardCtx.current;
       // Botão direito numa capa marcada abre o menu do grupo; fora dele, desfaz a marcação.
-      const group = marked.has(id) ? visible.filter((g) => marked.has(g.id)).map((g) => g.id) : [];
+      const group = cur.marked.has(id) ? cur.visible.filter((g) => cur.marked.has(g.id)).map((g) => g.id) : [];
       if (group.length < 2) setMarked(new Set());
       openMenu({ ids: group.length > 1 ? group : [id], x: e.clientX, y: e.clientY, opener: rowsRef.current });
     },
-    [marked, visible, openMenu],
+    [openMenu],
   );
 
   const moveTo = useCallback(
@@ -357,7 +363,7 @@ export default function GridView() {
       <motion.div ref={scrollRef} className="grid-scroll" layoutScroll>
         {/* Na Busca avançada o destaque sai: lá só importa o resultado. */}
         <AnimatePresence initial={false}>
-          {!lib.state.advanced && lib.continueGames.length > 0 && (
+          {showContinue && (
             <motion.div
               key="continue"
               initial={{ opacity: 0, height: 0 }}

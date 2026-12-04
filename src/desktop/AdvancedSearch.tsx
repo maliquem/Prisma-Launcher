@@ -14,7 +14,7 @@ import Segmented from "../ui/Segmented";
 import { useToast } from "../ui/Toast";
 import FilterMenu from "./FilterMenu";
 import { useGroups } from "./FilterBar";
-import { useLibrary } from "./LibraryContext";
+import { useLibrary, useLibrarySearch } from "./LibraryContext";
 import { filtersToRules, parseSort, sortValue, type Filters, type Range } from "./library";
 import { ArrowLeftIcon } from "../ui/icons";
 
@@ -55,6 +55,7 @@ function RangeFields({ label, value, onChange }: { label: string; value: Range; 
 export default function AdvancedSearch() {
   const t = useT();
   const lib = useLibrary();
+  const [search, setSearch] = useLibrarySearch();
   const toast = useToast();
   const qc = useQueryClient();
   const saveList = useSaveSmartList();
@@ -78,7 +79,7 @@ export default function AdvancedSearch() {
   async function onSave(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || busy) return;
-    const rules = JSON.stringify(filtersToRules(lib.state.search, f));
+    const rules = JSON.stringify(filtersToRules(search, f));
     try {
       setBusy(true);
       const id = await saveList.mutateAsync({ id: editing?.id ?? null, name, rules, sort: sortValue(lib.state.sort) });
@@ -140,8 +141,8 @@ export default function AdvancedSearch() {
         spellCheck={false}
         aria-label={t("advanced.title")}
         placeholder={t("advanced.placeholder")}
-        value={lib.state.search}
-        onChange={(e) => lib.setSearch(e.target.value)}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
       />
 
       <div className="adv-row">

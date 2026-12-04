@@ -1,4 +1,4 @@
-import { createElement, useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { createElement, useEffect, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { gemVars } from "../ui/gem";
 import { ensureContrast, isGamePalette, isHex, shiftNeutral, textOn, type NeutralTone } from "./color";
 import { useSetting } from "./queries";
@@ -217,24 +217,25 @@ export function useSystemDark(): boolean {
 
 /** Lê as chaves de tema do núcleo, mais o modo do sistema. */
 export function useThemeInputs(): { settings: ThemeSettings; systemDark: boolean } {
-  const theme = useSetting("ui.theme", "");
-  const palette = useSetting(PALETTE_KEY, "");
-  const primary = useSetting(PRIMARY_KEY, "");
-  const secondary = useSetting(SECONDARY_KEY, "");
-  const tertiary = useSetting(TERTIARY_KEY, "");
-  const tone = useSetting(NEUTRAL_TONE_KEY, "");
+  const theme = useSetting("ui.theme", "").value;
+  const palette = useSetting(PALETTE_KEY, "").value;
+  const primary = useSetting(PRIMARY_KEY, "").value;
+  const secondary = useSetting(SECONDARY_KEY, "").value;
+  const tertiary = useSetting(TERTIARY_KEY, "").value;
+  const tone = useSetting(NEUTRAL_TONE_KEY, "").value;
   const systemDark = useSystemDark();
-  return {
-    settings: {
-      "ui.theme": theme.value,
-      [PALETTE_KEY]: palette.value,
-      [PRIMARY_KEY]: primary.value,
-      [SECONDARY_KEY]: secondary.value,
-      [TERTIARY_KEY]: tertiary.value,
-      [NEUTRAL_TONE_KEY]: tone.value,
-    },
-    systemDark,
-  };
+  const settings = useMemo<ThemeSettings>(
+    () => ({
+      "ui.theme": theme,
+      [PALETTE_KEY]: palette,
+      [PRIMARY_KEY]: primary,
+      [SECONDARY_KEY]: secondary,
+      [TERTIARY_KEY]: tertiary,
+      [NEUTRAL_TONE_KEY]: tone,
+    }),
+    [theme, palette, primary, secondary, tertiary, tone],
+  );
+  return useMemo(() => ({ settings, systemDark }), [settings, systemDark]);
 }
 
 /** Aplica as variáveis de tema no `:root`. */
@@ -258,9 +259,16 @@ export function useGameColorStyle(
   enabled = true,
 ): CSSProperties | undefined {
   const { settings, systemDark } = useThemeInputs();
-  return enabled && isGamePalette(palette)
-    ? (resolveGameVars(settings, systemDark, palette) as CSSProperties)
-    : undefined;
+  const key = palette?.join("\0") ?? "";
+  return useMemo(
+    () =>
+      enabled && isGamePalette(palette)
+        ? (resolveGameVars(settings, systemDark, palette) as CSSProperties)
+        : undefined,
+    // `palette` é representado por `key` para tolerar arrays recriados a cada render com as mesmas cores.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings, systemDark, key, enabled],
+  );
 }
 
 /**

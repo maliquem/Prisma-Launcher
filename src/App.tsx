@@ -1,28 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { startCoreEvents } from "./data/events";
 import { useAppearance } from "./data/settings";
-import { ANIM_OPEN_KEY, ScreenModeProvider, useScreenMode } from "./data/screenMode";
+import { ANIM_OPEN_KEY, ScreenModeProvider, useScreenMode, WELCOME_DONE_KEY } from "./data/screenMode";
 import { LogoMotion, OPEN_MS, reducedMotion } from "./ui/LogoMotion";
 import * as api from "./data/api";
 import { useSetting } from "./data/queries";
-import { useSoundsWarmup } from "./tv/sounds";
 import Shell from "./desktop/Shell";
-import { WELCOME_DONE_KEY } from "./desktop/settings/General";
-import Welcome from "./desktop/welcome/Welcome";
-import TvApp from "./tv/TvApp";
 import ErrorBoundary from "./ui/ErrorBoundary";
 import { ToastProvider } from "./ui/Toast";
 import { useSocial } from "./data/social/useSocial";
-import { useQueryClient } from "@tanstack/react-query";
 import { onNoticeOpen, onSharedConversation } from "./data/social/noticeBus";
-import { requestOpen } from "./data/social/notices";
+import { requestOpen, useNotices } from "./data/social/notices";
 import { onFriendLink, socialOpenFriends, socialShowMain } from "./data/social/api";
 import { setRemoteConversation, shareSocialState } from "./data/social/events";
 import type { NoticeTarget } from "./data/social/types";
-import { NotificationCenter } from "./social/notify/NotificationCenter";
-import { useGameArt } from "./social/GameArt";
 import { notifyFor, seedPresence } from "./social/notify/feed";
+
+const Welcome = lazy(() => import("./desktop/welcome/Welcome"));
+const TvApp = lazy(() => import("./tv/TvApp"));
+const NotificationStack = lazy(async () => {
+  const [{ NotificationCenter }, { useGameArt }] = await Promise.all([
+    import("./social/notify/NotificationCenter"),
+    import("./social/GameArt"),
+  ]);
+  return {
+    default: function LazyNotificationStack(props: {
+      placement: "desk" | "tv";
+      onOpen: (t: NoticeTarget | null) => void;
+    }) {
+      const art = useGameArt();
+      return <NotificationCenter {...props} art={art} />;
+    },
+  };
+});
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -38,7 +49,7 @@ function Appearance({ children }: { children: React.ReactNode }) {
 function SocialEvents() {
   const qc = useQueryClient();
   const tv = useScreenMode().mode === "tv";
-  const art = useGameArt();
+  const notices = useNotices();
   useSocial((e) => void notifyFor(qc, e));
   const tvRef = useRef(tv);
   tvRef.current = tv;
@@ -71,23 +82,29 @@ function SocialEvents() {
       }),
     [],
   );
-  return <NotificationCenter placement={tv ? "tv" : "desk"} onOpen={open} art={art} />;
+  if (notices.length === 0) return null;
+  return (
+    <Suspense fallback={null}>
+      <NotificationStack placement={tv ? "tv" : "desk"} onOpen={open} />
+    </Suspense>
+  );
 }
 
 function Screen() {
   const mode = useScreenMode().mode;
-  useSoundsWarmup(OPEN_MS);
   const welcome = useSetting(WELCOME_DONE_KEY, "");
   if (welcome.isPending) return null;
   // A boas-vindas é só desktop; ao terminar, segue o modo escolhido.
   if (welcome.value !== "true") {
     return (
       <ToastProvider>
-        <Welcome />
+        <Suspense fallback={null}>
+          <Welcome />
+        </Suspense>
       </ToastProvider>
     );
   }
-  return mode === "tv" ? <TvApp /> : <Shell />;
+  return <Suspense fallback={null}>{mode === "tv" ? <TvApp /> : <Shell />}</Suspense>;
 }
 
 /** Abertura: a Gema abre em leque e o nome entra por cima do app, uma vez por execução. `onReady`: hora de montar o app. */

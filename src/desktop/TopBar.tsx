@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 import { useT } from "../data/i18n";
 import { useScreenMode } from "../data/screenMode";
 import { GameColorScope } from "../data/theme";
-import { useChromePalette, useLibrary } from "./LibraryContext";
+import { useChromePalette, useLibrary, useLibrarySearch } from "./LibraryContext";
 import { activeNav, navTarget, type NavItem } from "./library";
 import Button from "../ui/Button";
 import { GearIcon, PlusIcon, PrismaMark } from "../ui/icons";
@@ -29,6 +29,46 @@ function TvIcon() {
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
       <path d="M2 5V2.5h3M11 2.5h3V5M14 11v2.5h-3M5 13.5H2V11" />
     </svg>
+  );
+}
+
+/** Caixa de busca isolada para digitação não re-renderizar a barra inteira nem a biblioteca. */
+function TopBarSearch({ page, onPage }: { page: ShellPage; onPage?: (p: ShellPage) => void }) {
+  const t = useT();
+  const lib = useLibrary();
+  const [search, setSearch] = useLibrarySearch();
+  return (
+    <label className="search" title={`${t("topbar.search")} (/, Ctrl+F)`}>
+      <span className="search-bg" aria-hidden />
+      <input
+        ref={lib.searchRef}
+        type="text"
+        value={search}
+        placeholder={t("topbar.search")}
+        aria-label={t("topbar.searchLabel")}
+        spellCheck={false}
+        onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          if (search) setSearch("");
+          else e.currentTarget.blur();
+        }}
+      />
+      <button
+        type="button"
+        className="search-adv tx-color"
+        aria-label={t("advanced.title")}
+        title={t("advanced.title")}
+        onClick={() => {
+          if (page !== "library") onPage?.("library");
+          lib.openAdvanced();
+        }}
+      >
+        <SearchIcon />
+        <span aria-hidden>+</span>
+      </button>
+    </label>
   );
 }
 
@@ -130,37 +170,7 @@ export default function TopBar({
 
         <div className="topbar-spacer" data-tauri-drag-region />
 
-        <label className="search" title={`${t("topbar.search")} (/, Ctrl+F)`}>
-          <span className="search-bg" aria-hidden />
-          <input
-            ref={lib.searchRef}
-            type="text"
-            value={lib.state.search}
-            placeholder={t("topbar.search")}
-            aria-label={t("topbar.searchLabel")}
-            spellCheck={false}
-            onChange={(e) => lib.setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              if (lib.state.search) lib.setSearch("");
-              else e.currentTarget.blur();
-            }}
-          />
-          <button
-            type="button"
-            className="search-adv tx-color"
-            aria-label={t("advanced.title")}
-            title={t("advanced.title")}
-            onClick={() => {
-              if (page !== "library") onPage?.("library");
-              lib.openAdvanced();
-            }}
-          >
-            <SearchIcon />
-            <span aria-hidden>+</span>
-          </button>
-        </label>
+        <TopBarSearch page={page} onPage={onPage} />
 
         <Segmented
           label={t("topbar.mode.label")}
