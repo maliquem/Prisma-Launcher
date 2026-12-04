@@ -443,6 +443,12 @@ fn game_exe(db: &Db, game: &Game) -> Result<Option<String>, DbError> {
     })
 }
 
+fn steam_running_in(running: &[(u32, PathBuf)]) -> bool {
+    running
+        .iter()
+        .any(|(_, exe)| exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steam.exe")))
+}
+
 fn is_store(source: SourceId) -> bool {
     matches!(source, SourceId::Steam | SourceId::Epic | SourceId::Gog | SourceId::Xbox)
 }
@@ -3063,8 +3069,19 @@ impl Core {
     /// contas com ela ligada, de volta ao que era com ela desligada. Só com a Steam fechada; com
     /// ela aberta fica para um próximo tique.
     fn sync_steam_global(&self) -> Result<(), CoreError> {
+        if !self.need_steam_global() {
+            return Ok(());
+        }
+        self.sync_steam_global_with(self.steam_running())
+    }
+
+    fn need_steam_global(&self) -> bool {
+        overlay::everywhere(&self.db) || overlay::steam_overlay::pending(&self.steam_global_journal)
+    }
+
+    fn sync_steam_global_with(&self, steam_running: bool) -> Result<(), CoreError> {
         use std::sync::atomic::Ordering::SeqCst;
-        if self.steam_running() {
+        if steam_running {
             self.steam_was_running.store(true, SeqCst);
             return Ok(());
         }
@@ -3144,15 +3161,24 @@ impl Core {
     }
 
     pub fn steam_running(&self) -> bool {
-        self.processes.running().iter().any(|(_, exe)| {
-            exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steam.exe"))
-        })
+        steam_running_in(&self.processes.running())
+    }
+
+    fn need_steam_restore(&self) -> bool {
+        self.steam_restarting.load(std::sync::atomic::Ordering::SeqCst)
+            || overlay::steam_overlay::pending(&self.steam_journal)
     }
 
     /// Devolve o overlay da Steam desligado pelo launcher, se há algo anotado e a Steam está fechada.
     pub fn restore_steam_overlay(&self) {
+        if !self.need_steam_restore() {
+            return;
+        }
+        self.restore_steam_overlay_with(self.steam_running());
+    }
+
+    fn restore_steam_overlay_with(&self, running: bool) {
         use std::sync::atomic::Ordering::SeqCst;
-        let running = self.steam_running();
         if self.steam_restarting.load(SeqCst) {
             // Reiniciando: só a Steam de volta encerra a espera; com ela aberta, nada a devolver.
             if running {
@@ -3344,14 +3370,27 @@ impl Core {
 
     /// Uma verificação do `Tracker`; chame a cada `launch::POLL_SECS`.
     pub fn tick(&self) {
-        self.restore_steam_overlay();
-        if let Err(e) = self.sync_steam_global() {
+        let need_restore = self.need_steam_restore();
+        let need_global = self.need_steam_global();
+        let need_tracker = self.tracker.lock().unwrap_or_else(|e| e.into_inner()).has_watched();
+        if !(need_restore || need_global || need_tracker) {
+            return;
+        }
+        // Uma única leitura da lista de processos por tique para os três consumidores.
+        let running = self.processes.running();
+        let steam = steam_running_in(&running);
+        if need_restore {
+            self.restore_steam_overlay_with(steam);
+        }
+        if need_global && let Err(e) = self.sync_steam_global_with(steam) {
             tracing::warn!(erro = %e, "overlay geral da Steam: não seguiu a opção");
         }
-        let (ended, exe_updated) = {
+        let (ended, exe_updated) = if need_tracker {
             let mut t = self.tracker.lock().unwrap_or_else(|e| e.into_inner());
-            t.tick();
+            t.tick_with(&running);
             (t.take_ended(), t.take_exe_updated())
+        } else {
+            (Vec::new(), false)
         };
         if exe_updated {
             self.sync_prisma_games();

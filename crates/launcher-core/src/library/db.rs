@@ -85,15 +85,10 @@ impl Db {
                 [RECOVERED_KEY, &kept.display().to_string(), RECOVERED_KIND_KEY, kind],
             )?;
         }
-        let db = Db {
+        Ok(Db {
             conn: Mutex::new(conn),
             path: Some(path.to_owned()),
-        };
-        // Na abertura também: um launcher morto (dev reiniciando, desligamento) nunca chega à saída.
-        if let Err(e) = db.save_copy() {
-            tracing::warn!(erro = %e, "cópia de segurança do banco na abertura falhou");
-        }
-        Ok(db)
+        })
     }
 
     pub fn open_in_memory() -> Result<Db, DbError> {
@@ -357,7 +352,7 @@ mod set_aside_tests {
         db.checkpoint().unwrap();
         drop(db);
         // A pasta "restaurada": `.db` bom, sem a cópia de segurança, e o `-wal` do outro banco.
-        std::fs::remove_file(with_suffix(&path, COPY_SUFFIX)).unwrap();
+        let _ = std::fs::remove_file(with_suffix(&path, COPY_SUFFIX));
         std::fs::write(wal_path(&path), &orphan).unwrap();
 
         // Sem a correção: um SQLite qualquer aplica o `-wal` órfão e o banco estraga.

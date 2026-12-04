@@ -4631,3 +4631,42 @@ fn dolphin_emu_backup_and_sync_stage_only_gc_and_safe_wii_title() {
     assert!(!user.join(r"Wii\title\00000001\00000002\data\evil.bin").exists());
 }
 
+#[test]
+fn idle_tick_skips_process_scan_and_active_tick_scans_once() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingProcs(AtomicUsize, Mutex<Vec<(u32, PathBuf)>>);
+    impl ProcessLister for CountingProcs {
+        fn running(&self) -> Vec<(u32, PathBuf)> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            self.1.lock().unwrap().clone()
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::new(1_000));
+    let shell = Arc::new(RecordingShell::new());
+    let procs = Arc::new(CountingProcs(
+        AtomicUsize::new(0),
+        Mutex::new(vec![(42, PathBuf::from(r"C:\Steam\steam.exe"))]),
+    ));
+    let mut deps = deps_with(&clock, shell, &Arc::new(FakeProcesses::new()), dir.path().join("epic"));
+    deps.processes = procs.clone();
+    let core = Core::with_deps(paths(dir.path()), Arc::new(|_| {}), deps).unwrap();
+
+    // Ocioso (mesmo com Steam aberta): nenhuma varredura de processos.
+    core.tick();
+    core.tick();
+    assert_eq!(procs.0.load(Ordering::SeqCst), 0);
+
+    // Overlay global ligado + jogo vigiado: uma única varredura por tique (nunca 3).
+    core.set_overlay_everywhere(true).unwrap();
+    procs.0.store(0, Ordering::SeqCst);
+    let exe = dir.path().join("jogo.exe");
+    std::fs::write(&exe, b"MZ").unwrap();
+    let id = core.add_manual_game(&exe, None).unwrap();
+    core.launch_game(id, None, None).unwrap();
+    core.tick();
+    assert_eq!(procs.0.load(Ordering::SeqCst), 1);
+}
+

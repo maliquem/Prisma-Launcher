@@ -130,6 +130,9 @@ pub fn spawn_tracker_loop(core: Arc<Core>) {
 /// desligamento do PC nunca chega à cópia da saída.
 pub fn spawn_hourly_db_copy(core: Arc<Core>) {
     let spawned = std::thread::Builder::new().name("copia-banco".into()).spawn(move || {
+        // Cópia inicial fora do caminho crítico da abertura da janela.
+        std::thread::sleep(Duration::from_secs(2));
+        core.save_db_copy();
         loop {
             std::thread::sleep(Duration::from_secs(3600));
             core.save_db_copy();

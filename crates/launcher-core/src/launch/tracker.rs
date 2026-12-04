@@ -304,9 +304,20 @@ impl Tracker {
         }
     }
 
+    pub fn has_watched(&self) -> bool {
+        !self.watched.is_empty()
+    }
+
     pub fn tick(&mut self) {
-        let now = self.clock.now();
+        if self.watched.is_empty() {
+            return;
+        }
         let running = self.procs.running();
+        self.tick_with(&running);
+    }
+
+    pub fn tick_with(&mut self, running: &[(u32, PathBuf)]) {
+        let now = self.clock.now();
         let db = self.db.clone();
         let sink = self.sink.clone();
         let signals = self.signals.clone();

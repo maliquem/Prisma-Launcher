@@ -1,6 +1,8 @@
-use std::path::PathBuf;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use launcher_core::Core;
 use tauri::image::Image;
@@ -15,6 +17,11 @@ const TRAY_ID: &str = "main";
 const MENU_ICON_PX: u32 = 32;
 const MAX_RECENT: usize = 10;
 const MAX_FAVORITES: usize = 20;
+const MENU_ICON_CACHE_MAX: usize = 32;
+const HOVER_THROTTLE_MS: u64 = 5_000;
+
+type IconKey = (PathBuf, Option<SystemTime>, u64);
+type IconRgba = (Vec<u8>, u32, u32);
 
 /// Mostra a janela e a traz à frente. Ela deixa de estar na bandeja por causa do lançamento.
 pub fn show_main(app: &AppHandle) {
@@ -200,8 +207,31 @@ fn read_nodes(app: &AppHandle, core: &Core) -> Vec<Node> {
     menu_nodes(core.is_portuguese(), is_fullscreen(app), games, stores, social.as_deref())
 }
 
-fn load_menu_icon(path: &std::path::Path) -> Option<Image<'static>> {
-    let (rgba, w, h) = launcher_core::media::icon_rgba(path, MENU_ICON_PX)?;
+fn load_menu_icon_with(
+    cache: &mut HashMap<IconKey, IconRgba>,
+    path: &Path,
+) -> Option<IconRgba> {
+    let meta = std::fs::metadata(path).ok();
+    let key = (
+        path.to_path_buf(),
+        meta.as_ref().and_then(|m| m.modified().ok()),
+        meta.as_ref().map_or(0, |m| m.len()),
+    );
+    if let Some(hit) = cache.get(&key) {
+        return Some(hit.clone());
+    }
+    let decoded = launcher_core::media::icon_rgba(path, MENU_ICON_PX)?;
+    if cache.len() >= MENU_ICON_CACHE_MAX {
+        cache.clear();
+    }
+    cache.insert(key, decoded.clone());
+    Some(decoded)
+}
+
+fn load_menu_icon(path: &Path) -> Option<Image<'static>> {
+    static CACHE: OnceLock<Mutex<HashMap<IconKey, IconRgba>>> = OnceLock::new();
+    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    let (rgba, w, h) = load_menu_icon_with(&mut cache, path)?;
     Some(Image::new_owned(rgba, w, h))
 }
 
@@ -236,6 +266,11 @@ fn build_menu(app: &AppHandle, nodes: &[Node]) -> tauri::Result<Menu<Wry>> {
 
 /// Refaz o menu mesmo que nada tenha mudado: um clique num item marcável troca a marca sozinho.
 static STALE: AtomicBool = AtomicBool::new(false);
+static LAST_REFRESH_MS: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as u64)
+}
 
 /// Relê recentes, favoritos, lojas, status e idioma e troca o menu se algo mudou. Roda fora da
 /// thread de quem chama: pode vir do callback de eventos do núcleo, que não pode mexer na interface.
@@ -248,6 +283,7 @@ pub fn refresh(app: &AppHandle) {
             return;
         };
         let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+        LAST_REFRESH_MS.store(now_ms(), Ordering::Relaxed);
         let nodes = read_nodes(&app, &state.core);
         if !STALE.swap(false, Ordering::SeqCst) && *shown == nodes {
             return;
@@ -313,8 +349,12 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 button_state: MouseButtonState::Up,
                 ..
             } => show_main(tray.app_handle()),
-            // O mouse chega no ícone antes do clique: pega o que mudou sem aviso (ocultar, remover, tela cheia).
-            TrayIconEvent::Enter { .. } => refresh(tray.app_handle()),
+            // O mouse chega no ícone antes do clique: evita reler `list_games` a cada entrada repetida.
+            TrayIconEvent::Enter { .. } => {
+                if STALE.load(Ordering::SeqCst) || now_ms().saturating_sub(LAST_REFRESH_MS.load(Ordering::Relaxed)) >= HOVER_THROTTLE_MS {
+                    refresh(tray.app_handle());
+                }
+            }
             _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
@@ -488,5 +528,25 @@ mod palette_tests {
         for p in ["prisma", "custom", "", "nada"] {
             assert!(palette_icon(p).is_none(), "{p}");
         }
+    }
+
+    #[test]
+    fn cache_reaproveita_icone_e_limpa_ao_passar_do_teto() {
+        let png = std::env::temp_dir().join(format!("prisma-tray-cache-test-{}.png", std::process::id()));
+        std::fs::write(&png, include_bytes!("../icons/32x32.png")).unwrap();
+
+        let mut cache = std::collections::HashMap::new();
+        let first = super::load_menu_icon_with(&mut cache, &png).unwrap();
+        assert_eq!(cache.len(), 1);
+        let second = super::load_menu_icon_with(&mut cache, &png).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(cache.len(), 1);
+
+        // Quando muda o tamanho do arquivo, gera nova entrada.
+        std::fs::write(&png, include_bytes!("../icons/128x128.png")).unwrap();
+        let updated = super::load_menu_icon_with(&mut cache, &png).unwrap();
+        assert_ne!(first.0, updated.0);
+        assert!(cache.len() <= super::MENU_ICON_CACHE_MAX);
+        let _ = std::fs::remove_file(&png);
     }
 }
