@@ -58,3 +58,29 @@ Ficha: `docs/fichas/desempenho-geral.md`
 - `dist/` real em WebView2 com capas JPEG 300px e backgrounds originais em disco (no mock todas as capas foram PNGs 4x6 em `data:` URI; espera-se ganho adicional de `decoding="async"` e uso de thumb quando aplicável em capas reais).
 - Efeito de dividir `en.json` (121.1 KB) / `pt-BR.json` (124.5 KB) via `import()` dinâmico no tempo da Long Task de `408 ms` no startup: medido nos bytes estáticos, ganho em ms a confirmar pós-edição.
 - Polling de `prisma.rs:1652` (`EVENTS_POLL = 250 ms`), `guide.rs:90` (`16 ms` só para XInput) e `TvApp.tsx:310` (`prisma_pad_base` 500 ms) não apresentaram impacto alto em CPU no escopo deste bench; manter fora da ficha principal salvo se perfilamento futuro mostrar custo.
+
+## 5. Resultado medido pós-otimização (`34f894e` + `4095b58`)
+
+### Rust (`prisma-perf-bench` `--release` via `fila-build -Sozinho`)
+
+| Operação | Antes (med) | Depois (med) | Variação |
+|---|---:|---:|---:|
+| `Core::tick` ocioso (mesmo com Steam aberta) | 17.633 ms | **0.095 ms** | **-99.5%** |
+| `Db::open` (250 jogos) | 24.367 ms | **2.782 ms** | **-88.6%** |
+| `Core::with_deps` | 26.717 ms | **4.755 ms** | **-82.2%** |
+| Bandeja (`tray.rs`) | sem cache / hover direto | cache 32 ícones + throttle 5 s | validado em `tray.rs` (`48/48` ok) |
+
+### Frontend (`fe-after3.json` sobre `dist/` final, 3 execuções limpas para startup)
+
+| Métrica | Antes (Baseline) | Depois (`4095b58`) | Variação |
+|---|---:|---:|---:|
+| JS decodificado na abertura | 1.215.965 B (22 chunks) | **862.983 B** (58 chunks) | **-29.0%** (-353 KB) |
+| Long Tasks abertura (total / máx) | 540 ms / 408 ms | **99 ms / 99 ms** (med 3x) | **-81.7% / -75.7%** |
+| FCP (`ui.anim_open = "false"`) | 988 ms | **592 ms** (med 3x) | **-40.1%** |
+| `domInteractive` | 33.4 ms | **13.4 ms** (med 3x) | **-59.9%** |
+| 1a `.cover-card` (`anim_open = "false"`) | 538.8 ms (1x) | **563.2 ms** med (`540.9 ms` mín) | estável (58 chunks HTTP) |
+| Seleção `Ctrl+clique` na Grade (p50 / p95) | 11.45 / 14.3 ms | **8.7 / 9.0 ms** | **-24.0% / -37.1%** |
+| Busca `TopBar` (p50 / média / p95) | 72.6 / 73.79 / 114.1 ms | **29.45 / 37.84 / 119.4 ms** | **p50 -59.4% / média -48.7%** (`useMorph` no p95) |
+| Scroll Grade 220 jogos (média / p95 / >16.6 ms) | 18.05 / 25.1 ms / 45 | **15.72 / 25.1 ms / 35** | **média -12.9%**, -10 quadros >16.6 ms (em `fe-after.json`: 23 a 120Hz `8.3 ms`, 33 a 60Hz `16.6 ms`, 5 >17 ms) |
+| Troca no Detalhe (IPCs / troca) | 15 (`2x get_game`) | **12** (sem `2x get_game`, `prisma_status`, `overlay_everywhere`) | **-20%** |
+| Troca no Detalhe (`"mine"` / `"game"` p50) | 20.55 / 28.2 ms | 24.7 / 34.05 ms (em `fe-after.json`: 19.9 / 23.35 ms) | estável com cache IPC + memo; `layoutId`/`useMorph` mantidos |
