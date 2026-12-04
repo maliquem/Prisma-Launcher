@@ -1,4 +1,5 @@
 import { createElement, useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { gemVars } from "../ui/gem";
 import { ensureContrast, isGamePalette, isHex, shiftNeutral, textOn, type NeutralTone } from "./color";
 import { useSetting } from "./queries";
 
@@ -190,6 +191,7 @@ export function resolveTheme(
     "--text-dim": ensureContrast(n(base.textDim), n(base.surface2), 4.5),
     "--line-field": ensureContrast(n(base.line), bg, 3),
     ...roleVars(withGamePalette(userRoles(settings), gamePalette), bg),
+    ...gemVars(paletteId(settings[PALETTE_KEY])),
   };
 }
 

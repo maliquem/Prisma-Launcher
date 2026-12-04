@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BACK, RAINBOW, SLICES } from "./gem";
 
 function Svg({ children, size = 14 }: { children: ReactNode; size?: number | string }) {
   return (
@@ -297,21 +298,13 @@ export const TrashIcon = () => (
   </Svg>
 );
 
-/** Marca do Prisma Launcher (hexágono do mockup do Plano 10); o mesmo desenho do ícone do app. */
+/** Gema do Prisma Launcher (hexágono facetado em 6 fatias, seguindo a paleta do tema). */
 export const PrismaMark = ({ size = 18 }: { size?: number }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.7"
-    strokeLinejoin="round"
-    strokeLinecap="round"
-    aria-hidden
-  >
-    <path d="M12 2.5l8.5 5v9L12 21.5l-8.5-5v-9z" />
-    <path d="M12 2.5v19M3.5 7.5l17 9M20.5 7.5l-17 9" opacity=".5" />
+  <svg width={size} height={size} viewBox="0 0 64 64" className="prisma-mark" aria-hidden>
+    <path d={BACK} style={{ fill: `var(--gem-back, ${RAINBOW[4]})` }} />
+    {SLICES.map((d, i) => (
+      <path key={i} d={d} style={{ fill: `var(--gem-${i}, ${RAINBOW[i]})` }} />
+    ))}
   </svg>
 );
 export const CloudUpIcon = () => (

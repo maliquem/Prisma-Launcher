@@ -1,7 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import nome from "../../docs/logo/nome.svg?raw";
+import { BACK, MONO, RAINBOW, SLICES } from "./gem";
 import { EASE_CSS_IN, EASE_CSS_OUT } from "./motion";
 import "./logoMotion.css";
+
+export { MONO, RAINBOW };
 
 /** "open": abertura com o nome; "enter"/"exit": entrar e sair da tela cheia, só a Gema. */
 export type LogoMotionKind = "open" | "enter" | "exit";
@@ -11,55 +14,6 @@ export const OPEN_MS = 2770;
 const OUT = EASE_CSS_OUT;
 const IN = EASE_CSS_IN;
 
-// Cores e movimento: os do protótipo docs/logo/animacoes.html (opções 4 e B). A conta é a de docs/logo/gerar.py.
-const HUES = [20, 55, 85, 145, 235, 300]; // vermelho, laranja, amarelo, verde, azul, roxo
-const FACE = [0, 2, 2, 1, 1, 0]; // fatia -> face do cubo: 0 topo, 1 esquerda, 2 direita
-const FACET = [0.025, 0.025, -0.025, 0.025, -0.025, -0.025];
-const AJUSTE: Record<number, number[]> = { 20: [-0.07, 0.06], 300: [-0.03, 0.04] };
-
-function oklch(L: number, C: number, h: number): string {
-  for (;;) {
-    const a = C * Math.cos((h * Math.PI) / 180);
-    const b = C * Math.sin((h * Math.PI) / 180);
-    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-    const rgb = [
-      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-    ];
-    if (rgb.every((v) => v >= -0.001 && v <= 1.001)) {
-      const enc = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
-      return "#" + rgb.map((v) => Math.round(Math.min(1, Math.max(0, enc(v))) * 255).toString(16).padStart(2, "0")).join("");
-    }
-    C -= 0.005;
-  }
-}
-
-/** light-dark() segue o color-scheme do tema, inclusive se ele só for aplicado com a animação já tocando. */
-const themed = (light: string, dark: string) => `light-dark(${light}, ${dark})`;
-/** Gema colorida: cada fatia com a sua cor. */
-export const RAINBOW = HUES.map((h, i) => {
-  const f = FACE[i];
-  return themed(oklch([0.88, 0.79, 0.7][f], [0.08, 0.11, 0.14][f], h), oklch([0.92, 0.84, 0.76][f], [0.07, 0.1, 0.13][f], h));
-});
-/** Gema de uma cor: MONO[k] são as seis fatias no matiz k. */
-export const MONO = HUES.map((h) => {
-  const [dl, dc] = AJUSTE[h] ?? [0, 0];
-  return FACE.map((f, i) => {
-    const l = FACET[i] + dl;
-    return themed(
-      oklch([0.86, 0.76, 0.66][f] + l, [0.11, 0.14, 0.16][f] + dc, h),
-      oklch([0.92, 0.82, 0.72][f] + l, [0.1, 0.13, 0.15][f] + dc, h),
-    );
-  });
-});
-
-const HEX = [[32, 6], [54.5, 19], [54.5, 45], [32, 58], [9.5, 45], [9.5, 19]];
-const SLICES = HEX.map((p, i) => `M32,32 L${p} L${HEX[(i + 1) % 6]} Z`);
-// Hexágono de fundo um pouco menor que as fatias (0,94), para não fazer halo na borda.
-const BACK = `M${HEX.map(([x, y]) => [32 + (x - 32) * 0.94, 32 + (y - 32) * 0.94].join(",")).join(" L")} Z`;
 // O wordmark segue o texto do tema: PRISMA em --text (herdado) e LAUNCHER em --text-2. Sem o <title>, que viraria
 // dica do mouse em cima da abertura.
 const WORDMARK = nome

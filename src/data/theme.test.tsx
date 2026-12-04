@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { GEM_PALETTES, MONO, RAINBOW } from "../ui/gem";
 import { contrast } from "./color";
 import {
   DARK_NEUTRALS,
@@ -204,6 +205,23 @@ describe("AFK no claro (misturas de tokens.css)", () => {
         expect(contrast(mix(v["--tertiary"], v["--text"], ink), under)).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it("define variáveis --gem-* arco-íris para prisma/personalizada e monocromáticas para as 6 cores", () => {
+    for (const palette of ["prisma", "custom"]) {
+      const v = resolveTheme({ "ui.palette": palette }, true);
+      expect(v["--gem-back"]).toBe(RAINBOW[4]);
+      for (let i = 0; i < 6; i++) expect(v[`--gem-${i}`]).toBe(RAINBOW[i]);
+    }
+    GEM_PALETTES.forEach((p, k) => {
+      const v = resolveTheme({ "ui.palette": p }, true);
+      expect(v["--gem-back"]).toBe(MONO[k][3]);
+      for (let i = 0; i < 6; i++) expect(v[`--gem-${i}`]).toBe(MONO[k][i]);
+    });
+    const leg = resolveTheme({ "ui.palette": "floresta" }, true);
+    const verde = GEM_PALETTES.indexOf("verde");
+    expect(leg["--gem-back"]).toBe(MONO[verde][3]);
+    expect(leg["--gem-0"]).toBe(MONO[verde][0]);
   });
 });
 

@@ -474,9 +474,13 @@
 }
 /* Outra janela na frente: botões e marca apagados, como a barra do Windows. */
 :root[data-window-active="false"] .win-controls .win-btn.btn-icon,
-:root[data-window-active="false"] .brand,
-:root[data-window-active="false"] .brand svg {
+:root[data-window-active="false"] .brand {
   color: var(--text-dim);
+}
+:root[data-window-active="false"] .brand svg,
+:root[data-window-active="false"] .win-title svg {
+  opacity: 0.45;
+  filter: saturate(0.25);
 }
 /* O Tauri só arrasta pelo próprio elemento marcado: o símbolo e o texto deixam o clique para ele. */
 .brand > *,

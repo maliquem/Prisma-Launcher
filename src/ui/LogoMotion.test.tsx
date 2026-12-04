@@ -4,6 +4,7 @@ import onLight from "../../res/logo-icon-on-light.svg?raw";
 import onDark from "../../res/logo-icon.svg?raw";
 import redLight from "../../res/cores/vermelho/logo-icon-on-light.svg?raw";
 import redDark from "../../res/cores/vermelho/logo-icon.svg?raw";
+import { PrismaMark } from "./icons";
 import { LogoMotion, MONO, OPEN_MS, RAINBOW, type LogoMotionKind } from "./LogoMotion";
 
 /** As fatias de um SVG gerado por docs/logo/gerar.py (a primeira cor é a do hexágono de fundo). */
@@ -59,5 +60,18 @@ describe("LogoMotion", () => {
     expect(wordmark).toContain('stroke="currentColor"');
     expect(wordmark).not.toContain('stroke="#');
     expect(wordmark).not.toContain("<title>");
+  });
+
+  test("PrismaMark desenha o fundo e as 6 fatias com variáveis da Gema e fallback arco-íris", () => {
+    const { container } = render(<PrismaMark size={24} />);
+    const svg = container.querySelector("svg.prisma-mark")!;
+    expect(svg).toHaveAttribute("width", "24");
+    expect(svg).toHaveAttribute("height", "24");
+    const paths = [...svg.querySelectorAll("path")];
+    expect(paths).toHaveLength(7);
+    expect(paths[0].style.fill).toBe(`var(--gem-back, ${RAINBOW[4]})`);
+    for (let i = 0; i < 6; i++) {
+      expect(paths[i + 1].style.fill).toBe(`var(--gem-${i}, ${RAINBOW[i]})`);
+    }
   });
 });

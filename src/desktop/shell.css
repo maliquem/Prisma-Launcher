@@ -60,9 +60,6 @@ body,
   font: 600 15px/1 var(--font-display);
   color: var(--text);
 }
-.brand svg {
-  color: var(--primary);
-}
 
 /* Menu: o sublinhado do item ativo desliza por layoutId. */
 .topnav {
