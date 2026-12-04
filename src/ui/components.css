@@ -507,9 +507,6 @@
   font: 600 13px/1 var(--font-display);
   color: var(--text);
 }
-.win-title svg {
-  color: var(--primary);
-}
 .win-strip .win-controls {
   gap: 0;
 }
@@ -518,8 +515,7 @@
   height: 28px;
   border-radius: var(--radius-sm);
 }
-:root[data-window-active="false"] .win-title,
-:root[data-window-active="false"] .win-title svg {
+:root[data-window-active="false"] .win-title {
   color: var(--text-dim);
 }
 
