@@ -127,10 +127,11 @@ export default function GridView() {
     // O destaque e o rótulo rolam junto, acima das linhas.
     scrollMargin,
   });
-  useLayoutEffect(() => {
+  const syncMargin = useCallback(() => {
     const next = rowsRef.current?.offsetTop ?? 0;
     setScrollMargin((prev) => (prev === next ? prev : next));
-  }, [contentWidth, showContinue, visible.length === 0]);
+  }, []);
+  useLayoutEffect(syncMargin, [syncMargin, contentWidth, showContinue, visible.length === 0]);
   useEffect(() => {
     if (contentWidth > 0 && visible.length > 0) stagger.current = false;
   }, [contentWidth, visible.length]);
@@ -362,13 +363,14 @@ export default function GridView() {
       {/* layoutScroll: o deslize das capas mede certo mesmo com a grade rolada. */}
       <motion.div ref={scrollRef} className="grid-scroll" layoutScroll>
         {/* Na Busca avançada o destaque sai: lá só importa o resultado. */}
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} onExitComplete={syncMargin}>
           {showContinue && (
             <motion.div
               key="continue"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto", transition: { duration: DUR.medium, ease: EASE_SMOOTH } }}
               exit={{ opacity: 0, height: 0, transition: { duration: DUR.exit, ease: EASE_SMOOTH } }}
+              onAnimationComplete={syncMargin}
             >
               <ContinueStrip games={lib.continueGames} onPlay={launch} onDetails={openPage} />
             </motion.div>

@@ -50,6 +50,10 @@ function SocialEvents() {
   const qc = useQueryClient();
   const tv = useScreenMode().mode === "tv";
   const notices = useNotices();
+  const [stackMounted, setStackMounted] = useState(false);
+  useEffect(() => {
+    if (notices.length > 0) setStackMounted(true);
+  }, [notices.length]);
   useSocial((e) => void notifyFor(qc, e));
   const tvRef = useRef(tv);
   tvRef.current = tv;
@@ -82,7 +86,7 @@ function SocialEvents() {
       }),
     [],
   );
-  if (notices.length === 0) return null;
+  if (!stackMounted && notices.length === 0) return null;
   return (
     <Suspense fallback={null}>
       <NotificationStack placement={tv ? "tv" : "desk"} onOpen={open} />

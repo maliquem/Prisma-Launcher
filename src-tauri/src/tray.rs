@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime};
 
 use launcher_core::Core;
 use tauri::image::Image;
@@ -269,7 +269,8 @@ static STALE: AtomicBool = AtomicBool::new(false);
 static LAST_REFRESH_MS: AtomicU64 = AtomicU64::new(0);
 
 fn now_ms() -> u64 {
-    UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as u64)
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 /// Relê recentes, favoritos, lojas, status e idioma e troca o menu se algo mudou. Roda fora da
@@ -277,13 +278,13 @@ fn now_ms() -> u64 {
 pub fn refresh(app: &AppHandle) {
     // Só threads de bloqueio pegam esta trava: `set_menu` espera a thread principal.
     static SHOWN: Mutex<Vec<Node>> = Mutex::new(Vec::new());
+    LAST_REFRESH_MS.store(now_ms(), Ordering::Relaxed);
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (Some(state), Some(tray)) = (app.try_state::<AppState>(), app.tray_by_id(TRAY_ID)) else {
             return;
         };
         let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
-        LAST_REFRESH_MS.store(now_ms(), Ordering::Relaxed);
         let nodes = read_nodes(&app, &state.core);
         if !STALE.swap(false, Ordering::SeqCst) && *shown == nodes {
             return;
@@ -532,7 +533,10 @@ mod palette_tests {
 
     #[test]
     fn cache_reaproveita_icone_e_limpa_ao_passar_do_teto() {
-        let png = std::env::temp_dir().join(format!("prisma-tray-cache-test-{}.png", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("prisma-tray-cache-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("icon.png");
         std::fs::write(&png, include_bytes!("../icons/32x32.png")).unwrap();
 
         let mut cache = std::collections::HashMap::new();
@@ -546,7 +550,16 @@ mod palette_tests {
         std::fs::write(&png, include_bytes!("../icons/128x128.png")).unwrap();
         let updated = super::load_menu_icon_with(&mut cache, &png).unwrap();
         assert_ne!(first.0, updated.0);
+        assert_eq!(cache.len(), 2);
+
+        // Ao atingir MENU_ICON_CACHE_MAX (32), a próxima inserção limpa o cache anterior.
+        for i in 0..super::MENU_ICON_CACHE_MAX {
+            let p = dir.join(format!("extra_{i}.png"));
+            std::fs::write(&p, include_bytes!("../icons/32x32.png")).unwrap();
+            assert!(super::load_menu_icon_with(&mut cache, &p).is_some());
+        }
         assert!(cache.len() <= super::MENU_ICON_CACHE_MAX);
-        let _ = std::fs::remove_file(&png);
+        assert_eq!(cache.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

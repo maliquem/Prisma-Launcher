@@ -287,6 +287,28 @@ describe("Shell", () => {
     expect(await screen.findByRole("heading", { level: 1, name: /^Biblioteca/ })).toHaveTextContent("3 jogos");
   });
 
+  it("Busca avançada: texto salvo em lista restaura ao editar e limpa ao sair", async () => {
+    games = [
+      game({ id: 1, name: "Breath of Fire IV", platforms: ["PS1"] }),
+      game({ id: 2, name: "Chrono Cross", platforms: ["PS1"] }),
+    ];
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Busca avançada" }));
+    const advSearch = await screen.findByRole("searchbox", { name: "Busca avançada" });
+    fireEvent.change(advSearch, { target: { value: "Chrono" } });
+    await waitFor(() => expect(screen.queryByText("Breath of Fire IV")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Salvar como lista" }));
+    fireEvent.change(await screen.findByLabelText("Nome da lista"), { target: { value: "Só Chrono" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /Só Chrono/ })).toHaveTextContent("1 jogos");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Listas/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Só Chrono" }));
+    expect(await screen.findByRole("searchbox", { name: "Busca avançada" })).toHaveValue("Chrono");
+    fireEvent.click(screen.getByRole("button", { name: "VOLTAR" }));
+    expect(await screen.findByRole("textbox", { name: "Buscar jogos" })).toHaveValue("");
+  });
+
   it("chip Ordem abre as oito ordens, aplica e persiste a escolhida", async () => {
     renderShell();
     const chip = await screen.findByRole("button", { name: /^Ordem/ });

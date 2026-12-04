@@ -3372,7 +3372,7 @@ impl Core {
     pub fn tick(&self) {
         let need_restore = self.need_steam_restore();
         let need_global = self.need_steam_global();
-        let need_tracker = self.tracker.lock().unwrap_or_else(|e| e.into_inner()).has_watched();
+        let need_tracker = self.tracker.lock().unwrap_or_else(|e| e.into_inner()).is_watching();
         if !(need_restore || need_global || need_tracker) {
             return;
         }

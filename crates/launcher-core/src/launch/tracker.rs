@@ -304,10 +304,6 @@ impl Tracker {
         }
     }
 
-    pub fn has_watched(&self) -> bool {
-        !self.watched.is_empty()
-    }
-
     pub fn tick(&mut self) {
         if self.watched.is_empty() {
             return;

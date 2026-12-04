@@ -251,11 +251,11 @@ export function LibraryProvider({
   );
   const openAdvanced = useCallback((list?: SmartList) => {
     if (list) setSortOverride(parseSort(list.sort));
+    const r = list ? rulesToFilters(parseJson<Rules>(list.rules, { v: 1 })) : null;
+    if (r) setLiveSearch(r.search);
     setState((s) => {
       const base = { ...s, advanced: true, pageOpen: false, editingList: list?.id ?? null };
-      if (!list) return base;
-      const r = rulesToFilters(parseJson<Rules>(list.rules, { v: 1 }));
-      return { ...base, ...r };
+      return r ? { ...base, ...r } : base;
     });
   }, []);
   const closeAdvanced = useCallback(
@@ -264,19 +264,19 @@ export function LibraryProvider({
       const nextIds = markId !== undefined && !ids.includes(markId) ? [...ids, markId] : ids;
       if (markId === undefined && nextIds.length === 0) setSortOverride(null);
       // Ao sair de uma lista (editada ou recém-salva), as regras dela não ficam nos filtros rápidos.
-      let clearSearch = false;
+      if (rawState.editingList !== null || markId !== undefined) setLiveSearch("");
       setState((s) => {
         if (s.editingList === null && markId === undefined) return { ...s, advanced: false };
-        clearSearch = true;
         return { ...s, advanced: false, editingList: null, search: "", filters: emptyFilters() };
       });
-      if (clearSearch) setLiveSearch("");
       if (markId !== undefined && !ids.includes(markId)) setMarked(nextIds);
     },
-    [marked, setMarked],
+    [marked, setMarked, rawState.editingList],
   );
 
-  /** Identidade estável: a página do jogo a usa em efeitos. */
+  /** Identidade estável: cards/VirtualGrid e a página do jogo os usam em callbacks memoizados/efeitos. */
+  const select = useCallback((selectedId: number | null) => setState((s) => ({ ...s, selectedId })), []);
+  const openPage = useCallback((id: number) => setState((s) => ({ ...s, selectedId: id, pageOpen: true })), []);
   const closePage = useCallback(() => setState((s) => ({ ...s, pageOpen: false })), []);
 
   const api = useMemo<LibraryApi>(
@@ -303,9 +303,8 @@ export function LibraryProvider({
       toggleList,
       openAdvanced,
       closeAdvanced,
-      select: (selectedId) => setState((s) => ({ ...s, selectedId })),
-      openPage: (id) =>
-        setState((s) => ({ ...s, selectedId: id, pageOpen: true })),
+      select,
+      openPage,
       closePage,
       searchRef,
       openSettings: onOpenSettings,
@@ -332,6 +331,8 @@ export function LibraryProvider({
       setMode,
       savedSort,
       setSort,
+      select,
+      openPage,
       closePage,
       patchFilters,
       lists,

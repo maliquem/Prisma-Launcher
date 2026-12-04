@@ -120,18 +120,6 @@ export function tvSound(name: Sound) {
   if (queued === null || RANK[name] > RANK[queued]) queued = name;
 }
 
-/** Lê a escolha dos sons quando o app monta (a TV a encontra pronta) e aquece o áudio passados `delayMs`. */
-export function useSoundsWarmup(delayMs: number) {
-  const on = useSetting(SOUNDS_KEY, "true");
-  useSetting(VOLUME_KEY, String(DEFAULT_VOLUME));
-  const off = on.isPending || on.value === "false";
-  useEffect(() => {
-    if (off) return;
-    const t = setTimeout(warmSounds, delayMs);
-    return () => clearTimeout(t);
-  }, [off, delayMs]);
-}
-
 /** Liga os sons enquanto a tela cheia está montada, com a escolha das Configurações. */
 export function useTvSounds() {
   const on = useSetting(SOUNDS_KEY, "true");

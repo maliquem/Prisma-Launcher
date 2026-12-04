@@ -11,7 +11,7 @@ import { FocusProvider, useFocus } from "./focus/Focus";
 import { GLYPHS_KEY } from "./glyphs";
 import type { Action } from "./input/pad";
 import { InputProvider } from "./input/useInput";
-import { tvSound, useSoundsWarmup, useTvSounds } from "./sounds";
+import { tvSound, useTvSounds } from "./sounds";
 import { Stage } from "./Stage";
 import { Filters } from "./overlays/Filters";
 import { GameMenu } from "./overlays/GameMenu";
@@ -49,7 +49,6 @@ function bump(el: HTMLElement | null) {
 
 function Tv() {
   const t = useT();
-  useSoundsWarmup(0);
   useRecoveredNotice();
   useBackupOnClose();
   const { exit } = useScreenMode();
