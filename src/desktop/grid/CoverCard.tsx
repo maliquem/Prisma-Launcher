@@ -82,8 +82,7 @@ function CoverCardBase({
       onContextMenu={onMenu && ((e) => onMenu(game.id, e))}
     >
       <span className="cover-ring" aria-hidden />
-      <motion.div
-        layoutId={"art-" + game.id}
+      <div
         className="cover-art"
         style={{ width, height }}
       >
@@ -119,7 +118,7 @@ function CoverCardBase({
             </svg>
           </button>
         )}
-      </motion.div>
+      </div>
       <div className="cover-name tx-color" data-selected={selected} title={game.name}>
         {game.name}
       </div>

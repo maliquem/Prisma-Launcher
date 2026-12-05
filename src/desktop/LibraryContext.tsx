@@ -12,6 +12,7 @@ import {
 import { useGame, useGames, useSetting, useSmartLists } from "../data/queries";
 import { COLOR_CHROME_KEY, COLOR_MODE_KEY } from "../data/theme";
 import { useSave } from "./settings/useSave";
+import type { ViewSwapKind } from "../ui/ViewSwap";
 import type { GameSummary, SmartList } from "../data/types";
 import type { EditOpen } from "./edit/game/GameEditDialog";
 import {
@@ -49,6 +50,13 @@ function parseJson<T>(s: string, fallback: T): T {
 /** Filtros que são só uma chave ligada ou desligada. */
 export type FlagFilter = "installed" | "favorites" | "hidden" | "needsConfirm";
 
+export interface PageSwap {
+  kind: ViewSwapKind;
+  origin: string;
+}
+
+const DEFAULT_PAGE_SWAP: PageSwap = { kind: "fade", origin: "50% 50%" };
+
 export interface LibraryApi {
   games: GameSummary[];
   isLoading: boolean;
@@ -62,6 +70,7 @@ export interface LibraryApi {
   continueGames: GameSummary[];
   selectedGame: GameSummary | null;
   state: LibraryState;
+  pageSwap: PageSwap;
 
   mode: LibraryMode;
   setMode: (m: LibraryMode) => void;
@@ -85,7 +94,7 @@ export interface LibraryApi {
   closeAdvanced: (markId?: number) => void;
 
   select: (id: number | null) => void;
-  openPage: (id: number) => void;
+  openPage: (id: number, origin?: string) => void;
   closePage: () => void;
 
   /** A busca da barra superior; a tecla `/` a foca. */
@@ -171,6 +180,7 @@ export function LibraryProvider({
   const save = useSave();
 
   const [rawState, setState] = useState<LibraryState>(initialLibraryState);
+  const [pageSwap, setPageSwap] = useState<PageSwap>(DEFAULT_PAGE_SWAP);
   const [liveSearch, setLiveSearch] = useState("");
   const [sortOverride, setSortOverride] = useState<Sort | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -216,6 +226,7 @@ export function LibraryProvider({
 
   const setMode = useCallback(
     (m: LibraryMode) => {
+      setPageSwap((p) => (p.kind === "fade" ? p : { ...p, kind: "fade" }));
       save(MODE_KEY, m, mode);
     },
     [save, mode],
@@ -253,6 +264,7 @@ export function LibraryProvider({
     if (list) setSortOverride(parseSort(list.sort));
     const r = list ? rulesToFilters(parseJson<Rules>(list.rules, { v: 1 })) : null;
     if (r) setLiveSearch(r.search);
+    setPageSwap((p) => (p.kind === "fade" ? p : { ...p, kind: "fade" }));
     setState((s) => {
       const base = { ...s, advanced: true, pageOpen: false, editingList: list?.id ?? null };
       return r ? { ...base, ...r } : base;
@@ -265,6 +277,7 @@ export function LibraryProvider({
       if (markId === undefined && nextIds.length === 0) setSortOverride(null);
       // Ao sair de uma lista (editada ou recém-salva), as regras dela não ficam nos filtros rápidos.
       if (rawState.editingList !== null || markId !== undefined) setLiveSearch("");
+      setPageSwap((p) => (p.kind === "fade" ? p : { ...p, kind: "fade" }));
       setState((s) => {
         if (s.editingList === null && markId === undefined) return { ...s, advanced: false };
         return { ...s, advanced: false, editingList: null, search: "", filters: emptyFilters() };
@@ -275,9 +288,18 @@ export function LibraryProvider({
   );
 
   /** Identidade estável: cards/VirtualGrid e a página do jogo os usam em callbacks memoizados/efeitos. */
-  const select = useCallback((selectedId: number | null) => setState((s) => ({ ...s, selectedId })), []);
-  const openPage = useCallback((id: number) => setState((s) => ({ ...s, selectedId: id, pageOpen: true })), []);
-  const closePage = useCallback(() => setState((s) => ({ ...s, pageOpen: false })), []);
+  const select = useCallback((selectedId: number | null) => {
+    if (selectedId === null) setPageSwap((p) => (p.kind === "fade" ? p : { ...p, kind: "fade" }));
+    setState((s) => ({ ...s, selectedId }));
+  }, []);
+  const openPage = useCallback((id: number, origin?: string) => {
+    setPageSwap({ kind: "zoom-in", origin: origin ?? DEFAULT_PAGE_SWAP.origin });
+    setState((s) => ({ ...s, selectedId: id, pageOpen: true }));
+  }, []);
+  const closePage = useCallback(() => {
+    setPageSwap((p) => ({ kind: "zoom-out", origin: p.origin }));
+    setState((s) => ({ ...s, pageOpen: false }));
+  }, []);
 
   const api = useMemo<LibraryApi>(
     () => ({
@@ -290,6 +312,7 @@ export function LibraryProvider({
       continueGames: cont,
       selectedGame,
       state,
+      pageSwap,
       mode,
       setMode,
       savedSort,
@@ -327,6 +350,7 @@ export function LibraryProvider({
       cont,
       selectedGame,
       state,
+      pageSwap,
       mode,
       setMode,
       savedSort,

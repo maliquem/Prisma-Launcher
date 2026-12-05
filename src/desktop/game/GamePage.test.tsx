@@ -797,6 +797,24 @@ describe("GamePage: hero", () => {
     expect(within(art).getByTestId("generated-cover")).toBeInTheDocument();
   });
 
+  it("quando background e capa existem, mostra o background e faz fallback para a capa e depois para GeneratedCover", async () => {
+    detail = makeDetail({
+      art: {
+        background: { path: "C:/m/bg.jpg", thumbPath: null },
+        cover: { path: "C:/m/capa.jpg", thumbPath: null },
+      },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Hollow Tide" });
+    const art = screen.getByTestId("hero-art");
+    expect(art.querySelectorAll("img")).toHaveLength(1);
+    expect(art.querySelector("img")).toHaveAttribute("src", "asset://C:/m/bg.jpg");
+    fireEvent.error(art.querySelector("img") as HTMLImageElement);
+    expect(art.querySelector("img")).toHaveAttribute("src", "asset://C:/m/capa.jpg");
+    fireEvent.error(art.querySelector("img") as HTMLImageElement);
+    expect(within(art).getByTestId("generated-cover")).toBeInTheDocument();
+  });
+
   it("com logo mostra a imagem e esconde o título em texto (que fica para leitores de tela)", async () => {
     detail = makeDetail({ art: { logo: { path: "C:/m/logo.png", thumbPath: null } } });
     renderPage();

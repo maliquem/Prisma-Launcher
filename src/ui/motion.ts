@@ -21,3 +21,14 @@ export const EASE_LINEAR = "linear" as const;
 
 /** Teto de passos da entrada escalonada (`min(i, STAGGER_MAX) × DUR.step`). */
 export const STAGGER_MAX = 10;
+
+/** Transição Focus Zoom (Grade ↔ página do jogo) em velocidade 0.35×. */
+export const ZOOM_SWAP = {
+  exitGrid: 0.456,
+  enterPage: 0.741,
+  exitPage: 0.485,
+  enterGrid: 0.684,
+  enterDelay: 0.114,
+  gridScale: 1.03,
+  pageScale: 0.95,
+} as const;

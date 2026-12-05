@@ -79,6 +79,15 @@ function useCoverSize(): [number, (n: number) => void] {
   return [size ?? saved, setSize];
 }
 
+function originFromElement(el: Element | null): string | undefined {
+  const area = el?.closest(".library-area");
+  if (!el || !area) return undefined;
+  const ar = area.getBoundingClientRect();
+  const er = el.getBoundingClientRect();
+  if (ar.width === 0 || ar.height === 0 || (er.width === 0 && er.height === 0)) return undefined;
+  return `${Math.round(er.left - ar.left + er.width / 2)}px ${Math.round(er.top - ar.top + er.height / 2)}px`;
+}
+
 function SkeletonGrid() {
   return (
     <div className="grid-skeleton" aria-hidden data-testid="grid-skeleton">
@@ -168,7 +177,7 @@ export default function GridView() {
         setMarked(new Set(cur.visible.slice(a, b + 1).map((g) => g.id)));
       } else {
         setMarked(new Set());
-        openPage(id);
+        openPage(id, originFromElement(e.currentTarget.querySelector(".cover-art") ?? e.currentTarget));
       }
     },
     [select, openPage],
@@ -261,7 +270,10 @@ export default function GridView() {
         // Segurar a tecla não lança nem abre de novo.
         if (e.repeat) return;
         if (e.ctrlKey || e.metaKey) void launch(g);
-        else openPage(g.id);
+        else {
+          const cell = document.getElementById(`${cellBase}-${g.id}`);
+          openPage(g.id, originFromElement(cell?.querySelector(".cover-art") ?? cell));
+        }
         return;
       }
       default:
@@ -372,7 +384,11 @@ export default function GridView() {
               exit={{ opacity: 0, height: 0, transition: { duration: DUR.exit, ease: EASE_SMOOTH } }}
               onAnimationComplete={syncMargin}
             >
-              <ContinueStrip games={lib.continueGames} onPlay={launch} onDetails={openPage} />
+              <ContinueStrip
+                games={lib.continueGames}
+                onPlay={launch}
+                onDetails={(id) => openPage(id, originFromElement(scrollRef.current?.querySelector(".continue-strip") ?? null))}
+              />
             </motion.div>
           )}
         </AnimatePresence>

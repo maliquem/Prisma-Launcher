@@ -75,7 +75,11 @@ function LibraryArea() {
       data-mode={lib.mode}
       aria-label={t("library.area")}
     >
-      <ViewSwap view={view}>
+      <ViewSwap
+        view={view}
+        kind={view === "detail" ? "fade" : lib.pageSwap.kind}
+        origin={lib.pageSwap.origin}
+      >
         {header}
         <div className="library-body">{body}</div>
       </ViewSwap>

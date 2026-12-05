@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { motion } from "motion/react";
 import { assetUrl } from "../../data/assets";
 import { useT } from "../../data/i18n";
 import { useAchievements, useAfkMode } from "../../data/queries";
@@ -8,7 +7,6 @@ import { useGameMenuTarget } from "../menu/GameMenu";
 import type { ArtFile, GameDetail } from "../../data/types";
 import Button from "../../ui/Button";
 import GeneratedCover from "../../ui/GeneratedCover";
-import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { useTrimmedLogo } from "../../ui/useTrimmedLogo";
 import { ArrowLeftIcon } from "../../ui/icons";
@@ -26,8 +24,7 @@ function useBroken(src: string | null | undefined) {
 
 /**
  * Faixa do jogo: texto à esquerda (logo ou nome, dados com a última sessão, ações e números) e o quadro
- * da arte à direita; a caixa do logo tem altura fixa (`.band-title`). O quadro tem o mesmo `layoutId` da capa na grade: ela se expande até aqui e
- * cruza com o background; a máscara entra depois que o quadro chega.
+ * da arte à direita (prioridade: background, fallback para capa e depois capa gerada).
  */
 export default function Hero({
   game,
@@ -68,7 +65,6 @@ export default function Hero({
   const afkMode = useAfkMode();
   const lastText = lastSessionText(t, game.lastPlayed, game.sessions, afkMode);
 
-  const frame = { duration: DUR.fast, ease: EASE_SMOOTH };
   return (
     <>
       {onBack && (
@@ -77,34 +73,16 @@ export default function Hero({
         </Button>
       )}
       <div className="hero" {...menu}>
-        <motion.div
-          layoutId={"art-" + game.id}
-          className="hero-art"
-          data-testid="hero-art"
-          transition={frame}
-        >
-          {!showCover && !showBg && <GeneratedCover name={game.name} />}
-          {showCover && <img className="hero-cover" src={coverSrc} alt="" draggable={false} onError={breakCover} />}
-          {showBg && (
-            <motion.img
-              className="hero-bg"
-              src={bgSrc}
-              alt=""
-              draggable={false}
-              onError={breakBg}
-              initial={showCover ? { opacity: 0 } : false}
-              animate={{ opacity: 1 }}
-              transition={frame}
-            />
+        <div className="hero-art" data-testid="hero-art">
+          {showBg ? (
+            <img className="hero-bg" src={bgSrc} alt="" draggable={false} onError={breakBg} />
+          ) : showCover ? (
+            <img className="hero-cover" src={coverSrc} alt="" draggable={false} onError={breakCover} />
+          ) : (
+            <GeneratedCover name={game.name} />
           )}
-        </motion.div>
-        <motion.div
-          className="hero-mask"
-          aria-hidden
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: DUR.fast, delay: DUR.fast }}
-        />
+        </div>
+        <div className="hero-mask" aria-hidden />
         <div className="hero-text">
           <h1 className="hero-title band-title" title={game.name}>
             {showLogo && <img className="band-logo" src={logoSrc} alt="" draggable={false} onError={breakLogo} />}
