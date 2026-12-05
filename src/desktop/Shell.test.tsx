@@ -581,4 +581,48 @@ describe("Shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Relatar um bug" }));
     expect(await screen.findByRole("dialog", { name: "Relatar um bug" })).toBeInTheDocument();
   });
+
+  it("abrir e voltar da página do jogo na Grade preserva a origem da capa no Focus Zoom", async () => {
+    for (const [k, v] of [["clientWidth", 1040], ["clientHeight", 800]] as const)
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("library-area")) {
+        return { left: 0, top: 0, right: 1040, bottom: 800, width: 1040, height: 800, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains("cover-art")) {
+        return { left: 200, top: 300, right: 320, bottom: 480, width: 120, height: 180, x: 200, y: 300, toJSON() {} } as DOMRect;
+      }
+      return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+    onTestFinished(() => {
+      rectSpy.mockRestore();
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    });
+
+    const { container } = renderShell();
+    const cards = await screen.findAllByTestId("cover-card");
+    fireEvent.click(cards[0]);
+
+    const pageLayer = await waitFor(() => {
+      const layers = [...container.querySelectorAll<HTMLElement>(".library-area .view-swap")];
+      const entering = layers.find((el) => el.querySelector('[data-testid="game-page"]'));
+      expect(entering).toBeDefined();
+      return entering!;
+    });
+    expect(pageLayer.style.transformOrigin).toBe("260px 390px");
+
+    await waitFor(() => expect(container.querySelectorAll(".library-area .view-swap")).toHaveLength(1), { timeout: 2000 });
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    const gridLayer = await waitFor(() => {
+      const layers = [...container.querySelectorAll<HTMLElement>(".library-area .view-swap")];
+      const entering = layers.find((el) => el.querySelector('[data-testid="cover-card"]'));
+      expect(entering).toBeDefined();
+      return entering!;
+    });
+    expect(gridLayer.style.transformOrigin).toBe("260px 390px");
+    await waitFor(() => expect(screen.queryByTestId("game-page")).toBeNull(), { timeout: 2000 });
+  });
 });

@@ -352,8 +352,11 @@ function SingleMenu({ g, req, onClose }: { g: GameSummary; req: MenuRequest; onC
     // Conquistas e Saves têm aba própria; as outras seções são da página do jogo.
     if (section === "achievements") return lib.openAchievements(g.id);
     if (section === "saves") return lib.openSaves(g.id);
-    if (lib.mode === "grid") lib.openPage(g.id);
-    else lib.select(g.id);
+    if (lib.mode === "grid") {
+      if (!(lib.state.pageOpen && lib.state.selectedId === g.id)) lib.openPage(g.id);
+    } else {
+      lib.select(g.id);
+    }
     scrollToSection(g.id, section);
   };
   const entries = useGameEntries(g, {

@@ -3,7 +3,6 @@ import {
   AnimatePresence,
   motion,
   useIsPresent,
-  useReducedMotion,
   useReducedMotionConfig,
   type Variants,
 } from "motion/react";
@@ -17,10 +16,9 @@ interface SwapConfig {
   reduced: boolean;
 }
 
-const isReducedMotion = (hookVal: boolean | null, configVal: boolean | null) =>
+const isReducedMotion = (configVal: boolean | null) =>
   Boolean(
     configVal ||
-      hookVal ||
       (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches),
   );
 
@@ -68,6 +66,7 @@ const SWAP_VARIANTS: Variants = {
       transition: {
         duration: kind === "zoom-in" ? ZOOM_SWAP.exitGrid : ZOOM_SWAP.exitPage,
         ease: EASE_SMOOTH,
+        transformOrigin: { duration: 0 },
       },
     };
   },
@@ -108,7 +107,7 @@ export default function ViewSwap({
   origin?: string;
   children: ReactNode;
 }) {
-  const reduced = isReducedMotion(useReducedMotion(), useReducedMotionConfig());
+  const reduced = isReducedMotion(useReducedMotionConfig());
   const swap: SwapConfig = { kind, origin, reduced };
   return (
     <AnimatePresence mode="popLayout" initial={false} custom={swap}>
