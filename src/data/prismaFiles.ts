@@ -51,6 +51,14 @@ export function routeLabel(route: string, t: (key: string) => string): string {
   return route;
 }
 
+export function roleLabel(role: string, t: (key: string) => string): string {
+  const r = role.trim().toLowerCase();
+  if (!r) return "";
+  if (r === "anfitrião" || r === "anfitriao" || r === "host") return t("prisma.files.role.host");
+  if (r === "visitante" || r === "guest") return t("prisma.files.role.guest");
+  return role;
+}
+
 /** Ações de `cap::FILES` com invalidação imediata da consulta `keys.prismaFiles`. */
 export function usePrismaFilesActions() {
   const qc = useQueryClient();

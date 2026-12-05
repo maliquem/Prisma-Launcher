@@ -4670,3 +4670,33 @@ fn idle_tick_skips_process_scan_and_active_tick_scans_once() {
     assert_eq!(procs.0.load(Ordering::SeqCst), 1);
 }
 
+#[test]
+fn prisma_files_validates_args_and_requires_prisma() {
+    let f = fixture();
+    assert_eq!(code(f.core.prisma_files_add(vec![])), "invalid_argument");
+    assert_eq!(
+        code(f.core.prisma_files_add(vec!["ok.zip".into(), "  ".into()])),
+        "invalid_argument"
+    );
+    assert_eq!(
+        code(f.core.prisma_files_download(" ".into(), 1, None)),
+        "invalid_argument"
+    );
+    assert_eq!(
+        code(f.core.prisma_files_download("peer".into(), 1, Some("bad\npath".into()))),
+        "invalid_argument"
+    );
+    assert_eq!(code(f.core.prisma_files_status()), "prisma_unavailable");
+    assert_eq!(code(f.core.prisma_files_set_active(true)), "prisma_unavailable");
+    assert_eq!(
+        code(f.core.prisma_files_add(vec![r"C:\a.zip".into()])),
+        "prisma_unavailable"
+    );
+    assert_eq!(code(f.core.prisma_files_remove(1)), "prisma_unavailable");
+    assert_eq!(
+        code(f.core.prisma_files_download("peer".into(), 1, None)),
+        "prisma_unavailable"
+    );
+    assert_eq!(code(f.core.prisma_files_cancel(1)), "prisma_unavailable");
+}
+

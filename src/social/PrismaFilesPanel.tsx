@@ -7,6 +7,7 @@ import {
   activeTransfersOf,
   isActiveTransfer,
   onlinePeersCount,
+  roleLabel,
   routeLabel,
   transferPercent,
   usePrismaFiles,
@@ -17,7 +18,7 @@ import Button from "../ui/Button";
 import LoadError from "../ui/LoadError";
 import Skeleton from "../ui/Skeleton";
 import { useToast } from "../ui/Toast";
-import { AlertIcon, ArrowLeftIcon, FilesIcon } from "./icons";
+import { AlertIcon, ArrowLeftIcon } from "./icons";
 import "./social.css";
 
 /** Painel completo de Arquivos P2P (`cap::FILES`): pares, itens locais/remotos e transferências. */
@@ -83,7 +84,7 @@ export function PrismaFilesPanel({
 
   const peerMeta = (p: FilePeer) => {
     if (p.id === "local") return t("prisma.files.thisPc");
-    const parts = [p.role || null];
+    const parts = [roleLabel(p.role, t) || null];
     parts.push(
       p.inSession
         ? t("prisma.files.inSession")
@@ -350,35 +351,5 @@ export function PrismaFilesPanel({
         )}
       </section>
     </div>
-  );
-}
-
-/** Atalho fixo na coluna lateral do Social para abrir o painel de Arquivos P2P. */
-export function FilesNavRow({
-  active,
-  activeCount,
-  selected,
-  onOpen,
-}: {
-  active: boolean;
-  activeCount: number;
-  selected: boolean;
-  onOpen: () => void;
-}) {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      className="a-row a-files-nav"
-      aria-current={selected ? "true" : undefined}
-      onClick={onOpen}
-    >
-      <FilesIcon />
-      <span className="tx">
-        <b>{t("prisma.files.openPanel")}</b>
-        <small>{t(active ? "prisma.files.on" : "prisma.files.off")}</small>
-      </span>
-      {activeCount > 0 && <span className="badge pop">{activeCount}</span>}
-    </button>
   );
 }

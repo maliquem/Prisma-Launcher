@@ -109,6 +109,7 @@ svg.si {
 .social-page.a { grid-template-rows: minmax(0, 1fr); container: fr / inline-size; position: relative; }
 .social-page.a:has(> .net) { grid-template-rows: auto minmax(0, 1fr); }
 .social-page.social-first { grid-template-columns: 1fr; place-items: center; overflow: auto; }
+.social-page.social-single { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 .net {
   grid-column: 1 / -1;
   display: flex;
@@ -716,8 +717,9 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 .pf-warn-tx p { margin: 0; color: var(--text-2); }
 .pf-tx-err { margin: 0; font-size: 12px; color: var(--danger); }
 .pf-first-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.pf-first-wrap .btn { margin: 0 48px 24px; }
-.pf-dialog { width: min(760px, calc(100vw - 32px)); }
+.pf-first-wrap > .btn { margin: 0 48px 24px; }
+.pf-unavail { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; }
+.dialog.pf-dialog { width: min(760px, calc(100vw - 32px)); }
 
 .tvf-files { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow: auto; margin: 0 -40px; padding: 0 40px 12px; }
 .tvf-files .ta-head { margin: 0 -40px; min-height: 156px; flex: none; }

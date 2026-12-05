@@ -8,6 +8,7 @@ import {
   localPeerOf,
   onlinePeersCount,
   remotePeersOf,
+  roleLabel,
   routeLabel,
   transferPercent,
 } from "./prismaFiles";
@@ -77,9 +78,12 @@ describe("prismaFiles helpers", () => {
     setLang("pt-BR");
     expect(routeLabel("direto", t)).toBe("direto");
     expect(routeLabel("relé", t)).toBe("relé");
+    expect(roleLabel("Visitante", t)).toBe("Visitante");
     setLang("en");
     expect(routeLabel("direto", t)).toBe("direct");
     expect(routeLabel("relé", t)).toBe("relay");
     expect(routeLabel("VPN", t)).toBe("VPN");
+    expect(roleLabel("Visitante", t)).toBe("Guest");
+    expect(roleLabel("Anfitrião", t)).toBe("Host");
   });
 });

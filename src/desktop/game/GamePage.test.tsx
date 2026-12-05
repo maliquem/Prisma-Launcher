@@ -106,6 +106,15 @@ vi.mock("../../data/api", () => ({
   pickFolder: vi.fn(async () => null),
 }));
 
+const socialApi = vi.hoisted(() => ({
+  socialStatus: vi.fn(async () => ({ enabled: false, online: false, nodeId: null as string | null, name: "" })),
+  socialOpenFriends: vi.fn(async (_conv: string | null) => {}),
+}));
+vi.mock("../../data/social/api", async (orig) => ({
+  ...(await orig<typeof import("../../data/social/api")>()),
+  ...socialApi,
+}));
+
 vi.mock("../../data/assets", () => ({
   assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined),
 }));
@@ -696,6 +705,7 @@ describe("GamePage: convite", () => {
   });
 
   it("com capacidade files e pares online, mostra atalho na barra e abre diálogo quando Social está indisponível", async () => {
+    socialApi.socialStatus.mockResolvedValue({ enabled: false, online: false, nodeId: null, name: "" });
     prisma = { installed: true, connected: true, appVersion: "2.5.3", caps: ["files", "share_invite"], protocolMismatch: false };
     vi.mocked(api.prismaFilesStatus).mockResolvedValue({
       active: true,
@@ -717,6 +727,36 @@ describe("GamePage: convite", () => {
     const shortcut = await screen.findByTestId("prisma-files-shortcut");
     fireEvent.click(shortcut);
     expect(await screen.findByTestId("prisma-files-dialog")).toBeInTheDocument();
+  });
+
+  it("com Social ativo abre Arquivos P2P no Social e Enviar arquivo no menu Compartilhar adiciona caminho", async () => {
+    socialApi.socialStatus.mockResolvedValue({ enabled: true, online: true, nodeId: "me", name: "Eu" });
+    prisma = { installed: true, connected: true, appVersion: "2.5.3", caps: ["files", "share_invite"], protocolMismatch: false };
+    vi.mocked(api.pickFiles).mockResolvedValueOnce(["C:/Temp/mod.zip"]);
+    vi.mocked(api.prismaFilesStatus).mockResolvedValue({
+      active: true,
+      peers: [
+        {
+          id: "peer-1",
+          name: "Colega",
+          online: true,
+          inSession: true,
+          role: "Convidado",
+          route: "direto",
+          allowed: true,
+          items: [],
+        },
+      ],
+      transfers: [],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /COMPARTILHAR/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar arquivo" }));
+    await waitFor(() => expect(api.prismaFilesAdd).toHaveBeenCalledWith(["C:/Temp/mod.zip"]));
+    expect(await screen.findByText("Adicionado ao compartilhamento.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("prisma-files-shortcut"));
+    await waitFor(() => expect(socialApi.socialOpenFriends).toHaveBeenCalledWith("files"));
   });
 });
 

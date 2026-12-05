@@ -63,7 +63,7 @@ function SocialEvents() {
       void socialShowMain().catch(() => {});
       requestOpen(t);
     } else {
-      void socialOpenFriends(t?.kind === "conv" ? t.conv : null).catch(() => {});
+      void socialOpenFriends(t?.kind === "conv" ? t.conv : t?.kind === "files" ? "files" : null).catch(() => {});
     }
   }, []);
   useEffect(() => {

@@ -503,7 +503,7 @@ Na página de um jogo, a barra do Prisma tem estes itens:
 - **HDR E SHADERS**: a seção **HDR** tem **HDR ao abrir o jogo**, **Auto HDR** (**Ligado**, **Desligado** ou **Windows decide**), o **Modo** (**Padrão do Windows**, **Desligado**, **Auto HDR (8 bits)**, **Auto HDR (10 bits)**, **RTX HDR (NVIDIA)** e **HDR do Prisma**) e o **HDR próprio do jogo** (**Detectar**, **Tem** ou **Não tem**; **Detectar** apaga o que o Prisma tinha detectado). O **RTX HDR** só aparece com placa NVIDIA e só funciona com o Prisma aberto como administrador, porque é o driver NVIDIA que exige; sem isso, o aviso diz o motivo. Embaixo, uma linha mostra o que o PCGamingWiki diz do HDR do jogo. A seção **Shaders** liga os shaders do jogo (**Shaders ligados**) e escolhe o **Preset** pelo nome: os seus vêm primeiro e os da biblioteca levam o nome da pasta; **Nenhum** tira os passes. Jogo com anticheat não aceita shaders, e o aviso diz o motivo. A etiqueta **ajustado** aparece quando o jogo foge do padrão. Com o **HDR do Prisma**, o Prisma abre o jogo para o HDR entrar a tempo, e o launcher segue contando a sessão, o tempo jogado e o overlay como sempre. **Ajustar no Prisma** abre o perfil do jogo lá, para montar uma cadeia de shaders própria. Essas linhas aparecem só com um Prisma que as traz; com um mais antigo, o ajuste continua só no Prisma. O HDR vale quando o jogo abrir de novo; os shaders mudam com o jogo aberto. A TV e o overlay têm as mesmas opções.
 - **CONTROLE**: escolha o perfil do controle para este jogo, ou crie um **Novo perfil**.
 - **SOM**: o **Volume** do jogo e a **Entrada** e **Saída** de áudio. **Padrão do Windows** usa o dispositivo que o Windows escolheu. **Volume fixo do jogo** mantém o volume no nível que você definir.
-- **COMPARTILHAR**: escolha **Tela inteira** ou **Só o jogo** e gere um convite com **Gerar convite**. O convite traz um **Código** e um **Link**, que você copia com **COPIAR**. O convite pode levar até 30 segundos para ficar pronto.
+- **COMPARTILHAR**: escolha **Tela inteira** ou **Só o jogo** e gere um convite com **Gerar convite**. O convite traz um **Código** e um **Link**, que você copia com **COPIAR**. O convite pode levar até 30 segundos para ficar pronto. Em um Prisma com **Arquivos P2P**, o mesmo menu traz **Enviar arquivo** e **Arquivos P2P** (que também ganha um atalho na barra quando há transferência em curso ou computador conectado).
 - **REPLAY**: guarda os últimos segundos de jogo em segundo plano. Você escolhe a **Duração** e a **Área**, e salva com **Salvar replay**. Também dá para gravar com **Começar gravação** e **Parar gravação**. Para gravar só o jogo, abra o jogo primeiro.
 - **FULLSCREENIZER**: tela cheia sem bordas para jogos em janela.
 - **OTIMIZAR**: fecha o que pesa e ajusta o plano de energia, em **Energia**, com **Automático** como padrão.
@@ -539,6 +539,13 @@ O backup é feito pelo Prisma; o launcher só pede. Sem o Prisma instalado, a ab
 
 - Ele não instala o Prisma. A instalação é feita pela tela do próprio Prisma, que você abre pela boas-vindas ou pelo botão de download.
 - Ele não atualiza o Prisma. Se uma função da barra precisar de uma versão mais nova, a barra avisa **Chega numa versão nova do Prisma.**
+
+### Arquivos P2P (depende do Prisma)
+
+Quando o Prisma está conectado com suporte a **Arquivos P2P**, você pode ligar ou desligar o compartilhamento direto entre computadores pareados ou na sessão de tela:
+
+- **Desktop (Amigos e Barra do Prisma)**: na janela **Amigos** (mesmo sem ativar o Social), adicione arquivos ou pastas locais, escolha uma pasta de destino (ou deixe **Padrão do Prisma**), acompanhe transferências em andamento e baixe itens dos computadores autorizados. Pares sem permissão exibem um atalho para liberar o acesso na aba Compartilhar do Prisma.
+- **Overlay e Tela cheia (TV)**: sem seletores nativos de arquivo do Windows durante o jogo — você pode ligar/desligar o serviço, acompanhar e cancelar transferências ativas e baixar itens disponíveis para a pasta padrão do Prisma (no Overlay pela aba Principal ou aba Social; na TV em **Amigos > Arquivos P2P** e na chave em **Configurações > Prisma**).
 
 ## Tela cheia e controle
 

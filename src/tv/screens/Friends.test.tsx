@@ -181,4 +181,26 @@ describe("Amigos (tela cheia)", () => {
     act(() => void focus.act("confirm"));
     await waitFor(() => expect(appApi.prismaFilesCancel).toHaveBeenCalledWith(88));
   });
+
+  test("files_mode_with_social_off_hides_y_hint_and_focuses_when_prisma_arrives", async () => {
+    vi.mocked(api.socialStatus).mockResolvedValueOnce({ enabled: false, online: false, nodeId: null, name: "" } as any);
+    let resolvePrisma!: (v: any) => void;
+    appApi.prismaStatus.mockReturnValueOnce(
+      new Promise((r) => {
+        resolvePrisma = r;
+      }),
+    );
+    appApi.prismaFilesStatus.mockResolvedValue({ active: true, peers: [], transfers: [] });
+    mount("files");
+    expect(await screen.findByText("Arquivos P2P")).toBeInTheDocument();
+    expect(screen.queryByText("Escolher apelido")).toBeNull();
+    act(() => void focus.act("filters"));
+    expect(document.querySelector(".tv-kb")).toBeNull();
+
+    await act(async () => {
+      resolvePrisma({ installed: true, connected: true, appVersion: "2.5.3", caps: ["files"], protocolMismatch: false });
+    });
+    await waitFor(() => expect(focus.focused?.dataset.conv).toBe("files"));
+    expect(await screen.findByText("Nenhum computador pareado conectado.")).toBeInTheDocument();
+  });
 });

@@ -26,17 +26,23 @@ export default function Popover({
   const [resolved, setResolved] = useState(placement);
 
   useLayoutEffect(() => {
-    setResolved(placement);
-    if (!open) return;
+    if (!open) {
+      setResolved(placement);
+      return;
+    }
     const el = ref.current;
     const anchor = anchorRef.current;
-    if (!el || !anchor) return;
+    if (!el || !anchor) {
+      setResolved(placement);
+      return;
+    }
     const er = el.getBoundingClientRect();
     const ar = anchor.getBoundingClientRect();
     const w = Math.max(er.width, el.offsetWidth);
+    const hBox = Math.max(er.height, el.offsetHeight);
     let v = placement.startsWith("top-") ? "top" : "bottom";
     let h = placement.endsWith("-end") ? "end" : "start";
-    if (v === "bottom" && er.height > 0 && er.bottom > window.innerHeight - 36 && ar.top > window.innerHeight - ar.bottom) {
+    if (v === "bottom" && hBox > 0 && ar.bottom + 8 + hBox > window.innerHeight - 36 && ar.top > window.innerHeight - ar.bottom) {
       v = "top";
     }
     if (h === "start" && w > 0 && ar.left + w > window.innerWidth - 16 && ar.right > window.innerWidth - ar.left) {

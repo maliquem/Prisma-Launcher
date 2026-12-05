@@ -3732,14 +3732,9 @@ impl Core {
     }
 
     pub fn prisma_files_add(&self, paths: Vec<String>) -> Result<(), CoreError> {
-        if paths.is_empty()
-            || paths
-                .iter()
-                .any(|p| p.trim().is_empty() || p.chars().any(char::is_control))
-        {
-            return Err(CoreError::InvalidArgument("paths".into()));
-        }
-        self.bridge()?.files_add(paths).map_err(CoreError::Prisma)
+        let clean = prisma::clean_paths(&paths)
+            .ok_or_else(|| CoreError::InvalidArgument("paths".into()))?;
+        self.bridge()?.files_add(clean).map_err(CoreError::Prisma)
     }
 
     pub fn prisma_files_remove(&self, id: u64) -> Result<(), CoreError> {
@@ -3752,12 +3747,10 @@ impl Core {
         share_id: u64,
         dest: Option<String>,
     ) -> Result<u64, CoreError> {
-        if peer_id.trim().is_empty() || peer_id.chars().any(char::is_control) {
-            return Err(CoreError::InvalidArgument("peer_id".into()));
-        }
-        if dest.as_deref().is_some_and(|d| d.chars().any(char::is_control)) {
-            return Err(CoreError::InvalidArgument("dest".into()));
-        }
+        let peer_id = prisma::clean_nonempty(&peer_id)
+            .ok_or_else(|| CoreError::InvalidArgument("peer_id".into()))?;
+        let dest = prisma::clean_optional(dest)
+            .ok_or_else(|| CoreError::InvalidArgument("dest".into()))?;
         self.bridge()?
             .files_download(peer_id, share_id, dest)
             .map_err(CoreError::Prisma)

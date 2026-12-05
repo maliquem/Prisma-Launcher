@@ -503,7 +503,7 @@ On a game's page, the **PRISMA** bar has these items:
 - **HDR & SHADERS**: the **HDR** section has **HDR when the game opens**, **Auto HDR** (**On**, **Off**, or **Windows decides**), the **Mode** (**Windows default**, **Off**, **Auto HDR (8-bit)**, **Auto HDR (10-bit)**, **RTX HDR (NVIDIA)** and **Prisma HDR**) and the **Game's own HDR** (**Detect**, **Has it** or **Doesn't**; **Detect** erases what Prisma had detected). **RTX HDR** only shows with an NVIDIA card and only works with Prisma running as administrator, because the NVIDIA driver requires it; without that, the notice says why. Below, a line shows what PCGamingWiki says about the game's HDR. The **Shaders** section turns the game's shaders on (**Shaders on**) and picks the **Preset** by name: yours come first and the library's carry the folder name; **None** removes the passes. A game with anti-cheat does not accept shaders, and the notice says why. The **adjusted** tag shows when the game differs from the default. With **Prisma HDR**, Prisma opens the game so the HDR gets in on time, and the launcher still counts the session, the play time, and the overlay as usual. **Adjust in Prisma** opens the game's profile there, to build a shader chain of your own. These rows only show with a Prisma that has them; with an older one, the adjustment stays in Prisma only. HDR applies the next time the game opens; shaders change while the game is running. The TV and the overlay have the same options.
 - **CONTROLLER**: choose the controller profile for this game, or create a **New profile**.
 - **SOUND**: the game's **Volume**, and the audio **Input** and **Output**. **Windows default** uses the device Windows chose. **Fixed game volume** keeps the volume at the level you set.
-- **SHARE**: choose **Whole screen** or **Game only**, and create an invite with **Create invite**. The invite has a **Code** and a **Link**, which you copy with **COPY**. The invite can take up to 30 seconds to be ready.
+- **SHARE**: choose **Whole screen** or **Game only**, and create an invite with **Create invite**. The invite has a **Code** and a **Link**, which you copy with **COPY**. The invite can take up to 30 seconds to be ready. With a Prisma version that supports **P2P Files**, the same menu adds **Send file** and **P2P Files** (and a bar shortcut appears whenever a transfer is running or a paired PC is online).
 - **REPLAY**: keeps the last seconds of play in the background. You choose the **Length** and the **Area**, and save with **Save replay**. You can also record with **Start recording** and **Stop recording**. To record only the game, open the game first.
 - **FULLSCREENIZER**: borderless full screen for games that run in a window.
 - **OPTIMIZE**: closes programs that use a lot of resources, and adjusts the power plan under **Power**. **Automatic** is the default.
@@ -539,6 +539,13 @@ The backup is done by Prisma; the launcher only asks for it. Without Prisma inst
 
 - It does not install Prisma. Prisma's own screen does the install. You open it from the welcome screen or the download button.
 - It does not update Prisma. If a feature in the bar needs a newer version, the bar shows **Coming in a newer Prisma version.**
+
+### P2P Files (needs Prisma)
+
+When Prisma is connected with **P2P Files** support, you can turn direct sharing between paired computers or within a screen-share session on or off:
+
+- **Desktop (Friends & Prisma bar)**: in the **Friends** view (even with Social disabled), share local files or folders, pick a download folder (or keep **Prisma default**), monitor active transfers, and download items from allowed peers. Peers missing permission link directly to Prisma's Share tab.
+- **Overlay & Full screen (TV)**: hides desktop file pickers during gameplay — you can toggle the service, watch or cancel active transfers, and download available items to Prisma's default folder (in Overlay from the Home or Social tabs; in TV from **Friends > P2P Files** and the toggle under **Settings > Prisma**).
 
 ## Full screen and controller
 

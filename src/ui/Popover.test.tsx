@@ -3,14 +3,20 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Popover from "./Popover";
 
-function Demo({ placement }: { placement?: "bottom-start" | "bottom-end" | "top-start" | "top-end" }) {
+function Demo({
+  open = true,
+  placement,
+}: {
+  open?: boolean;
+  placement?: "bottom-start" | "bottom-end" | "top-start" | "top-end";
+}) {
   const anchorRef = useRef<HTMLButtonElement | null>(null);
   return (
     <div style={{ position: "relative" }}>
       <button ref={anchorRef} type="button">
         Anchor
       </button>
-      <Popover open onClose={() => {}} anchorRef={anchorRef} placement={placement}>
+      <Popover open={open} onClose={() => {}} anchorRef={anchorRef} placement={placement}>
         <div data-testid="body">Menu</div>
       </Popover>
     </div>
@@ -30,10 +36,17 @@ describe("Popover", () => {
       return { left: 650, right: 1018, top: 488, bottom: 688, width: 368, height: 200, x: 650, y: 488, toJSON: () => ({}) };
     });
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(368);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
 
-    render(<Demo placement="bottom-start" />);
-    const pop = screen.getByTestId("body").closest(".popover");
-    expect(pop).toHaveAttribute("data-placement", "top-end");
+    const { rerender } = render(<Demo open placement="bottom-start" />);
+    expect(screen.getByTestId("body").closest(".popover")).toHaveAttribute("data-placement", "top-end");
+
+    // Reabrir quando volta a caber na janela volta para bottom-start.
+    rerender(<Demo open={false} placement="bottom-start" />);
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1400);
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(900);
+    rerender(<Demo open placement="bottom-start" />);
+    expect(screen.getByTestId("body").closest(".popover")).toHaveAttribute("data-placement", "bottom-start");
   });
 
   it("vira horizontalmente de end para start quando estoura à esquerda", () => {

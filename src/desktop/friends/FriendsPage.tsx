@@ -17,7 +17,7 @@ import { AddFriend, CodeCard, PasteBox } from "../../social/AddFriend";
 import { Conversation, convTitle } from "../../social/Conversation";
 import { FirstRun } from "../../social/FirstRun";
 import { FriendList } from "../../social/FriendList";
-import { AlertIcon } from "../../social/icons";
+import { AlertIcon, ArrowLeftIcon } from "../../social/icons";
 import { NewGroup } from "../../social/NewGroup";
 import { PrismaFilesPanel } from "../../social/PrismaFilesPanel";
 import { ProfileEditor } from "../../social/ProfileEditor";
@@ -132,11 +132,17 @@ export default function FriendsPage({
   if (!on || !status.data.nodeId) {
     if (right.kind === "files") {
       return (
-        <div className="social-page social-first">
+        <div className="social-page social-single">
           {hasFiles ? (
             <PrismaFilesPanel inOverlay={inOverlay} onBack={() => setRight({ kind: "none" })} />
           ) : (
-            <p className="a-pick">{t("prisma.files.unavailable")}</p>
+            <div className="pf-unavail">
+              <Button size="sm" variant="ghost" onClick={() => setRight({ kind: "none" })}>
+                <ArrowLeftIcon />
+                {t("common.back")}
+              </Button>
+              <p className="a-pick">{t("prisma.files.unavailable")}</p>
+            </div>
           )}
         </div>
       );

@@ -744,7 +744,7 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       const picked = await api.pickFiles();
       if (!picked.length) return;
       await fileActions.add(picked);
-      toast.show(t("prisma.files.on"));
+      toast.show(t("prisma.files.added"));
     } catch (e) {
       fail(e);
     } finally {
@@ -970,7 +970,6 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       </div>
       {filesDlgOpen && (
         <DialogFrame
-          wide
           className="pf-dialog"
           title={t("prisma.files.title")}
           testId="prisma-files-dialog"

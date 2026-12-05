@@ -345,9 +345,24 @@ describe("página Amigos", () => {
   it("opens_prisma_files_panel_with_files_cap_even_when_social_disabled", async () => {
     prismaState.status = { installed: true, connected: true, appVersion: "2.5.3", caps: ["files"], protocolMismatch: false };
     api.socialStatus.mockResolvedValue({ enabled: false, online: false, nodeId: null, name: "" });
-    wrap(<FriendsPage />);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={qc}>
+        <FriendsPage />
+      </QueryClientProvider>,
+    );
     const openBtn = await screen.findByRole("button", { name: "P2P Files" });
     fireEvent.click(openBtn);
     expect(await screen.findByTestId("prisma-files-panel")).toBeInTheDocument();
+
+    prismaState.status = { installed: true, connected: false, appVersion: null, caps: [], protocolMismatch: false };
+    rerender(
+      <QueryClientProvider client={qc}>
+        <FriendsPage />
+      </QueryClientProvider>,
+    );
+    const backBtn = await screen.findByRole("button", { name: "Back" });
+    fireEvent.click(backBtn);
+    expect(await screen.findByText("Play together with your friends")).toBeInTheDocument();
   });
 });

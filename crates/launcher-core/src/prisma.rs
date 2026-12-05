@@ -1255,7 +1255,34 @@ impl PrismaBridge {
             _ => PrismaSetReply::default(),
         })
     }
+}
 
+pub(crate) fn clean_nonempty(s: &str) -> Option<String> {
+    let t = s.trim();
+    (!t.is_empty() && !t.chars().any(char::is_control)).then(|| t.to_owned())
+}
+
+pub(crate) fn clean_paths(paths: &[String]) -> Option<Vec<String>> {
+    if paths.is_empty() {
+        return None;
+    }
+    paths.iter().map(|p| clean_nonempty(p)).collect()
+}
+
+pub(crate) fn clean_optional(opt: Option<String>) -> Option<Option<String>> {
+    match opt {
+        Some(s) => {
+            if s.chars().any(char::is_control) {
+                return None;
+            }
+            let t = s.trim();
+            Some((!t.is_empty()).then(|| t.to_owned()))
+        }
+        None => Some(None),
+    }
+}
+
+impl PrismaBridge {
     pub fn files_status(&self) -> Result<PrismaFilesStatus, PrismaError> {
         match self.ask(cap::FILES, Request::FilesStatus)? {
             Reply::FilesStatus {
@@ -1277,14 +1304,7 @@ impl PrismaBridge {
     }
 
     pub fn files_add(&self, paths: Vec<String>) -> Result<(), PrismaError> {
-        let clean: Vec<String> = paths
-            .into_iter()
-            .map(|p| p.trim().to_string())
-            .filter(|p| !p.is_empty() && !p.chars().any(char::is_control))
-            .collect();
-        if clean.is_empty() {
-            return Err(PrismaError::Failed("invalid paths".into()));
-        }
+        let clean = clean_paths(&paths).ok_or_else(|| PrismaError::Failed("invalid paths".into()))?;
         self.ask(cap::FILES, Request::FilesAdd { paths: clean })?;
         Ok(())
     }
@@ -1300,20 +1320,10 @@ impl PrismaBridge {
         share_id: u64,
         dest: Option<String>,
     ) -> Result<u64, PrismaError> {
-        let peer_id = peer_id.trim().to_string();
-        if peer_id.is_empty() || peer_id.chars().any(char::is_control) {
-            return Err(PrismaError::Failed("invalid peer_id".into()));
-        }
-        let dest = match dest {
-            Some(d) => {
-                let t = d.trim().to_string();
-                if t.chars().any(char::is_control) {
-                    return Err(PrismaError::Failed("invalid dest".into()));
-                }
-                (!t.is_empty()).then_some(t)
-            }
-            None => None,
-        };
+        let peer_id =
+            clean_nonempty(&peer_id).ok_or_else(|| PrismaError::Failed("invalid peer_id".into()))?;
+        let dest =
+            clean_optional(dest).ok_or_else(|| PrismaError::Failed("invalid dest".into()))?;
         match self.ask(
             cap::FILES,
             Request::FilesDownload {

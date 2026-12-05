@@ -157,7 +157,9 @@ textarea.mono,
 .emu-path,
 .emu-path-cell,
 .emu-row-text small,
-.emu-vars .edit-btn {
+.emu-vars .edit-btn,
+.pf-dest-val,
+.pf-tx-sub {
   text-transform: none;
   letter-spacing: 0;
 }

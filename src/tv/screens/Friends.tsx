@@ -199,7 +199,7 @@ export function Friends({
       focus.setFocus(root.current?.querySelector<HTMLElement>("[data-f]"));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, items.length]);
+  }, [ready, items.length, hasFiles]);
 
   // A conversa segue o foco: andar na lista com o direcional já abre a conversa.
   const focusedConv = root.current?.contains(focus.focused) ? focus.focused?.dataset.conv : undefined;
@@ -215,7 +215,7 @@ export function Friends({
 
   useLayer(root, onBack, (a: Action) => {
     if (kb) return false;
-    if (a === "filters" && (!on || cur || adding)) setKb("text");
+    if (a === "filters" && !showFiles && (!on || cur || adding)) setKb("text");
     else if ((a === "prev" || a === "next") && onSection) onSection(a === "next" ? 1 : -1);
     else if ((a === "prevGame" || a === "nextGame") && cur) {
       // LT/RT rolam o histórico: as mensagens não são focáveis.
@@ -348,7 +348,7 @@ export function Friends({
           <div className="tvf-files-sec">
             <span className="lbl">{t("prisma.files.peers")}</span>
             {remotes.length === 0 ? (
-              <p className="tvf-files-note">{t("prisma.files.emptyPeerOffline")}</p>
+              <p className="tvf-files-note">{t("prisma.files.noPeers")}</p>
             ) : (
               remotes.map((p) => (
                 <div className="tvf-files-card" key={p.id}>
@@ -657,7 +657,7 @@ export function Friends({
             ? focus.focused?.dataset.note !== undefined
               ? [["details", t("social.tv.clearNote")] as ["details", string]]
               : []
-            : !on || cur || adding
+            : !showFiles && (!on || cur || adding)
               ? [["filters", t(!on ? "social.tv.nickname" : adding ? "social.tv.typeCode" : "social.tv.write")] as ["filters", string]]
               : []),
           ...(on && cur

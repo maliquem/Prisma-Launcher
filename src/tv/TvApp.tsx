@@ -106,7 +106,10 @@ function Tv() {
     setSaves(null);
     setEmuCfg(null);
     const target = openReq.target;
-    openFriends(target?.kind === "conv" ? target.conv : null, target?.kind === "add" ? target.link : undefined);
+    openFriends(
+      target?.kind === "conv" ? target.conv : target?.kind === "files" ? "files" : null,
+      target?.kind === "add" ? target.link : undefined,
+    );
     clearOpenRequest();
   }, [openReq, openFriends]);
   // O Início fica montado (inerte) sob a página do jogo; ao voltar, o foco volta a quem a abriu.
