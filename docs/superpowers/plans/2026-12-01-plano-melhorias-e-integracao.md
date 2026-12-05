@@ -19,7 +19,7 @@ Próximo passo: concluir Parte 7 (§7), aguardar resposta de `maliquem-prisma` (
   - Parte 5: `Prisma Launcher` `7ba006e`, `a39fbae`.
   - Parte 6 + Fase 5 (`cap::FILES`): `Prisma Launcher` `13b03f3`, `10ef5f4`, `3da09a1`, `e41724e` (`Prisma` `ca27c19`, rev em `Cargo.toml:27`).
 - Conexão Social (decisão dela, 2026-12-01):
-  - `crates/social/src/route.rs` detecta 9 VPNs (ZeroTier, Tailscale, Radmin, Hamachi, WireGuard, NetBird, OpenVPN, SoftEther), prioriza direto/VPN antes do relé e bloqueia redes em `SocialSettings.tsx`.
+  - `crates/social/src/route.rs` detecta 8 VPNs (9 padrões de adaptador: ZeroTier, Tailscale, Radmin, Hamachi, WireGuard, NetBird, OpenVPN/`tap-windows` e SoftEther), prioriza direto/VPN antes do relé e bloqueia redes em `SocialSettings.tsx`.
   - `crates/social/src/node.rs` aceitava 1 relay `https://`; aprovados para a Parte 4: múltiplos relays/fallback, descoberta sem n0 (só ZeroTier/LAN via mDNS ou IP salvo) e nome da rede/VPN (`Via`) na UI.
 - Alinhamento com o Prisma (decisão dela, 2026-12-01):
   - Toda mudança em `K:\src\Prisma` e em `prisma-link` vai via `ai-memory` (`memory_message_send` de `default`/`"Prisma Launcher"` para `default`/`"maliquem-prisma"`, conferir inbox com `memory_message_list`/`pop`).
@@ -31,9 +31,9 @@ Próximo passo: concluir Parte 7 (§7), aguardar resposta de `maliquem-prisma` (
 - Estado: concluída em 2026-12-01 (`Prisma` `bed30e3`, `3cf1fae`; `Prisma Launcher` em `plano-4-interface`; conferida com `cargo test`, `npm test` e capturas visuais desktop/TV em PT-BR e EN).
 - Instalador do Prisma: remover trava `MAJOR = "1"` em `crates/launcher-core/src/prisma_download.rs:20,38-46` (Prisma já está em `v2.4.0`; manter ECDSA P-256 + SHA-256 + `MZ`; compatibilidade segue em `PROTOCOL = 1` do `Hello`). Teste unitário com tag `v2.4.0`.
 - `funcs_off` real (Prisma `aed6b64`): em `K:\src\Prisma\crates\prisma-link\src\lib.rs`, adicionar `fail::DISABLED` (≠ `fail::NOT_SUPPORTED` = Steam ausente); em `K:\src\Prisma\src\link.rs`, alinhar `caps_with` com `funcs_off` e responder `fail::DISABLED` com Backup desligado.
-- Aba Saves no Launcher: tratar `disabled` (e ausência de `cap::SAVES` por função desligada) em `src/data/savesBridge.ts:264-268`, `src/desktop/saves/parts.tsx` e `src/tv/screens/Saves.tsx` com aviso claro + botão para abrir o Prisma.
-- Nome do PC em Saves (D1): adicionar `pc: Option<String>` em `Request::SaveConfig` (`prisma-link`), persistir em `K:\src\Prisma\src\backup\saves.rs` e ligar `savesBridge.ts:409-419` (Desktop `SavesSettings.tsx:70` e TV `Settings.tsx:169`).
-- Páginas na ponte: ligar `Page::GameProfile` → `Page::Games` e adicionar `Page::Backup` e `Page::Shaders` em `prisma-link` e `K:\src\Prisma\src\link.rs:467-483`; remover shortcut de `savesBridge.ts:507`.
+- Aba Saves no Launcher: tratar `disabled` (e ausência de `cap::SAVES` por função desligada) em `src/data/savesBridge.ts`, `src/desktop/saves/parts.tsx` e `src/tv/screens/Saves.tsx` (linhas originais da Parte 1; `savesBridge.ts` refatorado na Parte 3).
+- Nome do PC em Saves (D1): adicionar `pc: Option<String>` em `Request::SaveConfig` (`prisma-link`), persistir em `K:\src\Prisma\src\backup\saves.rs` e ligar `savesBridge.ts` (Desktop `SavesSettings.tsx` e TV `Settings.tsx`).
+- Páginas na ponte: ligar `Page::GameProfile` → `Page::Games` e adicionar `Page::Backup` e `Page::Shaders` em `prisma-link` e `K:\src\Prisma\src\link.rs` (`:467-483` na época); remover shortcut de `savesBridge.ts`.
 - Atualizar `rev` de `prisma-link` em `crates/launcher-core/Cargo.toml:27` após commit no Prisma (apontando para `file:///K:/src/Prisma` na rev `3cf1fae` via `# shortcut:` enquanto `K:\src\Prisma` aguarda `git push` para voltar ao URL do GitHub).
 - Verificação: `cargo test` nos dois repos (pela fila), `npm test`, teste com Backup desligado no Prisma e mock de release `v2.4.0`.
 
@@ -71,9 +71,9 @@ Próximo passo: concluir Parte 7 (§7), aguardar resposta de `maliquem-prisma` (
   - `cargo test -p social --features voz` (125 ok), `cargo test -p launcher-core --lib` (645 ok, 3 ignorados + `powershell_reads_body_env_and_exit_code` 1 ok) e `cargo test -p prisma-launcher` (43 ok).
   - `npx tsc --noEmit`, `npm test` (977 ok), `vite build` e inspeção visual Desktop/TV PT-BR/EN.
 - Fechar os 3 itens abertos de `docs/auditoria-2026-11-27/ponytail-audit.md`:
-  - #5: trocar `powershell.exe -Command -` em `crates/launcher-core/src/launch/scripts.rs:67-85` por `-EncodedCommand` (UTF-16LE base64) ou `.ps1` temporário (`-File`) + teste real de bloco com linha em branco.
-  - #8 (D2): criar UI de gestão de membros em grupo já criado (convidar amigos e remover membro se dono), conectando `social_invite_group`/`social_remove_from_group` (`src-tauri/src/social.rs:493-505`, `src/data/social/api.ts:58-62`) com checklist do `GUIA_DESIGN.md`.
-  - #17: envolver `backfill_palettes` (`crates/launcher-core/src/lib.rs:2151-2163`) em transação única SQLite.
+  - #5: trocar `powershell.exe -Command -` em `crates/launcher-core/src/launch/scripts.rs` (`PowerShellRunner::run`) por `-EncodedCommand` (UTF-16LE base64) ou `.ps1` temporário (`-File`) + teste real de bloco com linha em branco.
+  - #8 (D2): criar UI de gestão de membros em grupo já criado (convidar amigos e remover membro se dono), conectando `social_invite_group`/`social_remove_from_group` (`src-tauri/src/social.rs`, `src/data/social/api.ts`) com checklist do `GUIA_DESIGN.md`.
+  - #17: envolver `backfill_palettes` (`crates/launcher-core/src/lib.rs:2361`) em transação única SQLite.
 - Social/Rust:
   - Trocar `.lock().unwrap()` em `src-tauri/src/social.rs`, `crates/social/src/route.rs` e demais arquivos de `crates/social/` por `.unwrap_or_else(|e| e.into_inner())`.
   - Abortar task de polling `TauriPrisma::arm_for_game` (`src-tauri/src/social.rs:201-230`) ao cancelar/trocar convite ou fechar jogo; mover limite de 8 membros de `src/social/NewGroup.tsx:12` para `crates/social`.
@@ -128,7 +128,7 @@ Próximo passo: concluir Parte 7 (§7), aguardar resposta de `maliquem-prisma` (
   - Atualizar `recomp.json` nos repos externos de BoF4 e WA2 (Plano 14 Task 7).
 - Roteiros manuais pendentes + limpeza final:
   - Conferir Gamepad IDs reais, contas reais Epic/GOG/Steam (`2026-11-21-roteiro-contas-reais-lojas.md`), envio real HLTB, Social 2 PCs (`2026-11-16-plano-10-teste-manual.md`), bandeja/lojas/atalho global e instalador NSIS + auto-update (`2026-11-16-plano-9-roteiro.md`).
-  - Só limpar worktrees antigos (`.claude/worktrees/exciting-matsumoto-d5cda8`, `.claude/worktrees/prisma-launcher-planos-15-18-facded`) após merge, `git push` e aprovação explícita da build pela usuária.
+  - Worktrees `.claude/worktrees/exciting-matsumoto-d5cda8` e `prisma-launcher-planos-15-18-facded` já não existem no disco; limpeza restante (builds/branches antigos) só após merge, `git push` e aprovação explícita da build pela usuária.
 
 ## Para depois (fora desta leva, decisão dela 2026-12-01)
 

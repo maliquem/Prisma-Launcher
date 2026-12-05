@@ -55,19 +55,20 @@ Observação de numeração: o índice original chamava "Plano 20" de Otimizaç�
   - Código: `src/tv/overlays/Browser.tsx`, `src/tv/screens/GameData.tsx`, `src-tauri/src/overlay.rs` (`074fb5b`, `47555ec`, `7ba006e`).
   - Regras: janela `navegador` sem capacidades acoplada à TV; `pad_mouse` mapeia analógicos para cursor/rolagem, A clique, LB/RB histórico e B fecha.
 - **Social: Roteamento VPN/LAN e Direção Visual Vitrine:**
-  - Código: `crates/social/src/route.rs` (9 VPNs, redes bloqueadas, prioridade direto/VPN antes de relé), `crates/social/src/node.rs` (relays fallback e modo só ZeroTier/LAN via mDNS/IPs), `src/desktop/settings/SocialSettings.tsx` (`fc0ea59`, `25555ae`, `b16f5ed`, `f75da3d`).
+  - Código: `crates/social/src/route.rs` (8 VPNs em 9 padrões de adaptador, redes bloqueadas, direto/VPN antes de relé) e `crates/social/src/node.rs` (relays fallback, só ZeroTier/LAN via mDNS/IPs).
+  - Interface: `src/desktop/settings/SocialSettings.tsx` e tema Vitrine (`fc0ea59`, `25555ae`, `b16f5ed`, `f75da3d`).
 
 ## 4. Bloqueios externos, testes manuais e "Para depois"
 
 - **Bloqueios externos pré-release (dependem da usuária):**
   - Preencher `plugins.updater.pubkey` (`src-tauri/tauri.conf.json:58`, instruções em `docs/RELEASE.md`).
   - Publicar `proxy/igdb-worker` e preencher `IGDB_PROXY_URL` (`crates/launcher-core/src/lib.rs:658`).
-  - Definir relay de produção do Social (`n0` pago vs relay próprio) e publicar redirecionador `prismashare.github.io/c/#` (`tools/publish-share-page.ps1`).
+  - Definir relay de produção do Social (`n0` pago vs relay próprio) e publicar redirecionador `prismashare.github.io/c/#` (`K:\src\Prisma\tools\publish-share-page.ps1`).
   - Atualizar `recomp.json` nos repositórios externos de BoF4 e WA2 (Plano 14 Task 7).
   - Aguardar retorno via `ai-memory` de `maliquem-prisma` (`01a246c9-bddf-7a80-ba63-4bc99e982768`) sobre os 4 ganchos da §4 (allow/dest/listdir/lembretes FSE).
 - **Roteiros manuais pendentes:**
   - `docs/superpowers/plans/2026-11-11-plano-2-roteiro.md`, `3-roteiro.md`, `4-roteiro.md`, `2026-11-16-plano-9-roteiro.md`, `2026-11-16-plano-10-teste-manual.md` e `docs/research/2026-11-21-roteiro-contas-reais-lojas.md`.
   - Gamepad IDs reais (Xbox/Sony/Nintendo), envio real HLTB/Backloggd, bandeja/lojas/atalho global no Windows e conferência da build `target\release\prisma-launcher.exe`.
-  - Worktrees antigos só remover após merge, `git push` e aprovação explícita da build pela usuária (`.claude/worktrees/exciting-matsumoto-d5cda8`, `.claude/worktrees/prisma-launcher-planos-15-18-facded`).
+  - Worktrees `.claude/worktrees/exciting-matsumoto-d5cda8` e `prisma-launcher-planos-15-18-facded` já foram removidos; limpeza restante de builds/branches só após merge, `git push` e aprovação explícita da build pela usuária.
 - **Para depois (`decisão 2026-12-01`):**
   - Traduções `es.json`, `ru.json` e `zh-CN.json` em `src/data/i18n/` (espelhando o Prisma).

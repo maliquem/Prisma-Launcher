@@ -10,7 +10,7 @@ Referência original: 2026-11-17, roteiro `../plans/2026-11-16-roteiro-planos.md
 | Tema | Decisão |
 |---|---|
 | Janela | Uma janela WebView2 do próprio launcher, rótulo `overlay`: transparente, sem borda, sempre no topo, do tamanho do monitor do jogo. Escondida quando fechada, criada na primeira abertura |
-| Abrir e fechar | Segurar o Guia por 1 s (`GuideHold`) ou atalho de teclado configurável (`Shift+Tab` por padrão, chave `overlay.shortcut`); segurar 1 s/atalho/`B`/`Esc`/clicar fora/`Alt+Tab` fecha |
+| Abrir e fechar | Segurar o Guia por 1 s abre (`GuideHold`), ou atalho de teclado configurável (`Shift+Tab` por padrão, chave `overlay.shortcut`); apertar o Guia de novo (`Guide::Close`)/atalho/`B`/`Esc`/clicar fora/`Alt+Tab` fecha |
 | Ligar | Toggle por jogo na página do jogo (desktop e TV), desligado por padrão, ou chave global `overlay_everywhere` |
 | Tela cheia exclusiva | Detectada na hora de abrir (`SHQueryUserNotificationState`); o overlay não abre e o launcher mostra o aviso quando o jogo fecha |
 | DirectX 9 | Detectado no próprio processo do jogo (`d3d9.dll` sem `d3d11`/`d3d12`), alimentado também pelo PCGamingWiki (Plano 18). Só exibe aviso sugerindo modo janela / Fullscreenizer |
@@ -60,7 +60,7 @@ Mock-up de referência: `assets/2026-11-17-plano-11-overlay-mock.html`.
 ## 4. Botão Guia e atalho
 
 - O overlay ouve o mesmo `pad-guide` que o `screenMode.tsx` usa (`crates/launcher-core/src/overlay/tap.rs`, `GuideHold`).
-  **Segurar por 1 s** (`HOLD = 1 s`) com um jogo com overlay em foco abre o overlay; segurar 1 s de novo fecha (enquanto o launcher está em foco, 1 s abre a tela cheia e 2 s fecha).
+  **Segurar por 1 s** (`HOLD = 1 s`) com um jogo com overlay em foco abre o overlay; com o overlay aberto, apertar o Guia de novo (`Guide::Close`) fecha na hora (com o launcher em foco, 1 s abre a tela cheia e 2 s fecha).
 - Só vale quando: há um jogo aberto pelo launcher com o overlay ligado (`overlay_games` ou `overlay_everywhere`) **e** o primeiro plano é a janela desse jogo (ou o próprio overlay/`navegador`, para fechar).
 - **Prisma:** o radial dele abre ao **soltar um toque rápido** (ou Back, conforme configuração do Prisma); portanto, **toque rápido = radial do Prisma** e **segurar 1 s = overlay do launcher**. Os dois convivem sem conflito no Guia.
 - **Game Bar:** o Prisma já trata quando ativo. Sem o Prisma, há a opção **Desligar a Barra de Jogo do Windows** em Configurações > Geral > Overlay, além do ajuste nas configurações do Windows ("Abrir a Game Bar com este botão do controle").
@@ -119,11 +119,11 @@ A comunicação com o Prisma usa o `prisma-link` (`prisma_set`, `set_option`, `s
 
 | Aba | O que mostra |
 |---|---|
-| **Principal** (abre nela) | Ações rápidas em blocos grandes: **Gravar**, **Salvar replay**, **Convite de tela**, **Medidor** (`meter.on_launch`), **Limite de FPS**, **Volume do jogo** + mudo e **Saída de som**. Ao lado: sessão (início, tempo, AFK, capturas), conquistas, amigos online e cartão rápido de **Arquivos P2P** (quando há transferências ativas ou pares online com arquivos) |
+| **Principal** (abre nela) | Ações rápidas em blocos grandes: **Gravar**, **Salvar replay**, **Convite de tela**, **Medidor** (`meter.on_launch`), **Limite de FPS**, **Volume do jogo** + mudo e **Saída de som**. Ao lado: sessão (início, tempo, AFK), conquistas, amigos online e cartão rápido de **Arquivos P2P** (quando há transferências ativas ou pares online com arquivos) |
 | **Social** | Amigos, conversas, convites, voz e painel **Arquivos P2P** sem diálogos nativos (`src/social`) |
 | **Prisma** | 5 cartões do `PrismaPanel`: **Desempenho** (medidor, limite/máx FPS, energia), **Som** (saída, entrada, volume fixo, equalizador `sound.eq`), **HDR e shaders** (HDR ao abrir, Auto HDR, Modo, HDR próprio, shaders, preset e **Ajustar no Prisma**), **Imagem e controle** (Fullscreenizer, Otimizar, perfil do controle) e **Replay** |
 | **Conquistas** | Progresso e lista do jogo atual (virtualizada, igual à TV; inclui RetroAchievements em emuladores) |
-| **Capturas** | As desta sessão primeiro, depois as do jogo (`captures::list_dir`) |
+| **Capturas** | As desta sessão primeiro, depois as do jogo (`captures::scan::list_dir`) |
 | **Navegador** | Campo de endereço, favoritos (busca direta do jogo), voltar, avançar, recarregar e fechar; abre a janela `navegador` (com uBOL opcional via `browser.adblock`) |
 
 Sem o Prisma conectado, a aba Prisma e os blocos dele na Principal somem; no lugar, um cartão "Instale ou abra o
@@ -141,7 +141,7 @@ launcher não vale para ela (é outra origem). Fecha junto com o jogo.
 
 ## 8. Testes
 
-- Rust: a regra de segurar Guia 1 s (`GuideHold`: `HOLD = 1 s`, segurar abre/fecha, toque rápido não dispara); o diário da Steam (grava,
+- Rust: a regra de segurar Guia 1 s (`GuideHold`: `HOLD = 1 s`, segurar abre, toque com overlay aberto fecha na hora, toque fechado não dispara); o diário da Steam (grava,
   devolve com a chave ausente e presente, não devolve com a Steam aberta, sobrevive a um "fechou no meio") com
   `localconfig.vdf` em pasta temporária; a classificação DX9 a partir de uma lista de módulos.
 - TS: o toggle e os avisos da página do jogo (com e sem Prisma, DX9 e não); `pickRoot("overlay")`; as abas do

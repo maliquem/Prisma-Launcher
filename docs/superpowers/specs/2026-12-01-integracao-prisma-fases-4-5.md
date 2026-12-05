@@ -43,7 +43,7 @@ Referências: `K:\src\Prisma\crates\prisma-link\src\lib.rs`, `K:\src\Prisma\crat
 ## 4. Ganchos extras enviados via `ai-memory` para `maliquem-prisma`
 
 - Mensagem `01a246c9-bddf-7a80-ba63-4bc99e982768` enviada de `default`/`"Prisma Launcher"` para `default`/`"maliquem-prisma"` (estado em 2026-12-05: `pending`, sem resposta ainda na caixa de entrada).
-- `cap::FILES` — permissão por par: `stream::files::allow_peer(peer_id)` existe em `K:\src\Prisma\src\stream\files.rs:54`, sem `Request::FilesAllowPeer { peer_id }` em `prisma-link`; hoje par com `allowed == false` precisa liberar no Prisma (`Page::Share`).
+- `cap::FILES` — permissão por par: `stream::files::allow_peer(peer_id)` existe em `K:\src\Prisma\src\stream\files.rs:64`, sem `Request::FilesAllowPeer { peer_id }` em `prisma-link`; hoje par com `allowed == false` precisa liberar no Prisma (`Page::Share`).
 - `cap::FILES` — pasta de destino: `Reply::FilesStatus` não informa `cfg.files_dest` nem há pedido para alterá-la pelo Launcher (hoje só `FilesDownload { dest: Some(...) }` sobrescreve por item).
 - `cap::FILES` — listagem de subpastas (opcional): `ALPN_FILES` já tem `ListDir` -> `DirManifest`, mas `prisma-link` só expõe itens raiz em `FilePeer.items` e download do item inteiro.
 - Lembretes × TV/Overlay — supressão de roubo de foco / espelhamento (opcional): alinhar `Request::LauncherGuide` (ex.: `tv_open` / `suppress_fse`) ou `cap::REMINDERS` para suprimir `SetForegroundWindow` FSE com TV/Overlay abertos e opcionalmente espelhar `Confirm`/`Snooze` no controle.
