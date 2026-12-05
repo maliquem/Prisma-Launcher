@@ -99,6 +99,13 @@ export const AlertIcon = () => (
     <path d="M12 10v4.5M12 17.5h.01" />
   </I>
 );
+export const FilesIcon = () => (
+  <I>
+    <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z" />
+    <path d="M12 10v5M9.5 12.5 12 15l2.5-2.5" />
+  </I>
+);
+export const ArrowLeftIcon = () => <I><path d="M19 12H6M11 6l-6 6 6 6" /></I>;
 
 /** As três barrinhas de "Em voz". */
 export const Eq = () => (

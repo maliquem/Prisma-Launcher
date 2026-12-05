@@ -348,6 +348,47 @@ export interface ControllersState {
   pad: PadOptions | null;
 }
 
+export type FileTransferState = "queued" | "running" | "done" | "failed" | "canceled" | "unknown";
+
+export interface FileItem {
+  id: number;
+  name: string;
+  isDir: boolean;
+  bytes: number;
+  fileCount: number;
+}
+
+export interface FilePeer {
+  id: string;
+  name: string;
+  online: boolean;
+  inSession: boolean;
+  role: string;
+  route: string;
+  allowed: boolean;
+  items: FileItem[];
+}
+
+export interface FileTransfer {
+  id: number;
+  peerId: string;
+  shareId: number;
+  name: string;
+  upload: boolean;
+  state: FileTransferState;
+  doneBytes: number;
+  totalBytes: number;
+  rateBps: number;
+  dest: string | null;
+  error: string | null;
+}
+
+export interface PrismaFilesStatus {
+  active: boolean;
+  peers: FilePeer[];
+  transfers: FileTransfer[];
+}
+
 /** O que a barra do Prisma mostra para um jogo (`prisma_options`). */
 export interface PrismaOptions {
   power: { plans: { id: string; name: string }[]; active: string; fixed: string } | null;
@@ -500,6 +541,7 @@ export type CoreEvent =
   | { type: "launchTimedOut"; gameId: number }
   | { type: "prismaChanged"; status: PrismaStatus }
   | { type: "prismaOptionsChanged"; gameId: number }
+  | { type: "prismaFilesChanged" }
   | { type: "achievementsUpdated"; gameId: number }
   | { type: "achievementsProgress"; done: number; total: number }
   | { type: "achievementsFinished"; updated: number; failed: number }

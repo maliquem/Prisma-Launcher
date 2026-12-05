@@ -1203,6 +1203,61 @@
   height: 14px;
 }
 
+.ov-files {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ov-frow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+.ov-fmeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ov-fmeta b {
+  font: 500 19px var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-fmeta small {
+  font-size: 15px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-fbar {
+  height: 4px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.ov-ffill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--primary);
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+  transition:
+    var(--tx-color),
+    transform var(--duration-fast) var(--ease-smooth-out);
+}
+.ov .ov-fbtn {
+  height: 40px;
+  padding: 0 14px;
+  font-size: 16px;
+  flex: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ov {
     --ov-60: 0ms;

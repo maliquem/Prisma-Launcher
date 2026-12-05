@@ -48,3 +48,24 @@ export const fpsParse = (v: string): FpsLimit => (v === "off" || v === "auto" ? 
 export function campaignPercent(playedSecs: number, mainSecs: number): number | null {
   return mainSecs > 0 ? Math.round((playedSecs / mainSecs) * 100) : null;
 }
+
+const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
+
+/** Tamanho legível em unidades decimais curtas (ex.: "1,5 MB" ou "1.5 MB"). */
+export function formatBytes(bytes: number): string {
+  const n = Math.max(0, bytes);
+  if (n < 1024) return `${Math.round(n)} B`;
+  let v = n;
+  let u = 0;
+  while (v >= 1024 && u < SIZE_UNITS.length - 1) {
+    v /= 1024;
+    u++;
+  }
+  const formatted = v.toLocaleString(getLang(), {
+    minimumFractionDigits: v < 10 ? 1 : 0,
+    maximumFractionDigits: v < 10 ? 1 : 0,
+  });
+  return `${formatted} ${SIZE_UNITS[u]}`;
+}
+
+export const formatSpeed = (bps: number): string => `${formatBytes(bps)}/s`;

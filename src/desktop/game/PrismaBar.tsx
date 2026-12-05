@@ -18,6 +18,7 @@ import Button from "../../ui/Button";
 import {
   BoltIcon,
   ChevronIcon,
+  FilesIcon,
   FullscreenIcon,
   HdrIcon,
   MeterIcon,
@@ -30,6 +31,10 @@ import { DUR, EASE_SMOOTH } from "../../ui/motion";
 import Popover from "../../ui/Popover";
 import Segmented from "../../ui/Segmented";
 import { useToast } from "../../ui/Toast";
+import { activeTransfersOf, onlinePeersCount, usePrismaFiles, usePrismaFilesActions } from "../../data/prismaFiles";
+import { socialOpenFriends, socialStatus } from "../../data/social/api";
+import { PrismaFilesPanel } from "../../social/PrismaFilesPanel";
+import DialogFrame from "../edit/DialogFrame";
 import {
   autoHdrOptions,
   autoHdrParse,
@@ -296,6 +301,11 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   const [inviting, setInviting] = useState(false);
   const [recordWhat, setRecordWhat] = useState<ShareMode>("screen");
   const hdr = useHdrInfo(gameId, g);
+  const canFiles = connected && hasCap(prisma.caps, "files");
+  const filesQuery = usePrismaFiles(canFiles);
+  const fileActions = usePrismaFilesActions();
+  const [filesDlgOpen, setFilesDlgOpen] = useState(false);
+  const [filesBusy, setFilesBusy] = useState(false);
 
   const armed = invite?.state === "armed" || invite?.state === "creating";
   useEffect(() => setWaitingInvite(armed), [armed]);
@@ -710,6 +720,38 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
       )}
     </div>
   );
+  const filesData = filesQuery.data;
+  const filesActiveTx = filesData ? activeTransfersOf(filesData) : [];
+  const filesOnlinePeers = filesData ? onlinePeersCount(filesData) : 0;
+
+  async function openFiles() {
+    setMenu(null);
+    try {
+      const st = await socialStatus();
+      if (st.enabled) {
+        await socialOpenFriends("files");
+        return;
+      }
+    } catch {
+      // Fallback para o diálogo compacto local quando Social não está ativo ou indisponível.
+    }
+    setFilesDlgOpen(true);
+  }
+
+  async function quickSendFile() {
+    setFilesBusy(true);
+    try {
+      const picked = await api.pickFiles();
+      if (!picked.length) return;
+      await fileActions.add(picked);
+      toast.show(t("prisma.files.on"));
+    } catch (e) {
+      fail(e);
+    } finally {
+      setFilesBusy(false);
+    }
+  }
+
   const shareGame = shareWhat === "game";
   const shareBody = (
     <>
@@ -746,6 +788,39 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
         >
           {t("prisma.invite")}
         </Button>
+      )}
+      {has("files") && (
+        <>
+          <div className="pmenu-head">
+            <h4 className="pmenu-title">{t("prisma.files.title")}</h4>
+            <span className="pmenu-tag">
+              {t(filesData?.active ? "prisma.files.on" : "prisma.files.off")}
+            </span>
+          </div>
+          {filesData && (
+            <p className="pmenu-note">
+              {t("prisma.files.onlinePeers", { count: filesOnlinePeers })}
+              {filesActiveTx.length > 0 && ` · ${t("prisma.files.activeCount", { count: filesActiveTx.length })}`}
+            </p>
+          )}
+          <div className="pmenu-files-acts">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={filesBusy}
+              onClick={() => void quickSendFile()}
+            >
+              {t("prisma.files.sendInSession")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void openFiles()}
+            >
+              {t("prisma.files.openPanel")}
+            </Button>
+          </div>
+        </>
       )}
     </>
   );
@@ -849,35 +924,61 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
   );
 
   return (
-    <div className="prisma-bar" data-testid="prisma-bar">
-      <span className="prisma-bar-title mono">
-        {t("prisma.bar")} <span className="dot-on" aria-hidden />
-      </span>
-      {item("meter", <MeterIcon />, t("prisma.meter"), meterBody)}
-      {item("hdr", <HdrIcon />, t("prisma.hdr"), hdrBody)}
-      {item("pad", <PadIcon />, t("prisma.pad"), padBody)}
-      {item("sound", <SoundIcon />, t("prisma.sound"), soundBody)}
-      {item("share", <ShareIcon />, t("prisma.share"), shareBody)}
-      {item("replay", <ReplayIcon />, t("prisma.replay"), replayBody)}
-      <Switch
-        className="prisma-btn prisma-switch"
-        icon={<FullscreenIcon />}
-        on={!!g?.fullscreenizer}
-        label={t("prisma.fullscreen")}
-        disabled={!gameOk || !has("fullscreenizer")}
-        onChange={(on) => void game({ fullscreenizer: on })}
-      />
-      <Switch
-        className="prisma-btn prisma-switch"
-        icon={<BoltIcon />}
-        on={!!g?.optimize}
-        label={t("prisma.optimize")}
-        disabled={!gameOk || !has("optimize")}
-        onChange={(on) => void game({ optimize: on })}
-      />
-      {opts && has("options") && !opts.exeKnown && (
-        <EnableGame gameId={gameId} onDone={refresh} />
+    <>
+      <div className="prisma-bar" data-testid="prisma-bar">
+        <span className="prisma-bar-title mono">
+          {t("prisma.bar")} <span className="dot-on" aria-hidden />
+        </span>
+        {item("meter", <MeterIcon />, t("prisma.meter"), meterBody)}
+        {item("hdr", <HdrIcon />, t("prisma.hdr"), hdrBody)}
+        {item("pad", <PadIcon />, t("prisma.pad"), padBody)}
+        {item("sound", <SoundIcon />, t("prisma.sound"), soundBody)}
+        {item("share", <ShareIcon />, t("prisma.share"), shareBody)}
+        {item("replay", <ReplayIcon />, t("prisma.replay"), replayBody)}
+        {has("files") && (filesActiveTx.length > 0 || filesOnlinePeers > 0) && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="prisma-btn"
+            data-testid="prisma-files-shortcut"
+            onClick={() => void openFiles()}
+          >
+            <FilesIcon />
+            {t("prisma.files.openPanel")}
+            {filesActiveTx.length > 0 && <span className="prisma-files-count mono">{filesActiveTx.length}</span>}
+          </Button>
+        )}
+        <Switch
+          className="prisma-btn prisma-switch"
+          icon={<FullscreenIcon />}
+          on={!!g?.fullscreenizer}
+          label={t("prisma.fullscreen")}
+          disabled={!gameOk || !has("fullscreenizer")}
+          onChange={(on) => void game({ fullscreenizer: on })}
+        />
+        <Switch
+          className="prisma-btn prisma-switch"
+          icon={<BoltIcon />}
+          on={!!g?.optimize}
+          label={t("prisma.optimize")}
+          disabled={!gameOk || !has("optimize")}
+          onChange={(on) => void game({ optimize: on })}
+        />
+        {opts && has("options") && !opts.exeKnown && (
+          <EnableGame gameId={gameId} onDone={refresh} />
+        )}
+      </div>
+      {filesDlgOpen && (
+        <DialogFrame
+          wide
+          className="pf-dialog"
+          title={t("prisma.files.title")}
+          testId="prisma-files-dialog"
+          onClose={() => setFilesDlgOpen(false)}
+        >
+          <PrismaFilesPanel compact />
+        </DialogFrame>
       )}
-    </div>
+    </>
   );
 }

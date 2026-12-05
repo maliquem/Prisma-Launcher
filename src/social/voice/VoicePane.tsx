@@ -15,7 +15,18 @@ import {
 import Button from "../../ui/Button";
 import { useErrorToast } from "../../ui/Toast";
 import { useGameArt } from "../GameArt";
-import { AlertIcon, Eq, HeadIcon, HeadOffIcon, LeaveIcon, MicIcon, MicOffIcon, MsgIcon, PadIcon } from "../icons";
+import {
+  AlertIcon,
+  Eq,
+  FilesIcon,
+  HeadIcon,
+  HeadOffIcon,
+  LeaveIcon,
+  MicIcon,
+  MicOffIcon,
+  MsgIcon,
+  PadIcon,
+} from "../icons";
 import { CallClock } from "./VoiceDock";
 import { VoiceTile } from "./VoiceTile";
 
@@ -28,10 +39,12 @@ type Props = {
   presence?: Record<string, PresenceView>;
   /** Nome do jogo que eu mesmo estou jogando agora (fallback lê do status). */
   myGame?: string | null;
+  /** Abre o painel de Arquivos P2P dentro do Social sem sair da chamada. */
+  onFiles?(): void;
 };
 
 /** A chamada aberta: "Em voz" com o cronômetro, quadros de quem está nela e os botões embaixo. */
-export function VoicePane({ conv, title, names, onChat, presence = {}, myGame }: Props) {
+export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, onFiles }: Props) {
   const t = useT();
   const call = useVoiceCall();
   const deaf = useVoiceDeaf();
@@ -127,6 +140,12 @@ export function VoicePane({ conv, title, names, onChat, presence = {}, myGame }:
           <PadIcon />
           {t("social.conv.invite")}
         </Button>
+        {onFiles && (
+          <Button variant="outline" onClick={onFiles}>
+            <FilesIcon />
+            {t("prisma.files.openPanel")}
+          </Button>
+        )}
         <Button variant="outline" className="danger" onClick={() => void leaveVoice().catch(fail)}>
           <LeaveIcon />
           {t("social.voice.leave")}

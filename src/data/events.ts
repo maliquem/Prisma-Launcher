@@ -145,6 +145,9 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
         inv(keys.prismaControllers);
       }
       break;
+    case "prismaFilesChanged":
+      inv(keys.prismaFiles);
+      break;
     case "refreshStarted":
       setRefreshing(true);
       break;

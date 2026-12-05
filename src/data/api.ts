@@ -228,6 +228,13 @@ export interface BugReportReady {
 export const bugReport = (a: { area: string; what: string; steps: string; photo: boolean; lang: string }) =>
   invoke<BugReportReady>("bug_report", a);
 export const prismaLearnMore = () => invoke<void>("prisma_learn_more");
+export const prismaFilesStatus = () => invoke<import("./types").PrismaFilesStatus>("prisma_files_status");
+export const prismaFilesSetActive = (on: boolean) => invoke<void>("prisma_files_set_active", { on });
+export const prismaFilesAdd = (paths: string[]) => invoke<void>("prisma_files_add", { paths });
+export const prismaFilesRemove = (id: number) => invoke<void>("prisma_files_remove", { id });
+export const prismaFilesDownload = (peerId: string, shareId: number, dest: string | null = null) =>
+  invoke<number>("prisma_files_download", { peerId, shareId, dest });
+export const prismaFilesCancel = (transferId: number) => invoke<void>("prisma_files_cancel", { transferId });
 
 export const getAchievements = (id: number) =>
   invoke<AchievementsView>("get_achievements", { id });
@@ -336,6 +343,18 @@ export async function pickFile(): Promise<string | null> {
 export async function pickFolder(): Promise<string | null> {
   const r = await open({ multiple: false, directory: true });
   return typeof r === "string" ? r : null;
+}
+
+/** Diálogo de arquivos: escolhe um ou mais arquivos para compartilhar. */
+export async function pickFiles(): Promise<string[]> {
+  const r = await open({ multiple: true, directory: false });
+  return Array.isArray(r) ? r : typeof r === "string" ? [r] : [];
+}
+
+/** Diálogo de pastas: escolhe uma ou mais pastas para compartilhar. */
+export async function pickFolders(): Promise<string[]> {
+  const r = await open({ multiple: true, directory: true });
+  return Array.isArray(r) ? r : typeof r === "string" ? [r] : [];
 }
 
 // ---- Editar jogo ----

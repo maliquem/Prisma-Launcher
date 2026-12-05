@@ -1,8 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { errorText } from "../../data/errors";
+import { formatBytes, formatSpeed } from "../../data/format";
 import { useT } from "../../data/i18n";
 import { keys } from "../../data/keys";
+import {
+  activeTransfersOf,
+  hasFilesCap,
+  isActiveTransfer,
+  onlinePeersCount,
+  routeLabel,
+  transferPercent,
+  usePrismaFiles,
+  usePrismaFilesActions,
+} from "../../data/prismaFiles";
+import { usePrisma } from "../../data/queries";
 import { socialAdd, socialAnswer, socialAnswerGroup, socialEnable, socialSend } from "../../data/social/api";
 import { dropGroupInvite, setOpenConversation, useGroupInvites, useTypers, useUnread } from "../../data/social/events";
 import {
@@ -17,7 +29,7 @@ import type { Status } from "../../data/social/types";
 import { AddFriend } from "../../social/AddFriend";
 import { Avatar, type PresenceDot } from "../../social/Avatar";
 import { GameArt, useGameArt } from "../../social/GameArt";
-import { Eq, UserPlusIcon } from "../../social/icons";
+import { Eq, FilesIcon, UserPlusIcon } from "../../social/icons";
 import { directWith, groupFriends } from "../../social/FriendList";
 import { MessageList } from "../../social/MessageList";
 import { dotOf, myDot, photoOf, statusText, viaLabel } from "../../social/presence";
@@ -109,9 +121,17 @@ export function Friends({
   const invites = useGroupInvites();
   const root = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(initialConv ?? null);
-  const [mode, setMode] = useState<"conv" | "add" | "profile">(initialLink ? "add" : "conv");
+  const [mode, setMode] = useState<"conv" | "add" | "profile" | "files">(
+    initialLink ? "add" : initialConv === "files" ? "files" : "conv",
+  );
   const adding = mode === "add";
   const profile = mode === "profile";
+  const showFiles = mode === "files";
+  const prisma = usePrisma().data;
+  const hasFiles = !!prisma?.connected && hasFilesCap(prisma.caps);
+  const filesQuery = usePrismaFiles(hasFiles);
+  const fileActions = usePrismaFilesActions();
+  const [filesBusy, setFilesBusy] = useState(false);
   // O teclado escreve na conversa ("text") ou num campo do perfil.
   const [kb, setKb] = useState<"text" | "name" | "note" | null>(null);
   const mine = useSocialSettings(on).data;
@@ -185,6 +205,10 @@ export function Friends({
   const focusedConv = root.current?.contains(focus.focused) ? focus.focused?.dataset.conv : undefined;
   useEffect(() => {
     if (!focusedConv) return;
+    if (focusedConv === "files") {
+      setMode("files");
+      return;
+    }
     setMode("conv");
     setSel(focusedConv);
   }, [focusedConv]);
@@ -259,10 +283,152 @@ export function Friends({
   const typers = useTypers(curId ?? "").map((id) => ({ nodeId: id, name: names[id] ?? t("social.unknown") }));
   const asks = friends.filter((f) => f.state === "requestReceived");
 
+  const filesData = filesQuery.data;
+  const filesActiveCount = filesData ? activeTransfersOf(filesData).length : 0;
+  const runFiles = async (fn: () => Promise<unknown>) => {
+    setFilesBusy(true);
+    setErr("");
+    try {
+      await fn();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setFilesBusy(false);
+    }
+  };
+
   const myStatus: Status = mine?.status ?? "online";
   const myName = mine?.name || status.data?.name || "";
   let right: React.ReactNode;
-  if (on && profile) {
+  if (showFiles) {
+    if (!hasFiles) {
+      right = (
+        <div className="tvf-empty">
+          <h2>{t("prisma.files.title")}</h2>
+          <p>{t("prisma.files.unavailable")}</p>
+        </div>
+      );
+    } else if (filesQuery.isPending) {
+      right = (
+        <div className="tvf-empty">
+          <p>{t("prisma.files.title")}</p>
+        </div>
+      );
+    } else if (filesQuery.isError) {
+      right = (
+        <div className="tvf-empty">
+          <p>{errorText(filesQuery.error)}</p>
+          <Press className="tv-pill" onPress={() => void filesQuery.refetch()}>
+            {t("common.retry")}
+          </Press>
+        </div>
+      );
+    } else {
+      const f = filesQuery.data;
+      const remotes = f.peers.filter((p) => p.id !== "local");
+      right = (
+        <div className="tvf-files" data-sy data-pad="60">
+          <header className="ta-head">
+            <h2>{t("prisma.files.title")}</h2>
+            <span className="sub">
+              {t(f.active ? "prisma.files.on" : "prisma.files.off")} ·{" "}
+              {t("prisma.files.onlinePeers", { count: onlinePeersCount(f) })}
+            </span>
+          </header>
+          <div className="tvf-files-bar">
+            <Press
+              className={cx("tv-pill", f.active && "full")}
+              onPress={() => {
+                if (!filesBusy) void runFiles(() => fileActions.setActive(!f.active));
+              }}
+            >
+              {t(f.active ? "prisma.files.turnOff" : "prisma.files.turnOn")}
+            </Press>
+          </div>
+          <div className="tvf-files-sec">
+            <span className="lbl">{t("prisma.files.peers")}</span>
+            {remotes.length === 0 ? (
+              <p className="tvf-files-note">{t("prisma.files.emptyPeerOffline")}</p>
+            ) : (
+              remotes.map((p) => (
+                <div className="tvf-files-card" key={p.id}>
+                  <div className="tvf-files-top">
+                    <b>{p.name}</b>
+                    <small>
+                      {t(p.inSession ? "prisma.files.inSession" : p.online ? "prisma.files.online" : "prisma.files.offline")}
+                      {p.online && routeLabel(p.route, t) ? ` · ${routeLabel(p.route, t)}` : ""}
+                    </small>
+                  </div>
+                  {!p.allowed ? (
+                    <p className="tvf-files-warn">{t("prisma.files.allowHint")}</p>
+                  ) : p.items.length === 0 ? (
+                    <p className="tvf-files-note">{t(p.online ? "prisma.files.emptyPeer" : "prisma.files.emptyPeerOffline")}</p>
+                  ) : (
+                    p.items.map((item) => (
+                      <div className="tvf-files-row" key={item.id}>
+                        <div className="tvf-files-meta">
+                          <b>{item.name}</b>
+                          <small className="mono">{formatBytes(item.bytes)}</small>
+                        </div>
+                        <Press
+                          className="tv-pill"
+                          onPress={() => {
+                            if (!filesBusy && p.online) void runFiles(() => fileActions.download(p.id, item.id, null));
+                          }}
+                        >
+                          {t("prisma.files.download")}
+                        </Press>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+          <div className="tvf-files-sec">
+            <span className="lbl">{t("prisma.files.transfers")}</span>
+            {f.transfers.length === 0 ? (
+              <p className="tvf-files-note">{t("prisma.files.noTransfers")}</p>
+            ) : (
+              f.transfers.map((tx) => {
+                const active = isActiveTransfer(tx);
+                const pct = transferPercent(tx);
+                return (
+                  <div className="tvf-files-card" key={tx.id}>
+                    <div className="tvf-files-row">
+                      <div className="tvf-files-meta">
+                        <b>{tx.name}</b>
+                        <small className="mono">
+                          {t(`prisma.files.state.${tx.state}`)} · {pct}%
+                          {active && tx.rateBps > 0 ? ` · ${formatSpeed(tx.rateBps)}` : ""}
+                        </small>
+                      </div>
+                      {active && (
+                        <Press
+                          className="tv-pill"
+                          onPress={() => {
+                            if (!filesBusy) void runFiles(() => fileActions.cancel(tx.id));
+                          }}
+                        >
+                          {t("prisma.files.cancel")}
+                        </Press>
+                      )}
+                    </div>
+                    {(active || tx.totalBytes > 0) && (
+                      <div className="pf-bar" aria-hidden>
+                        <span className="pf-fill" style={{ ["--p" as string]: pct / 100 }} />
+                      </div>
+                    )}
+                    {tx.error && <p className="tvf-files-warn">{tx.error}</p>}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      );
+    }
+  } else if (on && profile) {
     right = (
       <div className="tvf-prof">
         <header className="ta-head">
@@ -376,25 +542,44 @@ export function Friends({
   return (
     <div ref={root} className="tv-screen ta social-tv entering">
       <aside className="ta-side">
-        {on && (
+        {(on || hasFiles) && (
           <ul className="ta-list" data-sy data-pad="40">
-            <Press as="li" className={cx("ta-row", profile && "sel")} aria-label={t("social.profile.edit")} onPress={() => setMode("profile")}>
-              <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={64} presence={myDot(myStatus)} />
-              <span className="tx">
-                <b>{myName}</b>
-                <small>
-                  {t(`social.status.${myStatus}`)}
-                  {mine?.note ? ` · ${mine.note}` : ""}
-                </small>
-              </span>
-            </Press>
-            <Press as="li" className={cx("ta-row sm", adding && "sel")} onPress={() => setMode("add")}>
-              <UserPlusIcon />
-              <span className="tx">
-                <b>{t("social.add.title")}</b>
-              </span>
-            </Press>
-            {asks.map((f) => (
+            {on && (
+              <>
+                <Press as="li" className={cx("ta-row", profile && "sel")} aria-label={t("social.profile.edit")} onPress={() => setMode("profile")}>
+                  <Avatar id={me} name={myName} photo={photoOf(mine?.avatar)} size={64} presence={myDot(myStatus)} />
+                  <span className="tx">
+                    <b>{myName}</b>
+                    <small>
+                      {t(`social.status.${myStatus}`)}
+                      {mine?.note ? ` · ${mine.note}` : ""}
+                    </small>
+                  </span>
+                </Press>
+                <Press as="li" className={cx("ta-row sm", adding && "sel")} onPress={() => setMode("add")}>
+                  <UserPlusIcon />
+                  <span className="tx">
+                    <b>{t("social.add.title")}</b>
+                  </span>
+                </Press>
+              </>
+            )}
+            {hasFiles && (
+              <Press
+                as="li"
+                data-conv="files"
+                className={cx("ta-row sm", showFiles && "sel")}
+                onPress={() => setMode("files")}
+              >
+                <FilesIcon />
+                <span className="tx">
+                  <b>{t("prisma.files.openPanel")}</b>
+                  <small>{t(filesData?.active ? "prisma.files.on" : "prisma.files.off")}</small>
+                </span>
+                {filesActiveCount > 0 ? <b className="badge">{filesActiveCount}</b> : null}
+              </Press>
+            )}
+            {on && asks.map((f) => (
               <Press
                 as="li"
                 key={`r-${f.nodeId}`}
@@ -410,7 +595,7 @@ export function Friends({
                 {answerHint}
               </Press>
             ))}
-            {invites.map((g) => (
+            {on && invites.map((g) => (
               <Press
                 as="li"
                 key={`g-${g.conv}`}
@@ -431,7 +616,7 @@ export function Friends({
                 {answerHint}
               </Press>
             ))}
-            {items.map((i, n) => (
+            {on && items.map((i, n) => (
               <Fragment key={i.id}>
                 {items[n - 1]?.sec !== i.sec && <li className="lbl ta-lbl">{lblOf[i.sec]}</li>}
                 <Press

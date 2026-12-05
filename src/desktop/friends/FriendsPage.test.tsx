@@ -39,9 +39,28 @@ const api = vi.hoisted(() => ({
   socialBlock: vi.fn(async () => {}),
   socialLeaveGroup: vi.fn(async () => {}),
 }));
+const prismaState = vi.hoisted(() => ({
+  status: { installed: false, connected: false, appVersion: null as string | null, caps: [] as string[], protocolMismatch: false },
+}));
+const appApi = vi.hoisted(() => ({
+  prismaFilesStatus: vi.fn(async () => ({ active: true, peers: [], transfers: [] })),
+  prismaFilesSetActive: vi.fn(async () => {}),
+  prismaFilesAdd: vi.fn(async () => {}),
+  prismaFilesRemove: vi.fn(async () => {}),
+  prismaFilesDownload: vi.fn(async () => 1),
+  prismaFilesCancel: vi.fn(async () => {}),
+  pickFiles: vi.fn(async () => []),
+  pickFolders: vi.fn(async () => []),
+  pickFolder: vi.fn(async () => null),
+  prismaOpenPage: vi.fn(async () => {}),
+}));
+vi.mock("../../data/api", async (orig) => ({
+  ...(await orig<typeof import("../../data/api")>()),
+  ...appApi,
+}));
 vi.mock("../../data/social/api", () => api);
 vi.mock("../../data/queries", () => ({
-  usePrisma: () => ({ data: { installed: false } }),
+  usePrisma: () => ({ data: prismaState.status }),
   useSetting: (_k: string, def: string) => ({ value: def }),
   useSetSetting: () => ({ mutate: () => {} }),
   useGames: () => ({ data: [] }),
@@ -77,6 +96,8 @@ function wrap(ui: ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetSocialState();
+  prismaState.status = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
+  appApi.prismaFilesStatus.mockResolvedValue({ active: true, peers: [], transfers: [] });
   api.socialStatus.mockResolvedValue({
     enabled: true,
     online: true,
@@ -319,5 +340,14 @@ describe("página Amigos", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(within(dialog).queryByRole("button", { name: "Invited" })).toBeNull());
     expect(within(dialog).getAllByRole("button", { name: "Invite" }).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("opens_prisma_files_panel_with_files_cap_even_when_social_disabled", async () => {
+    prismaState.status = { installed: true, connected: true, appVersion: "2.5.3", caps: ["files"], protocolMismatch: false };
+    api.socialStatus.mockResolvedValue({ enabled: false, online: false, nodeId: null, name: "" });
+    wrap(<FriendsPage />);
+    const openBtn = await screen.findByRole("button", { name: "P2P Files" });
+    fireEvent.click(openBtn);
+    expect(await screen.findByTestId("prisma-files-panel")).toBeInTheDocument();
   });
 });

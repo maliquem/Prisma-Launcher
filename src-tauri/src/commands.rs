@@ -1116,6 +1116,75 @@ pub async fn prisma_learn_more(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(state.core.prisma_learn_more()?)
 }
 
+#[tauri::command]
+pub async fn prisma_files_status(
+    state: State<'_, AppState>,
+) -> CmdResult<launcher_core::prisma::PrismaFilesStatus> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_files_status())
+            .await
+            .map_err(join_error)??,
+    )
+}
+
+#[tauri::command]
+pub async fn prisma_files_set_active(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_files_set_active(on))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
+#[tauri::command]
+pub async fn prisma_files_add(state: State<'_, AppState>, paths: Vec<String>) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_files_add(paths))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
+#[tauri::command]
+pub async fn prisma_files_remove(state: State<'_, AppState>, id: u64) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_files_remove(id))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
+#[tauri::command]
+pub async fn prisma_files_download(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share_id: u64,
+    dest: Option<String>,
+) -> CmdResult<u64> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || {
+            core.prisma_files_download(peer_id, share_id, dest)
+        })
+        .await
+        .map_err(join_error)??,
+    )
+}
+
+#[tauri::command]
+pub async fn prisma_files_cancel(state: State<'_, AppState>, transfer_id: u64) -> CmdResult<()> {
+    let core = state.core.clone();
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || core.prisma_files_cancel(transfer_id))
+            .await
+            .map_err(join_error)??,
+    )
+}
+
 /// Monta o relatório de bug: o endereço do GitHub com o texto, a máquina e o fim do registro, limpos de
 /// nome de usuário, nome do PC e caminhos. A interface abre o endereço no navegador.
 #[tauri::command]

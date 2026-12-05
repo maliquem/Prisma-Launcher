@@ -2,6 +2,24 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+const appApi = vi.hoisted(() => ({
+  prismaStatus: vi.fn(async () => ({
+    installed: true,
+    connected: false,
+    appVersion: null as string | null,
+    caps: [] as string[],
+    protocolMismatch: false,
+  })),
+  prismaFilesStatus: vi.fn(async () => ({ active: true, peers: [] as any[], transfers: [] as any[] })),
+  prismaFilesSetActive: vi.fn(async (_active: boolean) => {}),
+  prismaFilesDownload: vi.fn(async () => 88),
+  prismaFilesCancel: vi.fn(async () => {}),
+}));
+vi.mock("../../data/api", async (orig) => ({
+  ...(await orig<typeof import("../../data/api")>()),
+  ...appApi,
+}));
+
 vi.mock("../../data/social/api", () => ({
   socialStatus: vi.fn(async () => ({ enabled: true, nodeId: "me", name: "Eu" })),
   socialFriends: vi.fn(async () => [
@@ -109,5 +127,58 @@ describe("Amigos (tela cheia)", () => {
     expect(screen.queryByText("Apagar recado")).toBeNull();
     act(() => focus.setFocus(document.querySelector<HTMLElement>("[data-note]")));
     expect(screen.getByText("Apagar recado")).toBeTruthy();
+  });
+
+  test("files_mode_downloads_to_default_and_toggles_by_pad", async () => {
+    appApi.prismaStatus.mockResolvedValue({
+      installed: true,
+      connected: true,
+      appVersion: "2.5.3",
+      caps: ["files"],
+      protocolMismatch: false,
+    });
+    appApi.prismaFilesStatus.mockResolvedValue({
+      active: true,
+      peers: [
+        {
+          id: "peer-tv",
+          name: "PC da Sala",
+          online: true,
+          inSession: true,
+          role: "Anfitrião",
+          route: "direto",
+          allowed: true,
+          items: [{ id: 9, name: "save-coop.zip", isDir: false, bytes: 4096, fileCount: 1 }],
+        },
+      ],
+      transfers: [
+        {
+          id: 88,
+          peerId: "peer-tv",
+          shareId: 9,
+          name: "ativo-tv.zip",
+          upload: false,
+          state: "running",
+          doneBytes: 1024,
+          totalBytes: 4096,
+          rateBps: 512,
+          dest: null,
+          error: null,
+        },
+      ],
+    });
+    mount("files");
+    expect(await screen.findByText("save-coop.zip")).toBeInTheDocument();
+    act(() => focus.setFocus(screen.getByRole("button", { name: "Desligar arquivos" })));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(appApi.prismaFilesSetActive).toHaveBeenCalledWith(false));
+
+    act(() => focus.setFocus(screen.getByRole("button", { name: "Baixar" })));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(appApi.prismaFilesDownload).toHaveBeenCalledWith("peer-tv", 9, null));
+
+    act(() => focus.setFocus(screen.getByRole("button", { name: "Cancelar" })));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(appApi.prismaFilesCancel).toHaveBeenCalledWith(88));
   });
 });

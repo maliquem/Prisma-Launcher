@@ -11,8 +11,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use prisma_link::{
-    AudioDevice, Controller, FpsLimit, GameInvite, HdrMode, MeterView, OptionValue, Page,
-    ReplayOptions, Reply, Request, SaveState, ShareMode, StoreGame, cap,
+    AudioDevice, Controller, FileItem, FilePeer, FileTransfer, FileTransferState, FpsLimit,
+    GameInvite, HdrMode, MeterView, OptionValue, Page, ReplayOptions, Reply, Request, SaveState,
+    ShareMode, StoreGame, cap,
 };
 use serde::{Deserialize, Serialize};
 
@@ -199,6 +200,99 @@ impl From<Controller> for ControllerInfo {
 pub struct ControllersState {
     pub pads: Vec<ControllerInfo>,
     pub pad: Option<PadOptions>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileItemView {
+    pub id: u64,
+    pub name: String,
+    pub is_dir: bool,
+    pub bytes: u64,
+    pub file_count: u32,
+}
+
+impl From<FileItem> for FileItemView {
+    fn from(i: FileItem) -> Self {
+        Self {
+            id: i.id,
+            name: i.name,
+            is_dir: i.is_dir,
+            bytes: i.bytes,
+            file_count: i.file_count,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePeerView {
+    pub id: String,
+    pub name: String,
+    pub online: bool,
+    pub in_session: bool,
+    pub role: String,
+    pub route: String,
+    pub allowed: bool,
+    pub items: Vec<FileItemView>,
+}
+
+impl From<FilePeer> for FilePeerView {
+    fn from(p: FilePeer) -> Self {
+        Self {
+            id: p.id,
+            name: p.name,
+            online: p.online,
+            in_session: p.in_session,
+            role: p.role,
+            route: p.route,
+            allowed: p.allowed,
+            items: p.items.into_iter().map(FileItemView::from).collect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileTransferView {
+    pub id: u64,
+    pub peer_id: String,
+    pub share_id: u64,
+    pub name: String,
+    pub upload: bool,
+    pub state: FileTransferState,
+    pub done_bytes: u64,
+    pub total_bytes: u64,
+    pub rate_bps: u64,
+    pub dest: Option<String>,
+    pub error: Option<String>,
+}
+
+impl From<FileTransfer> for FileTransferView {
+    fn from(t: FileTransfer) -> Self {
+        Self {
+            id: t.id,
+            peer_id: t.peer_id,
+            share_id: t.share_id,
+            name: t.name,
+            upload: t.upload,
+            state: t.state,
+            done_bytes: t.done_bytes,
+            total_bytes: t.total_bytes,
+            rate_bps: t.rate_bps,
+            dest: t.dest,
+            error: t.error,
+        }
+    }
+}
+
+/// Estado do compartilhamento de arquivos P2P (`cap::FILES`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrismaFilesStatus {
+    pub active: bool,
+    pub peers: Vec<FilePeerView>,
+    pub transfers: Vec<FileTransferView>,
 }
 
 /// Uma mudança pedida pela barra do Prisma.
@@ -1161,6 +1255,82 @@ impl PrismaBridge {
             _ => PrismaSetReply::default(),
         })
     }
+
+    pub fn files_status(&self) -> Result<PrismaFilesStatus, PrismaError> {
+        match self.ask(cap::FILES, Request::FilesStatus)? {
+            Reply::FilesStatus {
+                active,
+                peers,
+                transfers,
+            } => Ok(PrismaFilesStatus {
+                active,
+                peers: peers.into_iter().map(FilePeerView::from).collect(),
+                transfers: transfers.into_iter().map(FileTransferView::from).collect(),
+            }),
+            _ => Err(PrismaError::Failed("unexpected reply".into())),
+        }
+    }
+
+    pub fn files_set_active(&self, on: bool) -> Result<(), PrismaError> {
+        self.ask(cap::FILES, Request::FilesSetActive { on })?;
+        Ok(())
+    }
+
+    pub fn files_add(&self, paths: Vec<String>) -> Result<(), PrismaError> {
+        let clean: Vec<String> = paths
+            .into_iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty() && !p.chars().any(char::is_control))
+            .collect();
+        if clean.is_empty() {
+            return Err(PrismaError::Failed("invalid paths".into()));
+        }
+        self.ask(cap::FILES, Request::FilesAdd { paths: clean })?;
+        Ok(())
+    }
+
+    pub fn files_remove(&self, id: u64) -> Result<(), PrismaError> {
+        self.ask(cap::FILES, Request::FilesRemove { id })?;
+        Ok(())
+    }
+
+    pub fn files_download(
+        &self,
+        peer_id: String,
+        share_id: u64,
+        dest: Option<String>,
+    ) -> Result<u64, PrismaError> {
+        let peer_id = peer_id.trim().to_string();
+        if peer_id.is_empty() || peer_id.chars().any(char::is_control) {
+            return Err(PrismaError::Failed("invalid peer_id".into()));
+        }
+        let dest = match dest {
+            Some(d) => {
+                let t = d.trim().to_string();
+                if t.chars().any(char::is_control) {
+                    return Err(PrismaError::Failed("invalid dest".into()));
+                }
+                (!t.is_empty()).then_some(t)
+            }
+            None => None,
+        };
+        match self.ask(
+            cap::FILES,
+            Request::FilesDownload {
+                peer_id,
+                share_id,
+                dest,
+            },
+        )? {
+            Reply::FileTransferStarted { transfer_id } => Ok(transfer_id),
+            _ => Err(PrismaError::Failed("unexpected reply".into())),
+        }
+    }
+
+    pub fn files_cancel(&self, transfer_id: u64) -> Result<(), PrismaError> {
+        self.ask(cap::FILES, Request::FilesCancel { transfer_id })?;
+        Ok(())
+    }
 }
 
 /// Cada opção de jogo pede a própria capacidade no Prisma para opções novas não irem para uma
@@ -1575,12 +1745,18 @@ fn flush_events(
 ) -> Result<(), Flow> {
     let events = client.events().map_err(|_| Flow::Retry)?;
     for ev in events {
-        if let Reply::OptionsChanged { exe } = ev {
-            // exe vazio indica mudança global (Planos de energia / Perfis de controle / Gravação).
-            if exe.is_empty() {
-                cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_all();
+        match ev {
+            Reply::OptionsChanged { exe } => {
+                // exe vazio indica mudança global (Planos de energia / Perfis de controle / Gravação).
+                if exe.is_empty() {
+                    cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_all();
+                }
+                sink(CoreEvent::PrismaExeOptionsChanged { exe });
             }
-            sink(CoreEvent::PrismaExeOptionsChanged { exe });
+            Reply::FilesChanged => {
+                sink(CoreEvent::PrismaFilesChanged);
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -3206,5 +3382,96 @@ mod tests {
         assert!(reqs.iter().any(|r| matches!(r, Request::SaveGamesJob)));
         assert!(!reqs.iter().any(|r| matches!(r, Request::SaveSlots { .. } | Request::SaveGames)));
         assert!(reqs.iter().any(|r| matches!(r, Request::LauncherGuide { overlay_open: true, .. })));
+    }
+
+    #[test]
+    fn files_commands_and_watch_event() {
+        let name = unique_name();
+        let (etx, erx) = mpsc::channel();
+        let active = Arc::new(AtomicBool::new(false));
+        let a = active.clone();
+        let n = name.clone();
+        thread::spawn(move || {
+            let info = ServerInfo {
+                app_version: "2.5.3".into(),
+                caps: strings(&[cap::WATCH, cap::FILES]),
+            };
+            let _ = prisma_link::serve_events(
+                &n,
+                info,
+                &erx,
+                move |req| match req {
+                    Request::FilesStatus => Some(Reply::FilesStatus {
+                        active: a.load(Ordering::Relaxed),
+                        peers: vec![FilePeer {
+                            id: "local".into(),
+                            name: "Meu-PC".into(),
+                            online: true,
+                            in_session: false,
+                            role: "Este PC".into(),
+                            route: String::new(),
+                            allowed: true,
+                            items: vec![FileItem {
+                                id: 1,
+                                name: "save.zip".into(),
+                                is_dir: false,
+                                bytes: 2048,
+                                file_count: 1,
+                            }],
+                        }],
+                        transfers: vec![FileTransfer {
+                            id: 9,
+                            peer_id: "peer1".into(),
+                            share_id: 2,
+                            name: "mod.pak".into(),
+                            upload: false,
+                            state: FileTransferState::Running,
+                            done_bytes: 512,
+                            total_bytes: 1024,
+                            rate_bps: 256,
+                            dest: None,
+                            error: None,
+                        }],
+                    }),
+                    Request::FilesSetActive { on } => {
+                        a.store(on, Ordering::Relaxed);
+                        Some(Reply::Done)
+                    }
+                    Request::FilesAdd { .. } | Request::FilesRemove { .. } | Request::FilesCancel { .. } => {
+                        Some(Reply::Done)
+                    }
+                    Request::FilesDownload { .. } => Some(Reply::FileTransferStarted { transfer_id: 77 }),
+                    _ => None,
+                },
+                || {},
+            );
+        });
+        let (b, events) = bridge(&name);
+        connected(&b);
+
+        b.files_set_active(true).unwrap();
+        let st = b.files_status().unwrap();
+        assert!(st.active);
+        assert_eq!(st.peers.len(), 1);
+        assert_eq!(st.peers[0].items[0].name, "save.zip");
+        assert_eq!(st.transfers[0].state, FileTransferState::Running);
+        b.files_add(vec![r"  C:\Temp\a.zip ".into()]).unwrap();
+        b.files_remove(1).unwrap();
+        assert_eq!(b.files_download("peer1".into(), 2, Some(" ".into())).unwrap(), 77);
+        b.files_cancel(77).unwrap();
+
+        assert!(b.files_add(vec!["  ".into()]).is_err());
+        assert!(b.files_download(" ".into(), 2, None).is_err());
+        assert!(b.files_download("peer1".into(), 2, Some("bad\npath".into())).is_err());
+
+        wait_until("FilesChanged", || {
+            let _ = etx.send(Reply::FilesChanged);
+            events.lock().unwrap().iter().any(|e| matches!(e, CoreEvent::PrismaFilesChanged))
+        });
+
+        let (no_cap_name, _rx) = spawn_server(&[], |_| None);
+        let (no_cap, _) = bridge(&no_cap_name);
+        connected(&no_cap);
+        assert_eq!(no_cap.files_status(), Err(PrismaError::Unavailable));
     }
 }

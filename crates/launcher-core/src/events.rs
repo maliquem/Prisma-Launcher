@@ -63,6 +63,8 @@ pub enum CoreEvent {
     PrismaExeOptionsChanged {
         exe: String,
     },
+    /// Aviso do Prisma (`watch`): lista de arquivos P2P, pares ou transferências mudou.
+    PrismaFilesChanged,
     /// As conquistas (ou os ícones) de um jogo mudaram.
     AchievementsUpdated {
         game_id: i64,
@@ -145,6 +147,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&CoreEvent::MetadataQueueChanged).unwrap(),
             r#"{"type":"metadataQueueChanged"}"#
+        );
+    }
+
+    #[test]
+    fn prisma_files_changed_is_a_bare_tag() {
+        assert_eq!(
+            serde_json::to_string(&CoreEvent::PrismaFilesChanged).unwrap(),
+            r#"{"type":"prismaFilesChanged"}"#
         );
     }
 

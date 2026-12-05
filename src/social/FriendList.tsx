@@ -9,6 +9,7 @@ import Skeleton from "../ui/Skeleton";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
 import { Avatar } from "./Avatar";
 import { GameArt, useGameArt } from "./GameArt";
+import { FilesIcon } from "./icons";
 import { PencilIcon, UserPlusIcon, UsersIcon } from "./icons";
 import { dotOf, myDot, photoOf, playedFor, statusText, viaLabel } from "./presence";
 import { RequestsButton } from "./Requests";
@@ -71,6 +72,8 @@ type Props = {
   onRequests?: () => void;
   /** A lista ainda está chegando: linhas de carregamento no lugar. */
   loading?: boolean;
+  /** Entrada rápida de Arquivos P2P quando o Prisma anuncia `cap::FILES`. */
+  files?: { active: boolean; activeCount: number; selected: boolean; onOpen: () => void };
 };
 
 const layout = { duration: DUR.medium, ease: EASE_SMOOTH };
@@ -89,6 +92,7 @@ export function FriendList({
   onProfile,
   onRequests,
   loading = false,
+  files,
 }: Props) {
   const t = useT();
   const unread = useUnread();
@@ -227,6 +231,21 @@ export function FriendList({
           {t("social.group.new")}
         </Button>
       </div>
+      {files && (
+        <button
+          type="button"
+          className="a-row a-files-nav"
+          aria-current={files.selected ? "true" : undefined}
+          onClick={files.onOpen}
+        >
+          <FilesIcon />
+          <span className="tx">
+            <b>{t("prisma.files.openPanel")}</b>
+            <small>{t(files.active ? "prisma.files.on" : "prisma.files.off")}</small>
+          </span>
+          {files.activeCount > 0 && <span className="badge pop">{files.activeCount}</span>}
+        </button>
+      )}
       {onRequests && !loading && <RequestsButton friends={friends} onOpen={onRequests} />}
       <div className="a-list">
         {loading ? (

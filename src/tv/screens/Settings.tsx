@@ -41,6 +41,7 @@ import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave } from "../../desktop/settings/SocialSettings";
 import { openSavesPrisma, useSaveConfig, useSaves, type SaveEmulator, type SteamBack, type SteamMode } from "../../data/saves";
+import { hasFilesCap, usePrismaFiles, usePrismaFilesActions } from "../../data/prismaFiles";
 import { EmuSavesOverlay, GameConfigOverlay, slotStepOptions, SteamBackDrawer, useSteamBackDrawer } from "./Saves";
 import { noBridgeText, saveErrorText, stateText } from "../../desktop/saves/parts";
 
@@ -481,6 +482,9 @@ export function Settings({ onBack }: { onBack(): void }) {
   const activity = useActivity();
   const refresh = useRefreshLibrary();
   const prisma = usePrisma().data;
+  const canFiles = !!prisma?.connected && hasFilesCap(prisma.caps);
+  const files = usePrismaFiles(canFiles).data;
+  const fileActions = usePrismaFilesActions();
   const savesOverview = useSaves().data;
   const root = useRef<HTMLDivElement>(null);
   const [achBusy, setAchBusy] = useState(false);
@@ -666,6 +670,15 @@ export function Settings({ onBack }: { onBack(): void }) {
           {prisma && <p className="tv-note">{prismaStatus}</p>}
           {prisma && !prisma.installed && (
             <ActionRow label={t("status.learnPrisma")} onPress={() => void api.prismaLearnMore().catch(onError)} />
+          )}
+          {canFiles && files && (
+            <OptionRow
+              kind="toggle"
+              label={t("prisma.files.title")}
+              hint={t("prisma.files.tvSettingsHint")}
+              value={files.active}
+              onChange={(v) => void fileActions.setActive(v).catch(onError)}
+            />
           )}
         </Section>
 

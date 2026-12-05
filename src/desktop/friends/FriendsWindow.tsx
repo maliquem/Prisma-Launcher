@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { useCallback, useEffect, useRef } from "react";
+import { listenOverlayCoreEvents } from "../../data/events";
 import { useT } from "../../data/i18n";
 import { onFriendsOpen, shareOpenConversation } from "../../data/social/noticeBus";
 import { mirrorSocialState } from "../../data/social/events";
@@ -27,14 +28,17 @@ function Inner() {
   useAppearance();
   useSocial();
   const conv = useRef<string | null>(null);
-  // Não lidas e convites de grupo vêm da principal.
+  // Não lidas e convites de grupo vêm da principal; eventos do núcleo mantêm o Prisma em dia.
   useEffect(() => mirrorSocialState(client), []);
+  useEffect(() => listenOverlayCoreEvents(client), []);
 
   // Conversa pedida ao abrir (URL) ou com a janela já aberta (evento).
   useEffect(() => {
+    const open = (c: string) =>
+      requestOpen(c === "files" ? { kind: "files" } : { kind: "conv", conv: c });
     const first = convFromHash(window.location.hash);
-    if (first) requestOpen({ kind: "conv", conv: first });
-    return onFriendsOpen((c) => requestOpen({ kind: "conv", conv: c }));
+    if (first) open(first);
+    return onFriendsOpen(open);
   }, []);
   // Link de amigo que a principal mandou para cá: abre Adicionar preenchido.
   useEffect(() => onFriendLink((link) => requestOpen({ kind: "add", link })), []);

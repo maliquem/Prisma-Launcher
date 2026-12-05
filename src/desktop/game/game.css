@@ -574,6 +574,18 @@
   flex-direction: column;
   gap: 8px;
 }
+.pmenu-files-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prisma-files-count {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 11px;
+}
 
 .stat-blocks {
   display: grid;

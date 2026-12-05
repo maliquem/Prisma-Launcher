@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { formatCount, formatPlaytime, formatRelativeDay } from "./format";
+import { formatBytes, formatCount, formatPlaytime, formatRelativeDay, formatSpeed } from "./format";
 import { setLang } from "./i18n";
 
 describe("formatPlaytime", () => {
@@ -45,5 +45,19 @@ describe("formatCount", () => {
     expect(formatCount(999)).toBe("999");
     expect(formatCount(1284)).toBe("1 284");
     expect(formatCount(1234567)).toBe("1 234 567");
+  });
+});
+
+describe("formatBytes / formatSpeed", () => {
+  afterEach(() => setLang("en"));
+
+  it("formata bytes em PT-BR e EN", () => {
+    setLang("pt-BR");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(1536)).toBe("1,5 KB");
+    expect(formatSpeed(2 * 1024 * 1024)).toBe("2,0 MB/s");
+    setLang("en");
+    expect(formatBytes(1536)).toBe("1.5 KB");
+    expect(formatSpeed(15 * 1024 * 1024)).toBe("15 MB/s");
   });
 });

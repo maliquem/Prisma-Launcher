@@ -14,6 +14,12 @@ vi.mock("../../data/api", () => ({
   pickFolder: vi.fn(async () => null as string | null),
   scanFolder: vi.fn(async () => [] as string[]),
   addManualGame: vi.fn(async () => 42),
+  prismaFilesStatus: vi.fn(async () => ({ active: false, peers: [], transfers: [] })),
+  prismaFilesSetActive: vi.fn(async (_active: boolean) => {}),
+  prismaFilesAdd: vi.fn(async () => {}),
+  prismaFilesRemove: vi.fn(async () => {}),
+  prismaFilesDownload: vi.fn(async () => 1),
+  prismaFilesCancel: vi.fn(async () => {}),
 }));
 
 import * as api from "../../data/api";
@@ -180,5 +186,19 @@ describe("Settings (tela cheia)", () => {
     fireEvent.click(screen.getByText("a.exe").closest("[data-f]")!);
     fireEvent.click(screen.getByText("ADICIONAR 1").closest("[data-f]")!);
     await waitFor(() => expect(api.addManualGame).toHaveBeenCalledWith("D:\\Jogos\\A\\a.exe", null));
+  });
+
+  test("Prisma com capacidade files mostra chave Arquivos P2P e alterna estado", async () => {
+    vi.mocked(api.prismaStatus).mockResolvedValue({
+      installed: true,
+      connected: true,
+      appVersion: "2.5.3",
+      caps: ["files"],
+      protocolMismatch: false,
+    });
+    mount();
+    const filesRow = (await screen.findByText("Arquivos P2P")).closest<HTMLElement>("[data-f]")!;
+    fireEvent.click(filesRow);
+    await waitFor(() => expect(api.prismaFilesSetActive).toHaveBeenCalledWith(true));
   });
 });

@@ -321,7 +321,7 @@ function Shell() {
                 )}
                 {tab === "social" && (
                   <div className="ov-card ov-host">
-                    <FriendsPage />
+                    <FriendsPage inOverlay />
                   </div>
                 )}
                 {tab === "prisma" && (

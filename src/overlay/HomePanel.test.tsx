@@ -18,6 +18,10 @@ vi.mock("../data/api", async (orig) => ({
   getAchievements: vi.fn(async () => ({ items: [] })),
   getSessions: vi.fn(async () => []),
   getSetting: vi.fn(async () => null),
+  prismaFilesStatus: vi.fn(async () => ({ active: true, peers: [], transfers: [] })),
+  prismaFilesSetActive: vi.fn(async () => {}),
+  prismaFilesDownload: vi.fn(async () => 55),
+  prismaFilesCancel: vi.fn(async () => {}),
 }));
 
 vi.mock("../data/social/queries", () => ({
@@ -150,5 +154,50 @@ describe("HomePanel: gravação", () => {
       expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Padrão do Windows", "Caixa"]),
     );
     expect(screen.getAllByRole("radio")[0]).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("com capacidade files, mostra transferências e arquivos de colegas e baixa para pasta padrão", async () => {
+    status = { ...status, caps: ["options", "files"] };
+    const sampleFiles = {
+      active: true,
+      peers: [
+        {
+          id: "peer-ana",
+          name: "PC da Ana",
+          online: true,
+          inSession: true,
+          role: "Convidado",
+          route: "direto",
+          allowed: true,
+          items: [{ id: 12, name: "patch.zip", isDir: false, bytes: 1024, fileCount: 1 }],
+        },
+      ],
+      transfers: [
+        {
+          id: 55,
+          peerId: "peer-ana",
+          shareId: 12,
+          name: "ativo.bin",
+          upload: false,
+          state: "running" as const,
+          doneBytes: 512,
+          totalBytes: 1024,
+          rateBps: 256,
+          dest: null,
+          error: null,
+        },
+      ],
+    };
+    vi.mocked(api.prismaFilesStatus).mockResolvedValue(sampleFiles);
+    vi.mocked(api.prismaFilesDownload).mockResolvedValue(55);
+    vi.mocked(api.prismaFilesCancel).mockResolvedValue(undefined);
+    mount(null);
+    const card = await screen.findByTestId("ov-files-card");
+    expect(card).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Adicionar arquivo" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar" }));
+    await waitFor(() => expect(api.prismaFilesDownload).toHaveBeenCalledWith("peer-ana", 12, null));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(api.prismaFilesCancel).toHaveBeenCalledWith(55));
   });
 });

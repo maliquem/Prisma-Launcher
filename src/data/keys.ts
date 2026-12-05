@@ -36,6 +36,7 @@ export const keys = {
   prisma: ["prisma"] as const,
   prismaOptions: ["prismaOptions"] as const,
   prismaControllers: ["prismaControllers"] as const,
+  prismaFiles: ["prismaFiles"] as const,
   tags: ["tags"] as const,
   collections: ["collections"] as const,
   smartLists: ["smartLists"] as const,

@@ -130,6 +130,12 @@ export const DownloadIcon = () => (
     <path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10" strokeWidth={1.6} />
   </Svg>
 );
+export const FilesIcon = () => (
+  <Svg>
+    <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12Z" />
+    <path d="M8 7v3.5M6.2 8.8 8 10.6l1.8-1.8" />
+  </Svg>
+);
 export const PauseIcon = () => (
   <Svg size={12}>
     <path d="M5 3.5v9M11 3.5v9" strokeWidth={2} />

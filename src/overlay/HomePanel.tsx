@@ -14,8 +14,17 @@ import "../social/social.css";
 import { fpsParse, fpsValue } from "../data/format";
 import type { GameOption, PrismaSet, ShareMode } from "../data/types";
 import InvitePanel from "../desktop/game/InvitePanel";
+import { formatBytes, formatSpeed } from "../data/format";
+import {
+  activeTransfersOf,
+  downloadablePeersOf,
+  hasFilesCap,
+  transferPercent,
+  usePrismaFiles,
+  usePrismaFilesActions,
+} from "../data/prismaFiles";
 import Button from "../ui/Button";
-import { MeterIcon, PrismaMark, ReplayIcon, ShareIcon, SoundIcon } from "../ui/icons";
+import { FilesIcon, MeterIcon, PrismaMark, ReplayIcon, ShareIcon, SoundIcon } from "../ui/icons";
 import { useToast } from "../ui/Toast";
 import { clock } from "./nav";
 import { PadSelect } from "./PadSelect";
@@ -334,17 +343,93 @@ export function SessionCard({ gameId, sessionStart, now: fixed }: { gameId: numb
 
 function Side({ gameId, sessionStart }: { gameId: number; sessionStart: number | null }) {
   const t = useT();
+  const toast = useToast();
   const ach = useAchievements(gameId).data;
   const me = useSocialStatus().data;
   const on = !!me?.enabled;
   const friends = useFriends(on).data ?? [];
   const presence = usePresence(on).data ?? {};
   const art = useGameArt();
+  const prisma = usePrisma().data;
+  const canFiles = !!prisma?.connected && hasFilesCap(prisma.caps);
+  const files = usePrismaFiles(canFiles).data;
+  const fileActions = usePrismaFilesActions();
+  const [fileBusy, setFileBusy] = useState<string | null>(null);
   const online = friends.filter((f) => presence[f.nodeId]?.online);
   const pct = ach && ach.total ? Math.round((ach.unlocked / ach.total) * 100) : 0;
+  const activeTx = files ? activeTransfersOf(files) : [];
+  const remoteItems = files
+    ? downloadablePeersOf(files).flatMap((p) => p.items.map((item) => ({ peer: p, item })))
+    : [];
+
+  async function runFile(key: string, fn: () => Promise<unknown>, okMsg?: string) {
+    setFileBusy(key);
+    try {
+      await fn();
+      if (okMsg) toast.show(okMsg);
+    } catch (e) {
+      toast.show(errorText(e, t), { tone: "error" });
+    } finally {
+      setFileBusy((cur) => (cur === key ? null : cur));
+    }
+  }
   return (
     <div className="ov-side">
       <SessionCard gameId={gameId} sessionStart={sessionStart} />
+      {canFiles && (activeTx.length > 0 || remoteItems.length > 0) && (
+        <section className="ov-card ov-files" data-testid="ov-files-card">
+          <h3 className="ov-lbl">
+            <FilesIcon /> {t("prisma.files.title")}
+          </h3>
+          {activeTx.slice(0, 3).map((tx) => {
+            const txPct = transferPercent(tx);
+            const txKey = `tx:${tx.id}`;
+            return (
+              <div className="ov-frow" key={tx.id}>
+                <div className="ov-fmeta">
+                  <b title={tx.name}>{tx.name}</b>
+                  <small className="mono">
+                    {txPct}%
+                    {tx.rateBps > 0 ? ` · ${formatSpeed(tx.rateBps)}` : ""}
+                  </small>
+                  <div className="ov-fbar" aria-hidden>
+                    <span className="ov-ffill" style={{ ["--p" as string]: txPct / 100 }} />
+                  </div>
+                </div>
+                <Button
+                  className="ov-pill ov-fbtn"
+                  disabled={fileBusy === txKey}
+                  onClick={() => void runFile(txKey, () => fileActions.cancel(tx.id))}
+                >
+                  {t("prisma.files.cancel")}
+                </Button>
+              </div>
+            );
+          })}
+          {remoteItems.slice(0, 4).map(({ peer, item }) => {
+            const key = `item:${peer.id}:${item.id}`;
+            return (
+              <div className="ov-frow" key={key}>
+                <div className="ov-fmeta">
+                  <b title={item.name}>{item.name}</b>
+                  <small className="mono" title={peer.name}>
+                    {peer.name} · {formatBytes(item.bytes)}
+                  </small>
+                </div>
+                <Button
+                  className="ov-pill ov-fbtn"
+                  disabled={fileBusy === key}
+                  onClick={() =>
+                    void runFile(key, () => fileActions.download(peer.id, item.id, null), t("prisma.files.downloadStarted"))
+                  }
+                >
+                  {t("prisma.files.download")}
+                </Button>
+              </div>
+            );
+          })}
+        </section>
+      )}
       {ach && ach.total > 0 && (
         <section className="ov-card">
           <h3 className="ov-lbl">{t("overlay.tab.achievements")}</h3>

@@ -95,6 +95,15 @@ vi.mock("../../data/api", () => ({
   prismaSetExe: vi.fn(async () => {
     options = { ...options, exeKnown: true, game: gameOptions({ fullscreenizer: true }) };
   }),
+  prismaFilesStatus: vi.fn(async () => ({ active: true, peers: [], transfers: [] })),
+  prismaFilesSetActive: vi.fn(async (_active: boolean) => {}),
+  prismaFilesAdd: vi.fn(async () => {}),
+  prismaFilesRemove: vi.fn(async () => {}),
+  prismaFilesDownload: vi.fn(async () => 1),
+  prismaFilesCancel: vi.fn(async () => {}),
+  pickFiles: vi.fn(async () => []),
+  pickFolders: vi.fn(async () => []),
+  pickFolder: vi.fn(async () => null),
 }));
 
 vi.mock("../../data/assets", () => ({
@@ -684,6 +693,30 @@ describe("GamePage: convite", () => {
     expect(screen.getByText(/Gerando o convite/)).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByText(/Gerando o convite/)).toBeNull());
+  });
+
+  it("com capacidade files e pares online, mostra atalho na barra e abre diálogo quando Social está indisponível", async () => {
+    prisma = { installed: true, connected: true, appVersion: "2.5.3", caps: ["files", "share_invite"], protocolMismatch: false };
+    vi.mocked(api.prismaFilesStatus).mockResolvedValue({
+      active: true,
+      peers: [
+        {
+          id: "peer-1",
+          name: "Colega",
+          online: true,
+          inSession: true,
+          role: "Convidado",
+          route: "direto",
+          allowed: true,
+          items: [],
+        },
+      ],
+      transfers: [],
+    });
+    renderPage();
+    const shortcut = await screen.findByTestId("prisma-files-shortcut");
+    fireEvent.click(shortcut);
+    expect(await screen.findByTestId("prisma-files-dialog")).toBeInTheDocument();
   });
 });
 

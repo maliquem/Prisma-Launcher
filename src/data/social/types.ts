@@ -151,6 +151,7 @@ export interface SocialSettings {
 export type NoticeTarget =
   | { kind: "conv"; conv: string }
   | { kind: "requests" }
+  | { kind: "files" }
   /** Link de amigo aberto pelo QR: a tela de adicionar já vem preenchida. */
   | { kind: "add"; link: string };
 

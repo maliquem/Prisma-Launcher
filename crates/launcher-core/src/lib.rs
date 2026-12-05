@@ -3721,6 +3721,54 @@ impl Core {
             .map_err(CoreError::Io)
     }
 
+    pub fn prisma_files_status(&self) -> Result<prisma::PrismaFilesStatus, CoreError> {
+        self.bridge()?.files_status().map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_files_set_active(&self, on: bool) -> Result<(), CoreError> {
+        self.bridge()?
+            .files_set_active(on)
+            .map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_files_add(&self, paths: Vec<String>) -> Result<(), CoreError> {
+        if paths.is_empty()
+            || paths
+                .iter()
+                .any(|p| p.trim().is_empty() || p.chars().any(char::is_control))
+        {
+            return Err(CoreError::InvalidArgument("paths".into()));
+        }
+        self.bridge()?.files_add(paths).map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_files_remove(&self, id: u64) -> Result<(), CoreError> {
+        self.bridge()?.files_remove(id).map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_files_download(
+        &self,
+        peer_id: String,
+        share_id: u64,
+        dest: Option<String>,
+    ) -> Result<u64, CoreError> {
+        if peer_id.trim().is_empty() || peer_id.chars().any(char::is_control) {
+            return Err(CoreError::InvalidArgument("peer_id".into()));
+        }
+        if dest.as_deref().is_some_and(|d| d.chars().any(char::is_control)) {
+            return Err(CoreError::InvalidArgument("dest".into()));
+        }
+        self.bridge()?
+            .files_download(peer_id, share_id, dest)
+            .map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_files_cancel(&self, transfer_id: u64) -> Result<(), CoreError> {
+        self.bridge()?
+            .files_cancel(transfer_id)
+            .map_err(CoreError::Prisma)
+    }
+
     // --- Metadados ---
 
     /// Os candidatos de todos os provedores; com `query`, buscando por esse nome em vez do nome do jogo.

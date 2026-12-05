@@ -1,6 +1,8 @@
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useT } from "../../data/i18n";
+import { activeTransfersOf, hasFilesCap, usePrismaFiles } from "../../data/prismaFiles";
+import { usePrisma } from "../../data/queries";
 import { socialReconnect } from "../../data/social/api";
 import { setNetOnline, setOpenConversation, useNetOnline } from "../../data/social/events";
 import { clearOpenRequest, useOpenRequest } from "../../data/social/notices";
@@ -17,6 +19,7 @@ import { FirstRun } from "../../social/FirstRun";
 import { FriendList } from "../../social/FriendList";
 import { AlertIcon } from "../../social/icons";
 import { NewGroup } from "../../social/NewGroup";
+import { PrismaFilesPanel } from "../../social/PrismaFilesPanel";
 import { ProfileEditor } from "../../social/ProfileEditor";
 import { Requests } from "../../social/Requests";
 import { VoiceDock } from "../../social/voice/VoiceDock";
@@ -29,7 +32,11 @@ import ViewSwap from "../../ui/ViewSwap";
 import DialogFrame from "../edit/DialogFrame";
 import "../../social/social.css";
 
-type Right = { kind: "conv"; id: string } | { kind: "voice"; id: string } | { kind: "none" };
+type Right =
+  | { kind: "conv"; id: string }
+  | { kind: "voice"; id: string }
+  | { kind: "files" }
+  | { kind: "none" };
 type Dialog = { kind: "add"; link?: string } | { kind: "group" } | { kind: "profile" } | { kind: "req" } | null;
 
 /** Quanto dura a entrada escalonada da página (as linhas e o cabeçalho sobem uma a uma). */
@@ -67,10 +74,19 @@ function EmptyHero() {
 }
 
 /** Amigos (Vitrine): a lista à esquerda, a conversa ou a voz à direita; o resto abre em diálogo. */
-export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string | null) => void } = {}) {
+export default function FriendsPage({
+  onOpenConv,
+  inOverlay = false,
+}: {
+  onOpenConv?: (conv: string | null) => void;
+  inOverlay?: boolean;
+} = {}) {
   const t = useT();
   const status = useSocialStatus();
   const on = status.data?.enabled ?? false;
+  const prisma = usePrisma().data;
+  const hasFiles = !!prisma?.connected && hasFilesCap(prisma.caps);
+  const files = usePrismaFiles(hasFiles);
   const friends = useFriends(on);
   const presence = usePresence(on);
   const convs = useConversations(on);
@@ -95,6 +111,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
     if (!openReq) return;
     if (openReq.target?.kind === "conv") setRight({ kind: "conv", id: openReq.target.conv });
     if (openReq.target?.kind === "add") setDialog({ kind: "add", link: openReq.target.link });
+    if (openReq.target?.kind === "files") setRight({ kind: "files" });
     clearOpenRequest();
   }, [openReq]);
 
@@ -113,9 +130,27 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
     ) : null;
   }
   if (!on || !status.data.nodeId) {
+    if (right.kind === "files") {
+      return (
+        <div className="social-page social-first">
+          {hasFiles ? (
+            <PrismaFilesPanel inOverlay={inOverlay} onBack={() => setRight({ kind: "none" })} />
+          ) : (
+            <p className="a-pick">{t("prisma.files.unavailable")}</p>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="social-page social-first">
-        <FirstRun />
+        <div className="pf-first-wrap">
+          <FirstRun />
+          {hasFiles && (
+            <Button size="sm" variant="outline" onClick={() => setRight({ kind: "files" })}>
+              {t("prisma.files.openPanel")}
+            </Button>
+          )}
+        </div>
       </div>
     );
   }
@@ -144,7 +179,14 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
   let body;
   let view: string = right.kind;
 
-  if (conv && right.kind === "voice") {
+  if (right.kind === "files") {
+    body = hasFiles ? (
+      <PrismaFilesPanel inOverlay={inOverlay} />
+    ) : (
+      <p className="a-pick">{t("prisma.files.unavailable")}</p>
+    );
+    view = "files";
+  } else if (conv && right.kind === "voice") {
     body = (
       <VoicePane
         conv={conv.id}
@@ -153,6 +195,7 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
         presence={pres}
         myGame={me.myGame}
         onChat={() => setRight({ kind: "conv", id: conv.id })}
+        onFiles={hasFiles ? () => setRight({ kind: "files" }) : undefined}
       />
     );
     view = `voice-${conv.id}`;
@@ -221,6 +264,16 @@ export default function FriendsPage({ onOpenConv }: { onOpenConv?: (conv: string
           onNewGroup={() => setDialog({ kind: "group" })}
           onProfile={() => setDialog({ kind: "profile" })}
           onRequests={() => setDialog({ kind: "req" })}
+          files={
+            hasFiles
+              ? {
+                  active: !!files.data?.active,
+                  activeCount: activeTransfersOf(files.data).length,
+                  selected: right.kind === "files",
+                  onOpen: () => setRight({ kind: "files" }),
+                }
+              : undefined
+          }
         />
         <VoiceDock
           title={(id) => {
