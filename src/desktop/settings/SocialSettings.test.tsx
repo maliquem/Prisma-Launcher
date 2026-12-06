@@ -46,6 +46,7 @@ function mount() {
 }
 
 const WARN = /todos os seus amigos precisam usar o mesmo relay/i;
+const DEFAULT_WARN = /público para testes e costuma ser lento.*relay próprio ou uma VPN/i;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -97,7 +98,7 @@ describe("configurações do social", () => {
 
   test("relay_warning_always_visible", async () => {
     mount();
-    expect(await screen.findByText(WARN)).toBeTruthy();
+    expect(await screen.findByText(DEFAULT_WARN)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Próprio" }));
     expect(screen.getByText(WARN)).toBeTruthy();
   });

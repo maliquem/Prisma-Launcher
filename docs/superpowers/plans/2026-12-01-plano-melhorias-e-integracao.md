@@ -124,7 +124,7 @@ Próximo passo: concluir Parte 7 (§7), aguardar resposta de `maliquem-prisma` (
 - Bloqueios externos pré-release (dependem da usuária):
   - Gerar chave de assinatura e preencher `plugins.updater.pubkey` (`src-tauri/tauri.conf.json:58`, `docs/RELEASE.md`).
   - Publicar `proxy/igdb-worker` e preencher `IGDB_PROXY_URL` (`crates/launcher-core/src/lib.rs:658`).
-  - Definir relay de produção do Social (`n0` pago vs relay próprio) e publicar redirecionador `prismashare.github.io/c/#` (criar org `prismashare` no GitHub + rodar `tools/publish-share-page.ps1`, Prisma Fase 1).
+  - Publicar redirecionador `prismashare.github.io/c/#` (criar org `prismashare` no GitHub + rodar `tools/publish-share-page.ps1`, Prisma Fase 1). *(Decisão 2026-12-06: relay do Social mantém n0 público padrão para teste com aviso na UI.)*
   - Atualizar `recomp.json` nos repos externos de BoF4 e WA2 (Plano 14 Task 7).
 - Roteiros manuais pendentes + limpeza final:
   - Conferir Gamepad IDs reais, contas reais Epic/GOG/Steam (`2026-11-21-roteiro-contas-reais-lojas.md`), envio real HLTB, Social 2 PCs (`2026-11-16-plano-10-teste-manual.md`), bandeja/lojas/atalho global e instalador NSIS + auto-update (`2026-11-16-plano-9-roteiro.md`).

@@ -838,10 +838,10 @@ Os scripts globais rodam em todo jogo, antes do script do próprio jogo, quando 
 
 **Relay do Social**
 
-- **Relay**: **Padrão (n0, gratuito)**, **Próprio** ou **Só ZeroTier / LAN (sem servidores n0)**.
+- **Relay**: **Padrão (n0, público para teste)**, **Próprio** ou **Só ZeroTier / LAN (sem servidores n0)**.
   - Com **Próprio**, cole **um ou vários endereços `https://`** em **Endereço do relay** (um por linha ou separados por vírgula ou ponto e vírgula; se o primeiro falhar, tenta o próximo) e clique em **Salvar** (ou aperte **Ctrl+Enter**).
   - Com **Só ZeroTier / LAN (sem servidores n0)**, encontra amigos na LAN ou VPN via mDNS e IPs salvos (**Endereços diretos (IP)**), sem falar com os servidores da n0; quando há endereços locais/VPN detectados, aparece abaixo **Seus endereços locais** para compartilhar com um amigo caso a descoberta automática não alcance a VPN.
-- Aviso fixo, sempre visível: ao usar relay, todos os seus amigos precisam usar o mesmo relay (quem estiver em outro não consegue falar por ele).
+- Aviso fixo, sempre visível: o relay padrão da n0 é público para testes e costuma ser lento; para uso contínuo, você e seu grupo devem procurar um relay próprio ou uma VPN e configurar todo mundo no mesmo local (todos os amigos precisam usar o mesmo relay ou estar na mesma rede).
 
 **Proxy do IGDB**
 

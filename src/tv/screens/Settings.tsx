@@ -307,7 +307,7 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
           relay: s.localOnly ? t("social.set.relay.local") : s.relay || t("social.set.relay.default"),
         })}
         <br />
-        {t(s.localOnly ? "social.set.relayLocalHint" : "social.set.relayWarn")}
+        {t(s.localOnly ? "social.set.relayLocalHint" : s.relay ? "social.set.relayWarn" : "social.set.relayDefaultWarn")}
       </p>
       <DesktopOnly what={t("social.set.relay")} />
       <p className="tv-note">

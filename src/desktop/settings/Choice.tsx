@@ -10,6 +10,7 @@ export default function Choice<T extends string>({
   onChange,
   hint,
   sub,
+  stack,
   disabled,
 }: {
   label: string;
@@ -18,11 +19,12 @@ export default function Choice<T extends string>({
   onChange: (v: T) => void;
   hint?: ReactNode;
   sub?: boolean;
+  stack?: boolean;
   /** Apagada e fora do foco (a opção de cima está desligada). */
   disabled?: boolean;
 }) {
   return (
-    <Row name={label} nameHidden hint={hint} data-sub={sub || undefined} data-off={disabled || undefined} inert={disabled}>
+    <Row name={label} nameHidden hint={hint} stack={stack} data-sub={sub || undefined} data-off={disabled || undefined} inert={disabled}>
       <Segmented label={label} value={value} options={[...options]} onChange={onChange} />
     </Row>
   );

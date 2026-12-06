@@ -838,10 +838,10 @@ The global scripts run on every game, before the game's own script, when the gam
 
 **Social relay**
 
-- **Relay**: **Default (n0, free)**, **Custom**, or **ZeroTier / LAN only (no n0 servers)**.
+- **Relay**: **Default (n0, public test)**, **Custom**, or **ZeroTier / LAN only (no n0 servers)**.
   - With **Custom**, paste **one or more `https://` addresses** in **Relay address** (one per line or separated by commas or semicolons; if the first fails, it falls back to the next) and click **Save** (or press **Ctrl+Enter**).
   - With **ZeroTier / LAN only (no n0 servers)**, finds friends on LAN or VPN over mDNS and uses saved IPs (**Direct addresses (IP)**), without talking to n0 servers; when local/VPN addresses are detected, **Your local addresses** appears below so you can share them if automatic discovery cannot cross your VPN.
-- Fixed warning, always visible: when using a relay, all your friends must use the same relay (anyone on a different one cannot connect through it).
+- Fixed warning, always visible: the default n0 relay is a public test server and is usually slow; for regular use, you and your group should set up a custom relay or VPN and configure everyone in the same place (all friends must use the same relay or be on the same network).
 
 **IGDB proxy**
 

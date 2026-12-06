@@ -15,7 +15,7 @@ Observação de numeração: o índice original chamava "Plano 20" de Otimizaç�
 | 7 | Editar jogo (`2026-11-13-plano-5b-edicao.md`, migração V10) | Concluído | Abas Geral, Avançado, Mídia, Links, Instalação, Ações, Scripts; `platform` nos termos |
 | 8 | Tela cheia / TV (`2026-11-16-plano-8-tela-cheia.md`) | Concluído | Paridade desktop só com controle; Kenney CC0 (MS `045e`, Sony `054c`, Nintendo `057e`); falta validar IDs em controles reais |
 | 9 | Distribuição, Boas-vindas e pendências (`2026-11-16-plano-9-distribuicao.md`) | Implementado; release pendente | Welcome 14 passos (`LANGS`, Prisma assinado, lojas, APIs), conquistas em 2º plano (antes ~15 min p/ 84 jogos), correção `library.db` (`-wal` em `0f1bc68`); falta `pubkey` updater + testar NSIS |
-| 10 | Social P2P e Voz (`plano-10a`, `10b`, `10c`) | Implementado; teste 2 PCs pendente | Sem conta (`NodeId` iroh + gossip + fila offline), convites Prisma, voz QUIC/`opus`/`cpal`/`sonora` AEC/NS (~240 kbps em 6 pessoas), limite 8; decidir relay pago n0 vs próprio + `prismashare` |
+| 10 | Social P2P e Voz (`plano-10a`, `10b`, `10c`) | Implementado; teste 2 PCs pendente | Sem conta (`NodeId` iroh + gossip + fila offline), convites Prisma, voz QUIC/`opus`/`cpal`/`sonora` AEC/NS (~240 kbps em 6 pessoas), limite 8; padrão mantém n0 público com aviso de teste/lentidão e orientação de relay/VPN do grupo (2026-12-06); falta `prismashare` |
 | 11 | Overlay + Botão Guia (`plano-11`, `plano-11d`, `specs/2026-11-17-plano-11-overlay-design.md`) | Implementado | WebView2 transparente sem DLL/`Present`; segurar Guia 1 s (`GuideHold`) + `Shift+Tab` (`overlay.shortcut`); DX9 aviso + Fullscreenizer; `OverlayAppEnable` com diário Steam |
 | 12 | Emuladores e ROMs (`2026-11-17-plano-12-emuladores.md`) | Concluído | Detecção de emuladores, ROMs, perfis e conquistas RetroAchievements |
 | 13 | Xbox, Telas TV e Guia (`2026-11-18-plano-13b-xbox.md`, `plano-13-telas-guia.md`) | Concluído | Jogos instalados no app Xbox sem login (`2026-11-18-plano-13b-xbox-design.md`); não instalados no Plano 15 |
@@ -63,7 +63,7 @@ Observação de numeração: o índice original chamava "Plano 20" de Otimizaç�
 - **Bloqueios externos pré-release (dependem da usuária):**
   - Preencher `plugins.updater.pubkey` (`src-tauri/tauri.conf.json:58`, instruções em `docs/RELEASE.md`).
   - Publicar `proxy/igdb-worker` e preencher `IGDB_PROXY_URL` (`crates/launcher-core/src/lib.rs:658`).
-  - Definir relay de produção do Social (`n0` pago vs relay próprio) e publicar redirecionador `prismashare.github.io/c/#` (`K:\src\Prisma\tools\publish-share-page.ps1`).
+  - Publicar redirecionador `prismashare.github.io/c/#` (`K:\src\Prisma\tools\publish-share-page.ps1`). *(Decisão 2026-12-06: relay do Social mantém n0 público padrão para teste com aviso de lentidão e orientação para o grupo configurar relay próprio ou VPN em comum.)*
   - Atualizar `recomp.json` nos repositórios externos de BoF4 e WA2 (Plano 14 Task 7).
   - Aguardar retorno via `ai-memory` de `maliquem-prisma` (`01a246c9-bddf-7a80-ba63-4bc99e982768`) sobre os 4 ganchos da §4 (allow/dest/listdir/lembretes FSE).
 - **Roteiros manuais pendentes:**

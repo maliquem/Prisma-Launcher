@@ -73,6 +73,7 @@ export function RelaySettings() {
   return (
     <Group title={t("settings.grp.relay")}>
       <Choice
+        stack
         label={t("social.set.relay")}
         value={mode}
         options={[
@@ -89,7 +90,7 @@ export function RelaySettings() {
         }}
         hint={
           <span className="set-warn">
-            {t(mode === "local" ? "social.set.relayLocalHint" : "social.set.relayWarn")}
+            {t(mode === "local" ? "social.set.relayLocalHint" : mode === "default" ? "social.set.relayDefaultWarn" : "social.set.relayWarn")}
           </span>
         }
       />
