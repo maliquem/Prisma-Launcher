@@ -409,8 +409,8 @@ pub struct Core {
     pcgw: metadata::PcgwClient,
     /// Jogos com a consulta ao PCGamingWiki em andamento: uma por jogo.
     pcgw_busy: Mutex<HashSet<i64>>,
-    /// Jogos baixando ícones de conquista ausentes no momento: um por jogo.
-    ach_icons_busy: Mutex<HashSet<i64>>,
+    /// Jogos baixando ícones de conquista ausentes no momento (`true` = rechecar ao terminar).
+    ach_icons_busy: Mutex<HashMap<i64, bool>>,
     saves: Arc<saves::Saves>,
     close_backup_tx: std::sync::mpsc::Sender<(i64, Option<launch::CloseBackup>)>,
 }
@@ -1188,7 +1188,7 @@ impl Core {
             http: shared_http,
             pcgw: metadata::PcgwClient::new(Arc::new(Http::new(Duration::from_secs(1))), metadata::PCGW_BASE_URL),
             pcgw_busy: Mutex::new(HashSet::new()),
-            ach_icons_busy: Mutex::new(HashSet::new()),
+            ach_icons_busy: Mutex::new(HashMap::new()),
             saves,
             close_backup_tx,
         };
@@ -1249,21 +1249,26 @@ impl Core {
     }
 
     pub fn achievements(&self, id: i64) -> Result<AchievementsView, CoreError> {
+        Ok(self.achievements_with_missing(id)?.0)
+    }
+
+    /// Igual a `achievements`, mas informa se há ícones sem arquivo válido que podem ser baixados.
+    pub fn achievements_with_missing(&self, id: i64) -> Result<(AchievementsView, bool), CoreError> {
         self.game(id)?;
-        let mut view = AchievementStore::view(&self.db, id)?;
-        for a in &mut view.items {
-            strip_missing_achievement_icons(a);
-        }
-        Ok(view)
+        Ok(AchievementStore::view_checked(&self.db, id, self.media.root())?)
     }
 
     /// Destaques da aba Conquistas: as `limit` últimas e as `limit` mais raras desbloqueadas.
     pub fn achievement_highlights(&self, limit: usize) -> Result<AchievementHighlights, CoreError> {
-        let mut highlights = AchievementStore::highlights(&self.db, limit)?;
-        for item in highlights.recent.iter_mut().chain(&mut highlights.rarest) {
-            strip_missing_achievement_icons(&mut item.achievement);
-        }
-        Ok(highlights)
+        Ok(self.achievement_highlights_with_missing(limit)?.0)
+    }
+
+    /// Igual a `achievement_highlights`, mas retorna também os `game_id`s com ícones baixáveis.
+    pub fn achievement_highlights_with_missing(
+        &self,
+        limit: usize,
+    ) -> Result<(AchievementHighlights, Vec<i64>), CoreError> {
+        Ok(AchievementStore::highlights_checked(&self.db, limit, self.media.root())?)
     }
 
     /// Busca as conquistas de todos os jogos (ou só de `only`). Devolve quantos jogos mudaram.
@@ -1394,66 +1399,92 @@ impl Core {
 
     /// Baixa os ícones em falta sob demanda e avisa a interface em lotes conforme gravam.
     pub async fn download_missing_achievement_icons(&self, game_id: i64) -> bool {
-        self.download_achievement_icons_inner(game_id, true).await
+        self.download_achievement_icons_inner(game_id, true, false).await
     }
 
-    /// Baixa os ícones sem arquivo; devolve se algum foi gravado.
+    /// Baixa os ícones sem arquivo após `save`; se já houver download em voo para o jogo, pede nova checagem ao fim.
     async fn download_achievement_icons(&self, game_id: i64) -> bool {
-        self.download_achievement_icons_inner(game_id, false).await
+        self.download_achievement_icons_inner(game_id, false, true).await
     }
 
-    async fn download_achievement_icons_inner(&self, game_id: i64, emit_updates: bool) -> bool {
-        if !self.ach_icons_busy.lock().unwrap_or_else(|e| e.into_inner()).insert(game_id) {
-            return false;
+    async fn download_achievement_icons_inner(
+        &self,
+        game_id: i64,
+        emit_updates: bool,
+        mark_recheck_if_busy: bool,
+    ) -> bool {
+        {
+            let mut busy = self.ach_icons_busy.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(recheck) = busy.get_mut(&game_id) {
+                if mark_recheck_if_busy {
+                    *recheck = true;
+                }
+                return false;
+            }
+            busy.insert(game_id, false);
         }
         let _guard = BusyGuard(&self.ach_icons_busy, game_id);
-        let db = self.db.clone();
-        let missing = match tokio::task::spawn_blocking(move || {
-            AchievementStore::missing_icons(&db, game_id)
-        })
-        .await
-        {
-            Ok(Ok(m)) => m,
-            Ok(Err(e)) => {
-                tracing::warn!(game = game_id, error = %e, "falha ao listar ícones");
-                return false;
-            }
-            Err(e) => {
-                tracing::warn!(game = game_id, error = %e, "falha ao listar ícones");
-                return false;
-            }
-        };
-        if missing.is_empty() {
-            return false;
-        }
-        use futures::stream::{FuturesUnordered, StreamExt};
-        let mut queue = missing.iter();
-        let mut running = FuturesUnordered::new();
-        for (source, api_name, url, locked) in queue.by_ref().take(ACH_ICONS_AT_ONCE) {
-            running.push(self.download_achievement_icon(game_id, source, api_name, url, *locked));
-        }
-        let mut stored = false;
-        let mut since_emit = 0usize;
-        while let Some(one) = running.next().await {
-            if one {
-                stored = true;
-                since_emit += 1;
-                if emit_updates && since_emit >= 16 {
-                    since_emit = 0;
+        let mut any_stored = false;
+        let mut pass = 0usize;
+        loop {
+            let db = self.db.clone();
+            let root = self.media.root().to_path_buf();
+            let missing = match tokio::task::spawn_blocking(move || {
+                AchievementStore::missing_icons(&db, game_id, Some(&root))
+            })
+            .await
+            {
+                Ok(Ok(m)) => m,
+                Ok(Err(e)) => {
+                    tracing::warn!(game = game_id, error = %e, "falha ao listar ícones");
+                    break;
+                }
+                Err(e) => {
+                    tracing::warn!(game = game_id, error = %e, "falha ao listar ícones");
+                    break;
+                }
+            };
+            if !missing.is_empty() {
+                use futures::stream::{FuturesUnordered, StreamExt};
+                let mut queue = missing.iter();
+                let mut running = FuturesUnordered::new();
+                for (source, api_name, url, locked) in queue.by_ref().take(ACH_ICONS_AT_ONCE) {
+                    running.push(self.download_achievement_icon(game_id, source, api_name, url, *locked));
+                }
+                let notify = emit_updates || pass > 0;
+                let mut since_emit = 0usize;
+                while let Some(one) = running.next().await {
+                    if one {
+                        any_stored = true;
+                        since_emit += 1;
+                        if notify && since_emit >= 16 {
+                            since_emit = 0;
+                            (self.sink)(CoreEvent::AchievementsUpdated { game_id });
+                        }
+                    }
+                    if let Some((source, api_name, url, locked)) = queue.next() {
+                        running.push(self.download_achievement_icon(game_id, source, api_name, url, *locked));
+                    }
+                }
+                if notify && since_emit > 0 {
                     (self.sink)(CoreEvent::AchievementsUpdated { game_id });
                 }
             }
-            if let Some((source, api_name, url, locked)) = queue.next() {
-                running.push(self.download_achievement_icon(game_id, source, api_name, url, *locked));
+            let again = self
+                .ach_icons_busy
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get_mut(&game_id)
+                .is_some_and(|r| std::mem::replace(r, false));
+            if !again {
+                break;
             }
+            pass += 1;
         }
-        if emit_updates && since_emit > 0 {
-            (self.sink)(CoreEvent::AchievementsUpdated { game_id });
-        }
-        stored
+        any_stored
     }
 
-    /// Um ícone: baixa, grava em mídia e registra. Devolve se gravou.
+    /// Um ícone: baixa, confere formato de imagem, grava em mídia e registra no banco fora da thread async.
     async fn download_achievement_icon(
         &self,
         game_id: i64,
@@ -1466,8 +1497,14 @@ impl Core {
             Ok(b) => b,
             // Só "não existe" vira falha guardada; rede, 429 e 5xx tentam de novo depois.
             Err(ProviderError::Http(404 | 410)) => {
-                if let Err(e) = AchievementStore::mark_icon_failed(&self.db, url, self.clock.now())
-                {
+                let db = self.db.clone();
+                let url = url.to_string();
+                let now = self.clock.now();
+                let res = tokio::task::spawn_blocking(move || {
+                    AchievementStore::mark_icon_failed(&db, &url, now)
+                })
+                .await;
+                if let Ok(Err(e)) = res {
                     tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone ausente");
                 }
                 return false;
@@ -1478,18 +1515,32 @@ impl Core {
                 return false;
             }
         };
-        let path = match self.media.store_file(game_id, "ach", &bytes, url_ext(url)) {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::warn!(game = game_id, api_name, error = %e,
-                    "falha ao gravar ícone de conquista");
-                return false;
+        if image::guess_format(&bytes).is_err() {
+            tracing::warn!(game = game_id, api_name, url, "ícone de conquista não é uma imagem válida");
+            return false;
+        }
+        let media = self.media.clone();
+        let db = self.db.clone();
+        let source = source.to_string();
+        let api_name_owned = api_name.to_string();
+        let url_owned = url.to_string();
+        let ext = url_ext(url).to_string();
+        match tokio::task::spawn_blocking(move || {
+            let path = media
+                .store_file(game_id, "ach", &bytes, &ext)
+                .map_err(|e| format!("arquivo: {e}"))?;
+            AchievementStore::set_icon(&db, game_id, &source, &api_name_owned, locked, &url_owned, &path)
+                .map_err(|e| format!("banco: {e}"))
+        })
+        .await
+        {
+            Ok(Ok(())) => true,
+            Ok(Err(e)) => {
+                tracing::warn!(game = game_id, api_name, error = %e, "falha ao salvar ícone de conquista");
+                false
             }
-        };
-        match AchievementStore::set_icon(&self.db, game_id, source, api_name, locked, &path) {
-            Ok(()) => true,
             Err(e) => {
-                tracing::warn!(game = game_id, error = %e, "falha ao registrar ícone");
+                tracing::warn!(game = game_id, api_name, error = %e, "falha ao salvar ícone de conquista");
                 false
             }
         }
@@ -4213,15 +4264,7 @@ fn recomp_launcher<'a>(launch: &'a sources::LaunchSpec, source_id: &str) -> Opti
     }
 }
 
-fn strip_missing_achievement_icons(a: &mut achievements::AchievementView) {
-    for p in [&mut a.icon_path, &mut a.icon_locked_path] {
-        if p.as_deref().is_some_and(|path| !path.is_file()) {
-            *p = None;
-        }
-    }
-}
-
-struct BusyGuard<'a>(&'a Mutex<HashSet<i64>>, i64);
+struct BusyGuard<'a>(&'a Mutex<HashMap<i64, bool>>, i64);
 
 impl Drop for BusyGuard<'_> {
     fn drop(&mut self) {

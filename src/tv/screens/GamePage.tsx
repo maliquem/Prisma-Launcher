@@ -31,6 +31,7 @@ import { SessionsTile } from "./Sessions";
 import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { ChevronRightIcon } from "../../ui/icons";
+import { AchievementIconImg } from "../../ui/AchievementIconImg";
 import RaModeNote from "../../ui/RaModeNote";
 import { useToast } from "../../ui/Toast";
 import { gameLinks } from "../../ui/siteOf";
@@ -243,18 +244,16 @@ export function GamePage({
               {ach.items.map((a) => (
                 <Press
                   key={a.apiName}
-                  className={`tv-ach${a.unlockedAt ? " got" : ""}`}
+                  className={`tv-ach${a.unlockedAt !== null ? " got" : ""}`}
                   inert={!onAchievements}
                   onPress={() => onAchievements?.(g.id)}
                 >
                   <span className="tv-bd">
-                    {assetUrl(a.unlockedAt ? a.iconPath : a.iconLockedPath) && (
-                      <img src={assetUrl(a.unlockedAt ? a.iconPath : a.iconLockedPath)} alt="" />
-                    )}
+                    <AchievementIconImg a={a} decoding="async" />
                   </span>
                   <span className="tv-nm">
-                    {a.hidden && !a.unlockedAt ? t("achievements.hidden") : a.name}
-                    <small>{a.hidden && !a.unlockedAt ? "" : a.description}</small>
+                    {a.hidden && a.unlockedAt === null ? t("achievements.hidden") : a.name}
+                    <small>{a.hidden && a.unlockedAt === null ? "" : a.description}</small>
                   </span>
                   {a.rarity !== null && <span className="tv-pc">{Math.round(a.rarity)}%</span>}
                 </Press>

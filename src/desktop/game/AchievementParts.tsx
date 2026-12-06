@@ -1,26 +1,20 @@
-import { assetUrl } from "../../data/assets";
 import { formatRelativeDay } from "../../data/format";
 import { useT } from "../../data/i18n";
 import type { AchievementView } from "../../data/types";
+import { AchievementIconImg } from "../../ui/AchievementIconImg";
 import SoftcoreMark from "../../ui/SoftcoreMark";
 import { isRare } from "./achievements";
 
 /** Ícone redondo e contornado; bloqueada em cinza com 40% de opacidade; rara com marquinha na terciária. */
 export function AchievementIcon({ a }: { a: AchievementView }) {
   const locked = a.unlockedAt === null;
-  const path = locked ? (a.iconLockedPath ?? a.iconPath) : a.iconPath;
-  const src = assetUrl(path);
   return (
     <span
       className={`ach-icon${locked ? " is-locked" : ""}`}
       data-testid="ach-icon"
       data-locked={locked ? "true" : "false"}
     >
-      {src ? (
-        <img src={src} alt="" draggable={false} decoding="async" />
-      ) : (
-        <span className="ach-icon-empty" />
-      )}
+      <AchievementIconImg a={a} decoding="async" empty={<span className="ach-icon-empty" />} />
       {isRare(a) && (
         <i className="ach-rare" data-testid="ach-rare" aria-hidden />
       )}

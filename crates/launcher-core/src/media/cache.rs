@@ -24,6 +24,7 @@ pub struct StoredMedia {
     pub palette: Option<Palette>,
 }
 
+#[derive(Clone, Debug)]
 pub struct MediaCache {
     root: PathBuf,
 }

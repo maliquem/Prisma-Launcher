@@ -1242,7 +1242,7 @@ async fn icons_downloaded_and_paths_returned() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/icons/a.jpg"))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"icon-bytes".to_vec()))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(tiny_png()))
         .mount(&server)
         .await;
     let mut f = fixture();
@@ -1267,6 +1267,13 @@ async fn icons_downloaded_and_paths_returned() {
     assert_eq!(ach_updates(&f), vec![id]);
 }
 
+fn tiny_png() -> Vec<u8> {
+    let img = image::DynamicImage::new_rgba8(1, 1);
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    out
+}
+
 #[tokio::test]
 async fn deleted_achievement_icon_is_stripped_on_read_and_redownloaded_on_demand() {
     use wiremock::matchers::{method, path};
@@ -1274,7 +1281,7 @@ async fn deleted_achievement_icon_is_stripped_on_read_and_redownloaded_on_demand
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/icons/a.jpg"))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"icon-bytes".to_vec()))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(tiny_png()))
         .mount(&server)
         .await;
     let mut f = fixture();
@@ -1291,18 +1298,130 @@ async fn deleted_achievement_icon_is_stripped_on_read_and_redownloaded_on_demand
 
     // Simula arquivo apagado fora do banco (ex.: pasta de mídia movida/limpa).
     std::fs::remove_file(&icon).unwrap();
-    assert_eq!(f.core.achievements(id).unwrap().items[0].icon_path, None);
+    let (view, needs_dl) = f.core.achievements_with_missing(id).unwrap();
+    assert_eq!(view.items[0].icon_path, None);
+    assert!(needs_dl);
 
     assert!(f.core.download_missing_achievement_icons(id).await);
-    let restored = f.core.achievements(id).unwrap().items[0]
-        .icon_path
-        .clone()
-        .expect("restored icon");
-    assert!(restored.is_file());
+    let (view, needs_dl) = f.core.achievements_with_missing(id).unwrap();
+    assert!(view.items[0].icon_path.as_ref().is_some_and(|p| p.is_file()));
+    assert!(!needs_dl);
     assert_eq!(ach_updates(&f), vec![id, id]);
 
     assert!(!f.core.download_missing_achievement_icons(id).await);
     assert_eq!(ach_updates(&f), vec![id, id]);
+}
+
+#[tokio::test]
+async fn non_image_achievement_icon_and_highlights_missing_files_behave_safely() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/icons/bad.jpg"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html>not an image</html>"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/icons/ok.jpg"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(tiny_png()))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/icons/gone.jpg"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let mut f = fixture();
+    let id_bad = add_game(&f, "1", "C:/G/bad");
+    let id_ok = add_game(&f, "2", "C:/G/ok");
+    let id_404 = add_game(&f, "3", "C:/G/gone");
+    let src = fake_source(vec![
+        ("1", Some(ach_set("B", Some(format!("{}/icons/bad.jpg", server.uri()))))),
+        ("2", Some(AchievementSet {
+            defs: vec![AchievementDef { rarity: Some(1.0), ..ach_def("O", Some(format!("{}/icons/ok.jpg", server.uri()))) }],
+            unlocked: vec![("O".into(), 900)],
+            ..Default::default()
+        })),
+        ("3", Some(ach_set("G", Some(format!("{}/icons/gone.jpg", server.uri()))))),
+    ]);
+    f.core.set_achievement_sources(vec![src]);
+    f.core.refresh_achievements(None).await;
+
+    // Resposta HTTP 200 HTML não é gravada; 404 fica marcado em ach_icon_failures e não dispara nova busca.
+    assert_eq!(f.core.achievements(id_bad).unwrap().items[0].icon_path, None);
+    let (_, needs_404) = f.core.achievements_with_missing(id_404).unwrap();
+    assert!(!needs_404);
+
+    let ok_path = f.core.achievements(id_ok).unwrap().items[0].icon_path.clone().unwrap();
+    std::fs::remove_file(&ok_path).unwrap();
+    let (hi, missing_games) = f.core.achievement_highlights_with_missing(5).unwrap();
+    assert_eq!(hi.recent.iter().find(|h| h.game_id == id_ok).unwrap().achievement.icon_path, None);
+    assert_eq!(hi.rarest.iter().find(|h| h.game_id == id_ok).unwrap().achievement.icon_path, None);
+    assert!(missing_games.contains(&id_ok));
+    assert!(!missing_games.contains(&id_404));
+}
+
+#[tokio::test]
+async fn download_missing_emits_batches_and_rechecks_on_concurrent_save() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/icons/slow.png"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(tiny_png()).set_delay(Duration::from_millis(80)))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/icons/batch.png"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(tiny_png()))
+        .mount(&server)
+        .await;
+    let f = fixture();
+    let id = add_game(&f, "1", "C:/G/batch");
+    let defs: Vec<_> = (0..17)
+        .map(|i| ach_def(&format!("A{i:02}"), Some(format!("{}/icons/batch.png?i={i}", server.uri()))))
+        .collect();
+    achievements::AchievementStore::save(&f.core.db, id, "steam", &AchievementSet { defs, ..Default::default() }).unwrap();
+    assert!(f.core.download_missing_achievement_icons(id).await);
+    // 17 ícones em lotes de 16 geram 2 avisos AchievementsUpdated.
+    assert_eq!(ach_updates(&f).len(), 2);
+
+    // Concorrência: um save novo enquanto há download lento em curso dispara uma passada extra.
+    f.events.lock().unwrap().clear();
+    let g2 = add_game(&f, "2", "C:/G/conc");
+    achievements::AchievementStore::save(
+        &f.core.db,
+        g2,
+        "steam",
+        &ach_set("C1", Some(format!("{}/icons/slow.png?1", server.uri()))),
+    )
+    .unwrap();
+    let (dl1, dl2) = tokio::join!(
+        f.core.download_missing_achievement_icons(g2),
+        async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            achievements::AchievementStore::save(
+                &f.core.db,
+                g2,
+                "steam",
+                &AchievementSet {
+                    defs: vec![
+                        ach_def("C1", Some(format!("{}/icons/slow.png?1", server.uri()))),
+                        ach_def("C2", Some(format!("{}/icons/batch.png?2", server.uri()))),
+                    ],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            f.core.download_achievement_icons(g2).await
+        }
+    );
+    assert!(dl1);
+    assert!(!dl2, "chamada durante voo marca recheck e devolve false");
+    let items = f.core.achievements(g2).unwrap().items;
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().all(|a| a.icon_path.as_ref().is_some_and(|p| p.is_file())));
 }
 
 /// Os `source_id` que a fonte recebeu desde a última pergunta, em ordem.

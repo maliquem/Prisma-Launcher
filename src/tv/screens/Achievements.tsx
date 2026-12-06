@@ -17,6 +17,7 @@ import {
   type AchSort,
 } from "../../desktop/game/achievements";
 import AnimatedNumber from "../../ui/AnimatedNumber";
+import { AchievementIconImg } from "../../ui/AchievementIconImg";
 import { AchievementStar } from "../../ui/AchievementStar";
 import SoftcoreMark from "../../ui/SoftcoreMark";
 import { useFocus } from "../focus/Focus";
@@ -366,7 +367,6 @@ function CardTitle({ id, name }: { id: number; name: string }) {
 
 const Tile = memo(function Tile({ a, secret, onReveal }: { a: AchievementView; secret: boolean; onReveal(api: string): void }) {
   const t = useT();
-  const icon = assetUrl(a.unlockedAt !== null ? a.iconPath : a.iconLockedPath);
   return (
     <Press
       className={`tv-at${a.unlockedAt === null ? " is-locked" : ""}${isRare(a) ? " is-rare" : ""}`}
@@ -374,7 +374,7 @@ const Tile = memo(function Tile({ a, secret, onReveal }: { a: AchievementView; s
       data-secret={secret ? "" : undefined}
       onPress={() => secret && onReveal(a.apiName)}
     >
-      <span className="tv-bd">{icon && <img src={icon} alt="" decoding="async" />}</span>
+      <span className="tv-bd"><AchievementIconImg a={a} decoding="async" /></span>
       <b>{secret ? t("achievements.hidden") : a.name}</b>
       <small>{a.rarity !== null ? pct1(a.rarity) : a.unlockedAt !== null ? <CheckIcon /> : t("achievements.lockedOne")}</small>
     </Press>
@@ -385,11 +385,10 @@ function Detail({ a, now, revealed }: { a: AchievementView; now: number; reveale
   const t = useT();
   const kind = usePadKind();
   const secret = isSecret(a) && !revealed;
-  const icon = assetUrl(a.unlockedAt !== null ? a.iconPath : a.iconLockedPath);
   return (
     <div className={`tv-adet${isRare(a) ? " is-rare" : ""}`}>
       <div className="tv-adet-hd">
-        <span className="tv-bd">{icon && <img src={icon} alt="" />}</span>
+        <span className="tv-bd"><AchievementIconImg a={a} /></span>
         <div>
           <h3>{secret ? t("achievements.hidden") : a.name}</h3>
           <span className={`tv-adet-st${a.unlockedAt !== null ? " ok" : ""}`}>

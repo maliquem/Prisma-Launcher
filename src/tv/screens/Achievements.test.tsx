@@ -28,6 +28,7 @@ vi.mock("../../data/api", () => ({
   getAchievements: vi.fn(async () => achievements),
   getGame: vi.fn(async () => null),
 }));
+vi.mock("../../data/assets", () => ({ assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined) }));
 vi.mock("../../desktop/LibraryContext", () => ({ useLibrary: () => ({ games }) }));
 
 import { setLang } from "../../data/i18n";
@@ -172,5 +173,25 @@ describe("Conquistas (TV)", () => {
     fireEvent.click(chip(/^bloqueadas/i));
     expect(chip(/^bloqueadas/i)).toHaveAttribute("aria-pressed", "true");
     expect(chip(/^todas/i)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("ícone bloqueado sem iconLockedPath cai no iconPath e onError oculta imagem quebrada", async () => {
+    achievements = {
+      total: 1,
+      unlocked: 0,
+      items: [
+        { apiName: "a1", name: "Bloqueada", description: "d", hidden: false, iconPath: "C:\\ok.png", iconLockedPath: null, rarity: 10, unlockedAt: null, softcore: false },
+      ],
+    };
+    mount(1);
+    const tile = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(".tv-at[data-api=a1]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const img = tile.querySelector("img")!;
+    expect(img).toBeInTheDocument();
+    fireEvent.error(img);
+    expect(tile.querySelector("img")).toBeNull();
   });
 });

@@ -306,88 +306,177 @@ impl AchievementStore {
         })
     }
 
-    /// Desbloqueadas primeiro (a mais recente no topo), depois as bloqueadas na ordem do esquema.
+    fn valid_icon(path: &Path, media_root: Option<&Path>) -> bool {
+    media_root.is_none_or(|r| path.starts_with(r)) && path.is_file()
+}
+
+/// Desbloqueadas primeiro (a mais recente no topo), depois as bloqueadas na ordem do esquema.
     pub fn view(db: &Db, game_id: i64) -> Result<AchievementsView, DbError> {
+        Ok(Self::view_with(db, game_id, None)?.0)
+    }
+
+    /// Igual a `view`, mas remove caminhos ausentes/fora de `media_root` e indica se há ícones baixáveis.
+    pub fn view_checked(
+        db: &Db,
+        game_id: i64,
+        media_root: &Path,
+    ) -> Result<(AchievementsView, bool), DbError> {
+        Self::view_with(db, game_id, Some(media_root))
+    }
+
+    fn view_with(
+        db: &Db,
+        game_id: i64,
+        media_root: Option<&Path>,
+    ) -> Result<(AchievementsView, bool), DbError> {
         let softcore = Self::softcore_of(db, game_id)?;
+        let mut needs_download = false;
         let items: Vec<AchievementView> = db.with(|c| {
-            c.prepare(
+            let mut stmt = c.prepare(
                 "SELECT a.api_name, a.name, a.description, a.hidden, a.icon_path, a.icon_locked_path,
-                        a.rarity, u.unlocked_at, a.source
+                        a.rarity, u.unlocked_at, a.source,
+                        a.icon_url IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ach_icon_failures f WHERE f.url = a.icon_url),
+                        a.icon_locked_url IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ach_icon_failures f WHERE f.url = a.icon_locked_url)
                  FROM achievements a
                  LEFT JOIN achievement_unlocks u
                    ON u.game_id = a.game_id AND u.source = a.source AND u.api_name = a.api_name
                  WHERE a.game_id = ?1
                  ORDER BY u.unlocked_at IS NULL, u.unlocked_at DESC, a.ord, a.source, a.api_name",
-            )?
-            .query_map(params![game_id], |r| {
+            )?;
+            let rows = stmt.query_map(params![game_id], |r| {
                 let api_name: String = r.get(0)?;
                 let source: String = r.get(8)?;
-                Ok(AchievementView {
-                    softcore: softcore.contains(&(source, api_name.clone())),
-                    api_name,
-                    name: r.get(1)?,
-                    description: r.get(2)?,
-                    hidden: r.get::<_, i64>(3)? != 0,
-                    icon_path: r.get::<_, Option<String>>(4)?.map(PathBuf::from),
-                    icon_locked_path: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
-                    rarity: r.get::<_, Option<f64>>(6)?.map(|v| v as f32),
-                    unlocked_at: r.get(7)?,
-                })
-            })?
-            .collect()
+                Ok((
+                    AchievementView {
+                        softcore: softcore.contains(&(source, api_name.clone())),
+                        api_name,
+                        name: r.get(1)?,
+                        description: r.get(2)?,
+                        hidden: r.get::<_, i64>(3)? != 0,
+                        icon_path: r.get::<_, Option<String>>(4)?.map(PathBuf::from),
+                        icon_locked_path: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
+                        rarity: r.get::<_, Option<f64>>(6)?.map(|v| v as f32),
+                        unlocked_at: r.get(7)?,
+                    },
+                    r.get::<_, i64>(9)? != 0,
+                    r.get::<_, i64>(10)? != 0,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (mut item, can_dl_icon, can_dl_locked) = row?;
+                if let Some(root) = media_root {
+                    for (slot, can_dl) in [
+                        (&mut item.icon_path, can_dl_icon),
+                        (&mut item.icon_locked_path, can_dl_locked),
+                    ] {
+                        if slot.as_deref().is_none_or(|p| !Self::valid_icon(p, Some(root))) {
+                            *slot = None;
+                            needs_download |= can_dl;
+                        }
+                    }
+                }
+                out.push(item);
+            }
+            Ok(out)
         })?;
-        Ok(AchievementsView {
-            total: items.len(),
-            unlocked: items.iter().filter(|i| i.unlocked_at.is_some()).count(),
-            items,
-        })
+        Ok((
+            AchievementsView {
+                total: items.len(),
+                unlocked: items.iter().filter(|i| i.unlocked_at.is_some()).count(),
+                items,
+            },
+            needs_download,
+        ))
     }
 
     /// As `limit` últimas desbloqueadas e as `limit` mais raras desbloqueadas (com raridade
     /// conhecida), de todos os jogos e de todas as fontes.
     pub fn highlights(db: &Db, limit: usize) -> Result<AchievementHighlights, DbError> {
-        let query = |order: &str| -> Result<Vec<HighlightItem>, DbError> {
+        Ok(Self::highlights_with(db, limit, None)?.0)
+    }
+
+    /// Igual a `highlights`, mas limpa caminhos inválidos em `media_root` e lista jogos com ícones baixáveis.
+    pub fn highlights_checked(
+        db: &Db,
+        limit: usize,
+        media_root: &Path,
+    ) -> Result<(AchievementHighlights, Vec<i64>), DbError> {
+        Self::highlights_with(db, limit, Some(media_root))
+    }
+
+    fn highlights_with(
+        db: &Db,
+        limit: usize,
+        media_root: Option<&Path>,
+    ) -> Result<(AchievementHighlights, Vec<i64>), DbError> {
+        let mut missing_games = Vec::new();
+        let mut query = |order: &str| -> Result<Vec<HighlightItem>, DbError> {
             db.with(|c| {
-                c.prepare(&format!(
+                let mut stmt = c.prepare(&format!(
                     "SELECT a.game_id, a.api_name, a.name, a.description, a.hidden, a.icon_path,
-                            a.icon_locked_path, a.rarity, u.unlocked_at
+                            a.icon_locked_path, a.rarity, u.unlocked_at,
+                            a.icon_url IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ach_icon_failures f WHERE f.url = a.icon_url),
+                            a.icon_locked_url IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ach_icon_failures f WHERE f.url = a.icon_locked_url)
                      FROM achievements a
                      JOIN achievement_unlocks u
                        ON u.game_id = a.game_id AND u.source = a.source AND u.api_name = a.api_name
                      {order} LIMIT ?1"
-                ))?
-                .query_map(params![limit as i64], |r| {
-                    Ok(HighlightItem {
-                        game_id: r.get(0)?,
-                        achievement: AchievementView {
-                            api_name: r.get(1)?,
-                            name: r.get(2)?,
-                            description: r.get(3)?,
-                            hidden: r.get::<_, i64>(4)? != 0,
-                            icon_path: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
-                            icon_locked_path: r.get::<_, Option<String>>(6)?.map(PathBuf::from),
-                            rarity: r.get::<_, Option<f64>>(7)?.map(|v| v as f32),
-                            unlocked_at: r.get(8)?,
-                            // A aba Conquistas só usa o jogo dos destaques; a marca fica para as listas do jogo.
-                            softcore: false,
+                ))?;
+                let rows = stmt.query_map(params![limit as i64], |r| {
+                    Ok((
+                        HighlightItem {
+                            game_id: r.get(0)?,
+                            achievement: AchievementView {
+                                api_name: r.get(1)?,
+                                name: r.get(2)?,
+                                description: r.get(3)?,
+                                hidden: r.get::<_, i64>(4)? != 0,
+                                icon_path: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
+                                icon_locked_path: r.get::<_, Option<String>>(6)?.map(PathBuf::from),
+                                rarity: r.get::<_, Option<f64>>(7)?.map(|v| v as f32),
+                                unlocked_at: r.get(8)?,
+                                // A aba Conquistas só usa o jogo dos destaques; a marca fica para as listas do jogo.
+                                softcore: false,
+                            },
                         },
-                    })
-                })?
-                .collect()
+                        r.get::<_, i64>(9)? != 0,
+                        r.get::<_, i64>(10)? != 0,
+                    ))
+                })?;
+                let mut out = Vec::new();
+                for row in rows {
+                    let (mut h, can_dl_icon, can_dl_locked) = row?;
+                    if let Some(root) = media_root {
+                        for (slot, can_dl) in [
+                            (&mut h.achievement.icon_path, can_dl_icon),
+                            (&mut h.achievement.icon_locked_path, can_dl_locked),
+                        ] {
+                            if slot.as_deref().is_none_or(|p| !Self::valid_icon(p, Some(root))) {
+                                *slot = None;
+                                if can_dl {
+                                    missing_games.push(h.game_id);
+                                }
+                            }
+                        }
+                    }
+                    out.push(h);
+                }
+                Ok(out)
             })
         };
-        Ok(AchievementHighlights {
-            recent: query("ORDER BY u.unlocked_at DESC, a.game_id, a.api_name")?,
-            rarest: query(
-                "WHERE a.rarity IS NOT NULL ORDER BY a.rarity ASC, u.unlocked_at DESC, a.api_name",
-            )?,
-        })
+        let recent = query("ORDER BY u.unlocked_at DESC, a.game_id, a.api_name")?;
+        let rarest = query("WHERE a.rarity IS NOT NULL ORDER BY a.rarity ASC, u.unlocked_at DESC, a.api_name")?;
+        missing_games.sort_unstable();
+        missing_games.dedup();
+        Ok((AchievementHighlights { recent, rarest }, missing_games))
     }
 
-    /// (source, api_name, url, locked) dos ícones ainda sem arquivo válido no disco.
+    /// (source, api_name, url, locked) dos ícones ainda sem arquivo válido em `media_root`.
     pub fn missing_icons(
         db: &Db,
         game_id: i64,
+        media_root: Option<&Path>,
     ) -> Result<Vec<(String, String, String, bool)>, DbError> {
         let rows: Vec<(String, String, String, Option<String>, bool)> = db.with(|c| {
             c.prepare(
@@ -413,7 +502,9 @@ impl AchievementStore {
         })?;
         Ok(rows
             .into_iter()
-            .filter(|(_, _, _, path, _)| path.as_deref().is_none_or(|p| !Path::new(p).is_file()))
+            .filter(|(_, _, _, path, _)| {
+                path.as_deref().is_none_or(|p| !Self::valid_icon(Path::new(p), media_root))
+            })
             .map(|(source, api_name, url, _, locked)| (source, api_name, url, locked))
             .collect())
     }
@@ -424,19 +515,21 @@ impl AchievementStore {
         source: &str,
         api_name: &str,
         locked: bool,
+        url: &str,
         path: &Path,
     ) -> Result<(), DbError> {
+        // Confere a URL para download em voo não gravar em cima de URL já trocada por `save`.
         let sql = if locked {
             "UPDATE achievements SET icon_locked_path = ?4
-             WHERE game_id = ?1 AND source = ?2 AND api_name = ?3"
+             WHERE game_id = ?1 AND source = ?2 AND api_name = ?3 AND icon_locked_url = ?5"
         } else {
             "UPDATE achievements SET icon_path = ?4
-             WHERE game_id = ?1 AND source = ?2 AND api_name = ?3"
+             WHERE game_id = ?1 AND source = ?2 AND api_name = ?3 AND icon_url = ?5"
         };
         db.with(|c| {
             c.execute(
                 sql,
-                params![game_id, source, api_name, path.to_string_lossy()],
+                params![game_id, source, api_name, path.to_string_lossy(), url],
             )
             .map(|_| ())
         })
@@ -615,8 +708,8 @@ mod tests {
         let g = game(&db);
         let mut s = set(&["A"], &[]);
         AchievementStore::save(&db, g, "steam", &s).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", false, Path::new("a.jpg")).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", true, Path::new("a_g.jpg")).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", false, "https://x/A.jpg", Path::new("a.jpg")).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", true, "https://x/A_g.jpg", Path::new("a_g.jpg")).unwrap();
         s.unlocked.push(("A".into(), 7));
         assert!(AchievementStore::save(&db, g, "steam", &s).unwrap());
         let v = AchievementStore::view(&db, g).unwrap();
@@ -625,15 +718,16 @@ mod tests {
     }
 
     #[test]
-    fn icon_path_cleared_when_url_changes() {
+    fn icon_path_cleared_when_url_changes_and_stale_url_ignored() {
         let db = Db::open_in_memory().unwrap();
         let g = game(&db);
         let mut s = set(&["A"], &[]);
         AchievementStore::save(&db, g, "steam", &s).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", false, Path::new("a.jpg")).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", true, Path::new("a_g.jpg")).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", false, "https://x/A.jpg", Path::new("a.jpg")).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", true, "https://x/A_g.jpg", Path::new("a_g.jpg")).unwrap();
         s.defs[0].icon_url = Some("https://x/new.jpg".into());
         assert!(AchievementStore::save(&db, g, "steam", &s).unwrap());
+        AchievementStore::set_icon(&db, g, "steam", "A", false, "https://x/A.jpg", Path::new("stale.jpg")).unwrap();
         let v = AchievementStore::view(&db, g).unwrap();
         assert_eq!(v.items[0].icon_path, None);
         assert_eq!(v.items[0].icon_locked_path, Some(PathBuf::from("a_g.jpg")));
@@ -645,8 +739,8 @@ mod tests {
         let g = game(&db);
         let existing = tempfile::NamedTempFile::new().unwrap();
         AchievementStore::save(&db, g, "steam", &set(&["A", "B"], &[])).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", false, existing.path()).unwrap();
-        let m = AchievementStore::missing_icons(&db, g).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", false, "https://x/A.jpg", existing.path()).unwrap();
+        let m = AchievementStore::missing_icons(&db, g, None).unwrap();
         assert_eq!(
             m,
             vec![
@@ -658,21 +752,27 @@ mod tests {
     }
 
     #[test]
-    fn missing_icons_includes_deleted_file_on_disk() {
+    fn missing_icons_includes_deleted_and_outside_root_files() {
         let db = Db::open_in_memory().unwrap();
         let g = game(&db);
         let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::NamedTempFile::new().unwrap();
         let icon = dir.path().join("ach-a.jpg");
         let locked = dir.path().join("ach-a-g.jpg");
         std::fs::write(&icon, b"ok").unwrap();
         std::fs::write(&locked, b"ok").unwrap();
         AchievementStore::save(&db, g, "steam", &set(&["A"], &[])).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", false, &icon).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", true, &locked).unwrap();
-        assert!(AchievementStore::missing_icons(&db, g).unwrap().is_empty());
+        AchievementStore::set_icon(&db, g, "steam", "A", false, "https://x/A.jpg", &icon).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", true, "https://x/A_g.jpg", &locked).unwrap();
+        assert!(AchievementStore::missing_icons(&db, g, Some(dir.path())).unwrap().is_empty());
 
         std::fs::remove_file(&icon).unwrap();
-        let m = AchievementStore::missing_icons(&db, g).unwrap();
+        let m = AchievementStore::missing_icons(&db, g, Some(dir.path())).unwrap();
+        assert_eq!(m, vec![("steam".into(), "A".into(), "https://x/A.jpg".into(), false)]);
+
+        // Arquivo existente fora da pasta de mídia configurada também precisa rebaixar.
+        AchievementStore::set_icon(&db, g, "steam", "A", false, "https://x/A.jpg", outside.path()).unwrap();
+        let m = AchievementStore::missing_icons(&db, g, Some(dir.path())).unwrap();
         assert_eq!(m, vec![("steam".into(), "A".into(), "https://x/A.jpg".into(), false)]);
     }
 
@@ -682,13 +782,13 @@ mod tests {
         let g = game(&db);
         AchievementStore::save(&db, g, "steam", &set(&["A"], &[])).unwrap();
         AchievementStore::mark_icon_failed(&db, "https://x/A.jpg", 1_000).unwrap();
-        let m = AchievementStore::missing_icons(&db, g).unwrap();
+        let m = AchievementStore::missing_icons(&db, g, None).unwrap();
         assert_eq!(m, vec![("steam".into(), "A".into(), "https://x/A_g.jpg".into(), true)]);
 
         let mut s = set(&["A"], &[]);
         s.defs[0].icon_url = Some("https://x/A2.jpg".into());
         AchievementStore::save(&db, g, "steam", &s).unwrap();
-        let m = AchievementStore::missing_icons(&db, g).unwrap();
+        let m = AchievementStore::missing_icons(&db, g, None).unwrap();
         assert_eq!(m.len(), 2);
         assert!(m.contains(&("steam".into(), "A".into(), "https://x/A2.jpg".into(), false)));
     }

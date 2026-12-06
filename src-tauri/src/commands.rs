@@ -75,10 +75,10 @@ pub async fn library_activity(
 #[tauri::command]
 pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<AchievementsView> {
     let core = state.core.clone();
-    let view = tauri::async_runtime::spawn_blocking(move || core.achievements(id))
+    let (view, needs_download) = tauri::async_runtime::spawn_blocking(move || core.achievements_with_missing(id))
         .await
         .map_err(join_err)??;
-    if view.items.iter().any(|a| a.icon_path.is_none() || a.icon_locked_path.is_none()) {
+    if needs_download {
         let core = state.core.clone();
         tauri::async_runtime::spawn(async move {
             core.download_missing_achievement_icons(id).await;
@@ -103,18 +103,9 @@ pub async fn achievement_highlights(
     limit: usize,
 ) -> CmdResult<launcher_core::achievements::AchievementHighlights> {
     let core = state.core.clone();
-    let highlights = tauri::async_runtime::spawn_blocking(move || core.achievement_highlights(limit))
+    let (highlights, game_ids) = tauri::async_runtime::spawn_blocking(move || core.achievement_highlights_with_missing(limit))
         .await
         .map_err(join_err)??;
-    let mut game_ids: Vec<i64> = highlights
-        .recent
-        .iter()
-        .chain(&highlights.rarest)
-        .filter(|h| h.achievement.icon_path.is_none() || h.achievement.icon_locked_path.is_none())
-        .map(|h| h.game_id)
-        .collect();
-    game_ids.sort_unstable();
-    game_ids.dedup();
     if !game_ids.is_empty() {
         let core = state.core.clone();
         tauri::async_runtime::spawn(async move {
