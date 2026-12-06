@@ -101,6 +101,8 @@ describe("configurações do social", () => {
     expect(await screen.findByText(DEFAULT_WARN)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Próprio" }));
     expect(screen.getByText(WARN)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Só ZeroTier / LAN (sem servidores n0)" }));
+    expect(screen.getByText(/mDNS/)).toBeTruthy();
   });
 
   test("networks_in_order_and_toggle_saves_list", async () => {

@@ -275,6 +275,10 @@
   line-height: 1.45;
   color: var(--text-dim);
 }
+/* Aviso de ação/risco no hint: cor normal em vez de apagada para destacar nos dois temas. */
+.settings .set-warn {
+  color: var(--text);
+}
 .set-value {
   margin: 0;
   font-size: 13px;

@@ -22,7 +22,17 @@ vi.mock("../../data/api", () => ({
   prismaFilesCancel: vi.fn(async () => {}),
 }));
 
+vi.mock("../../data/social/api", () => ({
+  socialStatus: vi.fn(async () => ({ enabled: true, online: true, nodeId: "me", name: "Eu", maxGroup: 8, myGame: null, localOnly: false, localAddrs: [] })),
+  socialSettingsGet: vi.fn(async () => ({ relay: "", localOnly: false, showGame: true, name: "Eu", notify: {}, dnd: false, networks: ["direto", "rele"], netsOff: [], noiseSuppress: true, echoCancel: true })),
+  socialSettingsSet: vi.fn(async () => {}),
+  socialDisable: vi.fn(async () => {}),
+  socialFriends: vi.fn(async () => []),
+  socialAudioDevices: vi.fn(async () => ({ inputs: [], outputs: [], echoCancel: true })),
+}));
+
 import * as api from "../../data/api";
+import * as socialApi from "../../data/social/api";
 import { setLang } from "../../data/i18n";
 import { ToastProvider } from "../../ui/Toast";
 import { FocusProvider } from "../focus/Focus";
@@ -200,5 +210,30 @@ describe("Settings (tela cheia)", () => {
     const filesRow = (await screen.findByText("Arquivos P2P")).closest<HTMLElement>("[data-f]")!;
     fireEvent.click(filesRow);
     await waitFor(() => expect(api.prismaFilesSetActive).toHaveBeenCalledWith(true));
+  });
+
+  test("Social mostra aviso específico para relay padrão, próprio e local", async () => {
+    const get = vi.mocked(socialApi.socialSettingsGet);
+    const base = { relay: "", localOnly: false, showGame: true, name: "Eu", notify: {}, dnd: false, networks: ["direto", "rele"], netsOff: [], noiseSuppress: true, echoCancel: true };
+
+    get.mockResolvedValueOnce({ ...base, relay: "", localOnly: false });
+    const { unmount } = (() => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      return render(<QueryClientProvider client={qc}><ToastProvider><FocusProvider><Settings onBack={vi.fn()} /></FocusProvider></ToastProvider></QueryClientProvider>);
+    })();
+    expect(await screen.findByText(/Relay: Padrão \(n0, público para teste\)/)).toBeInTheDocument();
+    expect(screen.getByText(/público para testes e costuma ser lento/i)).toBeInTheDocument();
+    unmount();
+
+    get.mockResolvedValueOnce({ ...base, relay: "https://meu.relay", localOnly: false });
+    mount();
+    expect(await screen.findByText(/Relay: https:\/\/meu\.relay/)).toBeInTheDocument();
+    expect(screen.getByText(/Todos os seus amigos precisam usar o mesmo relay/i)).toBeInTheDocument();
+    unmount();
+
+    get.mockResolvedValueOnce({ ...base, relay: "", localOnly: true });
+    mount();
+    expect(await screen.findByText(/Relay: Só ZeroTier \/ LAN/)).toBeInTheDocument();
+    expect(screen.getByText(/mDNS/)).toBeInTheDocument();
   });
 });

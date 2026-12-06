@@ -10,7 +10,7 @@ Este roteiro testa o social (texto na seção 1 a 10, voz na seção 11) com doi
   - O launcher abre uma instância por conta do Windows. Não há pasta de dados separada.
 - [ ] Abrir a versão de desenvolvimento (`npm run tauri dev`) ou a build do branch `claude/plano-10-social-46efee`, nos dois lados.
 - [ ] Anotar o apelido de A e o de B.
-- [ ] Deixar os dois com o relay "Padrão (n0, gratuito)", salvo onde o roteiro disser outra coisa.
+- [ ] Deixar os dois com o relay "Padrão (n0, público para teste)", salvo onde o roteiro disser outra coisa.
 
 ## 1. Primeira vez no social
 
@@ -123,8 +123,8 @@ Os avisos são do próprio launcher, nunca do Windows. Confira também a central
    - Deve: aparece o aviso fixo de que todos os amigos precisam usar o mesmo relay.
 4. [ ] Com o relay próprio só em A, tentar conversar com B.
    - Deve: os dois deixam de se falar. Isso é o esperado, e o aviso já avisa.
-5. [ ] Voltar A para **Padrão (n0, gratuito)**.
-   - Deve: A e B voltam a se falar.
+5. [ ] Voltar A para **Padrão (n0, público para teste)**.
+   - Deve: aparece o aviso de que o relay padrão é público para testes e costuma ser lento, orientando relay próprio ou VPN; A e B voltam a se falar.
 6. [ ] Em B, desligar **Mostrar o que estou jogando**. B começa a jogar.
    - Deve: em A, B aparece só como "No launcher", sem o jogo.
 7. [ ] Ligar de novo **Mostrar o que estou jogando** em B.
@@ -160,7 +160,7 @@ Use o controle nestes passos. A tela cheia tem o mesmo social do desktop.
    - Deve: o aviso aparece maior que no desktop.
    - Deve: clicar ou abrir o aviso leva à aba **Amigos**.
 9. [ ] Abrir **Configurações da tela cheia > Social**.
-   - Deve: mostra o relay atual e o aviso de que todos precisam usar o mesmo; apelido e relay mandam abrir no desktop.
+   - Deve: mostra o relay atual e o aviso correspondente (relay público de teste + VPN/próprio no padrão, ou todos no mesmo relay no próprio); apelido e relay mandam abrir no desktop.
    - Deve: os avisos, Não perturbe, Mostrar o que estou jogando e Desligar o social mudam por ali.
 
 ## 10. Casos de ordem e mistura
