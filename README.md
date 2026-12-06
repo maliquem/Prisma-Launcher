@@ -56,3 +56,7 @@ O botão do inseto, na barra de baixo, abre um formulário. O launcher escreve a
 ## Créditos
 
 Dados do [PCGamingWiki](https://www.pcgamingwiki.com) (licença CC BY-NC-SA 3.0), do [IGDB](https://www.igdb.com), do [SteamGridDB](https://www.steamgriddb.com), do [How Long to Beat](https://howlongtobeat.com), do [Backloggd](https://www.backloggd.com) e do [RetroAchievements](https://retroachievements.org).
+
+## Licença
+
+[PolyForm Noncommercial 1.0.0](LICENSE). Você pode usar, alterar e compartilhar o Prisma Launcher para qualquer fim não comercial. Vender ou usar comercialmente precisa de permissão à parte da autora.

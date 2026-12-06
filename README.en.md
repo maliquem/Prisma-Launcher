@@ -56,3 +56,7 @@ The bug button, on the bottom bar, opens a form. The launcher writes the issue w
 ## Credits
 
 Data from [PCGamingWiki](https://www.pcgamingwiki.com) (CC BY-NC-SA 3.0 license), [IGDB](https://www.igdb.com), [SteamGridDB](https://www.steamgriddb.com), [How Long to Beat](https://howlongtobeat.com), [Backloggd](https://www.backloggd.com) and [RetroAchievements](https://retroachievements.org).
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE). You can use, change and share Prisma Launcher for any noncommercial purpose. Selling it or using it commercially needs separate permission from the author.
