@@ -37,6 +37,7 @@
     "targets": ["nsis"],
     "createUpdaterArtifacts": true,
     "publisher": "maliquem",
+    "licenseFile": "../LICENSE",
     "shortDescription": "Biblioteca de jogos de todas as lojas, com o Prisma",
     "windows": {
       "nsis": {

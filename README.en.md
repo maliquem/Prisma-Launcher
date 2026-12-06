@@ -19,10 +19,10 @@ A game launcher for Windows that brings together, in one place, your games from 
 - **Achievements:** from Steam, Epic, GOG and RetroAchievements (emulators and recomps, with hardcore and softcore). One tab brings together the latest unlocked, the rarest and each game's progress.
 - **Play sessions:** every time you play a game opened by the launcher is logged, with a chart of the last 30 days, away time (AFK) taken off, a yearly recap and CSV export.
 - **Captures:** photos and videos from Steam, the Windows Game Bar and Prisma show up under the right game, matched by your sessions, without copying any file.
-- **Friends:** direct PC-to-PC chat, encrypted, with no account and no server keeping anything. Groups, voice, invites to play and what each friend is playing.
+- **Friends:** direct PC-to-PC chat, encrypted, with no account and no server keeping anything. Groups, voice (with noise/echo filtering and global push-to-talk), invites to play, what each friend is playing and a LAN/VPN mode without relying on a public relay.
 - **Fullscreen with a controller:** a mode for the TV, with Xbox, PlayStation and Nintendo controllers recognized, the button icons of each one and interface sounds. If you want, it opens by itself when a controller connects.
 - **Overlay:** over your game, with the session, achievements, captures, friends, Prisma options and a browser that blocks ads.
-- **Prisma bridge:** on the game page, the FPS meter, HDR (Auto HDR, RTX HDR and Prisma HDR), shaders, sound, the controller profile, replay, recording, a screen-share invite, Fullscreenizer and the power plan.
+- **Prisma bridge:** on the game page, the FPS meter, HDR (Auto HDR, RTX HDR and Prisma HDR), shaders, sound and per-game equalizer, the controller profile, replay, recording, a screen-share invite, P2P file transfer, Fullscreenizer and the power plan.
 - **Save backup:** Prisma keeps each game's saves in your Google Drive, in slots. Restore, pin a slot, sync before the game opens and back up the saves of 17 emulators too (and save states, where the emulator has them). Works alongside Steam Cloud.
 - **Themes:** light or dark, with the Prisma palette (the six-color gem), one of its six colors or your own. The game page can take the colors of the cover.
 - **Installed or portable:** the installer is per user and doesn't ask for administrator; portable mode keeps everything in one folder. The launcher updates itself without touching your data. In English and Portuguese.
@@ -45,7 +45,7 @@ The screens above use sample games and friends.
 
 Download the installer from the [releases page](https://github.com/maliquem/Prisma-Launcher/releases/latest). The installer is not code-signed yet, so Windows may warn about an unknown publisher.
 
-The first time, the welcome screen goes through 14 steps covering the language, installation, stores, emulators, Prisma, the overlay, social and fullscreen. Each choice is the same as in Settings, and nothing heavy runs until you click **Go to library**.
+The first time, the welcome screen goes through 14 steps covering the language, installation, stores, emulators, Prisma, the overlay, social and fullscreen. Each choice is the same as in Settings, and nothing heavy runs until you click **Go to the library**.
 
 The [guide](docs/guide/GUIDE.md) explains every screen: what it does and what it doesn't.
 
