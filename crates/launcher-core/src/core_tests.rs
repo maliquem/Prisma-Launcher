@@ -1267,6 +1267,44 @@ async fn icons_downloaded_and_paths_returned() {
     assert_eq!(ach_updates(&f), vec![id]);
 }
 
+#[tokio::test]
+async fn deleted_achievement_icon_is_stripped_on_read_and_redownloaded_on_demand() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/icons/a.jpg"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"icon-bytes".to_vec()))
+        .mount(&server)
+        .await;
+    let mut f = fixture();
+    let id = add_game(&f, "1", "C:/G/one");
+    let url = format!("{}/icons/a.jpg", server.uri());
+    let src = fake_source(vec![("1", Some(ach_set("A", Some(url))))]);
+    f.core.set_achievement_sources(vec![src]);
+    assert_eq!(f.core.refresh_achievements(None).await, 1);
+    let icon = f.core.achievements(id).unwrap().items[0]
+        .icon_path
+        .clone()
+        .expect("icon path");
+    assert!(icon.is_file());
+
+    // Simula arquivo apagado fora do banco (ex.: pasta de mídia movida/limpa).
+    std::fs::remove_file(&icon).unwrap();
+    assert_eq!(f.core.achievements(id).unwrap().items[0].icon_path, None);
+
+    assert!(f.core.download_missing_achievement_icons(id).await);
+    let restored = f.core.achievements(id).unwrap().items[0]
+        .icon_path
+        .clone()
+        .expect("restored icon");
+    assert!(restored.is_file());
+    assert_eq!(ach_updates(&f), vec![id, id]);
+
+    assert!(!f.core.download_missing_achievement_icons(id).await);
+    assert_eq!(ach_updates(&f), vec![id, id]);
+}
+
 /// Os `source_id` que a fonte recebeu desde a última pergunta, em ordem.
 fn asked(src: &FakeAchievements) -> Vec<String> {
     let mut ids: Vec<String> = src.calls.lock().unwrap().drain(..).map(|c| c.0).collect();

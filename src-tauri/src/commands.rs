@@ -74,7 +74,17 @@ pub async fn library_activity(
 
 #[tauri::command]
 pub async fn get_achievements(state: State<'_, AppState>, id: i64) -> CmdResult<AchievementsView> {
-    Ok(state.core.achievements(id)?)
+    let core = state.core.clone();
+    let view = tauri::async_runtime::spawn_blocking(move || core.achievements(id))
+        .await
+        .map_err(join_err)??;
+    if view.items.iter().any(|a| a.icon_path.is_none() || a.icon_locked_path.is_none()) {
+        let core = state.core.clone();
+        tauri::async_runtime::spawn(async move {
+            core.download_missing_achievement_icons(id).await;
+        });
+    }
+    Ok(view)
 }
 
 /// Se o emulador do jogo conta as conquistas do RA como hardcore (nulo: não sei).
@@ -92,7 +102,28 @@ pub async fn achievement_highlights(
     state: State<'_, AppState>,
     limit: usize,
 ) -> CmdResult<launcher_core::achievements::AchievementHighlights> {
-    Ok(state.core.achievement_highlights(limit)?)
+    let core = state.core.clone();
+    let highlights = tauri::async_runtime::spawn_blocking(move || core.achievement_highlights(limit))
+        .await
+        .map_err(join_err)??;
+    let mut game_ids: Vec<i64> = highlights
+        .recent
+        .iter()
+        .chain(&highlights.rarest)
+        .filter(|h| h.achievement.icon_path.is_none() || h.achievement.icon_locked_path.is_none())
+        .map(|h| h.game_id)
+        .collect();
+    game_ids.sort_unstable();
+    game_ids.dedup();
+    if !game_ids.is_empty() {
+        let core = state.core.clone();
+        tauri::async_runtime::spawn(async move {
+            for gid in game_ids {
+                core.download_missing_achievement_icons(gid).await;
+            }
+        });
+    }
+    Ok(highlights)
 }
 
 /// Testa o login do RetroAchievements (Configurações > Chaves).

@@ -384,27 +384,38 @@ impl AchievementStore {
         })
     }
 
-    /// (source, api_name, url, locked) dos ícones ainda sem arquivo.
+    /// (source, api_name, url, locked) dos ícones ainda sem arquivo válido no disco.
     pub fn missing_icons(
         db: &Db,
         game_id: i64,
     ) -> Result<Vec<(String, String, String, bool)>, DbError> {
-        db.with(|c| {
+        let rows: Vec<(String, String, String, Option<String>, bool)> = db.with(|c| {
             c.prepare(
-                "SELECT source, api_name, icon_url, 0 FROM achievements
-                   WHERE game_id = ?1 AND icon_url IS NOT NULL AND icon_path IS NULL
+                "SELECT source, api_name, icon_url, icon_path, 0 FROM achievements
+                   WHERE game_id = ?1 AND icon_url IS NOT NULL
                      AND icon_url NOT IN (SELECT url FROM ach_icon_failures)
                  UNION ALL
-                 SELECT source, api_name, icon_locked_url, 1 FROM achievements
-                   WHERE game_id = ?1 AND icon_locked_url IS NOT NULL AND icon_locked_path IS NULL
+                 SELECT source, api_name, icon_locked_url, icon_locked_path, 1 FROM achievements
+                   WHERE game_id = ?1 AND icon_locked_url IS NOT NULL
                      AND icon_locked_url NOT IN (SELECT url FROM ach_icon_failures)
-                 ORDER BY 1, 2, 4",
+                 ORDER BY 1, 2, 5",
             )?
             .query_map(params![game_id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0))
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get::<_, i64>(4)? != 0,
+                ))
             })?
             .collect()
-        })
+        })?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, _, _, path, _)| path.as_deref().is_none_or(|p| !Path::new(p).is_file()))
+            .map(|(source, api_name, url, _, locked)| (source, api_name, url, locked))
+            .collect())
     }
 
     pub fn set_icon(
@@ -632,8 +643,9 @@ mod tests {
     fn missing_icons_lists_both_kinds() {
         let db = Db::open_in_memory().unwrap();
         let g = game(&db);
+        let existing = tempfile::NamedTempFile::new().unwrap();
         AchievementStore::save(&db, g, "steam", &set(&["A", "B"], &[])).unwrap();
-        AchievementStore::set_icon(&db, g, "steam", "A", false, Path::new("a.jpg")).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", false, existing.path()).unwrap();
         let m = AchievementStore::missing_icons(&db, g).unwrap();
         assert_eq!(
             m,
@@ -643,6 +655,25 @@ mod tests {
                 ("steam".into(), "B".into(), "https://x/B_g.jpg".into(), true),
             ]
         );
+    }
+
+    #[test]
+    fn missing_icons_includes_deleted_file_on_disk() {
+        let db = Db::open_in_memory().unwrap();
+        let g = game(&db);
+        let dir = tempfile::tempdir().unwrap();
+        let icon = dir.path().join("ach-a.jpg");
+        let locked = dir.path().join("ach-a-g.jpg");
+        std::fs::write(&icon, b"ok").unwrap();
+        std::fs::write(&locked, b"ok").unwrap();
+        AchievementStore::save(&db, g, "steam", &set(&["A"], &[])).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", false, &icon).unwrap();
+        AchievementStore::set_icon(&db, g, "steam", "A", true, &locked).unwrap();
+        assert!(AchievementStore::missing_icons(&db, g).unwrap().is_empty());
+
+        std::fs::remove_file(&icon).unwrap();
+        let m = AchievementStore::missing_icons(&db, g).unwrap();
+        assert_eq!(m, vec![("steam".into(), "A".into(), "https://x/A.jpg".into(), false)]);
     }
 
     #[test]
