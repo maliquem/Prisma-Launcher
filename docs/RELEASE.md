@@ -17,8 +17,8 @@ duas constantes.
 
 1. Gere o par de chaves (a senha é pedida no terminal; guarde-a num gerenciador de senhas):
 
-   ```bash
-   npx tauri signer generate -w "$USERPROFILE/.tauri/prisma-launcher.key"
+   ```powershell
+   npx tauri signer generate -w "$env:USERPROFILE\.tauri\prisma-launcher.key"
    ```
 
 2. Guarde uma cópia de `prisma-launcher.key` fora do PC (pendrive, cofre). **Sem ela, quem já instalou nunca mais
@@ -35,7 +35,7 @@ duas constantes.
 2. No terminal da compilação, aponte para a chave e a senha:
 
    ```powershell
-   $env:TAURI_SIGNING_PRIVATE_KEY_PATH = "$env:USERPROFILE\.tauri\prisma-launcher.key"
+   $env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\prisma-launcher.key"
    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<a senha>"
    ```
 
