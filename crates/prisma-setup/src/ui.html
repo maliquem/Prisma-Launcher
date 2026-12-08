@@ -1,0 +1,1973 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prisma Launcher Setup</title>
+  <style>
+    :root {
+      --bg: #0c131b;
+      --surface: #121b25;
+      --surface-2: #16202b;
+      --line: #1c2733;
+      --line-field: #5a626b;
+      --text: #e6eaf0;
+      --text-2: #aeb8c5;
+      --text-dim: #7a8799;
+      --primary: #ff5a1f;
+      --on-primary: #000000;
+      --secondary: #2fb8a6;
+      --on-secondary: #000000;
+      --tertiary: #f2c14e;
+      --on-tertiary: #000000;
+      --danger: #e5484d;
+      --prism-glow: rgba(143, 213, 253, 0.09);
+
+      --radius-pill: 999px;
+      --radius-sm: 4px;
+      --radius-xs: 3px;
+
+      --duration-micro: 80ms;
+      --duration-quick: 150ms;
+      --duration-fast: 250ms;
+      --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-out: ease-out;
+
+      --tx-color:
+        color var(--duration-fast) ease,
+        background-color var(--duration-fast) ease,
+        border-color var(--duration-fast) ease,
+        fill var(--duration-fast) ease,
+        stroke var(--duration-fast) ease;
+
+      --font-sans: "Geist", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+      --font-display: "Sora", "Geist", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+
+      color-scheme: dark;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #f1f3f6;
+      --surface: #ffffff;
+      --surface-2: #e6eaf0;
+      --line: #d5dbe3;
+      --line-field: #898d92;
+      --text: #0f1720;
+      --text-2: #3d4856;
+      --text-dim: #606a77;
+      --primary: #d9430b;
+      --on-primary: #ffffff;
+      --secondary: #158274;
+      --on-secondary: #ffffff;
+      --tertiary: #9e7308;
+      --on-tertiary: #ffffff;
+      --danger: #c93036;
+      --prism-glow: rgba(217, 67, 11, 0.06);
+
+      color-scheme: light;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .installer-window {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+
+    .installer-window::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, #e9deff 0%, #8fd5fd 22%, #a1dca2 44%, #d7aa42 66%, #f0995b 84%, #fedbda 100%);
+      opacity: 0.72;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .win-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex: none;
+      height: 38px;
+      padding: 2px 4px 0 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      user-select: none;
+      transition: var(--tx-color);
+    }
+
+    .win-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      margin: 0;
+      font: 600 12.5px/1 var(--font-display);
+      color: var(--text);
+    }
+
+    .win-title-sep {
+      color: var(--text-dim);
+      font-weight: 400;
+    }
+
+    .win-title-sub {
+      font: 400 12px/1 var(--font-sans);
+      color: var(--text-2);
+    }
+
+    .win-version-pill {
+      margin-left: 2px;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      font: 500 10px/1.1 var(--font-mono);
+      letter-spacing: 0.04em;
+      color: var(--text-dim);
+    }
+
+    .win-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .win-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 38px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-2);
+      cursor: pointer;
+      transition: var(--tx-color);
+    }
+
+    .win-btn:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .win-btn.win-close:hover {
+      background: color-mix(in srgb, var(--danger) 18%, transparent);
+      color: var(--danger);
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      flex: none;
+      height: 36px;
+      padding: 0 24px;
+      background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+      border-bottom: 1px solid var(--line);
+      user-select: none;
+      transition: var(--tx-color);
+    }
+
+    .step-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-dim);
+      white-space: nowrap;
+      transition: var(--tx-color);
+    }
+
+    .step-num {
+      display: inline-grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--line-field);
+      font: 500 10px/1 var(--font-mono);
+      color: var(--text-dim);
+      transition: var(--tx-color);
+    }
+
+    .step-item[data-state="active"] {
+      color: var(--text);
+    }
+
+    .step-item[data-state="active"] .step-num {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+
+    .step-item[data-state="done"] {
+      color: var(--text-2);
+    }
+
+    .step-item[data-state="done"] .step-num {
+      border-color: var(--secondary);
+      background: color-mix(in srgb, var(--secondary) 16%, transparent);
+      color: var(--secondary);
+    }
+
+    .step-connector {
+      flex: 1;
+      height: 1px;
+      margin: 0 12px;
+      background: var(--line);
+      transition: var(--tx-color);
+    }
+
+    .step-connector[data-done="true"] {
+      background: color-mix(in srgb, var(--secondary) 55%, var(--line));
+    }
+
+    .wizard-body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      padding: 20px 32px 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .step-panel {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .step-panel.is-animated {
+      animation: panel-in var(--duration-fast) var(--ease-smooth-out);
+    }
+
+    @keyframes panel-in {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .heading-display {
+      margin: 0;
+      font: 600 22px/1.2 var(--font-display);
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .subtitle {
+      margin: 6px 0 0;
+      font: 400 13px/1.5 var(--font-sans);
+      color: var(--text-2);
+    }
+
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: 154px minmax(0, 1fr);
+      gap: 28px;
+      align-items: center;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .brand-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      height: 100%;
+      padding: 18px 12px;
+      border-radius: 8px;
+      background:
+        radial-gradient(circle at 50% 42%, var(--prism-glow), transparent 68%),
+        var(--surface);
+      border: 1px solid var(--line);
+      text-align: center;
+    }
+
+    .brand-gem-wrap {
+      display: grid;
+      place-items: center;
+      width: 78px;
+      height: 78px;
+      border-radius: 18px;
+      background: #0c131b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    }
+
+    .brand-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .brand-meta-ver {
+      font: 500 11px/1.2 var(--font-mono);
+      color: var(--text);
+      letter-spacing: 0.06em;
+    }
+
+    .brand-meta-arch {
+      font: 400 10px/1.2 var(--font-mono);
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .welcome-content {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .fact-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .fact-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--text-2);
+    }
+
+    .fact-item b {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .fact-ic {
+      flex: none;
+      margin-top: 1px;
+      color: var(--secondary);
+    }
+
+    .section-block {
+      margin-top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field-label {
+      font: 500 11px/1 var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .path-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .field {
+      flex: 1;
+      min-width: 0;
+      height: 36px;
+      padding: 0 14px;
+      font: 400 12.5px/1 var(--font-mono);
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--line-field);
+      border-radius: var(--radius-pill);
+      outline: 2px solid transparent;
+      outline-offset: 1px;
+      transition: var(--tx-color), outline-color var(--duration-fast) var(--ease-smooth-out);
+    }
+
+    .field:focus-visible {
+      border-color: var(--primary);
+      outline-color: color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+
+    .space-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--text-2);
+    }
+
+    .space-metrics {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .space-metrics b {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .space-ok {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font: 500 11px/1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--secondary);
+    }
+
+    .space-ok[data-bad="true"] {
+      color: var(--danger);
+    }
+
+    .space-ok-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .options-card {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-xs);
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text);
+      transition: background-color var(--duration-quick) ease;
+    }
+
+    .check-row:hover {
+      background: var(--surface-2);
+    }
+
+    .check-row small {
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+
+    .check {
+      appearance: none;
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      border: 1px solid var(--text-dim);
+      border-radius: var(--radius-xs);
+      background: transparent;
+      cursor: pointer;
+      transition: var(--tx-color);
+    }
+
+    .check:checked {
+      border-color: var(--primary);
+      background: var(--primary);
+    }
+
+    .check:checked::after {
+      content: "";
+      width: 8px;
+      height: 4px;
+      margin-top: -2px;
+      border-left: 2px solid var(--on-primary);
+      border-bottom: 2px solid var(--on-primary);
+      transform: rotate(-45deg);
+    }
+
+    .progress-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .progress-pct {
+      font: 300 28px/1 var(--font-display);
+      letter-spacing: -0.025em;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .progress-pct small {
+      font-size: 14px;
+      color: var(--text-2);
+      margin-left: 2px;
+    }
+
+    .progress-wrap {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .progress-track {
+      position: relative;
+      width: 100%;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      position: relative;
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(
+        90deg,
+        var(--primary) 0%,
+        color-mix(in srgb, var(--primary) 72%, var(--tertiary)) 68%,
+        var(--secondary) 100%
+      );
+      transition: width 240ms var(--ease-smooth-out);
+    }
+
+    .progress-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+
+    .progress-meta-mono {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-2);
+    }
+
+    .task-list {
+      margin: 12px 0 0;
+      padding: 5px;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5.5px 10px;
+      font-size: 12.5px;
+      color: var(--text-dim);
+      border-radius: var(--radius-xs);
+    }
+
+    .task-row[data-state="done"] {
+      color: var(--text-2);
+    }
+
+    .task-row[data-state="active"] {
+      color: var(--text);
+      font-weight: 500;
+      background: var(--surface-2);
+    }
+
+    .task-dot {
+      display: inline-grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      flex: none;
+    }
+
+    .task-dot-idle {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--line-field);
+    }
+
+    .task-dot-active {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+    }
+
+    .task-row[data-state="done"] .task-dot {
+      color: var(--secondary);
+    }
+
+    .task-status-tag {
+      margin-left: auto;
+      font: 400 10.5px/1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+    }
+
+    .task-row[data-state="active"] .task-status-tag {
+      color: var(--primary);
+    }
+
+    .task-row[data-state="done"] .task-status-tag {
+      color: var(--secondary);
+    }
+
+    .details-bar {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .details-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 0;
+      border: 0;
+      background: none;
+      font: 500 12px/1 var(--font-sans);
+      color: var(--text-2);
+      cursor: pointer;
+    }
+
+    .details-toggle:hover {
+      color: var(--text);
+    }
+
+    .details-toggle svg {
+      transition: transform var(--duration-quick) var(--ease-out);
+    }
+
+    .details-toggle[aria-expanded="true"] svg {
+      transform: rotate(180deg);
+    }
+
+    .details-log {
+      margin-top: 6px;
+      padding: 6px 10px;
+      flex: 1;
+      min-height: 66px;
+      max-height: 86px;
+      overflow-y: auto;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font: 400 10.5px/1.38 var(--font-mono);
+      color: var(--text-2);
+    }
+
+    .details-log div {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .details-log .ok {
+      color: var(--secondary);
+    }
+
+    .details-log .cur {
+      color: var(--primary);
+    }
+
+    .details-log .err {
+      color: var(--danger);
+    }
+
+    .details-log[hidden] {
+      display: none;
+    }
+
+    .update-banner {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .update-gem {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      flex: none;
+      border-radius: 13px;
+      background: #0c131b;
+      border: 1px solid var(--line);
+    }
+
+    .ver-transition {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      font: 500 11.5px/1 var(--font-mono);
+      color: var(--text-2);
+    }
+
+    .ver-badge {
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      color: var(--text-2);
+    }
+
+    .ver-badge.is-new {
+      border-color: color-mix(in srgb, var(--primary) 55%, var(--line));
+      background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+      color: var(--text);
+    }
+
+    .ver-arrow {
+      color: var(--primary);
+    }
+
+    .ver-size {
+      color: var(--text-dim);
+      margin-left: 4px;
+    }
+
+    .changelog-box {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .changelog-title {
+      margin: 0 0 8px;
+      font: 500 10.5px/1 var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .changelog-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .changelog-list li {
+      position: relative;
+      padding-left: 14px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--text-2);
+    }
+
+    .changelog-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    .safe-note {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-left: 2px solid var(--secondary);
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text-2);
+    }
+
+    .safe-note svg {
+      flex: none;
+      color: var(--secondary);
+    }
+
+    .safe-note code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .done-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 14px;
+      padding: 8px 16px;
+    }
+
+    .done-emblem {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      background: #0c131b;
+      border: 1px solid var(--line);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+    }
+
+    .done-check-badge {
+      position: absolute;
+      right: -6px;
+      bottom: -6px;
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--secondary);
+      color: var(--on-secondary);
+      border: 3px solid var(--bg);
+    }
+
+    .done-summary {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+      max-width: 470px;
+      margin-top: 2px;
+    }
+
+    .summary-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      text-align: left;
+    }
+
+    .summary-cell span {
+      font: 500 10px/1 var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .summary-cell b {
+      font: 500 12px/1.2 var(--font-mono);
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .launch-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin-top: 4px;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .launch-check:hover {
+      border-color: var(--line-field);
+    }
+
+    .wizard-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex: none;
+      height: 62px;
+      padding: 0 24px;
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      transition: var(--tx-color);
+    }
+
+    .footer-left,
+    .footer-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 18px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-pill);
+      font: 500 13px/1 var(--font-sans);
+      color: var(--text);
+      background: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition:
+        var(--tx-color),
+        transform var(--duration-quick) var(--ease-out),
+        filter var(--duration-fast) var(--ease-out);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      cursor: default;
+      opacity: 0.48;
+    }
+
+    .btn-sm {
+      height: 32px;
+      padding: 0 14px;
+      font-size: 12.5px;
+    }
+
+    .btn-solid {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+
+    .btn-solid:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .btn-outline {
+      border-color: var(--line-field);
+      color: var(--text);
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background: var(--surface-2);
+    }
+
+    .btn-ghost {
+      padding: 0 12px;
+      color: var(--text-2);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .win-toast {
+      position: absolute;
+      left: 50%;
+      bottom: 74px;
+      transform: translateX(-50%) translateY(8px);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-left: 2px solid var(--secondary);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+      font-size: 12px;
+      color: var(--text);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--duration-quick) ease, transform var(--duration-quick) var(--ease-smooth-out);
+      z-index: 20;
+      max-width: 620px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .win-toast[data-show="true"] {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .win-toast[data-tone="warn"] {
+      border-left-color: var(--tertiary);
+    }
+
+    .win-toast[data-tone="err"] {
+      border-left-color: var(--danger);
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--text) 16%, transparent) padding-box;
+    }
+  </style>
+</head>
+<body>
+  <main class="installer-window" role="dialog" aria-labelledby="win-title-label">
+    <div class="win-strip" id="win-strip">
+      <h1 class="win-title" id="win-title-label">
+        <svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true">
+          <path transform="translate(32 32) scale(0.94) translate(-32 -32)" d="M32,6 L54.5,19 L54.5,45 L32,58 L9.5,45 L9.5,19 Z" fill="#8fd5fd"/>
+          <path d="M32,32 L32,6 L54.5,19 Z" fill="#fedbda"/>
+          <path d="M32,32 L54.5,19 L54.5,45 Z" fill="#f0995b"/>
+          <path d="M32,32 L54.5,45 L32,58 Z" fill="#d7aa42"/>
+          <path d="M32,32 L32,58 L9.5,45 Z" fill="#a1dca2"/>
+          <path d="M32,32 L9.5,45 L9.5,19 Z" fill="#8fd5fd"/>
+          <path d="M32,32 L9.5,19 L32,6 Z" fill="#e9deff"/>
+        </svg>
+        <span>Prisma Launcher</span>
+        <span class="win-title-sep" aria-hidden="true">·</span>
+        <span class="win-title-sub" id="win-subtitle">Instalador</span>
+        <span class="win-version-pill" id="win-version-pill">v0.2.0</span>
+      </h1>
+      <div class="win-controls">
+        <button class="win-btn" type="button" id="win-minimize" aria-label="Minimizar" title="Minimizar">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M3 8.5h10" />
+          </svg>
+        </button>
+        <button class="win-btn win-close" type="button" id="win-close" aria-label="Fechar" title="Fechar">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav class="stepper" id="stepper" aria-label="Progresso das etapas"></nav>
+    <section class="wizard-body" id="wizard-body"></section>
+    <footer class="wizard-footer" id="wizard-footer"></footer>
+    <div class="win-toast" id="win-toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script>
+    const PRISMA_GEM_SVG = (size) => `
+      <svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+        <path transform="translate(32 32) scale(0.94) translate(-32 -32)" d="M32,6 L54.5,19 L54.5,45 L32,58 L9.5,45 L9.5,19 Z" fill="#8fd5fd"/>
+        <path d="M32,32 L32,6 L54.5,19 Z" fill="#fedbda"/>
+        <path d="M32,32 L54.5,19 L54.5,45 Z" fill="#f0995b"/>
+        <path d="M32,32 L54.5,45 L32,58 Z" fill="#d7aa42"/>
+        <path d="M32,32 L32,58 L9.5,45 Z" fill="#a1dca2"/>
+        <path d="M32,32 L9.5,45 L9.5,19 Z" fill="#8fd5fd"/>
+        <path d="M32,32 L9.5,19 L32,6 Z" fill="#e9deff"/>
+      </svg>`;
+
+    const ICONS = {
+      check: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>`,
+      shield: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5 2v4.3c0 3.2-2.1 5.3-5 6.2-2.9-.9-5-3-5-6.2V3.8z"/><path d="M5.6 8.2l1.6 1.6 3.2-3.2"/></svg>`,
+      folder: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.7a1.3 1.3 0 0 1 1.3-1.3H6l1.3 1.3h5.4A1.3 1.3 0 0 1 14 6v5.3a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 11.3z"/></svg>`,
+      bolt: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"/></svg>`,
+      chevron: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>`,
+      arrowRight: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg>`,
+    };
+
+    const COPY = {
+      pt: {
+        win: { installSub: "Instalador", updateSub: "Atualização", minimize: "Minimizar", close: "Fechar" },
+        install: {
+          steps: ["Boas-vindas", "Pasta e opções", "Instalando", "Concluído"],
+          welcomeTitle: "Instalar o Prisma Launcher",
+          welcomeDesc: "Organize jogos de PC e emuladores, acompanhe conquistas e mantenha seus saves em um launcher leve e local.",
+          facts: [
+            "<b>Instalação por usuário</b> — rápida e sem exigir permissão de administrador.",
+            "<b>Pasta limpa</b> — instalada em %LocalAppData%\\Programs\\Prisma Launcher.",
+            "<b>Dados separados</b> — sua biblioteca e configurações sobrevivem a atualizações.",
+          ],
+          customize: "Personalizar",
+          installNow: "Instalar agora",
+          optsTitle: "Pasta e opções",
+          optsDesc: "Escolha onde o aplicativo será gravado e quais atalhos criar no Windows.",
+          pathLabel: "Pasta de destino",
+          browse: "Procurar...",
+          spaceReq: "Necessário",
+          spaceFree: "Livre",
+          spaceOk: "Espaço suficiente",
+          spaceLow: "Espaço insuficiente",
+          pathInvalid: "Pasta inválida",
+          shortcutsLabel: "Integração com o Windows",
+          optDesktop: "Criar atalho na Área de Trabalho",
+          optDesktopHint: "Acesso rápido",
+          optStartMenu: "Adicionar ao Menu Iniciar",
+          optStartMenuHint: "Recomendado",
+          optAutostart: "Iniciar o Prisma Launcher com o Windows",
+          optAutostartHint: "Em segundo plano",
+          back: "Voltar",
+          installBtn: "Instalar",
+          progTitle: "Instalando o Prisma Launcher",
+          progSub: "Preparando arquivos e registrando atalhos no Windows.",
+          running: "Em andamento",
+          etaDone: "Concluído",
+          tasks: [
+            "Validando destino e integridade do pacote",
+            "Extraindo binários e recursos da interface",
+            "Registrando atalhos e desinstalador no Windows",
+            "Finalizando instalação",
+          ],
+          statusDone: "OK",
+          statusActive: "Em andamento",
+          statusPending: "Aguardando",
+          showDetails: "Mostrar detalhes",
+          hideDetails: "Ocultar detalhes",
+          cancelSafe: "Cancelar",
+          cancelLocked: "Finalizando...",
+          retry: "Tentar novamente",
+          doneTitle: "Prisma Launcher instalado",
+          doneDesc: "Tudo pronto. Você já pode abrir o launcher e importar sua biblioteca.",
+          summaryVer: "Versão",
+          summaryPath: "Pasta instalada",
+          launchNow: "Abrir o Prisma Launcher agora",
+          finish: "Concluir",
+        },
+        update: {
+          steps: ["Atualização", "Atualizando", "Concluído"],
+          availTitle: "Nova versão disponível",
+          availDesc: "Uma atualização do Prisma Launcher está pronta para ser aplicada na sua instalação atual.",
+          changelogTitle: (v) => `Atualização para a v${v}`,
+          changelog: [
+            "Substituição atômica dos binários sem alterar biblioteca, capas ou saves.",
+            "Atalhos, registro de desinstalação e inicialização automática preservados.",
+            "Encerramento limpo de instâncias abertas antes da atualização.",
+          ],
+          safeNote: "Sua biblioteca, capas, saves e preferências em <code>%AppData%\\Prisma Launcher</code> permanecem intactos.",
+          later: "Agora não",
+          updateNow: "Atualizar agora",
+          progTitle: (v) => `Atualizando para a v${v}`,
+          progSub: "Aplicando atualização sem alterar seus dados locais.",
+          running: "Em andamento",
+          etaDone: "Pronto para reiniciar",
+          tasks: [
+            "Encerrando instância em execução do Prisma Launcher",
+            "Aplicando novos arquivos na instalação atual",
+            "Atualizando registro do Windows",
+            "Finalizando atualização",
+          ],
+          statusDone: "OK",
+          statusActive: "Em andamento",
+          statusPending: "Aguardando",
+          showDetails: "Mostrar detalhes",
+          hideDetails: "Ocultar detalhes",
+          cancelSafe: "Cancelar com segurança",
+          cancelLocked: "Aplicando arquivos...",
+          retry: "Tentar novamente",
+          doneTitle: (v) => `Atualizado para a v${v}`,
+          doneDesc: "O Prisma Launcher foi atualizado com sucesso. Seus jogos e configurações foram preservados.",
+          summaryPrev: "Versão anterior",
+          summaryCurr: "Versão atual",
+          unknownPrev: "Instalada",
+          closeBtn: "Fechar",
+          restartBtn: "Reiniciar Prisma Launcher",
+        },
+      },
+      en: {
+        win: { installSub: "Setup", updateSub: "Updater", minimize: "Minimize", close: "Close" },
+        install: {
+          steps: ["Welcome", "Location & options", "Installing", "Done"],
+          welcomeTitle: "Install Prisma Launcher",
+          welcomeDesc: "Organize PC games and emulators, track achievements, and keep your saves in one lightweight local launcher.",
+          facts: [
+            "<b>Per-user install</b> — fast setup with no administrator prompt required.",
+            "<b>Clean location</b> — installed to %LocalAppData%\\Programs\\Prisma Launcher.",
+            "<b>Separate user data</b> — your library and settings survive every update.",
+          ],
+          customize: "Customize",
+          installNow: "Install now",
+          optsTitle: "Location & options",
+          optsDesc: "Choose where the application is stored and which Windows shortcuts to create.",
+          pathLabel: "Install folder",
+          browse: "Browse...",
+          spaceReq: "Required",
+          spaceFree: "Free",
+          spaceOk: "Enough space",
+          spaceLow: "Not enough space",
+          pathInvalid: "Invalid folder",
+          shortcutsLabel: "Windows integration",
+          optDesktop: "Create Desktop shortcut",
+          optDesktopHint: "Quick access",
+          optStartMenu: "Add to Start Menu",
+          optStartMenuHint: "Recommended",
+          optAutostart: "Launch Prisma Launcher with Windows",
+          optAutostartHint: "Start in tray",
+          back: "Back",
+          installBtn: "Install",
+          progTitle: "Installing Prisma Launcher",
+          progSub: "Extracting application files and registering Windows shortcuts.",
+          running: "In progress",
+          etaDone: "Completed",
+          tasks: [
+            "Validating destination and package integrity",
+            "Extracting binaries and UI assets",
+            "Registering shortcuts and Windows uninstaller",
+            "Finalizing installation",
+          ],
+          statusDone: "OK",
+          statusActive: "In progress",
+          statusPending: "Pending",
+          showDetails: "Show details",
+          hideDetails: "Hide details",
+          cancelSafe: "Cancel",
+          cancelLocked: "Finalizing...",
+          retry: "Try again",
+          doneTitle: "Prisma Launcher installed",
+          doneDesc: "All set. You can launch Prisma now and start organizing your library.",
+          summaryVer: "Version",
+          summaryPath: "Installed path",
+          launchNow: "Launch Prisma Launcher now",
+          finish: "Finish",
+        },
+        update: {
+          steps: ["Update", "Updating", "Done"],
+          availTitle: "Update available",
+          availDesc: "A new version of Prisma Launcher is ready to be applied to your current installation.",
+          changelogTitle: (v) => `Updating to v${v}`,
+          changelog: [
+            "Atomic binary replacement without touching your library, covers, or saves.",
+            "Windows shortcuts, uninstall entry, and autostart preserved.",
+            "Cleanly closes any running launcher instance before updating.",
+          ],
+          safeNote: "Your library, covers, saves, and settings in <code>%AppData%\\Prisma Launcher</code> stay untouched.",
+          later: "Not now",
+          updateNow: "Update now",
+          progTitle: (v) => `Updating to v${v}`,
+          progSub: "Applying update while keeping all local data intact.",
+          running: "In progress",
+          etaDone: "Ready to restart",
+          tasks: [
+            "Closing running Prisma Launcher instance",
+            "Applying updated files to current installation",
+            "Updating Windows registration",
+            "Finalizing update",
+          ],
+          statusDone: "OK",
+          statusActive: "In progress",
+          statusPending: "Pending",
+          showDetails: "Show details",
+          hideDetails: "Hide details",
+          cancelSafe: "Cancel safely",
+          cancelLocked: "Applying files...",
+          retry: "Try again",
+          doneTitle: (v) => `Updated to v${v}`,
+          doneDesc: "Prisma Launcher has been updated. Your games, saves, and preferences were preserved.",
+          summaryPrev: "Previous version",
+          summaryCurr: "Current version",
+          unknownPrev: "Installed",
+          closeBtn: "Close",
+          restartBtn: "Restart Prisma Launcher",
+        },
+      },
+    };
+
+    const state = {
+      mode: "install",
+      step: 1,
+      theme: "dark",
+      lang: "pt",
+      targetVersion: "0.2.0",
+      currentVersion: null,
+      targetDir: "",
+      freeBytes: null,
+      requiredBytes: 142 * 1024 * 1024,
+      payloadBytes: 0,
+      pathValid: true,
+      pathError: null,
+      optDesktop: true,
+      optStartMenu: true,
+      optAutostart: false,
+      launchAfter: true,
+      showDetails: false,
+      progress: 0,
+      activeTaskIdx: 0,
+      canCancel: true,
+      error: null,
+      logs: [],
+    };
+
+    let toastTimer = null;
+    let spaceTimer = null;
+
+    function postIpc(msg) {
+      if (window.ipc && typeof window.ipc.postMessage === "function") {
+        window.ipc.postMessage(JSON.stringify(msg));
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function fmtBytes(bytes) {
+      if (bytes == null || Number.isNaN(bytes)) return "—";
+      const sep = state.lang === "pt" ? "," : ".";
+      if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1).replace(".", sep) + " GB";
+      if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toFixed(1).replace(".", sep) + " MB";
+      if (bytes >= 1024) return Math.round(bytes / 1024) + " KB";
+      return bytes + " B";
+    }
+
+    function hasEnoughSpace() {
+      return state.freeBytes == null || state.freeBytes >= state.requiredBytes;
+    }
+
+    function showToast(message, tone = "ok") {
+      const el = document.getElementById("win-toast");
+      el.textContent = message;
+      el.dataset.tone = tone;
+      el.dataset.show = "true";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.dataset.show = "false";
+      }, 3200);
+    }
+
+    function renderChrome() {
+      const t = COPY[state.lang];
+      document.documentElement.dataset.theme = state.theme;
+      document.documentElement.lang = state.lang === "pt" ? "pt-BR" : "en";
+
+      document.getElementById("win-subtitle").textContent =
+        state.mode === "install" ? t.win.installSub : t.win.updateSub;
+      document.getElementById("win-version-pill").textContent =
+        state.mode === "update" && state.currentVersion
+          ? `v${state.currentVersion} → v${state.targetVersion}`
+          : `v${state.targetVersion}`;
+
+      const minBtn = document.getElementById("win-minimize");
+      minBtn.title = t.win.minimize;
+      minBtn.setAttribute("aria-label", t.win.minimize);
+
+      const closeBtn = document.getElementById("win-close");
+      closeBtn.title = t.win.close;
+      closeBtn.setAttribute("aria-label", t.win.close);
+    }
+
+    function renderStepper() {
+      const steps = COPY[state.lang][state.mode].steps;
+      const el = document.getElementById("stepper");
+      el.innerHTML = steps
+        .map((label, idx) => {
+          const n = idx + 1;
+          const st = n < state.step ? "done" : n === state.step ? "active" : "pending";
+          const marker = st === "done" ? ICONS.check : `0${n}`;
+          const connector =
+            idx < steps.length - 1
+              ? `<div class="step-connector" data-done="${n < state.step}"></div>`
+              : "";
+          return `
+            <div class="step-item" data-state="${st}">
+              <span class="step-num">${marker}</span>
+              <span>${label}</span>
+            </div>
+            ${connector}`;
+        })
+        .join("");
+    }
+
+    function startRealSetup() {
+      state.progress = 4;
+      state.activeTaskIdx = 0;
+      state.canCancel = true;
+      state.error = null;
+      state.logs = [];
+      state.step = state.mode === "install" ? 3 : 2;
+      render(true);
+      postIpc({
+        cmd: "start",
+        targetDir: state.targetDir,
+        desktop: state.optDesktop,
+        startMenu: state.optStartMenu,
+        autostart: state.optAutostart,
+      });
+    }
+
+    function renderInstallStep() {
+      const t = COPY[state.lang].install;
+      const body = document.getElementById("wizard-body");
+      const footer = document.getElementById("wizard-footer");
+
+      if (state.step === 1) {
+        const sizeLabel = state.payloadBytes > 0 ? fmtBytes(state.payloadBytes) : fmtBytes(state.requiredBytes);
+        body.innerHTML = `
+          <div class="step-panel">
+            <div class="welcome-grid">
+              <div class="brand-stage">
+                <div class="brand-gem-wrap">${PRISMA_GEM_SVG(54)}</div>
+                <div class="brand-meta">
+                  <span class="brand-meta-ver">v${esc(state.targetVersion)}</span>
+                  <span class="brand-meta-arch">Windows x64</span>
+                  <span class="brand-meta-arch">${esc(sizeLabel)}</span>
+                </div>
+              </div>
+              <div class="welcome-content">
+                <div>
+                  <h2 class="heading-display">${t.welcomeTitle}</h2>
+                  <p class="subtitle">${t.welcomeDesc}</p>
+                </div>
+                <ul class="fact-list">
+                  <li class="fact-item"><span class="fact-ic">${ICONS.bolt}</span><span>${t.facts[0]}</span></li>
+                  <li class="fact-item"><span class="fact-ic">${ICONS.folder}</span><span>${t.facts[1]}</span></li>
+                  <li class="fact-item"><span class="fact-ic">${ICONS.shield}</span><span>${t.facts[2]}</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>`;
+
+        footer.innerHTML = `
+          <div class="footer-left">
+            <button class="btn btn-ghost" type="button" id="act-customize">${t.customize}</button>
+          </div>
+          <div class="footer-right">
+            <button class="btn btn-solid" type="button" id="act-install-now">
+              <span>${t.installNow}</span>${ICONS.arrowRight}
+            </button>
+          </div>`;
+
+        document.getElementById("act-customize").addEventListener("click", () => {
+          state.step = 2;
+          render(true);
+        });
+        document.getElementById("act-install-now").addEventListener("click", startRealSetup);
+        return;
+      }
+
+      if (state.step === 2) {
+        const ok = state.pathValid && hasEnoughSpace();
+        const statusText = !state.pathValid
+          ? (state.pathError || t.pathInvalid)
+          : !hasEnoughSpace()
+          ? t.spaceLow
+          : t.spaceOk;
+
+        body.innerHTML = `
+          <div class="step-panel">
+            <div>
+              <h2 class="heading-display">${t.optsTitle}</h2>
+              <p class="subtitle">${t.optsDesc}</p>
+            </div>
+
+            <div class="section-block">
+              <label class="field-label" for="install-path">${t.pathLabel}</label>
+              <div class="path-row">
+                <input class="field" id="install-path" type="text" value="${esc(state.targetDir)}" />
+                <button class="btn btn-outline btn-sm" type="button" id="act-browse">${ICONS.folder}<span>${t.browse}</span></button>
+              </div>
+              <div class="space-strip">
+                <div class="space-metrics">
+                  <span>${t.spaceReq}: <b>${esc(fmtBytes(state.requiredBytes))}</b></span>
+                  <span>${t.spaceFree}: <b id="space-free-val">${esc(fmtBytes(state.freeBytes))}</b></span>
+                </div>
+                <span class="space-ok" id="space-status" data-bad="${!ok}"><span class="space-ok-dot"></span>${esc(statusText)}</span>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <span class="field-label">${t.shortcutsLabel}</span>
+              <div class="options-card">
+                <label class="check-row">
+                  <input class="check" type="checkbox" id="opt-desktop" ${state.optDesktop ? "checked" : ""} />
+                  <span>${t.optDesktop}</span>
+                  <small>${t.optDesktopHint}</small>
+                </label>
+                <label class="check-row">
+                  <input class="check" type="checkbox" id="opt-startmenu" ${state.optStartMenu ? "checked" : ""} />
+                  <span>${t.optStartMenu}</span>
+                  <small>${t.optStartMenuHint}</small>
+                </label>
+                <label class="check-row">
+                  <input class="check" type="checkbox" id="opt-autostart" ${state.optAutostart ? "checked" : ""} />
+                  <span>${t.optAutostart}</span>
+                  <small>${t.optAutostartHint}</small>
+                </label>
+              </div>
+            </div>
+          </div>`;
+
+        footer.innerHTML = `
+          <div class="footer-left">
+            <button class="btn btn-outline" type="button" id="act-back">${t.back}</button>
+          </div>
+          <div class="footer-right">
+            <button class="btn btn-solid" type="button" id="act-install" ${ok ? "" : "disabled"}>
+              <span>${t.installBtn}</span>${ICONS.arrowRight}
+            </button>
+          </div>`;
+
+        document.getElementById("install-path").addEventListener("input", (e) => {
+          state.targetDir = e.target.value;
+          clearTimeout(spaceTimer);
+          spaceTimer = setTimeout(() => {
+            postIpc({ cmd: "check_space", path: state.targetDir });
+          }, 220);
+        });
+        document.getElementById("act-browse").addEventListener("click", () => {
+          postIpc({ cmd: "pick_folder", currentDir: state.targetDir });
+        });
+        document.getElementById("opt-desktop").addEventListener("change", (e) => (state.optDesktop = e.target.checked));
+        document.getElementById("opt-startmenu").addEventListener("change", (e) => (state.optStartMenu = e.target.checked));
+        document.getElementById("opt-autostart").addEventListener("change", (e) => (state.optAutostart = e.target.checked));
+        document.getElementById("act-back").addEventListener("click", () => {
+          state.step = 1;
+          render(true);
+        });
+        document.getElementById("act-install").addEventListener("click", startRealSetup);
+        return;
+      }
+
+      if (state.step === 3) {
+        renderProgressStep("install");
+        return;
+      }
+
+      body.innerHTML = `
+        <div class="step-panel">
+          <div class="done-stage">
+            <div class="done-emblem">
+              ${PRISMA_GEM_SVG(48)}
+              <span class="done-check-badge">${ICONS.check}</span>
+            </div>
+            <div>
+              <h2 class="heading-display">${t.doneTitle}</h2>
+              <p class="subtitle">${t.doneDesc}</p>
+            </div>
+            <div class="done-summary">
+              <div class="summary-cell">
+                <span>${t.summaryVer}</span>
+                <b>v${esc(state.targetVersion)} (x64)</b>
+              </div>
+              <div class="summary-cell">
+                <span>${t.summaryPath}</span>
+                <b title="${esc(state.targetDir)}">${esc(state.targetDir)}</b>
+              </div>
+            </div>
+            <label class="launch-check">
+              <input class="check" type="checkbox" id="opt-launch-now" ${state.launchAfter ? "checked" : ""} />
+              <span>${t.launchNow}</span>
+            </label>
+          </div>
+        </div>`;
+
+      footer.innerHTML = `
+        <div class="footer-left"></div>
+        <div class="footer-right">
+          <button class="btn btn-solid" type="button" id="act-finish">${t.finish}</button>
+        </div>`;
+
+      document.getElementById("opt-launch-now").addEventListener("change", (e) => (state.launchAfter = e.target.checked));
+      document.getElementById("act-finish").addEventListener("click", () => {
+        postIpc({ cmd: "finish", launch: state.launchAfter });
+      });
+    }
+
+    function renderUpdateStep() {
+      const t = COPY[state.lang].update;
+      const body = document.getElementById("wizard-body");
+      const footer = document.getElementById("wizard-footer");
+      const prevVer = state.currentVersion ? `v${state.currentVersion}` : t.unknownPrev;
+      const sizeLabel = state.payloadBytes > 0 ? `· ${fmtBytes(state.payloadBytes)}` : "";
+
+      if (state.step === 1) {
+        body.innerHTML = `
+          <div class="step-panel">
+            <div class="update-banner">
+              <div class="update-gem">${PRISMA_GEM_SVG(34)}</div>
+              <div>
+                <h2 class="heading-display">${t.availTitle}</h2>
+                <div class="ver-transition">
+                  <span class="ver-badge">${esc(prevVer)}</span>
+                  <span class="ver-arrow" aria-hidden="true">→</span>
+                  <span class="ver-badge is-new">v${esc(state.targetVersion)}</span>
+                  <span class="ver-size">${esc(sizeLabel)}</span>
+                </div>
+              </div>
+            </div>
+            <p class="subtitle" style="margin-top: 10px">${t.availDesc}</p>
+
+            <div class="changelog-box">
+              <h3 class="changelog-title">${esc(t.changelogTitle(state.targetVersion))}</h3>
+              <ul class="changelog-list">
+                ${t.changelog.map((item) => `<li>${item}</li>`).join("")}
+              </ul>
+            </div>
+
+            <div class="safe-note">
+              ${ICONS.shield}
+              <span>${t.safeNote}</span>
+            </div>
+          </div>`;
+
+        footer.innerHTML = `
+          <div class="footer-left">
+            <button class="btn btn-ghost" type="button" id="act-later">${t.later}</button>
+          </div>
+          <div class="footer-right">
+            <button class="btn btn-solid" type="button" id="act-update-now">
+              <span>${t.updateNow}</span>${ICONS.arrowRight}
+            </button>
+          </div>`;
+
+        document.getElementById("act-later").addEventListener("click", () => postIpc({ cmd: "close" }));
+        document.getElementById("act-update-now").addEventListener("click", startRealSetup);
+        return;
+      }
+
+      if (state.step === 2) {
+        renderProgressStep("update");
+        return;
+      }
+
+      body.innerHTML = `
+        <div class="step-panel">
+          <div class="done-stage">
+            <div class="done-emblem">
+              ${PRISMA_GEM_SVG(48)}
+              <span class="done-check-badge">${ICONS.check}</span>
+            </div>
+            <div>
+              <h2 class="heading-display">${esc(t.doneTitle(state.targetVersion))}</h2>
+              <p class="subtitle">${t.doneDesc}</p>
+            </div>
+            <div class="done-summary">
+              <div class="summary-cell">
+                <span>${t.summaryPrev}</span>
+                <b>${esc(prevVer)}</b>
+              </div>
+              <div class="summary-cell">
+                <span>${t.summaryCurr}</span>
+                <b>v${esc(state.targetVersion)}</b>
+              </div>
+            </div>
+          </div>
+        </div>`;
+
+      footer.innerHTML = `
+        <div class="footer-left">
+          <button class="btn btn-outline" type="button" id="act-close-upd">${t.closeBtn}</button>
+        </div>
+        <div class="footer-right">
+          <button class="btn btn-solid" type="button" id="act-restart-upd">
+            <span>${t.restartBtn}</span>${ICONS.arrowRight}
+          </button>
+        </div>`;
+
+      document.getElementById("act-close-upd").addEventListener("click", () => {
+        postIpc({ cmd: "finish", launch: false });
+      });
+      document.getElementById("act-restart-upd").addEventListener("click", () => {
+        postIpc({ cmd: "finish", launch: true });
+      });
+    }
+
+    function taskStateAt(idx) {
+      if (state.progress >= 100) return "done";
+      if (idx < state.activeTaskIdx) return "done";
+      if (idx === state.activeTaskIdx) return "active";
+      return "pending";
+    }
+
+    function renderProgressStep(mode) {
+      const t = COPY[state.lang][mode];
+      const body = document.getElementById("wizard-body");
+      const footer = document.getElementById("wizard-footer");
+      const title = typeof t.progTitle === "function" ? t.progTitle(state.targetVersion) : t.progTitle;
+      const activeText = state.error
+        ? state.error
+        : state.progress >= 100
+        ? t.etaDone
+        : t.tasks[Math.min(state.activeTaskIdx, t.tasks.length - 1)];
+
+      body.innerHTML = `
+        <div class="step-panel">
+          <div class="progress-head">
+            <div>
+              <h2 class="heading-display">${esc(title)}</h2>
+              <p class="subtitle">${t.progSub}</p>
+            </div>
+            <div class="progress-pct" id="prog-pct">${state.progress}<small>%</small></div>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.progress}" id="prog-track">
+              <div class="progress-fill" id="prog-fill" style="width: ${state.progress}%"></div>
+            </div>
+            <div class="progress-meta">
+              <span id="prog-active-text">${esc(activeText)}</span>
+              <span class="progress-meta-mono" id="prog-eta">${state.progress >= 100 ? t.etaDone : t.running}</span>
+            </div>
+          </div>
+
+          <ul class="task-list" id="prog-tasks">
+            ${t.tasks
+              .map((label, idx) => {
+                const st = taskStateAt(idx);
+                const icon =
+                  st === "done"
+                    ? ICONS.check
+                    : st === "active"
+                    ? `<span class="task-dot-active"></span>`
+                    : `<span class="task-dot-idle"></span>`;
+                const tag =
+                  st === "done" ? t.statusDone : st === "active" ? t.statusActive : t.statusPending;
+                return `
+                  <li class="task-row" data-state="${st}">
+                    <span class="task-dot">${icon}</span>
+                    <span>${label}</span>
+                    <span class="task-status-tag">${tag}</span>
+                  </li>`;
+              })
+              .join("")}
+          </ul>
+
+          <div class="details-bar">
+            <button class="details-toggle" type="button" id="act-details" aria-expanded="${state.showDetails}">
+              ${ICONS.chevron}
+              <span>${state.showDetails ? t.hideDetails : t.showDetails}</span>
+            </button>
+          </div>
+
+          <div class="details-log" id="prog-log" ${state.showDetails ? "" : "hidden"}>
+            ${state.logs.map((l) => `<div class="${esc(l.tone)}">${esc(l.text)}</div>`).join("")}
+          </div>
+        </div>`;
+
+      if (state.error) {
+        footer.innerHTML = `
+          <div class="footer-left">
+            <button class="btn btn-outline" type="button" id="act-back-err">${t.cancelSafe}</button>
+          </div>
+          <div class="footer-right">
+            <button class="btn btn-solid" type="button" id="act-retry">${t.retry}</button>
+          </div>`;
+        document.getElementById("act-back-err").addEventListener("click", () => {
+          state.error = null;
+          state.step = 1;
+          render(true);
+        });
+        document.getElementById("act-retry").addEventListener("click", startRealSetup);
+      } else {
+        footer.innerHTML = `
+          <div class="footer-left"></div>
+          <div class="footer-right">
+            <button class="btn btn-outline" type="button" id="act-cancel-prog" ${state.canCancel ? "" : "disabled"}>
+              ${state.canCancel ? t.cancelSafe : t.cancelLocked}
+            </button>
+          </div>`;
+        document.getElementById("act-cancel-prog").addEventListener("click", () => {
+          postIpc({ cmd: "cancel" });
+        });
+      }
+
+      document.getElementById("act-details").addEventListener("click", () => {
+        state.showDetails = !state.showDetails;
+        renderProgressStep(mode);
+      });
+
+      const logEl = document.getElementById("prog-log");
+      if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    let hasRenderedOnce = false;
+    function render(animate = false) {
+      renderChrome();
+      renderStepper();
+      if (state.mode === "install") renderInstallStep();
+      else renderUpdateStep();
+      if (animate && hasRenderedOnce) {
+        const panel = document.querySelector(".step-panel");
+        if (panel) panel.classList.add("is-animated");
+      }
+      hasRenderedOnce = true;
+    }
+
+    window.__setupEvent = function (msg) {
+      if (!msg || !msg.event) return;
+
+      if (msg.event === "init" && msg.data) {
+        const d = msg.data;
+        state.mode = d.mode === "update" ? "update" : "install";
+        state.currentVersion = d.currentVersion || null;
+        state.targetVersion = d.targetVersion || state.targetVersion;
+        state.targetDir = d.defaultDir || "";
+        state.freeBytes = d.freeBytes ?? null;
+        state.requiredBytes = d.requiredBytes || state.requiredBytes;
+        state.payloadBytes = d.payloadBytes || 0;
+        state.theme = d.isDark ? "dark" : "light";
+        state.lang = d.lang === "en" ? "en" : "pt";
+        state.step = 1;
+        render(false);
+        return;
+      }
+
+      if (msg.event === "folder_picked" || msg.event === "space_checked") {
+        if (msg.event === "folder_picked" && msg.path) {
+          state.targetDir = msg.path;
+        }
+        state.freeBytes = msg.freeBytes ?? null;
+        state.pathValid = Boolean(msg.valid);
+        state.pathError = msg.error || null;
+        if (state.mode === "install" && state.step === 2) {
+          const input = document.getElementById("install-path");
+          if (input && msg.event === "folder_picked") input.value = state.targetDir;
+          const freeEl = document.getElementById("space-free-val");
+          if (freeEl) freeEl.textContent = fmtBytes(state.freeBytes);
+          const stEl = document.getElementById("space-status");
+          const ok = state.pathValid && hasEnoughSpace();
+          const t = COPY[state.lang].install;
+          if (stEl) {
+            stEl.dataset.bad = String(!ok);
+            stEl.innerHTML = `<span class="space-ok-dot"></span>${esc(
+              !state.pathValid ? (state.pathError || t.pathInvalid) : !hasEnoughSpace() ? t.spaceLow : t.spaceOk
+            )}`;
+          }
+          const btn = document.getElementById("act-install");
+          if (btn) btn.disabled = !ok;
+        }
+        return;
+      }
+
+      if (msg.event === "progress" && msg.data) {
+        const d = msg.data;
+        state.activeTaskIdx = d.stepIndex ?? state.activeTaskIdx;
+        state.progress = d.percent ?? state.progress;
+        state.canCancel = Boolean(d.canCancel);
+        if (d.logLine) {
+          state.logs.push({ text: d.logLine, tone: d.logTone || "cur" });
+          if (state.logs.length > 80) state.logs.shift();
+        }
+        if (d.installedDir) {
+          state.targetDir = d.installedDir;
+        }
+        if (d.cancelled) {
+          state.step = 1;
+          render(true);
+          showToast(d.logLine || "Cancelado", "warn");
+          return;
+        }
+        if (d.error) {
+          state.error = d.error;
+          state.showDetails = true;
+          renderProgressStep(state.mode);
+          showToast(d.error, "err");
+          return;
+        }
+        if (d.done) {
+          state.progress = 100;
+          state.step = state.mode === "install" ? 4 : 3;
+          render(true);
+          return;
+        }
+        renderProgressStep(state.mode);
+      }
+    };
+
+    document.getElementById("win-strip").addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest(".win-controls")) return;
+      postIpc({ cmd: "drag" });
+    });
+
+    document.getElementById("win-minimize").addEventListener("click", () => postIpc({ cmd: "minimize" }));
+    document.getElementById("win-close").addEventListener("click", () => postIpc({ cmd: "close" }));
+
+    render(false);
+    postIpc({ cmd: "init" });
+  </script>
+</body>
+</html>
