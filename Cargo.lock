@@ -5274,7 +5274,7 @@ dependencies = [
 
 [[package]]
 name = "prisma-launcher"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "dirs",
@@ -5309,7 +5309,7 @@ dependencies = [
 
 [[package]]
 name = "prisma-setup"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "dirs",
  "embed-resource",
