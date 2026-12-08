@@ -185,7 +185,9 @@ pub fn validate_target_dir(dir: &Path) -> Result<(), String> {
         .find(|p| p.is_dir())
         .ok_or_else(|| "Unidade ou pasta raiz não encontrada.".to_string())?;
 
-    let probe = probe_parent.join(format!(".prisma-setup-probe-{}", std::process::id()));
+    static PROBE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = PROBE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let probe = probe_parent.join(format!(".prisma-setup-probe-{}-{seq}", std::process::id()));
     fs::OpenOptions::new()
         .write(true)
         .create(true)
@@ -378,7 +380,18 @@ pub fn run_setup<F>(
             error: None,
             installed_dir: None,
         });
-        let closed = close_running_launcher(EXE_NAME, Duration::from_secs(6));
+        let (closed, still_running) = close_running_launcher(EXE_NAME, Duration::from_secs(6));
+        if still_running > 0 {
+            send_err(
+                &mut emit,
+                0,
+                20,
+                format!(
+                    "{APP_NAME} ainda está em execução ({still_running} instância(s)). Feche-o pela bandeja do sistema e tente novamente."
+                ),
+            );
+            return;
+        }
         emit(ProgressEvent {
             step_index: 0,
             percent: 24,
@@ -489,6 +502,10 @@ pub fn run_setup<F>(
         return;
     }
 
+    if mode == SetupMode::Update {
+        cleanup_legacy_nsis_uninstall();
+    }
+
     let lnk_name = format!("{APP_NAME}.lnk");
     if mode == SetupMode::Install {
         if opts.start_menu
@@ -597,11 +614,27 @@ pub fn is_dark_theme() -> bool {
     true
 }
 
+/// Removes the legacy NSIS uninstall key when upgrading an older NSIS installation so Windows does
+/// not show duplicate entries in Installed Apps.
+#[cfg(windows)]
+fn cleanup_legacy_nsis_uninstall() {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+    const LEGACY_NSIS_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Prisma Launcher";
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let _ = hkcu.delete_subkey_all(LEGACY_NSIS_UNINSTALL_KEY);
+}
+
+#[cfg(not(windows))]
+fn cleanup_legacy_nsis_uninstall() {}
+
 /// Opens the native Windows folder picker (`IFileOpenDialog` with `FOS_PICKFOLDERS`).
 #[cfg(windows)]
-pub fn pick_folder(initial_dir: Option<&Path>) -> Option<PathBuf> {
+pub fn pick_folder(initial_dir: Option<&Path>, owner_hwnd: Option<isize>) -> Option<PathBuf> {
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+        CoUninitialize,
     };
     use windows::Win32::UI::Shell::{
         FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem,
@@ -609,9 +642,19 @@ pub fn pick_folder(initial_dir: Option<&Path>) -> Option<PathBuf> {
     };
     use windows::core::HSTRING;
 
-    // SAFETY: COM interfaces are initialized on this thread and released before returning.
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                // SAFETY: matches a successful `CoInitializeEx` on this thread.
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    // SAFETY: COM interfaces are initialized on this thread and released before `ComGuard` drops.
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let _com = ComGuard(CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok());
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let opts = dialog.GetOptions().ok()?;
@@ -629,7 +672,8 @@ pub fn pick_folder(initial_dir: Option<&Path>) -> Option<PathBuf> {
             let _ = dialog.SetFolder(&item);
         }
 
-        dialog.Show(None).ok()?;
+        let owner = owner_hwnd.map(|h| HWND(h as *mut _));
+        dialog.Show(owner).ok()?;
         let item = dialog.GetResult().ok()?;
         let raw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let path_str = raw.to_string().ok();
@@ -639,13 +683,14 @@ pub fn pick_folder(initial_dir: Option<&Path>) -> Option<PathBuf> {
 }
 
 #[cfg(not(windows))]
-pub fn pick_folder(_initial_dir: Option<&Path>) -> Option<PathBuf> {
+pub fn pick_folder(_initial_dir: Option<&Path>, _owner_hwnd: Option<isize>) -> Option<PathBuf> {
     None
 }
 
 /// Sends `WM_CLOSE` to top-level windows of running `exe_name` processes and waits cleanly up to `timeout`.
+/// Returns `(closed_count, still_running_count)`.
 #[cfg(windows)]
-fn close_running_launcher(exe_name: &str, timeout: Duration) -> usize {
+fn close_running_launcher(exe_name: &str, timeout: Duration) -> (usize, usize) {
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
@@ -684,7 +729,7 @@ fn close_running_launcher(exe_name: &str, timeout: Duration) -> usize {
 
     let pids = find_pids(exe_name);
     if pids.is_empty() {
-        return 0;
+        return (0, 0);
     }
 
     unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -714,12 +759,15 @@ fn close_running_launcher(exe_name: &str, timeout: Duration) -> usize {
         launcher_core::sys::install::wait_exit(pid, remaining.as_secs().max(1) as u32);
     }
 
-    pids.len()
+    let remaining = find_pids(exe_name);
+    let still_running = pids.iter().filter(|p| remaining.contains(p)).count();
+    let closed = pids.len().saturating_sub(still_running);
+    (closed, still_running)
 }
 
 #[cfg(not(windows))]
-fn close_running_launcher(_exe_name: &str, _timeout: Duration) -> usize {
-    0
+fn close_running_launcher(_exe_name: &str, _timeout: Duration) -> (usize, usize) {
+    (0, 0)
 }
 
 #[cfg(test)]

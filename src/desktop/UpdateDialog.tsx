@@ -88,6 +88,12 @@ function ShieldCheckIcon() {
 export default function UpdateWatcher() {
   const update = usePendingUpdate();
   const visible = useVisible();
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (!update) setShown(false);
+    else if (visible) setShown(true);
+  }, [update, visible]);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,7 +112,7 @@ export default function UpdateWatcher() {
     };
   }, []);
 
-  return update && visible ? <UpdateDialog /> : null;
+  return update && shown ? <UpdateDialog /> : null;
 }
 
 export function UpdateDialog() {
@@ -116,6 +122,7 @@ export function UpdateDialog() {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
   const downOnBackdrop = useRef(false);
+  const runningRef = useRef(false);
   const [opener] = useState<Element | null>(() => (typeof document === "undefined" ? null : document.activeElement));
 
   const [step, setStep] = useState<Step>(1);
@@ -172,51 +179,63 @@ export function UpdateDialog() {
   }
 
   async function go() {
-    if (!update) return;
+    if (!update || runningRef.current) return;
+    runningRef.current = true;
     setStep(2);
     setError(null);
     setProgress({ got: 0, total: 0 });
     setLogs([{ tone: "cur", text: t("update.log.start", { version: targetVer }) }]);
     let lastLoggedBucket = -1;
     let startedLogged = false;
-
-    try {
-      await install(update, (got, total, event) => {
-        setProgress({ got, total, event });
-        if (event === "Started" && !startedLogged) {
-          startedLogged = true;
-          pushLog(
-            "ok",
-            total > 0
-              ? t("update.log.started", { size: formatBytes(total) })
-              : t("update.log.startedUnknown"),
-          );
-        } else if (event === "Finished") {
-          pushLog("ok", t("update.log.finished"));
-        } else if (got > 0) {
-          if (total > 0) {
-            const p = Math.min(100, Math.round((got / total) * 100));
-            const bucket = Math.floor(p / 25);
-            if (bucket > lastLoggedBucket) {
-              lastLoggedBucket = bucket;
-              pushLog(
-                "cur",
-                t("update.log.progress", {
-                  got: formatBytes(got),
-                  total: formatBytes(total),
-                  pct: p,
-                }),
-              );
-            }
-          } else if (lastLoggedBucket < 0) {
-            lastLoggedBucket = 0;
-            pushLog("cur", t("update.log.progressUnknown", { got: formatBytes(got) }));
-          }
-        }
-      });
+    let readyLogged = false;
+    const markReady = () => {
+      if (readyLogged) return;
+      readyLogged = true;
       pushLog("ok", t("update.log.relaunching"));
       setStep(3);
+    };
+
+    try {
+      await install(
+        update,
+        (got, total, event) => {
+          setProgress({ got, total, event });
+          if (event === "Started" && !startedLogged) {
+            startedLogged = true;
+            pushLog(
+              "ok",
+              total > 0
+                ? t("update.log.started", { size: formatBytes(total) })
+                : t("update.log.startedUnknown"),
+            );
+          } else if (event === "Finished") {
+            pushLog("ok", t("update.log.finished"));
+          } else if (got > 0) {
+            if (total > 0) {
+              const p = Math.min(100, Math.round((got / total) * 100));
+              const bucket = Math.floor(p / 25);
+              if (bucket > lastLoggedBucket) {
+                lastLoggedBucket = bucket;
+                pushLog(
+                  "cur",
+                  t("update.log.progress", {
+                    got: formatBytes(got),
+                    total: formatBytes(total),
+                    pct: p,
+                  }),
+                );
+              }
+            } else if (lastLoggedBucket < 0) {
+              lastLoggedBucket = 0;
+              pushLog("cur", t("update.log.progressUnknown", { got: formatBytes(got) }));
+            }
+          }
+        },
+        markReady,
+      );
+      markReady();
     } catch (e) {
+      runningRef.current = false;
       const msg = errorText(e);
       setError(msg);
       pushLog("err", t("update.log.error", { message: msg }));

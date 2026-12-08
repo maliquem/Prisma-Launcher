@@ -114,6 +114,17 @@ pub fn uninstall(exe: &Path, dirs: &InstallDirs, sys: &dyn InstallSystem) -> io:
     Ok(exe.parent().is_some_and(|d| same_dir(d, &dirs.programs)))
 }
 
+/// Lê `InstallLocation` registrada em `UNINSTALL_KEY` (usada pela desinstalação em pasta customizada).
+#[cfg(windows)]
+pub fn registered_install_dir() -> Option<PathBuf> {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu.open_subkey(UNINSTALL_KEY).ok()?;
+    let loc: String = key.get_value("InstallLocation").ok()?;
+    (!loc.trim().is_empty()).then(|| PathBuf::from(loc))
+}
+
 /// Espera o processo `pid` sair (até `secs` segundos).
 #[cfg(windows)]
 pub fn wait_exit(pid: u32, secs: u32) {

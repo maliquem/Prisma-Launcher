@@ -98,7 +98,7 @@ describe("UpdateWatcher", () => {
     expect(screen.queryByTestId("update-dialog")).toBeNull();
     act(() => setPendingUpdate(fakeUpdate as never));
     fireEvent.click(screen.getByRole("button", { name: "Atualizar agora" }));
-    await waitFor(() => expect(installMock).toHaveBeenCalledWith(fakeUpdate, expect.any(Function)));
+    await waitFor(() => expect(installMock).toHaveBeenCalledWith(fakeUpdate, expect.any(Function), expect.any(Function)));
     expect(await screen.findByText("Reiniciando Prisma Launcher...")).toBeInTheDocument();
   });
 

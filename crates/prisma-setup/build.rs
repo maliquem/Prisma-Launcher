@@ -21,13 +21,19 @@ fn main() {
 
 fn prepare_payload(out_dir: &Path) {
     let dst = out_dir.join("payload.zip");
-    if let Some(src_var) = env::var_os("PRISMA_SETUP_PAYLOAD") {
-        let src = PathBuf::from(src_var);
-        if src.is_file() {
-            println!("cargo:rerun-if-changed={}", src.display());
-            fs::copy(&src, &dst).expect("failed to copy PRISMA_SETUP_PAYLOAD into OUT_DIR/payload.zip");
-            return;
-        }
+    if let Some(src_var) = env::var_os("PRISMA_SETUP_PAYLOAD")
+        && !src_var.is_empty()
+    {
+        let src = PathBuf::from(&src_var);
+        let size = fs::metadata(&src).map(|m| m.len()).unwrap_or(0);
+        assert!(
+            src.is_file() && size > 0,
+            "PRISMA_SETUP_PAYLOAD points to missing or empty file: {}",
+            src.display()
+        );
+        println!("cargo:rerun-if-changed={}", src.display());
+        fs::copy(&src, &dst).expect("failed to copy PRISMA_SETUP_PAYLOAD into OUT_DIR/payload.zip");
+        return;
     }
     // Empty placeholder so `cargo check` and `cargo test` work without a prebuilt release zip.
     fs::write(&dst, b"").expect("failed to write empty OUT_DIR/payload.zip");

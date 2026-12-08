@@ -27,10 +27,11 @@ export function shouldCheck(nowSecs: number, autoCheck: string | null, lastCheck
 
 export const checkNow = (): Promise<Update | null> => check();
 
-/** Baixa, instala e reabre. `onProgress(recebido, total, evento)`; total 0 = desconhecido. */
+/** Baixa, instala e reabre. `onProgress(recebido, total, evento)`; `onReady` roda antes de reabrir. */
 export async function install(
   update: Update,
   onProgress: (got: number, total: number, event?: UpdateEvent) => void,
+  onReady?: () => void,
 ) {
   let got = 0;
   let total = 0;
@@ -39,7 +40,12 @@ export async function install(
     else if (e.event === "Progress") got += e.data.chunkLength;
     onProgress(got, total, e.event);
   });
-  await relaunch();
+  onReady?.();
+  try {
+    await relaunch();
+  } catch {
+    // A atualização já foi aplicada; falha ao reabrir não invalida a instalação.
+  }
 }
 
 // Versão nova achada, esperando o diálogo (que só abre com a janela visível).

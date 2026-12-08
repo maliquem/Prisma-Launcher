@@ -184,21 +184,30 @@ pub fn before_start(args: &[String]) -> bool {
     true
 }
 
-/// Tira atalhos e registro; se o exe está na nossa pasta em `Programs`, um `cmd` espera ele sair, apaga o
-/// exe e o marcador e tira a pasta só se ficou vazia (dados portáteis ou mídias ali ficam).
+/// Tira atalhos e registro; se o exe está na pasta registrada de instalação (padrão ou customizada),
+/// um `cmd` espera ele sair, apaga o exe e o marcador e tira a pasta só se ficou vazia (dados portáteis ou mídias ali ficam).
 #[cfg(windows)]
 fn uninstall_here() -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let exe = std::env::current_exe()?;
     let dirs = dirs().map_err(|_| std::io::Error::other("pasta do Windows não encontrada"))?;
-    if install::uninstall(&exe, &dirs, &install::WinInstall)? {
+    let registered_dir = install::registered_install_dir();
+    let default_match = install::uninstall(&exe, &dirs, &install::WinInstall)?;
+    let exe_dir = exe.parent();
+    let custom_match = match (exe_dir, registered_dir.as_deref()) {
+        (Some(a), Some(b)) => a.to_string_lossy().trim_end_matches(['\\', '/']).eq_ignore_ascii_case(
+            b.to_string_lossy().trim_end_matches(['\\', '/']),
+        ),
+        _ => false,
+    };
+    if let Some(dir) = exe_dir.filter(|_| default_match || custom_match) {
         std::process::Command::new("cmd")
             .raw_arg(format!(
                 "/c ping 127.0.0.1 -n 3 > nul & del /f /q \"{}\" & del /f /q \"{}\" 2> nul & rmdir \"{}\"",
                 exe.display(),
-                dirs.programs.join(storage::PORTABLE_MARKER).display(),
-                dirs.programs.display()
+                dir.join(storage::PORTABLE_MARKER).display(),
+                dir.display()
             ))
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()?;

@@ -78,7 +78,15 @@ fn main() {
     let mode: SetupMode = env_state.mode;
     let cancel_flag = Arc::new(AtomicBool::new(false));
     let running = Arc::new(AtomicBool::new(false));
+    let picking = Arc::new(AtomicBool::new(false));
     let installed_dir = Arc::new(Mutex::new(PathBuf::from(&env_state.default_dir)));
+    #[cfg(windows)]
+    let owner_hwnd: Option<isize> = {
+        use tao::platform::windows::WindowExtWindows;
+        Some(window.hwnd())
+    };
+    #[cfg(not(windows))]
+    let owner_hwnd: Option<isize> = None;
 
     let emit = move |payload: serde_json::Value| {
         let _ = proxy.send_event(UserEvent::SendJs(payload.to_string()));
@@ -92,8 +100,11 @@ fn main() {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                cancel_flag.store(true, Ordering::Relaxed);
-                *control_flow = ControlFlow::Exit;
+                if running.load(Ordering::Relaxed) {
+                    cancel_flag.store(true, Ordering::Relaxed);
+                } else {
+                    *control_flow = ControlFlow::Exit;
+                }
             }
             Event::UserEvent(UserEvent::SendJs(json_str)) => {
                 let script = format!("window.__setupEvent && window.__setupEvent({json_str});");
@@ -121,10 +132,14 @@ fn main() {
                         }
                     }
                     IpcCmd::PickFolder { current_dir } => {
+                        if picking.swap(true, Ordering::SeqCst) {
+                            return;
+                        }
                         let emit_bg = emit.clone();
+                        let picking_bg = Arc::clone(&picking);
                         std::thread::spawn(move || {
                             let init = current_dir.as_deref().map(PathBuf::from);
-                            if let Some(picked) = engine::pick_folder(init.as_deref()) {
+                            if let Some(picked) = engine::pick_folder(init.as_deref(), owner_hwnd) {
                                 let valid = engine::validate_target_dir(&picked);
                                 let free = engine::free_space(&picked);
                                 emit_bg(json!({
@@ -135,19 +150,23 @@ fn main() {
                                     "error": valid.err(),
                                 }));
                             }
+                            picking_bg.store(false, Ordering::SeqCst);
                         });
                     }
                     IpcCmd::CheckSpace { path } => {
-                        let p = PathBuf::from(&path);
-                        let valid = engine::validate_target_dir(&p);
-                        let free = engine::free_space(&p);
-                        emit(json!({
-                            "event": "space_checked",
-                            "path": path,
-                            "freeBytes": free,
-                            "valid": valid.is_ok(),
-                            "error": valid.err(),
-                        }));
+                        let emit_bg = emit.clone();
+                        std::thread::spawn(move || {
+                            let p = PathBuf::from(&path);
+                            let valid = engine::validate_target_dir(&p);
+                            let free = engine::free_space(&p);
+                            emit_bg(json!({
+                                "event": "space_checked",
+                                "path": path,
+                                "freeBytes": free,
+                                "valid": valid.is_ok(),
+                                "error": valid.err(),
+                            }));
+                        });
                     }
                     IpcCmd::Start {
                         target_dir,
