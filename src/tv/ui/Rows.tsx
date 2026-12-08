@@ -4,6 +4,13 @@ import { useScreenMode } from "../../data/screenMode";
 import { ChevronRightIcon } from "../../ui/icons";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { useLayer } from "../overlays/layer";
+import { tvSound } from "../sounds";
+
+/** Avisa `usePadBase()` na TV que a usuária trocou manualmente `pad_profile` ou `pad_map`. */
+export const TV_PAD_MANUAL_EVENT = "prisma-tv-pad-manual";
+export function notifyPadManual() {
+  window.dispatchEvent(new CustomEvent(TV_PAD_MANUAL_EVENT));
+}
 
 /** Linha que faz algo ao apertar A (atualizar, ir ao desktop, abrir gaveta). */
 export function ActionRow({
@@ -21,7 +28,11 @@ export function ActionRow({
   const ref = useRef<HTMLDivElement>(null);
   useFocusAction(ref, (a) => {
     if (a !== "confirm") return false;
-    if (!disabled) onPress();
+    if (disabled) {
+      tvSound("error");
+      return false;
+    }
+    onPress();
     return true;
   });
   return (

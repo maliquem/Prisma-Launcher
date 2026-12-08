@@ -6,6 +6,8 @@ vi.mock("../../data/api", () => ({
   getSetting: vi.fn(async () => null),
   setSetting: vi.fn(async () => {}),
   prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1.2", caps: [], protocolMismatch: false })),
+  prismaReconnect: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1.2", caps: ["options"], protocolMismatch: false })),
+  prismaLearnMore: vi.fn(async () => {}),
   listGames: vi.fn(async () => []),
   refreshAchievements: vi.fn(async () => {}),
   sessionsList: vi.fn(async () => []),
@@ -235,5 +237,29 @@ describe("Settings (tela cheia)", () => {
     mount();
     expect(await screen.findByText(/Relay: Só ZeroTier \/ LAN/)).toBeInTheDocument();
     expect(screen.getByText(/mDNS/)).toBeInTheDocument();
+  });
+
+  test("Tela cheia: formato do relógio grava fullscreen.clock_format (24h / 12h)", async () => {
+    mount();
+    fireEvent.click(row("Formato do relógio"));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("fullscreen.clock_format", "12h"));
+  });
+
+  test("05 Prisma mostra reconectar, capacidades ativas e controles do Overlay", async () => {
+    vi.mocked(api.prismaStatus).mockResolvedValue({
+      installed: true,
+      connected: true,
+      appVersion: "2.6.0",
+      caps: ["options", "share_invite", "capture.record_screen"],
+      protocolMismatch: false,
+    });
+    mount();
+    const recon = (await screen.findByText("Reconectar ao Prisma")).closest<HTMLElement>("[data-f]")!;
+    expect(await screen.findByText("share_invite")).toBeInTheDocument();
+    expect(screen.getByText("capture.record_screen")).toBeInTheDocument();
+    expect(screen.getByText("Overlay do Prisma em todos os jogos")).toBeInTheDocument();
+    expect(screen.getByText("Desligar a Barra de Jogo do Windows")).toBeInTheDocument();
+    fireEvent.click(recon);
+    await waitFor(() => expect(api.prismaReconnect).toHaveBeenCalledTimes(1));
   });
 });

@@ -37,10 +37,16 @@ vi.mock("../../data/api", () => ({
   launchUsesDiscs: vi.fn(async () => true),
   setFavorite: vi.fn(async () => {}),
   prismaStatus: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1", caps: ["options"], protocolMismatch: false })),
+  prismaReconnect: vi.fn(async () => ({ installed: true, connected: true, appVersion: "1", caps: ["options"], protocolMismatch: false })),
   prismaOptions: vi.fn(async () => ({ power: null, pad: null, gameRunning: false, exeKnown: false, game: null })),
   prismaSet: vi.fn(async () => ({ on: null, level: null })),
   prismaExeCandidates: vi.fn(async () => ["C:/Jogos/X/Jogo.exe", "C:/Jogos/X/Launcher.exe"]),
   prismaSetExe: vi.fn(async () => {}),
+  prismaShareInvite: vi.fn(async () => ({ code: "PRIS-1234", link: "https://prisma.app/s/PRIS-1234" })),
+  prismaSaveReplay: vi.fn(async () => {}),
+  prismaOpenPage: vi.fn(async () => {}),
+  prismaLearnMore: vi.fn(async () => {}),
+  pickExe: vi.fn(async () => null as string | null),
   getGamePcgw: vi.fn(async () => ({ eligible: true, state: null, url: "", fetchedAt: null, data: null })),
   refreshGamePcgw: vi.fn(async () => false),
 }));
@@ -91,6 +97,20 @@ function mount(onBack = vi.fn(), onEdit = vi.fn(), onAchievements = vi.fn()) {
 beforeEach(() => {
   vi.clearAllMocks();
   setLang("pt-BR");
+  vi.mocked(api.prismaStatus).mockResolvedValue({
+    installed: true,
+    connected: true,
+    appVersion: "1",
+    caps: ["options"],
+    protocolMismatch: false,
+  });
+  vi.mocked(api.prismaOptions).mockResolvedValue({
+    power: null,
+    pad: null,
+    gameRunning: false,
+    exeKnown: false,
+    game: null,
+  });
   achievements = { total: 0, unlocked: 0, items: [] };
   edit = makeEdit();
   detail = {
@@ -364,5 +384,185 @@ describe("GamePage", () => {
         slot: "2026-12-01 - NOTEBOOK.zip",
       }),
     );
+  });
+
+  test("seta Direita em toggle ou ActionRow dentro de #tv-opts não expulsa o foco para .tv-edit", async () => {
+    mount();
+    await screen.findByText("Habilitar");
+    const opts = document.querySelector<HTMLElement>("#tv-opts")!;
+    const rows = [...opts.querySelectorAll<HTMLElement>("[data-f]")];
+    // Toggle do overlay
+    act(() => focus.setFocus(rows[0]));
+    expect(focus.focused).toBe(rows[0]);
+    act(() => void focus.act("right"));
+    expect(focus.focused).toBe(rows[0]);
+    expect(focus.focused?.classList.contains("tv-edit")).toBe(false);
+
+    // ActionRow "Habilitar"
+    const enable = screen.getByText("Habilitar").closest<HTMLElement>("[data-f]")!;
+    act(() => focus.setFocus(enable));
+    act(() => void focus.act("right"));
+    expect(focus.focused).toBe(enable);
+    expect(focus.focused?.classList.contains("tv-edit")).toBe(false);
+  });
+
+  test("Enable: caminho Windows mostra só o nome do .exe e lista vazia mantém fallback focável", async () => {
+    vi.mocked(api.prismaExeCandidates).mockResolvedValueOnce(["C:\\Games\\Foo\\game.exe"]);
+    mount();
+    const enable = (await screen.findByText("Habilitar")).closest<HTMLElement>("[data-f]")!;
+    fireEvent.click(enable);
+    expect(await screen.findByText("game.exe")).toBeInTheDocument();
+    expect(screen.getByText("C:\\Games\\Foo\\game.exe")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Habilitar").closest<HTMLElement>("[data-f]")!);
+    await waitFor(() => expect(api.prismaSetExe).toHaveBeenCalledWith(7, "C:\\Games\\Foo\\game.exe"));
+  });
+
+  test("Enable com lista vazia mantém opções focáveis (escolher .exe / tentar de novo)", async () => {
+    vi.mocked(api.prismaExeCandidates).mockResolvedValueOnce([]);
+    vi.mocked(api.pickExe).mockResolvedValueOnce("D:\\Jogos\\Manual\\play.exe");
+    mount();
+    fireEvent.click((await screen.findByText("Habilitar")).closest<HTMLElement>("[data-f]")!);
+    expect(await screen.findByText(/Não achei o executável/)).toBeInTheDocument();
+    const opts = document.querySelector<HTMLElement>("#tv-opts")!;
+    const pickBtn = within(opts).getByText("ESCOLHER EXECUTÁVEL").closest<HTMLElement>("[data-f]")!;
+    const retryBtn = within(opts).getByText("Tentar de novo").closest<HTMLElement>("[data-f]")!;
+    expect(pickBtn).toBeTruthy();
+    expect(retryBtn).toBeTruthy();
+    fireEvent.click(pickBtn);
+    await waitFor(() => expect(api.prismaSetExe).toHaveBeenCalledWith(7, "D:\\Jogos\\Manual\\play.exe"));
+  });
+
+  test("GameOptions desconectado não expõe controles mortos e oferece Reconectar ao Prisma", async () => {
+    vi.mocked(api.prismaStatus).mockResolvedValueOnce({
+      installed: true,
+      connected: false,
+      appVersion: null,
+      caps: [],
+      protocolMismatch: false,
+    });
+    mount();
+    const recon = (await screen.findByText("Reconectar ao Prisma")).closest<HTMLElement>("[data-f]")!;
+    expect(screen.queryByText("Limite de FPS")).toBeNull();
+    expect(screen.queryByText("Volume fixo do jogo")).toBeNull();
+    fireEvent.click(recon);
+    await waitFor(() => expect(api.prismaReconnect).toHaveBeenCalledTimes(1));
+  });
+
+  test("GameOptions: pad_profile respeita opts.pad.mapping e gravação/convites usam APIs do Prisma", async () => {
+    const baseGame = {
+      meter: "off" as const,
+      fpsLimit: "off" as const,
+      hdr: null,
+      autoHdr: null,
+      autoHdrWindows: false,
+      hdrOnLaunch: false,
+      hdrMode: "default" as const,
+      nativeHdr: null,
+      shaders: false,
+      shaderPreset: "",
+      shaderPresets: [],
+      audioOut: [],
+      audioIn: [],
+      audioOutId: "",
+      audioInId: "",
+      volume: null,
+      muted: false,
+      eqProfiles: [],
+      eqProfile: "",
+      shareMode: "screen" as const,
+      recording: false,
+      recordingTarget: null,
+      replay: { on: false, secs: 30, target: "screen" as const, resolution: "native" as const, hdr: false },
+      fullscreenizer: false,
+      optimize: false,
+      invite: null,
+    };
+    vi.mocked(api.prismaStatus).mockResolvedValue({
+      installed: true,
+      connected: true,
+      appVersion: "2.5",
+      caps: ["options", "capture.record_screen", "share_invite", "share.invite_game"],
+      protocolMismatch: false,
+    });
+    vi.mocked(api.prismaOptions).mockResolvedValue({
+      power: null,
+      pad: { profiles: ["Base", "FPS"], active: "Base", mapping: false, stopped: false, bridge: false },
+      gameRunning: true,
+      exeKnown: true,
+      game: baseGame,
+    });
+    mount();
+    const padRow = (await screen.findByText("Perfil do controle")).closest<HTMLElement>("[data-f]")!;
+    expect(padRow).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(padRow);
+    expect(api.prismaSet).not.toHaveBeenCalled();
+
+    // Gravação e convite de tela funcionam
+    const recBtn = screen.getByText("Começar gravação").closest<HTMLElement>("[data-f]")!;
+    fireEvent.click(recBtn);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "record", value: "screen" }));
+
+    const inviteBtn = screen.getByText("Gerar convite").closest<HTMLElement>("[data-f]")!;
+    fireEvent.click(inviteBtn);
+    await waitFor(() => expect(api.prismaShareInvite).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("PRIS-1234")).toBeInTheDocument();
+  });
+
+  test("GameOptions: pad_profile com mapping ligado troca perfil e notifica escolha manual", async () => {
+    const manualSpy = vi.fn();
+    window.addEventListener("prisma-tv-pad-manual", manualSpy);
+    vi.mocked(api.prismaStatus).mockResolvedValue({
+      installed: true,
+      connected: true,
+      appVersion: "2.5",
+      caps: ["options", "watch", "share.invite_game"],
+      protocolMismatch: false,
+    });
+    vi.mocked(api.prismaOptions).mockResolvedValue({
+      power: null,
+      pad: { profiles: ["Base", "FPS"], active: "Base", mapping: true, stopped: false, bridge: false },
+      gameRunning: false,
+      exeKnown: true,
+      game: {
+        meter: "off",
+        fpsLimit: "off",
+        hdr: null,
+        autoHdr: null,
+        autoHdrWindows: false,
+        hdrOnLaunch: false,
+        hdrMode: "default",
+        nativeHdr: null,
+        shaders: false,
+        shaderPreset: "",
+        shaderPresets: [],
+        audioOut: [],
+        audioIn: [],
+        audioOutId: "",
+        audioInId: "",
+        volume: null,
+        muted: false,
+        eqProfiles: [],
+        eqProfile: "",
+        shareMode: "screen",
+        recording: false,
+        recordingTarget: null,
+        replay: { on: false, secs: 30, target: "screen", resolution: "native", hdr: false },
+        fullscreenizer: false,
+        optimize: false,
+        invite: { exe: "bof4.exe", state: "armed", code: "", link: "", reason: "" },
+      },
+    });
+    mount();
+    const padRow = (await screen.findByText("Perfil do controle")).closest<HTMLElement>("[data-f]")!;
+    expect(padRow).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(padRow);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "pad_profile", value: "FPS" }));
+    expect(manualSpy).toHaveBeenCalledTimes(1);
+
+    // Convite armado mostra Cancelar convite
+    const cancelBtn = screen.getByText("Cancelar convite").closest<HTMLElement>("[data-f]")!;
+    fireEvent.click(cancelBtn);
+    await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "invite_cancel" }));
+    window.removeEventListener("prisma-tv-pad-manual", manualSpy);
   });
 });

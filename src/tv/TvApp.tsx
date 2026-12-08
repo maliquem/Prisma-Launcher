@@ -12,6 +12,7 @@ import { GLYPHS_KEY } from "./glyphs";
 import type { Action } from "./input/pad";
 import { InputProvider } from "./input/useInput";
 import { tvSound, useTvSounds } from "./sounds";
+import { TV_PAD_MANUAL_EVENT } from "./ui/Rows";
 import { Stage } from "./Stage";
 import { Filters } from "./overlays/Filters";
 import { GameMenu } from "./overlays/GameMenu";
@@ -313,14 +314,23 @@ const PAD_BASE_MS = 500;
  */
 function usePadBase() {
   useEffect(() => {
+    // Troca manual de perfil (`pad_profile`) ou mapeamento (`pad_map`) durante a sessão da TV:
+    // o loop não volta a impor o perfil Base nem desfaz a escolha ao sair.
+    let manual = false;
     const hold = () => {
-      if (document.hasFocus()) void prismaPadBase(true).catch(() => {});
+      if (!manual && document.hasFocus()) void prismaPadBase(true).catch(() => {});
+    };
+    const onManual = () => {
+      manual = true;
+      clearInterval(timer);
     };
     hold();
     const timer = setInterval(hold, PAD_BASE_MS);
+    window.addEventListener(TV_PAD_MANUAL_EVENT, onManual);
     return () => {
       clearInterval(timer);
-      void prismaPadBase(false).catch(() => {});
+      window.removeEventListener(TV_PAD_MANUAL_EVENT, onManual);
+      if (!manual) void prismaPadBase(false).catch(() => {});
     };
   }, []);
 }

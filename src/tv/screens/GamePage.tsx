@@ -106,6 +106,8 @@ export function GamePage({
     else if (a === "details") focusOptions();
     else if (a === "filters") onEdit(id);
     else if (a === "right" || a === "left") {
+      // Dentro de #tv-opts (toggles e ActionRow), Direita não pode expulsar o foco para .tv-edit.
+      if (a === "right" && focus.focused?.closest("#tv-opts")) return true;
       // O cartão lateral fica longe na vertical: sem vizinho, direita vai a Editar e esquerda volta a Jogar.
       if (focus.move(a)) return true;
       const inSide = !!focus.focused?.closest(".tv-side");

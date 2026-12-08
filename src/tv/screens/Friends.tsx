@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import * as appApi from "../../data/api";
 import { errorText } from "../../data/errors";
 import { formatBytes, formatSpeed } from "../../data/format";
 import { useT } from "../../data/i18n";
@@ -8,14 +9,23 @@ import {
   activeTransfersOf,
   hasFilesCap,
   isActiveTransfer,
+  localPeerOf,
   onlinePeersCount,
   routeLabel,
   transferPercent,
   usePrismaFiles,
   usePrismaFilesActions,
 } from "../../data/prismaFiles";
+import { hasCap } from "../../data/prismaOptions";
 import { usePrisma } from "../../data/queries";
-import { socialAdd, socialAnswer, socialAnswerGroup, socialEnable, socialSend } from "../../data/social/api";
+import {
+  socialAdd,
+  socialAnswer,
+  socialAnswerGroup,
+  socialEnable,
+  socialInvitePrisma,
+  socialSend,
+} from "../../data/social/api";
 import { dropGroupInvite, setOpenConversation, useGroupInvites, useTypers, useUnread } from "../../data/social/events";
 import {
   useConversations,
@@ -25,7 +35,7 @@ import {
   useSocialSettings,
   useSocialStatus,
 } from "../../data/social/queries";
-import type { Status } from "../../data/social/types";
+import type { ShareAccess, Status } from "../../data/social/types";
 import { AddFriend } from "../../social/AddFriend";
 import { Avatar, type PresenceDot } from "../../social/Avatar";
 import { GameArt, useGameArt } from "../../social/GameArt";
@@ -41,6 +51,7 @@ import "../../social/social.css";
 import { useFocus } from "../focus/Focus";
 import type { Action } from "../input/pad";
 import { useLayer } from "../overlays/layer";
+import { tvSound } from "../sounds";
 import { Glyph } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { Keyboard, KeyboardHints } from "../ui/Keyboard";
@@ -129,9 +140,12 @@ export function Friends({
   const showFiles = mode === "files";
   const prisma = usePrisma().data;
   const hasFiles = !!prisma?.connected && hasFilesCap(prisma.caps);
+  const canShareInvite = !!prisma?.connected && hasCap(prisma.caps, "share_invite");
   const filesQuery = usePrismaFiles(hasFiles);
   const fileActions = usePrismaFilesActions();
   const [filesBusy, setFilesBusy] = useState(false);
+  const [filesDest, setFilesDest] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
   // O teclado escreve na conversa ("text") ou num campo do perfil.
   const [kb, setKb] = useState<"text" | "name" | "note" | null>(null);
   const mine = useSocialSettings(on).data;
@@ -215,6 +229,20 @@ export function Friends({
 
   useLayer(root, onBack, (a: Action) => {
     if (kb) return false;
+    if (a === "confirm") {
+      const card = focus.focused?.closest<HTMLElement>("[data-tv-card]");
+      if (card) {
+        if (card.dataset.inert !== undefined) {
+          tvSound("error");
+          return false;
+        }
+        const btn = card.querySelector<HTMLButtonElement>("button:not(:disabled)");
+        if (!btn) return false;
+        btn.click();
+        return true;
+      }
+      return false;
+    }
     if (a === "filters" && !showFiles && (!on || cur || adding)) setKb("text");
     else if ((a === "prev" || a === "next") && onSection) onSection(a === "next" ? 1 : -1);
     else if ((a === "prevGame" || a === "nextGame") && cur) {
@@ -296,6 +324,33 @@ export function Friends({
       setFilesBusy(false);
     }
   };
+  const pickAddFiles = async (kind: "files" | "folders") => {
+    if (filesBusy) return;
+    try {
+      const picked = kind === "files" ? await appApi.pickFiles() : await appApi.pickFolders();
+      if (!picked.length) return;
+      await runFiles(() => fileActions.add(picked));
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const pickFilesDest = async () => {
+    if (filesBusy) return;
+    try {
+      const dir = await appApi.pickFolder();
+      if (dir) setFilesDest(dir);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const sendInvite = (mode: ShareAccess) => {
+    if (!curId || inviting) return;
+    setInviting(true);
+    setErr("");
+    void socialInvitePrisma(curId, mode)
+      .catch(fail)
+      .finally(() => setInviting(false));
+  };
 
   const myStatus: Status = mine?.status ?? "online";
   const myName = mine?.name || status.data?.name || "";
@@ -325,6 +380,7 @@ export function Friends({
       );
     } else {
       const f = filesQuery.data;
+      const local = localPeerOf(f);
       const remotes = f.peers.filter((p) => p.id !== "local");
       right = (
         <div className="tvf-files" data-sy data-pad="60">
@@ -344,7 +400,64 @@ export function Friends({
             >
               {t(f.active ? "prisma.files.turnOff" : "prisma.files.turnOn")}
             </Press>
+            <Press className="tv-pill" onPress={() => void pickAddFiles("files")}>
+              {t("prisma.files.addFiles")}
+            </Press>
+            <Press className="tv-pill" onPress={() => void pickAddFiles("folders")}>
+              {t("prisma.files.addFolders")}
+            </Press>
+            <Press
+              className="tv-pill"
+              onPress={() => void appApi.prismaOpenPage("share").catch(fail)}
+            >
+              {t("prisma.files.openPrisma")}
+            </Press>
           </div>
+          <div className="tvf-files-dest">
+            <span className="lbl">{t("prisma.files.dest")}</span>
+            <span className={cx("tvf-files-dest-val", filesDest && "mono")} title={filesDest ?? undefined}>
+              {filesDest ?? t("prisma.files.destDefault")}
+            </span>
+            <Press className="tv-pill" onPress={() => void pickFilesDest()}>
+              {t("prisma.files.destPick")}
+            </Press>
+            {filesDest && (
+              <Press className="tv-pill" onPress={() => setFilesDest(null)}>
+                {t("prisma.files.destReset")}
+              </Press>
+            )}
+          </div>
+          {local && (
+            <div className="tvf-files-sec">
+              <span className="lbl">{t("prisma.files.thisPc")}</span>
+              {local.items.length === 0 ? (
+                <p className="tvf-files-note">{t("prisma.files.emptyLocal")}</p>
+              ) : (
+                local.items.map((item) => (
+                  <div className="tvf-files-card" key={item.id}>
+                    <div className="tvf-files-row">
+                      <div className="tvf-files-meta">
+                        <b>{item.name}</b>
+                        <small className="mono">
+                          {item.isDir
+                            ? `${formatBytes(item.bytes)} · ${t("prisma.files.dirCount", { count: item.fileCount })}`
+                            : formatBytes(item.bytes)}
+                        </small>
+                      </div>
+                      <Press
+                        className="tv-pill"
+                        onPress={() => {
+                          if (!filesBusy) void runFiles(() => fileActions.remove(item.id));
+                        }}
+                      >
+                        {t("prisma.files.remove")}
+                      </Press>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
           <div className="tvf-files-sec">
             <span className="lbl">{t("prisma.files.peers")}</span>
             {remotes.length === 0 ? (
@@ -360,7 +473,15 @@ export function Friends({
                     </small>
                   </div>
                   {!p.allowed ? (
-                    <p className="tvf-files-warn">{t("prisma.files.allowHint")}</p>
+                    <div className="tvf-files-warn-row">
+                      <p className="tvf-files-warn">{t("prisma.files.allowHint")}</p>
+                      <Press
+                        className="tv-pill"
+                        onPress={() => void appApi.prismaOpenPage("share").catch(fail)}
+                      >
+                        {t("prisma.files.openPrisma")}
+                      </Press>
+                    </div>
                   ) : p.items.length === 0 ? (
                     <p className="tvf-files-note">{t(p.online ? "prisma.files.emptyPeer" : "prisma.files.emptyPeerOffline")}</p>
                   ) : (
@@ -373,7 +494,7 @@ export function Friends({
                         <Press
                           className="tv-pill"
                           onPress={() => {
-                            if (!filesBusy && p.online) void runFiles(() => fileActions.download(p.id, item.id, null));
+                            if (!filesBusy && p.online) void runFiles(() => fileActions.download(p.id, item.id, filesDest));
                           }}
                         >
                           {t("prisma.files.download")}
@@ -513,6 +634,16 @@ export function Friends({
         )}
         <MessageList key={`m-${cur.id}`} conv={cur.id} me={me} names={names} size="tv" />
         <Typing typers={typers} size="tv" />
+        {canShareInvite && (
+          <div className="tvf-invite-bar">
+            <Press className="tv-pill" onPress={() => sendInvite("watch")}>
+              {t("social.share.watchMode")}
+            </Press>
+            <Press className="tv-pill" onPress={() => sendInvite("play")}>
+              {t("social.share.playMode")}
+            </Press>
+          </div>
+        )}
         <div className="quick">
           {QUICK.map((k) => (
             <Press key={k} className="tv-pill" onPress={() => send(t(`social.quick.${k}`))}>

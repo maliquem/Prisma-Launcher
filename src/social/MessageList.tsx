@@ -133,7 +133,7 @@ export function MessageView({ rows, me, names, size = "desk", prismaInstalled, f
         const [m, rcpt] = it.row;
         const name = names[m.author] ?? t("social.unknown");
         const cls = ["m", it.mine && "me", !it.cont && "first", fresh?.has(m.id) && "fresh"];
-        const body =
+        const rawCard =
           m.kind.type === "invite" ? (
             <InviteCard
               msg={m}
@@ -144,9 +144,33 @@ export function MessageView({ rows, me, names, size = "desk", prismaInstalled, f
             />
           ) : m.kind.type === "fileShare" ? (
             <FileShareCard msg={m} from={name} mine={it.mine} prismaInstalled={prismaInstalled} />
+          ) : null;
+        const cardInert =
+          m.kind.type === "invite"
+            ? it.mine || !prismaInstalled || !m.kind.link
+            : m.kind.type === "fileShare"
+              ? it.mine || !prismaInstalled
+              : false;
+        const body = rawCard ? (
+          size === "tv" ? (
+            <div
+              className="tv-msg-card"
+              data-f=""
+              data-tv-card=""
+              data-inert={cardInert ? "" : undefined}
+              onClick={(e) => {
+                // Evita disparo duplo quando o clique do mouse já atingiu o botão interno.
+                if ((e.target as Element).closest("button")) e.stopPropagation();
+              }}
+            >
+              {rawCard}
+            </div>
           ) : (
-            <div className="bub">{m.text}</div>
-          );
+            rawCard
+          )
+        ) : (
+          <div className="bub">{m.text}</div>
+        );
         return (
           <div className={cls.filter(Boolean).join(" ")} key={m.id}>
             {!it.mine && (
@@ -219,6 +243,8 @@ export function MessageList({ conv, me, names, size = "desk", group }: Props) {
     <div
       className="msgs"
       ref={box}
+      data-sy={size === "tv" ? "" : undefined}
+      data-pad={size === "tv" ? "60" : undefined}
       role="log"
       aria-live="polite"
       onScroll={(e) => {

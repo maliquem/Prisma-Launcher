@@ -10,6 +10,8 @@ let pad: PrismaOptions["pad"] = null;
 const settings = new Map<string, string>();
 vi.mock("../../data/api", () => ({
   prismaStatus: vi.fn(async () => status),
+  prismaReconnect: vi.fn(async () => status),
+  prismaLearnMore: vi.fn(async () => {}),
   prismaOptions: vi.fn(async () => ({ power, pad, gameRunning: false, exeKnown: true, game })),
   prismaSet: vi.fn(async (_gameId: number, c: import("../../data/types").PrismaSet) => {
     if (c.key === "power_plan" && power) power = { ...power, fixed: c.value };
@@ -151,23 +153,27 @@ describe("GameOptions", () => {
     expect(screen.queryByText("Preset")).toBeNull();
   });
 
-  test("sem Prisma: linhas desativadas e prismaSet não é chamado", async () => {
+  test("sem Prisma: não expõe controles mortos e oferece conhecer/reconectar", async () => {
     status = { installed: false, connected: false, appVersion: null, caps: [], protocolMismatch: false };
     mount();
-    expect(await screen.findByText(/Prisma/, { selector: ".tv-note" })).toBeTruthy();
-    const rows = [...document.querySelectorAll<HTMLElement>(".tv-opt")];
-    expect(rows.length).toBeGreaterThan(0);
-    // O overlay do launcher não depende do Prisma.
-    for (const r of rows.filter((r) => r !== row("Overlay do launcher")))
-      expect(r.getAttribute("aria-disabled")).toBe("true");
-    act(() => focus.setFocus(row("Otimizar ao abrir")));
+    const learn = (await screen.findByText("Conhecer o Prisma")).closest<HTMLElement>(".tv-opt")!;
+    expect(screen.getByText(/Prisma/, { selector: ".tv-note" })).toBeTruthy();
+    expect(screen.queryByText("Otimizar ao abrir")).toBeNull();
+    expect(screen.queryByText("Limite de FPS")).toBeNull();
+    expect(screen.queryByText("Ajustar no Prisma")).toBeNull();
+    expect(row("Overlay do launcher").getAttribute("aria-disabled")).toBeNull();
+    act(() => focus.setFocus(learn));
     act(() => void focus.act("confirm"));
-    act(() => focus.setFocus(row("Limite de FPS")));
-    act(() => void focus.act("right"));
-    act(() => focus.setFocus(row("Ajustar no Prisma")));
-    act(() => void focus.act("confirm"));
+    expect(api.prismaLearnMore).toHaveBeenCalledTimes(1);
     expect(api.prismaSet).not.toHaveBeenCalled();
-    expect(api.prismaOpenPage).not.toHaveBeenCalled();
+
+    cleanup();
+    status = { installed: true, connected: false, appVersion: null, caps: [], protocolMismatch: false };
+    mount();
+    const recon = (await screen.findByText("Reconectar ao Prisma")).closest<HTMLElement>(".tv-opt")!;
+    act(() => focus.setFocus(recon));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.prismaReconnect).toHaveBeenCalledTimes(1));
   });
 
   test("overlay do launcher liga sem o Prisma e grava a lista de jogos", async () => {
@@ -222,9 +228,9 @@ describe("GameOptions", () => {
     expect(row("Entrada de áudio")).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("plano de energia e perfil do controle enviam prismaSet", async () => {
+  test("plano de energia e perfil do controle (com mapping ativo) enviam prismaSet", async () => {
     power = { active: "", fixed: "", plans: [{ id: "high", name: "Alto desempenho" }] };
-    pad = { active: "", profiles: ["FPS Pad"], mapping: false, stopped: false, bridge: false };
+    pad = { active: "", profiles: ["FPS Pad"], mapping: true, stopped: false, bridge: false };
     mount();
     await waitFor(() => expect(row("Energia").getAttribute("aria-disabled")).toBeNull());
     act(() => focus.setFocus(row("Energia")));
@@ -234,6 +240,17 @@ describe("GameOptions", () => {
     act(() => focus.setFocus(row("Perfil do controle")));
     act(() => void focus.act("right"));
     await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "pad_profile", value: "FPS Pad" }));
+
+    // Com mapping desligado, Perfil do controle fica desabilitado e não envia prismaSet.
+    cleanup();
+    vi.mocked(api.prismaSet).mockClear();
+    pad = { active: "", profiles: ["FPS Pad"], mapping: false, stopped: false, bridge: false };
+    mount();
+    const padRow = await waitFor(() => row("Perfil do controle"));
+    expect(padRow).toHaveAttribute("aria-disabled", "true");
+    act(() => focus.setFocus(padRow));
+    expect(focus.act("right")).toBe(false);
+    expect(api.prismaSet).not.toHaveBeenCalled();
   });
 
   test("replay e salvar replay funcionam pelo controle", async () => {
