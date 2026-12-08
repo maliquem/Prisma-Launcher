@@ -9,10 +9,10 @@ import Skeleton from "../ui/Skeleton";
 import { DUR, EASE_SMOOTH } from "../ui/motion";
 import { Avatar } from "./Avatar";
 import { GameArt, useGameArt } from "./GameArt";
-import { FilesIcon } from "./icons";
-import { PencilIcon, UserPlusIcon, UsersIcon } from "./icons";
+import { FilesIcon, HeadIcon, PencilIcon, UserPlusIcon, UsersIcon } from "./icons";
 import { dotOf, myDot, photoOf, playedFor, statusText, viaLabel } from "./presence";
 import { RequestsButton } from "./Requests";
+import { VoiceSettingsDialog } from "./voice/VoiceSettingsDialog";
 
 type Presence = Record<string, PresenceView>;
 
@@ -100,6 +100,7 @@ export function FriendList({
   const t = useT();
   const unread = useUnread();
   const art = useGameArt();
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const { playing, online, offline } = groupFriends(friends, presence);
   const pulse = usePulse([...playing, ...online].map((f) => f.nodeId));
   const groups = convs.filter((c) => c.kind === "group");
@@ -241,6 +242,10 @@ export function FriendList({
           <UsersIcon />
           {t("social.group.new")}
         </Button>
+        <Button size="sm" variant="ghost" aria-label={t("social.voice.settings")} onClick={() => setVoiceOpen(true)}>
+          <HeadIcon />
+          {t("social.set.voice")}
+        </Button>
       </div>
       {files && (
         <button
@@ -280,6 +285,7 @@ export function FriendList({
           <p className="a-none">{t("social.list.empty")}</p>
         )}
       </div>
+      <VoiceSettingsDialog open={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </aside>
   );
 }

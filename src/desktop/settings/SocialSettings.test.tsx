@@ -96,6 +96,17 @@ describe("configurações do social", () => {
     await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ noiseSuppress: false }));
   });
 
+  test("per_friend_volume_is_omitted_from_general_settings", async () => {
+    vi.mocked(api.socialFriends).mockResolvedValueOnce([
+      { nodeId: "ana", name: "Ana", avatar: null, relay: null, state: "friend", lastSeen: null },
+    ]);
+    mount();
+    await screen.findByRole("checkbox", { name: "Cancelamento de eco (AEC)" });
+    expect(screen.getByText("Boost de volume e microfone")).toBeTruthy();
+    expect(screen.queryByText("Volume de cada amigo")).toBeNull();
+    expect(screen.queryByLabelText("Volume de Ana")).toBeNull();
+  });
+
   test("relay_warning_always_visible", async () => {
     mount();
     expect(await screen.findByText(DEFAULT_WARN)).toBeTruthy();

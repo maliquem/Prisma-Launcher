@@ -4,6 +4,7 @@ import { useSetting } from "../../data/queries";
 import { OPEN_ON_CONTROLLER_KEY } from "../../data/screenMode";
 import { GLYPH_PREFS, GLYPHS_KEY } from "../../tv/glyphs";
 import { DEFAULT_VOLUME, parseVolume, playSound, SOUNDS_KEY, VOLUME_KEY } from "../../tv/sounds";
+import { CLOCK_FORMAT_KEY, CLOCK_FORMATS, parseClockFormat } from "../../tv/ui/Clock";
 import Button from "../../ui/Button";
 import Choice from "./Choice";
 import { Check, Row } from "./layout";
@@ -69,19 +70,38 @@ export function TvSoundSettings() {
   );
 }
 
-/** Que desenho os botões têm na tela cheia e no overlay. */
+/** Formato do relógio na barra superior da tela cheia (24h ou AM/PM). */
+export function ClockFormatChoice() {
+  const t = useT();
+  const save = useSave();
+  const value = parseClockFormat(useSetting(CLOCK_FORMAT_KEY, "24h").value);
+  return (
+    <Choice
+      label={t("settings.tvClockFormat")}
+      hint={t("settings.tvClockFormatHint")}
+      value={value}
+      options={CLOCK_FORMATS.map((v) => ({ value: v, label: t(`settings.tvClockFormat.${v}`) }))}
+      onChange={(v) => save(CLOCK_FORMAT_KEY, v, value)}
+    />
+  );
+}
+
+/** Que desenho os botões têm na tela cheia e no overlay, seguido do formato do relógio. */
 export function GlyphsChoice() {
   const t = useT();
   const save = useSave();
   const saved = useSetting(GLYPHS_KEY, "auto").value;
   const value = GLYPH_PREFS.find((v) => v === saved) ?? "auto";
   return (
-    <Choice
-      label={t("settings.tvGlyphs")}
-      hint={t("settings.tvGlyphsHint")}
-      value={value}
-      options={GLYPH_PREFS.map((v) => ({ value: v, label: t(`settings.tvGlyphs.${v}`) }))}
-      onChange={(v) => save(GLYPHS_KEY, v, value)}
-    />
+    <>
+      <Choice
+        label={t("settings.tvGlyphs")}
+        hint={t("settings.tvGlyphsHint")}
+        value={value}
+        options={GLYPH_PREFS.map((v) => ({ value: v, label: t(`settings.tvGlyphs.${v}`) }))}
+        onChange={(v) => save(GLYPHS_KEY, v, value)}
+      />
+      <ClockFormatChoice />
+    </>
   );
 }

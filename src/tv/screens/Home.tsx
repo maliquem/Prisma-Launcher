@@ -18,6 +18,7 @@ import { GameTitle } from "../ui/GameTitle";
 import { useParallax } from "../ui/useParallax";
 import { PrismaMark } from "../../ui/icons";
 import { ControllersHud } from "../../ui/ControllersHud";
+import { TvClock } from "../ui/Clock";
 import { SwapText } from "../ui/SwapText";
 import { BandMeta, BandStats, lastSessionText } from "../../ui/Band";
 import { Overview as AchOverview } from "./Achievements";
@@ -373,7 +374,10 @@ export function Home({
           </div>
           <Glyph action="rb" pressable />
         </div>
-        <ControllersHud className="tv-pads" />
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 16, flexShrink: 0 }}>
+          <ControllersHud className="tv-pads" />
+          <TvClock />
+        </div>
       </header>
       {!empty && !full && <Hero id={heroId} onOpen={onOpenGame} />}
       {ach && <AchOverview onOpen={onOpenAchievements} />}
