@@ -652,6 +652,9 @@ impl MetadataQueue {
         let Some((provider, id)) = pick.split_once(':') else {
             return Ok(None);
         };
+        if SourceOrders::load(&self.db)?.skips(provider) {
+            return Ok(None);
+        }
         let Some(p) = self.providers.iter().find(|p| p.name() == provider) else {
             return Ok(None);
         };
@@ -896,8 +899,12 @@ impl MetadataQueue {
         if let Some(q) = query {
             game.name = q.to_string();
         }
+        let orders = SourceOrders::load(&self.db)?;
         let mut all = Vec::new();
         for provider in &self.providers {
+            if orders.skips(provider.name()) {
+                continue;
+            }
             match with_retry(|| provider.find(&game)).await {
                 Ok(c) => all.extend(c),
                 Err(ProviderError::NoCredentials) => {}
@@ -1998,6 +2005,30 @@ mod tests {
         e.queue.process_pending().await;
         assert_eq!(*off.find_calls.lock().unwrap(), 0);
         assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "steam");
+    }
+
+    #[tokio::test]
+    async fn candidates_and_reapply_pick_skip_disabled_provider() {
+        let off = Fake::new("igdb", vec![Ok(vec![cand("igdb", "1", 1.0)])], vec![Ok(text("igdb"))]);
+        let on = Fake::new(
+            "steamgriddb",
+            vec![Ok(vec![cand("steamgriddb", "2", 1.0)]), Ok(vec![cand("steamgriddb", "2", 1.0)])],
+            vec![Ok(text("sgdb"))],
+        );
+        let e = env(vec![off.clone(), on]);
+        Settings::set(&e.db, crate::metadata::ORDER_TEXT_KEY, "-igdb").unwrap();
+        Settings::set(&e.db, crate::metadata::ORDER_ART_KEY, "-igdb").unwrap();
+        Games::set_override(&e.db, e.id, PICK_KEY, Some("igdb:1")).unwrap();
+
+        let cands = e.queue.candidates(e.id, None).await.unwrap();
+        assert_eq!(cands.len(), 1);
+        assert_eq!(cands[0].provider, "steamgriddb");
+        assert_eq!(*off.find_calls.lock().unwrap(), 0);
+
+        e.queue.process_pending().await;
+        assert_eq!(*off.find_calls.lock().unwrap(), 0);
+        assert!(off.fetched_ids.lock().unwrap().is_empty());
+        assert_eq!(MetadataStore::text(&e.db, e.id).unwrap()[&Field::Description], "sgdb");
     }
 
     #[tokio::test]

@@ -788,6 +788,40 @@ fn source_order_and_proxy_settings_requeue_games_without_metadata() {
     }
 }
 
+#[tokio::test]
+async fn fetch_metadata_preview_keeps_other_sources_when_one_fails() {
+    let f = fixture();
+    let id = Games::reconcile(
+        &f.core.db,
+        f.clock.as_ref(),
+        SourceId::Manual,
+        &[ImportedGame {
+            source: SourceId::Manual,
+            source_id: "m1".into(),
+            name: "Halo".into(),
+            install_dir: PathBuf::from("C:/G/halo"),
+            launch: sources::LaunchSpec::Exe {
+                path: PathBuf::from("C:/G/halo/halo.exe"),
+                args: vec![],
+                workdir: None,
+            },
+        }],
+    )
+    .unwrap()
+    .added[0];
+    // IGDB sem chaves falha sozinho, mas não derruba a prévia quando outra fonte responde.
+    assert!(f.core.fetch_metadata_preview(id, &[edit::MetadataSource::Igdb], &HashMap::new()).await.is_err());
+    let ok = f
+        .core
+        .fetch_metadata_preview(
+            id,
+            &[edit::MetadataSource::Steam, edit::MetadataSource::Igdb],
+            &HashMap::new(),
+        )
+        .await;
+    assert!(ok.is_ok(), "Steam respondeu vazio sem rede: falha do IGDB não deve derrubar a ação");
+}
+
 #[test]
 fn launch_with_root_install_dir_opens_without_tracking() {
     let f = fixture();

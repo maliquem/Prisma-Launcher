@@ -36,6 +36,7 @@ vi.mock("../../../data/api", () => ({
   ]),
   chooseCandidate: vi.fn(async () => {}),
   setArtUrl: vi.fn(async () => {}),
+  getSetting: vi.fn(async () => null as string | null),
 }));
 
 vi.mock("../../../data/assets", () => ({ assetUrl: (p: string | null | undefined) => (p ? `asset://${p}` : undefined) }));
@@ -534,5 +535,19 @@ describe("Baixar metadados", () => {
     expect(api.fetchMetadataPreview).toHaveBeenLastCalledWith(1, expect.any(Array), { igdb: "77" });
     expect(api.chooseCandidate).not.toHaveBeenCalled();
     expect(screen.queryByTestId("candidates-dialog")).toBeNull();
+  });
+
+  it("respeita fonte desligada nas configurações ao abrir Baixar metadados automaticamente", async () => {
+    vi.mocked(api.getSetting).mockImplementation(async (key: string) =>
+      key === "metadata.order.text" || key === "metadata.order.art" ? "-igdb" : null,
+    );
+    preview = {
+      rows: [{ field: "art.cover", current: null, incoming: "https://x.example/c.png", source: "steamgriddb", checked: true }],
+      needsCandidate: [],
+    };
+    wrap(<GameEditDialog id={1} open={{ meta: "missing" }} onClose={() => {}} />);
+    await waitFor(() => expect(api.fetchMetadataPreview).toHaveBeenCalledWith(1, ["steam", "steamgriddb"], {}));
+    expect(screen.getByRole("checkbox", { name: "IGDB" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "SteamGridDB" })).toBeChecked();
   });
 });

@@ -2315,6 +2315,7 @@ impl Core {
 
     /// O que as fontes escolhidas trariam, campo a campo, sem gravar nada. `picks` leva o
     /// candidato escolhido (`provider_id`) das fontes que voltaram em `needs_candidate`.
+    /// Falha em uma fonte não descarta o resultado das demais; só falha se nenhuma responder.
     pub async fn fetch_metadata_preview(
         &self,
         id: i64,
@@ -2323,12 +2324,30 @@ impl Core {
     ) -> Result<edit::MetadataPreview, CoreError> {
         let e = self.game_edit(id)?;
         let mut out = edit::MetadataPreview::default();
+        let mut succeeded = false;
+        let mut first_err = None;
         for &source in sources {
             let pick = picks.get(&source).map(String::as_str);
             match self.queue.preview(id, source.provider(), pick).await {
-                Ok(Some(fetched)) => out.rows.extend(edit::preview_rows(&e, source, fetched)),
-                Ok(None) => out.needs_candidate.push(source),
-                Err(err) => return Err(CoreError::from_queue(err, id)),
+                Ok(Some(fetched)) => {
+                    out.rows.extend(edit::preview_rows(&e, source, fetched));
+                    succeeded = true;
+                }
+                Ok(None) => {
+                    out.needs_candidate.push(source);
+                    succeeded = true;
+                }
+                Err(err) => {
+                    if !matches!(err, QueueError::Provider(ProviderError::NoCredentials)) {
+                        tracing::warn!("metadata preview: {} failed for game {id}: {err}", source.provider());
+                    }
+                    first_err.get_or_insert(err);
+                }
+            }
+        }
+        if !succeeded {
+            if let Some(err) = first_err {
+                return Err(CoreError::from_queue(err, id));
             }
         }
         Ok(out)

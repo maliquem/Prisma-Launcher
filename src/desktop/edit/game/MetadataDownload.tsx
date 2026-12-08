@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useT } from "../../../data/i18n";
-import { useMetadataPreview } from "../../../data/queries";
+import { useMetadataPreview, useSetting } from "../../../data/queries";
+import { isSourceSkipped, orderKey } from "../../../data/sourceOrder";
 import type { ArtKind, Link, MetadataSource, PreviewRow } from "../../../data/types";
 import Button from "../../../ui/Button";
 import { useFocusTrap } from "../../../ui/focusTrap";
@@ -63,8 +64,13 @@ export default function MetadataDownload({
 }) {
   const t = useT();
   const preview = useMetadataPreview();
+  const textOrder = useSetting(orderKey("text"), "");
+  const artOrder = useSetting(orderKey("art"), "");
+  const ordersReady = !textOrder.isPending && !artOrder.isPending;
   const offered = ALL.filter((s) => s !== "steam" || steam);
-  const [sources, setSources] = useState<MetadataSource[]>(offered);
+  const defaultSources = offered.filter((s) => !isSourceSkipped(s, textOrder.value, artOrder.value));
+  const [pickedSources, setPickedSources] = useState<MetadataSource[] | null>(null);
+  const sources = pickedSources ?? defaultSources;
   const [rows, setRows] = useState<PreviewRow[] | null>(null);
   const [error, setError] = useState(false);
   // Fonte sem candidato certo: a escolha volta para cá e a prévia é refeita com ela.
@@ -74,11 +80,11 @@ export default function MetadataDownload({
   const boxRef = useRef<HTMLDivElement>(null);
   useFocusTrap(boxRef);
 
-  function fetch(all = false, chosen = picks) {
+  function fetch(all = false, chosen = picks, list = sources) {
     setError(false);
     markAll.current = all;
     preview.mutate(
-      { id, sources, picks: chosen },
+      { id, sources: list, picks: chosen },
       {
         onSuccess: (p) => {
           setRows(all ? p.rows.map((r) => ({ ...r, checked: true })) : p.rows);
@@ -91,11 +97,11 @@ export default function MetadataDownload({
 
   const started = useRef(false);
   useEffect(() => {
-    if (!auto || started.current) return;
+    if (!auto || !ordersReady || started.current) return;
     started.current = true;
-    fetch(auto === "all");
+    if (defaultSources.length > 0) fetch(auto === "all", picks, defaultSources);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auto]);
+  }, [auto, ordersReady]);
 
   function apply() {
     const values: Partial<Record<DraftPath, unknown>> = {};
@@ -146,7 +152,12 @@ export default function MetadataDownload({
               <input
                 type="checkbox"
                 checked={sources.includes(s)}
-                onChange={(e) => setSources((cur) => (e.target.checked ? [...cur, s] : cur.filter((x) => x !== s)))}
+                onChange={(e) =>
+                  setPickedSources((cur) => {
+                    const base = cur ?? defaultSources;
+                    return e.target.checked ? [...base, s] : base.filter((x) => x !== s);
+                  })
+                }
               />
               <span>{t(`provider.${s}`)}</span>
             </label>

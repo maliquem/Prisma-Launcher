@@ -25,3 +25,11 @@ export function parseOrder(kind: OrderKind, raw: string): SourceEntry[] {
 
 export const serializeOrder = (entries: SourceEntry[]) =>
   entries.map((e) => (e.on ? e.id : `-${e.id}`)).join(",");
+
+/** Espelha `SourceOrders::skips`: desligada quando aparece desligada em alguma lista e ligada em nenhuma. */
+export function isSourceSkipped(id: string, textRaw: string, artRaw: string): boolean {
+  const states = [parseOrder("text", textRaw), parseOrder("art", artRaw)]
+    .map((list) => list.find((e) => e.id === id)?.on)
+    .filter((v): v is boolean => v !== undefined);
+  return states.includes(false) && !states.includes(true);
+}
