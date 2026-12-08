@@ -78,7 +78,8 @@ pub async fn lookup(db: &Db, client: &Client, game: &Game, now: i64) -> Result<O
     {
         return Ok((row.hltb_id > 0).then_some(row));
     }
-    let hits = client.search(&game.name).await?;
+    let search = crate::platform::search_game(game);
+    let hits = client.search(&search.name).await?;
     let cands: Vec<Candidate> = hits
         .iter()
         .map(|h| Candidate {
@@ -87,7 +88,7 @@ pub async fn lookup(db: &Db, client: &Client, game: &Game, now: i64) -> Result<O
             name: h.game_name.clone(),
             year: (h.release_world > 0).then_some(h.release_world),
             cover_url: None,
-            confidence: score(&game.name, &h.game_name).max(score(&game.name, &h.game_alias)),
+            confidence: score(&search.name, &h.game_name).max(score(&search.name, &h.game_alias)),
         })
         .collect();
     let save = |r: Result<(), crate::library::DbError>| r.map_err(|e| ProviderError::Network(e.to_string()));

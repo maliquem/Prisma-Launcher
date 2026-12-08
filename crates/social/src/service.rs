@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ use crate::discovery::Discovery;
 use crate::identity::Identity;
 use crate::link::FriendLink;
 use crate::node::{Bucket, Gate, Node, NodeConfig, PathKind, RelayChoice};
-use crate::proto::{Frame, InviteBody, Status};
+use crate::proto::{FileOfferBody, Frame, InviteBody, ShareAccess, Status};
 use crate::store::{ConvKind, Conversation, Delivery, Friend, FriendState, Message, MessageRow, MsgKind, Store, direct_conv_id};
 
 /// Quantos pedidos de amizade esperando resposta cabem de uma vez.
@@ -106,6 +107,26 @@ pub enum SocialEvent {
     VoiceLevels { levels: Vec<VoiceLevel> },
     /// `device` (microfone caiu), `output` (saída caiu) ou `full` (chamada cheia).
     VoiceError { code: String },
+    /// ID público do Prisma anunciado por um amigo na presença (para arquivos P2P).
+    PeerPrismaId { node_id: String, prisma_id: String },
+    /// Um amigo pediu para assistir ou jogar junto (abre aviso no overlay do host).
+    StreamRequest {
+        id: String,
+        from: String,
+        name: String,
+        mode: ShareAccess,
+        game: Option<String>,
+    },
+    /// Resposta do host ao pedido de assistir ou jogar junto.
+    StreamRequestReply {
+        id: String,
+        from: String,
+        name: String,
+        accepted: bool,
+        mode: Option<ShareAccess>,
+        link: Option<String>,
+        game: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -141,6 +162,10 @@ pub struct SocialConfig {
     pub avatar: Option<String>,
     /// Anuncia e descobre pares locais por mDNS (LAN / ZeroTier com multicast). Desligado em testes unitários.
     pub local_discovery: bool,
+    /// Adiciona automaticamente amigos detectados na mesma VPN (exige ambos com a opção ligada).
+    pub vpn_auto_add: bool,
+    /// ID público do Prisma deste computador (para compartilhamento direcionado de arquivos).
+    pub prisma_id: Option<String>,
 }
 
 struct State {
@@ -172,6 +197,9 @@ struct State {
     /// Pares cuja conexão fechou por bloqueio de rede: avisamos ao liberar uma rede.
     net_dropped: HashSet<EndpointId>,
     last_online: bool,
+    vpn_auto_add: bool,
+    prisma_id: Option<String>,
+    peer_prisma_ids: HashMap<EndpointId, String>,
 }
 
 struct GroupInviteIn {
@@ -189,6 +217,7 @@ pub struct Social {
     emit: Emit,
     relay: RelayChoice,
     state: Mutex<State>,
+    vpn_auto_gate: Arc<AtomicBool>,
     discovery: Mutex<Option<Discovery>>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     prisma: Mutex<Option<Arc<dyn PrismaInvites>>>,
@@ -199,16 +228,17 @@ pub struct Social {
 /// O Prisma visto pelo chat: o Tauri liga na ponte que já existe.
 #[async_trait::async_trait]
 pub trait PrismaInvites: Send + Sync {
-    /// Pede um convite agora e devolve o link.
-    async fn invite_now(&self) -> Result<String, String>;
+    /// Pede um convite agora e devolve o link, respeitando o modo (`Watch` ou `Play`).
+    async fn invite_now(&self, mode: ShareAccess) -> Result<String, String>;
     /// Arma o convite do jogo; o link chega depois por `invite_link_arrived`.
-    async fn arm_for_game(&self, exe: &str) -> Result<(), String>;
+    async fn arm_for_game(&self, exe: &str, mode: ShareAccess) -> Result<(), String>;
 }
 
 /// O filtro de quem entra: pedido de amizade de qualquer um (com limite), o resto só de amigos.
 struct SocialGate {
     store: Store,
     clock: Arc<dyn Clock>,
+    vpn_auto_add: Arc<AtomicBool>,
 }
 
 impl Gate for SocialGate {
@@ -222,9 +252,11 @@ impl Gate for SocialGate {
         let state = self.store.friend(&peer.to_string()).ok().flatten().map(|f| f.state);
         match (state, frame) {
             (Some(FriendState::Blocked), _) => false,
+            (_, Frame::VpnAutoPair { .. }) => self.vpn_auto_add.load(Ordering::Relaxed),
             (Some(_), Frame::FriendRequest { .. }) => true,
             (None, Frame::FriendRequest { .. }) => pending_requests(&self.store, self.clock.now()) < MAX_PENDING_REQUESTS,
             (Some(FriendState::RequestSent | FriendState::Friend), Frame::FriendAccept { .. }) => true,
+            (None | Some(FriendState::RequestReceived), Frame::FriendAccept { .. }) => self.vpn_auto_add.load(Ordering::Relaxed),
             (Some(FriendState::Friend), _) => true,
             (
                 _,
@@ -281,9 +313,12 @@ impl Social {
         emit: Emit,
     ) -> Result<Arc<Social>, SocialError> {
         let (tx, rx) = mpsc::channel(256);
-        let gate = Arc::new(SocialGate { store: store.clone(), clock: clock.clone() });
+        let vpn_auto_gate = Arc::new(AtomicBool::new(cfg.vpn_auto_add));
+        let gate = Arc::new(SocialGate { store: store.clone(), clock: clock.clone(), vpn_auto_add: vpn_auto_gate.clone() });
         let node = Node::start(NodeConfig { secret: identity.secret, relay: cfg.relay.clone(), nets_off: cfg.nets_off }, gate, tx).await?;
         let init_online = node.is_online();
+        let init_name = cfg.me_name.clone();
+        let init_vpn_auto = cfg.vpn_auto_add;
         let social = Arc::new(Social {
             node,
             store,
@@ -291,6 +326,7 @@ impl Social {
             clock,
             emit,
             relay: cfg.relay,
+            vpn_auto_gate,
             discovery: Mutex::default(),
             state: Mutex::new(State {
                 name: cfg.me_name,
@@ -311,6 +347,9 @@ impl Social {
                 sent_invites: HashSet::new(),
                 net_dropped: HashSet::new(),
                 last_online: init_online,
+                vpn_auto_add: cfg.vpn_auto_add,
+                prisma_id: cfg.prisma_id,
+                peer_prisma_ids: HashMap::new(),
             }),
             tasks: Mutex::default(),
             prisma: Mutex::default(),
@@ -321,20 +360,31 @@ impl Social {
             let weak = Arc::downgrade(&social);
             let me_id = social.node.id();
             let port = social.node.local_port();
-            *social.discovery.lock().unwrap_or_else(|e| e.into_inner()) = Discovery::start(me_id, port, move |addr| {
+            *social.discovery.lock().unwrap_or_else(|e| e.into_inner()) = Discovery::start(me_id, port, init_vpn_auto, &init_name, move |disc| {
                 let Some(s) = weak.upgrade() else { return };
+                let addr = disc.addr;
                 let peer = addr.id;
-                s.learn_addr(addr.clone());
-                if s.store.friend(&peer.to_string()).ok().flatten().is_some_and(|f| matches!(f.state, FriendState::Friend | FriendState::RequestSent))
-                    && !s.node.is_connected(&peer)
+                let cur_state = s.store.friend(&peer.to_string()).ok().flatten().map(|f| f.state);
+                if matches!(cur_state, Some(FriendState::Friend | FriendState::RequestSent)) {
+                    s.learn_addr(addr.clone());
+                    if !s.node.is_connected(&peer) {
+                        tokio::spawn(async move {
+                            let f = match s.store.friend(&peer.to_string()).ok().flatten().map(|x| x.state) {
+                                Some(FriendState::Friend) => s.my_presence(),
+                                Some(FriendState::RequestSent) => Frame::FriendRequest { name: s.name(), relay: s.relay_hint() },
+                                _ => return,
+                            };
+                            let _ = s.node.send(&addr, &f).await;
+                        });
+                    }
+                } else if disc.vpn_auto
+                    && s.vpn_auto_gate.load(Ordering::Relaxed)
+                    && !matches!(cur_state, Some(FriendState::Friend | FriendState::Blocked))
+                    && has_vpn_addr(&addr)
                 {
+                    let peer_name = disc.name;
                     tokio::spawn(async move {
-                        let f = match s.store.friend(&peer.to_string()).ok().flatten().map(|x| x.state) {
-                            Some(FriendState::Friend) => s.my_presence(),
-                            Some(FriendState::RequestSent) => Frame::FriendRequest { name: s.name(), relay: s.relay_hint() },
-                            _ => return,
-                        };
-                        let _ = s.node.send(&addr, &f).await;
+                        let _ = s.try_vpn_auto_pair(addr, peer_name).await;
                     });
                 }
             });
@@ -387,8 +437,74 @@ impl Social {
 
     /// Nome novo: vai aos amigos na presença.
     pub async fn set_name(&self, name: &str) {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).name = name.to_string();
+        let vpn_auto = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            st.name = name.to_string();
+            st.vpn_auto_add
+        };
+        if let Some(d) = self.discovery.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            d.update(vpn_auto, name);
+        }
         self.broadcast_presence().await;
+    }
+
+    /// Liga/desliga o auto-add mútuo por VPN e atualiza o anúncio mDNS.
+    pub fn set_vpn_auto_add(&self, on: bool) {
+        let name = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            st.vpn_auto_add = on;
+            st.name.clone()
+        };
+        self.vpn_auto_gate.store(on, Ordering::Relaxed);
+        if let Some(d) = self.discovery.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            d.update(on, &name);
+        }
+    }
+
+    /// Atualiza o ID público do Prisma deste PC e anuncia na presença aos amigos conectados.
+    pub async fn set_prisma_id(&self, prisma_id: Option<String>) {
+        let changed = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.prisma_id == prisma_id {
+                false
+            } else {
+                st.prisma_id = prisma_id;
+                true
+            }
+        };
+        if changed {
+            self.broadcast_presence().await;
+        }
+    }
+
+    /// Último ID público do Prisma conhecido de um amigo (em memória).
+    pub fn peer_prisma_id(&self, node: &str) -> Option<String> {
+        let id = node.parse::<EndpointId>().ok()?;
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).peer_prisma_ids.get(&id).cloned()
+    }
+
+    /// Inicia pareamento automático com um par descoberto na mesma VPN (só usa IPs VPN; não persiste antes do aceite mútuo).
+    async fn try_vpn_auto_pair(&self, addr: EndpointAddr, _peer_name: Option<String>) -> Result<(), SocialError> {
+        let peer = addr.id;
+        let id = peer.to_string();
+        if self.store.friend(&id)?.is_some_and(|f| matches!(f.state, FriendState::Friend | FriendState::Blocked)) {
+            return Ok(());
+        }
+        let vpn_ips: Vec<SocketAddr> = addr
+            .ip_addrs()
+            .copied()
+            .filter(|a| matches!(crate::route::Via::ip(a.ip(), None), crate::route::Via::Vpn(_)))
+            .collect();
+        let mut vpn_only = EndpointAddr::new(peer);
+        for ip in &vpn_ips {
+            vpn_only = vpn_only.with_ip_addr(*ip);
+        }
+        if vpn_only.is_empty() {
+            return Ok(());
+        }
+        self.learn_addr(vpn_only.clone());
+        self.node.send(&vpn_only, &Frame::VpnAutoPair { name: self.name(), relay: self.relay_hint() }).await?;
+        Ok(())
     }
 
     pub async fn set_status(&self, status: Status, note: Option<String>) {
@@ -762,15 +878,78 @@ impl Social {
                 }
             }
             Frame::FriendAccept { name } => {
-                if self.store.friend(&id)?.is_some_and(|f| f.state == FriendState::RequestSent) {
-                    self.become_friend(peer, name).await?;
+                match self.store.friend(&id)?.map(|f| f.state) {
+                    Some(FriendState::RequestSent) => {
+                        self.become_friend(peer, name).await?;
+                    }
+                    None | Some(FriendState::RequestReceived)
+                        if self.vpn_auto_gate.load(Ordering::Relaxed)
+                            && self.node.via(&peer).is_some_and(|v| crate::route::is_vpn_label(&v)) =>
+                    {
+                        let clean = clean_name(&name);
+                        self.store.upsert_friend(&Friend {
+                            node_id: id.clone(),
+                            name: if clean.is_empty() { peer.fmt_short().to_string() } else { clean },
+                            avatar: None,
+                            relay: None,
+                            state: FriendState::Friend,
+                            last_seen: Some(self.clock.now()),
+                        })?;
+                        self.ensure_direct(peer)?;
+                        self.forget_avatar(&peer);
+                        self.fire(SocialEvent::FriendsChanged);
+                        self.on_friend_online(peer).await;
+                    }
+                    _ => {}
                 }
             }
-            Frame::Presence { status, game, since, voice, note, name, nets_off } => {
+            Frame::VpnAutoPair { name, relay } => {
+                if !self.vpn_auto_gate.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
+                let via_vpn = self.node.via(&peer).is_some_and(|v| crate::route::is_vpn_label(&v));
+                if !via_vpn {
+                    return Ok(());
+                }
+                match self.store.friend(&id)?.map(|f| f.state) {
+                    Some(FriendState::Blocked) => return Ok(()),
+                    Some(FriendState::Friend) => {
+                        self.send_to(peer, &Frame::FriendAccept { name: self.name() }).await?;
+                        self.on_friend_online(peer).await;
+                    }
+                    _ => {
+                        let clean = clean_name(&name);
+                        let relay = relay.filter(|r| r.len() <= 256 && r.starts_with("https://"));
+                        self.store.upsert_friend(&Friend {
+                            node_id: id.clone(),
+                            name: if clean.is_empty() { peer.fmt_short().to_string() } else { clean },
+                            avatar: None,
+                            relay,
+                            state: FriendState::Friend,
+                            last_seen: Some(self.clock.now()),
+                        })?;
+                        self.ensure_direct(peer)?;
+                        self.forget_avatar(&peer);
+                        self.fire(SocialEvent::FriendsChanged);
+                        let _ = self.send_to(peer, &Frame::FriendAccept { name: self.name() }).await;
+                        self.on_friend_online(peer).await;
+                    }
+                }
+            }
+            Frame::Presence { status, game, since, voice, note, name, nets_off, prisma_id } => {
                 let Some(mut f) = self.store.friend(&id)?.filter(|f| f.state == FriendState::Friend) else {
                     return Ok(());
                 };
                 self.node.set_peer_nets_off(peer, &nets_off);
+                if let Some(pid) = prisma_id.filter(|p| !p.trim().is_empty() && p.len() <= 128) {
+                    let changed = {
+                        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                        st.peer_prisma_ids.insert(peer, pid.clone()).as_deref() != Some(pid.as_str())
+                    };
+                    if changed {
+                        self.fire(SocialEvent::PeerPrismaId { node_id: id.clone(), prisma_id: pid });
+                    }
+                }
                 let name = name.map(|n| clean_name(&n)).unwrap_or_default();
                 if !name.is_empty() && name != f.name {
                     f.name = name;
@@ -817,16 +996,20 @@ impl Social {
                     self.fire(SocialEvent::Typing { conv, node_id: id });
                 }
             }
-            Frame::Msg { id: msg_id, conv, at, text, invite } => {
+            Frame::Msg { id: msg_id, conv, at, text, invite, file } => {
                 if !clean_id(&msg_id) || !self.is_member(&conv, &peer) || text.chars().count() > MAX_TEXT {
                     return Ok(());
                 }
-                let kind = match invite {
-                    Some(InviteBody { link, game }) if link.is_empty() || is_invite_link(&link) => {
-                        MsgKind::Invite { link, game: game.map(|g| clean_name(&g)) }
+                let kind = if let Some(offer) = file.filter(|o| !o.host_id.trim().is_empty() && !o.name.trim().is_empty()) {
+                    MsgKind::FileShare { file: offer }
+                } else {
+                    match invite {
+                        Some(InviteBody { link, game, mode }) if link.is_empty() || is_invite_link(&link) => {
+                            MsgKind::Invite { link, game: game.map(|g| clean_name(&g)), mode }
+                        }
+                        // Link de fora do Prisma vira texto: o cartão não abre página que outra pessoa escolheu.
+                        _ => MsgKind::Text,
                     }
-                    // Link de fora do Prisma vira texto: o cartão não abre página que outra pessoa escolheu.
-                    _ => MsgKind::Text,
                 };
                 // A hora vem do relógio do outro: adiantada, a mensagem ficaria presa no fim da conversa.
                 let at = at.min(self.clock.now());
@@ -874,6 +1057,39 @@ impl Social {
             Frame::Ack { id: msg_id } => {
                 self.store.set_delivery(&msg_id, &id, Delivery::Delivered)?;
                 self.fire(SocialEvent::Delivery { id: msg_id, peer: id, state: Delivery::Delivered });
+            }
+            Frame::StreamRequest { id: req_id, mode, game } => {
+                if !clean_id(&req_id) {
+                    return Ok(());
+                }
+                let Some(f) = self.store.friend(&id)?.filter(|f| f.state == FriendState::Friend) else {
+                    return Ok(());
+                };
+                self.fire(SocialEvent::StreamRequest {
+                    id: req_id,
+                    from: id,
+                    name: f.name,
+                    mode,
+                    game: game.map(|g| clean_name(&g)),
+                });
+            }
+            Frame::StreamRequestReply { id: req_id, accepted, mode, link, game } => {
+                if !clean_id(&req_id) {
+                    return Ok(());
+                }
+                let Some(f) = self.store.friend(&id)?.filter(|f| f.state == FriendState::Friend) else {
+                    return Ok(());
+                };
+                let safe_link = link.filter(|l| is_invite_link(l));
+                self.fire(SocialEvent::StreamRequestReply {
+                    id: req_id,
+                    from: id,
+                    name: f.name,
+                    accepted: accepted && safe_link.is_some(),
+                    mode,
+                    link: safe_link,
+                    game: game.map(|g| clean_name(&g)),
+                });
             }
             Frame::FriendRemove => {
                 self.store.remove_friend(&id)?;
@@ -943,9 +1159,9 @@ impl Social {
         let status = if st.status == Status::Online && st.idle { Status::Away } else { st.status };
         // Invisível não conta nada além de "estou aqui" (quem recebe mostra offline).
         if status == Status::Invisible {
-            return Frame::Presence { status, game: None, since: None, voice: None, note: None, name: Some(st.name.clone()), nets_off };
+            return Frame::Presence { status, game: None, since: None, voice: None, note: None, name: Some(st.name.clone()), nets_off, prisma_id: st.prisma_id.clone() };
         }
-        Frame::Presence { status, game, since, voice: st.voice.clone(), note: st.note.clone(), name: Some(st.name.clone()), nets_off }
+        Frame::Presence { status, game, since, voice: st.voice.clone(), note: st.note.clone(), name: Some(st.name.clone()), nets_off, prisma_id: st.prisma_id.clone() }
     }
 
     fn friend_ids(&self) -> Vec<EndpointId> {
@@ -1409,9 +1625,52 @@ impl Social {
         SocialError::Net(format!("prisma: {why}"))
     }
 
+    /// Compartilha um arquivo/pasta P2P (via Prisma) na conversa.
+    pub async fn send_file_share(self: &Arc<Self>, conv: &str, file: FileOfferBody) -> Result<Message, SocialError> {
+        self.send_message(conv, String::new(), MsgKind::FileShare { file }).await
+    }
+
+    /// Envia um pedido para assistir ou jogar junto com um amigo (abre aviso no overlay dele).
+    pub async fn request_stream(&self, peer_node: &str, mode: ShareAccess, game: Option<String>) -> Result<String, SocialError> {
+        let peer = parse_id(peer_node)?;
+        if !self.store.friend(peer_node)?.is_some_and(|f| f.state == FriendState::Friend) {
+            return Err(SocialError::NotFriend);
+        }
+        let req_id = new_msg_id(&self.node_id());
+        self.send_to(peer, &Frame::StreamRequest { id: req_id.clone(), mode, game }).await?;
+        Ok(req_id)
+    }
+
+    /// Responde a um pedido de assistir/jogar junto recebido no overlay.
+    pub async fn reply_stream_request(
+        &self,
+        peer_node: &str,
+        req_id: &str,
+        accepted: bool,
+        mode: Option<ShareAccess>,
+        link: Option<String>,
+        game: Option<String>,
+    ) -> Result<(), SocialError> {
+        let peer = parse_id(peer_node)?;
+        if !self.store.friend(peer_node)?.is_some_and(|f| f.state == FriendState::Friend) {
+            return Err(SocialError::NotFriend);
+        }
+        self.send_to(
+            peer,
+            &Frame::StreamRequestReply {
+                id: req_id.to_string(),
+                accepted,
+                mode,
+                link,
+                game,
+            },
+        )
+        .await
+    }
+
     /// Sem jogo: pede o link e manda o cartão. Com jogo (nome, exe): arma o convite e deixa
     /// um cartão "Preparando convite…" só aqui, até o link chegar.
-    pub async fn invite_prisma(self: &Arc<Self>, conv: &str, game: Option<(String, String)>) -> Result<(), SocialError> {
+    pub async fn invite_prisma(self: &Arc<Self>, conv: &str, game: Option<(String, String)>, mode: ShareAccess) -> Result<(), SocialError> {
         if !self.is_member(conv, &self.node.id()) {
             return Err(SocialError::NotFound);
         }
@@ -1420,11 +1679,11 @@ impl Social {
         };
         match game {
             None => {
-                let link = prisma.invite_now().await.map_err(|e| self.prisma_failed(e))?;
-                self.send_message(conv, String::new(), MsgKind::Invite { link, game: None }).await?;
+                let link = prisma.invite_now(mode).await.map_err(|e| self.prisma_failed(e))?;
+                self.send_message(conv, String::new(), MsgKind::Invite { link, game: None, mode: Some(mode) }).await?;
             }
             Some((name, exe)) => {
-                prisma.arm_for_game(&exe).await.map_err(|e| self.prisma_failed(e))?;
+                prisma.arm_for_game(&exe, mode).await.map_err(|e| self.prisma_failed(e))?;
                 let me = self.node_id();
                 let m = Message {
                     id: new_msg_id(&me),
@@ -1432,7 +1691,7 @@ impl Social {
                     author: me,
                     text: String::new(),
                     at: self.clock.now(),
-                    kind: MsgKind::Invite { link: String::new(), game: Some(name) },
+                    kind: MsgKind::Invite { link: String::new(), game: Some(name), mode: Some(mode) },
                 };
                 self.store.insert_message(&m, &[])?;
                 self.state.lock().unwrap_or_else(|e| e.into_inner()).pending_invites.push((exe, m.conv.clone(), m.id.clone(), m.at));
@@ -1552,12 +1811,17 @@ pub(crate) fn parse_id(node: &str) -> Result<EndpointId, SocialError> {
     node.parse().map_err(|_| SocialError::NotFriend)
 }
 
+fn has_vpn_addr(addr: &EndpointAddr) -> bool {
+    addr.ip_addrs().any(|sa| matches!(crate::route::Via::ip(sa.ip(), None), crate::route::Via::Vpn(_)))
+}
+
 fn msg_frame(m: &Message) -> Frame {
-    let invite = match &m.kind {
-        MsgKind::Invite { link, game } => Some(InviteBody { link: link.clone(), game: game.clone() }),
-        MsgKind::Text => None,
+    let (invite, file) = match &m.kind {
+        MsgKind::Invite { link, game, mode } => (Some(InviteBody { link: link.clone(), game: game.clone(), mode: *mode }), None),
+        MsgKind::FileShare { file } => (None, Some(file.clone())),
+        MsgKind::Text => (None, None),
     };
-    Frame::Msg { id: m.id.clone(), conv: m.conv.clone(), at: m.at, text: m.text.clone(), invite }
+    Frame::Msg { id: m.id.clone(), conv: m.conv.clone(), at: m.at, text: m.text.clone(), invite, file }
 }
 
 /// Id único da mensagem: meu nó + hora fina + contador (não precisa ser secreto).

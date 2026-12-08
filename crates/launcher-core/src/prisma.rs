@@ -316,12 +316,20 @@ pub enum PrismaSet {
     Record(ShareMode),
     /// Convite do Compartilhar tela só do jogo, criado quando ele abrir.
     InviteForGame,
+    /// Convite do Compartilhar tela só do jogo com permissões e modo temporário explícitos.
+    InviteForGameEx {
+        perms: Option<u8>,
+        temporary: bool,
+    },
     InviteCancel,
 }
 
 impl PrismaSet {
     pub(crate) fn needs_exe(&self) -> bool {
-        matches!(self, Self::Game(_) | Self::InviteForGame | Self::InviteCancel)
+        matches!(
+            self,
+            Self::Game(_) | Self::InviteForGame | Self::InviteForGameEx { .. } | Self::InviteCancel
+        )
     }
 }
 
@@ -380,7 +388,11 @@ impl Drop for CancelOnDrop {
 }
 
 enum Cmd {
-    Invite(PendingReply<InviteResult>),
+    Invite {
+        perms: Option<u8>,
+        temporary: bool,
+        reply: PendingReply<InviteResult>,
+    },
     CaptureDirs(PendingReply<CaptureDirsResult>),
     /// Pedido rápido com resposta única (protocolo 1.0 em diante).
     Ask(Request, PendingReply<AskResult>),
@@ -391,7 +403,7 @@ enum Cmd {
 impl Cmd {
     fn is_dead(&self) -> bool {
         match self {
-            Self::Invite(r) => r.is_dead(),
+            Self::Invite { reply: r, .. } => r.is_dead(),
             Self::CaptureDirs(r) => r.is_dead(),
             Self::Ask(_, r) | Self::SlowAsk(_, r) => r.is_dead(),
         }
@@ -722,12 +734,27 @@ impl PrismaBridge {
     /// Pede um convite e espera até 30 s pelo código e o link. Sem resposta no prazo,
     /// `Failed("timeout")` (e a ponte larga a conexão para tentar de novo).
     pub fn share_invite(&self) -> Result<(String, String), PrismaError> {
+        self.share_invite_ex(None, false)
+    }
+
+    /// Pede um convite com permissões (`share_perms::WATCH`/`PLAY`) e modo temporário opcionais.
+    pub fn share_invite_ex(
+        &self,
+        perms: Option<u8>,
+        temporary: bool,
+    ) -> Result<(String, String), PrismaError> {
         if !self.has(cap::SHARE_INVITE) {
             return Err(PrismaError::Unavailable);
         }
+        let perms = perms.filter(|_| self.has(cap::SHARE_INVITE_PERMS));
+        let temporary = temporary && self.has(cap::SHARE_TEMP);
         let (otx, orx) = mpsc::channel();
         let (guard, dead) = CancelOnDrop::new();
-        self.mailbox.push_slow(Cmd::Invite(PendingReply::new(otx, dead)));
+        self.mailbox.push_slow(Cmd::Invite {
+            perms,
+            temporary,
+            reply: PendingReply::new(otx, dead),
+        });
         let res = match orx.recv_timeout(self.timeouts.invite) {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) => return Err(PrismaError::Failed("timeout".into())),
@@ -735,6 +762,19 @@ impl PrismaBridge {
         };
         guard.disarm();
         res
+    }
+
+    /// Revoga imediatamente todos os acessos temporários de espectadores/jogadores no Prisma.
+    pub fn share_revoke_temp(&self) -> Result<(), PrismaError> {
+        self.ask(cap::SHARE_TEMP, Request::ShareRevokeTemp)?;
+        Ok(())
+    }
+
+    /// Entra diretamente em uma transmissão usando o link/código de convite pelo Prisma local.
+    pub fn share_join(&self, link: String) -> Result<(), PrismaError> {
+        let link = clean_nonempty(&link).ok_or_else(|| PrismaError::Failed("invalid link".into()))?;
+        self.ask(cap::SHARE_JOIN, Request::ShareJoin { link })?;
+        Ok(())
     }
 
     /// Pergunta ao Prisma onde guarda capturas e replays: `(capturas, replays)`. Bloqueia até
@@ -1215,6 +1255,18 @@ impl PrismaBridge {
                     exe: exe_of()?,
                     minutes: None,
                     to: None,
+                    perms: None,
+                    temporary: None,
+                },
+            ),
+            PrismaSet::InviteForGameEx { perms, temporary } => (
+                cap::SHARE_INVITE_GAME,
+                Request::ShareInviteForGame {
+                    exe: exe_of()?,
+                    minutes: None,
+                    to: None,
+                    perms: perms.filter(|_| self.has(cap::SHARE_INVITE_PERMS)),
+                    temporary: (temporary && self.has(cap::SHARE_TEMP)).then_some(true),
                 },
             ),
             PrismaSet::InviteCancel => (
@@ -1340,6 +1392,62 @@ impl PrismaBridge {
     pub fn files_cancel(&self, transfer_id: u64) -> Result<(), PrismaError> {
         self.ask(cap::FILES, Request::FilesCancel { transfer_id })?;
         Ok(())
+    }
+
+    pub fn files_identity(&self) -> Result<(String, String, Vec<String>), PrismaError> {
+        match self.ask(cap::FILES_SHARE, Request::FilesIdentity)? {
+            Reply::FilesIdentity { main_id, files_id, addrs } => Ok((main_id, files_id, addrs)),
+            _ => Err(PrismaError::Failed("unexpected reply".into())),
+        }
+    }
+
+    pub fn files_add_targeted(
+        &self,
+        paths: Vec<String>,
+        allow_peers: Vec<String>,
+        exclusive: bool,
+    ) -> Result<(String, String, Vec<String>, Vec<FileItemView>), PrismaError> {
+        let clean = clean_paths(&paths).ok_or_else(|| PrismaError::Failed("invalid paths".into()))?;
+        let peers: Vec<String> = allow_peers.into_iter().filter_map(|p| clean_nonempty(&p)).collect();
+        match self.ask(
+            cap::FILES_SHARE,
+            Request::FilesAddTargeted { paths: clean, allow_peers: peers, exclusive },
+        )? {
+            Reply::FilesAdded { main_id, files_id, addrs, items } => {
+                Ok((main_id, files_id, addrs, items.into_iter().map(FileItemView::from).collect()))
+            }
+            _ => Err(PrismaError::Failed("unexpected reply".into())),
+        }
+    }
+
+    pub fn files_download_from(
+        &self,
+        peer_id: String,
+        files_id: Option<String>,
+        addrs: Vec<String>,
+        share_id: u64,
+        dest: Option<String>,
+    ) -> Result<u64, PrismaError> {
+        let peer_id =
+            clean_nonempty(&peer_id).ok_or_else(|| PrismaError::Failed("invalid peer_id".into()))?;
+        let files_id =
+            clean_optional(files_id).ok_or_else(|| PrismaError::Failed("invalid files_id".into()))?;
+        let dest =
+            clean_optional(dest).ok_or_else(|| PrismaError::Failed("invalid dest".into()))?;
+        let clean_addrs: Vec<String> = addrs.into_iter().filter_map(|a| clean_nonempty(&a)).collect();
+        match self.ask(
+            cap::FILES_SHARE,
+            Request::FilesDownloadFrom {
+                peer_id,
+                files_id,
+                addrs: clean_addrs,
+                share_id,
+                dest,
+            },
+        )? {
+            Reply::FileTransferStarted { transfer_id } => Ok(transfer_id),
+            _ => Err(PrismaError::Failed("unexpected reply".into())),
+        }
     }
 }
 
@@ -1554,7 +1662,7 @@ impl Mailbox {
 /// Responde um comando quando não há conexão.
 fn refuse(cmd: Cmd) {
     match cmd {
-        Cmd::Invite(reply) => reply.send(Err(PrismaError::Unavailable)),
+        Cmd::Invite { reply, .. } => reply.send(Err(PrismaError::Unavailable)),
         Cmd::CaptureDirs(reply) => reply.send(Err(PrismaError::Unavailable)),
         Cmd::Ask(_, reply) | Cmd::SlowAsk(_, reply) => reply.send(Err(PrismaError::Unavailable)),
     }
@@ -1870,8 +1978,15 @@ fn serve_connection(
                     continue;
                 }
                 match cmd {
-                Cmd::Invite(reply) => {
-                    if client.send(&Request::ShareInvite { minutes: None }).is_err() {
+                Cmd::Invite { perms, temporary, reply } => {
+                    if client
+                        .send(&Request::ShareInvite {
+                            minutes: None,
+                            perms,
+                            temporary: temporary.then_some(true),
+                        })
+                        .is_err()
+                    {
                         reply.send(Err(PrismaError::Unavailable));
                         return Flow::Retry;
                     }
@@ -2269,7 +2384,7 @@ mod tests {
         assert!(start.elapsed() < WAIT);
         assert_eq!(
             rx.recv_timeout(WAIT).unwrap(),
-            Request::ShareInvite { minutes: None }
+            Request::ShareInvite { minutes: None, perms: None, temporary: None }
         );
         // A ponte larga a conexão e volta a tentar: cai e reconecta ao mesmo servidor.
         wait_until("cair e reconectar", || statuses(&events).len() >= 3);

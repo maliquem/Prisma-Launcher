@@ -11,7 +11,7 @@ import CapturesFolder from "./CapturesFolder";
 import Choice from "./Choice";
 import IgnoredGames from "./IgnoredGames";
 import SessionsSettings from "./SessionsSettings";
-import { Category, Group, Row } from "./layout";
+import { Category, Check, Group, Row } from "./layout";
 import { useSave } from "./useSave";
 
 /** Valores de cada escolha desta aba (o modo TV usa os mesmos). */
@@ -24,6 +24,7 @@ export default function Library() {
   const activity = useActivity();
   const refresh = useRefreshLibrary();
   const mode = useSetting(MODE_KEY, "grid").value === "detail" ? "detail" : "grid";
+  const importRl = useSetting("sources.import_recomp_launcher", "true").value !== "false";
   const [achBusy, setAchBusy] = useState(false);
   const [achStarted, setAchStarted] = useState(false);
 
@@ -64,6 +65,20 @@ export default function Library() {
       </Group>
 
       <Group title={t("settings.grp.refresh")}>
+        <Check
+          label={t("settings.row.importRecompLauncher")}
+          hint={t("settings.importRecompLauncherHint")}
+          checked={importRl}
+          onChange={(v) => {
+            void api
+              .setSetting("sources.import_recomp_launcher", v ? "true" : "false")
+              .then(() => {
+                save("sources.import_recomp_launcher", v ? "true" : "false", importRl ? "true" : "false");
+                if (!refreshing) onRefresh();
+              })
+              .catch((e) => toast.show(errorText(e), { tone: "error" }));
+          }}
+        />
         <Row
           name={t("settings.row.refreshLibrary")}
           hint={

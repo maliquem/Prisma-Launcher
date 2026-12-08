@@ -16,6 +16,7 @@ import {
 import { AddFriend, CodeCard, PasteBox } from "../../social/AddFriend";
 import { Conversation, convTitle } from "../../social/Conversation";
 import { FirstRun } from "../../social/FirstRun";
+import { FriendContextMenu, type FriendMenuTarget } from "../../social/FriendContextMenu";
 import { FriendList } from "../../social/FriendList";
 import { AlertIcon, ArrowLeftIcon } from "../../social/icons";
 import { NewGroup } from "../../social/NewGroup";
@@ -93,6 +94,7 @@ export default function FriendsPage({
   const mine = useSocialSettings(on).data;
   const [right, setRight] = useState<Right>({ kind: "none" });
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [ctxMenu, setCtxMenu] = useState<FriendMenuTarget | null>(null);
   const [entering, setEntering] = useState(true);
   const side = useResizableWidth({ key: "ui.friends_side_width", def: 300, min: 240, max: 480 });
   const netOnline = useNetOnline();
@@ -202,6 +204,7 @@ export default function FriendsPage({
         myGame={me.myGame}
         onChat={() => setRight({ kind: "conv", id: conv.id })}
         onFiles={hasFiles ? () => setRight({ kind: "files" }) : undefined}
+        onPeerContextMenu={(nodeId, name, e) => setCtxMenu({ nodeId, name, x: e.clientX, y: e.clientY })}
       />
     );
     view = `voice-${conv.id}`;
@@ -270,6 +273,7 @@ export default function FriendsPage({
           onNewGroup={() => setDialog({ kind: "group" })}
           onProfile={() => setDialog({ kind: "profile" })}
           onRequests={() => setDialog({ kind: "req" })}
+          onFriendContextMenu={(f, e) => setCtxMenu({ nodeId: f.nodeId, name: f.name, x: e.clientX, y: e.clientY })}
           files={
             hasFiles
               ? {
@@ -323,6 +327,16 @@ export default function FriendsPage({
           </DialogFrame>
         )}
       </AnimatePresence>
+      <FriendContextMenu
+        target={ctxMenu}
+        me={me.nodeId}
+        friends={list}
+        convs={cs}
+        presence={pres}
+        onClose={() => setCtxMenu(null)}
+        onOpenConv={(id) => setRight({ kind: "conv", id })}
+        onOpenVoice={(id) => setRight({ kind: "voice", id })}
+      />
     </div>
   );
 }

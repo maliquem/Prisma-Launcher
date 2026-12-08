@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { formatRelativeDay } from "../data/format";
 import { useT } from "../data/i18n";
 import { useUnread } from "../data/social/events";
@@ -74,6 +74,8 @@ type Props = {
   loading?: boolean;
   /** Entrada rápida de Arquivos P2P quando o Prisma anuncia `cap::FILES`. */
   files?: { active: boolean; activeCount: number; selected: boolean; onOpen: () => void };
+  /** Menu de contexto (botão direito) em um amigo. */
+  onFriendContextMenu?: (f: Friend, e: MouseEvent) => void;
 };
 
 const layout = { duration: DUR.medium, ease: EASE_SMOOTH };
@@ -93,6 +95,7 @@ export function FriendList({
   onRequests,
   loading = false,
   files,
+  onFriendContextMenu,
 }: Props) {
   const t = useT();
   const unread = useUnread();
@@ -143,6 +146,14 @@ export function FriendList({
           aria-current={cur ? "true" : undefined}
           aria-disabled={!conv || undefined}
           onClick={() => conv && onOpen(conv)}
+          onContextMenu={
+            onFriendContextMenu
+              ? (e) => {
+                  e.preventDefault();
+                  onFriendContextMenu(f, e);
+                }
+              : undefined
+          }
           {...enter()}
         >
           {game && <GameArt game={game} url={art(game)} className="bgart" />}

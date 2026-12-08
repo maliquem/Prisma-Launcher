@@ -1,8 +1,8 @@
 //! A chamada ligada ao `Social`: sinais pelos quadros `Voice*`, áudio por datagramas, e o relógio de
 //! 100 ms que manda os níveis, tira quem sumiu e dá o sinal de vida.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU32, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -42,6 +42,9 @@ pub struct Hub {
     audio: Mutex<Arc<dyn AudioFactory>>,
     limit: AtomicUsize,
     volumes: Mutex<HashMap<EndpointId, f32>>,
+    local_mutes: Mutex<HashSet<EndpointId>>,
+    master_volume: AtomicU32,
+    mic_gain: AtomicU32,
     dsp_bits: Arc<AtomicU8>,
 }
 
@@ -52,6 +55,9 @@ impl Default for Hub {
             audio: Mutex::new(Arc::new(CpalAudio::default())),
             limit: AtomicUsize::new(MAX_CALL),
             volumes: Mutex::default(),
+            local_mutes: Mutex::default(),
+            master_volume: AtomicU32::new(1.0f32.to_bits()),
+            mic_gain: AtomicU32::new(1.0f32.to_bits()),
             dsp_bits: Arc::new(AtomicU8::new(DspConfig::default().bits())),
         }
     }
@@ -101,7 +107,10 @@ impl Social {
             return Err(SocialError::NotFound);
         }
         self.voice_leave().await;
-        let call = Arc::new(Mutex::new(Call::new(conv).map_err(|e| SocialError::Voice(e.to_string()))?));
+        let mut raw_call = Call::new(conv).map_err(|e| SocialError::Voice(e.to_string()))?;
+        raw_call.master_volume = f32::from_bits(self.voice.master_volume.load(Ordering::Relaxed));
+        raw_call.mic_gain = f32::from_bits(self.voice.mic_gain.load(Ordering::Relaxed));
+        let call = Arc::new(Mutex::new(raw_call));
         let audio = self.voice.audio.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let weak = Arc::downgrade(self);
         let rt = tokio::runtime::Handle::current();
@@ -210,13 +219,47 @@ impl Social {
         self.voice_mute(muted).await;
     }
 
-    /// Volume de um amigo (0 a 2), guardado para as próximas chamadas.
+    /// Volume de um amigo (0 a 3 = 0–300%), guardado para as próximas chamadas.
     pub fn voice_set_volume(&self, node: &str, v: f32) {
         let Ok(id) = node.parse::<EndpointId>() else { return };
-        let v = v.clamp(0.0, 2.0);
+        let v = v.clamp(0.0, 3.0);
         self.voice.volumes.lock().unwrap_or_else(|e| e.into_inner()).insert(id, v);
         if let Some(c) = self.call() {
             c.lock().unwrap_or_else(|e| e.into_inner()).set_volume(&id, v);
+        }
+    }
+
+    /// Silencia localmente um amigo sem perder o volume salvo dele.
+    pub fn voice_set_peer_muted(&self, node: &str, muted: bool) {
+        let Ok(id) = node.parse::<EndpointId>() else { return };
+        {
+            let mut m = self.voice.local_mutes.lock().unwrap_or_else(|e| e.into_inner());
+            if muted {
+                m.insert(id);
+            } else {
+                m.remove(&id);
+            }
+        }
+        if let Some(c) = self.call() {
+            c.lock().unwrap_or_else(|e| e.into_inner()).set_local_muted(&id, muted);
+        }
+    }
+
+    /// Boost geral de saída da chamada (0 a 3 = 0–300%).
+    pub fn voice_set_master_volume(&self, v: f32) {
+        let v = v.clamp(0.0, 3.0);
+        self.voice.master_volume.store(v.to_bits(), Ordering::Relaxed);
+        if let Some(c) = self.call() {
+            c.lock().unwrap_or_else(|e| e.into_inner()).master_volume = v;
+        }
+    }
+
+    /// Ganho do microfone (0 a 2 = 0–200%).
+    pub fn voice_set_mic_gain(&self, v: f32) {
+        let v = v.clamp(0.0, 2.0);
+        self.voice.mic_gain.store(v.to_bits(), Ordering::Relaxed);
+        if let Some(c) = self.call() {
+            c.lock().unwrap_or_else(|e| e.into_inner()).mic_gain = v;
         }
     }
 
@@ -227,6 +270,10 @@ impl Social {
 
     fn volume_of(&self, id: &EndpointId) -> f32 {
         self.voice.volumes.lock().unwrap_or_else(|e| e.into_inner()).get(id).copied().unwrap_or(1.0)
+    }
+
+    fn is_peer_muted(&self, id: &EndpointId) -> bool {
+        self.voice.local_mutes.lock().unwrap_or_else(|e| e.into_inner()).contains(id)
     }
 
     /// Os quadros `Voice*` que chegam.
@@ -241,6 +288,7 @@ impl Social {
                         Frame::VoiceFull { conv }
                     } else {
                         let _ = c.add(peer, now, self.volume_of(&peer));
+                        c.set_local_muted(&peer, self.is_peer_muted(&peer));
                         let mut members: Vec<String> = c.peers().iter().map(|p| p.to_string()).collect();
                         members.push(self.node_id());
                         Frame::VoiceRoster { conv, members }
@@ -253,7 +301,11 @@ impl Social {
             }
             Frame::VoiceRoster { conv, .. } => {
                 let Some(c) = self.call_in(&conv) else { return };
-                let _ = c.lock().unwrap_or_else(|e| e.into_inner()).add(peer, now, self.volume_of(&peer));
+                {
+                    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+                    let _ = c.add(peer, now, self.volume_of(&peer));
+                    c.set_local_muted(&peer, self.is_peer_muted(&peer));
+                }
                 self.fire_roster();
             }
             Frame::VoiceFull { conv } => {
@@ -279,6 +331,7 @@ impl Social {
                     } else if c.len() < self.voice.limit.load(Ordering::Relaxed) {
                         // Eu tinha tirado por silêncio, mas ele está vivo: volta.
                         let _ = c.add(peer, now, self.volume_of(&peer));
+                        c.set_local_muted(&peer, self.is_peer_muted(&peer));
                         c.set_muted_of(&peer, muted, now);
                         true
                     } else {

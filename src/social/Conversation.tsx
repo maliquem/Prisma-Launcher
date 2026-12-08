@@ -12,7 +12,7 @@ import {
 } from "../data/social/api";
 import { useTypers } from "../data/social/events";
 import { useSocialStatus } from "../data/social/queries";
-import type { Conversation as Conv, Friend, PresenceView } from "../data/social/types";
+import type { Conversation as Conv, Friend, PresenceView, ShareAccess } from "../data/social/types";
 import { Avatar } from "./Avatar";
 import { dotOf, photoOf, playedFor, statusText, viaLabel } from "./presence";
 import { GameArt, topGame, useGameArt } from "./GameArt";
@@ -56,6 +56,8 @@ export function Conversation({ conv, me, friends, presence, names, onVoice, onGo
   const fail = useErrorToast();
   const typers = useTypers(conv.id).map((nodeId) => ({ nodeId, name: names[nodeId] ?? t("social.unknown") }));
   const [inviting, setInviting] = useState(false);
+  const [shareMenu, setShareMenu] = useState(false);
+  const shareRef = useRef<HTMLButtonElement>(null);
   const status = useSocialStatus().data;
   const maxGroup = status?.maxGroup ?? 8;
   const [membersOpen, setMembersOpen] = useState(false);
@@ -137,9 +139,10 @@ export function Conversation({ conv, me, friends, presence, names, onVoice, onGo
     }
   };
 
-  const invite = () => {
+  const invite = (mode: ShareAccess) => {
+    setShareMenu(false);
     setInviting(true);
-    socialInvitePrisma(conv.id)
+    socialInvitePrisma(conv.id, mode)
       .catch(fail)
       .finally(() => setInviting(false));
   };
@@ -201,10 +204,30 @@ export function Conversation({ conv, me, friends, presence, names, onVoice, onGo
               {t("social.conv.membersBtn", { n: conv.members.length })}
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={invite} disabled={inviting}>
+          <Button
+            ref={shareRef}
+            size="sm"
+            variant="outline"
+            onClick={() => setShareMenu((v) => !v)}
+            disabled={inviting}
+            aria-haspopup="menu"
+            aria-expanded={shareMenu}
+          >
             <PadIcon />
             {t("social.conv.invite")}
           </Button>
+          <Popover open={shareMenu} onClose={() => setShareMenu(false)} anchorRef={shareRef} placement="bottom-end">
+            <div className="cmenu" role="menu" aria-label={t("social.conv.invite")}>
+              <button type="button" role="menuitem" className="cmenu-item" onClick={() => invite("watch")}>
+                <PadIcon />
+                {t("social.share.watchMode")}
+              </button>
+              <button type="button" role="menuitem" className="cmenu-item" onClick={() => invite("play")}>
+                <PadIcon />
+                {t("social.share.playMode")}
+              </button>
+            </div>
+          </Popover>
           {(drops.length > 0 || !!peer) && (
             <>
               <Button

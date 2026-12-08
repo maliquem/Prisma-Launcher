@@ -322,7 +322,7 @@ async fn duplicate_is_ignored() {
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
     let m = a.social.send_text(&conv, "uma vez").await.unwrap();
     until("entregue", || delivery_of(&a, &conv, &m.id) == Some(crate::store::Delivery::Delivered)).await;
-    let again = crate::proto::Frame::Msg { id: m.id.clone(), conv: conv.clone(), at: m.at, text: m.text.clone(), invite: None };
+    let again = crate::proto::Frame::Msg { id: m.id.clone(), conv: conv.clone(), at: m.at, text: m.text.clone(), invite: None, file: None };
     a.social.node().send(&b.social.node().addr(), &again).await.unwrap();
     let acks = || {
         a.events
@@ -377,7 +377,7 @@ async fn friend_of_friend_chats_in_group() {
 async fn non_friend_cannot_dm() {
     let (_w, _a, b, c, _g) = group3().await;
     let dm = crate::store::direct_conv_id(&b.id(), &c.id());
-    let f = crate::proto::Frame::Msg { id: "x".into(), conv: dm.clone(), at: 1, text: "psiu".into(), invite: None };
+    let f = crate::proto::Frame::Msg { id: "x".into(), conv: dm.clone(), at: 1, text: "psiu".into(), invite: None, file: None };
     let _ = b.social.node().send(&c.social.node().addr(), &f).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(c.social.messages(&dm, None, 10).unwrap().is_empty());
@@ -390,7 +390,7 @@ async fn non_friend_gets_no_presence() {
     let m = b.social.send_text(&g, "conectando").await.unwrap();
     until("C recebe", || has_msg(&c, &g, &m.id)).await;
     b.social.set_activity(Some("Hades II".into())).await;
-    let f = crate::proto::Frame::Presence { status: crate::proto::Status::Online, game: None, since: None, voice: None, note: None, name: None, nets_off: vec![] };
+    let f = crate::proto::Frame::Presence { status: crate::proto::Status::Online, game: None, since: None, voice: None, note: None, name: None, nets_off: vec![], prisma_id: None };
     let _ = b.social.node().send(&c.social.node().addr(), &f).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(presence_of(&c, &b).is_none());
@@ -402,7 +402,7 @@ async fn owner_removes_member() {
     a.social.remove_from_group(&g, &b.id()).await.unwrap();
     until("C tira B", || c.social.store().conversation(&g).unwrap().is_some_and(|x| x.members.len() == 2)).await;
     until("B sai do grupo", || b.social.store().conversation(&g).unwrap().is_none()).await;
-    let f = crate::proto::Frame::Msg { id: "y".into(), conv: g.clone(), at: 1, text: "ainda aqui".into(), invite: None };
+    let f = crate::proto::Frame::Msg { id: "y".into(), conv: g.clone(), at: 1, text: "ainda aqui".into(), invite: None, file: None };
     let _ = b.social.node().send(&c.social.node().addr(), &f).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!has_msg(&c, &g, "y"));
@@ -434,10 +434,10 @@ struct FakePrisma {
 
 #[async_trait::async_trait]
 impl crate::service::PrismaInvites for FakePrisma {
-    async fn invite_now(&self) -> Result<String, String> {
+    async fn invite_now(&self, _mode: crate::proto::ShareAccess) -> Result<String, String> {
         if self.fail { Err("sem Prisma".into()) } else { Ok("prisma://parear/K7M2-QX9P".into()) }
     }
-    async fn arm_for_game(&self, exe: &str) -> Result<(), String> {
+    async fn arm_for_game(&self, exe: &str, _mode: crate::proto::ShareAccess) -> Result<(), String> {
         if self.fail {
             return Err("sem Prisma".into());
         }
@@ -452,7 +452,7 @@ fn fake(fail: bool) -> Arc<FakePrisma> {
 
 fn invite_in(p: &Peer, conv: &str) -> Option<(String, Option<String>)> {
     p.social.messages(conv, None, 10).unwrap().into_iter().find_map(|(m, _)| match m.kind {
-        crate::store::MsgKind::Invite { link, game } => Some((link, game)),
+        crate::store::MsgKind::Invite { link, game, .. } => Some((link, game)),
         _ => None,
     })
 }
@@ -464,7 +464,7 @@ async fn invite_without_game_sends_card() {
     friends(&w, &a, &b).await;
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
     a.social.set_prisma(fake(false));
-    a.social.invite_prisma(&conv, None).await.unwrap();
+    a.social.invite_prisma(&conv, None, crate::proto::ShareAccess::Watch).await.unwrap();
     until("cartão chega", || invite_in(&b, &conv).is_some()).await;
     assert_eq!(invite_in(&b, &conv), Some(("prisma://parear/K7M2-QX9P".into(), None)));
 }
@@ -477,7 +477,7 @@ async fn invite_with_game_waits_for_link() {
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
     let p = fake(false);
     a.social.set_prisma(p.clone());
-    a.social.invite_prisma(&conv, Some(("Hades II".into(), "hades.exe".into()))).await.unwrap();
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "hades.exe".into())), crate::proto::ShareAccess::Watch).await.unwrap();
     assert_eq!(*p.armed.lock().unwrap(), vec!["hades.exe".to_string()]);
     assert_eq!(invite_in(&a, &conv), Some((String::new(), Some("Hades II".into()))));
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -498,7 +498,7 @@ async fn stale_game_invite_never_leaves() {
     friends(&w, &a, &b).await;
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
     a.social.set_prisma(fake(false));
-    a.social.invite_prisma(&conv, Some(("Hades II".into(), "hades.exe".into()))).await.unwrap();
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "hades.exe".into())), crate::proto::ShareAccess::Watch).await.unwrap();
     w.clock.advance(crate::service::INVITE_WAIT + 1);
     a.social.invite_link_arrived("hades.exe", "https://prismashare.github.io/c/#VELHO".into()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -526,7 +526,7 @@ async fn prisma_failure_emits_error() {
     friends(&w, &a, &b).await;
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
     a.social.set_prisma(fake(true));
-    assert!(a.social.invite_prisma(&conv, None).await.is_err());
+    assert!(a.social.invite_prisma(&conv, None, crate::proto::ShareAccess::Watch).await.is_err());
     assert!(a.saw(|e| matches!(e, SocialEvent::Error { code } if code == "prisma_invite")));
 }
 
@@ -591,9 +591,9 @@ async fn received_invite_link_must_be_prisma() {
     let (a, b) = (w.peer("Ana").await, w.peer("Bia").await);
     friends(&w, &a, &b).await;
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
-    let body = |link: &str| Some(crate::proto::InviteBody { link: link.into(), game: None });
+    let body = |link: &str| Some(crate::proto::InviteBody { link: link.into(), game: None, mode: None });
     for (id, link) in [("x1", "https://phish.example/login"), ("x2", "prisma://parear/K7M2-QX9P")] {
-        let f = crate::proto::Frame::Msg { id: id.into(), conv: conv.clone(), at: 1, text: String::new(), invite: body(link) };
+        let f = crate::proto::Frame::Msg { id: id.into(), conv: conv.clone(), at: 1, text: String::new(), invite: body(link), file: None };
         a.social.node().send(&b.social.node().addr(), &f).await.unwrap();
     }
     until("as duas chegam", || has_msg(&b, &conv, "x1") && has_msg(&b, &conv, "x2")).await;
@@ -837,7 +837,7 @@ async fn cancel_pending_invites_drops_old_game() {
     let p = fake(false);
     a.social.set_prisma(p);
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
-    a.social.invite_prisma(&conv, Some(("Hades II".into(), "42".into()))).await.unwrap();
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "42".into())), crate::proto::ShareAccess::Play).await.unwrap();
     a.social.cancel_pending_invites(Some("99"));
     a.social.invite_link_arrived("42", "prisma://parear/K7M2-QX9P".into()).await;
     assert!(!a.saw(|e| matches!(e, SocialEvent::InviteReady { .. })));
@@ -927,7 +927,7 @@ async fn cancel_pending_invites_deletes_orphan_message() {
     friends(&w, &a, &b).await;
     a.social.set_prisma(fake(false));
     let conv = crate::store::direct_conv_id(&a.id(), &b.id());
-    a.social.invite_prisma(&conv, Some(("Hades II".into(), "42".into()))).await.unwrap();
+    a.social.invite_prisma(&conv, Some(("Hades II".into(), "42".into())), crate::proto::ShareAccess::Play).await.unwrap();
     assert_eq!(a.social.messages(&conv, None, 20).unwrap().len(), 1);
     a.social.cancel_pending_invites(Some("99"));
     assert!(a.social.messages(&conv, None, 20).unwrap().is_empty());

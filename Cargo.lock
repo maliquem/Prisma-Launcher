@@ -5274,7 +5274,7 @@ dependencies = [
 
 [[package]]
 name = "prisma-launcher"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "dirs",
@@ -5300,7 +5300,7 @@ dependencies = [
 [[package]]
 name = "prisma-link"
 version = "0.1.0"
-source = "git+https://github.com/maliquem/Prisma?rev=ca27c1925cc2b9880593040e8be01def720d0ecc#ca27c1925cc2b9880593040e8be01def720d0ecc"
+source = "git+https://github.com/maliquem/Prisma?rev=952595fa0810b91cee8124b24c935c8c455153a2#952595fa0810b91cee8124b24c935c8c455153a2"
 dependencies = [
  "serde",
  "serde_json",

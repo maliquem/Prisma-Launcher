@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { socialNoticeOpen, socialNotices } from "../../data/social/api";
+import { socialNoticeAction, socialNoticeOpen, socialNotices } from "../../data/social/api";
 import { onNotice } from "../../data/social/noticeBus";
 import { pushNotice } from "../../data/social/notices";
 import { NotificationCenter } from "./NotificationCenter";
@@ -16,6 +16,7 @@ export function NoticeWindow() {
     <NotificationCenter
       placement="window"
       onOpen={(t) => void socialNoticeOpen(t).catch(() => {})}
+      onAction={(payload) => void socialNoticeAction(payload).catch(() => {})}
       onEmpty={hide}
     />
   );

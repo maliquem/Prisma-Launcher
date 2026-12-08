@@ -28,7 +28,8 @@ svg.si {
 /* ---------- peças comuns ---------- */
 .lbl { font: 500 11px var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); }
 .sfield {
-  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 16px; min-width: 0;
+  position: relative;
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 8px; min-width: 0;
   border: 1px solid var(--social-ln2); border-radius: var(--radius-pill); background: var(--bg);
   transition: var(--tx-color), border-color var(--duration-fast);
 }
@@ -748,4 +749,117 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 }
 @media (max-width: 720px) {
   .pf-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* --- Notificações com ações inline, arquivos P2P e controles de volume --- */
+.ntf-has-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: default;
+}
+.ntf-has-acts .ntf-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ntf-has-acts .ntf-tx b {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ntf-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+.ntf-act {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--social-ln2);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition-property: background-color, border-color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-smooth-out);
+}
+.ntf-act:hover {
+  background: var(--social-s3);
+}
+.ntf-act.pri {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.ntf-act.dg {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+.file-card .file-ic {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  align-self: center;
+  margin: 12px 0 12px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.sfield .attach {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sfield .attach:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.vol-dlg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 14px;
+}
+.vol-dlg input[type="range"] {
+  flex: 1;
+  accent-color: var(--primary);
+}
+.vol-dlg-num {
+  min-width: 48px;
+  text-align: right;
+  font-weight: 600;
+}
+.dlg-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.vol-mute-btn {
+  flex-shrink: 0;
 }

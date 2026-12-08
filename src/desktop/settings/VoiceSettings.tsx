@@ -111,6 +111,20 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
           onChange={(v) => save({ hudCorner: v }).catch(fail)}
         />
       )}
+      <Row stack name={t("social.set.voiceBoostGroup")}>
+        <VolumeRow
+          name={t("social.set.voiceMaster")}
+          value={s.masterVolume ?? 1}
+          max={300}
+          onCommit={(v) => save({ masterVolume: v }).catch(fail)}
+        />
+        <VolumeRow
+          name={t("social.set.voiceMicGain")}
+          value={s.micGain ?? 1}
+          max={200}
+          onCommit={(v) => save({ micGain: v }).catch(fail)}
+        />
+      </Row>
       {friends.length > 0 && (
         <Row stack name={t("social.set.voiceVolumes")}>
           {friends.map((f) => (
@@ -118,6 +132,9 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
               key={f.nodeId}
               name={f.name}
               value={s.volumes?.[f.nodeId] ?? 1}
+              max={300}
+              muted={!!s.peerMutes?.[f.nodeId]}
+              onToggleMute={(m) => save({ peerMutes: { [f.nodeId]: m } }).catch(fail)}
               onCommit={(v) => save({ volumes: { [f.nodeId]: v } }).catch(fail)}
             />
           ))}
@@ -127,8 +144,22 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
   );
 }
 
-/** Volume de um amigo, de 0 a 200%; grava quando solta o controle (não a cada passo). */
-function VolumeRow({ name, value, onCommit }: { name: string; value: number; onCommit(v: number): void }) {
+/** Volume com boost (0–300% ou 0–200%) e botão opcional de mudo local; grava ao soltar. */
+function VolumeRow({
+  name,
+  value,
+  max = 300,
+  muted,
+  onToggleMute,
+  onCommit,
+}: {
+  name: string;
+  value: number;
+  max?: number;
+  muted?: boolean;
+  onToggleMute?: (muted: boolean) => void;
+  onCommit(v: number): void;
+}) {
   const t = useT();
   const [v, setV] = useState(Math.round(value * 100));
   useEffect(() => setV(Math.round(value * 100)), [value]);
@@ -139,16 +170,30 @@ function VolumeRow({ name, value, onCommit }: { name: string; value: number; onC
       <input
         type="range"
         min={0}
-        max={200}
+        max={max}
         step={5}
         value={v}
+        disabled={muted}
         aria-label={t("social.set.voiceVolumeOf", { name })}
         onChange={(e) => setV(Number(e.target.value))}
         onPointerUp={commit}
         onKeyUp={commit}
         onBlur={commit}
       />
-      <span className="set-num">{v}%</span>
+      <span className="set-num">{muted ? "0%" : `${v}%`}</span>
+      {onToggleMute && (
+        <Button
+          size="sm"
+          variant={muted ? "solid" : "outline"}
+          className="vol-mute-btn"
+          onClick={(e) => {
+            e.preventDefault();
+            onToggleMute(!muted);
+          }}
+        >
+          {t(muted ? "social.ctx.unmuteFriend" : "social.ctx.muteFriend")}
+        </Button>
+      )}
     </label>
   );
 }

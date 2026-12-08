@@ -39,9 +39,24 @@ export interface Conversation {
 
 export type Delivery = "sent" | "queued" | "delivered";
 
+export type ShareAccess = "watch" | "play";
+
+export interface FileOfferBody {
+  hostId: string;
+  filesId: string;
+  addrs: string[];
+  shareId: number;
+  name: string;
+  isDir: boolean;
+  bytes: number;
+  fileCount: number;
+  exclusive?: boolean;
+}
+
 export type MsgKind =
   | { type: "text" }
-  | { type: "invite"; link: string; game: string | null };
+  | { type: "invite"; link: string; game: string | null; mode?: ShareAccess | null }
+  | { type: "fileShare"; file: FileOfferBody };
 
 export interface Message {
   id: string;
@@ -70,7 +85,19 @@ export type SocialEvent =
   | { type: "error"; code: string }
   | { type: "voiceRoster"; conv: string; members: VoiceMember[] }
   | { type: "voiceLevels"; levels: VoiceLevel[] }
-  | { type: "voiceError"; code: "device" | "output" | "full" };
+  | { type: "voiceError"; code: "device" | "output" | "full" }
+  | { type: "peerPrismaId"; nodeId: string; prismaId: string }
+  | { type: "streamRequest"; id: string; from: string; name: string; mode: ShareAccess; game: string | null }
+  | {
+      type: "streamRequestReply";
+      id: string;
+      from: string;
+      name: string;
+      accepted: boolean;
+      mode: ShareAccess | null;
+      link: string | null;
+      game: string | null;
+    };
 
 /** Quem está na chamada; eu sou sempre o primeiro (sem caminho nem latência). */
 export interface VoiceMember {
@@ -140,8 +167,16 @@ export interface SocialSettings {
   pttKey?: string | null;
   noiseSuppress?: boolean | null;
   echoCancel?: boolean | null;
-  /** Volume de cada amigo (0 a 2), por NodeId. */
+  /** Volume de cada amigo (0 a 3 = 0–300%), por NodeId. */
   volumes?: Record<string, number> | null;
+  /** Mudo local de cada amigo, por NodeId. */
+  peerMutes?: Record<string, boolean> | null;
+  /** Boost geral de saída da voz (0 a 3 = 0–300%). */
+  masterVolume?: number | null;
+  /** Ganho do microfone (0 a 2 = 0–200%). */
+  micGain?: number | null;
+  /** Adicionar automaticamente amigos detectados na mesma VPN (mútuo). */
+  vpnAutoAdd?: boolean | null;
   /** Indicador de quem fala por cima dos jogos e o canto (`tl`, `tr`, `bl`, `br`). */
   hud?: boolean;
   hudCorner?: HudCorner;
@@ -155,7 +190,28 @@ export type NoticeTarget =
   /** Link de amigo aberto pelo QR: a tela de adicionar já vem preenchida. */
   | { kind: "add"; link: string };
 
-export type NoticeKind = "message" | "request" | "online" | "playing" | "invite" | "voice" | "delivered";
+export type NoticeKind =
+  | "message"
+  | "request"
+  | "online"
+  | "playing"
+  | "invite"
+  | "voice"
+  | "delivered"
+  | "file"
+  | "streamRequest";
+
+export type NoticeActionPayload =
+  | { type: "downloadFile"; file: FileOfferBody }
+  | { type: "openInvite"; link: string }
+  | { type: "replyStreamRequest"; nodeId: string; reqId: string; accepted: boolean; mode?: ShareAccess };
+
+export interface NoticeAction {
+  label: string;
+  primary?: boolean;
+  danger?: boolean;
+  payload: NoticeActionPayload;
+}
 
 /** Aviso próprio do launcher (nunca o do Windows). */
 export interface Notice {
@@ -168,4 +224,6 @@ export interface Notice {
   /** Nome para a inicial da fotinha. */
   avatarName: string;
   target: NoticeTarget | null;
+  /** Botões de ação inline (Baixar, Assistir, Jogar junto, Aceitar/Recusar). */
+  actions?: NoticeAction[];
 }

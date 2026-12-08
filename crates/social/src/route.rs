@@ -38,6 +38,11 @@ fn vendor(name_desc: &str) -> Option<&'static str> {
     VPNS.iter().find(|(k, _)| t.contains(k)).map(|(_, v)| *v)
 }
 
+/// Diz se o rótulo retornado por `Node::via` corresponde a uma VPN reconhecida.
+pub fn is_vpn_label(label: &str) -> bool {
+    VPNS.iter().any(|(_, v)| *v == label)
+}
+
 type NetCards = Arc<Vec<(String, Vec<(IpAddr, u8)>)>>;
 
 static CARDS_CACHE: Mutex<Option<(Instant, NetCards)>> = Mutex::new(None);

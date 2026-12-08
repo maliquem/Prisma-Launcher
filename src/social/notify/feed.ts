@@ -36,18 +36,45 @@ export async function seedPresence(): Promise<void> {
 const focused = () =>
   typeof document !== "undefined" && document.hasFocus() && document.visibilityState === "visible";
 
-/** Texto da mensagem e se é convite do Prisma (o evento só traz o id). */
+/** Texto da mensagem, convite do Prisma ou arquivo compartilhado (o evento só traz o id). */
 async function enrich(n: Notice, e: Extract<SocialEvent, { type: "message" }>, allowInvite: boolean) {
   const rows = await socialMessages(e.conv, null, 10).catch(() => []);
   const m = rows.find(([x]) => x.id === e.id)?.[0];
   if (!m) return n;
   if (m.kind.type === "invite") {
     if (!allowInvite) return null;
+    const mode = m.kind.mode ?? "watch";
+    const actions = m.kind.link
+      ? [
+          {
+            label: t(mode === "play" ? "social.invite.joinPlay" : "social.invite.joinWatch"),
+            primary: true,
+            payload: { type: "openInvite" as const, link: m.kind.link },
+          },
+        ]
+      : undefined;
     return {
       ...n,
       kind: "invite" as const,
-      title: t("social.notice.invite", { name: n.avatarName }),
+      title: t(mode === "play" ? "social.notice.invitePlay" : "social.notice.inviteWatch", { name: n.avatarName }),
       body: m.kind.game ?? "",
+      actions,
+    };
+  }
+  if (m.kind.type === "fileShare") {
+    const f = m.kind.file;
+    return {
+      ...n,
+      kind: "file" as const,
+      title: t(f.exclusive ? "social.notice.fileExclusive" : "social.notice.fileShared", { name: n.avatarName }),
+      body: f.name,
+      actions: [
+        {
+          label: t("social.file.download"),
+          primary: true,
+          payload: { type: "downloadFile" as const, file: f },
+        },
+      ],
     };
   }
   return { ...n, body: m.text };
@@ -58,7 +85,7 @@ export async function notifyFor(qc: QueryClient, e: SocialEvent): Promise<void> 
   const k = keys.social;
   const was = e.type === "presence" ? seen.get(e.nodeId) : undefined;
   if (e.type === "presence") seen.set(e.nodeId, { online: e.online, game: e.game });
-  if (!["message", "friendRequest", "groupInvite", "presence"].includes(e.type)) return;
+  if (!["message", "friendRequest", "groupInvite", "presence", "streamRequest", "streamRequestReply"].includes(e.type)) return;
   try {
     const [settings, status, friends, convs] = await Promise.all([
       // Sempre do Rust: o status pode ter mudado na janela de Amigos (outro cache).

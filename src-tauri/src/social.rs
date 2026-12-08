@@ -13,6 +13,7 @@ use serde_json::json;
 use social::code::{CodeDirectory, FriendCode, NoDirectory, PkarrDirectory};
 use social::link::{FriendLink, qr_svg};
 use social::node::{RelayChoice, parse_relays};
+use social::proto::{FileOfferBody, ShareAccess};
 use social::service::{PresenceView, PrismaInvites};
 use social::voice::device::CpalAudio;
 use social::store::{Conversation, Friend, MessageRow, Store};
@@ -145,6 +146,13 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
     }
     let (db, clock, creds) = core.social_parts();
     let identity = Identity::load_or_create(&*creds)?;
+    let prisma_id = {
+        let c = core.clone();
+        tauri::async_runtime::spawn_blocking(move || c.prisma_files_identity().ok().map(|(m, _, _)| m))
+            .await
+            .ok()
+            .flatten()
+    };
     let cfg = SocialConfig {
         relay: relay_choice(&core),
         nets_off: social::route::parse_deny(&setting(&core, "social.nets_off").unwrap_or_default()),
@@ -154,6 +162,8 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
         note: setting(&core, "social.note"),
         avatar: setting(&core, "social.avatar").filter(|a| !a.is_empty()),
         local_discovery: true,
+        vpn_auto_add: setting(&core, "social.vpn_auto_add").as_deref() == Some("1"),
+        prisma_id,
     };
     let dir: Arc<dyn CodeDirectory> = if cfg.relay == RelayChoice::Disabled {
         Arc::new(NoDirectory)
@@ -161,6 +171,7 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
         Arc::new(PkarrDirectory)
     };
     let emit_app = app.clone();
+    let emit_core = core.clone();
     let social = Social::start(
         cfg,
         identity,
@@ -168,6 +179,9 @@ pub async fn start(app: &AppHandle) -> CmdResult<Arc<Social>> {
         dir,
         clock,
         Arc::new(move |e: SocialEvent| {
+            if let SocialEvent::PeerPrismaId { ref node_id, ref prisma_id } = e {
+                let _ = emit_core.set_setting(&format!("social.peer_prisma.{node_id}"), prisma_id);
+            }
             let _ = emit_app.emit("social-event", e);
         }),
     )
@@ -212,6 +226,24 @@ fn game_name(core: &Core, id: i64) -> Option<String> {
     core.game_detail(id).ok().map(|d| d.game.name)
 }
 
+/// Quando o Prisma conecta depois do Social já ter subido, anuncia nosso `prisma_id` aos amigos.
+pub fn on_prisma_connected(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let Ok(s) = state.social.get() else { return };
+    let core = state.core.clone();
+    tauri::async_runtime::spawn(async move {
+        let pid = tauri::async_runtime::spawn_blocking(move || {
+            core.prisma_files_identity().ok().map(|(m, _, _)| m)
+        })
+        .await
+        .ok()
+        .flatten();
+        if pid.is_some() {
+            s.set_prisma_id(pid).await;
+        }
+    });
+}
+
 /// Jogo abriu ou fechou: a presença acompanha e um convite pendente do jogo antigo cai.
 pub fn on_session(app: &AppHandle, game: Option<i64>) {
     let state = app.state::<AppState>();
@@ -222,6 +254,12 @@ pub fn on_session(app: &AppHandle, game: Option<i64>) {
     };
     if changed {
         hub.cancel_invite();
+        if game.is_none() {
+            let c = core.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let _ = c.prisma_share_revoke_temp();
+            });
+        }
         let _ = app.emit("social-status-changed", ());
     }
     let Ok(s) = hub.get() else { return };
@@ -238,11 +276,19 @@ struct TauriPrisma {
     hub: Arc<SocialHub>,
 }
 
+fn perms_for_mode(mode: ShareAccess) -> u8 {
+    match mode {
+        ShareAccess::Watch => launcher_core::share_perms::WATCH,
+        ShareAccess::Play => launcher_core::share_perms::PLAY,
+    }
+}
+
 #[async_trait::async_trait]
 impl PrismaInvites for TauriPrisma {
-    async fn invite_now(&self) -> Result<String, String> {
+    async fn invite_now(&self, mode: ShareAccess) -> Result<String, String> {
         let core = self.core.clone();
-        tauri::async_runtime::spawn_blocking(move || core.prisma_share_invite())
+        let perms = perms_for_mode(mode);
+        tauri::async_runtime::spawn_blocking(move || core.prisma_share_invite_ex(Some(perms), true))
             .await
             .map_err(|e| e.to_string())?
             .map(|(_code, link)| link)
@@ -250,7 +296,7 @@ impl PrismaInvites for TauriPrisma {
     }
 
     /// `game_key` é o id do jogo na biblioteca. Arma o convite e espera o link nas opções.
-    async fn arm_for_game(&self, game_key: &str) -> Result<(), String> {
+    async fn arm_for_game(&self, game_key: &str, mode: ShareAccess) -> Result<(), String> {
         let id: i64 = game_key.parse().map_err(|_| "jogo inválido".to_string())?;
         let epoch = self.hub.invite_gen.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(old) = self.hub.invite_task.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -260,10 +306,13 @@ impl PrismaInvites for TauriPrisma {
             s.cancel_pending_invites(Some(game_key));
         }
         let core = self.core.clone();
-        tauri::async_runtime::spawn_blocking(move || core.prisma_set(id, PrismaSet::InviteForGame))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?;
+        let perms = perms_for_mode(mode);
+        tauri::async_runtime::spawn_blocking(move || {
+            core.prisma_set(id, PrismaSet::InviteForGameEx { perms: Some(perms), temporary: true })
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
         if self.hub.invite_gen.load(Ordering::SeqCst) != epoch {
             return Err("convite cancelado".into());
         }
@@ -660,22 +709,170 @@ pub async fn social_leave_group(state: State<'_, AppState>, conv: String) -> Cmd
 }
 
 /// Convida para o Prisma: com um jogo aberto, o convite é do jogo; sem, o da tela.
+/// `mode`: `"watch"` (só assistir) ou `"play"` (jogar junto com controle).
 #[tauri::command]
-pub async fn social_invite_prisma(state: State<'_, AppState>, conv: String) -> CmdResult<()> {
+pub async fn social_invite_prisma(
+    state: State<'_, AppState>,
+    conv: String,
+    mode: Option<ShareAccess>,
+) -> CmdResult<()> {
     let s = state.social.get()?;
     let game = *state.social.game.lock().unwrap_or_else(|e| e.into_inner());
     let game = game.and_then(|id| game_name(&state.core, id).map(|n| (n, id.to_string())));
-    Ok(s.invite_prisma(&conv, game).await?)
+    Ok(s.invite_prisma(&conv, game, mode.unwrap_or(ShareAccess::Watch)).await?)
 }
 
-/// Abre o link de um cartão de convite. Só convite do Prisma: o texto veio de outra pessoa.
+/// Abre o link de um cartão de convite. Tenta entrar direto pelo Prisma (temporário); se indisponível, abre via OS.
 #[tauri::command]
-pub async fn social_open_invite(app: AppHandle, link: String) -> CmdResult<()> {
+pub async fn social_open_invite(app: AppHandle, state: State<'_, AppState>, link: String) -> CmdResult<()> {
     use tauri_plugin_opener::OpenerExt;
     if !social::service::is_invite_link(&link) {
         return Err(err("invalid_argument", "link"));
     }
+    let core = state.core.clone();
+    let link_c = link.clone();
+    if tauri::async_runtime::spawn_blocking(move || core.prisma_share_join(link_c))
+        .await
+        .is_ok_and(|r| r.is_ok())
+    {
+        return Ok(());
+    }
     app.opener().open_url(link, None::<&str>).map_err(|e| err("io", &e.to_string()))
+}
+
+/// Compartilha arquivos ou pastas via Prisma P2P para todos os membros da conversa ou exclusivo a um amigo.
+#[tauri::command]
+pub async fn social_share_files(
+    state: State<'_, AppState>,
+    conv: String,
+    paths: Vec<String>,
+    exclusive_peer: Option<String>,
+) -> CmdResult<Vec<social::store::Message>> {
+    let s = state.social.get()?;
+    let core = state.core.clone();
+    let target_conv = if let Some(ref peer) = exclusive_peer {
+        social::store::direct_conv_id(&s.node_id(), peer)
+    } else {
+        conv
+    };
+    let recipient_nodes: Vec<String> = if let Some(ref peer) = exclusive_peer {
+        vec![peer.clone()]
+    } else {
+        s.store()
+            .conversation(&target_conv)
+            .map_err(SocialError::from)?
+            .map(|c| c.members.into_iter().filter(|m| m != &s.node_id()).collect())
+            .unwrap_or_default()
+    };
+    let mut allow_peers = Vec::new();
+    for node in &recipient_nodes {
+        if let Some(pid) = s
+            .peer_prisma_id(node)
+            .or_else(|| setting(&core, &format!("social.peer_prisma.{node}")).filter(|v| !v.is_empty()))
+        {
+            if !allow_peers.contains(&pid) {
+                allow_peers.push(pid);
+            }
+        }
+    }
+    let exclusive = exclusive_peer.is_some();
+    if exclusive && allow_peers.is_empty() {
+        return Err(err("prisma_unavailable", "o amigo ainda não anunciou o Prisma neste dispositivo"));
+    }
+    // Em grupos, só restringe por allow_peers se todos os destinatários já anunciaram seu prisma_id;
+    // caso contrário envia com allow_peers vazio para não excluir membros da conversa.
+    if !exclusive && allow_peers.len() < recipient_nodes.len() {
+        allow_peers.clear();
+    }
+    let core_c = core.clone();
+    let (main_id, files_id, addrs, items) = tauri::async_runtime::spawn_blocking(move || {
+        core_c.prisma_files_add_targeted(paths, allow_peers, exclusive)
+    })
+    .await
+    .map_err(|e| err("io", &e.to_string()))??;
+    s.set_prisma_id(Some(main_id.clone())).await;
+
+    let mut sent = Vec::with_capacity(items.len());
+    for item in items {
+        let offer = FileOfferBody {
+            host_id: main_id.clone(),
+            files_id: files_id.clone(),
+            addrs: addrs.clone(),
+            share_id: item.id,
+            name: item.name,
+            is_dir: item.is_dir,
+            bytes: item.bytes,
+            file_count: item.file_count,
+            exclusive,
+        };
+        sent.push(s.send_file_share(&target_conv, offer).await?);
+    }
+    Ok(sent)
+}
+
+/// Baixa um arquivo ou pasta compartilhado em uma conversa/notificação via Prisma P2P.
+#[tauri::command]
+pub async fn social_download_file(
+    state: State<'_, AppState>,
+    host_id: String,
+    files_id: Option<String>,
+    addrs: Vec<String>,
+    share_id: u64,
+    dest: Option<String>,
+) -> CmdResult<u64> {
+    let core = state.core.clone();
+    let tx_id = tauri::async_runtime::spawn_blocking(move || {
+        core.prisma_files_download_from(host_id, files_id, addrs, share_id, dest)
+    })
+    .await
+    .map_err(|e| err("io", &e.to_string()))??;
+    Ok(tx_id)
+}
+
+/// Envia um pedido ao amigo para assistir ou jogar junto (abre notificação interativa no overlay dele).
+#[tauri::command]
+pub async fn social_request_stream(
+    state: State<'_, AppState>,
+    node_id: String,
+    mode: ShareAccess,
+    game: Option<String>,
+) -> CmdResult<String> {
+    let s = state.social.get()?;
+    Ok(s.request_stream(&node_id, mode, game).await?)
+}
+
+/// Responde a um pedido de assistir/jogar junto; se aceito, cria convite temporário no Prisma.
+#[tauri::command]
+pub async fn social_reply_stream_request(
+    state: State<'_, AppState>,
+    node_id: String,
+    req_id: String,
+    accepted: bool,
+    mode: Option<ShareAccess>,
+) -> CmdResult<()> {
+    let s = state.social.get()?;
+    let chosen_mode = mode.unwrap_or(ShareAccess::Watch);
+    let game = (*state.social.game.lock().unwrap_or_else(|e| e.into_inner()))
+        .and_then(|id| game_name(&state.core, id));
+    let link = if accepted {
+        let core = state.core.clone();
+        let perms = perms_for_mode(chosen_mode);
+        let (_, l) = tauri::async_runtime::spawn_blocking(move || {
+            core.prisma_share_invite_ex(Some(perms), true)
+        })
+        .await
+        .map_err(|e| err("io", &e.to_string()))??;
+        Some(l)
+    } else {
+        None
+    };
+    Ok(s.reply_stream_request(&node_id, &req_id, accepted, Some(chosen_mode), link, game).await?)
+}
+
+/// Ação inline disparada a partir de um aviso na janela flutuante (`avisos`) ou overlay.
+#[tauri::command]
+pub async fn social_notice_action(app: AppHandle, action: serde_json::Value) -> CmdResult<()> {
+    app.emit_to("main", "notice-action", action).map_err(|e| err("io", &e.to_string()))
 }
 
 /// Mostra ou esconde a janela de avisos.
@@ -741,8 +938,16 @@ pub struct SocialSettings {
     noise_suppress: Option<bool>,
     /// Cancelamento de eco (AEC) no microfone.
     echo_cancel: Option<bool>,
-    /// Volume de cada amigo na voz (0 a 2), por NodeId.
+    /// Volume de cada amigo na voz (0 a 3 = 0–300%), por NodeId.
     volumes: Option<HashMap<String, f32>>,
+    /// Mudo local de cada amigo na voz, por NodeId.
+    peer_mutes: Option<HashMap<String, bool>>,
+    /// Boost geral de saída na voz (0 a 3 = 0–300%).
+    master_volume: Option<f32>,
+    /// Ganho do microfone (0 a 2 = 0–200%).
+    mic_gain: Option<f32>,
+    /// Adicionar automaticamente amigos detectados na mesma VPN (mútuo).
+    vpn_auto_add: Option<bool>,
     /// Mostrar quem fala por cima dos jogos (desligado) e em que canto (`tl`, `tr`, `bl`, `br`).
     hud: Option<bool>,
     hud_corner: Option<String>,
@@ -752,18 +957,31 @@ fn vol_key(node: &str) -> String {
     format!("social.voice.vol.{node}")
 }
 
+fn mute_key(node: &str) -> String {
+    format!("social.voice.mute.{node}")
+}
+
 fn audio_of(core: &Core) -> CpalAudio {
     let pick = |k: &str| setting(core, k).filter(|v| !v.is_empty());
     CpalAudio { input: pick("social.voice.mic"), output: pick("social.voice.speaker") }
 }
 
-/// Dispositivos, DSP (NS + AEC) e volumes gravados valem para o serviço que acabou de subir.
+/// Dispositivos, DSP (NS + AEC), boost geral, ganho do microfone e volumes/mudos gravados.
 fn apply_voice_settings(core: &Core, s: &Social) {
     s.set_audio(Arc::new(audio_of(core)));
     s.set_voice_dsp(dsp_config(core));
+    if let Some(v) = setting(core, "social.voice.master_vol").and_then(|v| v.parse::<f32>().ok()) {
+        s.voice_set_master_volume(v);
+    }
+    if let Some(v) = setting(core, "social.voice.mic_gain").and_then(|v| v.parse::<f32>().ok()) {
+        s.voice_set_mic_gain(v);
+    }
     for f in s.friends().unwrap_or_default() {
         if let Some(v) = setting(core, &vol_key(&f.node_id)).and_then(|v| v.parse().ok()) {
             s.voice_set_volume(&f.node_id, v);
+        }
+        if setting(core, &mute_key(&f.node_id)).as_deref() == Some("1") {
+            s.voice_set_peer_muted(&f.node_id, true);
         }
     }
 }
@@ -1018,6 +1236,17 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
         echo_cancel: Some(flag("social.voice.aec", true)),
         hud: Some(flag("social.voice.hud", false)),
         hud_corner: Some(setting(core, "social.voice.hud_corner").unwrap_or_else(|| "tl".into())),
+        master_volume: Some(
+            setting(core, "social.voice.master_vol")
+                .and_then(|v| v.parse::<f32>().ok())
+                .map_or(1.0, |v| v.clamp(0.0, 3.0)),
+        ),
+        mic_gain: Some(
+            setting(core, "social.voice.mic_gain")
+                .and_then(|v| v.parse::<f32>().ok())
+                .map_or(1.0, |v| v.clamp(0.0, 2.0)),
+        ),
+        vpn_auto_add: Some(flag("social.vpn_auto_add", false)),
         volumes: Some(
             state
                 .social
@@ -1027,6 +1256,20 @@ pub async fn social_settings_get(state: State<'_, AppState>) -> CmdResult<Social
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|f| Some((f.node_id.clone(), setting(core, &vol_key(&f.node_id))?.parse().ok()?)))
+                .collect(),
+        ),
+        peer_mutes: Some(
+            state
+                .social
+                .get()
+                .ok()
+                .and_then(|s| s.friends().ok())
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|f| {
+                    let muted = setting(core, &mute_key(&f.node_id))? == "1";
+                    Some((f.node_id, muted))
+                })
                 .collect(),
         ),
     })
@@ -1145,10 +1388,36 @@ pub async fn social_settings_set(app: AppHandle, state: State<'_, AppState>, set
         sync_voice_hud(&app, core, in_call);
     }
     for (node, v) in settings.volumes.unwrap_or_default() {
-        let v = v.clamp(0.0, 2.0);
+        let v = v.clamp(0.0, 3.0);
         core.set_setting(&vol_key(&node), &v.to_string())?;
         if let Some(s) = &live {
             s.voice_set_volume(&node, v);
+        }
+    }
+    for (node, muted) in settings.peer_mutes.unwrap_or_default() {
+        core.set_setting(&mute_key(&node), b(muted))?;
+        if let Some(s) = &live {
+            s.voice_set_peer_muted(&node, muted);
+        }
+    }
+    if let Some(v) = settings.master_volume {
+        let v = v.clamp(0.0, 3.0);
+        core.set_setting("social.voice.master_vol", &v.to_string())?;
+        if let Some(s) = &live {
+            s.voice_set_master_volume(v);
+        }
+    }
+    if let Some(v) = settings.mic_gain {
+        let v = v.clamp(0.0, 2.0);
+        core.set_setting("social.voice.mic_gain", &v.to_string())?;
+        if let Some(s) = &live {
+            s.voice_set_mic_gain(v);
+        }
+    }
+    if let Some(v) = settings.vpn_auto_add {
+        core.set_setting("social.vpn_auto_add", b(v))?;
+        if let Some(s) = &live {
+            s.set_vpn_auto_add(v);
         }
     }
     if let Some(v) = settings.nets_off {
@@ -1222,6 +1491,45 @@ pub async fn social_voice_mute(state: State<'_, AppState>, muted: bool) -> CmdRe
 #[tauri::command]
 pub async fn social_voice_deafen(state: State<'_, AppState>, deaf: bool) -> CmdResult<()> {
     state.social.get()?.voice_deafen(deaf).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_voice_set_volume(state: State<'_, AppState>, node_id: String, volume: f32) -> CmdResult<()> {
+    let v = volume.clamp(0.0, 3.0);
+    state.core.set_setting(&vol_key(&node_id), &v.to_string())?;
+    if let Ok(s) = state.social.get() {
+        s.voice_set_volume(&node_id, v);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_voice_set_peer_muted(state: State<'_, AppState>, node_id: String, muted: bool) -> CmdResult<()> {
+    state.core.set_setting(&mute_key(&node_id), if muted { "1" } else { "0" })?;
+    if let Ok(s) = state.social.get() {
+        s.voice_set_peer_muted(&node_id, muted);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_voice_set_master_volume(state: State<'_, AppState>, volume: f32) -> CmdResult<()> {
+    let v = volume.clamp(0.0, 3.0);
+    state.core.set_setting("social.voice.master_vol", &v.to_string())?;
+    if let Ok(s) = state.social.get() {
+        s.voice_set_master_volume(v);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn social_voice_set_mic_gain(state: State<'_, AppState>, gain: f32) -> CmdResult<()> {
+    let v = gain.clamp(0.0, 2.0);
+    state.core.set_setting("social.voice.mic_gain", &v.to_string())?;
+    if let Ok(s) = state.social.get() {
+        s.voice_set_mic_gain(v);
+    }
     Ok(())
 }
 

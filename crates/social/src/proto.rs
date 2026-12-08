@@ -21,10 +21,38 @@ pub enum Status {
     Invisible,
 }
 
+/// Modo de acesso a uma transmissão compartilhada pelo Prisma.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShareAccess {
+    #[default]
+    Watch,
+    Play,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteBody {
     pub link: String,
     pub game: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ShareAccess>,
+}
+
+/// Oferta de arquivo ou pasta compartilhado via Prisma P2P em uma conversa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileOfferBody {
+    pub host_id: String,
+    pub files_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addrs: Vec<String>,
+    pub share_id: u64,
+    pub name: String,
+    pub is_dir: bool,
+    pub bytes: u64,
+    pub file_count: u32,
+    #[serde(default)]
+    pub exclusive: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +62,8 @@ pub enum Frame {
     FriendRequest { name: String, relay: Option<String> },
     FriendAccept { name: String },
     FriendRemove,
+    /// Pareamento automático mútuo entre launchers na mesma VPN (ex.: ZeroTier).
+    VpnAutoPair { name: String, relay: Option<String> },
     Presence {
         status: Status,
         game: Option<String>,
@@ -48,10 +78,39 @@ pub enum Frame {
         /// As redes que quem manda bloqueou: quem recebe também não usa essas com ele.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         nets_off: Vec<String>,
+        /// ID público do Prisma (para compartilhamento direcionado de arquivos P2P).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prisma_id: Option<String>,
     },
     Typing { conv: String },
-    Msg { id: String, conv: String, at: i64, text: String, invite: Option<InviteBody> },
+    Msg {
+        id: String,
+        conv: String,
+        at: i64,
+        text: String,
+        invite: Option<InviteBody>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<FileOfferBody>,
+    },
     Ack { id: String },
+    /// Pedido de um amigo para assistir ou jogar junto (abre aviso no overlay do host).
+    StreamRequest {
+        id: String,
+        mode: ShareAccess,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        game: Option<String>,
+    },
+    /// Resposta ao `StreamRequest`: aceito com link temporário ou recusado.
+    StreamRequestReply {
+        id: String,
+        accepted: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<ShareAccess>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        game: Option<String>,
+    },
     GroupInvite { conv: String, name: String, owner: String, members: Vec<String> },
     GroupMembers { conv: String, members: Vec<String> },
     GroupLeave { conv: String },
@@ -104,6 +163,7 @@ mod tests {
             Frame::FriendRequest { name: "Ana".into(), relay: None },
             Frame::FriendAccept { name: "Bia".into() },
             Frame::FriendRemove,
+            Frame::VpnAutoPair { name: "Leo".into(), relay: None },
             Frame::Presence {
                 status: Status::Away,
                 game: Some("Hades".into()),
@@ -112,6 +172,7 @@ mod tests {
                 note: Some("já volto".into()),
                 name: Some("Ana".into()),
                 nets_off: vec!["rele".into()],
+                prisma_id: Some("aabb".into()),
             },
             Frame::Typing { conv: "c".into() },
             Frame::Msg {
@@ -119,9 +180,28 @@ mod tests {
                 conv: "c".into(),
                 at: 5,
                 text: "oi".into(),
-                invite: Some(InviteBody { link: "prisma://x".into(), game: None }),
+                invite: Some(InviteBody { link: "prisma://x".into(), game: None, mode: Some(ShareAccess::Play) }),
+                file: Some(FileOfferBody {
+                    host_id: "aa".into(),
+                    files_id: "bb".into(),
+                    addrs: vec!["10.0.0.2:4433".into()],
+                    share_id: 7,
+                    name: "save.zip".into(),
+                    is_dir: false,
+                    bytes: 1024,
+                    file_count: 1,
+                    exclusive: true,
+                }),
             },
             Frame::Ack { id: "m".into() },
+            Frame::StreamRequest { id: "r1".into(), mode: ShareAccess::Watch, game: Some("Hades".into()) },
+            Frame::StreamRequestReply {
+                id: "r1".into(),
+                accepted: true,
+                mode: Some(ShareAccess::Watch),
+                link: Some("prisma://x".into()),
+                game: Some("Hades".into()),
+            },
             Frame::GroupInvite { conv: "g".into(), name: "Turma".into(), owner: "A".into(), members: vec!["A".into()] },
             Frame::GroupMembers { conv: "g".into(), members: vec![] },
             Frame::GroupLeave { conv: "g".into() },
@@ -150,8 +230,9 @@ mod tests {
         let old = r#"{"t":"Presence","status":"online","game":null,"since":null,"voice":null}"#;
         let Frame::Presence { nets_off, .. } = serde_json::from_str(old).unwrap() else { panic!() };
         assert!(nets_off.is_empty());
-        let f = Frame::Presence { status: Status::Online, game: None, since: None, voice: None, note: None, name: None, nets_off: vec![] };
+        let f = Frame::Presence { status: Status::Online, game: None, since: None, voice: None, note: None, name: None, nets_off: vec![], prisma_id: None };
         assert!(!serde_json::to_string(&f).unwrap().contains("nets_off"));
+        assert!(!serde_json::to_string(&f).unwrap().contains("prisma_id"));
     }
 
     #[tokio::test]

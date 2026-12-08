@@ -10,7 +10,8 @@ import Shell from "./desktop/Shell";
 import ErrorBoundary from "./ui/ErrorBoundary";
 import { ToastProvider } from "./ui/Toast";
 import { useSocial } from "./data/social/useSocial";
-import { onNoticeOpen, onSharedConversation } from "./data/social/noticeBus";
+import { onNoticeAction, onNoticeOpen, onSharedConversation } from "./data/social/noticeBus";
+import { executeNoticeAction } from "./social/notify/actions";
 import { requestOpen, useNotices } from "./data/social/notices";
 import { onFriendLink, socialOpenFriends, socialShowMain } from "./data/social/api";
 import { setRemoteConversation, shareSocialState } from "./data/social/events";
@@ -71,10 +72,12 @@ function SocialEvents() {
     const a = onNoticeOpen(open);
     const b = onSharedConversation(setRemoteConversation);
     const c = shareSocialState(qc);
+    const d = onNoticeAction((payload) => void executeNoticeAction(payload).catch(() => {}));
     return () => {
       a();
       b();
       c();
+      d();
     };
   }, [open, qc]);
   // Link de amigo: abre Adicionar preenchido (na tela cheia aqui; no desktop, na janela de Amigos).

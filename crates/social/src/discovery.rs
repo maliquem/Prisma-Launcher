@@ -11,13 +11,25 @@ use crate::route;
 
 const SERVICE_TYPE: &str = "_prisma-social._udp.local.";
 
-fn build_service_info(me: EndpointId, port: u16) -> Option<ServiceInfo> {
+#[derive(Debug, Clone)]
+pub struct DiscoveredPeer {
+    pub addr: EndpointAddr,
+    pub vpn_auto: bool,
+    pub name: Option<String>,
+}
+
+fn build_service_info(me: EndpointId, port: u16, vpn_auto: bool, name: &str) -> Option<ServiceInfo> {
     if port == 0 {
         return None;
     }
     let short = me.fmt_short().to_string();
     let host = format!("prisma-{short}.local.");
-    let props = [("id", me.to_string())];
+    let clean: String = name.trim().chars().filter(|c| !c.is_control()).take(32).collect();
+    let props = [
+        ("id", me.to_string()),
+        ("vpn_auto", if vpn_auto { "1" } else { "0" }.to_string()),
+        ("name", clean),
+    ];
     ServiceInfo::new(SERVICE_TYPE, &short, &host, "", port, &props[..]).ok()
 }
 
@@ -39,6 +51,8 @@ fn extract_peer_addr(me: EndpointId, raw_id: Option<&str>, port: u16, ips: impl 
 
 pub struct Discovery {
     daemon: ServiceDaemon,
+    me: EndpointId,
+    port: u16,
     task: JoinHandle<()>,
 }
 
@@ -47,9 +61,11 @@ impl Discovery {
     pub fn start(
         me: EndpointId,
         port: u16,
-        on_peer: impl Fn(EndpointAddr) + Send + Sync + 'static,
+        vpn_auto: bool,
+        name: &str,
+        on_peer: impl Fn(DiscoveredPeer) + Send + Sync + 'static,
     ) -> Option<Self> {
-        let info = build_service_info(me, port)?;
+        let info = build_service_info(me, port, vpn_auto, name)?;
         let daemon = match ServiceDaemon::new() {
             Ok(d) => d,
             Err(e) => {
@@ -75,11 +91,20 @@ impl Discovery {
                     res.get_port(),
                     res.get_addresses().iter().map(|s| s.to_ip_addr()),
                 ) {
-                    on_peer(addr);
+                    let vpn_auto = res.get_property_val_str("vpn_auto") == Some("1");
+                    let name = res.get_property_val_str("name").map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+                    on_peer(DiscoveredPeer { addr, vpn_auto, name });
                 }
             }
         });
-        Some(Self { daemon, task })
+        Some(Self { daemon, me, port, task })
+    }
+
+    /// Atualiza os metadados anunciados (`vpn_auto` / `name`) sem interromper a descoberta.
+    pub fn update(&self, vpn_auto: bool, name: &str) {
+        if let Some(info) = build_service_info(self.me, self.port, vpn_auto, name) {
+            let _ = self.daemon.register(info.enable_addr_auto());
+        }
     }
 }
 
@@ -102,11 +127,13 @@ mod tests {
     #[test]
     fn builds_valid_mdns_service_info() {
         let me = id(1);
-        assert!(build_service_info(me, 0).is_none());
-        let info = build_service_info(me, 45123).unwrap();
+        assert!(build_service_info(me, 0, false, "Ana").is_none());
+        let info = build_service_info(me, 45123, true, "Ana").unwrap();
         assert_eq!(info.get_type(), SERVICE_TYPE);
         assert_eq!(info.get_port(), 45123);
         assert_eq!(info.get_property_val_str("id"), Some(me.to_string().as_str()));
+        assert_eq!(info.get_property_val_str("vpn_auto"), Some("1"));
+        assert_eq!(info.get_property_val_str("name"), Some("Ana"));
     }
 
     #[test]

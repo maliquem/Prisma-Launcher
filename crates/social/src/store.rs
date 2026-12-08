@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use launcher_core::library::{Db, DbError, Settings};
 use rusqlite::{OptionalExtension, Row, params};
-use serde::{Deserialize, Serialize};
+use crate::proto::{FileOfferBody, ShareAccess};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,11 +54,21 @@ pub enum Delivery {
     Delivered,
 }
 
+use serde::{Deserialize, Serialize};
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum MsgKind {
     Text,
-    Invite { link: String, game: Option<String> },
+    Invite {
+        link: String,
+        game: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<ShareAccess>,
+    },
+    FileShare {
+        file: FileOfferBody,
+    },
 }
 
 /// A mensagem com a entrega de cada destinatário.
@@ -110,10 +120,16 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         author: r.get(2)?,
         text: r.get(3)?,
         at: r.get(4)?,
-        kind: if kind == "invite" {
-            MsgKind::Invite { link: r.get::<_, Option<String>>(6)?.unwrap_or_default(), game: r.get(7)? }
-        } else {
-            MsgKind::Text
+        kind: match kind.as_str() {
+            "invite" => MsgKind::Invite { link: r.get::<_, Option<String>>(6)?.unwrap_or_default(), game: r.get(7)?, mode: None },
+            "invite:watch" => MsgKind::Invite { link: r.get::<_, Option<String>>(6)?.unwrap_or_default(), game: r.get(7)?, mode: Some(ShareAccess::Watch) },
+            "invite:play" => MsgKind::Invite { link: r.get::<_, Option<String>>(6)?.unwrap_or_default(), game: r.get(7)?, mode: Some(ShareAccess::Play) },
+            "file" => r
+                .get::<_, Option<String>>(6)?
+                .and_then(|s| serde_json::from_str::<FileOfferBody>(&s).ok())
+                .map(|file| MsgKind::FileShare { file })
+                .unwrap_or(MsgKind::Text),
+            _ => MsgKind::Text,
         },
     })
 }
@@ -280,9 +296,21 @@ impl Store {
 
     /// Guarda a mensagem e o estado por destinatário. `false` se o id já existia (chegou repetida).
     pub fn insert_message(&self, m: &Message, recipients: &[(String, Delivery)]) -> Result<bool, DbError> {
+        let file_json: Option<String> = match &m.kind {
+            MsgKind::FileShare { file } => serde_json::to_string(file).ok(),
+            _ => None,
+        };
         let (kind, link, game) = match &m.kind {
             MsgKind::Text => ("text", None, None),
-            MsgKind::Invite { link, game } => ("invite", Some(link.as_str()), game.as_deref()),
+            MsgKind::Invite { link, game, mode } => {
+                let k = match mode {
+                    Some(ShareAccess::Watch) => "invite:watch",
+                    Some(ShareAccess::Play) => "invite:play",
+                    None => "invite",
+                };
+                (k, Some(link.as_str()), game.as_deref())
+            }
+            MsgKind::FileShare { file } => ("file", file_json.as_deref(), Some(file.name.as_str())),
         };
         self.db.with(|c| {
             let tx = c.unchecked_transaction()?;

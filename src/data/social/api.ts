@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
 import type {
   AudioDevices,
@@ -9,8 +10,10 @@ import type {
   MessageRow,
   MyCode,
   Notice,
+  NoticeActionPayload,
   NoticeTarget,
   PresenceView,
+  ShareAccess,
   SocialSettings,
   SocialStatus,
 } from "./types";
@@ -66,16 +69,48 @@ export const socialRemoveFromGroup = (conv: string, nodeId: string) =>
   invoke<void>("social_remove_from_group", { conv, nodeId });
 export const socialLeaveGroup = (conv: string) => invoke<void>("social_leave_group", { conv });
 
-/** Convite do Prisma na conversa; com jogo aberto, o convite é para o jogo. */
-export const socialInvitePrisma = (conv: string) =>
-  invoke<void>("social_invite_prisma", { conv });
+/** Convite do Prisma na conversa; com jogo aberto, o convite é para o jogo. `mode`: "watch" ou "play". */
+export const socialInvitePrisma = (conv: string, mode: ShareAccess = "watch") =>
+  invoke<void>("social_invite_prisma", { conv, mode });
 export const socialOpenInvite = (link: string) => invoke<void>("social_open_invite", { link });
+
+/** Abre o Explorer para escolher arquivos ou uma pasta para compartilhar via Prisma P2P. */
+export async function pickSharePaths(directory: boolean): Promise<string[]> {
+  const picked = await openDialog({ directory, multiple: !directory });
+  if (!picked) return [];
+  return Array.isArray(picked) ? picked : [picked];
+}
+
+/** Compartilha arquivos/pastas na conversa (todos podem baixar) ou exclusivo para um amigo. */
+export const socialShareFiles = (conv: string, paths: string[], exclusivePeer?: string | null) =>
+  invoke<Message[]>("social_share_files", { conv, paths, exclusivePeer: exclusivePeer ?? null });
+/** Baixa um arquivo/pasta compartilhado via Prisma P2P. */
+export const socialDownloadFile = (
+  hostId: string,
+  filesId: string | null,
+  addrs: string[],
+  shareId: number,
+  dest?: string | null,
+) => invoke<number>("social_download_file", { hostId, filesId, addrs, shareId, dest: dest ?? null });
+
+/** Pede a um amigo para assistir ou jogar junto (abre aviso no overlay dele). */
+export const socialRequestStream = (nodeId: string, mode: ShareAccess, game?: string | null) =>
+  invoke<string>("social_request_stream", { nodeId, mode, game: game ?? null });
+/** Responde a um pedido de assistir/jogar junto recebido. */
+export const socialReplyStreamRequest = (
+  nodeId: string,
+  reqId: string,
+  accepted: boolean,
+  mode?: ShareAccess,
+) => invoke<void>("social_reply_stream_request", { nodeId, reqId, accepted, mode: mode ?? null });
 
 export const socialNotices = (show: boolean) => invoke<void>("social_notices", { show });
 /** Pede ao Rust onde mostrar o aviso; na janela própria ele já vai junto. */
 export const socialNotice = (notice: Notice) => invoke<"inApp" | "window">("social_notice", { notice });
 export const socialNoticeOpen = (target: NoticeTarget | null) =>
   invoke<void>("social_notice_open", { target });
+export const socialNoticeAction = (action: NoticeActionPayload) =>
+  invoke<void>("social_notice_action", { action });
 export const socialSettingsGet = () => invoke<SocialSettings>("social_settings_get");
 export const socialSettingsSet = (settings: SocialSettings) =>
   invoke<void>("social_settings_set", { settings });
@@ -91,6 +126,14 @@ export const socialVoiceJoin = (conv: string) => invoke<void>("social_voice_join
 export const socialVoiceLeave = () => invoke<void>("social_voice_leave");
 export const socialVoiceMute = (muted: boolean) => invoke<void>("social_voice_mute", { muted });
 export const socialVoiceDeafen = (deaf: boolean) => invoke<void>("social_voice_deafen", { deaf });
+export const socialVoiceSetVolume = (nodeId: string, volume: number) =>
+  invoke<void>("social_voice_set_volume", { nodeId, volume });
+export const socialVoiceSetPeerMuted = (nodeId: string, muted: boolean) =>
+  invoke<void>("social_voice_set_peer_muted", { nodeId, muted });
+export const socialVoiceSetMasterVolume = (volume: number) =>
+  invoke<void>("social_voice_set_master_volume", { volume });
+export const socialVoiceSetMicGain = (gain: number) =>
+  invoke<void>("social_voice_set_mic_gain", { gain });
 export const socialPttTyping = (typing: boolean) => invoke<void>("social_ptt_typing", { typing });
 export const socialAudioDevices = () => invoke<AudioDevices>("social_audio_devices");
 

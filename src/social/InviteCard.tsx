@@ -22,8 +22,9 @@ export function InviteCard({ msg, from, mine = false, prismaInstalled, artUrl = 
   const t = useT();
   const [opening, setOpening] = useState(false);
   if (msg.kind.type !== "invite") return null;
-  const { link, game } = msg.kind;
+  const { link, game, mode } = msg.kind;
   const ready = link !== "";
+  const isPlay = mode === "play";
 
   const open = () => {
     setOpening(true);
@@ -34,10 +35,14 @@ export function InviteCard({ msg, from, mine = false, prismaInstalled, artUrl = 
     <div className="inv">
       <GameArt game={game || "Prisma"} url={artUrl} />
       <div className="inv-b">
-        <span className="lbl">{t("social.invite.eyebrow")}</span>
+        <span className="lbl">
+          {t(isPlay ? "social.invite.eyebrowPlay" : "social.invite.eyebrowWatch")}
+        </span>
         {game && <b className="inv-g">{game}</b>}
         <p>
-          {mine ? t("social.invite.mine") : t(game ? "social.invite.game" : "social.invite.plain", { name: from })}
+          {mine
+            ? t(isPlay ? "social.invite.minePlay" : "social.invite.mineWatch")
+            : t(game ? (isPlay ? "social.invite.gamePlay" : "social.invite.gameWatch") : "social.invite.plain", { name: from })}
         </p>
         {mine ? null : !ready ? (
           <small className="inv-ft">{t("social.invite.preparing")}</small>
@@ -53,10 +58,10 @@ export function InviteCard({ msg, from, mine = false, prismaInstalled, artUrl = 
             ) : (
               <Button size="sm" variant="outline" onClick={open}>
                 <PadIcon />
-                {t("social.invite.open")}
+                {t(isPlay ? "social.invite.joinPlay" : "social.invite.joinWatch")}
               </Button>
             )}
-            <small>{t("social.invite.askFirst")}</small>
+            <small>{t(isPlay ? "social.invite.tempPlayHint" : "social.invite.tempWatchHint")}</small>
           </div>
         )}
       </div>

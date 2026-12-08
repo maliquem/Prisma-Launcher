@@ -1,8 +1,8 @@
-import type { CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useT } from "../../data/i18n";
 import { socialInvitePrisma } from "../../data/social/api";
 import { useAudioDevices, useSocialSettings, useSocialStatus } from "../../data/social/queries";
-import type { PresenceView } from "../../data/social/types";
+import type { PresenceView, ShareAccess } from "../../data/social/types";
 import {
   MAX_CALL,
   leaveVoice,
@@ -13,6 +13,7 @@ import {
   useVoiceError,
 } from "../../data/social/voice";
 import Button from "../../ui/Button";
+import Popover from "../../ui/Popover";
 import { useErrorToast } from "../../ui/Toast";
 import { useGameArt } from "../GameArt";
 import {
@@ -41,16 +42,19 @@ type Props = {
   myGame?: string | null;
   /** Abre o painel de Arquivos P2P dentro do Social sem sair da chamada. */
   onFiles?(): void;
+  /** Clique com o botão direito sobre outro participante da chamada. */
+  onPeerContextMenu?(nodeId: string, name: string, e: MouseEvent): void;
 };
 
 /** A chamada aberta: "Em voz" com o cronômetro, quadros de quem está nela e os botões embaixo. */
-export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, onFiles }: Props) {
+export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, onFiles, onPeerContextMenu }: Props) {
   const t = useT();
   const call = useVoiceCall();
   const deaf = useVoiceDeaf();
   const err = useVoiceError();
   const devAec = useAudioDevices().data?.echoCancel ?? true;
-  const setAec = useSocialSettings().data?.echoCancel ?? true;
+  const settings = useSocialSettings().data;
+  const setAec = settings?.echoCancel ?? true;
   const aec = devAec && setAec;
   const statusGame = useSocialStatus().data?.myGame ?? null;
   const ownGame = myGame === undefined ? statusGame : myGame;
@@ -59,6 +63,13 @@ export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, o
   const members = here?.members ?? [];
   const muted = members[0]?.muted ?? false;
   const fail = useErrorToast();
+  const [shareMenu, setShareMenu] = useState(false);
+  const shareRef = useRef<HTMLButtonElement>(null);
+
+  const share = (mode: ShareAccess) => {
+    setShareMenu(false);
+    void socialInvitePrisma(conv, mode).catch(fail);
+  };
 
   return (
     <div className="pane">
@@ -104,12 +115,27 @@ export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, o
         {members.map((m, i) => {
           const p = presence[m.nodeId];
           const game = i === 0 ? ownGame : p?.online ? p.game : null;
+          const peerName = names[m.nodeId] ?? t("social.unknown");
+          const localMuted = i > 0 && !!settings?.peerMutes?.[m.nodeId];
           return (
-            <div key={m.nodeId} className="vt-in" data-in style={{ "--i": i } as CSSProperties}>
+            <div
+              key={m.nodeId}
+              className="vt-in"
+              data-in
+              style={{ "--i": i } as CSSProperties}
+              onContextMenu={
+                i > 0 && onPeerContextMenu
+                  ? (e) => {
+                      e.preventDefault();
+                      onPeerContextMenu(m.nodeId, peerName, e);
+                    }
+                  : undefined
+              }
+            >
               <VoiceTile
-                member={m}
+                member={{ ...m, muted: m.muted || localMuted }}
                 me={i === 0}
-                name={names[m.nodeId] ?? t("social.unknown")}
+                name={peerName}
                 game={game}
                 artUrl={art(game)}
               />
@@ -136,10 +162,28 @@ export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, o
         >
           {deaf ? <HeadOffIcon /> : <HeadIcon />}
         </Button>
-        <Button variant="outline" onClick={() => void socialInvitePrisma(conv).catch(fail)}>
+        <Button
+          ref={shareRef}
+          variant="outline"
+          aria-haspopup="menu"
+          aria-expanded={shareMenu}
+          onClick={() => setShareMenu((v) => !v)}
+        >
           <PadIcon />
           {t("social.conv.invite")}
         </Button>
+        <Popover open={shareMenu} onClose={() => setShareMenu(false)} anchorRef={shareRef} placement="top-start">
+          <div className="cmenu" role="menu" aria-label={t("social.conv.invite")}>
+            <button type="button" role="menuitem" className="cmenu-item" onClick={() => share("watch")}>
+              <PadIcon />
+              {t("social.share.watchMode")}
+            </button>
+            <button type="button" role="menuitem" className="cmenu-item" onClick={() => share("play")}>
+              <PadIcon />
+              {t("social.share.playMode")}
+            </button>
+          </div>
+        </Popover>
         {onFiles && (
           <Button variant="outline" onClick={onFiles}>
             <FilesIcon />

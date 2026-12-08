@@ -21,6 +21,9 @@ import {
 import { useAchievements, useGame, usePrisma, usePrismaOptions, useSetting } from "../data/queries";
 import { useAppearance } from "../data/settings";
 import { useSocial } from "../data/social/useSocial";
+import { pushNotice } from "../data/social/notices";
+import { noticeFor } from "../social/notify/rules";
+import { NotificationCenter } from "../social/notify/NotificationCenter";
 import { PushToTalk } from "../social/voice/usePushToTalk";
 import { FilteredAchievements } from "../desktop/game/AchievementsList";
 import CapturesSection from "../desktop/game/CapturesSection";
@@ -91,10 +94,19 @@ function useStageScale() {
 
 function Shell() {
   useAppearance();
-  useSocial();
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
+  useSocial((ev) => {
+    if (ev.type === "streamRequest" || ev.type === "streamRequestReply") {
+      const n = noticeFor(
+        ev,
+        { settings: undefined, names: {}, groups: {}, me: null, openConv: null, focused: true, wasOnline: () => true },
+        t,
+      );
+      if (n) pushNotice(n);
+    }
+  });
   const [cur, setCur] = useState<OverlayOpen | null>(null);
   const [stamp, setStamp] = useState(0);
   const [open, setOpen] = useState(false);
@@ -391,6 +403,20 @@ function Shell() {
           </footer>
         </div>
       </div>
+      <NotificationCenter
+        placement="desk"
+        onOpen={(target) => {
+          if (!open) setOpen(true);
+          if (target?.kind === "conv" || target?.kind === "requests" || target?.kind === "files") {
+            pickTab("social");
+          }
+        }}
+        onAction={(payload) => {
+          void import("../social/notify/actions")
+            .then(({ executeNoticeAction }) => executeNoticeAction(payload))
+            .catch((e: unknown) => toast.show(errorText(e), { tone: "error" }));
+        }}
+      />
     </PadKindProvider>
   );
 }

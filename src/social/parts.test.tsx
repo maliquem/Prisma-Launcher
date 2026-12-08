@@ -59,7 +59,15 @@ describe("convite", () => {
 
   it("invite_card_hides_actions_without_prisma", () => {
     const { rerender } = render(<InviteCard msg={invite("prisma://x")} from="Ana" prismaInstalled />);
-    expect(screen.getByRole("button", { name: "Abrir no Prisma" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Assistir" })).toBeInTheDocument();
+    rerender(
+      <InviteCard
+        msg={{ ...invite("prisma://x"), kind: { type: "invite", link: "prisma://x", game: "Hades II", mode: "play" } }}
+        from="Ana"
+        prismaInstalled
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Entrar para jogar" })).toBeInTheDocument();
     rerender(<InviteCard msg={invite("prisma://x")} from="Ana" prismaInstalled={false} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("Prisma não instalado")).toBeInTheDocument();

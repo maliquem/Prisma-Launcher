@@ -29,7 +29,7 @@ pub mod stores;
 pub mod sys;
 
 pub use logging::init_logging;
-pub use prisma_link::{InviteState, Page, Request as PrismaRequest};
+pub use prisma_link::{InviteState, Page, Request as PrismaRequest, share_perms};
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -1051,6 +1051,11 @@ impl Core {
         };
         let epic_dir = epic.dir().to_path_buf();
         let recomps = Arc::new(sources::recomp::RecompSource::new(registry.clone(), app_data));
+        let import_rl = Settings::get(&db, "sources.import_recomp_launcher")
+            .ok()
+            .flatten()
+            .is_none_or(|v| v != "false");
+        recomps.set_import_recomp_launcher(import_rl);
         let sources: Vec<Arc<dyn Source>> = vec![
             Arc::new(sources::steam::SteamSource::new(registry.clone())),
             Arc::new(epic),
@@ -3716,6 +3721,26 @@ impl Core {
         self.bridge()?.share_invite().map_err(CoreError::Prisma)
     }
 
+    pub fn prisma_share_invite_ex(
+        &self,
+        perms: Option<u8>,
+        temporary: bool,
+    ) -> Result<(String, String), CoreError> {
+        self.bridge()?
+            .share_invite_ex(perms, temporary)
+            .map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_share_revoke_temp(&self) -> Result<(), CoreError> {
+        self.bridge()?
+            .share_revoke_temp()
+            .map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_share_join(&self, link: String) -> Result<(), CoreError> {
+        self.bridge()?.share_join(link).map_err(CoreError::Prisma)
+    }
+
     /// Diz ao Prisma se segurar o Guia é do launcher: só com um jogo em sessão que tenha o overlay
     /// ligado. Chamar quando uma sessão começa ou acaba e quando o overlay muda.
     pub fn prisma_guide_refresh(&self) {
@@ -3860,6 +3885,40 @@ impl Core {
             .map_err(CoreError::Prisma)
     }
 
+    pub fn prisma_files_identity(&self) -> Result<(String, String, Vec<String>), CoreError> {
+        self.bridge()?.files_identity().map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_files_add_targeted(
+        &self,
+        paths: Vec<String>,
+        allow_peers: Vec<String>,
+        exclusive: bool,
+    ) -> Result<(String, String, Vec<String>, Vec<prisma::FileItemView>), CoreError> {
+        let clean = prisma::clean_paths(&paths)
+            .ok_or_else(|| CoreError::InvalidArgument("paths".into()))?;
+        self.bridge()?
+            .files_add_targeted(clean, allow_peers, exclusive)
+            .map_err(CoreError::Prisma)
+    }
+
+    pub fn prisma_files_download_from(
+        &self,
+        peer_id: String,
+        files_id: Option<String>,
+        addrs: Vec<String>,
+        share_id: u64,
+        dest: Option<String>,
+    ) -> Result<u64, CoreError> {
+        let peer_id = prisma::clean_nonempty(&peer_id)
+            .ok_or_else(|| CoreError::InvalidArgument("peer_id".into()))?;
+        let dest = prisma::clean_optional(dest)
+            .ok_or_else(|| CoreError::InvalidArgument("dest".into()))?;
+        self.bridge()?
+            .files_download_from(peer_id, files_id, addrs, share_id, dest)
+            .map_err(CoreError::Prisma)
+    }
+
     // --- Metadados ---
 
     /// Os candidatos de todos os provedores; com `query`, buscando por esse nome em vez do nome do jogo.
@@ -3963,6 +4022,10 @@ impl Core {
         Settings::set(&self.db, key, value)?;
         if key.starts_with("game.") && key.ends_with(".exe") {
             self.exe_index.invalidate();
+        }
+        if key == "sources.import_recomp_launcher" {
+            self.recomps.set_import_recomp_launcher(value != "false");
+            (self.sink)(CoreEvent::LibraryChanged);
         }
         // A escolha "só instalados" ou "todos" de uma loja muda o que a biblioteca mostra.
         // O modo do ausente muda o tempo jogado de todos os jogos.

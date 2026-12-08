@@ -1,6 +1,6 @@
 [package]
 name = "prisma-launcher"
-version = "0.1.0"
+version = "0.2.0"
 description = "Biblioteca de jogos de todas as lojas, com o Prisma"
 authors = ["maliquem"]
 license-file = "../LICENSE"

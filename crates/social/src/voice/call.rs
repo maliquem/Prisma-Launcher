@@ -17,8 +17,22 @@ pub const JITTER_MS: u32 = 60;
 /// Sem pacote nem sinal por mais que isso (segundos), a pessoa sai da chamada.
 pub const SILENT_DROP_S: i64 = 5;
 
+/// Limiter suave para boost até 300%: linear até 0.85, curva tanh suave até ±0.99.
+#[inline]
+pub fn soft_limit(s: f32) -> f32 {
+    const KNEE: f32 = 0.85;
+    const HEADROOM: f32 = 0.14;
+    let a = s.abs();
+    if a <= KNEE {
+        s
+    } else {
+        s.signum() * (KNEE + HEADROOM * ((a - KNEE) / HEADROOM).tanh())
+    }
+}
+
 struct Member {
     muted: bool,
+    local_muted: bool,
     heard: i64,
     jitter: JitterBuffer,
     dec: Decoder,
@@ -33,6 +47,8 @@ pub struct Call {
     seq: u16,
     pub muted: bool,
     pub deaf: bool,
+    pub master_volume: f32,
+    pub mic_gain: f32,
     my_level: f32,
     pending: VecDeque<f32>,
 }
@@ -46,6 +62,8 @@ impl Call {
             seq: 0,
             muted: false,
             deaf: false,
+            master_volume: 1.0,
+            mic_gain: 1.0,
             my_level: 0.0,
             pending: VecDeque::new(),
         })
@@ -79,7 +97,15 @@ impl Call {
             m.heard = now;
             return Ok(false);
         }
-        let m = Member { muted: false, heard: now, jitter: JitterBuffer::new(JITTER_MS), dec: Decoder::new()?, volume, level: 0.0 };
+        let m = Member {
+            muted: false,
+            local_muted: false,
+            heard: now,
+            jitter: JitterBuffer::new(JITTER_MS),
+            dec: Decoder::new()?,
+            volume,
+            level: 0.0,
+        };
         self.members.insert(peer, m);
         Ok(true)
     }
@@ -104,6 +130,12 @@ impl Call {
         }
     }
 
+    pub fn set_local_muted(&mut self, peer: &EndpointId, muted: bool) {
+        if let Some(m) = self.members.get_mut(peer) {
+            m.local_muted = muted;
+        }
+    }
+
     /// Um quadro do meu microfone: o pacote para mandar a todos, ou nada se estou mudo.
     pub fn mic(&mut self, frame: &[f32]) -> Option<Vec<u8>> {
         if self.muted {
@@ -111,8 +143,15 @@ impl Call {
             return None;
         }
         let frame: &[f32; FRAME] = frame.try_into().ok()?;
-        self.my_level = level(frame);
-        let pkt = pack(self.seq, &self.enc.encode(frame));
+        let gain = self.mic_gain.clamp(0.0, 2.0);
+        let mut gained = *frame;
+        if (gain - 1.0).abs() > f32::EPSILON {
+            for s in &mut gained {
+                *s = soft_limit(*s * gain);
+            }
+        }
+        self.my_level = level(&gained);
+        let pkt = pack(self.seq, &self.enc.encode(&gained));
         self.seq = self.seq.wrapping_add(1);
         Some(pkt)
     }
@@ -134,13 +173,16 @@ impl Call {
                     continue;
                 };
                 let f = m.dec.decode(pkt.as_deref());
-                m.level = if m.muted { 0.0 } else { level(&f) };
-                for (s, x) in sum.iter_mut().zip(f) {
-                    *s += x * m.volume;
+                m.level = if m.muted || m.local_muted { 0.0 } else { level(&f) };
+                if !m.local_muted {
+                    for (s, x) in sum.iter_mut().zip(f) {
+                        *s += x * m.volume;
+                    }
                 }
             }
             let deaf = self.deaf;
-            self.pending.extend(sum.iter().map(|s| if deaf { 0.0 } else { s.clamp(-1.0, 1.0) }));
+            let master = self.master_volume.clamp(0.0, 3.0);
+            self.pending.extend(sum.iter().map(|s| if deaf { 0.0 } else { soft_limit(s * master) }));
         }
         let n = out.len();
         for (o, s) in out.iter_mut().zip(self.pending.drain(..n)) {
@@ -216,5 +258,38 @@ mod tests {
         let mut out = vec![1.0; FRAME];
         b.mix(&mut out);
         assert!(out.iter().all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn boost_soft_limits_and_local_mute_silences_without_losing_volume() {
+        assert_eq!(soft_limit(0.5), 0.5);
+        assert!(soft_limit(3.0) < 1.0 && soft_limit(3.0) > 0.95);
+        assert!(soft_limit(-3.0) > -1.0 && soft_limit(-3.0) < -0.95);
+
+        let mut a = Call::new("g").unwrap();
+        let mut b = Call::new("g").unwrap();
+        b.add(id(1), 0, 2.5).unwrap();
+        b.master_volume = 2.0;
+        for k in 0..8 {
+            let p = a.mic(&tone(k)).unwrap();
+            b.datagram(&id(1), &p, 0);
+        }
+        let mut out = vec![0.0; FRAME * 6];
+        b.mix(&mut out);
+        assert!(out.iter().all(|s| s.abs() < 1.0));
+        let peak = out[FRAME * 3..].iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+        assert!(peak > 0.85, "peak={peak}");
+
+        // Mutar localmente zera a saída mas mantém volume 2.5 salvo.
+        b.set_local_muted(&id(1), true);
+        for k in 8..12 {
+            let p = a.mic(&tone(k)).unwrap();
+            b.datagram(&id(1), &p, 0);
+        }
+        let mut muted_out = vec![1.0; FRAME * 3];
+        b.mix(&mut muted_out);
+        assert!(muted_out.iter().all(|s| *s == 0.0));
+        b.set_local_muted(&id(1), false);
+        assert_eq!(b.members.get(&id(1)).unwrap().volume, 2.5);
     }
 }

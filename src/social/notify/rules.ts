@@ -85,6 +85,63 @@ export function noticeFor(e: SocialEvent, ctx: NoticeCtx, t: typeof T): Notice |
         target: null,
       };
     }
+    case "streamRequest":
+      if (quiet(ctx.settings)) return null;
+      return {
+        id: nid(),
+        kind: "streamRequest",
+        title: t(e.mode === "play" ? "social.notice.streamReqPlay" : "social.notice.streamReqWatch", { name: e.name }),
+        body: e.game ?? "",
+        avatarOf: e.from,
+        avatarName: e.name,
+        target: null,
+        actions: [
+          {
+            label: t("social.notice.acceptWatch"),
+            primary: e.mode === "watch",
+            payload: { type: "replyStreamRequest", nodeId: e.from, reqId: e.id, accepted: true, mode: "watch" },
+          },
+          {
+            label: t("social.notice.acceptPlay"),
+            primary: e.mode === "play",
+            payload: { type: "replyStreamRequest", nodeId: e.from, reqId: e.id, accepted: true, mode: "play" },
+          },
+          {
+            label: t("social.notice.decline"),
+            danger: true,
+            payload: { type: "replyStreamRequest", nodeId: e.from, reqId: e.id, accepted: false },
+          },
+        ],
+      };
+    case "streamRequestReply":
+      if (quiet(ctx.settings)) return null;
+      if (e.accepted && e.link) {
+        return {
+          id: nid(),
+          kind: "invite",
+          title: t("social.notice.streamReqAccepted", { name: e.name }),
+          body: e.game ?? "",
+          avatarOf: e.from,
+          avatarName: e.name,
+          target: null,
+          actions: [
+            {
+              label: t(e.mode === "play" ? "social.invite.joinPlay" : "social.invite.joinWatch"),
+              primary: true,
+              payload: { type: "openInvite", link: e.link },
+            },
+          ],
+        };
+      }
+      return {
+        id: nid(),
+        kind: "message",
+        title: t("social.notice.streamReqDeclined", { name: e.name }),
+        body: e.game ?? "",
+        avatarOf: e.from,
+        avatarName: e.name,
+        target: null,
+      };
     default:
       return null;
   }

@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
-import { socialSend, socialTyping } from "../data/social/api";
-import { SendIcon } from "./icons";
+import { pickSharePaths, socialSend, socialShareFiles, socialTyping } from "../data/social/api";
+import Popover from "../ui/Popover";
+import { useErrorToast } from "../ui/Toast";
+import { FilesIcon, SendIcon } from "./icons";
 
 /** Igual a MAX_TEXT no crate social. */
 export const MAX_TEXT = 4000;
@@ -20,13 +22,32 @@ type Props = {
 export function Composer({ conv, placeholder, onSend }: Props) {
   const t = useT();
   const qc = useQueryClient();
+  const fail = useErrorToast();
   const [text, setText] = useState("");
   const [flying, setFlying] = useState(0);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const attachRef = useRef<HTMLButtonElement>(null);
   const lastTyping = useRef(0);
   const send = useMutation({
     mutationFn: (s: string) => socialSend(conv, s),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.social.messages(conv) }),
   });
+
+  const shareFile = async (directory: boolean) => {
+    setAttachOpen(false);
+    try {
+      const paths = await pickSharePaths(directory);
+      if (!paths.length) return;
+      setSharing(true);
+      await socialShareFiles(conv, paths);
+      void qc.invalidateQueries({ queryKey: keys.social.messages(conv) });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const submit = () => {
     const s = text.trim();
@@ -56,6 +77,31 @@ export function Composer({ conv, placeholder, onSend }: Props) {
       }}
     >
       <div className="sfield">
+        <button
+          ref={attachRef}
+          type="button"
+          className="attach"
+          disabled={sharing}
+          aria-label={t("social.file.shareBtn")}
+          title={t("social.file.shareBtn")}
+          aria-haspopup="menu"
+          aria-expanded={attachOpen}
+          onClick={() => setAttachOpen((v) => !v)}
+        >
+          <FilesIcon />
+        </button>
+        <Popover open={attachOpen} onClose={() => setAttachOpen(false)} anchorRef={attachRef} placement="top-start">
+          <div className="cmenu" role="menu" aria-label={t("social.file.shareBtn")}>
+            <button type="button" role="menuitem" className="cmenu-item" onClick={() => void shareFile(false)}>
+              <FilesIcon />
+              {t("social.file.pickFile")}
+            </button>
+            <button type="button" role="menuitem" className="cmenu-item" onClick={() => void shareFile(true)}>
+              <FilesIcon />
+              {t("social.file.pickFolder")}
+            </button>
+          </div>
+        </Popover>
         <input
           autoFocus
           value={text}

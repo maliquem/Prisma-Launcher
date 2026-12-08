@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { errorText } from "../data/errors";
 import { useT } from "../data/i18n";
 import { keys } from "../data/keys";
@@ -18,10 +18,11 @@ type Props = {
   names: Record<string, string>;
   presence?: Record<string, PresenceView>;
   maxGroup: number;
+  onMemberContextMenu?: (nodeId: string, name: string, e: MouseEvent) => void;
 };
 
 /** Gestão de membros de um grupo existente: ver todos, convidar amigos e remover se for dono. */
-export function GroupMembers({ conv, me, friends, names, presence = {}, maxGroup }: Props) {
+export function GroupMembers({ conv, me, friends, names, presence = {}, maxGroup, onMemberContextMenu }: Props) {
   const t = useT();
   const qc = useQueryClient();
   const [confirm, confirmDialog] = useConfirm();
@@ -79,7 +80,18 @@ export function GroupMembers({ conv, me, friends, names, presence = {}, maxGroup
             const label = m === me ? t("social.voice.you") : (names[m] ?? t("social.unknown"));
             const via = p?.online ? viaLabel(p.via, t) : null;
             return (
-              <li key={m} className="grp-mr">
+              <li
+                key={m}
+                className="grp-mr"
+                onContextMenu={
+                  m !== me && onMemberContextMenu
+                    ? (e) => {
+                        e.preventDefault();
+                        onMemberContextMenu(m, label, e);
+                      }
+                    : undefined
+                }
+              >
                 <Avatar decorative id={m} name={label} photo={photo(m)} size={32} presence={m === me ? "on" : dotOf(p)} />
                 <div className="grp-mi">
                   <span className="grp-mn">

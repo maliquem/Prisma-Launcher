@@ -151,6 +151,9 @@ pub fn run() {
                         social::on_session(&handle, None);
                         overlay::on_session_end(&handle, *game_id);
                     }
+                    CoreEvent::PrismaChanged { status } if status.connected => {
+                        social::on_prisma_connected(&handle);
+                    }
                     _ => {}
                 }
                 if let CoreEvent::SessionStarted { game_id }
@@ -484,10 +487,15 @@ pub fn run() {
             social::social_leave_group,
             social::social_invite_prisma,
             social::social_open_invite,
+            social::social_share_files,
+            social::social_download_file,
+            social::social_request_stream,
+            social::social_reply_stream_request,
             social::social_take_link,
             social::social_notices,
             social::social_notice,
             social::social_notice_open,
+            social::social_notice_action,
             social::social_open_friends,
             social::social_show_main,
             social::social_input_activity,
@@ -497,6 +505,10 @@ pub fn run() {
             social::social_voice_leave,
             social::social_voice_mute,
             social::social_voice_deafen,
+            social::social_voice_set_volume,
+            social::social_voice_set_peer_muted,
+            social::social_voice_set_master_volume,
+            social::social_voice_set_mic_gain,
             social::social_ptt_typing,
             social::social_audio_devices,
         ])

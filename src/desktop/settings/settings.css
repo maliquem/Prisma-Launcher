@@ -495,17 +495,25 @@
 }
 .vol-row {
   display: grid;
-  grid-template-columns: minmax(8em, 14em) minmax(120px, 260px) 4.5em;
+  grid-template-columns: minmax(6.5em, 16em) minmax(80px, 1fr) 3.5em auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font-size: 13px;
+  width: 100%;
+  min-width: 0;
 }
 .vol-row > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.vol-row .set-num {
+  white-space: nowrap;
+  text-align: right;
+}
 .vol-row input {
+  width: 100%;
+  min-width: 0;
   accent-color: var(--primary);
 }
 .set-range {

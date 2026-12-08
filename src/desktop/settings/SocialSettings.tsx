@@ -180,7 +180,15 @@ export function useNetToggle(fail: (e: unknown) => void) {
 export const allNetsOff = (s: Settings) => netList(s).every(({ key }) => (s.netsOff ?? []).includes(key));
 
 /** Redes da conexão: direto e VPN primeiro, relé por último; desmarcada fica fora com todos. */
-export function NetworkSettings({ s, toggle }: { s: Settings; toggle(key: string, on: boolean): void }) {
+export function NetworkSettings({
+  s,
+  toggle,
+  onVpnAutoAdd,
+}: {
+  s: Settings;
+  toggle(key: string, on: boolean): void;
+  onVpnAutoAdd?: (on: boolean) => void;
+}) {
   const t = useT();
   const off = s.netsOff ?? [];
   const list = netList(s);
@@ -211,6 +219,14 @@ export function NetworkSettings({ s, toggle }: { s: Settings; toggle(key: string
           <AlertIcon />
           {t("social.set.netsNone")}
         </p>
+      )}
+      {onVpnAutoAdd && (
+        <Check
+          label={t("social.set.vpnAutoAdd")}
+          hint={t("social.set.vpnAutoAddHint")}
+          checked={!!s.vpnAutoAdd}
+          onChange={onVpnAutoAdd}
+        />
       )}
     </Group>
   );
@@ -257,6 +273,7 @@ export default function SocialSettings() {
               setErr("");
               toggle(k, v);
             }}
+            onVpnAutoAdd={(v) => put({ vpnAutoAdd: v })}
           />
 
           <Group title={t("social.set.notify")}>

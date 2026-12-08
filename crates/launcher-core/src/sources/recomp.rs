@@ -1,8 +1,11 @@
 //! Recomps: os da autora (entrada de Aplicativos instalados com `recomp.json` na pasta), os do
 //! RecompLauncher (`library.json`) e os do Quiver Launcher (`installs.json`). Só lê; nunca escreve.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use serde_json::Value;
 
@@ -18,6 +21,8 @@ pub struct RecompSource {
     registry: Arc<dyn RegistryReader>,
     /// `%APPDATA%`, onde ficam as pastas de dados do RecompLauncher e do Quiver.
     app_data: PathBuf,
+    /// Controla se os jogos instalados pelo RecompLauncher entram no scan (`sources.import_recomp_launcher`).
+    import_rl: Arc<AtomicBool>,
 }
 
 /// Caminho limpo: sem aspas e sem barras repetidas (o RecompLauncher grava `"K:\\Pasta"`).
@@ -35,7 +40,19 @@ fn text(v: &Value) -> Option<&str> {
 
 impl RecompSource {
     pub fn new(registry: Arc<dyn RegistryReader>, app_data: PathBuf) -> Self {
-        Self { registry, app_data }
+        Self {
+            registry,
+            app_data,
+            import_rl: Arc::new(AtomicBool::new(true)),
+        }
+    }
+
+    pub fn set_import_recomp_launcher(&self, on: bool) {
+        self.import_rl.store(on, Ordering::Relaxed);
+    }
+
+    pub fn import_recomp_launcher(&self) -> bool {
+        self.import_rl.load(Ordering::Relaxed)
     }
 
     fn uninstall_value(&self, sub: &str, name: &str) -> Option<String> {
@@ -182,10 +199,48 @@ impl Source for RecompSource {
     /// Nunca `NotInstalled`: lista vazia deixa a conciliação marcar como ausentes os desinstalados.
     fn scan(&self) -> Result<Vec<ImportedGame>, SourceError> {
         let mut games = self.own();
-        games.extend(self.recomp_launcher());
+        if self.import_rl.load(Ordering::Relaxed) {
+            games.extend(self.recomp_launcher());
+        }
         games.extend(self.quiver());
         Ok(games)
     }
+}
+
+/// Resolve o nome real do jogo (e não o nome do projeto recomp) no catálogo do RecompLauncher
+/// (`%APPDATA%\com.recomplauncher.app\cache\pc-catalog.json`) a partir do `id` em `recomplauncher:<id>`.
+pub fn recomp_launcher_game_name_in(app_data: &Path, rl_id: &str) -> Option<String> {
+    if rl_id.trim().is_empty() {
+        return None;
+    }
+    let path = app_data.join(RL_DATA).join("cache").join("pc-catalog.json");
+    let mtime = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+    type CacheEntry = (PathBuf, Option<SystemTime>, HashMap<String, String>);
+    static CACHE: Mutex<Option<CacheEntry>> = Mutex::new(None);
+    let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let hit = g.as_ref().is_some_and(|(p, t, _)| *p == path && *t == mtime);
+    if !hit {
+        let mut map = HashMap::new();
+        if let Some(root) = read_json(&path) {
+            if let Some(apps) = root["apps"].as_array() {
+                for app in apps {
+                    let Some(id) = text(&app["id"]) else { continue };
+                    let game = text(&app["game"]).or_else(|| text(&app["about"]["name"]));
+                    if let Some(name) = game {
+                        map.insert(id.to_string(), name.to_string());
+                    }
+                }
+            }
+        }
+        *g = Some((path, mtime, map));
+    }
+    g.as_ref().and_then(|(_, _, m)| m.get(rl_id).cloned())
+}
+
+/// Resolve o nome real do jogo no catálogo do RecompLauncher usando `%APPDATA%`.
+pub fn recomp_launcher_game_name(rl_id: &str) -> Option<String> {
+    let app_data = std::env::var_os("APPDATA").map(PathBuf::from)?;
+    recomp_launcher_game_name_in(&app_data, rl_id)
 }
 
 #[cfg(test)]
@@ -232,6 +287,34 @@ mod tests {
         assert_eq!(g.install_dir, game);
         assert_eq!(g.launch, LaunchSpec::Exe { path: launcher, args: vec!["--play".into()], workdir: Some(game.clone()) });
         assert_eq!(s.version("own:WyrmbreathIV").as_deref(), Some("1.0.2"));
+    }
+
+    #[test]
+    fn recomp_launcher_toggle_skips_import_and_catalog_resolves_real_game_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join(RL_DATA);
+        let cache = data.join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(
+            data.join("library.json"),
+            r#"{"installed":{"wwhd":{"name":"Wind Waker HD Recomp","path":"K:\\Recomps\\wwhd"}}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            cache.join("pc-catalog.json"),
+            r#"{"apps":[{"id":"wwhd","name":"Wind Waker HD Recomp","game":"The Legend of Zelda: The Wind Waker HD"}]}"#,
+        )
+        .unwrap();
+        let mut reg = FakeRegistry::default();
+        uninstall(&mut reg, "RecompLauncher", &[("InstallLocation", "C:\\RL")]);
+        let s = source(reg, tmp.path());
+        assert_eq!(s.scan().unwrap().len(), 1);
+        s.set_import_recomp_launcher(false);
+        assert!(s.scan().unwrap().is_empty());
+        assert_eq!(
+            recomp_launcher_game_name_in(tmp.path(), "wwhd").as_deref(),
+            Some("The Legend of Zelda: The Wind Waker HD")
+        );
     }
 
     #[test]

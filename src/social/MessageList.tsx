@@ -9,6 +9,7 @@ import { useUnread } from "../data/social/events";
 import type { Delivery, MessageRow } from "../data/social/types";
 import LoadError from "../ui/LoadError";
 import { Avatar } from "./Avatar";
+import { FileShareCard } from "./FileShareCard";
 import { useGameArt } from "./GameArt";
 import { InviteCard } from "./InviteCard";
 import { CheckIcon, ChecksIcon, ClockIcon } from "./icons";
@@ -47,9 +48,9 @@ export function buildRows(rows: MessageRow[], me: string, unread = 0, from?: str
       out.push({ kind: "new", n: unread });
       lastAuthor = null;
     }
-    const invite = m.kind.type === "invite";
-    out.push({ kind: "msg", row, mine: m.author === me, cont: !invite && lastAuthor === m.author, last: true });
-    lastAuthor = invite ? null : m.author;
+    const card = m.kind.type === "invite" || m.kind.type === "fileShare";
+    out.push({ kind: "msg", row, mine: m.author === me, cont: !card && lastAuthor === m.author, last: true });
+    lastAuthor = card ? null : m.author;
   });
   out.forEach((it, i) => {
     const next = out[i + 1];
@@ -141,6 +142,8 @@ export function MessageView({ rows, me, names, size = "desk", prismaInstalled, f
               prismaInstalled={prismaInstalled}
               artUrl={art?.(m.kind.game) ?? null}
             />
+          ) : m.kind.type === "fileShare" ? (
+            <FileShareCard msg={m} from={name} mine={it.mine} prismaInstalled={prismaInstalled} />
           ) : (
             <div className="bub">{m.text}</div>
           );

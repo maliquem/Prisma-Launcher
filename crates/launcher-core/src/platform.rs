@@ -183,19 +183,65 @@ pub fn recomp_mark(install_dir: &Path) -> Option<RecompMark> {
         })
 }
 
-/// O jogo como a busca de metadados deve vê-lo: um recomp com marca procura pelo `original`.
+/// Remove sufixos comuns de projetos recomp ("Recomp", "Recompiled", "PC Port", "PC") para busca de metadados.
+fn strip_recomp_suffix(name: &str) -> Option<String> {
+    let trimmed = name.trim();
+    const SUFFIXES: &[&str] = &[
+        ": Recompiled",
+        " - Recompiled",
+        " Recompiled",
+        ": Recomp",
+        " - Recomp",
+        " Recomp",
+        " PC Port",
+        " PC",
+    ];
+    let lower = trimmed.to_ascii_lowercase();
+    for sfx in SUFFIXES {
+        let sfx_low = sfx.to_ascii_lowercase();
+        if lower.ends_with(&sfx_low) {
+            let cut = trimmed[..trimmed.len() - sfx.len()].trim_end_matches([' ', '-', ':']).trim();
+            if cut.chars().count() >= 3 {
+                return Some(cut.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// O jogo como a busca de metadados deve vê-lo: usa o nome real do jogo em vez do nome do recomp
+/// (`recomp.json.original`, catálogo do RecompLauncher `pc-catalog.json`, ou limpeza de sufixo).
 pub fn search_game(game: &Game) -> std::borrow::Cow<'_, Game> {
     use std::borrow::Cow;
     if !may_have_mark(game.source) {
         return Cow::Borrowed(game);
     }
-    match recomp_mark(&game.install_dir).and_then(|m| m.original) {
-        Some(name) if !name.trim().is_empty() => Cow::Owned(Game {
-            name: name.trim().to_string(),
-            ..game.clone()
-        }),
-        _ => Cow::Borrowed(game),
+    if let Some(name) = recomp_mark(&game.install_dir).and_then(|m| m.original) {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() {
+            return Cow::Owned(Game {
+                name: trimmed.to_string(),
+                ..game.clone()
+            });
+        }
     }
+    if let Some(rl_id) = game.source_id.strip_prefix("recomplauncher:") {
+        if let Some(real_name) = crate::sources::recomp::recomp_launcher_game_name(rl_id) {
+            return Cow::Owned(Game {
+                name: real_name,
+                ..game.clone()
+            });
+        }
+    }
+    if looks_like_recomp(game) {
+        if let Some(clean) = strip_recomp_suffix(&game.name) {
+            return Cow::Owned(Game {
+                name: clean,
+                ..game.clone()
+            });
+        }
+    }
+    Cow::Borrowed(game)
 }
 
 /// Jogo da fonte Recomps, ou manual com "recomp" no nome ou na pasta, sem marca.
