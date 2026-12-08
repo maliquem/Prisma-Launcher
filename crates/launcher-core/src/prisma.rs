@@ -1191,7 +1191,14 @@ impl PrismaBridge {
                     rev,
                     invite,
                 }),
-                _ => None,
+                Ok(other) => {
+                    tracing::warn!(%exe, reply = ?other, "resposta inesperada do Prisma para Options");
+                    None
+                }
+                Err(err) => {
+                    tracing::warn!(%exe, %err, "falha ao ler opções do jogo no Prisma");
+                    None
+                }
             }
         });
         let (recording, recording_target) = if let Some(g) = &game {
@@ -1925,7 +1932,8 @@ fn recv_reply(
 
     let deadline = Instant::now() + timeout;
     loop {
-        flush_events(client, sink, cache)?;
+        // Não chamar `client.events()` antes de receber a resposta esperada: `Client::events()`
+        // descarta quadros que não sejam eventos (`Some(_) => {}`), o que engole respostas rápidas.
         let (urgent, abort) = mailbox.take_during_wait();
         for req in urgent {
             if client.send(&req).is_err() {
@@ -1938,8 +1946,8 @@ fn recv_reply(
         let left = deadline.saturating_duration_since(Instant::now());
         match client.recv_timeout(left.min(EVENTS_POLL)) {
             Ok(r) => {
-                let _ = flush_events(client, sink, cache);
                 if accept(&r) {
+                    let _ = flush_events(client, sink, cache);
                     return Ok(Some(r));
                 }
             }
@@ -3699,6 +3707,82 @@ mod tests {
     }
 
     #[test]
+    fn fast_options_replies_are_never_eaten_by_flush_events() {
+        let ask = Duration::from_millis(250);
+        let (name, _req_rx) = spawn_server(
+            &[cap::OPTIONS, cap::POWER_PLAN, cap::CONTROLLERS_MAPPING],
+            |req| match req {
+                Request::PowerPlans => Some(Reply::PowerPlans {
+                    plans: vec![],
+                    active: String::new(),
+                    fixed: String::new(),
+                    auto: true,
+                }),
+                Request::PadProfiles => Some(Reply::PadProfiles {
+                    profiles: vec!["Base".into()],
+                    active: "Base".into(),
+                    mapping: true,
+                    stopped: false,
+                    bridge: false,
+                }),
+                Request::Options { .. } => Some(Reply::Options {
+                    meter: MeterView::Off,
+                    fps_limit: FpsLimit::Off,
+                    hdr: None,
+                    auto_hdr: None,
+                    auto_hdr_windows: false,
+                    hdr_on_launch: false,
+                    hdr_mode: HdrMode::Default,
+                    native_hdr: None,
+                    shaders: false,
+                    shader_preset: String::new(),
+                    shader_presets: vec![],
+                    audio_out: vec![],
+                    audio_in: vec![],
+                    audio_out_id: String::new(),
+                    audio_in_id: String::new(),
+                    volume: None,
+                    muted: false,
+                    eq_profiles: vec![],
+                    eq_profile: String::new(),
+                    share_mode: ShareMode::Screen,
+                    recording: false,
+                    recording_target: None,
+                    replay: ReplayOptions {
+                        on: false,
+                        secs: 30,
+                        target: ShareMode::Screen,
+                        resolution: prisma_link::ReplayResolution::Native,
+                        hdr: false,
+                    },
+                    fullscreenizer: true,
+                    optimize: true,
+                    rev: 1,
+                    invite: None,
+                }),
+                _ => None,
+            },
+        );
+        let b = PrismaBridge::start_with(
+            name,
+            "0.2.2".into(),
+            FAST,
+            Timeouts { invite: ask, capture_dirs: ask, ask, slow_ask: ask },
+            Arc::new(|_| {}),
+            Arc::new(Vec::new),
+        );
+        connected(&b);
+
+        for i in 0..25 {
+            let opts = b.options(Some(r"K:\Games\FFXII_TZA.exe"));
+            assert!(opts.exe_known, "iter {i}: exe_known should be true");
+            let g = opts.game.unwrap_or_else(|| panic!("iter {i}: fast Reply::Options was lost"));
+            assert!(g.fullscreenizer && g.optimize);
+            assert!(b.status().connected, "iter {i}: pipe must stay connected");
+        }
+    }
+
+    #[test]
     #[ignore]
     fn live_prisma_link_readonly_smoke() {
         let pipe = prisma_link::default_pipe_name().expect("default_pipe_name");
@@ -3712,6 +3796,9 @@ mod tests {
         assert!(st.connected, "Prisma app is not connected on {pipe}");
         let opts = b.options(None);
         println!("live options(None): ok (pad={:?}, recording={:?})", opts.pad.is_some(), opts.recording);
+        let opts_exe = b.options(Some(r"C:\Windows\notepad.exe"));
+        assert!(opts_exe.game.is_some(), "live options(Some) must return game options");
+        println!("live options(Some): exe_known={}, game_some={}", opts_exe.exe_known, opts_exe.game.is_some());
         let ctl = b.controllers();
         println!("live controllers: pads={}, pad={:?}", ctl.pads.len(), ctl.pad.is_some());
         if st.has(cap::FILES) {

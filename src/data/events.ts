@@ -132,6 +132,11 @@ export function handleCoreEvent(qc: QueryClient, e: CoreEvent): void {
       break;
     case "prismaChanged":
       inv(keys.prisma);
+      if (e.status.connected) {
+        inv(keys.prismaOptions);
+        inv(keys.prismaControllers);
+        inv(keys.prismaFiles);
+      }
       break;
     case "savesChanged":
       inv(keys.savesAll);
