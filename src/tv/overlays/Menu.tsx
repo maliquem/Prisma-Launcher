@@ -7,7 +7,6 @@ import { useControllerToggles } from "../../ui/ControllersHud";
 import { PrismaMark } from "../../ui/icons";
 import { useLayer } from "./layer";
 import { NavIcon, type NavIconName } from "../../ui/NavIcon";
-import { tvSound } from "../sounds";
 import { Press } from "../ui/Press";
 import { notifyPadManual } from "../ui/Rows";
 
@@ -81,12 +80,9 @@ export function Menu({
                   <Press
                     className="tv-menu-chip"
                     aria-pressed={!!padCtl.pad?.mapping}
-                    aria-disabled={!padCtl.pad || undefined}
+                    disabled={!padCtl.pad}
                     onPress={() => {
-                      if (!padCtl.pad) {
-                        tvSound("error");
-                        return;
-                      }
+                      if (!padCtl.pad) return;
                       notifyPadManual();
                       void padCtl.apply({ key: "pad_map", value: !padCtl.pad.mapping });
                     }}
@@ -99,12 +95,9 @@ export function Menu({
                   <Press
                     className="tv-menu-chip"
                     aria-pressed={!!padCtl.pad?.stopped}
-                    aria-disabled={!padCtl.pad?.mapping || undefined}
+                    disabled={!padCtl.pad?.mapping}
                     onPress={() => {
-                      if (!padCtl.pad?.mapping) {
-                        tvSound("error");
-                        return;
-                      }
+                      if (!padCtl.pad?.mapping) return;
                       void padCtl.apply({ key: "pad_stop", value: !padCtl.pad.stopped });
                     }}
                   >

@@ -212,13 +212,15 @@ export function GameOptions({ gameId }: { gameId: number }) {
     }
   }
 
-  async function change(c: PrismaSet, patch?: (o: PrismaOptions) => PrismaOptions) {
-    if (!connected) return;
+  async function change(c: PrismaSet, patch?: (o: PrismaOptions) => PrismaOptions): Promise<boolean> {
+    if (!connected) return false;
     if (patch) qc.setQueryData<PrismaOptions>(qk, (o) => (o ? patch(o) : o));
     try {
       await api.prismaSet(gameId, c);
+      return true;
     } catch (e) {
       toast.show(errorText(e), { tone: "error" });
+      return false;
     } finally {
       void qc.invalidateQueries({ queryKey: qk });
     }
@@ -665,7 +667,9 @@ export function GameOptions({ gameId }: { gameId: number }) {
               <ActionRow
                 label={t("prisma.invite")}
                 onPress={() =>
-                  void change({ key: "invite_for_game" }).then(() => toast.show(t("prisma.inviteArmed")))
+                  void change({ key: "invite_for_game" }).then((ok) => {
+                    if (ok) toast.show(t("prisma.inviteArmed"));
+                  })
                 }
               />
             )

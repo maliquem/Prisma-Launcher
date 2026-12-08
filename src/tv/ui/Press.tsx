@@ -1,11 +1,13 @@
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useFocusAction } from "../focus/Focus";
+import { tvSound } from "../sounds";
 
-/** Item focável da interface TV: A chama `onPress` (salvo `inert`) e, se passado, X chama `onAlt`. */
+/** Item focável da interface TV: A chama `onPress` (salvo `inert` ou `disabled`) e, se passado, X chama `onAlt`. */
 export function Press({
   as: Tag = "button",
   className,
   inert,
+  disabled,
   onPress,
   onAlt,
   children,
@@ -15,6 +17,7 @@ export function Press({
   className?: string;
   /** Só para olhar: o foco passa, A/X não agem e a barra omite a dica. */
   inert?: boolean;
+  disabled?: boolean;
   onPress(): void;
   onAlt?(): void;
   children: ReactNode;
@@ -27,8 +30,13 @@ export function Press({
   [k: `data-${string}`]: string | undefined;
 }) {
   const ref = useRef<HTMLButtonElement & HTMLLIElement>(null);
+  const isDisabled = !!(disabled || rest["aria-disabled"]);
   useFocusAction(ref, (a) => {
     if (inert) return false;
+    if (isDisabled && (a === "confirm" || (a === "details" && onAlt))) {
+      tvSound("error");
+      return "silent";
+    }
     if (a === "confirm") onPress();
     else if (a === "details" && onAlt) onAlt();
     else return false;
@@ -42,6 +50,7 @@ export function Press({
       data-f
       data-inert={inert ? "" : undefined}
       {...rest}
+      aria-disabled={isDisabled || undefined}
     >
       {children}
     </Tag>

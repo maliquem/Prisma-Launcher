@@ -493,6 +493,7 @@ export function Friends({
                         </div>
                         <Press
                           className="tv-pill"
+                          disabled={filesBusy || !p.online}
                           onPress={() => {
                             if (!filesBusy && p.online) void runFiles(() => fileActions.download(p.id, item.id, filesDest));
                           }}

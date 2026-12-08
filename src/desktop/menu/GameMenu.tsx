@@ -184,13 +184,16 @@ function usePrismaEntries(id: number): MenuEntry | null {
   };
   const pad: MenuEntry = opts.pad && {
     label: t("menu.prisma.pad"),
-    value: opts.pad.active || t("prisma.padNone"),
-    sub: padProfileOptions(opts.pad, t("prisma.padNone")).map((o) => ({
-      label: o.label,
-      radio: true,
-      checked: o.value === opts.pad?.active,
-      ...(o.value ? { onSelect: () => void set({ key: "pad_profile", value: o.value }) } : {}),
-    })),
+    value: opts.pad.mapping ? opts.pad.active || t("prisma.padNone") : t("prisma.off"),
+    disabled: !opts.pad.mapping,
+    sub: opts.pad.mapping
+      ? padProfileOptions(opts.pad, t("prisma.padNone")).map((o) => ({
+          label: o.label,
+          radio: true,
+          checked: o.value === opts.pad?.active,
+          ...(o.value ? { onSelect: () => void set({ key: "pad_profile", value: o.value }) } : {}),
+        }))
+      : undefined,
   };
 
   const g = opts.game;

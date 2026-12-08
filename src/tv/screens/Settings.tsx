@@ -23,6 +23,7 @@ import {
 } from "../../data/theme";
 import { ON_CLOSE_KEY, parseOnClose } from "../../data/window";
 import { MODE_KEY } from "../../desktop/LibraryContext";
+import { CLOCK_FORMAT_KEY, CLOCK_FORMATS, parseClockFormat } from "../ui/Clock";
 import { APPEARANCE_OPTIONS } from "../../desktop/settings/Appearance";
 import { ADBLOCK_KEY, GENERAL_OPTIONS, LANG_KEY, TRAY_KEY } from "../../desktop/settings/General";
 import { LIBRARY_OPTIONS } from "../../desktop/settings/Library";
@@ -375,9 +376,6 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
 /** Os passos do volume na tela cheia (o ciclo `‹ valor ›`); um valor do meio, vindo da janela, entra na lista. */
 const VOLUMES = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-/** Chave de configuração compartilhada com `TvClock` (Frente B). */
-const CLOCK_FORMAT_KEY = "fullscreen.clock_format";
-
 /** Controle, sons, relógio e ícones dos botões. */
 function FullscreenSection() {
   const t = useT();
@@ -387,8 +385,7 @@ function FullscreenSection() {
   const volume = parseVolume(useSetting(VOLUME_KEY, String(DEFAULT_VOLUME)).value);
   const saved = useSetting(GLYPHS_KEY, "auto").value;
   const glyphs = GLYPH_PREFS.find((v) => v === saved) ?? "auto";
-  const clockRaw = useSetting(CLOCK_FORMAT_KEY, "24h").value;
-  const clockFormat = clockRaw === "12h" ? "12h" : "24h";
+  const clockFormat = parseClockFormat(useSetting(CLOCK_FORMAT_KEY, "24h").value);
   const volumes = VOLUMES.includes(volume) ? VOLUMES : [...VOLUMES, volume].sort((a, b) => a - b);
   return (
     <Section n={3} title={t("settings.grp.fullscreen")}>
@@ -401,12 +398,9 @@ function FullscreenSection() {
       />
       <OptionRow
         kind="cycle"
-        label={t("tv.settings.clockFormat")}
+        label={t("settings.tvClockFormat")}
         value={clockFormat}
-        options={[
-          { value: "24h", label: t("tv.settings.clockFormat.24h") },
-          { value: "12h", label: t("tv.settings.clockFormat.12h") },
-        ]}
+        options={CLOCK_FORMATS.map((v) => ({ value: v, label: t(`settings.tvClockFormat.${v}`) }))}
         onChange={(v) => save(CLOCK_FORMAT_KEY, v, clockFormat)}
       />
       <OptionRow

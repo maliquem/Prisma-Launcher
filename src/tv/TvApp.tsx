@@ -330,7 +330,8 @@ function usePadBase() {
     return () => {
       clearInterval(timer);
       window.removeEventListener(TV_PAD_MANUAL_EVENT, onManual);
-      if (!manual) void prismaPadBase(false).catch(() => {});
+      // Sempre libera o hold no Rust (`user_override` evita sobrescrever escolha manual e limpa o estado para a próxima sessão).
+      void prismaPadBase(false).catch(() => {});
     };
   }, []);
 }

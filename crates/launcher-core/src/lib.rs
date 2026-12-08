@@ -447,19 +447,6 @@ fn store_default_exe(game: &Game, epic_dir: &Path, steam_dir: Option<&Path>) -> 
     (exe.is_file() && !launch::is_helper(&exe)).then_some(exe)
 }
 
-/// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho, senão o padrão da loja.
-fn game_exe(db: &Db, game: &Game, epic_dir: &Path, steam_dir: Option<&Path>) -> Result<Option<String>, DbError> {
-    // Um ajudante guardado por versão antiga (o `UnityCrashHandler64.exe` que roda junto do jogo)
-    // não é o jogo: vale como desconhecido até o jogo rodar de novo.
-    if let Some(exe) = Settings::get(db, &launch::exe_key(game.id))?.filter(|e| !launch::is_helper(Path::new(e))) {
-        return Ok(Some(exe));
-    }
-    if let sources::LaunchSpec::Exe { path, .. } = &game.launch {
-        return Ok(Some(path.to_string_lossy().into_owned()));
-    }
-    Ok(store_default_exe(game, epic_dir, steam_dir).map(|p| p.to_string_lossy().into_owned()))
-}
-
 fn steam_running_in(running: &[(u32, PathBuf)]) -> bool {
     running
         .iter()
@@ -471,7 +458,12 @@ fn is_store(source: SourceId) -> bool {
 }
 
 /// Lista de jogos instalados das lojas para enviar ao Prisma (`cap::GAMES`).
-fn collect_store_games(db: &Db) -> Vec<prisma_link::StoreGame> {
+fn collect_store_games(
+    db: &Db,
+    epic_dir: &Path,
+    steam_dir: Option<&Path>,
+    exe_index: &ExeIndex,
+) -> Vec<prisma_link::StoreGame> {
     let Ok(games) = Games::list(db) else {
         return Vec::new();
     };
@@ -527,6 +519,8 @@ fn collect_store_games(db: &Db) -> Vec<prisma_link::StoreGame> {
             e.clone()
         } else if let sources::LaunchSpec::Exe { path, .. } = &g.launch {
             path.to_string_lossy().into_owned()
+        } else if let Some(e) = exe_index.store_default_exe(&g, epic_dir, steam_dir) {
+            e.to_string_lossy().into_owned()
         } else if !g.install_dir.as_os_str().is_empty() && g.install_dir.is_dir() {
             let mut found = scan_folder(&g.install_dir);
             found.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).map_or(0, |m| m.len())));
@@ -552,11 +546,13 @@ fn collect_store_games(db: &Db) -> Vec<prisma_link::StoreGame> {
     out
 }
 
-/// Índice `exe (nome do arquivo em minúsculas) -> game_id[]`, invalidado quando biblioteca/overrides/exe mudam.
+/// Índice `exe (nome do arquivo em minúsculas) -> game_id[]` + cache de `store_default_exe`,
+/// invalidados quando biblioteca/overrides/exe mudam.
 #[derive(Default)]
 struct ExeIndex {
     dirty: std::sync::atomic::AtomicBool,
     map: Mutex<HashMap<String, Vec<i64>>>,
+    store_exes: Mutex<HashMap<i64, Option<PathBuf>>>,
 }
 
 impl ExeIndex {
@@ -564,14 +560,28 @@ impl ExeIndex {
         Self {
             dirty: std::sync::atomic::AtomicBool::new(true),
             map: Mutex::new(HashMap::new()),
+            store_exes: Mutex::new(HashMap::new()),
         }
     }
 
     fn invalidate(&self) {
         self.dirty.store(true, std::sync::atomic::Ordering::Release);
+        self.store_exes.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
-    fn games_for(&self, db: &Db, exe: &str) -> Vec<i64> {
+    fn store_default_exe(&self, game: &Game, epic_dir: &Path, steam_dir: Option<&Path>) -> Option<PathBuf> {
+        if let Some(cached) = self.store_exes.lock().unwrap_or_else(|e| e.into_inner()).get(&game.id) {
+            return cached.clone();
+        }
+        let resolved = store_default_exe(game, epic_dir, steam_dir);
+        self.store_exes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(game.id, resolved.clone());
+        resolved
+    }
+
+    fn games_for(&self, db: &Db, epic_dir: &Path, steam_dir: Option<&Path>, exe: &str) -> Vec<i64> {
         let key = exe.to_ascii_lowercase();
         if key.is_empty() {
             return Vec::new();
@@ -580,39 +590,54 @@ impl ExeIndex {
         if self.dirty.load(std::sync::atomic::Ordering::Acquire) {
             // Limpa a marca antes da leitura: gravações simultâneas remarcarão sem perder invalidação.
             self.dirty.store(false, std::sync::atomic::Ordering::Release);
-            *map = build_exe_index(db);
+            *map = build_exe_index(db, epic_dir, steam_dir, self);
         }
         map.get(&key).cloned().unwrap_or_default()
     }
 }
 
-fn build_exe_index(db: &Db) -> HashMap<String, Vec<i64>> {
-    let rows: Vec<(i64, String, Option<String>)> = db
+fn build_exe_index(
+    db: &Db,
+    epic_dir: &Path,
+    steam_dir: Option<&Path>,
+    exe_index: &ExeIndex,
+) -> HashMap<String, Vec<i64>> {
+    let seen: HashMap<i64, String> = db
         .with(|c| {
-            let mut s = c.prepare(
-                "SELECT g.id, COALESCE(o.value, g.launch), s.value \
-                 FROM games g \
-                 LEFT JOIN game_overrides o ON o.game_id = g.id AND o.key = 'launch' \
-                 LEFT JOIN settings s ON s.key = 'game.' || g.id || '.exe'",
-            )?;
-            let mapped = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-            Ok(mapped.filter_map(Result::ok).collect())
+            let mut s = c.prepare("SELECT key, value FROM settings WHERE key LIKE 'game.%.exe'")?;
+            let mapped = s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            let mut out = HashMap::new();
+            for (k, v) in mapped.flatten() {
+                if let Some(id) = k
+                    .strip_prefix("game.")
+                    .and_then(|s| s.strip_suffix(".exe"))
+                    .and_then(|s| s.parse::<i64>().ok())
+                    && !launch::is_helper(Path::new(&v))
+                {
+                    out.insert(id, v);
+                }
+            }
+            Ok(out)
         })
         .unwrap_or_default();
+    let games = Games::list(db).unwrap_or_default();
     let mut index: HashMap<String, Vec<i64>> = HashMap::new();
-    for (id, launch_json, seen_exe) in rows {
-        let exe = seen_exe
-            .filter(|e| !launch::is_helper(Path::new(e)))
-            .or_else(|| match serde_json::from_str::<sources::LaunchSpec>(&launch_json).ok()? {
+    for game in games {
+        let exe = seen
+            .get(&game.id)
+            .cloned()
+            .or_else(|| match &game.launch {
                 sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
-                _ => None,
+                _ => exe_index
+                    .store_default_exe(&game, epic_dir, steam_dir)
+                    .map(|p| p.to_string_lossy().into_owned()),
             });
         let Some(exe) = exe else { continue };
         let Some(name) = Path::new(&exe).file_name() else { continue };
         index
             .entry(name.to_string_lossy().to_ascii_lowercase())
             .or_default()
-            .push(id);
+            .push(game.id);
     }
     for ids in index.values_mut() {
         ids.sort_unstable();
@@ -1082,12 +1107,13 @@ impl Core {
         let exe_index = Arc::new(ExeIndex::new());
         let prisma = prisma_pipe.map(|pipe| {
             // A ponte não sabe do registro: `installed` é preenchido aqui, como em `prisma_status`.
-            let (reg, inner, games, cache, exes) = (
+            let (reg, inner, games, cache, exes, bridge_epic) = (
                 registry.clone(),
                 sink.clone(),
                 db.clone(),
                 cached_games.clone(),
                 exe_index.clone(),
+                epic_dir.clone(),
             );
             let bridge_sink: EventSink = Arc::new(move |ev| match ev {
                 CoreEvent::PrismaChanged { mut status } => {
@@ -1099,7 +1125,8 @@ impl Core {
                     if exe.is_empty() {
                         inner(CoreEvent::PrismaOptionsChanged { game_id: 0 });
                     } else {
-                        for game_id in exes.games_for(&games, &exe) {
+                        let sdir = steam_root(reg.as_ref());
+                        for game_id in exes.games_for(&games, &bridge_epic, sdir.as_deref(), &exe) {
                             inner(CoreEvent::PrismaOptionsChanged { game_id });
                         }
                     }
@@ -1117,15 +1144,22 @@ impl Core {
         // Coalesce `sync_prisma_games()` e evita varrer pastas na thread do pipe.
         let prisma_games_tx = prisma.as_ref().and_then(|bridge| {
             let (tx, rx) = std::sync::mpsc::channel::<()>();
-            let (worker_db, worker_cache, worker_bridge) =
-                (db.clone(), cached_games.clone(), bridge.clone());
+            let (worker_db, worker_cache, worker_bridge, worker_reg, worker_epic, worker_exes) = (
+                db.clone(),
+                cached_games.clone(),
+                bridge.clone(),
+                registry.clone(),
+                epic_dir.clone(),
+                exe_index.clone(),
+            );
             std::thread::Builder::new()
                 .name("prisma-games-sync".into())
                 .spawn(move || {
                     let mut last: Vec<prisma_link::StoreGame> = Vec::new();
                     while rx.recv().is_ok() {
                         while rx.try_recv().is_ok() {}
-                        let next = collect_store_games(&worker_db);
+                        let sdir = steam_root(worker_reg.as_ref());
+                        let next = collect_store_games(&worker_db, &worker_epic, sdir.as_deref(), &worker_exes);
                         if next != last {
                             *worker_cache.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
                             last = next;
@@ -3794,10 +3828,22 @@ impl Core {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
     }
 
-    /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho, senão o padrão da loja.
+    /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho, senão o padrão da loja (cacheado).
     fn game_exe(&self, id: i64) -> Result<Option<String>, CoreError> {
+        let game = self.game(id)?;
+        if let Some(e) = Settings::get(&self.db, &launch::exe_key(game.id))?
+            && !launch::is_helper(Path::new(&e))
+        {
+            return Ok(Some(e));
+        }
+        if let sources::LaunchSpec::Exe { path, .. } = &game.launch {
+            return Ok(Some(path.to_string_lossy().into_owned()));
+        }
         let steam_dir = sources::steam::steam_root(self.registry.as_ref());
-        Ok(game_exe(&self.db, &self.game(id)?, &self.epic_dir, steam_dir.as_deref())?)
+        Ok(self
+            .exe_index
+            .store_default_exe(&game, &self.epic_dir, steam_dir.as_deref())
+            .map(|p| p.to_string_lossy().into_owned()))
     }
 
     /// Exes que podem ser o do jogo, para habilitar as opções do Prisma sem abri-lo: o do atalho,
@@ -3809,7 +3855,10 @@ impl Core {
             return Ok(vec![path.to_string_lossy().into_owned()]);
         }
         let steam_dir = sources::steam::steam_root(self.registry.as_ref());
-        if let Some(exe) = store_default_exe(&game, &self.epic_dir, steam_dir.as_deref()) {
+        if let Some(exe) = self
+            .exe_index
+            .store_default_exe(&game, &self.epic_dir, steam_dir.as_deref())
+        {
             return Ok(vec![exe.to_string_lossy().into_owned()]);
         }
         if game.install_dir.as_os_str().is_empty() {
@@ -3824,9 +3873,19 @@ impl Core {
             .collect())
     }
 
-    /// Guarda o exe do jogo escolhido entre os candidatos; as opções do Prisma passam a valer.
+    /// Guarda o exe do jogo escolhido (entre os candidatos ou um `.exe` real escolhido pelo usuário);
+    /// as opções do Prisma passam a valer.
     pub fn prisma_set_exe(&self, game_id: i64, exe: &str) -> Result<(), CoreError> {
-        if !self.prisma_exe_candidates(game_id)?.iter().any(|c| c == exe) {
+        self.game(game_id)?;
+        let exe_path = Path::new(exe);
+        let in_candidates = self.prisma_exe_candidates(game_id)?.iter().any(|c| c == exe);
+        let valid_manual = exe_path.is_file()
+            && exe_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+            && !launch::is_helper(exe_path);
+        if !in_candidates && !valid_manual {
             return Err(CoreError::InvalidArgument(format!("not a game exe: {exe}")));
         }
         Settings::set(&self.db, &launch::exe_key(game_id), exe)?;

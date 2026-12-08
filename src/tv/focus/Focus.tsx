@@ -10,8 +10,8 @@ export interface FocusApi {
   move(d: Dir): boolean;
   /** Prende o foco em `root` até chamar a função devolvida, que devolve o foco anterior. */
   pushLayer(root: HTMLElement): () => void;
-  /** Liga um handler ao elemento; `true` consome a ação (o motor não move). Devolve o desligar. */
-  registerAction(el: HTMLElement, fn: (a: Action) => boolean): () => void;
+  /** Liga um handler ao elemento; `true` ou `"silent"` consome a ação (o motor não move). Devolve o desligar. */
+  registerAction(el: HTMLElement, fn: (a: Action) => boolean | "silent"): () => void;
   /** Entrega a ação ao elemento em foco e depois aos pais dele; `true` se alguém consumiu. */
   act(a: Action): boolean;
 }
@@ -100,7 +100,7 @@ const WHEEL_STEP = 100;
 const WHEEL_IDLE_MS = 300;
 
 /** `registerAction` com o handler mais recente, sem religar a cada render. */
-export function useFocusAction(ref: React.RefObject<HTMLElement | null>, fn: (a: Action) => boolean) {
+export function useFocusAction(ref: React.RefObject<HTMLElement | null>, fn: (a: Action) => boolean | "silent") {
   const registerAction = useContext(Register);
   if (!registerAction) throw new Error("useFocusAction fora do FocusProvider");
   const latest = useRef(fn);
@@ -120,7 +120,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   // a próxima camada herda esse retorno.
   const orphan = useRef<HTMLElement | null>(null);
   const [focused, setFocused] = useState<HTMLElement | null>(null);
-  const handlers = useRef(new WeakMap<HTMLElement, (a: Action) => boolean>());
+  const handlers = useRef(new WeakMap<HTMLElement, (a: Action) => boolean | "silent">());
 
   const top = () => layers.current.at(-1)?.root ?? base.current;
 
@@ -207,7 +207,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return () => mo.disconnect();
   }, [setFocus]);
 
-  const registerAction = useCallback((el: HTMLElement, fn: (a: Action) => boolean) => {
+  const registerAction = useCallback((el: HTMLElement, fn: (a: Action) => boolean | "silent") => {
     handlers.current.set(el, fn);
     return () => {
       if (handlers.current.get(el) === fn) handlers.current.delete(el);
@@ -217,11 +217,13 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const act = useCallback((a: Action) => {
     const el = cur.current;
     if (!el?.isConnected) return false;
-    for (let n: HTMLElement | null = el; n && n !== base.current; n = n.parentElement)
-      if (handlers.current.get(n)?.(a)) {
-        tvSound(soundOf(a));
+    for (let n: HTMLElement | null = el; n && n !== base.current; n = n.parentElement) {
+      const r = handlers.current.get(n)?.(a);
+      if (r) {
+        if (r !== "silent") tvSound(soundOf(a));
         return true;
       }
+    }
     return false;
   }, []);
 

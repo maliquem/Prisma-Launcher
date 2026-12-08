@@ -147,13 +147,19 @@ pub fn default_exe(manifests_dir: &Path, app_name: &str, install_dir: &Path) -> 
         if str_field("AppName") != Some(app_name) {
             continue;
         }
-        let launch_exe = str_field("LaunchExecutable")?;
+        let Some(launch_exe) = str_field("LaunchExecutable") else {
+            continue;
+        };
         let base = if !install_dir.as_os_str().is_empty() {
             install_dir.to_path_buf()
+        } else if let Some(loc) = str_field("InstallLocation") {
+            PathBuf::from(loc)
         } else {
-            PathBuf::from(str_field("InstallLocation")?)
+            continue;
         };
-        let exe = super::resolve_install_exe(&base, launch_exe)?;
+        let Some(exe) = super::resolve_install_exe(&base, launch_exe) else {
+            continue;
+        };
         if exe.is_file() {
             return Some(exe);
         }

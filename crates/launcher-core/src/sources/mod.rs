@@ -1,34 +1,47 @@
 //! Fontes de jogos: tipos compartilhados da importação.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Resolve o executável relativo (ou absoluto) declarado por uma loja contra `install_dir`,
-/// descartando traversal (`..`), arquivos não-`.exe` e ajudantes/instaladores (`is_helper`).
+/// Resolve o executável relativo (ou absoluto dentro de `install_dir`) declarado por uma loja,
+/// descartando traversal (`..`), UNC/drive-relative, arquivos não-`.exe` e ajudantes (`is_helper`).
 pub(crate) fn resolve_install_exe(install_dir: &Path, raw: &str) -> Option<PathBuf> {
     let raw = raw.trim();
-    if raw.is_empty() {
+    if raw.is_empty() || install_dir.as_os_str().is_empty() {
         return None;
     }
     let normalized = raw.replace('/', "\\");
-    let path = if Path::new(&normalized).is_absolute() {
-        PathBuf::from(normalized)
-    } else {
-        if install_dir.as_os_str().is_empty() {
+    let raw_path = Path::new(&normalized);
+    if raw_path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    let path = if raw_path.is_absolute() {
+        if normalized.starts_with(r"\\") {
             return None;
         }
+        let base = install_dir.to_string_lossy().replace('/', "\\");
+        let base_trim = base.trim_end_matches('\\');
+        if normalized.len() <= base_trim.len()
+            || !normalized[..base_trim.len()].eq_ignore_ascii_case(base_trim)
+            || !normalized.as_bytes().get(base_trim.len()).is_some_and(|&b| b == b'\\')
+        {
+            return None;
+        }
+        PathBuf::from(normalized)
+    } else {
         let mut out = install_dir.to_path_buf();
         let mut pushed = false;
-        for part in raw.split(['/', '\\']) {
-            if part.is_empty() || part == "." {
-                continue;
+        for c in raw_path.components() {
+            match c {
+                Component::CurDir => {}
+                Component::Normal(seg) => {
+                    out.push(seg);
+                    pushed = true;
+                }
+                // Rejeita Prefix (ex.: `C:evil.exe`), RootDir e ParentDir.
+                _ => return None,
             }
-            if part == ".." {
-                return None;
-            }
-            out.push(part);
-            pushed = true;
         }
         if !pushed {
             return None;
@@ -275,5 +288,23 @@ mod detect_tests {
             &dir.path().join("nada").to_string_lossy(),
         );
         assert_eq!(detect_stores(&reg, dir.path()).steam, None);
+    }
+
+    #[test]
+    fn resolve_install_exe_rejects_traversal_unc_and_drive_relative() {
+        let dir = Path::new(r"C:\Games\Celeste");
+        assert_eq!(
+            resolve_install_exe(dir, r"Binaries\Celeste.exe"),
+            Some(PathBuf::from(r"C:\Games\Celeste\Binaries\Celeste.exe"))
+        );
+        assert_eq!(
+            resolve_install_exe(dir, r"C:\Games\Celeste\Celeste.exe"),
+            Some(PathBuf::from(r"C:\Games\Celeste\Celeste.exe"))
+        );
+        assert_eq!(resolve_install_exe(dir, r"..\evil.exe"), None);
+        assert_eq!(resolve_install_exe(dir, r"C:\Games\Celeste\..\..\Windows\System32\cmd.exe"), None);
+        assert_eq!(resolve_install_exe(dir, r"\\host\share\a.exe"), None);
+        assert_eq!(resolve_install_exe(dir, r"C:evil.exe"), None);
+        assert_eq!(resolve_install_exe(dir, r"C:\Other\evil.exe"), None);
     }
 }

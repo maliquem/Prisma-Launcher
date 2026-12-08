@@ -839,21 +839,19 @@ impl PrismaBridge {
     pub fn hold_pad_base(&self, on: bool) -> Result<(), PrismaError> {
         let mut hold = self.pad_hold.lock().unwrap_or_else(|e| e.into_inner());
         if !on {
+            hold.holding = false;
             if hold.user_override {
-                hold.holding = false;
                 hold.before = None;
                 hold.user_override = false;
                 return Ok(());
             }
             let Some(name) = hold.before.clone() else {
-                hold.holding = false;
                 return Ok(());
             };
             // Só esquece o perfil de antes depois de voltar a ele: com timeout, tenta de novo.
             self.ask(cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })?;
             self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_pad();
             hold.before = None;
-            hold.holding = false;
             return Ok(());
         }
         hold.holding = true;
@@ -3698,5 +3696,31 @@ mod tests {
         let (no_cap, _) = bridge(&no_cap_name);
         connected(&no_cap);
         assert_eq!(no_cap.files_status(), Err(PrismaError::Unavailable));
+    }
+
+    #[test]
+    #[ignore]
+    fn live_prisma_link_readonly_smoke() {
+        let pipe = prisma_link::default_pipe_name().expect("default_pipe_name");
+        let (b, _events) = bridge(&pipe);
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while !b.status().connected && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let st = b.status();
+        println!("live prisma status: connected={}, version={:?}, caps={:?}", st.connected, st.app_version, st.caps);
+        assert!(st.connected, "Prisma app is not connected on {pipe}");
+        let opts = b.options(None);
+        println!("live options(None): ok (pad={:?}, recording={:?})", opts.pad.is_some(), opts.recording);
+        let ctl = b.controllers();
+        println!("live controllers: pads={}, pad={:?}", ctl.pads.len(), ctl.pad.is_some());
+        if st.has(cap::FILES) {
+            let fs = b.files_status().expect("files_status");
+            println!("live files_status: active={}, peers={}, transfers={}", fs.active, fs.peers.len(), fs.transfers.len());
+        }
+        if st.has(cap::CAPTURE_DIRS) {
+            let (videos, screenshots) = b.capture_dirs().expect("capture_dirs");
+            println!("live capture_dirs: videos={:?}, screenshots={:?}", videos, screenshots);
+        }
     }
 }

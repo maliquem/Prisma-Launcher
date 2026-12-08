@@ -2525,7 +2525,14 @@
   box-shadow: var(--tv-glow);
   color: var(--text);
 }
-/* Relógio na barra do topo (Frente B usa .tv-clock). */
+/* Relógio na barra do topo. */
+.tv-bar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
 .tv-clock {
   font: 500 20px/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -2533,9 +2540,6 @@
   color: var(--text-2);
   white-space: nowrap;
   flex-shrink: 0;
-}
-.tv-bar > .tv-clock:not(.tv-pads + .tv-clock) {
-  margin-left: auto;
 }
 /* Capacidades ativas do Prisma em Configurações › 05 Prisma. */
 .tv-caps-blk {

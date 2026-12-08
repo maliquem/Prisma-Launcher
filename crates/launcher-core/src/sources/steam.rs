@@ -333,7 +333,11 @@ fn read_string_table<R: Read + Seek>(r: &mut R, offset: i64) -> Option<Vec<Strin
     if raw.len() < 4 {
         return None;
     }
+    const MAX_STRING_TABLE_ENTRIES: usize = 1_000_000;
     let count = u32::from_le_bytes(raw[..4].try_into().ok()?) as usize;
+    if count > MAX_STRING_TABLE_ENTRIES || count > raw.len() - 4 {
+        return None;
+    }
     let mut pos = 4usize;
     let mut out = Vec::with_capacity(count.min(65_536));
     for _ in 0..count {

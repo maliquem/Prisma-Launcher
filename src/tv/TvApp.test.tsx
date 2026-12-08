@@ -126,8 +126,9 @@ test("usePadBase para de impor Base após troca manual de pad_profile ou pad_map
   expect(pad).toHaveBeenCalledTimes(1);
 
   unmount();
-  // E ao sair da TV também não desfaz a escolha manual com prismaPadBase(false).
-  expect(pad).toHaveBeenCalledTimes(1);
+  // Ao sair da TV, libera o hold no Rust (que preserva a escolha manual sem sobrescrevê-la).
+  expect(pad).toHaveBeenCalledTimes(2);
+  expect(pad).toHaveBeenLastCalledWith(false);
   focus.mockRestore();
   vi.useRealTimers();
 });

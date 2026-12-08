@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "../../data/i18n";
 import { useSetting } from "../../data/queries";
 
@@ -21,17 +21,6 @@ export function formatClockTime(date: Date, format: ClockFormat): string {
   }
   return `${String(hours).padStart(2, "0")}:${minutes}`;
 }
-
-const CLOCK_STYLE: CSSProperties = {
-  fontSize: 20,
-  fontWeight: 500,
-  lineHeight: 1,
-  letterSpacing: "0.02em",
-  color: "var(--text-2)",
-  whiteSpace: "nowrap",
-  fontVariantNumeric: "tabular-nums",
-  flexShrink: 0,
-};
 
 /** Relógio discreto da barra superior da TV; atualiza só na virada do minuto. */
 export function TvClock() {
@@ -67,7 +56,7 @@ export function TvClock() {
 
   const isoTime = formatClockTime(now, "24h");
   return (
-    <time className="tv-clock mono" dateTime={isoTime} aria-label={t("tv.clockLabel")} style={CLOCK_STYLE}>
+    <time className="tv-clock mono" dateTime={isoTime} aria-label={t("tv.clockLabel")}>
       {formatClockTime(now, format)}
     </time>
   );

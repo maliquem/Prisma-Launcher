@@ -2358,6 +2358,13 @@ fn prisma_exe_candidates_biggest_first_and_set_checks_the_list() {
     let names: Vec<_> = c.iter().map(|p| Path::new(p).file_name().unwrap().to_owned()).collect();
     assert_eq!(names, ["Jogo.exe", "Launcher.exe"]);
     assert_eq!(code(f.core.prisma_set_exe(id, r"C:\outro.exe")), "invalid_argument");
+    assert_eq!(
+        code(f.core.prisma_set_exe(id, &install.join("unins000.exe").to_string_lossy())),
+        "invalid_argument"
+    );
+    let extra = f.dir.path().join("OutroReal.exe");
+    std::fs::write(&extra, b"real").unwrap();
+    f.core.prisma_set_exe(id, &extra.to_string_lossy()).unwrap();
     f.core.prisma_set_exe(id, &c[0]).unwrap();
     assert_eq!(f.core.game_exe(id).unwrap().as_deref(), Some(c[0].as_str()));
     assert!(f.events.lock().unwrap().contains(&CoreEvent::PrismaOptionsChanged { game_id: id }));

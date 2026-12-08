@@ -374,7 +374,7 @@ export function Home({
           </div>
           <Glyph action="rb" pressable />
         </div>
-        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 16, flexShrink: 0 }}>
+        <div className="tv-bar-right">
           <ControllersHud className="tv-pads" />
           <TvClock />
         </div>
