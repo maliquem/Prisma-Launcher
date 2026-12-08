@@ -58,7 +58,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhFRjJEMEM3MEMyMjU1NTkKUldSWlZTSU14OUR5anZOZUd5ZW1GYkUxa1hzcVFnTXhMT1pYdU0zblV6SGpuM1VNWmpvSWNDVkgK",
       "endpoints": ["https://github.com/maliquem/Prisma-Launcher/releases/latest/download/latest.json"],
-      "windows": { "installMode": "passive" }
+      "windows": { "installMode": "quiet" }
     },
     "deep-link": {
       "desktop": {

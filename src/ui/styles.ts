@@ -9,6 +9,7 @@ import "./components.css";
 import "./fields.css";
 import "./findbar.css";
 import "../desktop/edit/edit.css";
+import "../desktop/update-dialog.css";
 import "../desktop/settings/emulators/emulators.css";
 import "../desktop/game/ra.css";
 import "../desktop/edit/game/game-edit.css";
