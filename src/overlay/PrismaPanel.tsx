@@ -404,9 +404,12 @@ export function PrismaPanel({ gameId }: { gameId: number }) {
         <PadSelect
           label={t("overlay.padProfile")}
           value={pad?.active ?? ""}
-          disabled={!pad}
+          disabled={!pad?.mapping}
           options={padProfileOptions(pad, t("prisma.padNone"))}
-          onChange={(v) => void change({ key: "pad_profile", value: v })}
+          onChange={(v) => {
+            if (!pad?.mapping || !v) return;
+            void change({ key: "pad_profile", value: v });
+          }}
         />
         {padCtl.canMap && (
           <>

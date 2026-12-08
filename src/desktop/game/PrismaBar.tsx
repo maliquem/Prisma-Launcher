@@ -587,11 +587,12 @@ export default function PrismaBar({ gameId }: { gameId: number }) {
           id={`${uid}-pad`}
           className="field pmenu-select"
           aria-label={t("prisma.padProfile")}
-          disabled={!opts?.pad}
+          disabled={!opts?.pad?.mapping}
           value={opts?.pad?.active ?? ""}
-          onChange={(e) =>
-            void change({ key: "pad_profile", value: e.target.value })
-          }
+          onChange={(e) => {
+            if (!opts?.pad?.mapping || !e.target.value) return;
+            void change({ key: "pad_profile", value: e.target.value });
+          }}
         >
           {padProfileOptions(opts?.pad, t("prisma.padNone")).map((p) => (
             <option key={p.value} value={p.value}>

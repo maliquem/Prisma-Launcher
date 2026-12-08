@@ -432,17 +432,32 @@ pub struct PcgwView {
 /// Chave que o Prisma grava ao abrir; existir quer dizer que ele está instalado.
 pub(crate) const PRISMA_PROTOCOL_KEY: &str = r"Software\Classes\prisma\shell\open\command";
 
-/// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
-fn game_exe(db: &Db, game: &Game) -> Result<Option<String>, DbError> {
+/// Executável padrão declarado pela loja (Epic `LaunchExecutable`, Xbox `MicrosoftGame.config`/
+/// `AppxManifest.xml`, Steam `appinfo.vdf`), somente se existir no disco e não for ajudante.
+fn store_default_exe(game: &Game, epic_dir: &Path, steam_dir: Option<&Path>) -> Option<PathBuf> {
+    let exe = match game.source {
+        SourceId::Epic => sources::epic::default_exe(epic_dir, &game.source_id, &game.install_dir),
+        SourceId::Xbox => sources::xbox::default_exe(&game.install_dir),
+        SourceId::Steam => {
+            let appid: u32 = game.source_id.trim().parse().ok()?;
+            sources::steam::default_exe(steam_dir?, appid, &game.install_dir)
+        }
+        _ => None,
+    }?;
+    (exe.is_file() && !launch::is_helper(&exe)).then_some(exe)
+}
+
+/// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho, senão o padrão da loja.
+fn game_exe(db: &Db, game: &Game, epic_dir: &Path, steam_dir: Option<&Path>) -> Result<Option<String>, DbError> {
     // Um ajudante guardado por versão antiga (o `UnityCrashHandler64.exe` que roda junto do jogo)
     // não é o jogo: vale como desconhecido até o jogo rodar de novo.
     if let Some(exe) = Settings::get(db, &launch::exe_key(game.id))?.filter(|e| !launch::is_helper(Path::new(e))) {
         return Ok(Some(exe));
     }
-    Ok(match &game.launch {
-        sources::LaunchSpec::Exe { path, .. } => Some(path.to_string_lossy().into_owned()),
-        sources::LaunchSpec::Uri { .. } | sources::LaunchSpec::Emulator { .. } => None,
-    })
+    if let sources::LaunchSpec::Exe { path, .. } = &game.launch {
+        return Ok(Some(path.to_string_lossy().into_owned()));
+    }
+    Ok(store_default_exe(game, epic_dir, steam_dir).map(|p| p.to_string_lossy().into_owned()))
 }
 
 fn steam_running_in(running: &[(u32, PathBuf)]) -> bool {
@@ -3779,17 +3794,23 @@ impl Core {
         self.bridge()?.save_replay().map_err(CoreError::Prisma)
     }
 
-    /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho.
+    /// Exe do jogo para as opções do Prisma: o último visto rodando, senão o do atalho, senão o padrão da loja.
     fn game_exe(&self, id: i64) -> Result<Option<String>, CoreError> {
-        Ok(game_exe(&self.db, &self.game(id)?)?)
+        let steam_dir = sources::steam::steam_root(self.registry.as_ref());
+        Ok(game_exe(&self.db, &self.game(id)?, &self.epic_dir, steam_dir.as_deref())?)
     }
 
     /// Exes que podem ser o do jogo, para habilitar as opções do Prisma sem abri-lo: o do atalho,
-    /// senão os da pasta de instalação, do maior para o menor (o do jogo costuma ser o maior).
+    /// senão o executável padrão da loja (quando existe no disco), senão os da pasta de instalação,
+    /// do maior para o menor (o do jogo costuma ser o maior).
     pub fn prisma_exe_candidates(&self, game_id: i64) -> Result<Vec<String>, CoreError> {
         let game = self.game(game_id)?;
         if let sources::LaunchSpec::Exe { path, .. } = &game.launch {
             return Ok(vec![path.to_string_lossy().into_owned()]);
+        }
+        let steam_dir = sources::steam::steam_root(self.registry.as_ref());
+        if let Some(exe) = store_default_exe(&game, &self.epic_dir, steam_dir.as_deref()) {
+            return Ok(vec![exe.to_string_lossy().into_owned()]);
         }
         if game.install_dir.as_os_str().is_empty() {
             return Ok(Vec::new());

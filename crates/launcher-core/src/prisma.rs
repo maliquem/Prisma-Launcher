@@ -517,6 +517,17 @@ impl Mailbox {
 
 type GamesCollector = Arc<dyn Fn() -> Vec<StoreGame> + Send + Sync>;
 
+#[derive(Default)]
+struct PadHold {
+    /// A tela cheia está segurando o controle (entre `hold_pad_base(true)` e `hold_pad_base(false)`).
+    holding: bool,
+    /// Perfil do controle de antes da tela cheia, para devolver ao sair.
+    before: Option<String>,
+    /// Escolha explícita de `pad_profile` ou `pad_map` durante a tela cheia: não reverte para Base
+    /// nem restaura o perfil anterior ao sair.
+    user_override: bool,
+}
+
 pub struct PrismaBridge {
     mailbox: Arc<Mailbox>,
     status: Arc<Mutex<PrismaStatus>>,
@@ -525,8 +536,8 @@ pub struct PrismaBridge {
     /// pid, exe e nome do jogo aberto pelo launcher, dos sinais de início e fim; repassado ao
     /// Prisma a cada conexão (`game_events`).
     game: Arc<Mutex<Option<GameNow>>>,
-    /// Perfil do controle de antes da tela cheia, enquanto ela segura o Base.
-    pad_before: Mutex<Option<String>>,
+    /// Estado de retenção do perfil Base enquanto a tela cheia tem foco.
+    pad_hold: Mutex<PadHold>,
     /// O overlay do launcher está aberto; repassado ao Prisma a cada conexão (`controllers.guide`).
     overlay_open: Arc<AtomicBool>,
     /// Há jogo do launcher com o overlay ligado: só então segurar o Guia é do launcher.
@@ -647,7 +658,7 @@ impl PrismaBridge {
             cache,
             timeouts,
             game,
-            pad_before: Mutex::new(None),
+            pad_hold: Mutex::new(PadHold::default()),
             overlay_open,
             guide_hold,
         })
@@ -823,18 +834,30 @@ impl PrismaBridge {
 
     /// Tela cheia aberta (`on`): põe o perfil Base e anota o de antes. Chamar de novo repõe o
     /// Base se o Prisma trocou (ele escolhe o perfil de novo a cada troca de foco ou de tela
-    /// cheia). Fechada: devolve o perfil de antes. A troca do Prisma só vale até o foco mudar
-    /// de programa, então o launcher fechado no meio não deixa o Base preso.
+    /// cheia), salvo quando a pessoa mudou manualmente `pad_profile` ou `pad_map` durante a tela
+    /// cheia. Fechada: devolve o perfil de antes (se não houve troca manual) e limpa o estado.
     pub fn hold_pad_base(&self, on: bool) -> Result<(), PrismaError> {
-        let mut before = self.pad_before.lock().unwrap_or_else(|e| e.into_inner());
+        let mut hold = self.pad_hold.lock().unwrap_or_else(|e| e.into_inner());
         if !on {
-            let Some(name) = before.clone() else {
+            if hold.user_override {
+                hold.holding = false;
+                hold.before = None;
+                hold.user_override = false;
+                return Ok(());
+            }
+            let Some(name) = hold.before.clone() else {
+                hold.holding = false;
                 return Ok(());
             };
             // Só esquece o perfil de antes depois de voltar a ele: com timeout, tenta de novo.
             self.ask(cap::CONTROLLERS_MAPPING, Request::SetPadProfile { name })?;
             self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_pad();
-            *before = None;
+            hold.before = None;
+            hold.holding = false;
+            return Ok(());
+        }
+        hold.holding = true;
+        if hold.user_override {
             return Ok(());
         }
         let active = match self.ask(cap::CONTROLLERS_MAPPING, Request::PadProfiles)? {
@@ -852,7 +875,7 @@ impl PrismaBridge {
             },
         )?;
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_pad();
-        before.get_or_insert(active);
+        hold.before.get_or_insert(active);
         Ok(())
     }
 
@@ -1282,6 +1305,9 @@ impl PrismaBridge {
                 | Request::PadStop { .. }
                 | Request::PadBridge { .. }
         );
+        let is_pad_override = matches!(&req, Request::SetPadProfile { .. } | Request::PadMap { .. });
+        // Serializa trocas manuais de perfil/mapeamento com `hold_pad_base` para evitar corrida.
+        let mut pad_hold = is_pad_override.then(|| self.pad_hold.lock().unwrap_or_else(|e| e.into_inner()));
         let reply = match self.ask_reply(needed, req)? {
             // O Prisma só diz "Não consegui gravar a escolha."; com RTX é o driver NVIDIA pedindo admin.
             Reply::Failed { code, .. } if rtx && code == prisma_link::fail::FAILED => {
@@ -1290,6 +1316,12 @@ impl PrismaBridge {
             Reply::Failed { reason, .. } => return Err(PrismaError::Failed(reason)),
             r => r,
         };
+        if let Some(hold) = pad_hold.as_deref_mut()
+            && hold.holding
+        {
+            hold.user_override = true;
+            hold.before = None;
+        }
         if is_power {
             self.cache.lock().unwrap_or_else(|e| e.into_inner()).invalidate_power();
         } else if is_pad {
@@ -2737,6 +2769,74 @@ mod tests {
         b.hold_pad_base(true).unwrap();
         b.hold_pad_base(false).unwrap();
         assert!(set(&rx).is_empty());
+    }
+
+    #[test]
+    fn hold_pad_base_respects_manual_pad_profile_and_pad_map_override() {
+        let active = Arc::new(Mutex::new("Desktop".to_string()));
+        let mapping = Arc::new(AtomicBool::new(true));
+        let (active_s, mapping_s) = (active.clone(), mapping.clone());
+        let (name, rx) = spawn_server(&[cap::CONTROLLERS_MAPPING], move |req| match req {
+            Request::PadProfiles => Some(Reply::PadProfiles {
+                profiles: vec!["Base".into(), "Desktop".into(), "FPS".into()],
+                active: active_s.lock().unwrap().clone(),
+                mapping: mapping_s.load(Ordering::SeqCst),
+                stopped: false,
+                bridge: false,
+            }),
+            Request::SetPadProfile { name } => {
+                *active_s.lock().unwrap() = name.clone();
+                Some(Reply::Done)
+            }
+            Request::PadMap { on } => {
+                let next = on.unwrap_or(!mapping_s.load(Ordering::SeqCst));
+                mapping_s.store(next, Ordering::SeqCst);
+                *active_s.lock().unwrap() = if next { "Desktop".into() } else { String::new() };
+                Some(Reply::Toggled { on: next })
+            }
+            _ => None,
+        });
+        let (b, _events) = bridge(&name);
+        connected(&b);
+        let pad_sets = |rx: &mpsc::Receiver<Request>| -> Vec<String> {
+            rx.try_iter()
+                .filter_map(|r| match r {
+                    Request::SetPadProfile { name } => Some(name),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // 1. Entrada na Tela Cheia protege contra "Desktop".
+        b.hold_pad_base(true).unwrap();
+        assert_eq!(pad_sets(&rx), ["Base"]);
+        assert_eq!(active.lock().unwrap().as_str(), "Base");
+
+        // 2. Troca manual de pad_profile durante a Tela Cheia não é revertida pelos tiques de hold_pad_base(true),
+        //    nem sobrescrita pelo perfil antigo ("Desktop") ao sair (hold_pad_base(false)).
+        b.set(None, PrismaSet::PadProfile("FPS".into())).unwrap();
+        assert_eq!(pad_sets(&rx), ["FPS"]);
+        b.hold_pad_base(true).unwrap();
+        b.hold_pad_base(true).unwrap();
+        b.hold_pad_base(false).unwrap();
+        assert!(pad_sets(&rx).is_empty());
+        assert_eq!(active.lock().unwrap().as_str(), "FPS");
+
+        // 3. Ao entrar de novo na Tela Cheia, a flag foi limpa: volta a proteger contra "Desktop".
+        *active.lock().unwrap() = "Desktop".into();
+        b.hold_pad_base(true).unwrap();
+        assert_eq!(pad_sets(&rx), ["Base"]);
+
+        // 4. Troca manual de pad_map durante a Tela Cheia também registra override:
+        //    religar mapeamento (ativando "Desktop") não é revertido para "Base" nem ao sair.
+        b.set(None, PrismaSet::PadMap(Some(false))).unwrap();
+        b.set(None, PrismaSet::PadMap(Some(true))).unwrap();
+        assert_eq!(active.lock().unwrap().as_str(), "Desktop");
+        let _ = pad_sets(&rx);
+        b.hold_pad_base(true).unwrap();
+        b.hold_pad_base(false).unwrap();
+        assert!(pad_sets(&rx).is_empty());
+        assert_eq!(active.lock().unwrap().as_str(), "Desktop");
     }
 
     #[test]

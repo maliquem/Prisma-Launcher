@@ -110,3 +110,111 @@ impl Source for EpicSource {
         Ok(games)
     }
 }
+
+/// Executável padrão do jogo segundo o manifesto `*.item` da Epic (`LaunchExecutable` + `InstallLocation`).
+/// Devolve `Some` somente se o `.exe` resolvido existir no disco.
+pub fn default_exe(manifests_dir: &Path, app_name: &str, install_dir: &Path) -> Option<PathBuf> {
+    if app_name.trim().is_empty() || !manifests_dir.is_dir() {
+        return None;
+    }
+    let mut files: Vec<PathBuf> = fs::read_dir(manifests_dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("item"))
+        })
+        .collect();
+    files.sort();
+    for file in files {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        if v.get("bIsIncompleteInstall").and_then(|b| b.as_bool()) == Some(true) {
+            continue;
+        }
+        let str_field = |k: &str| {
+            v.get(k)
+                .and_then(|s| s.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        };
+        if str_field("AppName") != Some(app_name) {
+            continue;
+        }
+        let launch_exe = str_field("LaunchExecutable")?;
+        let base = if !install_dir.as_os_str().is_empty() {
+            install_dir.to_path_buf()
+        } else {
+            PathBuf::from(str_field("InstallLocation")?)
+        };
+        let exe = super::resolve_install_exe(&base, launch_exe)?;
+        if exe.is_file() {
+            return Some(exe);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_exe_resolves_launch_executable_and_checks_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let manifests = tmp.path().join("Manifests");
+        let install = tmp.path().join("Games").join("Celeste");
+        fs::create_dir_all(&manifests).unwrap();
+        fs::create_dir_all(install.join("Binaries")).unwrap();
+        let exe = install.join("Binaries").join("Celeste.exe");
+        fs::write(&exe, b"mz").unwrap();
+        fs::write(
+            manifests.join("a.item"),
+            format!(
+                r#"{{"AppName":"Sugar","DisplayName":"Celeste","InstallLocation":{},"LaunchExecutable":"Binaries/Celeste.exe"}}"#,
+                serde_json::to_string(&install.to_string_lossy()).unwrap()
+            ),
+        )
+        .unwrap();
+
+        assert_eq!(default_exe(&manifests, "Sugar", &install), Some(exe.clone()));
+        assert_eq!(default_exe(&manifests, "Sugar", Path::new("")), Some(exe));
+        assert_eq!(default_exe(&manifests, "Unknown", &install), None);
+    }
+
+    #[test]
+    fn default_exe_skips_missing_file_or_incomplete_install() {
+        let tmp = tempfile::tempdir().unwrap();
+        let manifests = tmp.path().join("Manifests");
+        let install = tmp.path().join("Hades");
+        fs::create_dir_all(&manifests).unwrap();
+        fs::create_dir_all(&install).unwrap();
+        fs::write(
+            manifests.join("missing.item"),
+            format!(
+                r#"{{"AppName":"Kinglet","DisplayName":"Hades","InstallLocation":{},"LaunchExecutable":"Hades.exe"}}"#,
+                serde_json::to_string(&install.to_string_lossy()).unwrap()
+            ),
+        )
+        .unwrap();
+        assert_eq!(default_exe(&manifests, "Kinglet", &install), None);
+
+        let exe = install.join("Hades.exe");
+        fs::write(&exe, b"mz").unwrap();
+        fs::write(
+            manifests.join("missing.item"),
+            format!(
+                r#"{{"bIsIncompleteInstall":true,"AppName":"Kinglet","DisplayName":"Hades","InstallLocation":{},"LaunchExecutable":"Hades.exe"}}"#,
+                serde_json::to_string(&install.to_string_lossy()).unwrap()
+            ),
+        )
+        .unwrap();
+        assert_eq!(default_exe(&manifests, "Kinglet", &install), None);
+    }
+}

@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ use keyvalues_parser::Obj;
 
 use super::vdf::{child_objs, child_strs, parse_root, str_value};
 use super::{ImportedGame, LaunchSpec, Source, SourceError, SourceId};
+use crate::achievements::kv_bin::{self, Kv};
 use crate::sys::registry::{Hive, RegistryReader};
 
 /// Itens da Steam que têm manifesto mas não são jogos (Steamworks Common Redistributables).
@@ -297,5 +299,346 @@ impl Source for SteamSource {
             }
         }
         Ok(games)
+    }
+}
+
+const APPINFO_V27: u32 = 0x0756_4427;
+const APPINFO_V28: u32 = 0x0756_4428;
+const APPINFO_V29: u32 = 0x0756_4429;
+/// Limite defensivo para o bloco de um único app ou tabela de strings no `appinfo.vdf`.
+const MAX_APP_ENTRY_BYTES: usize = 32 * 1024 * 1024;
+const MAX_STRING_TABLE_BYTES: usize = 64 * 1024 * 1024;
+
+fn read_u32_le<R: Read>(r: &mut R) -> Option<u32> {
+    let mut buf = [0u8; 4];
+    r.read_exact(&mut buf).ok()?;
+    Some(u32::from_le_bytes(buf))
+}
+
+fn read_i64_le<R: Read>(r: &mut R) -> Option<i64> {
+    let mut buf = [0u8; 8];
+    r.read_exact(&mut buf).ok()?;
+    Some(i64::from_le_bytes(buf))
+}
+
+fn read_string_table<R: Read + Seek>(r: &mut R, offset: i64) -> Option<Vec<String>> {
+    let offset = u64::try_from(offset).ok()?;
+    let end = r.seek(SeekFrom::End(0)).ok()?;
+    if offset >= end || end - offset > MAX_STRING_TABLE_BYTES as u64 {
+        return None;
+    }
+    r.seek(SeekFrom::Start(offset)).ok()?;
+    let mut raw = Vec::new();
+    r.read_to_end(&mut raw).ok()?;
+    if raw.len() < 4 {
+        return None;
+    }
+    let count = u32::from_le_bytes(raw[..4].try_into().ok()?) as usize;
+    let mut pos = 4usize;
+    let mut out = Vec::with_capacity(count.min(65_536));
+    for _ in 0..count {
+        let nul = raw[pos..].iter().position(|&b| b == 0)?;
+        out.push(String::from_utf8_lossy(&raw[pos..pos + nul]).into_owned());
+        pos += nul + 1;
+    }
+    Some(out)
+}
+
+fn read_appinfo_kv<R: Read + Seek>(r: &mut R, target_appid: u32) -> Option<Kv> {
+    let magic = read_u32_le(r)?;
+    let _universe = read_u32_le(r)?;
+    let (meta_len, string_table_offset) = match magic {
+        APPINFO_V27 => (40usize, None),
+        APPINFO_V28 => (60usize, None),
+        APPINFO_V29 => (60usize, Some(read_i64_le(r)?)),
+        _ => return None,
+    };
+    loop {
+        let appid = read_u32_le(r)?;
+        if appid == 0 {
+            return None;
+        }
+        let size = read_u32_le(r)? as usize;
+        if appid != target_appid {
+            r.seek(SeekFrom::Current(size as i64)).ok()?;
+            continue;
+        }
+        if size <= meta_len || size > MAX_APP_ENTRY_BYTES {
+            return None;
+        }
+        let mut entry = vec![0u8; size];
+        r.read_exact(&mut entry).ok()?;
+        let kv_bytes = &entry[meta_len..];
+        let strings = match string_table_offset {
+            Some(off) => Some(read_string_table(r, off)?),
+            None => None,
+        };
+        return kv_bin::parse_with_strings(kv_bytes, strings.as_deref()).ok();
+    }
+}
+
+fn is_non_game_launch_type(ty: &str) -> bool {
+    matches!(
+        ty.to_ascii_lowercase().as_str(),
+        "config"
+            | "editor"
+            | "tool"
+            | "manual"
+            | "server"
+            | "sdk"
+            | "vr"
+            | "openvr"
+            | "openxr"
+            | "othervr"
+            | "uninstaller"
+    )
+}
+
+fn pick_launch_exe(root: &Kv, install_dir: &Path) -> Option<PathBuf> {
+    let launch = root
+        .path(&["appinfo", "config", "launch"])
+        .or_else(|| root.path(&["config", "launch"]))?;
+    let mut best: Option<((u8, u8, u8, u32, usize), PathBuf)> = None;
+    for (idx, (key, entry)) in launch.entries().iter().enumerate() {
+        let Some(raw_exe) = entry.get("executable").and_then(Kv::as_str) else {
+            continue;
+        };
+        let cfg = entry.get("config");
+        if let Some(oslist) = cfg.and_then(|c| c.get("oslist")).and_then(Kv::as_str) {
+            let oslist = oslist.trim();
+            if !oslist.is_empty() && !oslist.to_ascii_lowercase().contains("windows") {
+                continue;
+            }
+        }
+        let ty = entry
+            .get("type")
+            .and_then(Kv::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if !ty.is_empty() && is_non_game_launch_type(ty) {
+            continue;
+        }
+        let Some(exe) = super::resolve_install_exe(install_dir, raw_exe) else {
+            continue;
+        };
+        if !exe.is_file() {
+            continue;
+        }
+        let type_rank = if ty.is_empty()
+            || ty.eq_ignore_ascii_case("default")
+            || ty.eq_ignore_ascii_case("none")
+        {
+            0
+        } else {
+            1
+        };
+        let gated_rank = u8::from(
+            cfg.and_then(|c| c.get("betakey").or_else(|| c.get("ownsdlc")))
+                .and_then(Kv::as_str)
+                .is_some_and(|s| !s.trim().is_empty()),
+        );
+        let arch_rank = match cfg.and_then(|c| c.get("osarch")).and_then(Kv::as_str) {
+            Some(a) if a.trim() == "32" => 1,
+            _ => 0,
+        };
+        let order = key.trim().parse::<u32>().unwrap_or(u32::MAX);
+        let rank = (type_rank, gated_rank, arch_rank, order, idx);
+        if best.as_ref().is_none_or(|(b, _)| rank < *b) {
+            best = Some((rank, exe));
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+/// Executável padrão de um jogo Steam segundo `appcache/appinfo.vdf` (`config/launch/*/executable`).
+/// Prioriza Windows e launch padrão, descartando ferramentas/editores/config e checando se existe no disco.
+pub fn default_exe(steam_root: &Path, appid: u32, install_dir: &Path) -> Option<PathBuf> {
+    if install_dir.as_os_str().is_empty() {
+        return None;
+    }
+    let path = steam_root.join("appcache").join("appinfo.vdf");
+    let file = fs::File::open(path).ok()?;
+    let mut reader = BufReader::new(file);
+    let root = read_appinfo_kv(&mut reader, appid)?;
+    pick_launch_exe(&root, install_dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    enum V<'a> {
+        Map(Vec<(&'a str, V<'a>)>),
+        Str(&'a str),
+    }
+
+    fn write_kv_inline(entries: &[(&str, V)], out: &mut Vec<u8>) {
+        for (k, v) in entries {
+            match v {
+                V::Map(inner) => {
+                    out.push(0x00);
+                    out.extend_from_slice(k.as_bytes());
+                    out.push(0);
+                    write_kv_inline(inner, out);
+                }
+                V::Str(s) => {
+                    out.push(0x01);
+                    out.extend_from_slice(k.as_bytes());
+                    out.push(0);
+                    out.extend_from_slice(s.as_bytes());
+                    out.push(0);
+                }
+            }
+        }
+        out.push(0x08);
+    }
+
+    fn intern(table: &mut Vec<String>, key: &str) -> u32 {
+        if let Some(pos) = table.iter().position(|s| s == key) {
+            return pos as u32;
+        }
+        table.push(key.to_string());
+        (table.len() - 1) as u32
+    }
+
+    fn write_kv_v29(entries: &[(&str, V)], table: &mut Vec<String>, out: &mut Vec<u8>) {
+        for (k, v) in entries {
+            let idx = intern(table, k);
+            match v {
+                V::Map(inner) => {
+                    out.push(0x00);
+                    out.extend_from_slice(&idx.to_le_bytes());
+                    write_kv_v29(inner, table, out);
+                }
+                V::Str(s) => {
+                    out.push(0x01);
+                    out.extend_from_slice(&idx.to_le_bytes());
+                    out.extend_from_slice(s.as_bytes());
+                    out.push(0);
+                }
+            }
+        }
+        out.push(0x08);
+    }
+
+    fn build_appinfo(magic: u32, apps: &[(u32, &[(&str, V)])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&magic.to_le_bytes());
+        out.extend_from_slice(&1u32.to_le_bytes());
+        let st_offset_pos = if magic == APPINFO_V29 {
+            let p = out.len();
+            out.extend_from_slice(&0i64.to_le_bytes());
+            Some(p)
+        } else {
+            None
+        };
+        let meta_len = if magic == APPINFO_V27 { 40 } else { 60 };
+        let mut table = Vec::new();
+        for (appid, entries) in apps {
+            let mut kv = Vec::new();
+            if magic == APPINFO_V29 {
+                write_kv_v29(entries, &mut table, &mut kv);
+            } else {
+                write_kv_inline(entries, &mut kv);
+            }
+            let size = (meta_len + kv.len()) as u32;
+            out.extend_from_slice(&appid.to_le_bytes());
+            out.extend_from_slice(&size.to_le_bytes());
+            out.extend(std::iter::repeat_n(0u8, meta_len));
+            out.extend_from_slice(&kv);
+        }
+        out.extend_from_slice(&0u32.to_le_bytes());
+        if let Some(pos) = st_offset_pos {
+            let off = out.len() as i64;
+            out[pos..pos + 8].copy_from_slice(&off.to_le_bytes());
+            out.extend_from_slice(&(table.len() as u32).to_le_bytes());
+            for s in &table {
+                out.extend_from_slice(s.as_bytes());
+                out.push(0);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn default_exe_reads_v28_and_v29_and_prefers_windows_default_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let steam = tmp.path().join("Steam");
+        let install = tmp.path().join("Hades");
+        fs::create_dir_all(steam.join("appcache")).unwrap();
+        fs::create_dir_all(install.join("x64")).unwrap();
+        let game_exe = install.join("x64").join("Hades.exe");
+        let cfg_exe = install.join("Config.exe");
+        let opt_exe = install.join("Alt.exe");
+        fs::write(&game_exe, b"mz").unwrap();
+        fs::write(&cfg_exe, b"mz").unwrap();
+        fs::write(&opt_exe, b"mz").unwrap();
+
+        let launch_tree = || {
+            vec![(
+                "appinfo",
+                V::Map(vec![(
+                    "config",
+                    V::Map(vec![(
+                        "launch",
+                        V::Map(vec![
+                            (
+                                "0",
+                                V::Map(vec![
+                                    ("executable", V::Str("Hades.sh")),
+                                    ("config", V::Map(vec![("oslist", V::Str("linux"))])),
+                                ]),
+                            ),
+                            (
+                                "1",
+                                V::Map(vec![
+                                    ("executable", V::Str("Config.exe")),
+                                    ("type", V::Str("config")),
+                                    ("config", V::Map(vec![("oslist", V::Str("windows"))])),
+                                ]),
+                            ),
+                            (
+                                "2",
+                                V::Map(vec![
+                                    ("executable", V::Str("Alt.exe")),
+                                    ("type", V::Str("option1")),
+                                    ("config", V::Map(vec![("oslist", V::Str("windows"))])),
+                                ]),
+                            ),
+                            (
+                                "3",
+                                V::Map(vec![
+                                    ("executable", V::Str("x64/Hades.exe")),
+                                    ("type", V::Str("default")),
+                                    ("config", V::Map(vec![("oslist", V::Str("windows"))])),
+                                ]),
+                            ),
+                        ]),
+                    )]),
+                )]),
+            )]
+        };
+
+        for magic in [APPINFO_V27, APPINFO_V28, APPINFO_V29] {
+            let other = vec![("appinfo", V::Map(vec![]))];
+            let target = launch_tree();
+            let blob = build_appinfo(magic, &[(100, &other), (1145360, &target)]);
+            fs::write(steam.join("appcache").join("appinfo.vdf"), blob).unwrap();
+            assert_eq!(default_exe(&steam, 1145360, &install), Some(game_exe.clone()));
+            assert_eq!(default_exe(&steam, 999999, &install), None);
+        }
+    }
+
+    #[test]
+    fn default_exe_handles_missing_or_corrupt_appinfo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let steam = tmp.path().join("Steam");
+        let install = tmp.path().join("Game");
+        fs::create_dir_all(steam.join("appcache")).unwrap();
+        fs::create_dir_all(&install).unwrap();
+        assert_eq!(default_exe(&steam, 620, &install), None);
+
+        fs::write(steam.join("appcache").join("appinfo.vdf"), b"not-vdf").unwrap();
+        assert_eq!(default_exe(&steam, 620, &install), None);
     }
 }

@@ -126,4 +126,17 @@ describe("PrismaPanel: HDR e shaders", () => {
     fireEvent.click(screen.getByRole("button", { name: /Teclado na tela/ }));
     expect(api.prismaSet).toHaveBeenCalledWith(7, { key: "keyboard", value: null });
   });
+
+  test("perfil do controle fica desabilitado quando o mapeamento está desligado", async () => {
+    status = { ...status, caps: ["options", "controllers.mapping"] };
+    controllers = {
+      pads: [],
+      pad: { profiles: ["Base", "Desktop"], active: "", mapping: false, stopped: false, bridge: false },
+    };
+    mount();
+    const padBtn = (await screen.findByRole("button", { name: /Perfil do controle/ })) as HTMLButtonElement;
+    expect(padBtn).toBeDisabled();
+    fireEvent.click(padBtn);
+    expect(api.prismaSet).not.toHaveBeenCalled();
+  });
 });

@@ -2377,6 +2377,142 @@ fn game_exe_ignores_a_stored_helper() {
 }
 
 #[test]
+fn game_exe_and_candidates_prioritize_store_default_exe_for_epic_xbox_steam_and_fallback() {
+    use crate::sys::registry::Hive;
+
+    let dir = tempfile::tempdir().unwrap();
+    let steam_root = dir.path().join("Steam");
+    let epic_dir = dir.path().join("EpicManifests");
+    std::fs::create_dir_all(steam_root.join("appcache")).unwrap();
+    std::fs::create_dir_all(&epic_dir).unwrap();
+
+    // Epic: LaunchExecutable menor que Launcher.exe e com UnityCrashHandler64.exe na pasta.
+    let epic_install = dir.path().join("Games").join("Celeste");
+    std::fs::create_dir_all(epic_install.join("Bin")).unwrap();
+    let epic_exe = epic_install.join("Bin").join("Celeste.exe");
+    std::fs::write(&epic_exe, b"sm").unwrap();
+    std::fs::write(epic_install.join("BigLauncher.exe"), vec![0u8; 8192]).unwrap();
+    std::fs::write(epic_install.join("UnityCrashHandler64.exe"), vec![0u8; 4096]).unwrap();
+    std::fs::write(
+        epic_dir.join("celeste.item"),
+        format!(
+            r#"{{"AppName":"Sugar","DisplayName":"Celeste","InstallLocation":{},"LaunchExecutable":"Bin/Celeste.exe"}}"#,
+            serde_json::to_string(&epic_install.to_string_lossy()).unwrap()
+        ),
+    )
+    .unwrap();
+
+    // Xbox: Executable Name em MicrosoftGame.config menor que Launcher.exe.
+    let xbox_install = dir.path().join("XboxGames").join("Halo").join("Content");
+    std::fs::create_dir_all(&xbox_install).unwrap();
+    let xbox_exe = xbox_install.join("Halo.exe");
+    std::fs::write(&xbox_exe, b"sm").unwrap();
+    std::fs::write(xbox_install.join("BigLauncher.exe"), vec![0u8; 8192]).unwrap();
+    std::fs::write(
+        xbox_install.join(sources::xbox::GAME_CONFIG),
+        r#"<Game configVersion="1"><ExecutableList><Executable Name="Halo.exe" Id="Game" /></ExecutableList></Game>"#,
+    )
+    .unwrap();
+
+    // Steam: appinfo.vdf (v28) com config/launch/0 (config) e config/launch/1 (default).
+    let steam_install = dir.path().join("SteamGames").join("Hades");
+    std::fs::create_dir_all(steam_install.join("x64")).unwrap();
+    let steam_exe = steam_install.join("x64").join("Hades.exe");
+    std::fs::write(&steam_exe, b"sm").unwrap();
+    std::fs::write(steam_install.join("BigLauncher.exe"), vec![0u8; 8192]).unwrap();
+    std::fs::write(steam_install.join("Config.exe"), vec![0u8; 4096]).unwrap();
+    let mut kv = Vec::new();
+    let push_cstr = |buf: &mut Vec<u8>, s: &str| {
+        buf.extend_from_slice(s.as_bytes());
+        buf.push(0);
+    };
+    kv.push(0x00); push_cstr(&mut kv, "appinfo");
+    kv.push(0x00); push_cstr(&mut kv, "config");
+    kv.push(0x00); push_cstr(&mut kv, "launch");
+    kv.push(0x00); push_cstr(&mut kv, "0");
+    kv.push(0x01); push_cstr(&mut kv, "executable"); push_cstr(&mut kv, "Config.exe");
+    kv.push(0x01); push_cstr(&mut kv, "type"); push_cstr(&mut kv, "config");
+    kv.push(0x08);
+    kv.push(0x00); push_cstr(&mut kv, "1");
+    kv.push(0x01); push_cstr(&mut kv, "executable"); push_cstr(&mut kv, "x64/Hades.exe");
+    kv.push(0x01); push_cstr(&mut kv, "type"); push_cstr(&mut kv, "default");
+    kv.push(0x08);
+    kv.push(0x08);
+    kv.push(0x08);
+    kv.push(0x08);
+    kv.push(0x08);
+    let mut appinfo = Vec::new();
+    appinfo.extend_from_slice(&0x0756_4428u32.to_le_bytes());
+    appinfo.extend_from_slice(&1u32.to_le_bytes());
+    appinfo.extend_from_slice(&1145360u32.to_le_bytes());
+    appinfo.extend_from_slice(&((60 + kv.len()) as u32).to_le_bytes());
+    appinfo.extend(std::iter::repeat_n(0u8, 60));
+    appinfo.extend_from_slice(&kv);
+    appinfo.extend_from_slice(&0u32.to_le_bytes());
+    std::fs::write(steam_root.join("appcache").join("appinfo.vdf"), appinfo).unwrap();
+
+    // Fallback: jogo Steam sem entrada em appinfo.vdf cai na varredura da pasta (maior primeiro).
+    let fb_install = dir.path().join("SteamGames").join("Fallback");
+    std::fs::create_dir_all(&fb_install).unwrap();
+    let fb_big = fb_install.join("Main.exe");
+    let fb_small = fb_install.join("Tool.exe");
+    std::fs::write(&fb_big, vec![0u8; 4096]).unwrap();
+    std::fs::write(&fb_small, b"x").unwrap();
+
+    let clock = Arc::new(FakeClock::new(1_000));
+    let shell = Arc::new(RecordingShell::new());
+    let procs = Arc::new(FakeProcesses::new());
+    let mut deps = deps_with(&clock, shell, &procs, epic_dir);
+    deps.registry = Arc::new(FakeRegistry::default().with(
+        Hive::CurrentUser,
+        r"Software\Valve\Steam",
+        "SteamPath",
+        &steam_root.to_string_lossy(),
+    ));
+    let core = Core::with_deps(paths(dir.path()), sink(), deps).unwrap();
+
+    let add = |source: SourceId, sid: &str, install: &Path, uri: &str| -> i64 {
+        Games::reconcile(
+            &core.db,
+            clock.as_ref(),
+            source,
+            &[ImportedGame {
+                source,
+                source_id: sid.into(),
+                name: sid.into(),
+                install_dir: install.to_path_buf(),
+                launch: sources::LaunchSpec::Uri { uri: uri.into() },
+            }],
+        )
+        .unwrap()
+        .added[0]
+    };
+
+    let epic_id = add(SourceId::Epic, "Sugar", &epic_install, "com.epicgames.launcher://apps/Sugar");
+    let xbox_id = add(SourceId::Xbox, "Halo_8wekyb3d8bbwe", &xbox_install, r"shell:AppsFolder\Halo!Game");
+    let steam_id = add(SourceId::Steam, "1145360", &steam_install, "steam://rungameid/1145360");
+    let fb_id = add(SourceId::Steam, "99999", &fb_install, "steam://rungameid/99999");
+
+    assert_eq!(core.game_exe(epic_id).unwrap().as_deref(), Some(epic_exe.to_string_lossy().as_ref()));
+    assert_eq!(core.prisma_exe_candidates(epic_id).unwrap(), vec![epic_exe.to_string_lossy().into_owned()]);
+
+    assert_eq!(core.game_exe(xbox_id).unwrap().as_deref(), Some(xbox_exe.to_string_lossy().as_ref()));
+    assert_eq!(core.prisma_exe_candidates(xbox_id).unwrap(), vec![xbox_exe.to_string_lossy().into_owned()]);
+
+    assert_eq!(core.game_exe(steam_id).unwrap().as_deref(), Some(steam_exe.to_string_lossy().as_ref()));
+    assert_eq!(core.prisma_exe_candidates(steam_id).unwrap(), vec![steam_exe.to_string_lossy().into_owned()]);
+
+    assert_eq!(core.game_exe(fb_id).unwrap(), None);
+    assert_eq!(
+        core.prisma_exe_candidates(fb_id).unwrap(),
+        vec![
+            fb_big.to_string_lossy().into_owned(),
+            fb_small.to_string_lossy().into_owned(),
+        ]
+    );
+}
+
+#[test]
 fn check_override_accepts_user_score_0_to_100_and_refuses_101_and_minus_1() {
     for ok in ["0", "50", "100"] {
         check_override("user_score", Some(ok)).unwrap();

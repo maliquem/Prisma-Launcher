@@ -339,6 +339,7 @@ fn ensure_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
+        .focused(false)
         .shadow(false)
         .resizable(false)
         .visible(false)

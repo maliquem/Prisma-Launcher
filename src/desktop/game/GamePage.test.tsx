@@ -653,6 +653,20 @@ describe("GamePage: barra do Prisma", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Novo perfil" }));
     expect(api.prismaOpenPage).toHaveBeenCalledWith("controllers");
   });
+
+  it("Controle: perfil fica desabilitado sem pad.mapping e não envia pad_profile", async () => {
+    prisma = { installed: true, connected: true, appVersion: "1.2", caps: ["controllers.mapping"], protocolMismatch: false };
+    options = {
+      ...options,
+      pad: { profiles: ["Base", "FPS"], active: "", mapping: false, stopped: false, bridge: false },
+    };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /CONTROLE/ }));
+    const select = await screen.findByRole("combobox", { name: "Perfil" });
+    expect(select).toBeDisabled();
+    fireEvent.change(select, { target: { value: "FPS" } });
+    expect(api.prismaSet).not.toHaveBeenCalled();
+  });
 });
 
 describe("GamePage: convite", () => {

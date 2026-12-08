@@ -33,6 +33,8 @@ pub enum KvError {
     UnknownType(u8, usize),
     #[error("too deep")]
     TooDeep,
+    #[error("invalid string index {0}")]
+    InvalidStringIndex(u32),
 }
 
 impl Kv {
@@ -75,6 +77,7 @@ impl Kv {
 struct Cursor<'a> {
     bytes: &'a [u8],
     pos: usize,
+    strings: Option<&'a [String]>,
 }
 
 impl<'a> Cursor<'a> {
@@ -117,6 +120,17 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    fn key(&mut self) -> Result<String, KvError> {
+        if let Some(table) = self.strings {
+            let idx = u32::from_le_bytes(self.array::<4>()?);
+            return table
+                .get(idx as usize)
+                .cloned()
+                .ok_or(KvError::InvalidStringIndex(idx));
+        }
+        self.cstr()
+    }
+
     /// Lê pares até o marcador de fim. Na raiz, o fim do arquivo também encerra o mapa.
     fn map(&mut self, depth: usize) -> Result<Vec<(String, Kv)>, KvError> {
         let mut entries = Vec::new();
@@ -129,7 +143,7 @@ impl<'a> Cursor<'a> {
             if ty == T_END || ty == T_END_ALT {
                 return Ok(entries);
             }
-            let key = self.cstr()?;
+            let key = self.key()?;
             let value = match ty {
                 T_MAP => {
                     if depth >= MAX_DEPTH {
@@ -152,7 +166,17 @@ impl<'a> Cursor<'a> {
 
 /// Lê um arquivo inteiro; a raiz volta como `Kv::Map`.
 pub fn parse(bytes: &[u8]) -> Result<Kv, KvError> {
-    let mut cursor = Cursor { bytes, pos: 0 };
+    parse_with_strings(bytes, None)
+}
+
+/// Como `parse`, mas quando `strings` é `Some`, chaves de mapa são índices `u32` na tabela
+/// (`appinfo.vdf` v29); valores string continuam terminados em nulo no fluxo.
+pub fn parse_with_strings(bytes: &[u8], strings: Option<&[String]>) -> Result<Kv, KvError> {
+    let mut cursor = Cursor {
+        bytes,
+        pos: 0,
+        strings,
+    };
     Ok(Kv::Map(cursor.map(0)?))
 }
 
@@ -306,5 +330,33 @@ mod tests {
         let root = parse(&[]).unwrap();
         assert!(root.entries().is_empty());
         assert!(matches!(root, Kv::Map(_)));
+    }
+
+    #[test]
+    fn string_table_keys_and_bounds_check() {
+        let table = vec!["appinfo".to_string(), "executable".to_string()];
+        let mut bytes = Vec::new();
+        bytes.push(0x00);
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes.push(0x01);
+        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(b"Game.exe\0");
+        bytes.push(0x08);
+        bytes.push(0x08);
+
+        let root = parse_with_strings(&bytes, Some(&table)).unwrap();
+        assert_eq!(
+            root.path(&["appinfo", "executable"]).and_then(Kv::as_str),
+            Some("Game.exe")
+        );
+
+        let mut bad = vec![0x01];
+        bad.extend_from_slice(&99u32.to_le_bytes());
+        bad.extend_from_slice(b"x\0");
+        bad.push(0x08);
+        assert!(matches!(
+            parse_with_strings(&bad, Some(&table)),
+            Err(KvError::InvalidStringIndex(99))
+        ));
     }
 }

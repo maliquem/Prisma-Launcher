@@ -200,4 +200,12 @@ describe("HomePanel: gravação", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(api.prismaFilesCancel).toHaveBeenCalledWith(55));
   });
+
+  test("botão de mudo respeita game.muted mesmo quando volume > 0", async () => {
+    status = { ...status, caps: ["options", "sound.game_volume"] };
+    game = { ...game, volume: 80, muted: true };
+    mount(null);
+    const muteBtn = await screen.findByRole("button", { name: "Mudo" });
+    await waitFor(() => expect(muteBtn).toHaveAttribute("aria-pressed", "true"));
+  });
 });

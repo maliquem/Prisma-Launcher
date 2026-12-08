@@ -162,6 +162,8 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
         .inner_size(480.0, 640.0)
         .center()
         .visible(false)
+        .focused(false)
+        .skip_taskbar(true)
         .build()
         .map_err(|e| e.to_string())
 }

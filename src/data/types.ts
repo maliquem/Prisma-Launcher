@@ -432,7 +432,7 @@ export interface GameInvite {
 }
 
 /** Modo de HDR do jogo na aba HDR do Prisma; `auto` e `auto10` são o Auto HDR do Windows (8 e 10 bits). */
-export type HdrMode = "default" | "off" | "auto" | "auto10" | "rtx" | "prisma";
+export type HdrMode = "default" | "off" | "auto" | "auto10" | "rtx" | "prisma" | "unknown";
 
 /** Opções que o Prisma guarda para o exe do jogo (`Reply::Options`). */
 export interface GameOptions {
@@ -485,6 +485,7 @@ export type GameOption =
   | { audio_in: string }
   | { volume: number | null }
   | { eq_profile: string }
+  | { share_mode: ShareMode }
   | { replay: ReplayOptions }
   | { fullscreenizer: boolean }
   | { optimize: boolean };

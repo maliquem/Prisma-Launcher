@@ -1,8 +1,49 @@
 //! Fontes de jogos: tipos compartilhados da importação.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+/// Resolve o executável relativo (ou absoluto) declarado por uma loja contra `install_dir`,
+/// descartando traversal (`..`), arquivos não-`.exe` e ajudantes/instaladores (`is_helper`).
+pub(crate) fn resolve_install_exe(install_dir: &Path, raw: &str) -> Option<PathBuf> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let normalized = raw.replace('/', "\\");
+    let path = if Path::new(&normalized).is_absolute() {
+        PathBuf::from(normalized)
+    } else {
+        if install_dir.as_os_str().is_empty() {
+            return None;
+        }
+        let mut out = install_dir.to_path_buf();
+        let mut pushed = false;
+        for part in raw.split(['/', '\\']) {
+            if part.is_empty() || part == "." {
+                continue;
+            }
+            if part == ".." {
+                return None;
+            }
+            out.push(part);
+            pushed = true;
+        }
+        if !pushed {
+            return None;
+        }
+        out
+    };
+    let is_exe = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    if !is_exe || crate::launch::is_helper(&path) {
+        return None;
+    }
+    Some(path)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

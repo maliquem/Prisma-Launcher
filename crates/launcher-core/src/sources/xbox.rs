@@ -55,6 +55,29 @@ fn is_game_dir(root: &Path) -> bool {
     root.join(GAME_CONFIG).is_file() || root.join(XBL_CONFIG).is_file()
 }
 
+/// Executável padrão do jogo Xbox/GDK: `Executable Name` em `MicrosoftGame.config` ou,
+/// como fallback, `Application Executable` em `AppxManifest.xml`, resolvido contra `install_dir`.
+pub fn default_exe(install_dir: &Path) -> Option<PathBuf> {
+    if install_dir.as_os_str().is_empty() {
+        return None;
+    }
+    for (file, tag, attr_name) in [
+        (GAME_CONFIG, "Executable", "Name"),
+        (MANIFEST, "Application", "Executable"),
+    ] {
+        let Ok(xml) = std::fs::read_to_string(install_dir.join(file)) else {
+            continue;
+        };
+        if let Some(raw) = attr(&xml, tag, attr_name)
+            && let Some(exe) = super::resolve_install_exe(install_dir, &raw)
+            && exe.is_file()
+        {
+            return Some(exe);
+        }
+    }
+    None
+}
+
 /// Valor do atributo `name` no primeiro elemento `<tag ...>` do XML.
 // shortcut: busca de texto, sem parser de XML; só aspas duplas e as cinco entidades padrão.
 // Basta para os arquivos gerados pelas ferramentas da Microsoft; trocar por um parser se aparecer
@@ -407,5 +430,41 @@ mod tests {
             &[],
         );
         assert!(xbox_app_installed(&reg));
+    }
+
+    #[test]
+    fn default_exe_reads_game_config_then_appx_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("Bin")).unwrap();
+        let gdk_exe = root.join("Bin").join("HaloInfinite.exe");
+        let uwp_exe = root.join("Forza.exe");
+        std::fs::write(&gdk_exe, b"mz").unwrap();
+        std::fs::write(&uwp_exe, b"mz").unwrap();
+
+        std::fs::write(
+            root.join(GAME_CONFIG),
+            r#"<Game configVersion="1"><ExecutableList><Executable Name="Bin\HaloInfinite.exe" Id="Game" /></ExecutableList></Game>"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(MANIFEST),
+            r#"<Package><Applications><Application Id="App" Executable="Forza.exe"></Application></Applications></Package>"#,
+        )
+        .unwrap();
+        // MicrosoftGame.config tem prioridade sobre AppxManifest.xml.
+        assert_eq!(default_exe(root), Some(gdk_exe));
+
+        // Sem o arquivo do MicrosoftGame.config no disco, cai no AppxManifest.xml.
+        std::fs::write(
+            root.join(GAME_CONFIG),
+            r#"<Game configVersion="1"><ExecutableList><Executable Name="Missing.exe" Id="Game" /></ExecutableList></Game>"#,
+        )
+        .unwrap();
+        assert_eq!(default_exe(root), Some(uwp_exe));
+
+        // Sem arquivo existente, None.
+        std::fs::remove_file(root.join("Forza.exe")).unwrap();
+        assert_eq!(default_exe(root), None);
     }
 }

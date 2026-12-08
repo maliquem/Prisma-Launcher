@@ -109,10 +109,14 @@ export function HomePanel({
   }
 
   const volume = vol ?? g?.volume ?? 100;
-  const muted = volume === 0;
+  const muted = vol !== null ? vol === 0 : Boolean(g?.muted || volume === 0);
   function toggleMute() {
-    if (!muted) beforeMute.current = volume;
-    setVol(muted ? beforeMute.current || 100 : 0);
+    if (!muted) {
+      beforeMute.current = volume;
+      setVol(0);
+    } else {
+      setVol(volume > 0 ? volume : beforeMute.current || 100);
+    }
   }
   const fps = g ? fpsValue(g.fpsLimit) : "off";
   const fpsOpts = [...new Set([...FPS_STEPS.map(String), ...(/^\d+$/.test(fps) ? [fps] : [])])].sort(
