@@ -863,3 +863,124 @@ html.hud-window, html.hud-window body { background: transparent; overflow: hidde
 .vol-mute-btn {
   flex-shrink: 0;
 }
+
+/* ---------- configurações de voz dentro de Amigos ---------- */
+.dialog.voice-set-dlg {
+  width: min(680px, calc(100vw - 32px));
+}
+.dialog.voice-set-dlg .dialog-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+}
+.dialog.voice-set-dlg .voice-set {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 8px;
+  margin: 0 -8px;
+}
+.dialog.voice-set-dlg .soc-foot {
+  flex: none;
+  margin-top: 12px;
+}
+.voice-set {
+  display: flex;
+  flex-direction: column;
+}
+.voice-set .set-opt {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  width: 100%;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.voice-set .set-opt:last-child {
+  border-bottom: 0;
+}
+.voice-set .set-opt[data-stack] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.voice-set .set-opt[data-sub] {
+  padding-left: 24px;
+}
+.voice-set .set-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.voice-set .set-opt-text > .set-hint {
+  order: 0;
+}
+.voice-set .set-name {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+.voice-set .set-ctl {
+  justify-content: flex-end;
+}
+.voice-set .set-opt[data-stack] .set-ctl {
+  flex-direction: column;
+  align-items: stretch;
+}
+.voice-set .set-opt[data-stack] .seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  border-radius: var(--radius-sm);
+}
+.voice-set .set-opt[data-stack] .seg-item,
+.voice-set .set-opt[data-stack] .seg-thumb {
+  border-radius: var(--radius-xs);
+}
+.dialog.voice-set-dlg .voice-set .set-select {
+  width: min(260px, 100%);
+  padding-right: 34px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-2) 50%),
+    linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.voice-set .set-chk {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.voice-set .set-chk .edit-check {
+  gap: 10px;
+  min-height: 24px;
+  font-size: 14px;
+  color: var(--text);
+}
+.voice-set .set-chk > .set-hint {
+  padding-left: 26px;
+}
+.voice-set .vol-row {
+  grid-template-columns: minmax(6em, 13em) minmax(80px, 1fr) 3.5em auto;
+}
+@media (max-width: 560px) {
+  .voice-set .set-opt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .voice-set .set-ctl {
+    justify-content: flex-start;
+  }
+  .dialog.voice-set-dlg .voice-set .set-select {
+    width: 100%;
+  }
+}

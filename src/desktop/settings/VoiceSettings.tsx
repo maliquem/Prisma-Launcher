@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { useT } from "../../data/i18n";
-import { useAudioDevices, useFriends, useSocialSettings } from "../../data/social/queries";
+import { useAudioDevices, useFriends, useSocialSave, useSocialSettings } from "../../data/social/queries";
 import Button from "../../ui/Button";
 import Choice from "./Choice";
 import { Check, Row } from "./layout";
-import { useSocialSave } from "./SocialSettings";
 import type { HudCorner } from "../../data/social/types";
 
 const CORNERS: HudCorner[] = ["tl", "tr", "bl", "br"];
@@ -12,13 +11,23 @@ const CORNERS: HudCorner[] = ["tl", "tr", "bl", "br"];
 /** Nome da tecla para mostrar: "KeyV" → "V", "Digit4" → "4", o resto como vem. */
 export const keyLabel = (code: string) => code.replace(/^Key|^Digit/, "");
 
-/** Voz: microfone, saída, voz contínua ou aperte-para-falar, e o volume de cada amigo. */
-export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
+/** Voz: microfone, saída, voz contínua ou aperte-para-falar, DSP, boost e (em Amigos) volume por amigo. */
+export function VoiceSettings({
+  fail,
+  showFriendVolumes = false,
+  idPrefix = "social",
+}: {
+  fail(e: unknown): void;
+  /** Mostra "Volume de cada amigo" (em Amigos; fora das Configurações gerais). */
+  showFriendVolumes?: boolean;
+  /** Prefixo dos IDs dos selects para evitar colisão entre telas. */
+  idPrefix?: string;
+}) {
   const t = useT();
   const save = useSocialSave();
   const s = useSocialSettings().data;
   const dev = useAudioDevices().data;
-  const friends = (useFriends().data ?? []).filter((f) => f.state === "friend");
+  const friends = (useFriends(showFriendVolumes).data ?? []).filter((f) => f.state === "friend");
   const saved = s?.pttKey ?? "";
   const [ptt, setPtt] = useState(!!saved);
   const [capturing, setCapturing] = useState(false);
@@ -56,14 +65,14 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
   return (
     <>
       {device(
-        "social-mic",
+        `${idPrefix}-mic`,
         t("social.set.voiceMic"),
         dev?.inputs ?? [],
         s.mic ?? "",
         "mic",
         (dev && !dev.echoCancel) || s.echoCancel === false ? t("social.voice.headphones") : undefined,
       )}
-      {device("social-speaker", t("social.set.voiceSpeaker"), dev?.outputs ?? [], s.speaker ?? "", "speaker")}
+      {device(`${idPrefix}-speaker`, t("social.set.voiceSpeaker"), dev?.outputs ?? [], s.speaker ?? "", "speaker")}
       <Choice
         label={t("social.set.voiceMode")}
         value={ptt ? "ptt" : "open"}
@@ -105,6 +114,7 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
       {s.hud && (
         <Choice
           sub
+          stack
           label={t("social.set.voiceHudCorner")}
           value={s.hudCorner ?? "tl"}
           options={CORNERS.map((c) => ({ value: c, label: t(`social.set.voiceHudCorner.${c}`) }))}
@@ -125,7 +135,7 @@ export function VoiceSettings({ fail }: { fail(e: unknown): void }) {
           onCommit={(v) => save({ micGain: v }).catch(fail)}
         />
       </Row>
-      {friends.length > 0 && (
+      {showFriendVolumes && friends.length > 0 && (
         <Row stack name={t("social.set.voiceVolumes")}>
           {friends.map((f) => (
             <VolumeRow

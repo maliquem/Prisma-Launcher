@@ -549,6 +549,17 @@ describe("Prisma e geral", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(2);
   });
+
+  it("formato do relógio da tela cheia começa em 24h e grava fullscreen.clock_format", async () => {
+    renderPage();
+    const group = await screen.findByRole("radiogroup", { name: "Formato do relógio" });
+    expect(within(group).getByRole("radio", { name: "24h" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(group).getByRole("radio", { name: "AM/PM" }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("fullscreen.clock_format", "12h"));
+    await waitFor(() => expect(within(group).getByRole("radio", { name: "AM/PM" })).toHaveAttribute("aria-checked", "true"));
+    fireEvent.click(within(group).getByRole("radio", { name: "24h" }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith("fullscreen.clock_format", "24h"));
+  });
 });
 
 describe("Página única", () => {

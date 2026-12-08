@@ -13,6 +13,7 @@ import {
   useVoiceError,
 } from "../../data/social/voice";
 import Button from "../../ui/Button";
+import { GearIcon } from "../../ui/icons";
 import Popover from "../../ui/Popover";
 import { useErrorToast } from "../../ui/Toast";
 import { useGameArt } from "../GameArt";
@@ -29,6 +30,7 @@ import {
   PadIcon,
 } from "../icons";
 import { CallClock } from "./VoiceDock";
+import { VoiceSettingsDialog } from "./VoiceSettingsDialog";
 import { VoiceTile } from "./VoiceTile";
 
 type Props = {
@@ -64,6 +66,7 @@ export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, o
   const muted = members[0]?.muted ?? false;
   const fail = useErrorToast();
   const [shareMenu, setShareMenu] = useState(false);
+  const [voiceSetOpen, setVoiceSetOpen] = useState(false);
   const shareRef = useRef<HTMLButtonElement>(null);
 
   const share = (mode: ShareAccess) => {
@@ -190,11 +193,20 @@ export function VoicePane({ conv, title, names, onChat, presence = {}, myGame, o
             {t("prisma.files.openPanel")}
           </Button>
         )}
+        <Button
+          variant="icon"
+          aria-label={t("social.voice.settings")}
+          title={t("social.voice.settings")}
+          onClick={() => setVoiceSetOpen(true)}
+        >
+          <GearIcon size={18} />
+        </Button>
         <Button variant="outline" className="danger" onClick={() => void leaveVoice().catch(fail)}>
           <LeaveIcon />
           {t("social.voice.leave")}
         </Button>
       </div>
+      <VoiceSettingsDialog open={voiceSetOpen} onClose={() => setVoiceSetOpen(false)} />
     </div>
   );
 }

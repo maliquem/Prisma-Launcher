@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRef, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,8 +13,20 @@ const api = vi.hoisted(() => ({
   socialVoiceMute: vi.fn(async () => {}),
   socialVoiceDeafen: vi.fn(async () => {}),
   socialPttTyping: vi.fn(async () => {}),
-  socialAudioDevices: vi.fn(async () => ({ inputs: [], outputs: [], echoCancel: true })),
-  socialSettingsGet: vi.fn(async () => ({ echoCancel: true, noiseSuppress: true })),
+  socialAudioDevices: vi.fn(async () => ({ inputs: ["Mic USB"], outputs: ["Fone"], echoCancel: true })),
+  socialSettingsGet: vi.fn(async () => ({
+    echoCancel: true,
+    noiseSuppress: true,
+    hud: false,
+    masterVolume: 1,
+    micGain: 1,
+    volumes: { b: 1.5 },
+    peerMutes: {},
+  })),
+  socialSettingsSet: vi.fn(async () => {}),
+  socialFriends: vi.fn(async () => [
+    { nodeId: "b", name: "Bia", avatar: null, relay: null, state: "friend" as const, lastSeen: null },
+  ]),
   socialStatus: vi.fn(async () => ({
     enabled: true,
     online: true,
@@ -33,6 +45,7 @@ import { usePushToTalk } from "./usePushToTalk";
 import { useVoiceLevels } from "./useVoiceLevels";
 import { VoicePane } from "./VoicePane";
 import { VoiceTile } from "./VoiceTile";
+import { FriendList } from "../FriendList";
 
 const mem = (nodeId: string, path: VoiceMember["path"] = "direct", rttMs: number | null = 18): VoiceMember => ({
   nodeId,
@@ -135,5 +148,42 @@ describe("voz", () => {
     expect(screen.getByText(`${t("social.via.lan")} · 3 ms`)).toBeTruthy();
     const myTile = container.querySelector('[data-key="me"]');
     expect(myTile?.querySelector(".bgart")).toBeTruthy();
+  });
+
+  it("voice_settings_dialog_in_friends_shows_all_controls_and_friend_volumes", async () => {
+    wrap(
+      <FriendList
+        me={{ nodeId: "me", name: "Eu" }}
+        friends={[{ nodeId: "b", name: "Bia", avatar: null, relay: null, state: "friend", lastSeen: null }]}
+        presence={{}}
+        convs={[]}
+        selected={null}
+        onOpen={() => {}}
+        onAdd={() => {}}
+        onNewGroup={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: t("social.voice.settings") }));
+    const dlg = await screen.findByRole("dialog", { name: t("social.voice.settings") });
+    expect(await within(dlg).findByLabelText(t("social.set.voiceMic"))).toBeTruthy();
+    expect(within(dlg).getByLabelText(t("social.set.voiceSpeaker"))).toBeTruthy();
+    expect(within(dlg).getByRole("radiogroup", { name: t("social.set.voiceMode") })).toBeTruthy();
+    expect(within(dlg).getByRole("checkbox", { name: t("social.set.voiceAec") })).toBeTruthy();
+    expect(within(dlg).getByRole("checkbox", { name: t("social.set.voiceNs") })).toBeTruthy();
+    expect(within(dlg).getByRole("checkbox", { name: t("social.set.voiceHud") })).toBeTruthy();
+    expect(within(dlg).getByText(t("social.set.voiceBoostGroup"))).toBeTruthy();
+    expect(within(dlg).getByText(t("social.set.voiceVolumes"))).toBeTruthy();
+    expect(within(dlg).getByLabelText(t("social.set.voiceVolumeOf", { name: "Bia" }))).toHaveValue("150");
+
+    fireEvent.click(within(dlg).getByRole("button", { name: t("social.ctx.muteFriend") }));
+    await waitFor(() => expect(api.socialSettingsSet).toHaveBeenCalledWith({ peerMutes: { b: true } }));
+  });
+
+  it("voice_pane_opens_voice_settings_dialog", async () => {
+    await roster([mem("me", null, null), mem("b")]);
+    wrap(<VoicePane conv="g" title="Turma" names={{ me: "Eu", b: "Bia" }} onChat={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: t("social.voice.settings") }));
+    const dlg = await screen.findByRole("dialog", { name: t("social.voice.settings") });
+    expect(await within(dlg).findByText(t("social.set.voiceVolumes"))).toBeTruthy();
   });
 });
