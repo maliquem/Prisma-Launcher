@@ -1,10 +1,22 @@
 import { useSyncExternalStore } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
 export const AUTO_CHECK_KEY = "updates.auto_check";
 export const LAST_CHECK_KEY = "updates.last_check";
 const DAY = 24 * 60 * 60;
+
+export type UpdateEvent = "Started" | "Progress" | "Finished";
+
+/** Versão instalada do app via Tauri; `null` fora do runtime (ex.: testes ou preview). */
+export async function currentVersion(): Promise<string | null> {
+  try {
+    return await getVersion();
+  } catch {
+    return null;
+  }
+}
 
 /** Na abertura: só com a busca automática ligada (ausente = sim) e uma vez a cada 24 h. */
 export function shouldCheck(nowSecs: number, autoCheck: string | null, lastCheck: string | null): boolean {
@@ -15,14 +27,17 @@ export function shouldCheck(nowSecs: number, autoCheck: string | null, lastCheck
 
 export const checkNow = (): Promise<Update | null> => check();
 
-/** Baixa, instala e reabre. `onProgress(recebido, total)`; total 0 = desconhecido. */
-export async function install(update: Update, onProgress: (got: number, total: number) => void) {
+/** Baixa, instala e reabre. `onProgress(recebido, total, evento)`; total 0 = desconhecido. */
+export async function install(
+  update: Update,
+  onProgress: (got: number, total: number, event?: UpdateEvent) => void,
+) {
   let got = 0;
   let total = 0;
   await update.downloadAndInstall((e) => {
     if (e.event === "Started") total = e.data.contentLength ?? 0;
     else if (e.event === "Progress") got += e.data.chunkLength;
-    onProgress(got, total);
+    onProgress(got, total, e.event);
   });
   await relaunch();
 }

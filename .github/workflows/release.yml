@@ -37,14 +37,44 @@ jobs:
           tagName: "v__VERSION__"
           releaseName: "Prisma Launcher v__VERSION__"
           releaseBody: |
-            ## What's new in v__VERSION__
+            ## Prisma Launcher v__VERSION__
 
-            - **File sharing with inline download:** share files or folders in any conversation (DM or group) with an inline **Download** notification powered by Prisma P2P.
-            - **Watch vs. Play Together game sharing:** choose between **Watch (view only)** and **Play together (controller)** when sharing a game, with temporary session-scoped authorization in Prisma.
-            - **Social right-click menu & Overlay requests:** right-click friends/voice/group members to control volume (0–300%), mute, request to watch or play (with interactive Accept/Decline in the Overlay), send exclusive files/folders, invite to groups, view game in library, manage direct IP/VPN addresses, copy ID, remove or block.
-            - **Voice chat volume boost:** master output boost (0–300%), per-friend boost (0–300%) with soft limiter, and microphone gain (0–200%).
-            - **VPN auto-add friends:** mutual opt-in auto-add for peers on the same VPN network (e.g. ZeroTier).
-            - **Recomp Launcher toggle & real game metadata:** toggle importing Recomp Launcher entries and fetch metadata (IGDB, SteamGridDB, Backloggd, HLTB) using the real game title.
+            Download **Prisma-Launcher-v__VERSION__-Setup.exe** below for the guided installer, or update automatically from inside the launcher.
+
+            Your library, saves, covers, and settings in `%AppData%\Prisma Launcher` are always preserved.
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+
+      - name: Build and upload Prisma Setup installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+
+          $launcherExe = @(
+            "src-tauri/target/release/prisma-launcher.exe",
+            "target/release/prisma-launcher.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $launcherExe) {
+            throw "prisma-launcher.exe not found in src-tauri/target/release or target/release"
+          }
+
+          $staging = Join-Path $env:RUNNER_TEMP "prisma-setup-payload"
+          if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+          Copy-Item $launcherExe (Join-Path $staging "Prisma Launcher.exe") -Force
+
+          $payloadZip = Join-Path $env:RUNNER_TEMP "payload.zip"
+          if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
+          Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $payloadZip -Force
+
+          $env:PRISMA_SETUP_PAYLOAD = $payloadZip
+          $env:PRISMA_SETUP_VERSION = $ver
+          cargo build --release -p prisma-setup
+
+          $setupAsset = "Prisma-Launcher-v$ver-Setup.exe"
+          Copy-Item "target/release/prisma-setup.exe" $setupAsset -Force
+          gh release upload "v$ver" $setupAsset --clobber
