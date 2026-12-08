@@ -35,8 +35,22 @@ import { OptionRow } from "../ui/OptionRow";
 import { ActionRow, DesktopOnly, Section, useRowsScreen } from "../ui/Rows";
 import { TextEntry } from "./Edit";
 import { exportAllSessions } from "./Sessions";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keys } from "../../data/keys";
+import {
+  EVERYWHERE_QK,
+  GAMEBAR_QK,
+  gameBarOff,
+  overlayEverywhere,
+  overlayShortcut,
+  setGameBarOff,
+  setOverlayEverywhere,
+  SHORTCUT_QK,
+  shortcutLabel,
+  steamRestartOverlayGlobal,
+  storeOverlays,
+  STORES_QK,
+} from "../../data/overlay";
 import { socialDisable } from "../../data/social/api";
 import { useSocialSettings, useSocialStatus } from "../../data/social/queries";
 import { allNetsOff, netList, netText, NOTICE_TYPES, useNetToggle, useSocialSave } from "../../desktop/settings/SocialSettings";
@@ -361,7 +375,10 @@ function SocialSection({ onError }: { onError(e: unknown): void }) {
 /** Os passos do volume na tela cheia (o ciclo `‹ valor ›`); um valor do meio, vindo da janela, entra na lista. */
 const VOLUMES = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-/** Controle, sons e ícones dos botões. */
+/** Chave de configuração compartilhada com `TvClock` (Frente B). */
+const CLOCK_FORMAT_KEY = "fullscreen.clock_format";
+
+/** Controle, sons, relógio e ícones dos botões. */
 function FullscreenSection() {
   const t = useT();
   const save = useSave();
@@ -370,6 +387,8 @@ function FullscreenSection() {
   const volume = parseVolume(useSetting(VOLUME_KEY, String(DEFAULT_VOLUME)).value);
   const saved = useSetting(GLYPHS_KEY, "auto").value;
   const glyphs = GLYPH_PREFS.find((v) => v === saved) ?? "auto";
+  const clockRaw = useSetting(CLOCK_FORMAT_KEY, "24h").value;
+  const clockFormat = clockRaw === "12h" ? "12h" : "24h";
   const volumes = VOLUMES.includes(volume) ? VOLUMES : [...VOLUMES, volume].sort((a, b) => a - b);
   return (
     <Section n={3} title={t("settings.grp.fullscreen")}>
@@ -379,6 +398,16 @@ function FullscreenSection() {
         hint={t("settings.openOnControllerHint")}
         value={connect}
         onChange={(on) => save(OPEN_ON_CONTROLLER_KEY, String(on), String(connect))}
+      />
+      <OptionRow
+        kind="cycle"
+        label={t("tv.settings.clockFormat")}
+        value={clockFormat}
+        options={[
+          { value: "24h", label: t("tv.settings.clockFormat.24h") },
+          { value: "12h", label: t("tv.settings.clockFormat.12h") },
+        ]}
+        onChange={(v) => save(CLOCK_FORMAT_KEY, v, clockFormat)}
       />
       <OptionRow
         kind="toggle"
@@ -474,6 +503,188 @@ function SessionRows({ onError }: { onError(e: unknown): void }) {
   );
 }
 
+/** Seção 05 Prisma: status, reconexão, capacidades ativas, Arquivos P2P e configuração do Overlay. */
+function PrismaSection({ onError }: { onError(e: unknown): void }) {
+  const t = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const prisma = usePrisma().data;
+  const canFiles = !!prisma?.connected && hasFilesCap(prisma.caps);
+  const files = usePrismaFiles(canFiles).data;
+  const fileActions = usePrismaFilesActions();
+  const [reconnecting, setReconnecting] = useState(false);
+  const [steamArmed, setSteamArmed] = useState(false);
+  const [steamBusy, setSteamBusy] = useState(false);
+
+  const everywhere = useQuery({ queryKey: EVERYWHERE_QK, queryFn: overlayEverywhere }).data ?? false;
+  const stores = useQuery({
+    queryKey: STORES_QK,
+    queryFn: storeOverlays,
+    enabled: everywhere,
+    refetchInterval: (q) => (q.state.data?.steam === false ? 5000 : false),
+  }).data;
+  const shortcut = useQuery({ queryKey: SHORTCUT_QK, queryFn: overlayShortcut }).data;
+  const gameBar = useQuery({ queryKey: GAMEBAR_QK, queryFn: gameBarOff }).data ?? false;
+
+  let prismaStatus = "";
+  if (prisma) {
+    if (!prisma.installed) prismaStatus = t("settings.prismaNotInstalled");
+    else if (!prisma.connected) prismaStatus = t("settings.prismaDisconnected");
+    else
+      prismaStatus = prisma.appVersion
+        ? t("settings.prismaConnected", { version: prisma.appVersion })
+        : t("settings.prismaConnectedNoVersion");
+  }
+
+  async function reconnect() {
+    if (reconnecting) return;
+    setReconnecting(true);
+    try {
+      const st = await api.prismaReconnect();
+      qc.setQueryData(keys.prisma, st);
+      void qc.invalidateQueries({ queryKey: keys.prismaOptions });
+      toast.show(
+        t(st.connected ? "tv.prisma.reconnected" : "settings.prismaDisconnected"),
+        st.connected ? undefined : { tone: "error" },
+      );
+    } catch (e) {
+      onError(e);
+    } finally {
+      setReconnecting(false);
+    }
+  }
+
+  async function setEverywhere(on: boolean) {
+    try {
+      await setOverlayEverywhere(on);
+    } catch (e) {
+      onError(e);
+    }
+    void qc.invalidateQueries({ queryKey: EVERYWHERE_QK });
+    void qc.invalidateQueries({ queryKey: STORES_QK });
+  }
+
+  async function restartSteam() {
+    if (!steamArmed) return setSteamArmed(true);
+    if (steamBusy) return;
+    setSteamBusy(true);
+    try {
+      const why = await steamRestartOverlayGlobal();
+      toast.show(
+        t(why ? `overlay.steamRestart.${why}` : "settings.overlay.steamDone"),
+        why ? { tone: "error" } : undefined,
+      );
+    } catch (e) {
+      onError(e);
+    } finally {
+      setSteamBusy(false);
+      setSteamArmed(false);
+      void qc.invalidateQueries({ queryKey: STORES_QK });
+    }
+  }
+
+  async function setGameBar(off: boolean) {
+    try {
+      await setGameBarOff(off);
+    } catch (e) {
+      onError(e);
+    }
+    void qc.invalidateQueries({ queryKey: GAMEBAR_QK });
+  }
+
+  return (
+    <Section n={5} title={t("settings.prisma")}>
+      {prisma && !prisma.installed && (
+        <>
+          <p className="tv-note">{prismaStatus}</p>
+          <ActionRow
+            label={t("status.learnPrisma")}
+            hint={t("settings.row.prismaLearnHint")}
+            onPress={() => void api.prismaLearnMore().catch(onError)}
+          />
+        </>
+      )}
+      {prisma && prisma.installed && (
+        <ActionRow
+          label={reconnecting ? t("tv.prisma.reconnecting") : t("tv.prisma.reconnect")}
+          hint={prismaStatus}
+          disabled={reconnecting}
+          onPress={() => void reconnect()}
+        />
+      )}
+      {prisma?.connected && (
+        <div className="tv-caps-blk" aria-label={t("settings.prismaCaps")}>
+          <span className="tv-lbl">{t("settings.prismaCaps")}</span>
+          {prisma.caps.length > 0 ? (
+            <ul className="tv-caps">
+              {prisma.caps.map((c) => (
+                <li key={c} className="mono">
+                  {c}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="tv-note">{t("settings.prismaNoCaps")}</p>
+          )}
+        </div>
+      )}
+      {canFiles && files && (
+        <OptionRow
+          kind="toggle"
+          label={t("prisma.files.title")}
+          hint={t("prisma.files.tvSettingsHint")}
+          value={files.active}
+          onChange={(v) => void fileActions.setActive(v).catch(onError)}
+        />
+      )}
+      <div className="tv-opts-head">
+        <span className="tv-lbl">{t("tv.prisma.openOverlay")}</span>
+      </div>
+      <OptionRow
+        kind="toggle"
+        label={t("settings.overlay.everywhere")}
+        hint={t("settings.overlay.everywhereHint")}
+        value={everywhere}
+        onChange={(v) => void setEverywhere(v)}
+      />
+      {everywhere && stores?.steam === false && (
+        <ActionRow
+          label={t(
+            steamBusy
+              ? "overlay.steamRestart.busy"
+              : steamArmed
+                ? "overlay.steamRestart.confirm"
+                : "settings.overlay.steamRestart",
+          )}
+          hint={t(steamArmed ? "overlay.steamRestart.ask" : "settings.overlay.steamWaiting")}
+          disabled={steamBusy}
+          onPress={() => void restartSteam()}
+        />
+      )}
+      {everywhere && (
+        <ActionRow
+          label={t("settings.overlay.restore")}
+          hint={t("settings.overlay.restoreHint")}
+          onPress={() => void setEverywhere(false)}
+        />
+      )}
+      {shortcut && (
+        <div className="tv-info">
+          {t("settings.overlay.shortcut")}
+          <b className="mono">{shortcutLabel(shortcut)}</b>
+        </div>
+      )}
+      <OptionRow
+        kind="toggle"
+        label={t("settings.overlay.gameBar")}
+        hint={t("settings.overlay.gameBarHint")}
+        value={gameBar}
+        onChange={(v) => void setGameBar(v)}
+      />
+    </Section>
+  );
+}
+
 /** Configurações na tela cheia: as abas do desktop como seções de linhas, com as mesmas chaves e valores. */
 export function Settings({ onBack }: { onBack(): void }) {
   const t = useT();
@@ -481,10 +692,6 @@ export function Settings({ onBack }: { onBack(): void }) {
   const toast = useToast();
   const activity = useActivity();
   const refresh = useRefreshLibrary();
-  const prisma = usePrisma().data;
-  const canFiles = !!prisma?.connected && hasFilesCap(prisma.caps);
-  const files = usePrismaFiles(canFiles).data;
-  const fileActions = usePrismaFilesActions();
   const savesOverview = useSaves().data;
   const root = useRef<HTMLDivElement>(null);
   const [achBusy, setAchBusy] = useState(false);
@@ -518,16 +725,6 @@ export function Settings({ onBack }: { onBack(): void }) {
 
   const refreshing = refresh.isPending || activity.refreshing;
   const onError = (e: unknown) => toast.show(errorText(e), { tone: "error" });
-
-  let prismaStatus = "";
-  if (prisma) {
-    if (!prisma.installed) prismaStatus = t("settings.prismaNotInstalled");
-    else if (!prisma.connected) prismaStatus = t("settings.prismaDisconnected");
-    else
-      prismaStatus = prisma.appVersion
-        ? t("settings.prismaConnected", { version: prisma.appVersion })
-        : t("settings.prismaConnectedNoVersion");
-  }
 
   const readySaves = savesOverview?.bridge === "ready" ? savesOverview : null;
   const cfgGame = gameCfg ? readySaves?.games.find((g) => g.name === gameCfg) ?? null : null;
@@ -666,21 +863,7 @@ export function Settings({ onBack }: { onBack(): void }) {
           <SessionRows onError={onError} />
         </Section>
 
-        <Section n={5} title={t("settings.prisma")}>
-          {prisma && <p className="tv-note">{prismaStatus}</p>}
-          {prisma && !prisma.installed && (
-            <ActionRow label={t("status.learnPrisma")} onPress={() => void api.prismaLearnMore().catch(onError)} />
-          )}
-          {canFiles && files && (
-            <OptionRow
-              kind="toggle"
-              label={t("prisma.files.title")}
-              hint={t("prisma.files.tvSettingsHint")}
-              value={files.active}
-              onChange={(v) => void fileActions.setActive(v).catch(onError)}
-            />
-          )}
-        </Section>
+        <PrismaSection onError={onError} />
 
         <Section n={6} title={t("settings.keys")}>
           <DesktopOnly />

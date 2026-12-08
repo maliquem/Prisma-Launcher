@@ -193,10 +193,16 @@ describe("menu", () => {
         </LibraryProvider>
       </QueryClientProvider>,
     );
+    const manualSpy = vi.fn();
+    window.addEventListener("prisma-tv-pad-manual", manualSpy);
+    const nav = document.querySelector<HTMLElement>(".tv-drawer.left");
+    expect(nav?.dataset.sy).toBeDefined();
     const mapBtn = await screen.findByRole("button", { name: /Controle como mouse\/teclado/ });
     await waitFor(() => expect(mapBtn.getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(mapBtn);
     await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(null, { key: "pad_map", value: false }));
+    expect(manualSpy).toHaveBeenCalledTimes(1);
+    window.removeEventListener("prisma-tv-pad-manual", manualSpy);
     fireEvent.click(screen.getByRole("button", { name: /Pausar mapeamento/ }));
     await waitFor(() => expect(api.prismaSet).toHaveBeenCalledWith(null, { key: "pad_stop", value: true }));
     const bridgeBtn = screen.getByRole("button", { name: /Ponte Xbox/ });

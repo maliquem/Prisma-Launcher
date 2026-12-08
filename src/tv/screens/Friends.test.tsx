@@ -12,8 +12,14 @@ const appApi = vi.hoisted(() => ({
   })),
   prismaFilesStatus: vi.fn(async () => ({ active: true, peers: [] as any[], transfers: [] as any[] })),
   prismaFilesSetActive: vi.fn(async (_active: boolean) => {}),
+  prismaFilesAdd: vi.fn(async (_paths: string[]) => {}),
+  prismaFilesRemove: vi.fn(async (_id: number) => {}),
   prismaFilesDownload: vi.fn(async () => 88),
   prismaFilesCancel: vi.fn(async () => {}),
+  prismaOpenPage: vi.fn(async () => {}),
+  pickFiles: vi.fn(async () => [] as string[]),
+  pickFolders: vi.fn(async () => [] as string[]),
+  pickFolder: vi.fn(async () => null as string | null),
 }));
 vi.mock("../../data/api", async (orig) => ({
   ...(await orig<typeof import("../../data/api")>()),
@@ -31,8 +37,11 @@ vi.mock("../../data/social/api", () => ({
     { id: "c-ana", kind: "direct", name: "", owner: null, members: ["me", "ana"] },
     { id: "c-bia", kind: "direct", name: "", owner: null, members: ["me", "bia"] },
   ]),
-  socialMessages: vi.fn(async () => []),
+  socialMessages: vi.fn(async () => [] as any[]),
   socialSend: vi.fn(async () => ({})),
+  socialInvitePrisma: vi.fn(async () => {}),
+  socialOpenInvite: vi.fn(async () => {}),
+  socialDownloadFile: vi.fn(async () => {}),
   socialMyCode: vi.fn(async () => ({ code: "ABCD-1234", link: "x", qrSvg: "", expiresAt: 0 })),
   socialSettingsGet: vi.fn(async () => ({ name: "Eu", status: "away", note: "" })),
   socialSettingsSet: vi.fn(async () => {}),
@@ -202,5 +211,128 @@ describe("Amigos (tela cheia)", () => {
     });
     await waitFor(() => expect(focus.focused?.dataset.conv).toBe("files"));
     expect(await screen.findByText("Nenhum computador pareado conectado.")).toBeInTheDocument();
+  });
+
+  test("InviteCard e FileShareCard são focáveis [data-f] na TV e ativam por controle/teclado", async () => {
+    appApi.prismaStatus.mockResolvedValue({
+      installed: true,
+      connected: true,
+      appVersion: "2.5.3",
+      caps: ["share_invite"],
+      protocolMismatch: false,
+    });
+    vi.mocked(api.socialMessages).mockResolvedValueOnce([
+      [
+        {
+          id: "m-inv",
+          conv: "c-ana",
+          author: "ana",
+          at: 1_700_000_000,
+          text: "",
+          kind: { type: "invite", link: "prisma://join/abc", game: "Hades", mode: "play" },
+        },
+        [],
+      ],
+      [
+        {
+          id: "m-file",
+          conv: "c-ana",
+          author: "ana",
+          at: 1_700_000_010,
+          text: "",
+          kind: {
+            type: "fileShare",
+            file: {
+              hostId: "host-1",
+              filesId: "f-1",
+              addrs: ["10.0.0.2:9000"],
+              shareId: 42,
+              name: "modpack.zip",
+              isDir: false,
+              bytes: 2048,
+              fileCount: 1,
+              exclusive: false,
+            },
+          },
+        },
+        [],
+      ],
+    ] as any);
+    mount("c-ana");
+    expect(await screen.findByText("Hades")).toBeInTheDocument();
+    expect(await screen.findByText("modpack.zip")).toBeInTheDocument();
+    const cards = [...document.querySelectorAll<HTMLElement>("[data-f][data-tv-card]")];
+    expect(cards.length).toBe(2);
+
+    // Ativar InviteCard via controle (confirm)
+    act(() => focus.setFocus(cards[0]));
+    act(() => void focus.act("confirm"));
+    await waitFor(() => expect(api.socialOpenInvite).toHaveBeenCalledWith("prisma://join/abc"));
+
+    // Ativar FileShareCard via controle (confirm)
+    act(() => focus.setFocus(cards[1]));
+    act(() => void focus.act("confirm"));
+    await waitFor(() =>
+      expect(api.socialDownloadFile).toHaveBeenCalledWith("host-1", "f-1", ["10.0.0.2:9000"], 42, null),
+    );
+
+    // Convidar pela conversa quando Prisma conectado com share_invite
+    fireEvent.click(screen.getByRole("button", { name: /Compartilhar para jogar junto/ }));
+    await waitFor(() => expect(api.socialInvitePrisma).toHaveBeenCalledWith("c-ana", "play"));
+  });
+
+  test("aba files na TV permite adicionar, remover, escolher pasta destino e abrir Share no Prisma", async () => {
+    appApi.prismaStatus.mockResolvedValue({
+      installed: true,
+      connected: true,
+      appVersion: "2.5.3",
+      caps: ["files"],
+      protocolMismatch: false,
+    });
+    appApi.pickFiles.mockResolvedValueOnce(["C:\\Mods\\pack.zip"]);
+    appApi.pickFolder.mockResolvedValueOnce("D:\\Downloads");
+    appApi.prismaFilesStatus.mockResolvedValue({
+      active: true,
+      peers: [
+        {
+          id: "local",
+          name: "Este PC",
+          online: true,
+          inSession: false,
+          role: "",
+          route: "",
+          allowed: true,
+          items: [{ id: 5, name: "meu-save.zip", isDir: false, bytes: 1024, fileCount: 1 }],
+        },
+        {
+          id: "peer-tv",
+          name: "PC da Sala",
+          online: true,
+          inSession: true,
+          role: "Anfitrião",
+          route: "direto",
+          allowed: true,
+          items: [{ id: 9, name: "save-coop.zip", isDir: false, bytes: 4096, fileCount: 1 }],
+        },
+      ],
+      transfers: [],
+    });
+    mount("files");
+    expect(await screen.findByText("meu-save.zip")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar arquivo" }));
+    await waitFor(() => expect(appApi.prismaFilesAdd).toHaveBeenCalledWith(["C:\\Mods\\pack.zip"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+    await waitFor(() => expect(appApi.prismaFilesRemove).toHaveBeenCalledWith(5));
+
+    fireEvent.click(screen.getByRole("button", { name: "Escolher…" }));
+    expect(await screen.findByText("D:\\Downloads")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Baixar" }));
+    await waitFor(() => expect(appApi.prismaFilesDownload).toHaveBeenCalledWith("peer-tv", 9, "D:\\Downloads"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir no Prisma" }));
+    await waitFor(() => expect(appApi.prismaOpenPage).toHaveBeenCalledWith("share"));
   });
 });

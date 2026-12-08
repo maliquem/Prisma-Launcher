@@ -1,8 +1,9 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { FocusProvider, useFocus, type FocusApi } from "../focus/Focus";
 import { OptionRow } from "./OptionRow";
+import { ActionRow } from "./Rows";
 
 let api: FocusApi;
 function Grab() {
@@ -65,7 +66,7 @@ describe("linha de opção", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  test("disabled não grava", () => {
+  test("disabled não grava e recusa sem fingir sucesso", () => {
     const onChange = vi.fn();
     render(
       <FocusProvider>
@@ -74,8 +75,36 @@ describe("linha de opção", () => {
       </FocusProvider>,
     );
     focusRow();
-    send("confirm");
-    send("right");
+    expect(api.act("confirm")).toBe(false);
+    expect(api.act("right")).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test("ActionRow disabled recusa confirm sem fingir sucesso", () => {
+    const onPress = vi.fn();
+    render(
+      <FocusProvider>
+        <Grab />
+        <ActionRow label="Ação" disabled onPress={onPress} />
+      </FocusProvider>,
+    );
+    focusRow();
+    expect(api.act("confirm")).toBe(false);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  test("cycle: clique do mouse na seta '<' volta (-1) em vez de avançar (+1)", () => {
+    render(
+      <FocusProvider>
+        <Grab />
+        <Cycle start="120" />
+      </FocusProvider>,
+    );
+    const prev = document.querySelector<HTMLElement>("[data-prev]")!;
+    expect(prev).toBeTruthy();
+    fireEvent.click(prev);
+    expect(screen.getByRole("button")).toHaveTextContent("60");
+    fireEvent.click(prev);
+    expect(screen.getByRole("button")).toHaveTextContent("off");
   });
 });

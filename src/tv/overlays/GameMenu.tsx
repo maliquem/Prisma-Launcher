@@ -12,6 +12,7 @@ import { useErrorToast, useToast } from "../../ui/Toast";
 import { useFocus, useFocusAction } from "../focus/Focus";
 import { GameOptions } from "../screens/GameOptions";
 import { TextEntry } from "../screens/Edit";
+import { tvSound } from "../sounds";
 import type { HintAction } from "../ui/Glyph";
 import { HintBar } from "../ui/HintBar";
 import { useLayer } from "./layer";
@@ -26,7 +27,11 @@ function Row({ item, i, onPress }: { item: MenuItem; i: number; onPress(el: HTML
   const ref = useRef<HTMLLIElement>(null);
   useFocusAction(ref, (a) => {
     if (a !== "confirm") return false;
-    if (!item.disabled && ref.current) onPress(ref.current);
+    if (item.disabled) {
+      tvSound("error");
+      return false;
+    }
+    if (ref.current) onPress(ref.current);
     return true;
   });
   const mark = item.radio ? (

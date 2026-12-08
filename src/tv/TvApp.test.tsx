@@ -67,6 +67,7 @@ vi.mock("../data/assets", () => ({ assetUrl: () => undefined }));
 
 import * as api from "../data/api";
 import { setLang } from "../data/i18n";
+import { notifyPadManual } from "./ui/Rows";
 import TvApp from "./TvApp";
 
 const key = (k: string) => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: k })));
@@ -101,6 +102,34 @@ test("o controle fica no perfil Base do Prisma enquanto a tela cheia está abert
   unmount();
   expect(pad).toHaveBeenLastCalledWith(false);
   focus.mockRestore();
+});
+
+test("usePadBase para de impor Base após troca manual de pad_profile ou pad_map", async () => {
+  vi.useFakeTimers();
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const pad = vi.mocked(api.prismaPadBase);
+  pad.mockClear();
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { unmount } = render(
+    <QueryClientProvider client={qc}>
+      <TvApp />
+    </QueryClientProvider>,
+  );
+  expect(pad).toHaveBeenCalledTimes(1);
+  expect(pad).toHaveBeenLastCalledWith(true);
+
+  act(() => notifyPadManual());
+  await act(async () => {
+    vi.advanceTimersByTime(2000);
+  });
+  // Depois da escolha manual, o timer não volta a chamar prismaPadBase(true).
+  expect(pad).toHaveBeenCalledTimes(1);
+
+  unmount();
+  // E ao sair da TV também não desfaz a escolha manual com prismaPadBase(false).
+  expect(pad).toHaveBeenCalledTimes(1);
+  focus.mockRestore();
+  vi.useRealTimers();
 });
 
 test("X abre a página e B devolve o foco ao cartão que a abriu", async () => {

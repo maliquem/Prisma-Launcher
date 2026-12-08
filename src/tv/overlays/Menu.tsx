@@ -7,7 +7,9 @@ import { useControllerToggles } from "../../ui/ControllersHud";
 import { PrismaMark } from "../../ui/icons";
 import { useLayer } from "./layer";
 import { NavIcon, type NavIconName } from "../../ui/NavIcon";
+import { tvSound } from "../sounds";
 import { Press } from "../ui/Press";
+import { notifyPadManual } from "../ui/Rows";
 
 function Item({ icon, label, i, onPress }: { icon: NavIconName; label: string; i: number; onPress(): void }) {
   return (
@@ -51,7 +53,7 @@ export function Menu({
   return (
     <div ref={ref} className="tv-ov tv-menu">
       <div className="tv-dim" />
-      <nav className="tv-drawer left">
+      <nav className="tv-drawer left" data-sy data-pad="60">
         <div className="tv-brand">
           <PrismaMark size={34} />
           Prisma
@@ -81,7 +83,11 @@ export function Menu({
                     aria-pressed={!!padCtl.pad?.mapping}
                     aria-disabled={!padCtl.pad || undefined}
                     onPress={() => {
-                      if (!padCtl.pad) return;
+                      if (!padCtl.pad) {
+                        tvSound("error");
+                        return;
+                      }
+                      notifyPadManual();
                       void padCtl.apply({ key: "pad_map", value: !padCtl.pad.mapping });
                     }}
                   >
@@ -95,7 +101,10 @@ export function Menu({
                     aria-pressed={!!padCtl.pad?.stopped}
                     aria-disabled={!padCtl.pad?.mapping || undefined}
                     onPress={() => {
-                      if (!padCtl.pad?.mapping) return;
+                      if (!padCtl.pad?.mapping) {
+                        tvSound("error");
+                        return;
+                      }
                       void padCtl.apply({ key: "pad_stop", value: !padCtl.pad.stopped });
                     }}
                   >
