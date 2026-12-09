@@ -228,7 +228,7 @@ fn game_name(core: &Core, id: i64) -> Option<String> {
 
 /// Quando o Prisma conecta depois do Social já ter subido, anuncia nosso `prisma_id` aos amigos.
 pub fn on_prisma_connected(app: &AppHandle) {
-    let state = app.state::<AppState>();
+    let Some(state) = app.try_state::<AppState>() else { return };
     let Ok(s) = state.social.get() else { return };
     let core = state.core.clone();
     tauri::async_runtime::spawn(async move {
@@ -246,7 +246,7 @@ pub fn on_prisma_connected(app: &AppHandle) {
 
 /// Jogo abriu ou fechou: a presença acompanha e um convite pendente do jogo antigo cai.
 pub fn on_session(app: &AppHandle, game: Option<i64>) {
-    let state = app.state::<AppState>();
+    let Some(state) = app.try_state::<AppState>() else { return };
     let (core, hub) = (state.core.clone(), state.social.clone());
     let changed = {
         let mut g = hub.game.lock().unwrap_or_else(|e| e.into_inner());
