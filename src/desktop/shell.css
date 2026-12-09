@@ -216,11 +216,29 @@ body,
   margin-left: 6px;
 }
 .status-icons .btn-icon {
+  width: 22px;
+  height: 22px;
   border-color: transparent;
   color: var(--text-dim);
+  outline-offset: 1px;
 }
 .status-icons .btn-icon:hover:not(:disabled) {
   color: var(--text);
+}
+.status-icons .btn-icon.status-update-ready,
+.status-icons .btn-icon.status-update-ready:hover:not(:disabled) {
+  position: relative;
+  color: var(--primary);
+}
+.status-icons .btn-icon.status-update-ready::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
 }
 .dot-on,
 .dot-off {

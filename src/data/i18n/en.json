@@ -18,6 +18,8 @@
   "update.checkNow": "Check now",
   "update.checking": "Checking…",
   "update.upToDate": "You already have the newest version.",
+  "update.statusButton": "Check for updates",
+  "update.statusAvailable": "Update available (v{version})",
   "update.headerSub": "Updater",
   "update.stepperLabel": "Update progress",
   "update.step.available": "Available",

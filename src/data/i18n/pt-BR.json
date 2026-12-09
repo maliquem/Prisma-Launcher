@@ -18,6 +18,8 @@
   "update.checkNow": "Procurar agora",
   "update.checking": "Procurando…",
   "update.upToDate": "Você já está na versão mais nova.",
+  "update.statusButton": "Procurar atualizações",
+  "update.statusAvailable": "Atualização disponível (v{version})",
   "update.headerSub": "Atualização",
   "update.stepperLabel": "Progresso da atualização",
   "update.step.available": "Disponível",

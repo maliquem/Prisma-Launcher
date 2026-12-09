@@ -6,26 +6,34 @@ export type NativePad = { index: number; id: string; buttons: boolean[]; axes: n
 type Payload = [number, { buttons: boolean[]; axes: number[] } | null];
 
 const pads = new Map<number, NativePad>();
+const xinput = new Map<number, NativePad>();
 
 /**
- * Ouve os controles da Sony lidos pelo Rust (pelo Bluetooth o WebView2 não os mostra na
- * Gamepad API). Devolve a função que para de ouvir.
+ * Ouve os controles lidos pelo Rust: Sony pelo HID (pelo Bluetooth o WebView2 não os mostra na
+ * Gamepad API) e XInput (cobre controles virtuais como Steam Input que o WebView2 também perde).
+ * Devolve a função que para de ouvir.
  */
 export function watchSonyPads(): () => void {
-  let stop: (() => void) | null = null;
+  const stops: (() => void)[] = [];
   let done = false;
-  listen<Payload>("sony-pad", ({ payload: [id, s] }) => {
-    // Índices altos: não colidem com os da Gamepad API.
-    if (s) pads.set(id, { index: 1000 + id, id: "Sony (Vendor: 054c)", ...s });
-    else pads.delete(id);
-  })
-    .then((u) => (done ? u() : (stop = u)))
-    .catch(() => {});
+  const sub = (event: string, map: Map<number, NativePad>, base: number, label: string) => {
+    listen<Payload>(event, ({ payload: [id, s] }) => {
+      // Índices altos: não colidem com os da Gamepad API.
+      if (s) map.set(id, { index: base + id, id: label, ...s });
+      else map.delete(id);
+    })
+      .then((u) => (done ? u() : stops.push(u)))
+      .catch(() => {});
+  };
+  sub("sony-pad", pads, 1000, "Sony (Vendor: 054c)");
+  sub("xinput-pad", xinput, 2000, "XInput (Vendor: 045e)");
   return () => {
     done = true;
-    stop?.();
+    for (const s of stops) s();
     pads.clear();
+    xinput.clear();
   };
 }
 
 export const sonyPads = (): NativePad[] => [...pads.values()];
+export const xinputPads = (): NativePad[] => [...xinput.values()];

@@ -6,10 +6,11 @@ import { errorText } from "../data/errors";
 import { formatCount } from "../data/format";
 import { useT } from "../data/i18n";
 import { usePrisma, useRefreshLibrary } from "../data/queries";
+import { checkNow, setPendingUpdate, usePendingUpdate } from "../data/updates";
 import type { SourceId } from "../data/types";
 import Button from "../ui/Button";
 import { useToast } from "../ui/Toast";
-import { AlertIcon, BugIcon, CoffeeIcon } from "../ui/icons";
+import { AlertIcon, BugIcon, CoffeeIcon, DownloadIcon } from "../ui/icons";
 import BugReportDialog from "./BugReportDialog";
 import { useLibrary } from "./LibraryContext";
 import MetadataCounter from "./MetadataQueue";
@@ -24,6 +25,32 @@ export default function StatusBar() {
   const prisma = usePrisma().data;
   const refresh = useRefreshLibrary();
   const [bugOpen, setBugOpen] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const pendingUpdate = usePendingUpdate();
+
+  async function onCheckUpdate() {
+    if (checkingUpdate) return;
+    if (pendingUpdate) {
+      setPendingUpdate(pendingUpdate);
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const found = await checkNow();
+      if (found) setPendingUpdate(found);
+      else toast.show(t("update.upToDate"));
+    } catch (e) {
+      toast.show(errorText(e), { tone: "error" });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  const updateLabel = checkingUpdate
+    ? t("update.checking")
+    : pendingUpdate
+      ? t("update.statusAvailable", { version: pendingUpdate.version.replace(/^v/i, "") })
+      : t("update.statusButton");
 
   const total = lib.games.length;
   const ready = lib.games.filter((g) => g.metadataState !== "pending").length;
@@ -109,6 +136,18 @@ export default function StatusBar() {
       <div className="topbar-spacer" />
       {sel && <Selected name={sel.name} text={selText} />}
       <span className="status-icons">
+        <Button
+          variant="icon"
+          size="sm"
+          className={pendingUpdate ? "status-update-ready" : undefined}
+          disabled={checkingUpdate}
+          aria-busy={checkingUpdate}
+          aria-label={updateLabel}
+          title={updateLabel}
+          onClick={() => void onCheckUpdate()}
+        >
+          <DownloadIcon />
+        </Button>
         <Button
           variant="icon"
           size="sm"

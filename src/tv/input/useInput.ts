@@ -1,5 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { sonyPads, watchSonyPads } from "../../data/sonyPads";
+import { sonyPads, watchSonyPads, xinputPads } from "../../data/sonyPads";
 import { GUIDE_HOLD_MS } from "../../data/screenMode";
 import { notePadActivity } from "../../data/social/api";
 import { glyphKind } from "../glyphs";
@@ -35,6 +35,11 @@ const MOVES = new Set<Action>(["up", "down", "left", "right"]);
  * shortcut: um Esc solto depois disso volta de novo; se aparecer, comparar com o botão ainda apertado.
  */
 export const DUP_MS = 250;
+/**
+ * Controle físico (ex.: DualSense via HID) espelhado pelo Steam Input como XInput virtual:
+ * a mesma ação disparada por outro índice enquanto o primeiro ainda segura conta uma vez.
+ */
+const DUP_PAD_MS = 80;
 
 /**
  * Lê controles (Gamepad API, um quadro por vez, só com a janela em foco) e teclado, e chama
@@ -48,10 +53,24 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
   useEffect(() => {
     const reps = new Map<number, Repeater>();
     const fired = { pad: new Map<Action, number>(), key: new Map<Action, number>() };
-    const fire = (a: Action, src: "pad" | "key") => {
+    const padSrc = new Map<Action, { index: number; at: number }>();
+    const heldBy = new Map<number, Set<Action>>();
+    const fire = (a: Action, src: "pad" | "key", padIndex?: number) => {
       const now = performance.now();
       const other = fired[src === "pad" ? "key" : "pad"].get(a);
       if (other !== undefined && now - other < DUP_MS) return;
+      if (src === "pad" && padIndex !== undefined) {
+        const prev = padSrc.get(a);
+        if (
+          prev &&
+          prev.index !== padIndex &&
+          now - prev.at < DUP_PAD_MS &&
+          heldBy.get(prev.index)?.has(a)
+        ) {
+          return;
+        }
+        padSrc.set(a, { index: padIndex, at: now });
+      }
       fired[src].set(a, now);
       cb.current.onAction(a);
     };
@@ -68,24 +87,45 @@ export function useInput(onAction: (a: Action) => void, onExitHold?: () => void)
       const now = performance.now();
       const seen = new Set<number>();
       const web = (navigator.getGamepads?.() ?? []).flatMap((p) =>
-        p ? [{ index: p.index, id: p.id, buttons: p.buttons.map((b) => b.pressed), axes: p.axes }] : [],
+        p
+          ? [
+              {
+                index: p.index,
+                id: p.id,
+                buttons: p.buttons.map((b) => b.pressed || b.value > 0.5),
+                axes: p.axes,
+              },
+            ]
+          : [],
       );
-      // Os da Sony lidos pelo Rust só valem se a Gamepad API não mostra nenhum (senão, em dobro).
-      const all = web.some((p) => padKind(p.id) === "ps") ? web : [...web, ...sonyPads()];
+      // Controles lidos pelo Rust (Sony HID e XInput/Steam Input) entram quando a Gamepad API
+      // não mostra aquele tipo, evitando disparo em dobro.
+      const extra = [
+        ...(web.some((p) => padKind(p.id) === "ps") ? [] : sonyPads()),
+        ...(web.some((p) => padKind(p.id) === "xbox") ? [] : xinputPads()),
+      ];
+      const all = [...web, ...extra];
       for (const p of all) {
         seen.add(p.index);
         const k = padKind(p.id);
         let r = reps.get(p.index);
         if (!r) reps.set(p.index, (r = new Repeater()));
-        const acts = r.step(padActions(k, p.buttons, p.axes), now);
+        const cur = padActions(k, p.buttons, p.axes);
+        heldBy.set(p.index, cur);
+        const acts = r.step(cur, now);
         if (!primed) continue;
         if (acts.length) {
           setKind(k);
           notePadActivity();
         }
-        for (const a of acts) fire(a, "pad");
+        for (const a of acts) fire(a, "pad", p.index);
       }
-      for (const i of reps.keys()) if (!seen.has(i)) reps.delete(i);
+      for (const i of reps.keys()) {
+        if (!seen.has(i)) {
+          reps.delete(i);
+          heldBy.delete(i);
+        }
+      }
       primed = true;
     };
     raf = requestAnimationFrame(frame);

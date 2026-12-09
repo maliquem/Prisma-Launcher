@@ -93,8 +93,15 @@ pub fn run() {
                     let _ = guide_events.emit("pad-guide", on);
                     overlay::on_guide(&guide_events, on);
                 }));
+                let xinput_pads = app.handle().clone();
                 let xinput = app.handle().clone();
-                guide::watch_xinput(held.clone(), move || pad_connected(&xinput));
+                guide::watch_xinput(
+                    held.clone(),
+                    move |id, s| {
+                        let _ = xinput_pads.emit("xinput-pad", (id, s));
+                    },
+                    move || pad_connected(&xinput),
+                );
                 let sony = app.handle().clone();
                 sony_pads::watch(
                     move |id, s| {

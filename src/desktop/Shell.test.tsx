@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { GameSummary, PrismaStatus, SmartList } from "../data/types";
 import { resetActivity, updateActivity } from "../data/activity";
 import { setLang } from "../data/i18n";
+import * as updates from "../data/updates";
 
 const store = new Map<string, string>();
 let games: GameSummary[] = [];
@@ -573,9 +574,17 @@ describe("Shell", () => {
     );
   });
 
-  it("botões de bug e Ko-fi no canto da barra de baixo", async () => {
+  it("botões de atualização, bug e Ko-fi no canto da barra de baixo", async () => {
+    const checkSpy = vi.spyOn(updates, "checkNow").mockResolvedValue(null);
+    onTestFinished(() => {
+      checkSpy.mockRestore();
+      updates.setPendingUpdate(null);
+    });
     renderShell();
     await screen.findByText("1/2");
+    fireEvent.click(screen.getByRole("button", { name: "Procurar atualizações" }));
+    expect(await screen.findByText("Você já está na versão mais nova.")).toBeInTheDocument();
+    expect(checkSpy).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Apoiar no Ko-fi" }));
     expect(api.openExternal).toHaveBeenCalledWith("https://ko-fi.com/maliquem");
     fireEvent.click(screen.getByRole("button", { name: "Relatar um bug" }));

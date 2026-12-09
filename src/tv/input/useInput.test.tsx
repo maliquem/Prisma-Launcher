@@ -5,10 +5,21 @@ import type { Action } from "./pad";
 import { DUP_MS, InputProvider, usePadKind } from "./useInput";
 
 let sony: { index: number; id: string; buttons: boolean[]; axes: number[] }[] = [];
-vi.mock("../../data/sonyPads", () => ({ sonyPads: () => sony, watchSonyPads: () => () => {} }));
+let xinput: { index: number; id: string; buttons: boolean[]; axes: number[] }[] = [];
+vi.mock("../../data/sonyPads", () => ({
+  sonyPads: () => sony,
+  xinputPads: () => xinput,
+  watchSonyPads: () => () => {},
+}));
 const sonyPad = (pressed: number[]) => ({
   index: 1000,
   id: "Sony (Vendor: 054c)",
+  buttons: Array.from({ length: 17 }, (_, k) => pressed.includes(k)),
+  axes: [0, 0, 0, 0],
+});
+const xinputPad = (pressed: number[]) => ({
+  index: 2000,
+  id: "XInput (Vendor: 045e)",
   buttons: Array.from({ length: 17 }, (_, k) => pressed.includes(k)),
   axes: [0, 0, 0, 0],
 });
@@ -41,6 +52,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   pads = [];
   sony = [];
+  xinput = [];
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => pads });
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
 });
@@ -56,6 +68,22 @@ describe("entrada", () => {
     frames(3);
     expect(onAction.mock.calls).toEqual([["confirm"]]);
     expect(screen.getByTestId("kind").textContent).toBe("ps");
+  });
+
+  test("controle Steam Input (XInput lido pelo Rust) funciona quando a Gamepad API está vazia", () => {
+    const { onAction } = mount();
+    xinput = [xinputPad([0])];
+    frames(3);
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
+    expect(screen.getByTestId("kind").textContent).toBe("xbox");
+  });
+
+  test("DualSense espelhado pelo Steam Input em XInput não dispara em dobro", () => {
+    const { onAction } = mount();
+    sony = [sonyPad([0])];
+    xinput = [xinputPad([0])];
+    frames(3);
+    expect(onAction.mock.calls).toEqual([["confirm"]]);
   });
 
   test("controle que também chega como teclado conta uma vez", () => {
